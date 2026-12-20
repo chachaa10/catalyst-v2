@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
@@ -27,6 +29,7 @@
 	let { workspace }: Props = $props();
 
 	const selectedDate = $derived(workspace.selectedDate);
+
 	const weekTitle = $derived(
 		workspace.weekNumber === null
 			? "Weekly time records"
@@ -90,7 +93,7 @@
 									></span>
 								{/if}
 								<a
-									href={timeHref(workspace.weekStart, day.date)}
+									href={resolve(toAppPath(timeHref(workspace.weekStart, day.date)))}
 									aria-current={selected ? "page" : undefined}
 									class={cn(
 										"flex min-h-11 flex-col justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

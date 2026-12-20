@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -251,14 +252,14 @@
 					<span>
 						I accept the
 						<a
-							href={resolve("/terms-and-conditions")}
+							href={resolve(toAppPath("/terms-and-conditions"))}
 							class="font-medium text-state-info-ink underline underline-offset-4 hover:underline"
 						>
 							Terms and Conditions
 						</a>
 						and I acknowledge the
 						<a
-							href={resolve("/privacy")}
+							href={resolve(toAppPath("/privacy"))}
 							class="font-medium text-state-info-ink underline underline-offset-4 hover:underline"
 						>
 							Data Privacy Notice
@@ -285,6 +286,6 @@
 	</form>
 
 	<p class="auth-secondary">
-		Already have an account?<a href={resolve("login")}>Sign in</a>
+		Already have an account?<a href={resolve(toAppPath("login"))}>Sign in</a>
 	</p>
 </AuthShell>

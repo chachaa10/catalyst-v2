@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -27,20 +29,23 @@
 	let {
 		form,
 		saveBusy = $bindable(false),
-		values = $bindable({} as Record<string, string>),
+		values = $bindable({}),
 		week,
 	}: Props = $props();
 
 	const workedDays = $derived(week.days.filter((day) => day.worked));
 	const saved = $derived(form?.saved);
+
 	const saveError = $derived(
 		form?.intent === "save" && form.error !== undefined ? form.error : undefined
 	);
+
 	const saveLabel = $derived(
 		week.status === "draft" || week.status === "none"
 			? "Save draft"
 			: "Save changes"
 	);
+
 	const saveBusyLabel = $derived(
 		week.status === "draft" || week.status === "none"
 			? "Saving draft…"
@@ -144,7 +149,7 @@
 						class="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground"
 					>
 						No time records for this week yet. Record attendance in
-						<a class="underline underline-offset-2" href={`/student/time-records?week=${week.weekStart}`}>
+						<a class="underline underline-offset-2" href={resolve(toAppPath(`/student/time-records?week=${week.weekStart}`))}>
 							Time records
 						</a>
 						first. You can still save an empty draft.

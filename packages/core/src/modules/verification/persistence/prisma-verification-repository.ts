@@ -25,10 +25,7 @@ import {
 } from "@core/modules/verification/domain/case-policy";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
@@ -270,7 +267,7 @@ const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
   });
 
   if (rowInput === null) {
-    return;
+    return { reopenedAt: null, reopenedById: null };
   }
 
   const row = decodeRow(latestReopenRowSchema, rowInput);
@@ -398,18 +395,20 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         catch: () => verificationDatabaseError("could_not_close_the_cases"),
         try: async () =>
           await (async () => {
-            const companies = (
-              await db.company.findMany({
-                orderBy: { createdAt: "asc" },
-                select: companyFactsSelect,
-                where: {
-                  archivedAt: null,
-                  status: {
-                    in: ["draft", "pending_verification", "needs_revision"],
-                  },
+            const companyRows = await db.company.findMany({
+              orderBy: { createdAt: "asc" },
+              select: companyFactsSelect,
+              where: {
+                archivedAt: null,
+                status: {
+                  in: ["draft", "pending_verification", "needs_revision"],
                 },
-              })
-            ).map((row) => decodeRow(companyFactsSchema, row));
+              },
+            });
+
+            const companies = companyRows.map((row) =>
+              decodeRow(companyFactsSchema, row)
+            );
 
             await Promise.all(
               companies.map(async (company) => {
@@ -494,14 +493,16 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         return yield* Effect.tryPromise({
           catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
-            const companies = (
-              await db.company.findMany({
-                orderBy: { createdAt: "desc" },
-                select: companyFactsSelect,
-                take: 100,
-                where: caseWhereFor(query),
-              })
-            ).map((row) => decodeRow(companyFactsSchema, row));
+            const companyRows = await db.company.findMany({
+              orderBy: { createdAt: "desc" },
+              select: companyFactsSelect,
+              take: 100,
+              where: caseWhereFor(query),
+            });
+
+            const companies = companyRows.map((row) =>
+              decodeRow(companyFactsSchema, row)
+            );
 
             const names = await namesForReviewers(db, companies);
 
@@ -627,9 +628,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
   }) satisfies VerificationRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: VerificationRepositoryPort
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: VerificationRepositoryPort) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createVerificationRepositoryFor(db)));
 
 export const createPrismaVerificationRepository = () => {

@@ -18,11 +18,7 @@
 
 	let { data, form }: Props = $props();
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as NoticeThreadActionData)
-	);
+	const actionForm: NoticeThreadActionData | undefined = $derived(form ?? undefined);
 
 	const refreshHref = $derived(
 		data.result.kind === "ready"

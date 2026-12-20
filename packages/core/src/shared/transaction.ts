@@ -1,6 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Cause } from "effect";
-import { Context, Data, Effect, Exit } from "effect";
+import { Context, Data, Effect, Exit, Option } from "effect";
 
 import { DatabaseService } from "./database";
 
@@ -13,10 +13,19 @@ export interface TransactionHandle {
   readonly db: DatabaseClient;
 }
 
-export class TransactionService extends Context.Service<
-  TransactionService,
+type TransactionServiceKey = Context.Service<
+  TransactionServiceKey,
   TransactionHandle
->()("catalyst-v2/shared/TransactionService") {}
+>;
+
+const transactionServiceKey = Context.Service<
+  TransactionServiceKey,
+  TransactionHandle
+>("catalyst-v2/shared/TransactionService");
+
+export type TransactionService = TransactionServiceKey;
+
+export { transactionServiceKey as TransactionService };
 
 export class TransactionError extends Data.TaggedError("TransactionError")<{
   readonly cause: unknown;
@@ -28,55 +37,99 @@ export const withActiveDatabase = <A, E, R>(
   use: (db: DatabaseClient) => Effect.Effect<A, E, R>
 ) =>
   Effect.gen(function* withActiveDatabaseEffect() {
-    const { db } = yield* TransactionService;
+    const current = yield* Effect.serviceOption(transactionServiceKey);
 
-    return yield* use(db);
+    if (Option.isNone(current)) {
+      return yield* Effect.die("TransactionService unavailable");
+    }
+
+    return yield* use(current.value.db);
   });
 
 type RepositoryMethod = (
   ...args: readonly unknown[]
-) => Effect.Effect<unknown, unknown>;
+) => Effect.Effect<unknown, Error, TransactionService>;
 
-export const repositoryOnActiveDatabase = <T extends object>(
-  build: (db: Database) => T
-): T =>
-  new Proxy({} as T, {
-    get(_target, property) {
-      if (typeof property !== "string" || property === "then") {
-        return;
-      }
+type RepositoryBuilder<T extends object> = (db: Database) => T;
 
-      return (...args: readonly unknown[]) =>
-        withActiveDatabase((db) => {
-          const methods = build(db as Database) as Record<
-            string,
-            RepositoryMethod
-          >;
+interface TransactionState<E> {
+  cause: Cause.Cause<E> | null;
+}
 
-          const method = methods[property];
+const isRepositoryDatabase = (db: DatabaseClient): db is Database =>
+  db.user !== undefined;
 
-          if (method === undefined) {
-            return Effect.sync(() => {
-              throw new TypeError(`Unknown repository method: ${property}`);
-            });
-          }
+const isStringProperty = (property: string | symbol): property is string =>
+  typeof property === "string";
 
-          return method(...args);
-        });
-    },
+const isRepositoryMethod = (value: unknown): value is RepositoryMethod =>
+  typeof value === "function";
+
+const unknownRepositoryMethod = (property: string) =>
+  Effect.sync(() => {
+    throw new TypeError(`Unknown repository method: ${property}`);
   });
 
-class RollbackSignal extends Error {}
+const repositoryMethodEffect = <T extends object>(
+  build: RepositoryBuilder<T>,
+  db: DatabaseClient,
+  property: string,
+  args: readonly unknown[]
+) => {
+  if (!isRepositoryDatabase(db)) {
+    return unknownRepositoryMethod(property);
+  }
 
-export const withTransaction = <A, E, R>(
-  effect: Effect.Effect<A, E, R>
-): Effect.Effect<
-  A,
-  E | TransactionError,
-  R | DatabaseService | TransactionService
-> =>
+  const methods = build(db);
+  let method: RepositoryMethod | undefined;
+
+  for (const key in methods) {
+    if (key === property) {
+      const value = methods[key];
+
+      if (isRepositoryMethod(value)) {
+        method = value;
+      }
+    }
+  }
+
+  if (method === undefined) {
+    return unknownRepositoryMethod(property);
+  }
+
+  return method(...args);
+};
+
+export function repositoryOnActiveDatabase<T extends object>(
+  build: RepositoryBuilder<T>
+): T;
+export function repositoryOnActiveDatabase<T extends object>(
+  build: RepositoryBuilder<T>
+) {
+  return new Proxy(
+    {},
+    {
+      get: (...traps) => {
+        const [, property] = traps;
+
+        let result: RepositoryMethod | undefined;
+
+        if (isStringProperty(property) && property !== "then") {
+          result = (...args: readonly unknown[]) =>
+            withActiveDatabase((db) =>
+              repositoryMethodEffect(build, db, property, args)
+            );
+        }
+
+        return result;
+      },
+    }
+  );
+}
+
+export const withTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.gen(function* withTransactionEffect() {
-    const current = yield* TransactionService;
+    const current = yield* transactionServiceKey;
 
     if (current.active) {
       return yield* effect;
@@ -84,52 +137,44 @@ export const withTransaction = <A, E, R>(
 
     const { db } = yield* DatabaseService;
     const context = yield* Effect.context<R | TransactionService>();
-    const state: { cause: Cause.Cause<E> | null } = { cause: null };
+    const state: TransactionState<E> = { cause: null };
 
-    const outcome = yield* Effect.tryPromise({
-      catch: (cause) =>
-        new TransactionError({
-          cause,
-          reason: "transaction_failed",
-          transient: true,
-        }),
-      try: async (): Promise<
-        | { readonly _tag: "Success"; readonly value: A }
-        | { readonly _tag: "Failure"; readonly cause: Cause.Cause<E> }
-      > => {
-        try {
-          const value = await db.$transaction(async (tx) => {
+    const outcome = yield* Effect.result(
+      Effect.tryPromise({
+        catch: (cause) =>
+          new TransactionError({
+            cause,
+            reason: "transaction_failed",
+            transient: true,
+          }),
+        try: async () =>
+          await db.$transaction(async (tx) => {
             const exit = await Effect.runPromiseExitWith(
               Context.add(
                 context,
-                TransactionService,
-                TransactionService.of({ active: true, db: tx })
+                transactionServiceKey,
+                transactionServiceKey.of({ active: true, db: tx })
               )
             )(effect);
 
             if (Exit.isFailure(exit)) {
               state.cause = exit.cause;
 
-              throw new RollbackSignal();
+              throw new TypeError("Transaction rollback");
             }
 
             return exit.value;
-          });
+          }),
+      })
+    );
 
-          return { _tag: "Success", value };
-        } catch (error) {
-          if (state.cause !== null) {
-            return { _tag: "Failure", cause: state.cause };
-          }
-
-          throw error;
-        }
-      },
-    });
-
-    if (outcome._tag === "Failure") {
-      return yield* Effect.failCause(outcome.cause);
+    if (state.cause !== null) {
+      return yield* Effect.failCause(state.cause);
     }
 
-    return outcome.value;
+    if (outcome._tag === "Failure") {
+      return yield* outcome.failure;
+    }
+
+    return outcome.success;
   });

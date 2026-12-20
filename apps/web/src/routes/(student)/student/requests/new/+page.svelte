@@ -18,16 +18,14 @@
 	const options = $derived(
 		data.page?.kind === "ready" ? data.page.value : null
 	);
+
 	const inquiry = $derived(data.announcementInquiry);
+
 	const announcementContext = $derived(
 		inquiry?.kind === "ready" ? inquiry.value : null
 	);
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as RequestActionData)
-	);
+	const actionForm: RequestActionData | undefined = $derived(form ?? undefined);
 </script>
 
 <svelte:head>

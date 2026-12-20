@@ -29,6 +29,7 @@
 	const active = $derived(
 		form?.intent === "announcement_inquiry" ? form : undefined
 	);
+
 	const error = $derived(active?.error);
 	const bodyError = $derived(active?.fieldErrors?.["body"]);
 
@@ -39,9 +40,11 @@
 
 	const id = $props.id();
 	const existingThreadOpen = $derived(context.existingThreadStatus === "open");
+
 	const existingThreadState = $derived(
 		context.existingThreadStatus === "archived" ? "archived" : "closed"
 	);
+
 	const actionHref = $derived(
 		`?announcement=${encodeURIComponent(context.subjectSlug)}&/askAnnouncement`
 	);

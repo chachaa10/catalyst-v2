@@ -5,7 +5,7 @@ export interface ProfileChangeData {
 }
 
 export interface ProfileSavedData {
-  changes?: ProfileChangeData[];
+  changes?: readonly ProfileChangeData[];
   text: string;
   title: string;
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 
@@ -58,7 +60,7 @@
 	</div>
 	<h3 class="text-base leading-6 font-semibold break-words">
 		<a
-			href={detailHref}
+			href={resolve(toAppPath(detailHref))}
 			data-sveltekit-preload-data="false"
 			class="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
 		>

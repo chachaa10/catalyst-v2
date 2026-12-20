@@ -149,10 +149,7 @@ export interface WarDayProblem {
   readonly reason: WarDayProblemReason;
 }
 
-export const warDayProblemReasons = (
-  day: WarDayInput,
-  weekStart: Date
-): WarDayProblem[] => {
+export const warDayProblemReasons = (day: WarDayInput, weekStart: Date) => {
   const problems: WarDayProblem[] = [];
   const workDate = new Date(day.workDate);
 

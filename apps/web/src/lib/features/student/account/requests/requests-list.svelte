@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
+	import { untrack } from "svelte";
 	import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -22,10 +25,11 @@ import type { RequestFilters } from './helpers.ts';
 
 	let { filters, page }: Props = $props();
 
-	let kind = $state<string>(filters.kind);
+	let kind = $state<string>(untrack(() => filters.kind));
 
 	$effect(() => {
-		kind = filters.kind;
+		const { kind: nextKind } = filters;
+		kind = nextKind;
 	});
 
 	const id = $props.id();
@@ -41,7 +45,7 @@ import type { RequestFilters } from './helpers.ts';
 						? page.counts.open
 						: page.counts.closed}
 			<a
-				href={requestFiltersHref(filters, { status: tab.key })}
+				href={resolve(toAppPath(requestFiltersHref(filters, { status: tab.key })))}
 				aria-current={filters.status === tab.key ? "page" : undefined}
 				class="inline-flex h-10 items-center gap-1 border-b-2 px-1 text-sm no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 {filters.status ===
 				tab.key
@@ -134,7 +138,7 @@ import type { RequestFilters } from './helpers.ts';
 
 					<h2 class="mt-2 text-base leading-6 font-semibold break-words">
 						<a
-							href={requestDetailHref(row.detailHref, filters)}
+							href={resolve(toAppPath(requestDetailHref(row.detailHref, filters)))}
 							class="rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 						>
 							{row.title}
@@ -157,7 +161,7 @@ import type { RequestFilters } from './helpers.ts';
 						</span>
 						{#if row.thread}
 							<a
-								href={`/student/inbox/${encodeURIComponent(row.thread.slug)}`}
+								href={resolve(toAppPath(`/student/inbox/${encodeURIComponent(row.thread.slug)}`))}
 								class="inline-flex min-h-8 items-center gap-1.5 rounded-md font-medium text-state-info-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 							>
 								<HugeiconsIcon

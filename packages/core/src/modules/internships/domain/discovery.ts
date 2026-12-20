@@ -211,7 +211,10 @@ export interface DiscoveredPosting extends DiscoveryPostingRecord {
 
 export interface DiscoveryFacets {
   readonly industries: readonly string[];
-  readonly programs: readonly { readonly label: string; readonly slug: string }[];
+  readonly programs: readonly {
+    readonly label: string;
+    readonly slug: string;
+  }[];
   readonly skills: readonly string[];
 }
 
@@ -346,13 +349,10 @@ const dayNumber = (dateKey: string) => {
 export const daysUntilDate = (value: string, todayKey: string) =>
   dayNumber(value) - dayNumber(todayKey);
 
-export const scheduleCategoryOf = (
-  schedule: string | null | undefined
-): ScheduleCategory => {
-  const text = schedule ?? "";
-  const times = [
+const scheduleTimeValues = (text: string) =>
+  [
     ...text.matchAll(
-      /(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|n\.?n\.?|noon)(?![a-z])/giu
+      /(?<hour>\d{1,2})(?::(?<minute>\d{2}))?\s*(?<marker>a\.?m\.?|p\.?m\.?|n\.?n\.?|noon)(?![a-z])/giu
     ),
   ].map((match) => {
     const hour = Number(match[1] ?? 0);
@@ -363,35 +363,49 @@ export const scheduleCategoryOf = (
       return 12 * 60 + minute;
     }
 
-    const normalizedHour =
-      marker.startsWith("P") ? (hour % 12) + 12 : hour % 12;
+    const normalizedHour = marker.startsWith("P")
+      ? (hour % 12) + 12
+      : hour % 12;
 
     return normalizedHour * 60 + minute;
   });
 
+const scheduleHalfDay: ScheduleCategory = "half_day";
+const scheduleFullDay: ScheduleCategory = "full_day";
+const scheduleOtherCategory: ScheduleCategory = "other";
+
+export const scheduleCategoryOf = (
+  schedule: string | null | undefined = ""
+) => {
+  const text = schedule ?? "";
+  const times = scheduleTimeValues(text);
+
   if (times.length >= 2) {
-    const start = times[0]!;
-    const end = times.at(-1)!;
-    const span = end - start;
+    const [start] = times;
+    const end = times.at(-1);
 
-    if (span > 0 && span <= 300) {
-      return "half_day";
-    }
+    if (start !== undefined && end !== undefined) {
+      const span = end - start;
 
-    if (span > 300 && span <= 600) {
-      return "full_day";
+      if (span > 0 && span <= 300) {
+        return scheduleHalfDay;
+      }
+
+      if (span > 300 && span <= 600) {
+        return scheduleFullDay;
+      }
     }
   }
 
   if (/half[\s-]?day/iu.test(text)) {
-    return "half_day";
+    return scheduleHalfDay;
   }
 
   if (/full[\s-]?day/iu.test(text)) {
-    return "full_day";
+    return scheduleFullDay;
   }
 
-  return "other";
+  return scheduleOtherCategory;
 };
 
 export const parsePreferredLocations = (value: string | null | undefined) => {
@@ -440,67 +454,147 @@ export const locationMatchesPreference = (
 
 const skillKey = (value: string) => value.trim().toLowerCase();
 
+type PostingMatchFields = Pick<
+  DiscoveryPostingRecord,
+  | "eligibleAllPrograms"
+  | "location"
+  | "preferredSkills"
+  | "programs"
+  | "requiredSkills"
+>;
+
+const programMatchReason = (
+  profile: DiscoveryProfile,
+  posting: PostingMatchFields
+) => {
+  if (posting.eligibleAllPrograms) {
+    return "Open to all programs";
+  }
+
+  const { program } = profile;
+
+  if (
+    program !== null &&
+    posting.programs.some((candidate) => candidate.slug === program.slug)
+  ) {
+    return `For your ${program.abbreviation} program`;
+  }
+
+  return null;
+};
+
+const matchedSkillNames = (
+  profileSkills: readonly SkillRef[],
+  postingSkills: readonly SkillRef[]
+) => {
+  const postingKeys = new Set(
+    postingSkills.map((skill) => skillKey(skill.name))
+  );
+
+  const seen = new Set<string>();
+  const names: string[] = [];
+
+  for (const skill of profileSkills) {
+    const key = skillKey(skill.name);
+
+    if (postingKeys.has(key) && !seen.has(key)) {
+      seen.add(key);
+      names.push(skill.name);
+    }
+  }
+
+  return names;
+};
+
+const otherSkillNames = (
+  profileSkills: readonly SkillRef[],
+  postingSkills: readonly SkillRef[]
+) => {
+  const profileKeys = new Set(
+    profileSkills.map((skill) => skillKey(skill.name))
+  );
+
+  const seen = new Set<string>();
+  const names: string[] = [];
+
+  for (const skill of postingSkills) {
+    const key = skillKey(skill.name);
+
+    if (!profileKeys.has(key) && !seen.has(key)) {
+      seen.add(key);
+      names.push(skill.name);
+    }
+  }
+
+  return names;
+};
+
+const matchedSkillCount = (
+  profileSkills: readonly SkillRef[],
+  postingSkills: readonly SkillRef[]
+) => {
+  const profileKeys = new Set(
+    profileSkills.map((skill) => skillKey(skill.name))
+  );
+
+  return postingSkills.filter((skill) => profileKeys.has(skillKey(skill.name)))
+    .length;
+};
+
+const skillMatchScore = (
+  profileSkills: readonly SkillRef[],
+  requiredSkills: readonly SkillRef[],
+  preferredSkills: readonly SkillRef[]
+) => {
+  const requiredKeys = new Set(
+    requiredSkills.map((skill) => skillKey(skill.name))
+  );
+
+  const preferredKeys = new Set(
+    preferredSkills.map((skill) => skillKey(skill.name))
+  );
+
+  const requiredRatio =
+    requiredKeys.size === 0
+      ? 0
+      : matchedSkillCount(profileSkills, requiredSkills) / requiredKeys.size;
+
+  const preferredRatio =
+    preferredKeys.size === 0
+      ? 0
+      : matchedSkillCount(profileSkills, preferredSkills) / preferredKeys.size;
+
+  if (requiredKeys.size > 0 && preferredKeys.size > 0) {
+    return requiredRatio * 0.7 + preferredRatio * 0.3;
+  }
+
+  if (requiredKeys.size > 0) {
+    return requiredRatio;
+  }
+
+  if (preferredKeys.size > 0) {
+    return preferredRatio;
+  }
+
+  return 0;
+};
+
 export const matchPosting = (
   profile: DiscoveryProfile,
-  posting: Pick<
-    DiscoveryPostingRecord,
-    | "eligibleAllPrograms"
-    | "location"
-    | "preferredSkills"
-    | "programs"
-    | "requiredSkills"
-  >,
+  posting: PostingMatchFields,
   weights: DiscoveryMatchWeights = discoveryMatchWeights
-): PostingMatching => {
+) => {
   const reasons: string[] = [];
+  const programReason = programMatchReason(profile, posting);
 
-  const programMatches =
-    profile.program !== null &&
-    (posting.eligibleAllPrograms ||
-      posting.programs.some((program) => program.slug === profile.program!.slug));
-
-  if (posting.eligibleAllPrograms) {
-    reasons.push("Open to all programs");
-  } else if (programMatches && profile.program !== null) {
-    reasons.push(`For your ${profile.program.abbreviation} program`);
+  if (programReason !== null) {
+    reasons.push(programReason);
   }
 
-  const profileSkillKeys = new Set(
-    profile.skills.map((skill) => skillKey(skill.name))
-  );
-  const postingSkillKeys = new Set<string>([
-    ...posting.requiredSkills.map((skill) => skillKey(skill.name)),
-    ...posting.preferredSkills.map((skill) => skillKey(skill.name)),
-  ]);
-  const requiredKeys = new Set(
-    posting.requiredSkills.map((skill) => skillKey(skill.name))
-  );
-  const preferredKeys = new Set(
-    posting.preferredSkills.map((skill) => skillKey(skill.name))
-  );
+  const postingSkills = [...posting.requiredSkills, ...posting.preferredSkills];
 
-  const matchedSkills: string[] = [];
-  const otherSkills: string[] = [];
-  const seenMatched = new Set<string>();
-  const seenOther = new Set<string>();
-
-  for (const skill of profile.skills) {
-    const key = skillKey(skill.name);
-
-    if (postingSkillKeys.has(key) && !seenMatched.has(key)) {
-      seenMatched.add(key);
-      matchedSkills.push(skill.name);
-    }
-  }
-
-  for (const skill of [...posting.requiredSkills, ...posting.preferredSkills]) {
-    const key = skillKey(skill.name);
-
-    if (!profileSkillKeys.has(key) && !seenOther.has(key)) {
-      seenOther.add(key);
-      otherSkills.push(skill.name);
-    }
-  }
+  const matchedSkills = matchedSkillNames(profile.skills, postingSkills);
+  const otherSkills = otherSkillNames(profile.skills, postingSkills);
 
   if (matchedSkills.length > 0) {
     reasons.push(`Matches your skills: ${matchedSkills.join(", ")}`);
@@ -508,37 +602,6 @@ export const matchPosting = (
 
   if (otherSkills.length > 0) {
     reasons.push(`Other skills mentioned: ${otherSkills.join(", ")}`);
-  }
-
-  let matchedRequired = 0;
-
-  for (const skill of posting.requiredSkills) {
-    if (profile.skills.some((own) => skillKey(own.name) === skillKey(skill.name))) {
-      matchedRequired += 1;
-    }
-  }
-
-  let matchedPreferred = 0;
-
-  for (const skill of posting.preferredSkills) {
-    if (profile.skills.some((own) => skillKey(own.name) === skillKey(skill.name))) {
-      matchedPreferred += 1;
-    }
-  }
-
-  const requiredRatio =
-    requiredKeys.size === 0 ? 0 : matchedRequired / requiredKeys.size;
-  const preferredRatio =
-    preferredKeys.size === 0 ? 0 : matchedPreferred / preferredKeys.size;
-
-  let skillScore = 0;
-
-  if (requiredKeys.size > 0 && preferredKeys.size > 0) {
-    skillScore = requiredRatio * 0.7 + preferredRatio * 0.3;
-  } else if (requiredKeys.size > 0) {
-    skillScore = requiredRatio;
-  } else if (preferredKeys.size > 0) {
-    skillScore = preferredRatio;
   }
 
   const preferredLocation = profile.preferredLocations.find((preference) =>
@@ -549,9 +612,21 @@ export const matchPosting = (
     reasons.push(`In your preferred location: ${preferredLocation}`);
   }
 
+  const profileProgram = profile.program;
+
+  const programMatches =
+    profileProgram !== null &&
+    (posting.eligibleAllPrograms ||
+      posting.programs.some((program) => program.slug === profileProgram.slug));
+
   const score =
     weights.program * (programMatches ? 1 : 0) +
-    weights.skills * skillScore +
+    weights.skills *
+      skillMatchScore(
+        profile.skills,
+        posting.requiredSkills,
+        posting.preferredSkills
+      ) +
     weights.location * (preferredLocation === undefined ? 0 : 1);
 
   return {
@@ -559,7 +634,7 @@ export const matchPosting = (
     otherSkills,
     reasons,
     score,
-  };
+  } satisfies PostingMatching;
 };
 
 const ongoingApplicationStatuses = new Set([
@@ -577,7 +652,7 @@ export const eligibilityFor = (
     DiscoveryPostingRecord,
     "allowReapply" | "eligibleAllPrograms" | "programs" | "slug"
   >
-): PostingEligibility => {
+) => {
   const problems: EligibilityProblem[] = [];
 
   if (!profile.activeEnrolled) {
@@ -591,15 +666,18 @@ export const eligibilityFor = (
     });
   }
 
+  const profileProgram = profile.program;
+
   const programMatches =
     posting.eligibleAllPrograms ||
-    (profile.program !== null &&
-      posting.programs.some((program) => program.slug === profile.program!.slug));
+    (profileProgram !== null &&
+      posting.programs.some((program) => program.slug === profileProgram.slug));
 
   if (!programMatches) {
     const postingPrograms = posting.programs
       .map((program) => program.abbreviation)
       .join(", ");
+
     const ownProgram = profile.program?.abbreviation ?? "not set";
 
     problems.push({
@@ -668,7 +746,8 @@ export const eligibilityFor = (
       code: "reapply_blocked",
       message:
         "This employer does not accept new applications after a rejected or withdrawn attempt.",
-      nextStep: "Check your application history or look for another internship.",
+      nextStep:
+        "Check your application history or look for another internship.",
     });
   }
 
@@ -695,7 +774,7 @@ export const profileIsSufficient = (profile: DiscoveryProfile) =>
 export const toDiscoveredPosting = (
   record: DiscoveryPostingRecord,
   profile: DiscoveryProfile
-): DiscoveredPosting => {
+) => {
   const allowanceContext = [
     record.description,
     record.responsibilities ?? "",
@@ -713,16 +792,101 @@ export const toDiscoveredPosting = (
     matching: matchPosting(profile, record),
     saved: profile.bookmarkedPostingSlugs.includes(record.slug),
     scheduleCategory: scheduleCategoryOf(record.schedule),
-  };
+  } satisfies DiscoveredPosting;
 };
 
 export const postingIsVisible = (
-  record: Pick<DiscoveryPostingRecord, "company" | "deadline" | "remainingSlots">,
+  record: Pick<
+    DiscoveryPostingRecord,
+    "company" | "deadline" | "remainingSlots"
+  >,
   todayKey: string
 ) =>
   record.company.verified &&
   deadlineIsOpen(record.deadline, todayKey) &&
   record.remainingSlots > 0;
+
+const matchesKeyword = (item: DiscoveredPosting, keyword: string) => {
+  if (keyword.length === 0) {
+    return true;
+  }
+
+  const haystack = normalizeText(
+    [
+      item.title,
+      item.company.name,
+      item.description,
+      ...item.requiredSkills.map((skill) => skill.name),
+      ...item.preferredSkills.map((skill) => skill.name),
+    ].join(" ")
+  );
+
+  return haystack.includes(keyword);
+};
+
+const matchesLocation = (item: DiscoveredPosting, location: string) =>
+  location.length === 0 || normalizeText(item.location).includes(location);
+
+const matchesProgram = (item: DiscoveredPosting, program: string) =>
+  program === "all" ||
+  program.length === 0 ||
+  item.eligibleAllPrograms ||
+  item.programs.some((candidate) => candidate.slug === program);
+
+const matchesSkills = (
+  item: DiscoveredPosting,
+  selectedSkills: ReadonlySet<string>
+) =>
+  selectedSkills.size === 0 ||
+  [...item.requiredSkills, ...item.preferredSkills].some((skill) =>
+    selectedSkills.has(skillKey(skill.name))
+  );
+
+const matchesIndustry = (item: DiscoveredPosting, industry: string) =>
+  industry.length === 0 ||
+  industry === "all" ||
+  normalizeText(item.company.industry) === industry;
+
+const matchesAllowance = (
+  item: DiscoveredPosting,
+  allowance: AllowanceFilter
+) => {
+  if (allowance === "paid") {
+    return item.allowanceCentavos !== null && item.allowanceCentavos > 0;
+  }
+
+  if (allowance === "unpaid") {
+    return item.allowanceCentavos === 0;
+  }
+
+  return true;
+};
+
+const matchesSchedule = (item: DiscoveredPosting, schedule: ScheduleFilter) =>
+  schedule === "all" || item.scheduleCategory === schedule;
+
+const matchesClosing = (
+  item: DiscoveredPosting,
+  closingLimit: number | null,
+  todayKey: string
+) =>
+  closingLimit === null ||
+  daysUntilDate(item.deadline, todayKey) <= closingLimit;
+
+const matchesStartFrom = (item: DiscoveredPosting, startFrom: string) =>
+  startFrom.length === 0 ||
+  (item.expectedStartDate !== null &&
+    item.expectedStartDate.slice(0, 10) >= startFrom);
+
+const matchesStartTo = (item: DiscoveredPosting, startTo: string) =>
+  startTo.length === 0 ||
+  (item.expectedStartDate !== null &&
+    item.expectedStartDate.slice(0, 10) <= startTo);
+
+const matchesEligibility = (
+  item: DiscoveredPosting,
+  eligibility: EligibilityFilter
+) => eligibility !== "eligible" || item.eligibility.eligible;
 
 export const filterDiscoveredPostings = (
   items: readonly DiscoveredPosting[],
@@ -733,107 +897,23 @@ export const filterDiscoveredPostings = (
   const location = normalizeText(query.location);
   const industry = normalizeText(query.industry);
   const selectedSkills = new Set(query.skills.map(skillKey));
-  const closingLimit =
-    query.closing === "any" ? null : Number(query.closing);
+  const closingLimit = query.closing === "any" ? null : Number(query.closing);
 
-  return items.filter((item) => {
-    if (!postingIsVisible(item, todayKey)) {
-      return false;
-    }
-
-    if (keyword.length > 0) {
-      const haystack = normalizeText(
-        [
-          item.title,
-          item.company.name,
-          item.description,
-          ...item.requiredSkills.map((skill) => skill.name),
-          ...item.preferredSkills.map((skill) => skill.name),
-        ].join(" ")
-      );
-
-      if (!haystack.includes(keyword)) {
-        return false;
-      }
-    }
-
-    if (location.length > 0 && !normalizeText(item.location).includes(location)) {
-      return false;
-    }
-
-    if (query.program !== "all" && query.program.length > 0) {
-      const programMatches =
-        item.eligibleAllPrograms ||
-        item.programs.some((program) => program.slug === query.program);
-
-      if (!programMatches) {
-        return false;
-      }
-    }
-
-    if (selectedSkills.size > 0) {
-      const listingSkills = [
-        ...item.requiredSkills.map((skill) => skillKey(skill.name)),
-        ...item.preferredSkills.map((skill) => skillKey(skill.name)),
-      ];
-
-      if (!listingSkills.some((skill) => selectedSkills.has(skill))) {
-        return false;
-      }
-    }
-
-    if (
-      industry.length > 0 &&
-      industry !== "all" &&
-      normalizeText(item.company.industry) !== industry
-    ) {
-      return false;
-    }
-
-    if (query.allowance === "paid" && !(item.allowanceCentavos !== null && item.allowanceCentavos > 0)) {
-      return false;
-    }
-
-    if (query.allowance === "unpaid" && item.allowanceCentavos !== 0) {
-      return false;
-    }
-
-    if (query.schedule !== "all" && item.scheduleCategory !== query.schedule) {
-      return false;
-    }
-
-    if (closingLimit !== null) {
-      const days = daysUntilDate(item.deadline, todayKey);
-
-      if (days > closingLimit) {
-        return false;
-      }
-    }
-
-    if (query.startFrom.length > 0) {
-      if (
-        item.expectedStartDate === null ||
-        item.expectedStartDate.slice(0, 10) < query.startFrom
-      ) {
-        return false;
-      }
-    }
-
-    if (query.startTo.length > 0) {
-      if (
-        item.expectedStartDate === null ||
-        item.expectedStartDate.slice(0, 10) > query.startTo
-      ) {
-        return false;
-      }
-    }
-
-    if (query.eligibility === "eligible" && !item.eligibility.eligible) {
-      return false;
-    }
-
-    return true;
-  });
+  return items.filter(
+    (item) =>
+      postingIsVisible(item, todayKey) &&
+      matchesKeyword(item, keyword) &&
+      matchesLocation(item, location) &&
+      matchesProgram(item, query.program) &&
+      matchesSkills(item, selectedSkills) &&
+      matchesIndustry(item, industry) &&
+      matchesAllowance(item, query.allowance) &&
+      matchesSchedule(item, query.schedule) &&
+      matchesClosing(item, closingLimit, todayKey) &&
+      matchesStartFrom(item, query.startFrom) &&
+      matchesStartTo(item, query.startTo) &&
+      matchesEligibility(item, query.eligibility)
+  );
 };
 
 const publishedValue = (item: DiscoveredPosting) =>
@@ -902,20 +982,18 @@ const compareAllowance = (
     return leftOrdered ? -1 : 1;
   }
 
-  if (leftOrdered && rightOrdered) {
-    const diff = (rightDaily ?? 0) - (leftDaily ?? 0);
+  let diff = 0;
 
-    if (diff !== 0) {
-      return diff;
-    }
+  if (leftOrdered && rightOrdered) {
+    diff = (rightDaily ?? 0) - (leftDaily ?? 0);
   } else {
     const leftRaw = left.allowanceCentavos ?? -1;
     const rightRaw = right.allowanceCentavos ?? -1;
-    const diff = rightRaw - leftRaw;
+    diff = rightRaw - leftRaw;
+  }
 
-    if (diff !== 0) {
-      return diff;
-    }
+  if (diff !== 0) {
+    return diff;
   }
 
   return (
@@ -976,10 +1054,10 @@ export const sortDiscoveredPostings = (
     return compareSort(left, right, sort);
   });
 
-export const defaultTabFor = (profileSufficient: boolean): DiscoveryPostingTab =>
+export const defaultTabFor = (profileSufficient: boolean) =>
   profileSufficient ? "recommended" : "all";
 
-export const defaultSortFor = (tab: DiscoveryTab): DiscoverySort =>
+export const defaultSortFor = (tab: DiscoveryTab) =>
   tab === "recommended" ? "match" : "newest";
 
 export const closedBookmarkReason = "Closed";
@@ -994,10 +1072,7 @@ const hiddenPostingStatuses = new Set([
   "archived",
 ]);
 
-export const bookmarkStateOf = (
-  record: BookmarkRecord,
-  todayKey: string
-): Exclude<BookmarkAvailabilityState, "available"> | "available" => {
+export const bookmarkStateOf = (record: BookmarkRecord, todayKey: string) => {
   if (
     record.postingArchived ||
     record.companyArchived ||
@@ -1054,9 +1129,7 @@ export const companyActiveOpenings = (
       item.company.slug === companySlug && postingIsVisible(item, todayKey)
   ).length;
 
-export const normalizeSavedSearchCriteria = (
-  criteria: DiscoveryCriteria
-): DiscoveryCriteria => ({
+export const normalizeSavedSearchCriteria = (criteria: DiscoveryCriteria) => ({
   ...criteria,
   skills: [...criteria.skills],
   tab: criteria.tab === "companies" ? "all" : criteria.tab,

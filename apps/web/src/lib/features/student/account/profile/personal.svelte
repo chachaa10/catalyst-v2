@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -36,10 +37,10 @@
 
 	let photoBusy = $state(false);
 	let personalBusy = $state(false);
-	let phoneNumber = $state(profile.phoneNumber ?? "");
-	let address = $state(profile.address ?? "");
-	let postalCode = $state(profile.postalCode ?? "");
-	let bio = $state(profile.bio ?? "");
+	let phoneNumber = $state(untrack(() => profile.phoneNumber ?? ""));
+	let address = $state(untrack(() => profile.address ?? ""));
+	let postalCode = $state(untrack(() => profile.postalCode ?? ""));
+	let bio = $state(untrack(() => profile.bio ?? ""));
 
 	const photoForm = $derived(form?.intent === "photo" ? form : undefined);
 	const photoError = $derived(photoForm?.error);
@@ -104,7 +105,7 @@
 				{#if profile.photoUrl}
 					<img
 						src={profile.photoUrl}
-						alt="Your profile photo"
+						alt="Your profile"
 						class="size-20 rounded-full border border-border object-cover"
 					/>
 				{:else}

@@ -67,11 +67,21 @@ const diffOf = (
     ? null
     : `${label}: ${displayOf(before)} → ${displayOf(after)}`;
 
-export interface ConsequenceInput<Before, After, ReadError, WriteError, R1, R2> {
+export interface ConsequenceInput<
+  Before,
+  After,
+  ReadError,
+  WriteError,
+  R1,
+  R2,
+> {
   readonly cookies: Cookies;
   readonly before: Effect.Effect<Option.Option<Before>, ReadError, R1>;
   readonly write: Effect.Effect<After, WriteError, R2>;
-  readonly changes: (before: Before, after: After) => readonly ConsequenceField[];
+  readonly changes: (
+    before: Before,
+    after: After
+  ) => readonly ConsequenceField[];
   readonly text: (after: After) => string;
   readonly noChangesText: (after: After) => string;
   readonly title: string;
@@ -269,18 +279,14 @@ export const decide: Decide = (input) =>
       feedback.changes = lines;
     }
 
-    return yield*
-      Effect.sync(() => {
-        setFlashFeedback(input.cookies, feedback);
+    return yield* Effect.sync(() => {
+      setFlashFeedback(input.cookies, feedback);
 
-        return after;
-      });
+      return after;
+    });
   });
 
-const feedbackFor = (
-  text: string,
-  options?: FlashOptions
-): FlashFeedback => {
+const feedbackFor = (text: string, options?: FlashOptions) => {
   const feedback: FlashFeedback = {
     text,
     tone: options?.tone ?? "success",

@@ -3,28 +3,21 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
-import type { Actor } from "@core/shared/actor";
-import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
-
 import type {
-  StudentApplicationDetail,
-  StudentApplicationListItem,
-  StudentApplyContext,
-  StudentDocumentLibrary,
-  StudentDocumentRef,
   StudentInterviewSummary,
-  StudentOfferDetail,
   StudentOfferRow,
-  StudentReapplyState,
-} from "../domain/application";
+} from "@core/modules/applications/domain/application";
 import {
   notApplicableReapplyStateFor,
   philippineDeadlineEndMs,
   postingOpenProblemFor,
   reapplyAvailabilityOutcomeFor,
   reapplyEligibilityOutcomeFor,
-} from "../domain/application-rules";
+} from "@core/modules/applications/domain/application-rules";
+import type { Actor } from "@core/shared/actor";
+import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
+
 import {
   buildInterviewSummary,
   sortStudentOfferRows,
@@ -139,7 +132,7 @@ const listUploadAuditTypes = async (
 export const loadStudentDocuments = async (
   client: TransactionClient,
   actor: Actor
-): Promise<StudentDocumentLibrary> => {
+) => {
   const studentId = studentIdOf(actor);
 
   const profile = await client.studentProfile.findUnique({
@@ -172,7 +165,7 @@ export const loadStudentDocuments = async (
   const refOf = (
     file: (typeof usable)[number],
     type: "resume" | "endorsement_letter"
-  ): StudentDocumentRef => ({
+  ) => ({
     fileName: file.originalFilename,
     id: file.slug,
     isProfileResume:
@@ -235,7 +228,7 @@ const reapplyStateFor = async (
     record: StudentApplicationRecord;
     studentId: bigint;
   }
-): Promise<StudentReapplyState> => {
+) => {
   const outcome = reapplyEligibilityOutcomeFor({
     enrollment: input.enrollment,
     now: input.now,
@@ -366,7 +359,7 @@ const interviewsForApplications = async (
 export const loadStudentApplicationList = async (
   client: TransactionClient,
   actor: Actor
-): Promise<StudentApplicationListItem[]> => {
+) => {
   const studentId = studentIdOf(actor);
   const now = new Date();
 
@@ -406,7 +399,7 @@ export const loadStudentApplicationDetail = async (
   client: TransactionClient,
   actor: Actor,
   applicationId: string
-): Promise<StudentApplicationDetail> => {
+) => {
   const studentId = studentIdOf(actor);
   const now = new Date();
 
@@ -490,7 +483,7 @@ export const loadStudentApplyContext = async (
   client: TransactionClient,
   actor: Actor,
   postingId: string
-): Promise<StudentApplyContext> => {
+) => {
   const studentId = studentIdOf(actor);
   const now = new Date();
 
@@ -669,7 +662,7 @@ export const loadStudentApplicationDocument = async (
 export const loadStudentOffers = async (
   client: TransactionClient,
   actor: Actor
-): Promise<StudentOfferRow[]> => {
+) => {
   const studentId = studentIdOf(actor);
 
   const offerInputs = await client.offer.findMany({
@@ -690,7 +683,7 @@ export const loadStudentOfferDetail = async (
   client: TransactionClient,
   actor: Actor,
   offerId: string
-): Promise<StudentOfferDetail> => {
+) => {
   const studentId = studentIdOf(actor);
 
   const offerInput = await client.offer.findFirst({
@@ -718,7 +711,7 @@ export const loadOfferComparison = async (
   client: TransactionClient,
   actor: Actor,
   offerIds: string[]
-): Promise<StudentOfferRow[]> => {
+) => {
   const studentId = studentIdOf(actor);
 
   if (offerIds.length > 3) {

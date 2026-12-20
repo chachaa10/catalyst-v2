@@ -1,169 +1,163 @@
-import type { StatusTone } from "#lib/components/app/types.ts";
-
 import type {
-	OjtCompletionState,
-	OjtPlacementStatusKey,
-	OjtTimeRecordStatusKey,
-	OjtWeeklyReportStatusKey,
+  OjtCompletionState,
+  OjtPlacementStatusKey,
+  OjtTimeRecordStatusKey,
+  OjtWeeklyReportStatusKey,
 } from "./types.ts";
 
-export const ojtPlacementTone = (key: OjtPlacementStatusKey): StatusTone => {
-	if (key === "active") {
-		return "active";
-	}
+export const ojtPlacementTone = (key: OjtPlacementStatusKey) => {
+  if (key === "active") {
+    return "active";
+  }
 
-	if (key === "completed") {
-		return "success";
-	}
+  if (key === "completed") {
+    return "success";
+  }
 
-	if (key === "pending_requirements" || key === "inactive") {
-		return "warning";
-	}
+  if (key === "pending_requirements" || key === "inactive") {
+    return "warning";
+  }
 
-	if (key === "pending_deployment") {
-		return "attention";
-	}
+  if (key === "pending_deployment") {
+    return "attention";
+  }
 
-	if (key === "pending_completion_review") {
-		return "active";
-	}
+  if (key === "pending_completion_review") {
+    return "active";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
-export const ojtTimeRecordTone = (
-	key: OjtTimeRecordStatusKey
-): StatusTone => {
-	if (key === "approved") {
-		return "success";
-	}
+export const ojtTimeRecordTone = (key: OjtTimeRecordStatusKey) => {
+  if (key === "approved") {
+    return "success";
+  }
 
-	if (key === "submitted") {
-		return "attention";
-	}
+  if (key === "submitted") {
+    return "attention";
+  }
 
-	if (key === "needs_revision") {
-		return "warning";
-	}
+  if (key === "needs_revision") {
+    return "warning";
+  }
 
-	if (key === "rejected") {
-		return "danger";
-	}
+  if (key === "rejected") {
+    return "danger";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
-export const ojtWeeklyReportTone = (
-	key: OjtWeeklyReportStatusKey
-): StatusTone => {
-	if (key === "approved") {
-		return "success";
-	}
+export const ojtWeeklyReportTone = (key: OjtWeeklyReportStatusKey) => {
+  if (key === "approved") {
+    return "success";
+  }
 
-	if (key === "submitted") {
-		return "attention";
-	}
+  if (key === "submitted") {
+    return "attention";
+  }
 
-	if (key === "needs_revision") {
-		return "warning";
-	}
+  if (key === "needs_revision") {
+    return "warning";
+  }
 
-	if (key === "rejected") {
-		return "danger";
-	}
+  if (key === "rejected") {
+    return "danger";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
 export const ojtCompletionTone = (
-	state: OjtCompletionState,
-	statusKey: OjtPlacementStatusKey
-): StatusTone => {
-	if (state === "completed") {
-		return "success";
-	}
+  state: OjtCompletionState,
+  statusKey: OjtPlacementStatusKey
+) => {
+  if (state === "completed") {
+    return "success";
+  }
 
-	if (state === "target_reached") {
-		return statusKey === "pending_completion_review" ? "attention" : "active";
-	}
+  if (state === "target_reached") {
+    return statusKey === "pending_completion_review" ? "attention" : "active";
+  }
 
-	if (state === "below_target" || state === "no_target") {
-		return "warning";
-	}
+  if (state === "below_target" || state === "no_target") {
+    return "warning";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
-export const ojtRequestStatusTone = (label: string): StatusTone => {
-	const normalized = label.trim().toLowerCase();
+export const ojtRequestStatusTone = (label: string) => {
+  const normalized = label.trim().toLowerCase();
 
-	if (normalized === "approved") {
-		return "success";
-	}
+  if (normalized === "approved") {
+    return "success";
+  }
 
-	if (normalized === "rejected") {
-		return "danger";
-	}
+  if (normalized === "rejected") {
+    return "danger";
+  }
 
-	if (normalized === "pending" || normalized === "under review") {
-		return "attention";
-	}
+  if (normalized === "pending" || normalized === "under review") {
+    return "attention";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
-export const ojtEvidenceTone = (statusKey: string): StatusTone => {
-	if (statusKey === "approved") {
-		return "success";
-	}
+export const ojtEvidenceTone = (statusKey: string) => {
+  if (statusKey === "approved") {
+    return "success";
+  }
 
-	if (statusKey === "rejected") {
-		return "danger";
-	}
+  if (statusKey === "rejected") {
+    return "danger";
+  }
 
-	if (statusKey === "needs_revision") {
-		return "warning";
-	}
+  if (statusKey === "needs_revision") {
+    return "warning";
+  }
 
-	if (statusKey === "submitted") {
-		return "active";
-	}
+  if (statusKey === "submitted") {
+    return "active";
+  }
 
-	if (statusKey === "under_review" || statusKey === "draft") {
-		return "attention";
-	}
+  if (statusKey === "under_review" || statusKey === "draft") {
+    return "attention";
+  }
 
-	return "neutral";
+  return "neutral";
 };
 
 export const formatFileSize = (bytes: number) => {
-	if (!Number.isFinite(bytes) || bytes <= 0) {
-		return "0 KB";
-	}
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 KB";
+  }
 
-	if (bytes < 1024 * 1024) {
-		return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-	}
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
 
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 const manilaTime = new Intl.DateTimeFormat("en-PH", {
-	hour: "numeric",
-	minute: "2-digit",
-	timeZone: "Asia/Manila",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "Asia/Manila",
 });
 
 export const formatManilaTime = (value: string | null | undefined) => {
-	if (value === null || value === undefined || value.length === 0) {
-		return "Not set";
-	}
+  if (value === null || value === undefined || value.length === 0) {
+    return "Not set";
+  }
 
-	const date = new Date(value);
+  const date = new Date(value);
 
-	if (Number.isNaN(date.getTime())) {
-		return "Not set";
-	}
+  if (Number.isNaN(date.getTime())) {
+    return "Not set";
+  }
 
-	return manilaTime.format(date);
+  return manilaTime.format(date);
 };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -54,6 +55,7 @@
 
 	const selectedDate = $derived(workspace.selectedDate);
 	const selectedRecord = $derived(workspace.selectedRecord);
+
 	const selectedDay = $derived(
 		workspace.days.find((day) => day.date === selectedDate)
 	);
@@ -62,21 +64,25 @@
 		`${date}|${record?.slug ?? ""}|${record?.updatedAt ?? ""}|${record?.status ?? ""}`;
 
 	let mode = $state<"intervals" | "simple">("simple");
-	let startTime = $state(selectedRecord?.timeIn ?? "");
-	let endTime = $state(selectedRecord?.timeOut ?? "");
-	let breakMinutes = $state(String(selectedRecord?.breakMinutes ?? 0));
-	let intervals = $state<IntervalRow[]>([
-		{
-			end: selectedRecord?.timeOut ?? "",
-			start: selectedRecord?.timeIn ?? "",
-		},
-	]);
+	let startTime = $state(untrack(() => selectedRecord?.timeIn ?? ""));
+	let endTime = $state(untrack(() => selectedRecord?.timeOut ?? ""));
+	let breakMinutes = $state(untrack(() => String(selectedRecord?.breakMinutes ?? 0)));
+
+	let intervals = $state<IntervalRow[]>(
+		untrack(() => [
+			{
+				end: selectedRecord?.timeOut ?? "",
+				start: selectedRecord?.timeIn ?? "",
+			},
+		])
+	);
+
 	let excessExplanation = $state("");
 	let offScheduleExplanation = $state("");
 	let prefillNote = $state("");
 	let busySave = $state(false);
 	let busySubmit = $state(false);
-	let lastKey = $state(selectionKey(selectedDate, selectedRecord));
+	let lastKey = $state(untrack(() => selectionKey(selectedDate, selectedRecord)));
 
 	const currentKey = $derived(selectionKey(selectedDate, selectedRecord));
 
@@ -102,7 +108,9 @@
 	const isLocked = $derived(
 		selectedRecord !== null && !isEditableStatus(selectedRecord.status)
 	);
+
 	const canWrite = $derived(workspace.canEdit && !isLocked);
+
 	const lockedReason = $derived(
 		selectedRecord === null ? null : lockedMessage(selectedRecord.status)
 	);
@@ -110,9 +118,11 @@
 	const saveFailure = $derived(
 		form !== undefined && form.intent === "save" ? form : undefined
 	);
+
 	const submitFailure = $derived(
 		form !== undefined && form.intent === "submit" ? form : undefined
 	);
+
 	const fieldErrors = $derived(saveFailure?.fieldErrors ?? {});
 	const workDateError = $derived(fieldErrors["workDate"]);
 	const startError = $derived(fieldErrors["startTime"]);
@@ -127,11 +137,13 @@
 			? form.saved
 			: undefined
 	);
+
 	const submittedBanner = $derived(
 		form?.submitted !== undefined && form.submitted.workDate === selectedDate
 			? form.submitted
 			: undefined
 	);
+
 	const voidError = $derived(
 		form !== undefined && form.intent === "void" ? form.error : undefined
 	);
@@ -152,6 +164,7 @@
 			workDate: selectedDate,
 		})
 	);
+
 	const previewSummary = $derived.by(() => {
 		if (preview.days.length === 0) {
 			return null;
@@ -164,7 +177,9 @@
 			)
 			.join(" · ");
 	});
+
 	const previewExcess = $derived(preview.days.some((day) => day.excessMinutes > 0));
+
 	const hasOffSchedule = $derived(
 		(selectedDay?.offSchedule ?? false) ||
 			preview.days.some((day) => day.offSchedule)
@@ -172,6 +187,7 @@
 
 	const previousEntry = $derived(workspace.latestRecord);
 	const usualSchedule = $derived(workspace.usualSchedule);
+
 	const usualBreakMinutes = $derived(
 		usualSchedule !== null &&
 			previousEntry !== null &&
@@ -180,6 +196,7 @@
 			? previousEntry.breakMinutes
 			: 0
 	);
+
 	const copyButtonLabel = $derived(
 		previousEntry === null
 			? "Copy previous entry"
@@ -208,11 +225,13 @@
 		label: string;
 		startTime: string;
 	}) => {
+		const { endTime: prefilledEnd, startTime: prefilledStart } = input;
+
 		mode = "simple";
-		startTime = input.startTime;
-		endTime = input.endTime;
+		startTime = prefilledStart;
+		endTime = prefilledEnd;
 		breakMinutes = String(input.breakMinutes);
-		intervals = [{ end: input.endTime, start: input.startTime }];
+		intervals = [{ end: prefilledEnd, start: prefilledStart }];
 		prefillNote = `Prefilled from ${input.label}. Review the times, then save the draft.`;
 	};
 </script>

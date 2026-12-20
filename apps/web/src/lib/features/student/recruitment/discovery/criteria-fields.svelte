@@ -58,7 +58,7 @@
 					value: programFacet.slug
 				}))
 			],
-			criteria.program !== "all" ? criteria.program : null
+			criteria.program === "all" ? null : criteria.program
 		)
 	);
 
@@ -71,7 +71,7 @@
 					value: industryFacet
 				}))
 			],
-			criteria.industry !== "all" ? criteria.industry : null
+			criteria.industry === "all" ? null : criteria.industry
 		)
 	);
 
@@ -144,7 +144,7 @@
 			type="single"
 			name="allowance"
 			bind:value={allowance}
-			items={allowanceOptions}
+			items={[...allowanceOptions]}
 		>
 			<Select.Trigger id={`${idPrefix}-allowance`} class="h-10 w-full justify-between">
 				<Select.Value placeholder="All allowances" />
@@ -167,7 +167,7 @@
 			type="single"
 			name="schedule"
 			bind:value={schedule}
-			items={scheduleOptions}
+			items={[...scheduleOptions]}
 		>
 			<Select.Trigger id={`${idPrefix}-schedule`} class="h-10 w-full justify-between">
 				<Select.Value placeholder="Any schedule" />
@@ -190,7 +190,7 @@
 			type="single"
 			name="closing"
 			bind:value={closing}
-			items={closingOptions}
+			items={[...closingOptions]}
 		>
 			<Select.Trigger id={`${idPrefix}-closing`} class="h-10 w-full justify-between">
 				<Select.Value placeholder="Any closing date" />
@@ -213,7 +213,7 @@
 			type="single"
 			name="eligibility"
 			bind:value={eligibility}
-			items={eligibilityOptions}
+			items={[...eligibilityOptions]}
 		>
 			<Select.Trigger id={`${idPrefix}-eligibility`} class="h-10 w-full justify-between">
 				<Select.Value placeholder="All internships" />
@@ -247,7 +247,7 @@
 				type="single"
 				name="sort"
 				bind:value={sort}
-				items={sortOptions}
+				items={[...sortOptions]}
 			>
 				<Select.Trigger id={`${idPrefix}-sort`} class="h-10 w-full justify-between">
 					<Select.Value placeholder="Best match" />

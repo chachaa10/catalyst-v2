@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import Overview from "#lib/features/student/account/profile/overview.svelte";
 	import Personal from "#lib/features/student/account/profile/personal.svelte";
 	import Skills from "#lib/features/student/account/profile/skills.svelte";
-	import type { ProfileActionData } from "#lib/features/student/account/profile/types.ts";
 
 	import type { ActionData, PageData } from "./$types";
 
@@ -52,7 +53,7 @@
 				{#each navItems as item (item.id)}
 					<li>
 						<a
-							href={`/student/profile?section=${item.id}`}
+							href={resolve(toAppPath(`/student/profile?section=${item.id}`))}
 							aria-current={data.section === item.id ? "page" : undefined}
 							class="inline-flex min-h-11 items-center rounded-t-md border-b-2 px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring {data.section ===
 							item.id

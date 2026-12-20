@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { untrack } from "svelte";
+	import { Option, Schema } from "effect";
 
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
@@ -15,6 +16,11 @@
 	import CriteriaFields from "./criteria-fields.svelte";
 	import type { SavedSearchListItem } from "./types.ts";
 	import { criteriaSummary } from "./view.ts";
+
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
 
 	interface Props {
 		facets: DiscoveryFacets | null;
@@ -55,6 +61,7 @@
 
 	const renameId = $props.id();
 	const summary = $derived(criteriaSummary(search.criteria, facets));
+
 	const liveCountLabel = $derived(
 		search.liveCount === null
 			? "Live count unavailable"
@@ -114,9 +121,9 @@
 						renameFieldErrors = {};
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-								const data = result.data as
-									| { error?: string; fieldErrors?: Record<string, string> }
-									| undefined;
+								const data = Option.getOrNull(
+									Schema.decodeUnknownOption(failureSchema)(result.data)
+								);
 								renameError =
 									data?.error ?? "Could not rename the saved search. Try again.";
 								renameFieldErrors = data?.fieldErrors ?? {};
@@ -143,10 +150,10 @@
 							name="name"
 							bind:value={renameName}
 							maxlength={100}
-							aria-invalid={renameFieldErrors.name ? "true" : undefined}
+							aria-invalid={renameFieldErrors["name"] ? "true" : undefined}
 						/>
-						{#if renameFieldErrors.name}
-							<Field.FieldError>{renameFieldErrors.name}</Field.FieldError>
+						{#if renameFieldErrors["name"]}
+							<Field.FieldError>{renameFieldErrors["name"]}</Field.FieldError>
 						{/if}
 					</Field.Field>
 
@@ -197,9 +204,9 @@
 						editFieldErrors = {};
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-								const data = result.data as
-									| { error?: string; fieldErrors?: Record<string, string> }
-									| undefined;
+								const data = Option.getOrNull(
+									Schema.decodeUnknownOption(failureSchema)(result.data)
+								);
 								editError =
 									data?.error ?? "Could not update the saved search. Try again.";
 								editFieldErrors = data?.fieldErrors ?? {};
@@ -230,10 +237,10 @@
 							name="name"
 							bind:value={editName}
 							maxlength={100}
-							aria-invalid={editFieldErrors.name ? "true" : undefined}
+							aria-invalid={editFieldErrors["name"] ? "true" : undefined}
 						/>
-						{#if editFieldErrors.name}
-							<Field.FieldError>{editFieldErrors.name}</Field.FieldError>
+						{#if editFieldErrors["name"]}
+							<Field.FieldError>{editFieldErrors["name"]}</Field.FieldError>
 						{/if}
 					</Field.Field>
 
@@ -293,7 +300,9 @@
 						deleteError = "";
 						return async ({ result, update }) => {
 							if (result.type === "failure") {
-								const data = result.data as { error?: string } | undefined;
+									const data = Option.getOrNull(
+									Schema.decodeUnknownOption(failureSchema)(result.data)
+								);
 								deleteError =
 									data?.error ?? "Could not delete the saved search. Try again.";
 								deletePending = false;

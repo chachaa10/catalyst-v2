@@ -14,13 +14,17 @@
 
 	let { view }: Props = $props();
 
-	const arrangementLabel = $derived(
-		view.workArrangement === null
-			? "Not set"
-			: view.workArrangement === "onsite"
-				? "Onsite"
-				: view.workArrangement
-	);
+	const arrangementLabel = $derived.by(() => {
+		if (view.workArrangement === null) {
+			return "Not set";
+		}
+
+		if (view.workArrangement === "onsite") {
+			return "Onsite";
+		}
+
+		return view.workArrangement;
+	});
 </script>
 
 <section
@@ -62,7 +66,7 @@
 				{view.studentName || "Not set"}
 			</dd>
 			<dd class="text-xs break-words text-muted-foreground">
-				{view.placement.programName} ({view.placement.programCode}){#if view.placement.sectionName}{" · "}{view.placement.sectionName}{/if}
+				{view.placement.programName} ({view.placement.programCode}){#if view.placement.sectionName} · {view.placement.sectionName}{/if}
 			</dd>
 		</div>
 		<div class="min-w-0">

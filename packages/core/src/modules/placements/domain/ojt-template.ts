@@ -46,12 +46,7 @@ export const templateInstructionsProblem = (instructions: string) => {
 export const nextTemplateVersion = (current: number | null) =>
   (current ?? 0) + 1;
 
-export const templateInstructionsProblemReason = (
-  instructions: string
-):
-  | "template_instructions_too_long"
-  | "template_instructions_too_short"
-  | null => {
+export const templateInstructionsProblemReason = (instructions: string) => {
   const text = instructions.trim();
 
   if (text.length < templateInstructionsMinLength) {

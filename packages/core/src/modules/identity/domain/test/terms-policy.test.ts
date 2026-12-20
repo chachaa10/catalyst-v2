@@ -31,7 +31,7 @@ const isDatabase = Schema.declare<Database>(
 );
 
 const fakeDatabase = Schema.decodeUnknownSync(isDatabase)({
-  $transaction: async <A>(run: (client: Database) => Promise<A>): Promise<A> =>
+  $transaction: async <A>(run: (client: Database) => Promise<A>) =>
     await run(fakeDatabase),
 });
 

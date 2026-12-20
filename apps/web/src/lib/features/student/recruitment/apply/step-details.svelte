@@ -18,7 +18,7 @@
 		StudentApplyPosting
 	} from "@catalyst-v2/core/applications";
 
-	import { allowanceSummary } from "../shared/format.ts";
+	import { allowanceSummary } from "#lib/features/student/recruitment/shared/format.ts";
 
 	interface Props {
 		applicant: StudentApplyApplicant;
@@ -39,13 +39,18 @@
 	const allowance = $derived(
 		allowanceSummary(posting.allowanceCentavos, posting.allowanceContext)
 	);
-	const payLabel = $derived(
-		posting.allowanceCentavos === null
-			? "Not stated"
-			: posting.allowanceCentavos === 0
-				? "Unpaid"
-				: `${allowance.label} · ${allowance.period}`
-	);
+
+	const payLabel = $derived.by(() => {
+		if (posting.allowanceCentavos === null) {
+			return "Not stated";
+		}
+
+		if (posting.allowanceCentavos === 0) {
+			return "Unpaid";
+		}
+
+		return `${allowance.label} · ${allowance.period}`;
+	});
 </script>
 
 <div class="flex flex-col gap-6">

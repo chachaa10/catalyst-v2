@@ -8,7 +8,8 @@
 	import Tick02Icon from "@hugeicons/core-free-icons/Tick02Icon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import { Option, Schema } from "effect";
+	import type { SubmitFunction } from "$app/forms";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -25,7 +26,7 @@
 
 	import type { StudentApplicationEvent } from "@catalyst-v2/core/applications";
 
-	import { formatPhilippineDateTime } from "../shared/format.ts";
+	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 	import type { ApplicationDetailPageData } from "./types.ts";
 	import {
 		applicationStatusLabel,
@@ -40,6 +41,15 @@
 	interface Props {
 		data: ApplicationDetailPageData;
 	}
+
+	const confirmFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+	});
+
+	const rescheduleFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
 
 	let { data }: Props = $props();
 
@@ -77,16 +87,20 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as { error?: string } | undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(confirmFailureSchema)(result.data)
+				);
 
 				confirmBusy = false;
 				confirmError = payload?.error ?? "Could not confirm attendance. Try again.";
+
 				return;
 			}
 
 			if (result.type === "error") {
 				confirmBusy = false;
 				confirmError = "Could not confirm attendance. Try again.";
+
 				return;
 			}
 
@@ -102,20 +116,22 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(rescheduleFailureSchema)(result.data)
+				);
 
 				rescheduleBusy = false;
 				rescheduleError =
 					payload?.error ?? "Could not send the reschedule request. Try again.";
-				rescheduleFieldError = payload?.fieldErrors?.reason ?? null;
+				rescheduleFieldError = payload?.fieldErrors?.["reason"] ?? null;
+
 				return;
 			}
 
 			if (result.type === "error") {
 				rescheduleBusy = false;
 				rescheduleError = "Could not send the reschedule request. Try again.";
+
 				return;
 			}
 

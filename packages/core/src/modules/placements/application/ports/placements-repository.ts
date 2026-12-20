@@ -1,9 +1,7 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { PlacementError } from "../placement-errors";
 
 export interface PlacementRow {
   adviserId: string;
@@ -70,27 +68,19 @@ export interface PlacementsRepositoryContract {
     effectiveDate: Date;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<
-    PlacementWrite<PlacementEnd>,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<PlacementWrite<PlacementEnd>, PlacementError>;
   readonly getPlacement: (
     id: string,
     viewer: PlacementViewer
-  ) => Effect.Effect<
-    PlacementDetail | null,
-    PlacementError,
-    TransactionService
-  >;
+  ) => Effect.Effect<PlacementDetail | null, PlacementError>;
   readonly listAdvisers: (
     input: Record<string, never>
-  ) => Effect.Effect<AdviserOption[], PlacementError, TransactionService>;
+  ) => Effect.Effect<AdviserOption[], PlacementError>;
   readonly listPlacements: (query: {
     search: string;
     status?: PlacementStatus;
     viewer: PlacementViewer;
-  }) => Effect.Effect<PlacementRow[], PlacementError, TransactionService>;
+  }) => Effect.Effect<PlacementRow[], PlacementError>;
 }
 
 export class PlacementsRepository extends Context.Service<

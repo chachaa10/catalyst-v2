@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import AttachmentIcon from "@hugeicons/core-free-icons/AttachmentIcon";
@@ -173,7 +175,7 @@
 									{#each message.attachments as attachment (attachment.id)}
 										<li>
 											<a
-												href={attachment.href}
+												href={resolve(toAppPath(attachment.href))}
 												class="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground no-underline outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 												aria-label={`Download ${attachment.fileName}`}
 											>

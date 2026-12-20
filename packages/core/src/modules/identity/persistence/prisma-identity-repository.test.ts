@@ -559,12 +559,13 @@ describe("Prisma identity repository permission grants", () => {
       )
     );
 
-    expect(result._tag).toBe("Failure");
-
-    if (result._tag === "Failure") {
-      expect(result.failure._tag).toBe("IdentityDatabaseError");
-      expect(result.failure.reason).toBe("could_not_save_the_permissions");
-    }
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: {
+        _tag: "IdentityDatabaseError",
+        reason: "could_not_save_the_permissions",
+      },
+    });
 
     expect(auditRows).toHaveLength(1);
   });

@@ -18,6 +18,7 @@
 
 	let busy = $state(false);
 	const resuming = $derived(context.existingThreadSlug !== null);
+
 	const idleLabel = $derived(
 		resuming ? "Resume conversation" : "Start conversation"
 	);

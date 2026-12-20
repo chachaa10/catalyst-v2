@@ -8,7 +8,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
-	import { formatBytes } from "../profile/helpers.ts";
+	import { formatBytes } from "#lib/features/student/account/profile/helpers.ts";
 
 	interface Props {
 		file: LibraryFileRow;
@@ -16,23 +16,33 @@
 
 	let { file }: Props = $props();
 
-	const typeLabel = $derived(
-		file.mimeType === "application/pdf"
-			? "PDF"
-			: file.mimeType === "image/png"
-				? "PNG"
-				: file.mimeType === "image/jpeg"
-					? "JPEG"
-					: file.mimeType
-	);
+	const typeLabel = $derived.by(() => {
+		if (file.mimeType === "application/pdf") {
+			return "PDF";
+		}
 
-	const statusLabel = $derived(
-		file.kind === "resume"
-			? "Current résumé"
-			: file.kind === "previous_resume"
-				? "Earlier version"
-				: "Supporting"
-	);
+		if (file.mimeType === "image/png") {
+			return "PNG";
+		}
+
+		if (file.mimeType === "image/jpeg") {
+			return "JPEG";
+		}
+
+		return file.mimeType;
+	});
+
+	const statusLabel = $derived.by(() => {
+		if (file.kind === "resume") {
+			return "Current résumé";
+		}
+
+		if (file.kind === "previous_resume") {
+			return "Earlier version";
+		}
+
+		return "Supporting";
+	});
 
 	const statusTone = $derived(
 		file.kind === "resume"

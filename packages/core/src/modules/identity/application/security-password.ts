@@ -44,7 +44,7 @@ export const validatePasswordChange = Effect.fn(
   });
 
   const fieldErrors: Record<string, string> = {};
-  const newPassword = input.fields.newPassword;
+  const { newPassword } = input.fields;
 
   if (input.fields.currentPassword.length === 0) {
     fieldErrors["currentPassword"] = "Enter your current password.";

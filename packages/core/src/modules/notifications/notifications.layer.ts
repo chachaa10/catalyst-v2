@@ -2,6 +2,7 @@ import { resilientNoticeMailerLayer } from "@core/modules/notifications/applicat
 import { notificationUnavailableError } from "@core/modules/notifications/application/notification-errors";
 import type { ResiliencePolicy } from "@core/shared/resilience";
 import { Effect, Layer } from "effect";
+
 import { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
 import { InboxWritesRepository } from "./application/ports/inbox-writes-repository";
 import { NoticeMailer } from "./application/ports/notice-mailer";

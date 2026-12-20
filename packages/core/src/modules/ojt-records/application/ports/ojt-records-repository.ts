@@ -1,29 +1,19 @@
+import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type {
   OjtRecordsDetailFacts,
   OjtRecordsOverviewFacts,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { OjtRecordsError } from "../ojt-records-errors";
 
 export interface OjtRecordsRepositoryContract {
   readonly readStudentRecordsDetail: (input: {
     placementSlug: string;
     userId: string;
-  }) => Effect.Effect<
-    OjtRecordsDetailFacts | null,
-    OjtRecordsError,
-    TransactionService
-  >;
+  }) => Effect.Effect<OjtRecordsDetailFacts | null, OjtRecordsError>;
   readonly readStudentRecordsOverview: (input: {
     userId: string;
-  }) => Effect.Effect<
-    OjtRecordsOverviewFacts,
-    OjtRecordsError,
-    TransactionService
-  >;
+  }) => Effect.Effect<OjtRecordsOverviewFacts, OjtRecordsError>;
 }
 
 export class OjtRecordsRepository extends Context.Service<

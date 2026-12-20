@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { FileStorage } from "@catalyst-v2/core/documents";
+import { createAccountCorrection } from "@catalyst-v2/core/requests";
+import { databaseError } from "@catalyst-v2/core/shared/errors";
 import {
   openProfilePhoto,
   profileCorrectionSchema,
@@ -13,11 +16,8 @@ import {
   saveStudentSkills,
   validateProfilePhotoUpload,
 } from "@catalyst-v2/core/students";
-import { FileStorage } from "@catalyst-v2/core/documents";
 import type { Actor, StudentProfileView } from "@catalyst-v2/core/students";
-import { createAccountCorrection } from "@catalyst-v2/core/requests";
-import { databaseError } from "@catalyst-v2/core/shared/errors";
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 
 import type {
   ProfileActionData,
@@ -55,28 +55,23 @@ export const formTexts = (formData: FormData, name: string) =>
     .getAll(name)
     .flatMap((value) => (value instanceof File ? [] : [value]));
 
-const fieldErrorsFrom = (cause: unknown): Record<string, string> => {
+const fieldErrorsFrom = (cause: unknown) => {
   if (
-    typeof cause !== "object" ||
-    cause === null ||
-    !("fieldErrors" in cause)
+    !Predicate.isObjectOrArray(cause) ||
+    !Predicate.hasProperty(cause, "fieldErrors")
   ) {
     return {};
   }
 
   const candidate = cause.fieldErrors;
 
-  if (
-    typeof candidate !== "object" ||
-    candidate === null ||
-    Array.isArray(candidate)
-  ) {
+  if (!Predicate.isObject(candidate)) {
     return {};
   }
 
   return Object.fromEntries(
-    Object.entries(candidate).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string"
+    Object.entries(candidate).filter((entry): entry is [string, string] =>
+      Predicate.isString(entry[1])
     )
   );
 };
@@ -85,7 +80,7 @@ export const actionFailure = (
   cause: unknown,
   intent: string,
   labels?: Record<string, string>
-): BridgeFailure => {
+) => {
   const failure = diagnose(cause, labels);
 
   const fieldErrors = {
@@ -109,21 +104,26 @@ export const actionFailure = (
     payload.fieldErrors = fieldErrors;
   }
 
-  return { failure: payload, ok: false, status };
+  return {
+    failure: payload,
+    ok: false,
+    status,
+  } satisfies BridgeFailure;
 };
 
 export const protectedFieldAttempt = (formData: FormData) =>
   profileProtectedFields.some((field) => formData.has(field));
 
-export const protectedFieldFailure = (intent: string): BridgeFailure => ({
-  failure: {
-    error:
-      "Protected fields cannot be edited here. Send a correction request to Admin to change them.",
-    intent,
-  },
-  ok: false,
-  status: 400,
-});
+export const protectedFieldFailure = (intent: string) =>
+  ({
+    failure: {
+      error:
+        "Protected fields cannot be edited here. Send a correction request to Admin to change them.",
+      intent,
+    },
+    ok: false,
+    status: 400,
+  }) satisfies BridgeFailure;
 
 const labelList = (labels: readonly string[]) => {
   if (labels.length <= 1) {
@@ -177,16 +177,16 @@ const skillsText = (result: {
   return parts.join(" ");
 };
 
-const protectedLabels: Record<string, string> = {
-  birthday: "Birthday",
-  email: "Email",
-  extensionName: "Extension name",
-  gender: "Gender",
-  givenName: "Given name",
-  middleName: "Middle name",
-  studentId: "Student ID",
-  surname: "Surname",
-};
+const protectedLabels = new Map<string, string>([
+  ["birthday", "Birthday"],
+  ["email", "Email"],
+  ["extensionName", "Extension name"],
+  ["gender", "Gender"],
+  ["givenName", "Given name"],
+  ["middleName", "Middle name"],
+  ["studentId", "Student ID"],
+  ["surname", "Surname"],
+]);
 
 const displayValue = (value: string | null | undefined) =>
   value === null || value === undefined || value.length === 0
@@ -208,25 +208,24 @@ export const storeBytes = async (
       return yield* storage.upload({ bytes, contentType, key: storageKey });
     }).pipe(
       Effect.as(true),
-      Effect.mapError(() =>
-        databaseError("Could not store the uploaded file.")
-      )
+      Effect.mapError(() => databaseError("Could not store the uploaded file."))
     )
   );
 
   return stored.ok;
 };
 
-export const readProfilePage = async (input: {
-  actor: Actor;
-}): Promise<ProfileReadResult> => {
+export const readProfilePage = async (input: { actor: Actor }) => {
   const result = await runServerEffect(readStudentProfile(input));
 
   if (!result.ok) {
-    return { kind: "error", message: diagnose(result.error).message };
+    return {
+      kind: "error",
+      message: diagnose(result.error).message,
+    } satisfies ProfileReadResult;
   }
 
-  return { kind: "ready", value: result.value };
+  return { kind: "ready", value: result.value } satisfies ProfileReadResult;
 };
 
 export const savePersonalFromForm = async (input: {
@@ -234,7 +233,7 @@ export const savePersonalFromForm = async (input: {
   formData: FormData;
   includeBio: boolean;
   intent: string;
-}): Promise<BridgeOutcome<ActionSuccess>> => {
+}) => {
   if (protectedFieldAttempt(input.formData)) {
     return protectedFieldFailure(input.intent);
   }
@@ -247,7 +246,7 @@ export const savePersonalFromForm = async (input: {
   };
 
   const decoded = await runServerEffect(
-    Schema.decodeUnknownEffect(profilePersonalSchema, { errors: "all" })(raw)
+    Schema.decodeEffect(profilePersonalSchema, { errors: "all" })(raw)
   );
 
   if (!decoded.ok) {
@@ -284,21 +283,21 @@ export const savePersonalFromForm = async (input: {
       intent: input.intent,
       saved: personalSaved(result.value.changes),
     },
-  };
+  } satisfies BridgeOutcome<ActionSuccess>;
 };
 
 export const saveSkillsFromForm = async (input: {
   actor: Actor;
   formData: FormData;
   intent: string;
-}): Promise<BridgeOutcome<ActionSuccess>> => {
+}) => {
   const raw = {
     preferredLocations: formText(input.formData, "preferredLocations"),
     skills: formTexts(input.formData, "skills"),
   };
 
   const decoded = await runServerEffect(
-    Schema.decodeUnknownEffect(profileSkillsSchema, { errors: "all" })(raw)
+    Schema.decodeEffect(profileSkillsSchema, { errors: "all" })(raw)
   );
 
   if (!decoded.ok) {
@@ -323,12 +322,7 @@ export const saveSkillsFromForm = async (input: {
     });
   }
 
-  const { added, changes, preferredLocations, removed, selectedCount } =
-    result.value;
-
-  const locationChanged = changes.some(
-    (change) => change.label === "Preferred locations"
-  );
+  const { added, changes, preferredLocations, removed } = result.value;
 
   if (changes.length === 0) {
     return {
@@ -340,7 +334,7 @@ export const saveSkillsFromForm = async (input: {
           title: "No changes",
         },
       },
-    };
+    } satisfies BridgeOutcome<ActionSuccess>;
   }
 
   const text = skillsText({ added, changes, removed });
@@ -363,14 +357,14 @@ export const saveSkillsFromForm = async (input: {
             : "Preferred locations updated",
       },
     },
-  };
+  } satisfies BridgeOutcome<ActionSuccess>;
 };
 
 export const saveCorrectionFromForm = async (input: {
   actor: Actor;
   formData: FormData;
   intent: string;
-}): Promise<BridgeOutcome<ActionSuccess>> => {
+}) => {
   const raw = {
     birthday: formText(input.formData, "birthday"),
     email: formText(input.formData, "email"),
@@ -384,7 +378,7 @@ export const saveCorrectionFromForm = async (input: {
   };
 
   const decoded = await runServerEffect(
-    Schema.decodeUnknownEffect(profileCorrectionSchema, { errors: "all" })(raw)
+    Schema.decodeEffect(profileCorrectionSchema, { errors: "all" })(raw)
   );
 
   if (!decoded.ok) {
@@ -430,7 +424,7 @@ export const saveCorrectionFromForm = async (input: {
       before: displayValue(
         row.previousValues === null ? null : (row.previousValues[key] ?? null)
       ),
-      label: protectedLabels[key] ?? key,
+      label: protectedLabels.get(key) ?? key,
     })
   );
 
@@ -444,14 +438,14 @@ export const saveCorrectionFromForm = async (input: {
         title: "Correction request sent",
       },
     },
-  };
+  } satisfies BridgeOutcome<ActionSuccess>;
 };
 
 export const uploadPhotoFromForm = async (input: {
   actor: Actor;
   formData: FormData;
   intent: string;
-}): Promise<BridgeOutcome<ActionSuccess>> => {
+}) => {
   const value = input.formData.get("photo");
 
   if (!(value instanceof File) || value.name.length === 0) {
@@ -463,7 +457,7 @@ export const uploadPhotoFromForm = async (input: {
       },
       ok: false,
       status: 400,
-    };
+    } satisfies BridgeFailure;
   }
 
   if (value.size === 0) {
@@ -475,7 +469,7 @@ export const uploadPhotoFromForm = async (input: {
       },
       ok: false,
       status: 400,
-    };
+    } satisfies BridgeFailure;
   }
 
   const bytes = new Uint8Array(await value.arrayBuffer());
@@ -505,7 +499,7 @@ export const uploadPhotoFromForm = async (input: {
       },
       ok: false,
       status: 503,
-    };
+    } satisfies BridgeFailure;
   }
 
   const saved = await runServerEffect(
@@ -547,12 +541,10 @@ export const uploadPhotoFromForm = async (input: {
             : "Profile photo replaced",
       },
     },
-  };
+  } satisfies BridgeOutcome<ActionSuccess>;
 };
 
-export const removePhotoFromForm = async (input: {
-  actor: Actor;
-}): Promise<BridgeOutcome<{ text: string; title: string }>> => {
+export const removePhotoFromForm = async (input: { actor: Actor }) => {
   const result = await runServerEffect(removeProfilePhoto(input));
 
   if (!result.ok) {
@@ -567,7 +559,7 @@ export const removePhotoFromForm = async (input: {
       },
       ok: false,
       status: 400,
-    };
+    } satisfies BridgeFailure;
   }
 
   const previous = result.value.previousFileName;
@@ -581,7 +573,7 @@ export const removePhotoFromForm = async (input: {
           : `Removed ${previous} from your profile.`,
       title: "Profile photo removed",
     },
-  };
+  } satisfies BridgeOutcome<ProfileSavedData>;
 };
 
 export const openPhotoFile = async (input: {

@@ -13,11 +13,8 @@
 
 	let { data, form }: Props = $props();
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as WarActionData)
-	);
+	const actionForm: WarActionData | undefined = $derived(form ?? undefined);
+
 	const blockedHref = $derived(
 		data.war.kind === "blocked" &&
 			(data.war.blockedCode === "no_placement" ||
@@ -25,11 +22,13 @@
 			? "/student/placement"
 			: "/student/war"
 	);
+
 	const blockedAction = $derived(
 		blockedHref === "/student/placement"
 			? "Open My placement"
 			: "Back to weekly reports"
 	);
+
 	const pageTitle = $derived(
 		data.war.kind === "ready"
 			? `Week ${data.war.weekNumber} · Weekly report`

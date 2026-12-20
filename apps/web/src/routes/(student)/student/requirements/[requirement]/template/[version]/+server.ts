@@ -1,24 +1,25 @@
 import { error } from "@sveltejs/kit";
 
-import { openRequirementTemplateDownload } from "#lib/server/student/requirements/download.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
+import { openRequirementTemplateDownload } from "#lib/server/student/requirements/download.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
-	const actor = await requireStudent(locals);
-	const outcome = await openRequirementTemplateDownload(actor, {
-		requirement: params.requirement,
-		version: params.version,
-	});
+  const actor = await requireStudent(locals);
 
-	if (!outcome.ok) {
-		error(outcome.status, outcome.message);
-	}
+  const outcome = await openRequirementTemplateDownload(actor, {
+    requirement: params.requirement,
+    version: params.version,
+  });
 
-	return await privateDownload({
-		fileName: outcome.value.fileName,
-		storageKey: outcome.value.storageKey,
-	});
+  if (!outcome.ok) {
+    error(outcome.status, outcome.message);
+  }
+
+  return await privateDownload({
+    fileName: outcome.value.fileName,
+    storageKey: outcome.value.storageKey,
+  });
 };

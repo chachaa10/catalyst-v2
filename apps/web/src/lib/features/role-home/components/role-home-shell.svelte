@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
@@ -149,13 +150,13 @@
 
 					<div class="mt-6 flex flex-col gap-1 border-t border-border pt-4">
 						<a
-							href={resolve("/privacy")}
+							href={resolve(toAppPath("/privacy"))}
 							class="rounded-md px-2 py-2 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						>
 							Privacy statement
 						</a>
 						<a
-							href={resolve("/terms-and-conditions")}
+							href={resolve(toAppPath("/terms-and-conditions"))}
 							class="rounded-md px-2 py-2 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 						>
 							Terms and conditions

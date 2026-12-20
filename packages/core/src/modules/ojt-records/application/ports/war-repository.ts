@@ -1,9 +1,7 @@
+import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { WarTimeRecordFact } from "@core/modules/ojt-records/domain/war-report";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { OjtRecordsError } from "../ojt-records-errors";
 
 export interface WarPlacementContext {
   readonly adviserName: string | null;
@@ -115,39 +113,31 @@ export interface WarRepositoryContract {
     placementId: string;
     weekEnd: string;
     weekStart: string;
-  }) => Effect.Effect<WarJournalEntry[], OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<WarJournalEntry[], OjtRecordsError>;
   readonly listReportHistory: (input: {
     reportSlug: string;
-  }) => Effect.Effect<WarHistoryEntry[], OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<WarHistoryEntry[], OjtRecordsError>;
   readonly listReports: (input: {
     placementId: string;
-  }) => Effect.Effect<WarReportRecord[], OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<WarReportRecord[], OjtRecordsError>;
   readonly listTimeRecords: (input: {
     placementId: string;
     weekEnd?: string | null;
     weekStart?: string | null;
-  }) => Effect.Effect<WarTimeRecordRow[], OjtRecordsError, TransactionService>;
+  }) => Effect.Effect<WarTimeRecordRow[], OjtRecordsError>;
   readonly readPlacementContext: (input: {
     actorId: string;
-  }) => Effect.Effect<
-    WarPlacementContext | null,
-    OjtRecordsError,
-    TransactionService
-  >;
+  }) => Effect.Effect<WarPlacementContext | null, OjtRecordsError>;
   readonly readReport: (input: {
     placementId: string;
     weekStart: string;
-  }) => Effect.Effect<
-    WarReportRecord | null,
-    OjtRecordsError,
-    TransactionService
-  >;
+  }) => Effect.Effect<WarReportRecord | null, OjtRecordsError>;
   readonly saveDraft: (
     input: WarSaveDraftInput
-  ) => Effect.Effect<WarSaveDraftResult, OjtRecordsError, TransactionService>;
+  ) => Effect.Effect<WarSaveDraftResult, OjtRecordsError>;
   readonly submitReport: (
     input: WarSubmitInput
-  ) => Effect.Effect<WarSubmitResult, OjtRecordsError, TransactionService>;
+  ) => Effect.Effect<WarSubmitResult, OjtRecordsError>;
 }
 
 export class WarRepository extends Context.Service<

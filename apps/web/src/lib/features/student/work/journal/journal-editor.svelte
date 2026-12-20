@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -42,12 +43,11 @@
 		query,
 		saved,
 		selectedDate,
-		selectedEntry,
-		today,
+		selectedEntry
 	}: Props = $props();
 
-	let entryId = $state<string | null>(selectedEntry?.id ?? null);
-	let body = $state(selectedEntry?.body ?? "");
+	let entryId = $state<string | null>(untrack(() => selectedEntry?.id ?? null));
+	let body = $state(untrack(() => selectedEntry?.body ?? ""));
 	let busy = $state(false);
 	let copyBusy = $state(false);
 	let copyNote = $state("");
@@ -57,7 +57,7 @@
 	const selectionKey = (date: string, entry: JournalEntryData | null) =>
 		`${date}|${entry?.id ?? ""}|${entry?.updatedAt ?? ""}`;
 
-	let lastKey = $state(selectionKey(selectedDate, selectedEntry));
+	let lastKey = $state(untrack(() => selectionKey(selectedDate, selectedEntry)));
 
 	const currentKey = $derived(selectionKey(selectedDate, selectedEntry));
 
@@ -75,31 +75,39 @@
 	const entryDate = $derived(selectedDate);
 	const characterCount = $derived(body.length);
 	const overLimit = $derived(characterCount > 4000);
+
 	const saveError = $derived(
 		form !== undefined && form.intent === "save" ? form.error : undefined
 	);
+
 	const bodyError = $derived(
-		form !== undefined && form.intent === "save" ? form.fieldErrors?.body : undefined
+		form !== undefined && form.intent === "save" ? form.fieldErrors?.["body"] : undefined
 	);
+
 	const dateError = $derived(
 		form !== undefined && form.intent === "save"
-			? form.fieldErrors?.entryDate
+			? form.fieldErrors?.["entryDate"]
 			: undefined
 	);
+
 	const activeSaved = $derived(
 		saved !== undefined && saved.entryDate === selectedDate ? saved : undefined
 	);
+
 	const deleteError = $derived(
 		form !== undefined && form.intent === "delete" ? form.error : undefined
 	);
+
 	const copyHref = $derived(
 		entryId === null ? null : copyHrefFor(entryId, selectedDate)
 	);
 
 	const copySelection = async () => {
 		const textarea = textareaRef;
+
 		const hasSelection =
 			textarea !== null && textarea.selectionStart !== textarea.selectionEnd;
+
 		const text =
 			hasSelection && textarea !== null
 				? body.slice(textarea.selectionStart, textarea.selectionEnd)

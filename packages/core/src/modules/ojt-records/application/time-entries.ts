@@ -72,7 +72,7 @@ export interface TimeWorkspaceReady {
 
 export type TimeWorkspaceView = TimeWorkspaceBlocked | TimeWorkspaceReady;
 
-const placementBlockedReason = (status: string): string | null => {
+const placementBlockedReason = (status: string) => {
   if (status === "active") {
     return null;
   }
@@ -108,13 +108,108 @@ const placementConflictReasonFor = (status: string) => {
   return "time_placement_ended" as const;
 };
 
-const withExcess = (
-  row: TimeRecordRowView,
-  dailyLimitMinutes: number
-): TimeRecordRowView => ({
+const withExcess = (row: TimeRecordRowView, dailyLimitMinutes: number) => ({
   ...row,
   excessMinutes: Math.max(0, row.renderedMinutes - dailyLimitMinutes),
 });
+
+const resolveWeekStart = (input: {
+  latestRecord: TimePrefillView | null;
+  requestedWeek: string;
+  today: string;
+}) => {
+  const currentWeekStart = startOfWeekDateOnly(input.today);
+
+  if (input.requestedWeek.length > 0 && isValidDateOnly(input.requestedWeek)) {
+    return startOfWeekDateOnly(input.requestedWeek);
+  }
+
+  if (input.latestRecord === null) {
+    return currentWeekStart;
+  }
+
+  const recentFloor = addDaysToDateOnly(input.today, -28);
+
+  if (input.latestRecord.workDate >= recentFloor) {
+    return startOfWeekDateOnly(input.latestRecord.workDate);
+  }
+
+  return currentWeekStart;
+};
+
+const groupRecordsByDate = (records: readonly TimeRecordRowView[]) => {
+  const recordsByDate = new Map<string, TimeRecordRowView[]>();
+
+  for (const record of records) {
+    const bucket = recordsByDate.get(record.workDate) ?? [];
+
+    bucket.push(record);
+    recordsByDate.set(record.workDate, bucket);
+  }
+
+  return recordsByDate;
+};
+
+const buildTimeDays = (input: {
+  dailyLimitMinutes: number;
+  recordsByDate: ReadonlyMap<string, TimeRecordRowView[]>;
+  scheduledWeekdays: readonly number[];
+  today: string;
+  weekStart: string;
+}) => {
+  const days: TimeDayView[] = [];
+
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = addDaysToDateOnly(input.weekStart, offset);
+    const dayRecords = input.recordsByDate.get(date) ?? [];
+
+    const totalRenderedMinutes = dayRecords.reduce(
+      (total, record) => total + record.renderedMinutes,
+      0
+    );
+
+    days.push({
+      date,
+      excessMinutes: Math.max(
+        0,
+        totalRenderedMinutes - input.dailyLimitMinutes
+      ),
+      isFuture: date > input.today,
+      isToday: date === input.today,
+      offSchedule: !input.scheduledWeekdays.includes(weekdayOfDateOnly(date)),
+      records: dayRecords,
+      totalRenderedMinutes,
+    });
+  }
+
+  return days;
+};
+
+const resolveSelectedDate = (input: {
+  days: readonly TimeDayView[];
+  requestedDate: string;
+  today: string;
+  weekEnd: string;
+  weekStart: string;
+}) => {
+  const requestedInWeek =
+    input.requestedDate.length > 0 &&
+    isValidDateOnly(input.requestedDate) &&
+    input.requestedDate >= input.weekStart &&
+    input.requestedDate <= input.weekEnd;
+
+  if (requestedInWeek) {
+    return input.requestedDate;
+  }
+
+  if (input.today >= input.weekStart && input.today <= input.weekEnd) {
+    return input.today;
+  }
+
+  const firstRecordDay = input.days.find((day) => day.records.length > 0);
+
+  return firstRecordDay === undefined ? input.weekStart : firstRecordDay.date;
+};
 
 export const readTimeWorkspace = Effect.fn("ojt-records.readTimeWorkspace")(
   function* readTimeWorkspace(input: {
@@ -149,19 +244,12 @@ export const readTimeWorkspace = Effect.fn("ojt-records.readTimeWorkspace")(
     }
 
     const { placement } = context;
-    const requestedWeek = input.week?.trim() ?? "";
-    const currentWeekStart = startOfWeekDateOnly(today);
-    let weekStart = currentWeekStart;
 
-    if (requestedWeek.length > 0 && isValidDateOnly(requestedWeek)) {
-      weekStart = startOfWeekDateOnly(requestedWeek);
-    } else if (context.latestRecord !== null) {
-      const recentFloor = addDaysToDateOnly(today, -28);
-
-      if (context.latestRecord.workDate >= recentFloor) {
-        weekStart = startOfWeekDateOnly(context.latestRecord.workDate);
-      }
-    }
+    const weekStart = resolveWeekStart({
+      latestRecord: context.latestRecord,
+      requestedWeek: input.week?.trim() ?? "",
+      today,
+    });
 
     const weekEnd = endOfWeekDateOnly(weekStart);
 
@@ -173,59 +261,23 @@ export const readTimeWorkspace = Effect.fn("ojt-records.readTimeWorkspace")(
     })).map((row) => withExcess(row, context.dailyLimitMinutes));
 
     const scheduledWeekdays = parseScheduleWeekdays(placement.schedule);
-    const recordsByDate = new Map<string, TimeRecordRowView[]>();
+    const recordsByDate = groupRecordsByDate(records);
 
-    for (const record of records) {
-      const bucket = recordsByDate.get(record.workDate) ?? [];
+    const days = buildTimeDays({
+      dailyLimitMinutes: context.dailyLimitMinutes,
+      recordsByDate,
+      scheduledWeekdays,
+      today,
+      weekStart,
+    });
 
-      bucket.push(record);
-      recordsByDate.set(record.workDate, bucket);
-    }
-
-    const days: TimeDayView[] = [];
-
-    for (let offset = 0; offset < 7; offset += 1) {
-      const date = addDaysToDateOnly(weekStart, offset);
-      const dayRecords = recordsByDate.get(date) ?? [];
-
-      const totalRenderedMinutes = dayRecords.reduce(
-        (total, record) => total + record.renderedMinutes,
-        0
-      );
-
-      days.push({
-        date,
-        excessMinutes: Math.max(
-          0,
-          totalRenderedMinutes - context.dailyLimitMinutes
-        ),
-        isFuture: date > today,
-        isToday: date === today,
-        offSchedule: !scheduledWeekdays.includes(weekdayOfDateOnly(date)),
-        records: dayRecords,
-        totalRenderedMinutes,
-      });
-    }
-
-    const requestedDate = input.date?.trim() ?? "";
-    let selectedDate = weekStart;
-
-    if (
-      requestedDate.length > 0 &&
-      isValidDateOnly(requestedDate) &&
-      requestedDate >= weekStart &&
-      requestedDate <= weekEnd
-    ) {
-      selectedDate = requestedDate;
-    } else if (today >= weekStart && today <= weekEnd) {
-      selectedDate = today;
-    } else {
-      const firstRecordDay = days.find((day) => day.records.length > 0);
-
-      if (firstRecordDay !== undefined) {
-        selectedDate = firstRecordDay.date;
-      }
-    }
+    const selectedDate = resolveSelectedDate({
+      days,
+      requestedDate: input.date?.trim() ?? "",
+      today,
+      weekEnd,
+      weekStart,
+    });
 
     const selectedRecords = recordsByDate.get(selectedDate) ?? [];
     const selectedRecord = selectedRecords[0] ?? null;

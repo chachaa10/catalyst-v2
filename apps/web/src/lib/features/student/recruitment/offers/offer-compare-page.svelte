@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -15,7 +16,7 @@
 	import {
 		allowanceSummary,
 		formatPhilippineDateTime
-	} from "../shared/format.ts";
+	} from "#lib/features/student/recruitment/shared/format.ts";
 	import type { OfferComparePageData } from "./types.ts";
 	import {
 		offerPayLabel,
@@ -30,7 +31,7 @@
 	let { data }: Props = $props();
 
 	let selected = $state<string[]>(
-		data.kind === "ready" ? data.selected.slice(0, 3) : []
+		untrack(() => (data.kind === "ready" ? data.selected.slice(0, 3) : []))
 	);
 
 	const toggle = (offerId: string, checked: boolean) => {
@@ -142,7 +143,6 @@
 				class="max-w-full min-w-0 overflow-x-auto rounded-xl border border-border bg-card"
 				role="region"
 				aria-label="Offer comparison table"
-				tabindex="0"
 			>
 				<table class="w-full min-w-[760px] border-collapse text-left text-sm">
 					<thead>

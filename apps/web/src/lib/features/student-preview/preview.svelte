@@ -324,7 +324,7 @@
 				aria-label="Prototype scenario"
 				class="w-[135px] sm:w-[158px]"
 				bind:value={scenario}
-				onchange={(event) => change((event.currentTarget as HTMLSelectElement).value)}
+				onchange={(event) => change(event.currentTarget.value)}
 			>
 				{#each scenarios as option (option)}
 					<NativeSelectOption value={option}>{lookupLabel(scenarioLabels, option) ?? option}</NativeSelectOption>

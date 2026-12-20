@@ -16,10 +16,9 @@
 	const requests = $derived(
 		data.dataRequests.kind === "ready" ? data.dataRequests.value : null
 	);
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as DataRequestActionData)
+
+	const actionForm: DataRequestActionData | undefined = $derived(
+		form ?? undefined
 	);
 </script>
 

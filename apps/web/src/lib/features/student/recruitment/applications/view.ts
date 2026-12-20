@@ -1,201 +1,212 @@
-import type { StatusTone } from "#lib/components/app/types.ts";
-
 import type {
-	StudentApplicationListItem,
-	StudentApplicationStatus,
-	StudentInterviewSummary
+  StudentApplicationListItem,
+  StudentApplicationStatus,
+  StudentInterviewSummary,
 } from "@catalyst-v2/core/applications";
+
+import type { StatusTone } from "#lib/components/app/types.ts";
 
 import type { ApplicationTab } from "./types.ts";
 
 export const applicationTabOptions: readonly {
-	label: string;
-	value: ApplicationTab;
+  label: string;
+  value: ApplicationTab;
 }[] = [
-	{ label: "All submitted", value: "all" },
-	{ label: "Drafts", value: "drafts" },
-	{ label: "Active", value: "active" },
-	{ label: "Interviews", value: "interviews" },
-	{ label: "Offers", value: "offers" },
-	{ label: "History", value: "history" }
+  { label: "All submitted", value: "all" },
+  { label: "Drafts", value: "drafts" },
+  { label: "Active", value: "active" },
+  { label: "Interviews", value: "interviews" },
+  { label: "Offers", value: "offers" },
+  { label: "History", value: "history" },
 ];
 
-export const applicationStatusLabels: Record<StudentApplicationStatus, string> = {
-	closed: "Closed",
-	expired: "Offer expired",
-	offer_accepted: "Offer accepted",
-	offer_declined: "Offer declined",
-	offered: "Offer received",
-	rejected: "Rejected",
-	shortlisted: "Shortlisted",
-	submitted: "Submitted",
-	under_review: "Under review",
-	withdrawn: "Withdrawn"
-};
+export const applicationStatusLabels: Record<StudentApplicationStatus, string> =
+  {
+    closed: "Closed",
+    expired: "Offer expired",
+    offer_accepted: "Offer accepted",
+    offer_declined: "Offer declined",
+    offered: "Offer received",
+    rejected: "Rejected",
+    shortlisted: "Shortlisted",
+    submitted: "Submitted",
+    under_review: "Under review",
+    withdrawn: "Withdrawn",
+  };
 
 const statusTones: Record<StudentApplicationStatus, StatusTone> = {
-	closed: "neutral",
-	expired: "warning",
-	offer_accepted: "success",
-	offer_declined: "attention",
-	offered: "attention",
-	rejected: "danger",
-	shortlisted: "active",
-	submitted: "active",
-	under_review: "active",
-	withdrawn: "neutral"
+  closed: "neutral",
+  expired: "warning",
+  offer_accepted: "success",
+  offer_declined: "attention",
+  offered: "attention",
+  rejected: "danger",
+  shortlisted: "active",
+  submitted: "active",
+  under_review: "active",
+  withdrawn: "neutral",
 };
 
-export const applicationStatusLabel = (status: string) =>
-	applicationStatusLabels[status as StudentApplicationStatus] ??
-	status.replaceAll("_", " ");
+const isApplicationStatus = (
+  status: string
+): status is StudentApplicationStatus =>
+  Object.hasOwn(applicationStatusLabels, status);
 
-export const applicationStatusTone = (status: string): StatusTone =>
-	statusTones[status as StudentApplicationStatus] ?? "neutral";
+export const applicationStatusLabel = (status: string) =>
+  isApplicationStatus(status)
+    ? applicationStatusLabels[status]
+    : status.replaceAll("_", " ");
+
+export const applicationStatusTone = (status: string) =>
+  isApplicationStatus(status) ? statusTones[status] : "neutral";
 
 export const applicationTabHref = (tab: ApplicationTab) =>
-	tab === "all" ? "/student/applications" : `/student/applications?tab=${tab}`;
+  tab === "all" ? "/student/applications" : `/student/applications?tab=${tab}`;
 
-const activeStatuses: readonly StudentApplicationStatus[] = [
-	"submitted",
-	"under_review",
-	"shortlisted",
-	"offered",
-	"offer_declined",
-	"expired"
-];
+const activeStatuses: ReadonlySet<StudentApplicationStatus> = new Set([
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+]);
 
-const historyStatuses: readonly StudentApplicationStatus[] = [
-	"offer_accepted",
-	"rejected",
-	"withdrawn",
-	"closed"
-];
+const historyStatuses: ReadonlySet<StudentApplicationStatus> = new Set([
+  "offer_accepted",
+  "rejected",
+  "withdrawn",
+  "closed",
+]);
 
 export const filterApplicationsByTab = (
-	items: StudentApplicationListItem[],
-	tab: ApplicationTab
+  items: StudentApplicationListItem[],
+  tab: ApplicationTab
 ) => {
-	if (tab === "all" || tab === "drafts") {
-		return tab === "all" ? items : [];
-	}
+  if (tab === "all" || tab === "drafts") {
+    return tab === "all" ? items : [];
+  }
 
-	if (tab === "active") {
-		return items.filter((item) => activeStatuses.includes(item.status));
-	}
+  if (tab === "active") {
+    return items.filter((item) => activeStatuses.has(item.status));
+  }
 
-	if (tab === "interviews") {
-		return items.filter((item) => item.interview !== null);
-	}
+  if (tab === "interviews") {
+    return items.filter((item) => item.interview !== null);
+  }
 
-	if (tab === "offers") {
-		return items.filter((item) => item.pendingOfferId !== null);
-	}
+  if (tab === "offers") {
+    return items.filter((item) => item.pendingOfferId !== null);
+  }
 
-	return items.filter((item) => historyStatuses.includes(item.status));
+  return items.filter((item) => historyStatuses.has(item.status));
 };
 
 export const interviewModeLabel = (mode: string | null | undefined) => {
-	if (mode === "phone") {
-		return "Phone";
-	}
+  if (mode === "phone") {
+    return "Phone";
+  }
 
-	if (mode === "video") {
-		return "Video";
-	}
+  if (mode === "video") {
+    return "Video";
+  }
 
-	return "Onsite";
+  return "Onsite";
 };
 
 export const interviewStateLabel = (
-	interview: StudentInterviewSummary | null
+  interview: StudentInterviewSummary | null
 ) => {
-	if (interview === null) {
-		return null;
-	}
+  if (interview === null) {
+    return null;
+  }
 
-	if (interview.pendingReschedule) {
-		return "Reschedule requested";
-	}
+  if (interview.pendingReschedule) {
+    return "Reschedule requested";
+  }
 
-	if (interview.confirmed) {
-		return "Attendance confirmed";
-	}
+  if (interview.confirmed) {
+    return "Attendance confirmed";
+  }
 
-	return "Confirm attendance";
+  return "Confirm attendance";
 };
 
 export const isApproachingInterview = (
-	interview: StudentInterviewSummary | null,
-	nowMs: number
+  interview: StudentInterviewSummary | null,
+  nowMs: number
 ) => {
-	if (interview === null) {
-		return false;
-	}
+  if (interview === null) {
+    return false;
+  }
 
-	const time = new Date(interview.scheduledAt).getTime();
+  const time = new Date(interview.scheduledAt).getTime();
 
-	if (Number.isNaN(time)) {
-		return false;
-	}
+  if (Number.isNaN(time)) {
+    return false;
+  }
 
-	const diff = time - nowMs;
+  const diff = time - nowMs;
 
-	return diff >= 0 && diff <= 72 * 60 * 60 * 1000;
+  return diff >= 0 && diff <= 72 * 60 * 60 * 1000;
 };
 
 export const offerStatusLabel = (status: string | null | undefined) => {
-	if (status === "pending") {
-		return "Waiting for your response";
-	}
+  if (status === "pending") {
+    return "Waiting for your response";
+  }
 
-	if (status === "accepted") {
-		return "Accepted";
-	}
+  if (status === "accepted") {
+    return "Accepted";
+  }
 
-	if (status === "declined") {
-		return "Declined";
-	}
+  if (status === "declined") {
+    return "Declined";
+  }
 
-	if (status === "expired") {
-		return "Expired";
-	}
+  if (status === "expired") {
+    return "Expired";
+  }
 
-	if (status === "withdrawn") {
-		return "Withdrawn";
-	}
+  if (status === "withdrawn") {
+    return "Withdrawn";
+  }
 
-	return "No offer yet";
+  return "No offer yet";
 };
 
 export const timelineKindLabel = (kind: string) => {
-	if (kind === "submit" || kind === "reapply") {
-		return "Submission";
-	}
+  if (kind === "submit" || kind === "reapply") {
+    return "Submission";
+  }
 
-	if (kind === "interview" || kind === "interview_confirm" || kind === "interview_reschedule") {
-		return "Interview";
-	}
+  if (
+    kind === "interview" ||
+    kind === "interview_confirm" ||
+    kind === "interview_reschedule"
+  ) {
+    return "Interview";
+  }
 
-	if (kind === "offer") {
-		return "Offer";
-	}
+  if (kind === "offer") {
+    return "Offer";
+  }
 
-	if (kind === "review") {
-		return "Review";
-	}
+  if (kind === "review") {
+    return "Review";
+  }
 
-	if (kind === "withdraw") {
-		return "Withdrawal";
-	}
+  if (kind === "withdraw") {
+    return "Withdrawal";
+  }
 
-	if (kind === "closed") {
-		return "Closed";
-	}
+  if (kind === "closed") {
+    return "Closed";
+  }
 
-	if (kind === "expire") {
-		return "Expired";
-	}
+  if (kind === "expire") {
+    return "Expired";
+  }
 
-	return "Update";
+  return "Update";
 };

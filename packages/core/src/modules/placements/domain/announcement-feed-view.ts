@@ -91,12 +91,17 @@ export const filterAudienceOf = (input: {
   assignedAdviserId: string | null;
   authorId: string;
   authorRole: string;
-}): AnnouncementFilterAudience =>
-  input.authorRole === "adviser" &&
-  input.assignedAdviserId !== null &&
-  input.authorId === input.assignedAdviserId
-    ? "adviser"
-    : "school";
+}) => {
+  if (
+    input.authorRole === "adviser" &&
+    input.assignedAdviserId !== null &&
+    input.authorId === input.assignedAdviserId
+  ) {
+    return "adviser" satisfies AnnouncementFilterAudience;
+  }
+
+  return "school" satisfies AnnouncementFilterAudience;
+};
 
 export const scopeLabelOf = (record: {
   programAbbreviation: string | null;
@@ -131,51 +136,56 @@ export const scopeLabelOf = (record: {
 };
 
 export const availabilityOf = (
-  record: { archivedAt: string | null; expiresAt: string | null; status: string },
+  record: {
+    archivedAt: string | null;
+    expiresAt: string | null;
+    status: string;
+  },
   now: Date
-): AnnouncementAvailability => {
+) => {
   if (record.status === "archived" || record.archivedAt !== null) {
-    return "archived";
+    return "archived" satisfies AnnouncementAvailability;
   }
 
   if (
     record.expiresAt !== null &&
     Date.parse(record.expiresAt) <= now.getTime()
   ) {
-    return "expired";
+    return "expired" satisfies AnnouncementAvailability;
   }
 
-  return "active";
+  return "active" satisfies AnnouncementAvailability;
 };
 
 export const toAnnouncementFeedItem = (
   record: AnnouncementFeedRecord,
   now: Date,
   assignedAdviserId: string | null = null
-): AnnouncementFeedItem => ({
-  acknowledgedAt: record.acknowledgedAt,
-  archiveReason: record.archiveReason,
-  archivedAt: record.archivedAt,
-  attachments: record.files,
-  authorName: record.authorName,
-  authorRole: record.authorRole,
-  availability: availabilityOf(record, now),
-  body: record.body,
-  excerpt: excerptOf(record.body),
-  expiresAt: record.expiresAt,
-  filterAudience: filterAudienceOf({
-    assignedAdviserId,
-    authorId: record.authorId,
+) =>
+  ({
+    acknowledgedAt: record.acknowledgedAt,
+    archiveReason: record.archiveReason,
+    archivedAt: record.archivedAt,
+    attachments: record.files,
+    authorName: record.authorName,
     authorRole: record.authorRole,
-  }),
-  publishAt: record.publishAt,
-  readAt: record.readAt,
-  requiresAcknowledgment: record.requiresAcknowledgment,
-  scopeLabel: scopeLabelOf(record),
-  slug: record.slug,
-  status: record.status,
-  title: record.title,
-});
+    availability: availabilityOf(record, now),
+    body: record.body,
+    excerpt: excerptOf(record.body),
+    expiresAt: record.expiresAt,
+    filterAudience: filterAudienceOf({
+      assignedAdviserId,
+      authorId: record.authorId,
+      authorRole: record.authorRole,
+    }),
+    publishAt: record.publishAt,
+    readAt: record.readAt,
+    requiresAcknowledgment: record.requiresAcknowledgment,
+    scopeLabel: scopeLabelOf(record),
+    slug: record.slug,
+    status: record.status,
+    title: record.title,
+  }) satisfies AnnouncementFeedItem;
 
 const compareByPublishDesc = (
   left: AnnouncementFeedItem,
@@ -208,17 +218,20 @@ export const buildAnnouncementFeed = (
   records: readonly AnnouncementFeedRecord[],
   now: Date,
   input: AnnouncementAudience
-): AnnouncementFeedResult => {
+) => {
   const assignedAdviserId = input.assignedAdviserId ?? null;
+
   const items = records.map((record) =>
     toAnnouncementFeedItem(record, now, assignedAdviserId)
   );
+
   const active = filterItems(
     items
       .filter((item) => item.availability === "active")
       .toSorted(compareByPublishDesc),
     input
   );
+
   const archived = filterItems(
     items
       .filter((item) => item.availability !== "active")
@@ -230,5 +243,5 @@ export const buildAnnouncementFeed = (
     active,
     archived,
     counts: { active: active.length, archived: archived.length },
-  };
+  } satisfies AnnouncementFeedResult;
 };

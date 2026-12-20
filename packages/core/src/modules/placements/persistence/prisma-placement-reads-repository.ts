@@ -166,24 +166,28 @@ const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
     return new Map<bigint, PlacementAggregate>();
   }
 
-  const records = (
-    await client.timeRecord.findMany({
-      select: {
-        placementId: true,
-        renderedMinutes: true,
-        status: true,
-        workDate: true,
-      },
-      where: { placementId: { in: placementIds } },
-    })
-  ).map((row) => decodeRow(timeRecordAggregateRowSchema, row));
+  const timeRows = await client.timeRecord.findMany({
+    select: {
+      placementId: true,
+      renderedMinutes: true,
+      status: true,
+      workDate: true,
+    },
+    where: { placementId: { in: placementIds } },
+  });
 
-  const journals = (
-    await client.dailyJournal.findMany({
-      select: { journalDate: true, placementId: true },
-      where: { placementId: { in: placementIds } },
-    })
-  ).map((row) => decodeRow(journalAggregateRowSchema, row));
+  const records = timeRows.map((row) =>
+    decodeRow(timeRecordAggregateRowSchema, row)
+  );
+
+  const journalRows = await client.dailyJournal.findMany({
+    select: { journalDate: true, placementId: true },
+    where: { placementId: { in: placementIds } },
+  });
+
+  const journals = journalRows.map((row) =>
+    decodeRow(journalAggregateRowSchema, row)
+  );
 
   const grouped = new Map<bigint, PlacementAggregate>();
 
@@ -368,12 +372,12 @@ const approvedMinutesForPlacement = async (
   placementId: bigint,
   carryOverMinutes: number
 ) => {
-  const rows = (
-    await client.timeRecord.findMany({
-      select: { renderedMinutes: true },
-      where: { placementId, status: "approved" },
-    })
-  ).map((row) => decodeRow(placementMinutesRowSchema, row));
+  const timeRows = await client.timeRecord.findMany({
+    select: { renderedMinutes: true },
+    where: { placementId, status: "approved" },
+  });
+
+  const rows = timeRows.map((row) => decodeRow(placementMinutesRowSchema, row));
 
   return carryOverMinutes + approvedSum(rows);
 };
@@ -800,16 +804,18 @@ const listNarrativeHistoryFor = async (
 ) => {
   const placeWhere = placeWhereFor(input.adviserId);
 
-  const records = (
-    await db.documentSubmission.findMany({
-      orderBy: { createdAt: "asc" },
-      select: narrativeSelect,
-      where: {
-        ...narrativeWhere,
-        placement: { ...placeWhere, slug: input.placementId },
-      },
-    })
-  ).map((row) => decodeRow(narrativeRecordSchema, row));
+  const recordRows = await db.documentSubmission.findMany({
+    orderBy: { createdAt: "asc" },
+    select: narrativeSelect,
+    where: {
+      ...narrativeWhere,
+      placement: { ...placeWhere, slug: input.placementId },
+    },
+  });
+
+  const records = recordRows.map((row) =>
+    decodeRow(narrativeRecordSchema, row)
+  );
 
   if (records.length === 0) {
     return [];
@@ -845,17 +851,19 @@ const listAdviserQueueFor = async (db: Database, adviserId: string) => {
     },
   });
 
-  const narrativeRecords = (
-    await db.documentSubmission.findMany({
-      orderBy: { submittedAt: "asc" },
-      select: narrativeSelect,
-      where: {
-        ...narrativeWhere,
-        placement: { adviserId: parsed },
-        status: { in: ["submitted", "under_review"] },
-      },
-    })
-  ).map((row) => decodeRow(narrativeRecordSchema, row));
+  const narrativeRows = await db.documentSubmission.findMany({
+    orderBy: { submittedAt: "asc" },
+    select: narrativeSelect,
+    where: {
+      ...narrativeWhere,
+      placement: { adviserId: parsed },
+      status: { in: ["submitted", "under_review"] },
+    },
+  });
+
+  const narrativeRecords = narrativeRows.map((row) =>
+    decodeRow(narrativeRecordSchema, row)
+  );
 
   const war = await toWarWeeks(db, reports);
 

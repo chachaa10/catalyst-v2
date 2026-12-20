@@ -104,6 +104,7 @@ export type {
 } from "./internships.contract";
 
 export type {
+  AllowanceFilter,
   BookmarkAvailabilityState,
   BookmarkMutationResult,
   BookmarkRecord,
@@ -127,6 +128,7 @@ export type {
   DiscoverySort,
   DiscoveryTab,
   DocumentRequirement,
+  EligibilityFilter,
   EligibilityProblem,
   EligibilityProblemCode,
   PostingEligibility,
@@ -136,6 +138,7 @@ export type {
   SavedSearchRenameResult,
   SavedSearchView,
   ScheduleCategory,
+  ScheduleFilter,
   UnavailableBookmark,
 } from "./domain/discovery";
 
@@ -144,6 +147,7 @@ export {
   bookmarkReasonLabel,
   closingFilters,
   discoveryDocuments,
+  discoveryTabs,
   discoveryMatchWeights,
   discoveryPageSize,
   eligibilityFilters,

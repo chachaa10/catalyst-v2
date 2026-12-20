@@ -11,7 +11,6 @@ import type {
   StudentApplicationEvent,
   StudentApplicationListItem,
   StudentApplyContext,
-  StudentApplyPosting,
   StudentDocumentBlocker,
   StudentDocumentLibrary,
   StudentInterviewSummary,
@@ -363,6 +362,44 @@ export const allowanceContextFor = (posting: StudentPostingRecord) =>
     .filter((part) => part.trim().length > 0)
     .join(" ");
 
+const studentProgramCode = (record: StudentApplicationRecord) =>
+  record.enrollment?.program.abbreviation ??
+  record.posting.postingPrograms[0]?.program.abbreviation ??
+  "";
+
+const studentProgramName = (record: StudentApplicationRecord) =>
+  record.enrollment?.program.name ??
+  record.posting.postingPrograms[0]?.program.name ??
+  "";
+
+const interviewActiveFor = (
+  status: StudentApplicationRecord["status"],
+  interview: StudentInterviewSummary | null
+) =>
+  interview !== null &&
+  ["submitted", "under_review", "shortlisted", "offered"].includes(status);
+
+const listNextStepFor = (input: {
+  hasPendingOffer: boolean;
+  interviewActive: boolean;
+  interviewScheduledAt: string | null;
+  pendingOfferDeadline: string | null;
+}) => {
+  const at =
+    input.pendingOfferDeadline ??
+    (input.interviewActive ? input.interviewScheduledAt : null);
+
+  if (input.hasPendingOffer) {
+    return { at, note: "Answer the offer" };
+  }
+
+  if (input.interviewActive) {
+    return { at, note: "Interview scheduled" };
+  }
+
+  return { at, note: null };
+};
+
 export const toStudentApplicationListItem = (input: {
   interview: StudentInterviewSummary | null;
   postingVisible: boolean;
@@ -378,26 +415,14 @@ export const toStudentApplicationListItem = (input: {
 
   const [latestOffer] = record.offers;
   const pendingOfferDeadline = pendingOffer?.expiresAt?.toISOString() ?? null;
+  const interviewActive = interviewActiveFor(record.status, interview);
 
-  const interviewActive =
-    interview !== null &&
-    ["submitted", "under_review", "shortlisted", "offered"].includes(
-      record.status
-    );
-
-  const nextStepAt =
-    pendingOfferDeadline ??
-    (interviewActive ? (interview?.scheduledAt ?? null) : null);
-
-  let nextStepNote: string | null = null;
-
-  if (pendingOffer === undefined) {
-    if (interviewActive) {
-      nextStepNote = "Interview scheduled";
-    }
-  } else {
-    nextStepNote = "Answer the offer";
-  }
+  const nextStep = listNextStepFor({
+    hasPendingOffer: pendingOffer !== undefined,
+    interviewActive,
+    interviewScheduledAt: interview?.scheduledAt ?? null,
+    pendingOfferDeadline,
+  });
 
   return {
     applicationId: record.slug,
@@ -410,8 +435,8 @@ export const toStudentApplicationListItem = (input: {
       dbStatus: record.status,
       interview,
     }),
-    nextStepAt,
-    nextStepNote,
+    nextStepAt: nextStep.at,
+    nextStepNote: nextStep.note,
     offerDeadline: pendingOfferDeadline,
     offerId: latestOffer?.slug ?? null,
     offerStatus: latestOffer?.status ?? null,
@@ -420,14 +445,8 @@ export const toStudentApplicationListItem = (input: {
     postingSlug: record.posting.slug,
     postingTitle: record.posting.positionTitle,
     postingVisible: input.postingVisible,
-    programCode:
-      record.enrollment?.program.abbreviation ??
-      record.posting.postingPrograms[0]?.program.abbreviation ??
-      "",
-    programName:
-      record.enrollment?.program.name ??
-      record.posting.postingPrograms[0]?.program.name ??
-      "",
+    programCode: studentProgramCode(record),
+    programName: studentProgramName(record),
     reapply: input.reapply,
     status: record.status,
     submittedAt: record.appliedAt.toISOString(),
@@ -516,197 +535,233 @@ const philippineDateTimeLabel = (value: Date | string | null | undefined) => {
   }).format(date)} PHT`;
 };
 
+interface TimelineEventInput {
+  metadata: Prisma.JsonObject | null;
+  offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>;
+  row: AuditWithActor;
+}
+
+interface TimelineEventParts {
+  detail: string | null;
+  kind: StudentApplicationEvent["kind"];
+  title: string;
+}
+
+const submitTimelineDetail = (metadata: Prisma.JsonObject | null) => {
+  const docs = nestedRecord(metadata, "documents");
+  const resume = nestedRecord(docs, "resume");
+  const endorsement = nestedRecord(docs, "endorsement");
+  const parts: string[] = [];
+
+  if (resume !== null) {
+    parts.push(`Résumé: ${stringField(resume, "fileName") ?? "submitted"}`);
+  }
+
+  if (endorsement !== null) {
+    parts.push(
+      `Endorsement: ${stringField(endorsement, "fileName") ?? "submitted"}`
+    );
+  }
+
+  return parts.length > 0 ? parts.join(" · ") : null;
+};
+
+const reapplyTimelineDetail = (metadata: Prisma.JsonObject | null) => {
+  const previousStatus = stringField(metadata, "previousStatus");
+
+  return previousStatus === null
+    ? "A new attempt for the same posting."
+    : `A new attempt after a previous ${statusLabelForReview(previousStatus).toLowerCase()} application.`;
+};
+
+const reviewTimelineTitle = (metadata: Prisma.JsonObject | null) => {
+  const to = stringField(metadata, "to") ?? "";
+
+  return `Application moved to ${statusLabelForReview(to)}`;
+};
+
+const interviewTimelineDetail = (metadata: Prisma.JsonObject | null) => {
+  const scheduledAt = stringField(metadata, "scheduledAt");
+  const mode = interviewModeLabel(stringField(metadata, "mode"));
+  const notes = stringField(metadata, "notes");
+  const when = philippineDateTimeLabel(scheduledAt) ?? "a scheduled time";
+
+  return [`${mode} interview`, when, notes].filter(Boolean).join(" · ");
+};
+
+const offerSendTimelineDetail = (input: TimelineEventInput) => {
+  const offer =
+    input.row.entitySlug === null
+      ? undefined
+      : input.offersBySlug.get(input.row.entitySlug);
+
+  const deadline = philippineDateTimeLabel(offer?.expiresAt ?? null);
+
+  return deadline === null ? null : `Respond by ${deadline}.`;
+};
+
+const withdrawOfferTimelineParts: (
+  input: TimelineEventInput
+) => TimelineEventParts = ({ row }) => ({
+  detail: row.reason ?? "The employer withdrew the offer.",
+  kind: "offer",
+  title: "Offer withdrawn",
+});
+
+const offerAcceptanceTimelineDetail = (metadata: Prisma.JsonObject | null) => {
+  const closed = metadata?.["competingApplicationsClosed"];
+  const offers = metadata?.["competingOffersWithdrawn"];
+  const requests = metadata?.["externalRequestsClosed"];
+
+  if (
+    !Predicate.isNumber(closed) ||
+    !Predicate.isNumber(offers) ||
+    !Predicate.isNumber(requests)
+  ) {
+    return null;
+  }
+
+  return `Closed ${closed} competing ${closed === 1 ? "application" : "applications"}, withdrew ${offers} ${offers === 1 ? "offer" : "offers"} and closed ${requests} external ${requests === 1 ? "request" : "requests"}.`;
+};
+
+const timelineEventPartsByAction = new Map<
+  string,
+  (input: TimelineEventInput) => TimelineEventParts
+>([
+  [
+    "application.closed",
+    ({ row }) => ({
+      detail: row.reason,
+      kind: "closed",
+      title: "Application closed",
+    }),
+  ],
+  [
+    "application.interview",
+    ({ metadata }) => ({
+      detail: interviewTimelineDetail(metadata),
+      kind: "interview",
+      title: "Interview scheduled",
+    }),
+  ],
+  [
+    "application.interview_confirm",
+    () => ({
+      detail: "Attendance confirmed for the scheduled interview.",
+      kind: "interview_confirm",
+      title: "Interview attendance confirmed",
+    }),
+  ],
+  [
+    "application.interview_reschedule_request",
+    ({ row }) => ({
+      detail: row.reason,
+      kind: "interview_reschedule",
+      title: "Reschedule requested",
+    }),
+  ],
+  [
+    "application.reapply",
+    ({ metadata }) => ({
+      detail: reapplyTimelineDetail(metadata),
+      kind: "reapply",
+      title: "Reapplication submitted",
+    }),
+  ],
+  [
+    "application.review",
+    ({ metadata, row }) => ({
+      detail: row.reason,
+      kind: "review",
+      title: reviewTimelineTitle(metadata),
+    }),
+  ],
+  [
+    "application.submit",
+    ({ metadata }) => ({
+      detail: submitTimelineDetail(metadata),
+      kind: "submit",
+      title: "Application submitted",
+    }),
+  ],
+  [
+    "application.withdraw",
+    ({ row }) => ({
+      detail: row.reason,
+      kind: "withdraw",
+      title: "Application withdrawn",
+    }),
+  ],
+  [
+    "external.confirm.application_closed",
+    ({ row }) => ({
+      detail: row.reason,
+      kind: "closed",
+      title: "Application closed",
+    }),
+  ],
+  ["external.confirm.offer_withdrawn", withdrawOfferTimelineParts],
+  [
+    "offer.accept",
+    ({ metadata }) => ({
+      detail: offerAcceptanceTimelineDetail(metadata),
+      kind: "offer",
+      title: "Offer accepted",
+    }),
+  ],
+  [
+    "offer.decline",
+    ({ row }) => ({
+      detail: row.reason ?? "The offer was declined.",
+      kind: "offer",
+      title: "Offer declined",
+    }),
+  ],
+  [
+    "offer.expire",
+    () => ({
+      detail: "The response deadline passed.",
+      kind: "expire",
+      title: "Offer expired",
+    }),
+  ],
+  [
+    "offer.send",
+    (input) => ({
+      detail: offerSendTimelineDetail(input),
+      kind: "offer",
+      title: "Offer sent",
+    }),
+  ],
+  ["offer.withdraw", withdrawOfferTimelineParts],
+  ["offer.withdrawn", withdrawOfferTimelineParts],
+]);
+
 export const timelineEventFor = (
   rowInput: AuditWithActor,
   offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>
-): StudentApplicationEvent | null => {
+) => {
   const row = decodeRow(auditWithActorSchema, rowInput);
   const metadata = metadataOf(row.newValues);
 
-  const base = {
+  const parts = timelineEventPartsByAction.get(row.action)?.({
+    metadata,
+    offersBySlug,
+    row,
+  });
+
+  if (parts === undefined) {
+    return null;
+  }
+
+  return {
     action: row.action,
     actorName: row.actor?.name ?? null,
     actorRole: row.actorRole ?? "system",
     occurredAt: row.createdAt.toISOString(),
     reason: row.reason,
-  };
-
-  switch (row.action) {
-    case "application.submit": {
-      const docs = nestedRecord(metadata, "documents");
-      const resume = nestedRecord(docs, "resume");
-      const endorsement = nestedRecord(docs, "endorsement");
-      const parts: string[] = [];
-
-      if (resume !== null) {
-        parts.push(`Résumé: ${stringField(resume, "fileName") ?? "submitted"}`);
-      }
-
-      if (endorsement !== null) {
-        parts.push(
-          `Endorsement: ${stringField(endorsement, "fileName") ?? "submitted"}`
-        );
-      }
-
-      return {
-        ...base,
-        detail: parts.length > 0 ? parts.join(" · ") : null,
-        kind: "submit",
-        title: "Application submitted",
-      };
-    }
-
-    case "application.reapply": {
-      const previousStatus = stringField(metadata, "previousStatus");
-
-      return {
-        ...base,
-        detail:
-          previousStatus === null
-            ? "A new attempt for the same posting."
-            : `A new attempt after a previous ${statusLabelForReview(previousStatus).toLowerCase()} application.`,
-        kind: "reapply",
-        title: "Reapplication submitted",
-      };
-    }
-
-    case "application.review": {
-      const to = stringField(metadata, "to") ?? "";
-
-      return {
-        ...base,
-        detail: row.reason,
-        kind: "review",
-        title: `Application moved to ${statusLabelForReview(to)}`,
-      };
-    }
-
-    case "application.interview": {
-      const scheduledAt = stringField(metadata, "scheduledAt");
-      const mode = interviewModeLabel(stringField(metadata, "mode"));
-      const notes = stringField(metadata, "notes");
-      const when = philippineDateTimeLabel(scheduledAt) ?? "a scheduled time";
-
-      return {
-        ...base,
-        detail: [`${mode} interview`, when, notes].filter(Boolean).join(" · "),
-        kind: "interview",
-        title: "Interview scheduled",
-      };
-    }
-
-    case "application.interview_confirm": {
-      return {
-        ...base,
-        detail: "Attendance confirmed for the scheduled interview.",
-        kind: "interview_confirm",
-        title: "Interview attendance confirmed",
-      };
-    }
-
-    case "application.interview_reschedule_request": {
-      return {
-        ...base,
-        detail: row.reason,
-        kind: "interview_reschedule",
-        title: "Reschedule requested",
-      };
-    }
-
-    case "application.withdraw": {
-      return {
-        ...base,
-        detail: row.reason,
-        kind: "withdraw",
-        title: "Application withdrawn",
-      };
-    }
-
-    case "application.closed": {
-      return {
-        ...base,
-        detail: row.reason,
-        kind: "closed",
-        title: "Application closed",
-      };
-    }
-
-    case "external.confirm.application_closed": {
-      return {
-        ...base,
-        detail: row.reason,
-        kind: "closed",
-        title: "Application closed",
-      };
-    }
-
-    case "offer.send": {
-      const offer =
-        row.entitySlug === null ? undefined : offersBySlug.get(row.entitySlug);
-
-      const deadline = philippineDateTimeLabel(offer?.expiresAt ?? null);
-
-      return {
-        ...base,
-        detail: deadline === null ? null : `Respond by ${deadline}.`,
-        kind: "offer",
-        title: "Offer sent",
-      };
-    }
-
-    case "offer.decline": {
-      return {
-        ...base,
-        detail: row.reason ?? "The offer was declined.",
-        kind: "offer",
-        title: "Offer declined",
-      };
-    }
-
-    case "offer.expire": {
-      return {
-        ...base,
-        detail: "The response deadline passed.",
-        kind: "expire",
-        title: "Offer expired",
-      };
-    }
-
-    case "offer.withdraw":
-    case "offer.withdrawn":
-    case "external.confirm.offer_withdrawn": {
-      return {
-        ...base,
-        detail: row.reason ?? "The employer withdrew the offer.",
-        kind: "offer",
-        title: "Offer withdrawn",
-      };
-    }
-
-    case "offer.accept": {
-      const closed = metadata?.["competingApplicationsClosed"];
-      const offers = metadata?.["competingOffersWithdrawn"];
-      const requests = metadata?.["externalRequestsClosed"];
-
-      const counts =
-        Predicate.isNumber(closed) &&
-        Predicate.isNumber(offers) &&
-        Predicate.isNumber(requests)
-          ? `Closed ${closed} competing ${closed === 1 ? "application" : "applications"}, withdrew ${offers} ${offers === 1 ? "offer" : "offers"} and closed ${requests} external ${requests === 1 ? "request" : "requests"}.`
-          : null;
-
-      return {
-        ...base,
-        detail: counts,
-        kind: "offer",
-        title: "Offer accepted",
-      };
-    }
-
-    default: {
-      return null;
-    }
-  }
+    ...parts,
+  } satisfies StudentApplicationEvent;
 };
 
 const stringArrayField = (record: Prisma.JsonObject | null, key: string) => {
@@ -857,6 +912,126 @@ export const postingProgramLabelFor = (posting: StudentPostingRecord) => {
     .join(", ");
 };
 
+const resumeDocumentFor = (record: StudentApplicationRecord) =>
+  record.resumeFile === null
+    ? null
+    : {
+        downloadHref: `/student/applications/${record.slug}/documents/${record.resumeFile.slug}`,
+        fileName: record.resumeFile.originalFilename,
+        id: record.resumeFile.slug,
+        uploadedAt: record.resumeFile.createdAt.toISOString(),
+      };
+
+const submitFactsFor = (
+  applicationAudits: AuditWithActor[],
+  record: StudentApplicationRecord
+) => {
+  const submitRow = applicationAudits
+    .toReversed()
+    .find((row) => row.action === "application.submit");
+
+  const submitMeta = metadataOf(submitRow?.newValues);
+  const submitDocs = nestedRecord(submitMeta, "documents");
+  const appliedAt = record.appliedAt.toISOString();
+
+  const acknowledged =
+    submitMeta?.["sharingAcknowledged"] === true ||
+    submitMeta?.["sharingAcknowledged"] === "true";
+
+  return {
+    acknowledgedAt: acknowledged
+      ? (stringField(submitMeta, "acknowledgedAt") ??
+        submitRow?.createdAt.toISOString() ??
+        appliedAt)
+      : null,
+    acknowledgmentText: acknowledged
+      ? (stringField(submitMeta, "acknowledgmentText") ??
+        sharingAcknowledgmentText)
+      : null,
+    consentAt:
+      stringField(submitMeta, "consentAt") ??
+      submitRow?.createdAt.toISOString() ??
+      appliedAt,
+    consentText: stringField(submitMeta, "consentText") ?? consentText,
+    coverNote: record.coverNote ?? stringField(submitMeta, "coverNote"),
+    endorsement: documentFromMetadata(
+      nestedRecord(submitDocs, "endorsement"),
+      record.slug,
+      appliedAt
+    ),
+  };
+};
+
+const interviewActionsFor = (
+  status: StudentApplicationRecord["status"],
+  interview: StudentInterviewSummary | null
+) => ({
+  canConfirm:
+    interview !== null &&
+    !interview.confirmed &&
+    !interview.pendingReschedule &&
+    canWithdrawApplicationStatus(status),
+  canRequestReschedule:
+    interview !== null &&
+    !interview.pendingReschedule &&
+    canWithdrawApplicationStatus(status),
+});
+
+const latestOfferSummaryFor = (
+  offer: StudentApplicationRecord["offers"][number] | undefined
+) => {
+  if (offer === undefined) {
+    return null;
+  }
+
+  return {
+    deadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
+    href: `/student/offers/${offer.slug}`,
+    id: offer.slug,
+    respondedAt: offer.respondedAt?.toISOString() ?? null,
+    status: offer.status,
+  };
+};
+
+const detailTimelineFor = (input: {
+  applicationAudits: AuditWithActor[];
+  offerAudits: AuditWithActor[];
+  record: StudentApplicationRecord;
+}) => {
+  const offersBySlug = new Map(
+    input.record.offers.map((offer) => [offer.slug, offer] as const)
+  );
+
+  const combinedAudits = [
+    ...input.applicationAudits,
+    ...input.offerAudits,
+  ].toSorted(compareAuditOrder);
+
+  const timeline: StudentApplicationEvent[] = combinedAudits.flatMap((row) => {
+    const event = timelineEventFor(row, offersBySlug);
+
+    return event === null ? [] : [event];
+  });
+
+  if (timeline.some((event) => event.kind === "submit")) {
+    return timeline;
+  }
+
+  return [
+    {
+      action: "application.submit",
+      actorName: input.record.student.name,
+      actorRole: "student",
+      detail: null,
+      kind: "submit",
+      occurredAt: input.record.appliedAt.toISOString(),
+      reason: null,
+      title: "Application submitted",
+    } satisfies StudentApplicationEvent,
+    ...timeline,
+  ];
+};
+
 export const studentApplicationDetailFor = (input: {
   applicationAudits: AuditWithActor[];
   base: StudentApplicationListItem;
@@ -882,102 +1057,14 @@ export const studentApplicationDetailFor = (input: {
     (offer) => offer.status === "pending"
   );
 
-  const offersBySlug = new Map(
-    record.offers.map((offer) => [offer.slug, offer] as const)
-  );
-
-  const combinedAudits = [...applicationAudits, ...offerAudits].toSorted(
-    compareAuditOrder
-  );
-
-  const timeline = combinedAudits.flatMap((row) => {
-    const event = timelineEventFor(row, offersBySlug);
-
-    return event === null ? [] : [event];
-  });
-
-  if (!timeline.some((event) => event.kind === "submit")) {
-    timeline.unshift({
-      action: "application.submit",
-      actorName: record.student.name,
-      actorRole: "student",
-      detail: null,
-      kind: "submit",
-      occurredAt: record.appliedAt.toISOString(),
-      reason: null,
-      title: "Application submitted",
-    });
-  }
-
-  const submitRow = applicationAudits
-    .toReversed()
-    .find((row) => row.action === "application.submit");
-
-  const submitMeta = metadataOf(submitRow?.newValues);
-  const submitDocs = nestedRecord(submitMeta, "documents");
-
-  const resumeDoc =
-    record.resumeFile === null
-      ? null
-      : {
-          downloadHref: `/student/applications/${record.slug}/documents/${record.resumeFile.slug}`,
-          fileName: record.resumeFile.originalFilename,
-          id: record.resumeFile.slug,
-          uploadedAt: record.resumeFile.createdAt.toISOString(),
-        };
-
-  const endorsementDoc = documentFromMetadata(
-    nestedRecord(submitDocs, "endorsement"),
-    record.slug,
-    record.appliedAt.toISOString()
-  );
-
-  const acknowledged =
-    submitMeta?.["sharingAcknowledged"] === true ||
-    submitMeta?.["sharingAcknowledged"] === "true";
+  const facts = submitFactsFor(applicationAudits, record);
 
   return {
     ...base,
-    acknowledgedAt: acknowledged
-      ? (stringField(submitMeta, "acknowledgedAt") ??
-        submitRow?.createdAt.toISOString() ??
-        record.appliedAt.toISOString())
-      : null,
-    acknowledgmentText: acknowledged
-      ? (stringField(submitMeta, "acknowledgmentText") ??
-        sharingAcknowledgmentText)
-      : null,
-    consentAt:
-      stringField(submitMeta, "consentAt") ??
-      submitRow?.createdAt.toISOString() ??
-      record.appliedAt.toISOString(),
-    consentText: stringField(submitMeta, "consentText") ?? consentText,
-    coverNote: record.coverNote ?? stringField(submitMeta, "coverNote"),
-    endorsement: endorsementDoc,
+    ...facts,
     interview,
-    interviewActions: {
-      canConfirm:
-        interview !== null &&
-        !interview.confirmed &&
-        !interview.pendingReschedule &&
-        canWithdrawApplicationStatus(record.status),
-      canRequestReschedule:
-        interview !== null &&
-        !interview.pendingReschedule &&
-        canWithdrawApplicationStatus(record.status),
-    },
-    offer:
-      latestOffer === undefined
-        ? null
-        : {
-            deadline: (
-              latestOffer.expiresAt ?? latestOffer.createdAt
-            ).toISOString(),
-            href: `/student/offers/${latestOffer.slug}`,
-            id: latestOffer.slug,
-            respondedAt: latestOffer.respondedAt?.toISOString() ?? null,
-            status: latestOffer.status,
-          },
+    interviewActions: interviewActionsFor(record.status, interview),
+    offer: latestOfferSummaryFor(latestOffer),
     pendingOfferId: pendingOffer?.slug ?? null,
     placementConfirmation: placementConfirmationFor(record, offerAudits),
     postingClosed: !input.postingVisible,
@@ -985,58 +1072,23 @@ export const studentApplicationDetailFor = (input: {
     postingVisible: input.postingVisible,
     postingWorkArrangement: record.posting.workArrangement,
     rejectionReason: record.rejectionReason,
-    resume: resumeDoc,
-    timeline,
+    resume: resumeDocumentFor(record),
+    timeline: detailTimelineFor({ applicationAudits, offerAudits, record }),
   } satisfies StudentApplicationDetail;
 };
 
-export const toStudentApplyContext = (input: {
-  activeEnrollment: EnrollmentRecord | null;
-  documents: StudentDocumentLibrary;
-  existingApplication: { slug: string } | null;
-  freeSlots: number;
-  latestEnrollment: EnrollmentRecord | null;
-  now: Date;
-  placement: { id: bigint; slug: string; status: string } | null;
-  posting: StudentPostingRecord;
-  priorAttempt: { slug: string; status: string } | null;
-  profile: { studentId: string | null } | null;
-  skillRows: readonly { skill: { name: string; slug: string } }[];
-  user: {
-    email: string;
-    name: string;
-    phoneNumber: string | null;
-  } | null;
-}) => {
-  const posting = decodeRow(studentPostingRecordSchema, input.posting);
-  const enrollmentInput = input.activeEnrollment ?? input.latestEnrollment;
+const decodeStudentPostingRecord = (posting: StudentPostingRecord) =>
+  decodeRow(studentPostingRecordSchema, posting);
 
-  const enrollment =
-    enrollmentInput === null
-      ? null
-      : decodeRow(enrollmentRecordSchema, enrollmentInput);
+type StudentPostingFacts = ReturnType<typeof decodeStudentPostingRecord>;
 
-  const placement =
-    input.placement === null
-      ? null
-      : decodeRow(placementSummarySchema, input.placement);
+const decodeEnrollmentRecord = (record: EnrollmentRecord) =>
+  decodeRow(enrollmentRecordSchema, record);
 
-  const postingSkillSlugs = new Set(
-    posting.postingSkills.map((row) => row.skill.slug)
-  );
+type EnrollmentFacts = ReturnType<typeof decodeEnrollmentRecord>;
 
-  const matchedSkills = input.skillRows
-    .map((row) => row.skill)
-    .filter((skill) => postingSkillSlugs.has(skill.slug))
-    .map((skill) => skill.name);
-
-  const allSkills = input.skillRows
-    .map((row) => row.skill)
-    .map((skill) => skill.name)
-    .toSorted((left, right) => left.localeCompare(right));
-
+const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   const blocked: StudentDocumentBlocker[] = [];
-  const warnings: StudentDocumentBlocker[] = [];
 
   if (
     posting.company.status !== "verified" ||
@@ -1056,7 +1108,7 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
+  if (philippineDeadlineEndMs(posting.deadline) < now.getTime()) {
     blocked.push(
       blockedProblemOf({
         code: "deadline_passed",
@@ -1067,6 +1119,17 @@ export const toStudentApplyContext = (input: {
       })
     );
   }
+
+  return blocked;
+};
+
+const applicationBlockersFor = (input: {
+  existingApplication: { slug: string } | null;
+  hasPlacement: boolean;
+  posting: StudentPostingFacts;
+  priorAttempt: { slug: string; status: string } | null;
+}) => {
+  const blocked: StudentDocumentBlocker[] = [];
 
   if (input.existingApplication !== null) {
     blocked.push(
@@ -1081,7 +1144,7 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (input.priorAttempt !== null && !posting.allowReapply) {
+  if (input.priorAttempt !== null && !input.posting.allowReapply) {
     blocked.push(
       blockedProblemOf({
         code: "reapply_blocked",
@@ -1094,7 +1157,7 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (placement !== null) {
+  if (input.hasPlacement) {
     blocked.push(
       blockedProblemOf({
         code: "ongoing_placement",
@@ -1106,20 +1169,26 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  blocked.push(
-    ...eligibilityProblemsForEnrollment({
-      enrollment: input.activeEnrollment,
-      hasPlacement: false,
-      posting,
-    }).map((message) =>
-      blockedProblemOf({
-        code: "not_eligible",
-        message,
-        nextStep: "Check your enrollment details or look for another posting.",
-        href: "/student/profile",
-        actionLabel: "Open profile",
-      })
-    )
+  return blocked;
+};
+
+const eligibilityBlockersFor = (input: {
+  activeEnrollment: EnrollmentRecord | null;
+  freeSlots: number;
+  posting: StudentPostingFacts;
+}) => {
+  const blocked = eligibilityProblemsForEnrollment({
+    enrollment: input.activeEnrollment,
+    hasPlacement: false,
+    posting: input.posting,
+  }).map((message) =>
+    blockedProblemOf({
+      code: "not_eligible",
+      message,
+      nextStep: "Check your enrollment details or look for another posting.",
+      href: "/student/profile",
+      actionLabel: "Open profile",
+    })
   );
 
   if (input.freeSlots < 1) {
@@ -1134,7 +1203,13 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (input.documents.resumes.length === 0) {
+  return blocked;
+};
+
+const documentWarningsFor = (documents: StudentDocumentLibrary) => {
+  const warnings: StudentDocumentBlocker[] = [];
+
+  if (documents.resumes.length === 0) {
     warnings.push(
       blockedProblemOf({
         code: "missing_resume",
@@ -1146,7 +1221,7 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (input.documents.endorsements.length === 0) {
+  if (documents.endorsements.length === 0) {
     warnings.push(
       blockedProblemOf({
         code: "missing_endorsement",
@@ -1159,7 +1234,11 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  const postingFacts: StudentApplyPosting = {
+  return warnings;
+};
+
+const postingFactsFor = (posting: StudentPostingFacts) =>
+  ({
     allowanceCentavos:
       posting.allowanceCentavos === null
         ? null
@@ -1180,31 +1259,120 @@ export const toStudentApplyContext = (input: {
     slug: posting.slug,
     title: posting.positionTitle,
     workArrangement: posting.workArrangement,
-  };
+  }) satisfies StudentApplyContext["posting"];
+
+const enrollmentProgramFor = (enrollment: EnrollmentFacts | null) => ({
+  programAbbreviation: enrollment?.program.abbreviation ?? "Not enrolled",
+  programName: enrollment?.program.name ?? "No active program",
+  sectionName: enrollment?.section?.generatedName ?? null,
+  yearLevel: enrollment?.yearLevel ?? 0,
+});
+
+const applicantFor = (input: {
+  allSkills: string[];
+  matchedSkills: string[];
+  program: ReturnType<typeof enrollmentProgramFor>;
+  profile: { studentId: string | null } | null;
+  user: {
+    email: string;
+    name: string;
+    phoneNumber: string | null;
+  } | null;
+}) =>
+  ({
+    email: input.user?.email ?? "",
+    fullName: input.user?.name ?? "",
+    phone: input.user?.phoneNumber ?? null,
+    programAbbreviation: input.program.programAbbreviation,
+    programName: input.program.programName,
+    relevantSkills:
+      input.matchedSkills.length > 0
+        ? input.matchedSkills
+        : input.allSkills.slice(0, 8),
+    sectionName: input.program.sectionName,
+    studentId: input.profile?.studentId ?? null,
+    yearLevel: input.program.yearLevel,
+  }) satisfies StudentApplyContext["applicant"];
+
+const defaultResumeIdFor = (documents: StudentDocumentLibrary) =>
+  documents.resumes.find((document) => document.isProfileResume)?.id ??
+  documents.resumes[0]?.id ??
+  null;
+
+export const toStudentApplyContext = (input: {
+  activeEnrollment: EnrollmentRecord | null;
+  documents: StudentDocumentLibrary;
+  existingApplication: { slug: string } | null;
+  freeSlots: number;
+  latestEnrollment: EnrollmentRecord | null;
+  now: Date;
+  placement: { id: bigint; slug: string; status: string } | null;
+  posting: StudentPostingRecord;
+  priorAttempt: { slug: string; status: string } | null;
+  profile: { studentId: string | null } | null;
+  skillRows: readonly { skill: { name: string; slug: string } }[];
+  user: {
+    email: string;
+    name: string;
+    phoneNumber: string | null;
+  } | null;
+}) => {
+  const posting = decodeStudentPostingRecord(input.posting);
+  const enrollmentInput = input.activeEnrollment ?? input.latestEnrollment;
+
+  const enrollment =
+    enrollmentInput === null ? null : decodeEnrollmentRecord(enrollmentInput);
+
+  const placement =
+    input.placement === null
+      ? null
+      : decodeRow(placementSummarySchema, input.placement);
+
+  const postingSkillSlugs = new Set(
+    posting.postingSkills.map((row) => row.skill.slug)
+  );
+
+  const matchedSkills = input.skillRows
+    .map((row) => row.skill)
+    .filter((skill) => postingSkillSlugs.has(skill.slug))
+    .map((skill) => skill.name);
+
+  const allSkills = input.skillRows
+    .map((row) => row.skill)
+    .map((skill) => skill.name)
+    .toSorted((left, right) => left.localeCompare(right));
+
+  const blocked = [
+    ...postingBlockersFor(posting, input.now),
+    ...applicationBlockersFor({
+      existingApplication: input.existingApplication,
+      hasPlacement: placement !== null,
+      posting,
+      priorAttempt: input.priorAttempt,
+    }),
+    ...eligibilityBlockersFor({
+      activeEnrollment: input.activeEnrollment,
+      freeSlots: input.freeSlots,
+      posting,
+    }),
+  ];
+
+  const warnings = documentWarningsFor(input.documents);
 
   return {
-    applicant: {
-      email: input.user?.email ?? "",
-      fullName: input.user?.name ?? "",
-      phone: input.user?.phoneNumber ?? null,
-      programAbbreviation: enrollment?.program.abbreviation ?? "Not enrolled",
-      programName: enrollment?.program.name ?? "No active program",
-      relevantSkills:
-        matchedSkills.length > 0 ? matchedSkills : allSkills.slice(0, 8),
-      sectionName: enrollment?.section?.generatedName ?? null,
-      studentId: input.profile?.studentId ?? null,
-      yearLevel: enrollment?.yearLevel ?? 0,
-    },
+    applicant: applicantFor({
+      allSkills,
+      matchedSkills,
+      program: enrollmentProgramFor(enrollment),
+      profile: input.profile,
+      user: input.user,
+    }),
     blocked,
     defaultEndorsementId: input.documents.endorsements[0]?.id ?? null,
-    defaultResumeId:
-      input.documents.resumes.find((document) => document.isProfileResume)
-        ?.id ??
-      input.documents.resumes[0]?.id ??
-      null,
+    defaultResumeId: defaultResumeIdFor(input.documents),
     documents: input.documents,
     existingApplicationSlug: input.existingApplication?.slug ?? null,
-    posting: postingFacts,
+    posting: postingFactsFor(posting),
     warnings,
   } satisfies StudentApplyContext;
 };

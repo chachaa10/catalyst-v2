@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import { goto } from "$app/navigation";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -83,7 +85,7 @@
 			tone: "success",
 		});
 
-		const navigation = await settle(() => goto(result.redirect));
+		const navigation = await settle(() => goto(resolve(toAppPath(result.redirect))));
 
 		if (!navigation.ok) {
 			feedback = "Could not open the next page.";

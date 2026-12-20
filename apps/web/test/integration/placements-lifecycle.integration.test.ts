@@ -308,22 +308,28 @@ const seedFolderFiles = async (
     uploaderId: studentId,
   });
 
+  const evidence: [
+    { documentId: string; kind: "company_acceptance" },
+    { documentId: string; kind: "memorandum_of_agreement" },
+    { documentId: string; kind: "statement_of_co_responsibility" },
+  ] = [
+    {
+      documentId: acceptance.slug,
+      kind: "company_acceptance",
+    },
+    {
+      documentId: memorandum.slug,
+      kind: "memorandum_of_agreement",
+    },
+    {
+      documentId: statement.slug,
+      kind: "statement_of_co_responsibility",
+    },
+  ];
+
   return {
     acceptance,
-    evidence: [
-      {
-        documentId: acceptance.slug,
-        kind: "company_acceptance" as const,
-      },
-      {
-        documentId: memorandum.slug,
-        kind: "memorandum_of_agreement" as const,
-      },
-      {
-        documentId: statement.slug,
-        kind: "statement_of_co_responsibility" as const,
-      },
-    ],
+    evidence,
     memorandum,
     slots: {
       companyAcceptance: acceptance.slug,

@@ -14,27 +14,15 @@ import {
   previewStudentImport,
   saveStudent,
 } from "@catalyst-v2/core/students";
-import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
   closeTestDatabase,
+  outcomeOf,
   seedAdmin,
   withTestDatabase,
-  failureSummary,
 } from "./harness";
 import type { TestSuite } from "./harness";
-
-const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<A, E, R>(
-  effect: Effect.Effect<A, E, R>
-) {
-  return yield* effect.pipe(
-    Effect.match({
-      onFailure: failureSummary,
-      onSuccess: () => ({ code: "ok", message: "" }),
-    })
-  );
-});
 
 const mustFind = <T>(value: T | undefined, label: string) => {
   if (value === undefined) {

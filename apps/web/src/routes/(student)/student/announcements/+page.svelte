@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -32,17 +34,21 @@
 	] as const;
 
 	const filters = $derived(data.filters);
+
 	const items = $derived(
 		data.result.kind === "ready" ? data.result.value.items : []
 	);
+
 	const counts = $derived(
 		data.result.kind === "ready"
 			? data.result.value.counts
 			: { active: 0, archived: 0 }
 	);
+
 	const hasFilters = $derived(
 		filters.q.length > 0 || filters.audience !== "all"
 	);
+
 	const clearHref = $derived(
 		announcementListHref({ audience: "all", q: "", view: filters.view })
 	);
@@ -58,7 +64,7 @@
 		description="Read updates from the school and your adviser. Announcements are one-way notices."
 	>
 		<a
-			href="/student/requests/new"
+			href={resolve(toAppPath("/student/requests/new"))}
 			class={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
 		>
 			Ask a question
@@ -80,7 +86,7 @@
 					{#each audienceOptions as option (option.value)}
 						{@const active = filters.audience === option.value}
 						<a
-							href={announcementListHref(filters, { audience: option.value })}
+							href={resolve(toAppPath(announcementListHref(filters, { audience: option.value })))}
 							aria-current={active ? "page" : undefined}
 							class={cn(
 								"inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -105,7 +111,7 @@
 					{#each viewOptions as option (option.value)}
 						{@const active = filters.view === option.value}
 						<a
-							href={announcementListHref(filters, { view: option.value })}
+							href={resolve(toAppPath(announcementListHref(filters, { view: option.value })))}
 							aria-current={active ? "page" : undefined}
 							class={cn(
 								"inline-flex min-h-11 items-center gap-1.5 border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -157,7 +163,7 @@
 					</Button>
 					{#if hasFilters}
 						<a
-							href={clearHref}
+							href={resolve(toAppPath(clearHref))}
 							class={cn(buttonVariants({ variant: "ghost" }), "min-h-11")}
 						>
 							Clear filters

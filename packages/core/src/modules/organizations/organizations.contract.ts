@@ -48,7 +48,6 @@ export const companyProfileSchema = Schema.Struct({
   ),
   description: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   industry: Schema.String.pipe(
@@ -67,7 +66,6 @@ export const companyProfileSchema = Schema.Struct({
   ),
   website: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(300)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });
@@ -75,7 +73,6 @@ export const companyProfileSchema = Schema.Struct({
 export const companyListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(companyStatusSchema),
@@ -84,7 +81,6 @@ export const companyListQuerySchema = Schema.Struct({
 export const membershipListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   status: Schema.optional(membershipStatusSchema),
@@ -95,7 +91,6 @@ export const decideCompanySchema = Schema.Struct({
   decision: companyDecisionSchema,
   reason: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(2000)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });
@@ -105,7 +100,6 @@ export const decideMembershipSchema = Schema.Struct({
   membershipId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   reason: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(2000)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });

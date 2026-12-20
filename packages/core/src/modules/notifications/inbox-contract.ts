@@ -1,3 +1,5 @@
+import { Schema } from "effect";
+
 import {
   inboxAttachmentLimit,
   inboxAttachmentMimeTypes,
@@ -5,7 +7,6 @@ import {
   inboxCategories,
   inboxViews,
 } from "./domain/inbox-types";
-import { Effect, Schema } from "effect";
 
 const nonEmptyMessage = Schema.makeFilter(
   (value: string) => value.trim().length > 0,
@@ -49,18 +50,26 @@ export const inboxAttachmentMetaSchema = Schema.Struct({
   storageKey: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export const inboxAttachmentsSchema = Schema.Array(inboxAttachmentMetaSchema).pipe(
-  Schema.check(Schema.isMaxLength(inboxAttachmentLimit))
-);
+export const inboxAttachmentsSchema = Schema.Array(
+  inboxAttachmentMetaSchema
+).pipe(Schema.check(Schema.isMaxLength(inboxAttachmentLimit)));
 
 export const inboxAboutSchema = Schema.Struct({
-  subjectSlug: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
-  subjectType: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
+  subjectSlug: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  subjectType: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
 export const inboxStartSchema = Schema.Struct({
-  subjectSlug: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
-  subjectType: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
+  subjectSlug: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  subjectType: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
 export const announcementInquirySchema = Schema.Struct({
@@ -81,7 +90,9 @@ export const announcementInquirySchema = Schema.Struct({
 });
 
 export const noticeActionSchema = Schema.Struct({
-  noticeId: Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))),
+  noticeId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
 export const noticeRetrySchema = Schema.Struct({
@@ -119,9 +130,6 @@ export type NoticeActionPayload = Schema.Schema.Type<typeof noticeActionSchema>;
 
 export type NoticeRetryPayload = Schema.Schema.Type<typeof noticeRetrySchema>;
 
-export const decodeInboxSend = (raw: unknown) =>
-  Effect.gen(function* decodeInboxSendEffect() {
-    return yield* Schema.decodeUnknownEffect(inboxSendSchema, {
-      errors: "all",
-    })(raw);
-  });
+export const decodeInboxSend = Schema.decodeUnknownEffect(inboxSendSchema, {
+  errors: "all",
+});

@@ -52,9 +52,7 @@ export const isInboxAttachmentMimeType = (
 ): value is InboxAttachmentMimeType =>
   inboxAttachmentMimeTypes.some((type) => type === value);
 
-export const inboxCategoryForSubject = (
-  subjectType: string
-): InboxCategory | null => {
+export const inboxCategoryForSubject = (subjectType: string) => {
   switch (subjectType) {
     case "internship_application":
     case "external_placement_request": {
@@ -92,9 +90,7 @@ export const inboxStatusLabel = (status: string) => {
   return "Open";
 };
 
-export const threadClosedState = (
-  status: string
-): "archived" | "closed" | null => {
+export const threadClosedState = (status: string) => {
   if (status === "archived") {
     return "archived";
   }
@@ -106,7 +102,7 @@ export const threadClosedState = (
   return null;
 };
 
-export const threadClosedReason = (status: string): string | null => {
+export const threadClosedReason = (status: string) => {
   const state = threadClosedState(status);
 
   if (state === "archived") {

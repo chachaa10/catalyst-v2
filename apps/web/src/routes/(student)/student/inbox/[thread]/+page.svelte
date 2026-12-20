@@ -31,11 +31,7 @@
 		view: normalizeInboxView(data.query.view),
 	});
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as InboxThreadActionData)
-	);
+	const actionForm: InboxThreadActionData | undefined = $derived(form ?? undefined);
 
 	const basePath = $derived(
 		`/student/inbox/${encodeURIComponent(data.threadSlug)}`

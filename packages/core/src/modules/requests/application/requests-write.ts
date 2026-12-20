@@ -17,6 +17,7 @@ import { DateTime, Effect } from "effect";
 import { RequestsRepository } from "./ports/requests-repository";
 import {
   requestConflictError,
+  requestDatabaseError,
   requestForbiddenError,
   requestNotFoundError,
   requestValidationError,
@@ -77,6 +78,12 @@ export const createPlacementRequest = Effect.fn(
     })
   );
 
+  if (created === undefined) {
+    return yield* requestDatabaseError(
+      "could_not_submit_the_placement_request"
+    );
+  }
+
   return created;
 });
 
@@ -117,6 +124,12 @@ export const createAccountCorrection = Effect.fn(
     })
   );
 
+  if (created === undefined) {
+    return yield* requestDatabaseError(
+      "could_not_submit_the_correction_request"
+    );
+  }
+
   return {
     fieldLabels: Object.keys(built.proposedChanges).map((field) =>
       correctionFieldLabelOf(field)
@@ -150,7 +163,7 @@ export const createConcern = Effect.fn("requests.createConcern")(
       return yield* validationFailure(validated.fieldErrors);
     }
 
-    return yield* inRequestTransaction(
+    const created = yield* inRequestTransaction(
       "could_not_submit_the_concern",
       repository.createConcern({
         actorId: input.actor.userId,
@@ -160,6 +173,12 @@ export const createConcern = Effect.fn("requests.createConcern")(
         subject: validated.value.subject,
       })
     );
+
+    if (created === undefined) {
+      return yield* requestDatabaseError("could_not_submit_the_concern");
+    }
+
+    return created;
   }
 );
 
@@ -182,6 +201,10 @@ export const withdrawRequest = Effect.fn("requests.withdrawRequest")(
         slug,
       })
     );
+
+    if (result === undefined) {
+      return yield* requestDatabaseError("could_not_withdraw_the_request");
+    }
 
     if (result.kind === "not_found") {
       return yield* requestNotFoundError("the_request_is_not_available");

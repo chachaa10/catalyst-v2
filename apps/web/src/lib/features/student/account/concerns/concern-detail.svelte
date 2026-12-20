@@ -17,7 +17,7 @@
 		studentStatusLabel,
 	} from "#lib/features/student/format.ts";
 
-	import { requestStatusTone } from "../requests/helpers.ts";
+	import { requestStatusTone } from "#lib/features/student/account/requests/helpers.ts";
 
 	interface Props {
 		concern: ConcernDetail;

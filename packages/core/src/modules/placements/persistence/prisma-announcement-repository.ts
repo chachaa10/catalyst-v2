@@ -20,7 +20,7 @@ import { slugify, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -367,17 +367,19 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             return [];
           }
 
-          const enrollments = (
-            await db.enrollment.findMany({
-              select: {
-                programId: true,
-                sectionId: true,
-                termId: true,
-                yearLevel: true,
-              },
-              where: { status: "enrolled", studentId },
-            })
-          ).map((row) => decodeRow(enrollmentMatchRowSchema, row));
+          const enrollmentRows = await db.enrollment.findMany({
+            select: {
+              programId: true,
+              sectionId: true,
+              termId: true,
+              yearLevel: true,
+            },
+            where: { status: "enrolled", studentId },
+          });
+
+          const enrollments = enrollmentRows.map((row) =>
+            decodeRow(enrollmentMatchRowSchema, row)
+          );
 
           if (enrollments.length === 0) {
             return [];
@@ -528,15 +530,18 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           requirePublished(current);
 
+          const data: Prisma.AnnouncementUpdateInput = {
+            body: input.body,
+            expiresAt: input.endsAt,
+            title: input.title,
+          };
+
+          if (input.requiresAcknowledgment !== undefined) {
+            data.requiresAcknowledgment = input.requiresAcknowledgment;
+          }
+
           const updatedRow = await db.announcement.update({
-            data: {
-              body: input.body,
-              expiresAt: input.endsAt,
-              ...(input.requiresAcknowledgment === undefined
-                ? {}
-                : { requiresAcknowledgment: input.requiresAcknowledgment }),
-              title: input.title,
-            },
+            data,
             select: rowSelect,
             where: { slug: current.slug },
           });
@@ -561,47 +566,51 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
       }),
 
     removeAnnouncement: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "remove_notice"),
-        try: async () => {
-          const actorId = toBigIntId(input.actorId);
+      Effect.gen(function* removeAnnouncement() {
+        const now = yield* DateTime.nowAsDate;
 
-          const current = await ownedAnnouncementFor(
-            db,
-            input.announcementId,
-            actorId
-          );
+        return yield* Effect.tryPromise({
+          catch: (cause) => asPlacementError(cause, "remove_notice"),
+          try: async () => {
+            const actorId = toBigIntId(input.actorId);
 
-          requirePublished(current);
+            const current = await ownedAnnouncementFor(
+              db,
+              input.announcementId,
+              actorId
+            );
 
-          const removedRow = await db.announcement.update({
-            data: {
-              archiveReason: input.reason,
-              archivedAt: new Date(),
-              archivedById: actorId,
-              status: "archived",
-            },
-            select: rowSelect,
-            where: { slug: current.slug },
-          });
+            requirePublished(current);
 
-          const removed = decodeRow(announcementRecordSchema, removedRow);
+            const removedRow = await db.announcement.update({
+              data: {
+                archiveReason: input.reason,
+                archivedAt: now,
+                archivedById: actorId,
+                status: "archived",
+              },
+              select: rowSelect,
+              where: { slug: current.slug },
+            });
 
-          const row = await rowOf(db, removed);
+            const removed = decodeRow(announcementRecordSchema, removedRow);
 
-          await appendAuditRow(db, {
-            action: "announcement.remove",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { sectionCourseId: row.sectionCourseId },
-            outcome: "done",
-            reason: input.reason,
-            targetId: removed.slug,
-            targetType: "announcement",
-          });
+            const row = await rowOf(db, removed);
 
-          return row;
-        },
+            await appendAuditRow(db, {
+              action: "announcement.remove",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { sectionCourseId: row.sectionCourseId },
+              outcome: "done",
+              reason: input.reason,
+              targetId: removed.slug,
+              targetType: "announcement",
+            });
+
+            return row;
+          },
+        });
       }),
   }) satisfies Parameters<typeof AnnouncementRepository.of>[0];
 

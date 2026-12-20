@@ -5,6 +5,7 @@
 	import { refreshAll } from "$app/navigation";
 	import { page } from "$app/state";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { Option, Schema } from "effect";
 
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
@@ -18,6 +19,18 @@
 		saved?: boolean;
 	}
 
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String)
+	});
+
+	const bookmarkSuccessSchema = Schema.Struct({
+		bookmark: Schema.optional(
+			Schema.Struct({
+				saved: Schema.optional(Schema.Boolean)
+			})
+		)
+	});
+
 	let {
 		action,
 		mode = "toggle",
@@ -26,32 +39,30 @@
 		saved = false
 	}: Props = $props();
 
-	let savedState = $state(saved);
+	let savedState = $derived(saved);
 	let pending = $state(false);
 
-	$effect(() => {
-		savedState = saved;
+	const targetSaved = $derived(mode === "remove" ? false : !savedState);
+
+	const label = $derived.by(() => {
+		if (pending) {
+			return targetSaved ? "Saving…" : "Removing…";
+		}
+
+		if (mode === "remove") {
+			return "Remove";
+		}
+
+		return savedState ? "Saved" : "Save";
 	});
 
-	const targetSaved = $derived(mode === "remove" ? false : !savedState);
-	const label = $derived(
-		pending
-			? targetSaved
-				? "Saving…"
-				: "Removing…"
-			: mode === "remove"
-				? "Remove"
-				: savedState
-					? "Saved"
-					: "Save"
-	);
-	const accessibleLabel = $derived(
-		mode === "remove"
-			? "Remove bookmark"
-			: savedState
-				? "Remove bookmark"
-				: "Save bookmark"
-	);
+	const accessibleLabel = $derived.by(() => {
+		if (mode === "remove") {
+			return "Remove bookmark";
+		}
+
+		return savedState ? "Remove bookmark" : "Save bookmark";
+	});
 </script>
 
 <form
@@ -63,7 +74,9 @@
 		const desired = targetSaved;
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const data = result.data as { error?: string } | undefined;
+				const data = Option.getOrNull(
+					Schema.decodeUnknownOption(failureSchema)(result.data)
+				);
 				actionToast({
 					text: data?.error ?? "Could not update the bookmark. Try again.",
 					tone: "error"
@@ -73,7 +86,7 @@
 			}
 
 			if (result.type === "redirect") {
-				const destination = new URL(result.location, page.url);
+				const destination = new URL(result.location, page.url.href);
 
 				if (
 					destination.pathname === page.url.pathname &&
@@ -90,9 +103,9 @@
 					return;
 				}
 			} else if (result.type === "success" && mode === "toggle") {
-				const data = result.data as
-					| { bookmark?: { saved?: boolean } }
-					| undefined;
+				const data = Option.getOrNull(
+					Schema.decodeUnknownOption(bookmarkSuccessSchema)(result.data)
+				);
 
 				if (typeof data?.bookmark?.saved === "boolean") {
 					savedState = data.bookmark.saved;

@@ -2,7 +2,8 @@
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import { Option, Schema } from "effect";
+	import type { SubmitFunction } from "$app/forms";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -20,6 +21,11 @@
 		triggerLabel?: string;
 		variant?: "outline" | "ghost" | "destructive";
 	}
+
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
 
 	let {
 		action = "?/withdraw",
@@ -44,22 +50,21 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| {
-							error?: string;
-							fieldErrors?: Record<string, string>;
-					  }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(failureSchema)(result.data)
+				);
 
 				busy = false;
 				error = payload?.error ?? "Could not withdraw the application. Try again.";
-				fieldError = payload?.fieldErrors?.reason ?? null;
+				fieldError = payload?.fieldErrors?.["reason"] ?? null;
+
 				return;
 			}
 
 			if (result.type === "error") {
 				busy = false;
 				error = "Could not withdraw the application. Try again.";
+
 				return;
 			}
 

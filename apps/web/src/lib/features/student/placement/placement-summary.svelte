@@ -32,6 +32,7 @@
 	};
 
 	const stageTone = $derived(stageTones[view.stageKey]);
+
 	const arrangementLabel = $derived(
 		view.workArrangement === null
 			? "Not set"

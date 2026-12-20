@@ -3,7 +3,8 @@
 	import FileUploadIcon from "@hugeicons/core-free-icons/FileUploadIcon";
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import { Option, Schema } from "effect";
+	import type { SubmitFunction } from "$app/forms";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
@@ -16,7 +17,8 @@
 
 	import type { StudentDocumentRef } from "@catalyst-v2/core/applications";
 
-	import { formatFileSize, type DocumentKind } from "./view.ts";
+	import { formatFileSize } from './view.ts';
+import type { DocumentKind } from './view.ts';
 
 	interface Props {
 		accept: string;
@@ -25,12 +27,29 @@
 		documentType: DocumentKind;
 		documents: StudentDocumentRef[];
 		legend: string;
-		onChange?: () => void;
+		onChange?: (() => void) | undefined;
 		onUploaded: (document: StudentDocumentRef) => void;
 		selected?: string;
 		uploadHint: string;
 		uploadLabel: string;
 	}
+
+	const documentSchema = Schema.Struct({
+		fileName: Schema.String,
+		id: Schema.String,
+		isProfileResume: Schema.Boolean,
+		sizeBytes: Schema.Number,
+		type: Schema.Literals(["resume", "endorsement_letter"]),
+		uploadedAt: Schema.String,
+	});
+
+	const uploadSuccessSchema = Schema.Struct({
+		document: Schema.optional(documentSchema),
+	});
+
+	const uploadFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+	});
 
 	let {
 		accept,
@@ -57,13 +76,14 @@
 		uploadError = null;
 		uploadNotice = null;
 
-		return async ({ result }) => {
+		return ({ result }) => {
 			uploading = false;
 
 			if (result.type === "success") {
-				const data = result.data as
-					| { document?: StudentDocumentRef; uploadedType?: string }
-					| undefined;
+				const data = Option.getOrNull(
+					Schema.decodeUnknownOption(uploadSuccessSchema)(result.data)
+				);
+
 				const document = data?.document;
 
 				if (document !== undefined) {
@@ -78,9 +98,12 @@
 			}
 
 			if (result.type === "failure") {
-				const data = result.data as { error?: string } | undefined;
+				const data = Option.getOrNull(
+					Schema.decodeUnknownOption(uploadFailureSchema)(result.data)
+				);
 
 				uploadError = data?.error ?? "Could not upload the file. Try again.";
+
 				return;
 			}
 

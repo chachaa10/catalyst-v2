@@ -4,8 +4,12 @@ import { loadPostingDetailData } from "#lib/server/student/recruitment/discovery
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ locals, params, url }) =>
-	await loadPostingDetailData(params.posting, url, locals)) satisfies PageServerLoad;
+  await loadPostingDetailData(
+    params.posting,
+    url,
+    locals
+  )) satisfies PageServerLoad;
 
 export const actions = {
-	setBookmark: async (event) => await setBookmarkOnPostingAction(event),
+  setBookmark: async (event) => await setBookmarkOnPostingAction(event),
 } satisfies Actions;

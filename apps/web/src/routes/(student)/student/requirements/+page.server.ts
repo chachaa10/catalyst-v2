@@ -7,27 +7,27 @@ import { requireStudent } from "#lib/server/student/session.server.ts";
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent }) => {
-	const { actor } = await parent();
+  const { actor } = await parent();
 
-	return {
-		result: await loadRequirementsList(actor),
-		retryHref: "/student/requirements",
-	};
+  return {
+    result: await loadRequirementsList(actor),
+    retryHref: "/student/requirements",
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
-	submitFolder: async ({ locals }) => {
-		const actor = await requireStudent(locals);
-		const outcome = await runRequirementFolderAction(actor);
+  submitFolder: async ({ locals }) => {
+    const actor = await requireStudent(locals);
+    const outcome = await runRequirementFolderAction(actor);
 
-		if (!outcome.ok) {
-			return fail(outcome.status, {
-				action: outcome.action,
-				error: outcome.error,
-				fieldErrors: outcome.fieldErrors,
-			});
-		}
+    if (!outcome.ok) {
+      return fail(outcome.status, {
+        action: outcome.action,
+        error: outcome.error,
+        fieldErrors: outcome.fieldErrors,
+      });
+    }
 
-		return { folder: outcome.value };
-	},
+    return { folder: outcome.value };
+  },
 } satisfies Actions;

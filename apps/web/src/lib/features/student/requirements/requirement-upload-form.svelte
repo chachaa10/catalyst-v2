@@ -38,13 +38,19 @@
 	const notesError = $derived(fieldErrors["notes"] ?? null);
 	const actionLabel = $derived(uploadButtonLabel(detail));
 	const pendingLabel = $derived(uploadPendingLabel(detail));
-	const heading = $derived(
-		detail.statusKey === "needs_revision"
-			? "Upload corrected file"
-			: detail.canReplace
-				? "Replace file"
-				: "Upload draft"
-	);
+
+	const heading = $derived.by(() => {
+		if (detail.statusKey === "needs_revision") {
+			return "Upload corrected file";
+		}
+
+		if (detail.canReplace) {
+			return "Replace file";
+		}
+
+		return "Upload draft";
+	});
+
 	const fileLabel = $derived(
 		detail.allowedFormatsLabel === "PDF"
 			? "Choose PDF file"
@@ -123,7 +129,7 @@
 					aria-invalid={Boolean(fileError)}
 					aria-describedby="requirement-file-hint"
 					onchange={(event) => {
-						const input = event.currentTarget as HTMLInputElement;
+						const input = event.currentTarget;
 
 						selectedName = input.files?.[0]?.name ?? "";
 					}}

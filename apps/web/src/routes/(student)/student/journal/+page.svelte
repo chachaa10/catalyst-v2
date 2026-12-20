@@ -20,11 +20,8 @@
 	let { data, form }: Props = $props();
 
 	const ready = $derived(data.journal.kind === "ready" ? data.journal : null);
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as JournalActionData)
-	);
+
+	const actionForm: JournalActionData | undefined = $derived(form ?? undefined);
 </script>
 
 <svelte:head>

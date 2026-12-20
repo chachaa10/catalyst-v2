@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
@@ -13,7 +15,7 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
 
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import type { ExploreCompaniesData } from "./types.ts";
 	import { buildCompanyHref, buildPostingsHref } from "./view.ts";
 
@@ -155,7 +157,7 @@
 		<div class="grid gap-4 md:grid-cols-2">
 			{#each data.result.items as company (company.slug)}
 				<a
-					href={buildCompanyHref(company.slug)}
+					href={resolve(toAppPath(buildCompanyHref(company.slug)))}
 					class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 				>
 					<div class="flex items-start gap-3">

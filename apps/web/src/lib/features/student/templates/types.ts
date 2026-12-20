@@ -1,25 +1,25 @@
 export interface TemplateItemView {
-	fileName: string;
-	href: string;
-	instructions: string;
-	kind: string;
-	label: string;
-	locked: boolean;
-	lockedReason: string | null;
-	publishedAt: string;
-	sizeBytes: number;
-	version: number;
+  fileName: string;
+  href: string;
+  instructions: string;
+  kind: string;
+  label: string;
+  locked: boolean;
+  lockedReason: string | null;
+  publishedAt: string;
+  sizeBytes: number;
+  version: number;
 }
 
 export interface TemplatesListView {
-	placement: {
-		companyName: string;
-		officialMinutes: number;
-		targetMinutes: number | null;
-	} | null;
-	templates: TemplateItemView[];
+  placement: {
+    companyName: string;
+    officialMinutes: number;
+    targetMinutes: number | null;
+  } | null;
+  templates: TemplateItemView[];
 }
 
 export type TemplatesLoadResult =
-	| { kind: "error"; message: string }
-	| { kind: "ready"; value: TemplatesListView };
+  | { kind: "error"; message: string }
+  | { kind: "ready"; value: TemplatesListView };

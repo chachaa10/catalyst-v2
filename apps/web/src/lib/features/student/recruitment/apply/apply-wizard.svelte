@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -6,8 +8,9 @@
 	import { enhance } from "$app/forms";
 	import { goto } from "$app/navigation";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { onMount } from "svelte";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import { Option, Schema } from "effect";
+	import { onMount, untrack } from "svelte";
+	import type { SubmitFunction } from "$app/forms";
 
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -20,7 +23,7 @@
 
 	import type { StudentDocumentRef } from "@catalyst-v2/core/applications";
 
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import type { ApplyPageData, ApplyStep } from "#lib/server/student/recruitment/apply/load.server.ts";
 	import {
 		clearApplyDraft,
@@ -34,23 +37,30 @@
 
 	type Ready = Extract<ApplyPageData, { kind: "ready" }>;
 
+	const submitFailureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+	});
+
 	interface Props {
 		data: Ready;
 	}
 
 	let { data }: Props = $props();
 
-	const { context, copy, ownerKey, postingSlug } = data;
-	const posting = context.posting;
+	const { context, copy, ownerKey, postingSlug } = untrack(() => data);
+	const {posting} = context;
 
-	let step = $state<ApplyStep>(data.step);
+	let step = $state<ApplyStep>(untrack(() => data.step));
 	let coverNote = $state("");
 	let resumeId = $state(context.defaultResumeId ?? "");
 	let endorsementId = $state(context.defaultEndorsementId ?? "");
 	let resumeOptions = $state<StudentDocumentRef[]>([...context.documents.resumes]);
+
 	let endorsementOptions = $state<StudentDocumentRef[]>([
 		...context.documents.endorsements
 	]);
+
 	let consentChecked = $state(false);
 	let sharingChecked = $state(false);
 	let mounted = $state(false);
@@ -77,19 +87,27 @@
 		const draft = readApplyDraft(ownerKey, postingSlug);
 
 		if (draft !== null) {
+			const {
+				coverNote: savedCoverNote,
+				endorsementDocumentId,
+				resumeDocumentId,
+				step: savedStep
+			} = draft;
+
 			hasDraft = true;
-			coverNote = draft.coverNote;
+			coverNote = savedCoverNote;
 			resumeId =
-				chooseExisting(draft.resumeDocumentId, resumeOptions) ||
+				chooseExisting(resumeDocumentId, resumeOptions) ||
 				chooseExisting(context.defaultResumeId, resumeOptions);
 			endorsementId =
-				chooseExisting(draft.endorsementDocumentId, endorsementOptions) ||
+				chooseExisting(endorsementDocumentId, endorsementOptions) ||
 				chooseExisting(context.defaultEndorsementId, endorsementOptions);
+
 			const explicitStep = new URLSearchParams(window.location.search).has("step");
 
-			if (!explicitStep && draft.step !== step) {
-				step = draft.step;
-				void goto(`${window.location.pathname}?step=${step}`, {
+			if (!explicitStep && savedStep !== step) {
+				step = savedStep;
+				void goto(resolve(toAppPath(`${window.location.pathname}?step=${step}`)), {
 					replace: true,
 					reset: false
 				});
@@ -127,6 +145,7 @@
 	const selectedResume = $derived(
 		resumeOptions.find((document) => document.id === resumeId) ?? null
 	);
+
 	const selectedEndorsement = $derived(
 		endorsementOptions.find((document) => document.id === endorsementId) ?? null
 	);
@@ -135,7 +154,7 @@
 		step = next;
 		dirty = true;
 		stepError = null;
-		void goto(`${window.location.pathname}?step=${next}`, {
+		void goto(resolve(toAppPath(`${window.location.pathname}?step=${next}`)), {
 			replace: true,
 			reset: false
 		});
@@ -144,6 +163,7 @@
 	const continueToReview = () => {
 		if (resumeId.length === 0 || endorsementId.length === 0) {
 			stepError = "Choose a résumé and an endorsement letter before continuing.";
+
 			return;
 		}
 
@@ -187,7 +207,7 @@
 			title: "Draft discarded",
 			tone: "success"
 		});
-		void goto(`${window.location.pathname}?step=1`, {
+		void goto(resolve(toAppPath(`${window.location.pathname}?step=1`)), {
 			replace: true,
 			reset: false
 		});
@@ -200,20 +220,22 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(submitFailureSchema)(result.data)
+				);
 
 				busy = false;
 				formError =
 					payload?.error ?? "We could not submit the application. Check the details and try again.";
 				fieldErrors = payload?.fieldErrors ?? {};
+
 				return;
 			}
 
 			if (result.type === "error") {
 				busy = false;
 				formError = "We could not submit the application. Try again.";
+
 				return;
 			}
 
@@ -252,7 +274,7 @@
 	</div>
 
 	{#if context.blocked.length > 0}
-		<Alert.Root variant="destructive" tabindex="-1">
+		<Alert.Root variant="destructive" tabindex={-1}>
 			<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
 			<Alert.Title>You cannot apply to this posting yet</Alert.Title>
 			<Alert.Description>
@@ -333,7 +355,7 @@
 			<section class="rounded-xl border border-border bg-card p-4 sm:p-5" aria-label="Step 1 details">
 				<StepDetails
 					applicant={context.applicant}
-					error={fieldErrors.coverNote ?? null}
+					error={fieldErrors["coverNote"] ?? null}
 					onChange={markDirty}
 					{posting}
 					bind:coverNote
@@ -398,12 +420,12 @@
 					consentText={copy.consentText}
 					{coverNote}
 					endorsement={selectedEndorsement}
-					endorsementError={fieldErrors.endorsementDocumentId ?? null}
+					endorsementError={fieldErrors["endorsementDocumentId"] ?? null}
 					{fieldErrors}
 					onEdit={goToStep}
 					{posting}
 					resume={selectedResume}
-					resumeError={fieldErrors.resumeDocumentId ?? null}
+					resumeError={fieldErrors["resumeDocumentId"] ?? null}
 					bind:sharingChecked
 					sharingText={copy.sharingAcknowledgmentText}
 				/>

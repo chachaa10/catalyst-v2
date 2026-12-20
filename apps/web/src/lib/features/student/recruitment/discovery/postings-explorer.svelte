@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import SlidersHorizontalIcon from "@hugeicons/core-free-icons/SlidersHorizontalIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -66,10 +68,10 @@
 		})
 	);
 
-	const pageHref = (page: number) =>
+	const pageHref = (pageNumber: number) =>
 		buildPostingsHref({
 			...criteria,
-			page,
+			page: pageNumber,
 			posting: null,
 			savedSearch: data.query.savedSearch
 		});
@@ -78,12 +80,12 @@
 
 	const selectPosting = (slug: string) => {
 		goto(
-			buildPostingsHref({
+			resolve(toAppPath(buildPostingsHref({
 				...criteria,
 				page: data.result.page,
 				posting: slug,
 				savedSearch: data.query.savedSearch
-			}),
+			}))),
 			{ replace: true, reset: false }
 		);
 	};
@@ -104,15 +106,21 @@
 	);
 
 	const handleSortChange = (value: string) => {
-		sortValue = value;
+		const nextSort = sortOptions.find((option) => option.value === value)?.value;
+
+		if (nextSort === undefined) {
+			return;
+		}
+
+		sortValue = nextSort;
 		goto(
-			buildPostingsHref({
+			resolve(toAppPath(buildPostingsHref({
 				...criteria,
 				page: 1,
 				posting: null,
 				savedSearch: data.query.savedSearch,
-				sort: sortValue
-			}),
+				sort: nextSort
+			}))),
 			{ replace: true, reset: false }
 		);
 	};
@@ -178,7 +186,7 @@
 			<Select.Root
 				type="single"
 				bind:value={sortValue}
-				items={sortOptions}
+				items={[...sortOptions]}
 				onValueChange={handleSortChange}
 			>
 				<Select.Trigger id="postings-sort" size="sm" class="h-8">

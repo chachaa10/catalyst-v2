@@ -1,962 +1,993 @@
+import { Predicate } from "effect";
+
 import type { StatusTone } from "#lib/components/app/types.ts";
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
 import type { ExternalRequestDetailView } from "./types.ts";
 
 export const evidenceTypeOptions = [
-	{ label: "Acceptance letter", value: "acceptance_letter" },
-	{ label: "Job offer", value: "job_offer" },
-	{ label: "Memorandum of Agreement", value: "moa" },
-	{ label: "Other acceptance evidence", value: "other" },
+  { label: "Acceptance letter", value: "acceptance_letter" },
+  { label: "Job offer", value: "job_offer" },
+  { label: "Memorandum of Agreement", value: "moa" },
+  { label: "Other acceptance evidence", value: "other" },
 ] as const;
 
 export const steps = [
-	{ label: "Company", number: 1 },
-	{ label: "Internship", number: 2 },
-	{ label: "Supervisor", number: 3 },
-	{ label: "Documents and proof", number: 4 },
-	{ label: "Review and submit", number: 5 },
+  { label: "Company", number: 1 },
+  { label: "Internship", number: 2 },
+  { label: "Supervisor", number: 3 },
+  { label: "Documents and proof", number: 4 },
+  { label: "Review and submit", number: 5 },
 ] as const;
 
 export interface StatusMeta {
-	readonly label: string;
-	readonly tone: StatusTone;
+  readonly label: string;
+  readonly tone: StatusTone;
 }
 
-const statusMetaMap: Record<string, StatusMeta> = {
-	approved: { label: "Approved", tone: "success" },
-	confirmed: { label: "Confirmed", tone: "success" },
-	draft: { label: "Draft", tone: "neutral" },
-	needs_revision: { label: "Needs revision", tone: "attention" },
-	rejected: { label: "Rejected", tone: "danger" },
-	submitted: { label: "Submitted for review", tone: "active" },
-	under_review: { label: "Under review", tone: "active" },
-	withdrawn: { label: "Withdrawn", tone: "neutral" },
+const statusMetaMap = {
+  approved: { label: "Approved", tone: "success" },
+  confirmed: { label: "Confirmed", tone: "success" },
+  draft: { label: "Draft", tone: "neutral" },
+  needs_revision: { label: "Needs revision", tone: "attention" },
+  rejected: { label: "Rejected", tone: "danger" },
+  submitted: { label: "Submitted for review", tone: "active" },
+  under_review: { label: "Under review", tone: "active" },
+  withdrawn: { label: "Withdrawn", tone: "neutral" },
+} satisfies Record<string, StatusMeta>;
+
+const metaFrom = (map: Record<string, StatusMeta>, status: string) =>
+  map[status];
+
+const labelFrom = (map: Record<string, string>, value: string) => map[value];
+
+export const externalStatusMeta = (status: string) => {
+  const meta =
+    metaFrom(statusMetaMap, status) ??
+    ({ label: "Not set", tone: "neutral" } satisfies StatusMeta);
+
+  return meta;
 };
 
-export const externalStatusMeta = (status: string): StatusMeta =>
-	statusMetaMap[status] ?? { label: "Not set", tone: "neutral" };
+const companyReviewMetaMap = {
+  approved: { label: "Company verified", tone: "success" },
+  not_required: { label: "Existing verification accepted", tone: "success" },
+  pending: { label: "Pending company verification", tone: "attention" },
+  rejected: { label: "Company verification rejected", tone: "danger" },
+  revision_requested: {
+    label: "Company details need correction",
+    tone: "attention",
+  },
+} satisfies Record<string, StatusMeta>;
 
-const companyReviewMetaMap: Record<string, StatusMeta> = {
-	approved: { label: "Company verified", tone: "success" },
-	not_required: { label: "Existing verification accepted", tone: "success" },
-	pending: { label: "Pending company verification", tone: "attention" },
-	rejected: { label: "Company verification rejected", tone: "danger" },
-	revision_requested: {
-		label: "Company details need correction",
-		tone: "attention",
-	},
+export const companyReviewMeta = (status: string | null) => {
+  const meta =
+    status === null
+      ? ({
+          label: "Company review not started",
+          tone: "neutral",
+        } satisfies StatusMeta)
+      : (metaFrom(companyReviewMetaMap, status) ??
+        ({
+          label: "Company review not set",
+          tone: "neutral",
+        } satisfies StatusMeta));
+
+  return meta;
 };
 
-export const companyReviewMeta = (
-	status: string | null
-): StatusMeta =>
-	status === null
-		? { label: "Company review not started", tone: "neutral" }
-		: (companyReviewMetaMap[status] ?? {
-				label: "Company review not set",
-				tone: "neutral",
-			});
+export const withdrawPreviousStatus = (request: ExternalRequestDetailView) => {
+  const entry = request.history.find(
+    (item) => item.action === "external.withdraw"
+  );
 
-export const withdrawPreviousStatus = (
-	request: ExternalRequestDetailView
-): string | null => {
-	const entry = request.history.find(
-		(item) => item.action === "external.withdraw"
-	);
-	const value = entry?.metadata?.previousStatus;
+  const value = entry?.metadata?.["previousStatus"];
 
-	return typeof value === "string" ? value : null;
+  return Predicate.isString(value) ? value : null;
+};
+
+const withdrawnAdviserMeta = (
+  companyReviewStatus: string | null,
+  previousStatus: string | null
+) => {
+  if (previousStatus === "draft") {
+    return {
+      label: "Withdrawn before submission",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
+
+  if (previousStatus === "approved") {
+    return {
+      label: "Withdrawn after adviser approval",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
+
+  if (previousStatus === "needs_revision") {
+    return {
+      label: "Withdrawn while corrections were requested",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
+
+  if (previousStatus === "submitted" || previousStatus === "under_review") {
+    if (
+      companyReviewStatus === "pending" ||
+      companyReviewStatus === "revision_requested" ||
+      companyReviewStatus === null
+    ) {
+      return {
+        label: "Withdrawn before adviser review",
+        tone: "neutral",
+      } satisfies StatusMeta;
+    }
+
+    return {
+      label: "Withdrawn during adviser review",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
+
+  return {
+    label: "Withdrawn before confirmation",
+    tone: "neutral",
+  } satisfies StatusMeta;
+};
+
+const rejectedAdviserMeta = (companyReviewStatus: string | null) => {
+  if (companyReviewStatus === "rejected") {
+    return {
+      label: "Adviser review not reached",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
+
+  return { label: "Adviser rejected", tone: "danger" } satisfies StatusMeta;
 };
 
 export const adviserReviewMeta = (
-	status: string,
-	companyReviewStatus: string | null,
-	previousStatus: string | null = null
-): StatusMeta => {
-	if (status === "draft") {
-		return { label: "Not submitted yet", tone: "neutral" };
-	}
+  status: string,
+  companyReviewStatus: string | null,
+  previousStatus: string | null = null
+) => {
+  if (status === "draft") {
+    return { label: "Not submitted yet", tone: "neutral" } satisfies StatusMeta;
+  }
 
-	if (status === "withdrawn") {
-		if (previousStatus === "draft") {
-			return { label: "Withdrawn before submission", tone: "neutral" };
-		}
+  if (status === "withdrawn") {
+    return withdrawnAdviserMeta(companyReviewStatus, previousStatus);
+  }
 
-		if (previousStatus === "approved") {
-			return { label: "Withdrawn after adviser approval", tone: "neutral" };
-		}
+  if (status === "confirmed") {
+    return {
+      label: "Adviser review completed",
+      tone: "success",
+    } satisfies StatusMeta;
+  }
 
-		if (previousStatus === "needs_revision") {
-			return {
-				label: "Withdrawn while corrections were requested",
-				tone: "neutral",
-			};
-		}
+  if (status === "approved") {
+    return { label: "Adviser approved", tone: "success" } satisfies StatusMeta;
+  }
 
-		if (
-			previousStatus === "submitted" ||
-			previousStatus === "under_review"
-		) {
-			if (
-				companyReviewStatus === "pending" ||
-				companyReviewStatus === "revision_requested" ||
-				companyReviewStatus === null
-			) {
-				return { label: "Withdrawn before adviser review", tone: "neutral" };
-			}
+  if (status === "rejected") {
+    return rejectedAdviserMeta(companyReviewStatus);
+  }
 
-			return { label: "Withdrawn during adviser review", tone: "neutral" };
-		}
+  if (status === "needs_revision") {
+    return {
+      label: "Adviser requested changes",
+      tone: "attention",
+    } satisfies StatusMeta;
+  }
 
-		return { label: "Withdrawn before confirmation", tone: "neutral" };
-	}
+  if (
+    status === "submitted" &&
+    (companyReviewStatus === "pending" ||
+      companyReviewStatus === "revision_requested")
+  ) {
+    return {
+      label: "Waiting for company verification",
+      tone: "neutral",
+    } satisfies StatusMeta;
+  }
 
-	if (status === "confirmed") {
-		return { label: "Adviser review completed", tone: "success" };
-	}
+  if (
+    companyReviewStatus === "rejected" ||
+    companyReviewStatus === "revision_requested"
+  ) {
+    return {
+      label: "Company review needs attention",
+      tone: "attention",
+    } satisfies StatusMeta;
+  }
 
-	if (status === "approved") {
-		return { label: "Adviser approved", tone: "success" };
-	}
-
-	if (status === "rejected") {
-		if (companyReviewStatus === "rejected") {
-			return { label: "Adviser review not reached", tone: "neutral" };
-		}
-
-		return { label: "Adviser rejected", tone: "danger" };
-	}
-
-	if (status === "needs_revision") {
-		return { label: "Adviser requested changes", tone: "attention" };
-	}
-
-	if (
-		status === "submitted" &&
-		(companyReviewStatus === "pending" ||
-			companyReviewStatus === "revision_requested")
-	) {
-		return { label: "Waiting for company verification", tone: "neutral" };
-	}
-
-	if (
-		companyReviewStatus === "rejected" ||
-		companyReviewStatus === "revision_requested"
-	) {
-		return { label: "Company review needs attention", tone: "attention" };
-	}
-
-	return { label: "Waiting for adviser review", tone: "active" };
+  return {
+    label: "Waiting for adviser review",
+    tone: "active",
+  } satisfies StatusMeta;
 };
 
 export interface ProgressStage {
-	readonly current: boolean;
-	readonly detail: string;
-	readonly label: string;
-	readonly state: "attention" | "current" | "done" | "ended" | "upcoming";
+  readonly current: boolean;
+  readonly detail: string;
+  readonly label: string;
+  readonly state: "attention" | "current" | "done" | "ended" | "upcoming";
 }
 
 const submittedStageDetail = (request: ExternalRequestDetailView) =>
-	request.submittedAt
-		? `Submitted ${formatStudentDateTime(request.submittedAt)}`
-		: "Submitted for review";
+  request.submittedAt !== null && request.submittedAt.length > 0
+    ? `Submitted ${formatStudentDateTime(request.submittedAt)}`
+    : "Submitted for review";
 
 const companyDoneDetail = (companyReviewStatus: string | null) =>
-	companyReviewStatus === "not_required"
-		? "Existing verification accepted."
-		: "Company verification approved.";
+  companyReviewStatus === "not_required"
+    ? "Existing verification accepted."
+    : "Company verification approved.";
 
 const adviserDoneDetail =
-	"Adviser approved suitability, supervision and acceptance evidence.";
+  "Adviser approved suitability, supervision and acceptance evidence.";
+
 const companyUpcomingDetail = "Starts after you submit the request.";
 const adviserUpcomingDetail = "Starts after company verification.";
+
 const confirmationUpcomingDetail =
-	"Starts after adviser approval and your acknowledgment.";
+  "Starts after adviser approval and your acknowledgment.";
 
 const stage = (
-	label: string,
-	detail: string,
-	state: ProgressStage["state"],
-	current = false
-): ProgressStage => ({ current, detail, label, state });
+  label: string,
+  detail: string,
+  state: ProgressStage["state"],
+  current = false
+) => ({ current, detail, label, state });
 
-export const progressFor = (
-	request: ExternalRequestDetailView
-): readonly ProgressStage[] => {
-	const status = request.status;
-	const companyReview = request.companyReviewStatus;
-	const companyVerified =
-		companyReview === "approved" || companyReview === "not_required";
-	const previousStatus = withdrawPreviousStatus(request);
+const isCompanyVerified = (companyReviewStatus: string | null) =>
+  companyReviewStatus === "approved" || companyReviewStatus === "not_required";
 
-	if (status === "draft") {
-		return [
-			stage(
-				"Registration submitted",
-				"Draft. Upload proof and submit when ready.",
-				"current",
-				true
-			),
-			stage("Company verification", companyUpcomingDetail, "upcoming"),
-			stage("Adviser review", adviserUpcomingDetail, "upcoming"),
-			stage(
-				"Student confirmation",
-				confirmationUpcomingDetail,
-				"upcoming"
-			),
-		];
-	}
+const submittedStageFor = (request: ExternalRequestDetailView) =>
+  stage("Registration submitted", submittedStageDetail(request), "done");
 
-	if (status === "submitted" || status === "under_review") {
-		const submittedStage = stage(
-			"Registration submitted",
-			submittedStageDetail(request),
-			"done"
-		);
+const draftProgress = () => [
+  stage(
+    "Registration submitted",
+    "Draft. Upload proof and submit when ready.",
+    "current",
+    true
+  ),
+  stage("Company verification", companyUpcomingDetail, "upcoming"),
+  stage("Adviser review", adviserUpcomingDetail, "upcoming"),
+  stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+];
 
-		if (companyVerified) {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					companyDoneDetail(companyReview),
-					"done"
-				),
-				stage(
-					"Adviser review",
-					"Adviser reviews suitability, supervision and acceptance evidence.",
-					"current",
-					true
-				),
-				stage(
-					"Student confirmation",
-					confirmationUpcomingDetail,
-					"upcoming"
-				),
-			];
-		}
+const submittedProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null
+) => {
+  const submittedStage = submittedStageFor(request);
 
-		if (companyReview === "rejected") {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					"Company verification was rejected.",
-					"attention",
-					true
-				),
-				stage(
-					"Adviser review",
-					"Not reached because company verification was rejected.",
-					"upcoming"
-				),
-				stage(
-					"Student confirmation",
-					"Ended before confirmation.",
-					"upcoming"
-				),
-			];
-		}
+  if (isCompanyVerified(companyReview)) {
+    return [
+      submittedStage,
+      stage("Company verification", companyDoneDetail(companyReview), "done"),
+      stage(
+        "Adviser review",
+        "Adviser reviews suitability, supervision and acceptance evidence.",
+        "current",
+        true
+      ),
+      stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+    ];
+  }
 
-		const revision = companyReview === "revision_requested";
+  if (companyReview === "rejected") {
+    return [
+      submittedStage,
+      stage(
+        "Company verification",
+        "Company verification was rejected.",
+        "attention",
+        true
+      ),
+      stage(
+        "Adviser review",
+        "Not reached because company verification was rejected.",
+        "upcoming"
+      ),
+      stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+    ];
+  }
 
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				revision
-					? "Company Manager requested corrections to the company record."
-					: "Company Manager reviews the company record.",
-				revision ? "attention" : "current",
-				true
-			),
-			stage("Adviser review", adviserUpcomingDetail, "upcoming"),
-			stage(
-				"Student confirmation",
-				confirmationUpcomingDetail,
-				"upcoming"
-			),
-		];
-	}
+  const revision = companyReview === "revision_requested";
 
-	if (status === "needs_revision") {
-		const submittedStage = stage(
-			"Registration submitted",
-			submittedStageDetail(request),
-			"done"
-		);
+  return [
+    submittedStage,
+    stage(
+      "Company verification",
+      revision
+        ? "Company Manager requested corrections to the company record."
+        : "Company Manager reviews the company record.",
+      revision ? "attention" : "current",
+      true
+    ),
+    stage("Adviser review", adviserUpcomingDetail, "upcoming"),
+    stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+  ];
+};
 
-		if (companyReview === "revision_requested" || companyReview === "rejected") {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					companyReview === "rejected"
-						? "Company verification was rejected."
-						: "Company Manager requested corrections. Update the company step and resubmit.",
-					"attention",
-					true
-				),
-				stage("Adviser review", adviserUpcomingDetail, "upcoming"),
-				stage(
-					"Student confirmation",
-					confirmationUpcomingDetail,
-					"upcoming"
-				),
-			];
-		}
+const needsRevisionProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null
+) => {
+  const submittedStage = submittedStageFor(request);
 
-		if (!companyVerified) {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					"Company Manager reviews the company record.",
-					"current",
-					true
-				),
-				stage("Adviser review", adviserUpcomingDetail, "upcoming"),
-				stage(
-					"Student confirmation",
-					confirmationUpcomingDetail,
-					"upcoming"
-				),
-			];
-		}
+  if (companyReview === "revision_requested" || companyReview === "rejected") {
+    return [
+      submittedStage,
+      stage(
+        "Company verification",
+        companyReview === "rejected"
+          ? "Company verification was rejected."
+          : "Company Manager requested corrections. Update the company step and resubmit.",
+        "attention",
+        true
+      ),
+      stage("Adviser review", adviserUpcomingDetail, "upcoming"),
+      stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+    ];
+  }
 
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage(
-				"Adviser review",
-				"Adviser requested corrections. Update the affected sections and resubmit.",
-				"attention",
-				true
-			),
-			stage(
-				"Student confirmation",
-				confirmationUpcomingDetail,
-				"upcoming"
-			),
-		];
-	}
+  if (!isCompanyVerified(companyReview)) {
+    return [
+      submittedStage,
+      stage(
+        "Company verification",
+        "Company Manager reviews the company record.",
+        "current",
+        true
+      ),
+      stage("Adviser review", adviserUpcomingDetail, "upcoming"),
+      stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+    ];
+  }
 
-	if (status === "approved") {
-		return [
-			stage(
-				"Registration submitted",
-				submittedStageDetail(request),
-				"done"
-			),
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage("Adviser review", adviserDoneDetail, "done"),
-			stage(
-				"Student confirmation",
-				"Acknowledge the approved terms to create the placement.",
-				"current",
-				true
-			),
-		];
-	}
+  return [
+    submittedStage,
+    stage("Company verification", companyDoneDetail(companyReview), "done"),
+    stage(
+      "Adviser review",
+      "Adviser requested corrections. Update the affected sections and resubmit.",
+      "attention",
+      true
+    ),
+    stage("Student confirmation", confirmationUpcomingDetail, "upcoming"),
+  ];
+};
 
-	if (status === "confirmed") {
-		return [
-			stage(
-				"Registration submitted",
-				submittedStageDetail(request),
-				"done"
-			),
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage("Adviser review", adviserDoneDetail, "done"),
-			stage(
-				"Student confirmation",
-				"Placement created and competing records closed.",
-				"done",
-				true
-			),
-		];
-	}
+const approvedProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null
+) => [
+  submittedStageFor(request),
+  stage("Company verification", companyDoneDetail(companyReview), "done"),
+  stage("Adviser review", adviserDoneDetail, "done"),
+  stage(
+    "Student confirmation",
+    "Acknowledge the approved terms to create the placement.",
+    "current",
+    true
+  ),
+];
 
-	if (status === "rejected") {
-		const submittedStage = stage(
-			"Registration submitted",
-			submittedStageDetail(request),
-			"done"
-		);
+const confirmedProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null
+) => [
+  submittedStageFor(request),
+  stage("Company verification", companyDoneDetail(companyReview), "done"),
+  stage("Adviser review", adviserDoneDetail, "done"),
+  stage(
+    "Student confirmation",
+    "Placement created and competing records closed.",
+    "done",
+    true
+  ),
+];
 
-		if (companyVerified) {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					companyDoneDetail(companyReview),
-					"done"
-				),
-				stage(
-					"Adviser review",
-					"Adviser rejected the request.",
-					"attention",
-					true
-				),
-				stage(
-					"Student confirmation",
-					"Ended before confirmation.",
-					"upcoming"
-				),
-			];
-		}
+const rejectedProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null
+) => {
+  const submittedStage = submittedStageFor(request);
 
-		if (companyReview === "rejected") {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					"Company verification was rejected.",
-					"attention",
-					true
-				),
-				stage(
-					"Adviser review",
-					"Not reached because company verification was rejected.",
-					"upcoming"
-				),
-				stage(
-					"Student confirmation",
-					"Ended before confirmation.",
-					"upcoming"
-				),
-			];
-		}
+  if (isCompanyVerified(companyReview)) {
+    return [
+      submittedStage,
+      stage("Company verification", companyDoneDetail(companyReview), "done"),
+      stage(
+        "Adviser review",
+        "Adviser rejected the request.",
+        "attention",
+        true
+      ),
+      stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+    ];
+  }
 
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyReview === "pending" || companyReview === "revision_requested"
-					? "Company Manager reviews the company record."
-					: "Review did not reach company approval.",
-				companyReview === "pending" || companyReview === "revision_requested"
-					? "attention"
-					: "upcoming"
-			),
-			stage(
-				"Adviser review",
-				"Review ended before approval.",
-				"attention",
-				true
-			),
-			stage(
-				"Student confirmation",
-				"Ended before confirmation.",
-				"upcoming"
-			),
-		];
-	}
+  if (companyReview === "rejected") {
+    return [
+      submittedStage,
+      stage(
+        "Company verification",
+        "Company verification was rejected.",
+        "attention",
+        true
+      ),
+      stage(
+        "Adviser review",
+        "Not reached because company verification was rejected.",
+        "upcoming"
+      ),
+      stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+    ];
+  }
 
-	const submittedBeforeWithdraw =
-		request.submittedAt !== null && previousStatus !== "draft";
+  const pendingOrRevision =
+    companyReview === "pending" || companyReview === "revision_requested";
 
-	if (!submittedBeforeWithdraw) {
-		return [
-			stage(
-				"Registration submitted",
-				"Withdrawn before submission.",
-				"ended",
-				true
-			),
-			stage(
-				"Company verification",
-				"Ended before company verification.",
-				"upcoming"
-			),
-			stage(
-				"Adviser review",
-				"Ended before adviser review.",
-				"upcoming"
-			),
-			stage(
-				"Student confirmation",
-				"Ended before confirmation.",
-				"upcoming"
-			),
-		];
-	}
+  return [
+    submittedStage,
+    stage(
+      "Company verification",
+      pendingOrRevision
+        ? "Company Manager reviews the company record."
+        : "Review did not reach company approval.",
+      pendingOrRevision ? "attention" : "upcoming"
+    ),
+    stage("Adviser review", "Review ended before approval.", "attention", true),
+    stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+  ];
+};
 
-	const submittedStage = stage(
-		"Registration submitted",
-		submittedStageDetail(request),
-		"done"
-	);
+const withdrawnBeforeSubmissionProgress = () => [
+  stage(
+    "Registration submitted",
+    "Withdrawn before submission.",
+    "ended",
+    true
+  ),
+  stage(
+    "Company verification",
+    "Ended before company verification.",
+    "upcoming"
+  ),
+  stage("Adviser review", "Ended before adviser review.", "upcoming"),
+  stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+];
 
-	if (previousStatus === "approved") {
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage("Adviser review", adviserDoneDetail, "done"),
-			stage(
-				"Student confirmation",
-				"Withdrawn after adviser approval. No placement was created.",
-				"ended",
-				true
-			),
-		];
-	}
+const withdrawnAfterApprovalProgress = (
+  submittedStage: ProgressStage,
+  companyReview: string | null
+) => [
+  submittedStage,
+  stage("Company verification", companyDoneDetail(companyReview), "done"),
+  stage("Adviser review", adviserDoneDetail, "done"),
+  stage(
+    "Student confirmation",
+    "Withdrawn after adviser approval. No placement was created.",
+    "ended",
+    true
+  ),
+];
 
-	if (previousStatus === "needs_revision") {
-		if (companyReview === "revision_requested" || companyReview === "rejected") {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					"Withdrawn while company corrections were requested.",
-					"ended",
-					true
-				),
-				stage(
-					"Adviser review",
-					"Ended before adviser approval.",
-					"upcoming"
-				),
-				stage(
-					"Student confirmation",
-					"Ended before confirmation.",
-					"upcoming"
-				),
-			];
-		}
+const withdrawnWhileRevisionProgress = (
+  submittedStage: ProgressStage,
+  companyReview: string | null
+) => {
+  if (companyReview === "revision_requested" || companyReview === "rejected") {
+    return [
+      submittedStage,
+      stage(
+        "Company verification",
+        "Withdrawn while company corrections were requested.",
+        "ended",
+        true
+      ),
+      stage("Adviser review", "Ended before adviser approval.", "upcoming"),
+      stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+    ];
+  }
 
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage(
-				"Adviser review",
-				"Withdrawn while adviser corrections were requested.",
-				"ended",
-				true
-			),
-			stage(
-				"Student confirmation",
-				"Ended before confirmation.",
-				"upcoming"
-			),
-		];
-	}
+  return [
+    submittedStage,
+    stage("Company verification", companyDoneDetail(companyReview), "done"),
+    stage(
+      "Adviser review",
+      "Withdrawn while adviser corrections were requested.",
+      "ended",
+      true
+    ),
+    stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+  ];
+};
 
-	if (previousStatus === "submitted" || previousStatus === "under_review") {
-		if (companyVerified) {
-			return [
-				submittedStage,
-				stage(
-					"Company verification",
-					companyDoneDetail(companyReview),
-					"done"
-				),
-				stage(
-					"Adviser review",
-					"Withdrawn during adviser review.",
-					"ended",
-					true
-				),
-				stage(
-					"Student confirmation",
-					"Ended before confirmation.",
-					"upcoming"
-				),
-			];
-		}
+const withdrawnDuringReviewProgress = (
+  submittedStage: ProgressStage,
+  companyReview: string | null
+) => {
+  if (isCompanyVerified(companyReview)) {
+    return [
+      submittedStage,
+      stage("Company verification", companyDoneDetail(companyReview), "done"),
+      stage(
+        "Adviser review",
+        "Withdrawn during adviser review.",
+        "ended",
+        true
+      ),
+      stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+    ];
+  }
 
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyReview === "revision_requested"
-					? "Withdrawn while company corrections were requested."
-					: "Withdrawn during company verification.",
-				"ended",
-				true
-			),
-			stage(
-				"Adviser review",
-				"Ended before adviser review.",
-				"upcoming"
-			),
-			stage(
-				"Student confirmation",
-				"Ended before confirmation.",
-				"upcoming"
-			),
-		];
-	}
+  return [
+    submittedStage,
+    stage(
+      "Company verification",
+      companyReview === "revision_requested"
+        ? "Withdrawn while company corrections were requested."
+        : "Withdrawn during company verification.",
+      "ended",
+      true
+    ),
+    stage("Adviser review", "Ended before adviser review.", "upcoming"),
+    stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+  ];
+};
 
-	if (companyVerified) {
-		return [
-			submittedStage,
-			stage(
-				"Company verification",
-				companyDoneDetail(companyReview),
-				"done"
-			),
-			stage(
-				"Adviser review",
-				"Withdrawn before confirmation. No adviser decision is recorded.",
-				"ended",
-				true
-			),
-			stage(
-				"Student confirmation",
-				"Ended before confirmation.",
-				"ended"
-			),
-		];
-	}
+const withdrawnResolvedProgress = (
+  submittedStage: ProgressStage,
+  companyReview: string | null
+) => {
+  if (isCompanyVerified(companyReview)) {
+    return [
+      submittedStage,
+      stage("Company verification", companyDoneDetail(companyReview), "done"),
+      stage(
+        "Adviser review",
+        "Withdrawn before confirmation. No adviser decision is recorded.",
+        "ended",
+        true
+      ),
+      stage("Student confirmation", "Ended before confirmation.", "ended"),
+    ];
+  }
 
-	return [
-		submittedStage,
-		stage(
-			"Company verification",
-			"Withdrawn before confirmation.",
-			"ended",
-			true
-		),
-		stage(
-			"Adviser review",
-			"Ended before confirmation.",
-			"upcoming"
-		),
-		stage(
-			"Student confirmation",
-			"Ended before confirmation.",
-			"upcoming"
-		),
-	];
+  return [
+    submittedStage,
+    stage(
+      "Company verification",
+      "Withdrawn before confirmation.",
+      "ended",
+      true
+    ),
+    stage("Adviser review", "Ended before confirmation.", "upcoming"),
+    stage("Student confirmation", "Ended before confirmation.", "upcoming"),
+  ];
+};
+
+const withdrawnProgress = (
+  request: ExternalRequestDetailView,
+  companyReview: string | null,
+  previousStatus: string | null
+) => {
+  const submittedBeforeWithdraw =
+    request.submittedAt !== null && previousStatus !== "draft";
+
+  if (!submittedBeforeWithdraw) {
+    return withdrawnBeforeSubmissionProgress();
+  }
+
+  const submittedStage = submittedStageFor(request);
+
+  if (previousStatus === "approved") {
+    return withdrawnAfterApprovalProgress(submittedStage, companyReview);
+  }
+
+  if (previousStatus === "needs_revision") {
+    return withdrawnWhileRevisionProgress(submittedStage, companyReview);
+  }
+
+  if (previousStatus === "submitted" || previousStatus === "under_review") {
+    return withdrawnDuringReviewProgress(submittedStage, companyReview);
+  }
+
+  return withdrawnResolvedProgress(submittedStage, companyReview);
+};
+
+export const progressFor = (request: ExternalRequestDetailView) => {
+  const { status } = request;
+  const companyReview = request.companyReviewStatus;
+  const previousStatus = withdrawPreviousStatus(request);
+
+  if (status === "draft") {
+    return draftProgress();
+  }
+
+  if (status === "submitted" || status === "under_review") {
+    return submittedProgress(request, companyReview);
+  }
+
+  if (status === "needs_revision") {
+    return needsRevisionProgress(request, companyReview);
+  }
+
+  if (status === "approved") {
+    return approvedProgress(request, companyReview);
+  }
+
+  if (status === "confirmed") {
+    return confirmedProgress(request, companyReview);
+  }
+
+  if (status === "rejected") {
+    return rejectedProgress(request, companyReview);
+  }
+
+  return withdrawnProgress(request, companyReview, previousStatus);
 };
 
 export const nextStepFor = (input: {
-	status: string;
-	companyReviewStatus: string | null;
-}): { readonly action: string; readonly actor: string } => {
-	if (input.status === "draft") {
-		return {
-			action: "Upload proof of acceptance and submit the request",
-			actor: "You",
-		};
-	}
+  status: string;
+  companyReviewStatus: string | null;
+}) => {
+  if (input.status === "draft") {
+    return {
+      action: "Upload proof of acceptance and submit the request",
+      actor: "You",
+    };
+  }
 
-	if (input.status === "needs_revision") {
-		return {
-			action: "Correct the requested fields and resubmit",
-			actor: "You",
-		};
-	}
+  if (input.status === "needs_revision") {
+    return {
+      action: "Correct the requested fields and resubmit",
+      actor: "You",
+    };
+  }
 
-	if (input.status === "approved") {
-		return {
-			action: "Acknowledge the approved terms and confirm placement",
-			actor: "You",
-		};
-	}
+  if (input.status === "approved") {
+    return {
+      action: "Acknowledge the approved terms and confirm placement",
+      actor: "You",
+    };
+  }
 
-	if (input.status === "rejected") {
-		return {
-			action: "No action. Start a new request if you are still eligible",
-			actor: "No one",
-		};
-	}
+  if (input.status === "rejected") {
+    return {
+      action: "No action. Start a new request if you are still eligible",
+      actor: "No one",
+    };
+  }
 
-	if (input.status === "withdrawn") {
-		return {
-			action: "No action. The request ended before confirmation",
-			actor: "No one",
-		};
-	}
+  if (input.status === "withdrawn") {
+    return {
+      action: "No action. The request ended before confirmation",
+      actor: "No one",
+    };
+  }
 
-	if (input.status === "confirmed") {
-		return {
-			action: "Initial requirements and deployment clearance come next",
-			actor: "School",
-		};
-	}
+  if (input.status === "confirmed") {
+    return {
+      action: "Initial requirements and deployment clearance come next",
+      actor: "School",
+    };
+  }
 
-	if (input.companyReviewStatus === "pending") {
-		return {
-			action: "Verify the proposed company",
-			actor: "Company Manager",
-		};
-	}
+  if (input.companyReviewStatus === "pending") {
+    return {
+      action: "Verify the proposed company",
+      actor: "Company Manager",
+    };
+  }
 
-	if (input.companyReviewStatus === "revision_requested") {
-		return {
-			action: "Review the company corrections requested by the Company Manager",
-			actor: "You",
-		};
-	}
+  if (input.companyReviewStatus === "revision_requested") {
+    return {
+      action: "Review the company corrections requested by the Company Manager",
+      actor: "You",
+    };
+  }
 
-	if (input.companyReviewStatus === "rejected") {
-		return {
-			action: "Company verification was rejected",
-			actor: "Company Manager",
-		};
-	}
+  if (input.companyReviewStatus === "rejected") {
+    return {
+      action: "Company verification was rejected",
+      actor: "Company Manager",
+    };
+  }
 
-	return {
-		action: "Review suitability, supervision and acceptance evidence",
-		actor: "Adviser",
-	};
+  return {
+    action: "Review suitability, supervision and acceptance evidence",
+    actor: "Adviser",
+  };
 };
 
-export const feedbackSectionLabels: Record<string, string> = {
-	company: "Company",
-	documents: "Documents and proof",
-	general: "General feedback",
-	internship: "Internship",
-	supervisor: "Supervisor",
-};
+export const feedbackSectionLabels = {
+  company: "Company",
+  documents: "Documents and proof",
+  general: "General feedback",
+  internship: "Internship",
+  supervisor: "Supervisor",
+} satisfies Record<string, string>;
 
-export const affectedSections = (
-	request: ExternalRequestDetailView
-): string[] => [
-	...new Set(
-		request.feedback.flatMap((entry) => [...entry.sections])
-	),
+export const affectedSections = (request: ExternalRequestDetailView) => [
+  ...new Set(request.feedback.flatMap((entry) => [...entry.sections])),
 ];
 
-export const firstAffectedStep = (
-	request: ExternalRequestDetailView
-): number => {
-	const sections = affectedSections(request);
+export const firstAffectedStep = (request: ExternalRequestDetailView) => {
+  const sections = affectedSections(request);
 
-	if (sections.includes("company")) {
-		return 1;
-	}
+  if (sections.includes("company")) {
+    return 1;
+  }
 
-	if (sections.includes("internship")) {
-		return 2;
-	}
+  if (sections.includes("internship")) {
+    return 2;
+  }
 
-	if (sections.includes("supervisor")) {
-		return 3;
-	}
+  if (sections.includes("supervisor")) {
+    return 3;
+  }
 
-	if (sections.includes("documents")) {
-		return 4;
-	}
+  if (sections.includes("documents")) {
+    return 4;
+  }
 
-	return 1;
+  return 1;
 };
 
 export const sectionHasFeedback = (
-	request: ExternalRequestDetailView | null,
-	section: string
-): boolean => {
-	if (request === null || request.feedback.length === 0) {
-		return false;
-	}
+  request: ExternalRequestDetailView | null,
+  section: string
+) => {
+  if (request === null || request.feedback.length === 0) {
+    return false;
+  }
 
-	return request.feedback.some(
-		(entry) =>
-			entry.sections.includes(section as never) ||
-			entry.sections.includes("general")
-	);
+  return request.feedback.some((entry) =>
+    entry.sections.some(
+      (entrySection) => entrySection === section || entrySection === "general"
+    )
+  );
 };
 
-const historyLabels: Record<string, string> = {
-	"external.company.save": "Company details saved",
-	"external.confirm": "Placement confirmed",
-	"external.documents.save": "Evidence saved",
-	"external.draft.create": "Draft created",
-	"external.draft.discard": "Draft discarded",
-	"external.internship.save": "Internship details saved",
-	"external.proof.replace": "Proof of acceptance replaced",
-	"external.submit": "Submitted for review",
-	"external.supervisor.save": "Supervisor details saved",
-	"external.withdraw": "Request withdrawn",
-};
+const historyLabels = {
+  "external.company.save": "Company details saved",
+  "external.confirm": "Placement confirmed",
+  "external.documents.save": "Evidence saved",
+  "external.draft.create": "Draft created",
+  "external.draft.discard": "Draft discarded",
+  "external.internship.save": "Internship details saved",
+  "external.proof.replace": "Proof of acceptance replaced",
+  "external.submit": "Submitted for review",
+  "external.supervisor.save": "Supervisor details saved",
+  "external.withdraw": "Request withdrawn",
+} satisfies Record<string, string>;
 
 export const historyLabel = (action: string) =>
-	historyLabels[action] ?? "Registration updated";
+  labelFrom(historyLabels, action) ?? "Registration updated";
 
-const evidenceLabel = (value: unknown) =>
-	evidenceTypeOptions.find((option) => option.value === value)?.label ?? null;
+type HistoryMetadataValue = string | number | boolean | string[] | null;
 
-export const historyDetail = (entry: {
-	readonly action: string;
-	readonly metadata: Record<
-		string,
-		string | number | boolean | string[] | null
-	> | null;
-	readonly reason: string | null;
-}): string[] => {
-	const lines: string[] = [];
-	const meta = entry.metadata;
+type HistoryMetadata = Record<string, HistoryMetadataValue> | null;
 
-	if (entry.reason !== null && entry.reason.trim().length > 0) {
-		lines.push(`Reason: ${entry.reason}`);
-	}
+const evidenceLabel = (
+  value: string | number | boolean | string[] | null | undefined
+) =>
+  evidenceTypeOptions.find((option) => option.value === value)?.label ?? null;
 
-	if (
-		(entry.action === "external.draft.create" ||
-			entry.action === "external.documents.save") &&
-		meta !== null &&
-		typeof meta.evidenceVersion === "string"
-	) {
-		const label = evidenceLabel(meta.evidenceType);
-		lines.push(
-			`Evidence: ${label === null ? meta.evidenceVersion : `${label} · ${meta.evidenceVersion}`}`
-		);
-	}
+const versionLine = (prefix: string, label: string | null, version: string) =>
+  `${prefix}${label === null ? version : `${label} · ${version}`}`;
 
-	if (entry.action === "external.submit" && meta !== null) {
-		if (typeof meta.resubmission === "boolean" && meta.resubmission) {
-			lines.push("Resubmitted after corrections");
-		}
+const reasonLines = (reason: string | null) =>
+  reason !== null && reason.trim().length > 0 ? [`Reason: ${reason}`] : [];
 
-		if (typeof meta.evidenceVersion === "string") {
-			lines.push(`Evidence version: ${meta.evidenceVersion}`);
-		}
+const draftEvidenceLines = (action: string, meta: HistoryMetadata) => {
+  if (
+    action !== "external.draft.create" &&
+    action !== "external.documents.save"
+  ) {
+    return [];
+  }
 
-		if (typeof meta.companyReviewStatus === "string") {
-			lines.push(
-				`Company review: ${companyReviewMeta(meta.companyReviewStatus).label}`
-			);
-		}
-	}
+  if (meta === null) {
+    return [];
+  }
 
-	if (entry.action === "external.proof.replace" && meta !== null) {
-		if (
-			typeof meta.previousEvidenceVersion === "string" &&
-			meta.previousEvidenceVersion !== "none"
-		) {
-			const label = evidenceLabel(meta.previousEvidenceType);
-			lines.push(
-				`Previous version: ${label === null ? meta.previousEvidenceVersion : `${label} · ${meta.previousEvidenceVersion}`}`
-			);
-		}
+  const version = meta["evidenceVersion"];
 
-		if (typeof meta.evidenceVersion === "string") {
-			lines.push(`New version: ${meta.evidenceVersion}`);
-		}
+  if (!Predicate.isString(version)) {
+    return [];
+  }
 
-		if (typeof meta.previousFileSlug === "string") {
-			lines.push("Earlier versions stay in the file history and can be downloaded below");
-		}
-	}
+  const label = evidenceLabel(meta["evidenceType"]);
 
-	if (entry.action === "external.withdraw" && meta !== null) {
-		if (typeof meta.previousStatus === "string") {
-			lines.push(
-				`Withdrawn from: ${externalStatusMeta(meta.previousStatus).label}`
-			);
-		}
-	}
-
-	if (entry.action === "external.confirm" && meta !== null) {
-		if (typeof meta.closedApplicationCount === "number") {
-			lines.push(
-				`Closed ${meta.closedApplicationCount} competing ${meta.closedApplicationCount === 1 ? "application" : "applications"}`
-			);
-		}
-
-		if (typeof meta.withdrawnOfferCount === "number") {
-			lines.push(
-				`Withdrew ${meta.withdrawnOfferCount} pending ${meta.withdrawnOfferCount === 1 ? "offer" : "offers"}`
-			);
-		}
-
-		if (typeof meta.requiredHoursSnapshot === "number") {
-			lines.push(`Required hours: ${meta.requiredHoursSnapshot}`);
-		}
-	}
-
-	return lines;
+  return [versionLine("Evidence: ", label, version)];
 };
 
+const submitHistoryLines = (action: string, meta: HistoryMetadata) => {
+  if (action !== "external.submit" || meta === null) {
+    return [];
+  }
+
+  const lines: string[] = [];
+  const { resubmission } = meta;
+
+  if (Predicate.isBoolean(resubmission) && resubmission) {
+    lines.push("Resubmitted after corrections");
+  }
+
+  const version = meta["evidenceVersion"];
+
+  if (Predicate.isString(version)) {
+    lines.push(`Evidence version: ${version}`);
+  }
+
+  const status = meta["companyReviewStatus"];
+
+  if (Predicate.isString(status)) {
+    lines.push(`Company review: ${companyReviewMeta(status).label}`);
+  }
+
+  return lines;
+};
+
+const proofReplaceLines = (action: string, meta: HistoryMetadata) => {
+  if (action !== "external.proof.replace" || meta === null) {
+    return [];
+  }
+
+  const lines: string[] = [];
+  const previousVersion = meta["previousEvidenceVersion"];
+
+  if (Predicate.isString(previousVersion) && previousVersion !== "none") {
+    const label = evidenceLabel(meta["previousEvidenceType"]);
+    lines.push(versionLine("Previous version: ", label, previousVersion));
+  }
+
+  const version = meta["evidenceVersion"];
+
+  if (Predicate.isString(version)) {
+    lines.push(`New version: ${version}`);
+  }
+
+  if (Predicate.isString(meta["previousFileSlug"])) {
+    lines.push(
+      "Earlier versions stay in the file history and can be downloaded below"
+    );
+  }
+
+  return lines;
+};
+
+const withdrawHistoryLines = (action: string, meta: HistoryMetadata) => {
+  if (action !== "external.withdraw" || meta === null) {
+    return [];
+  }
+
+  const { previousStatus } = meta;
+
+  return Predicate.isString(previousStatus)
+    ? [`Withdrawn from: ${externalStatusMeta(previousStatus).label}`]
+    : [];
+};
+
+const confirmHistoryLines = (action: string, meta: HistoryMetadata) => {
+  if (action !== "external.confirm" || meta === null) {
+    return [];
+  }
+
+  const lines: string[] = [];
+  const closedApplications = meta["closedApplicationCount"];
+
+  if (Predicate.isNumber(closedApplications)) {
+    lines.push(
+      `Closed ${closedApplications} competing ${closedApplications === 1 ? "application" : "applications"}`
+    );
+  }
+
+  const withdrawnOffers = meta["withdrawnOfferCount"];
+
+  if (Predicate.isNumber(withdrawnOffers)) {
+    lines.push(
+      `Withdrew ${withdrawnOffers} pending ${withdrawnOffers === 1 ? "offer" : "offers"}`
+    );
+  }
+
+  const requiredHours = meta["requiredHoursSnapshot"];
+
+  if (Predicate.isNumber(requiredHours)) {
+    lines.push(`Required hours: ${requiredHours}`);
+  }
+
+  return lines;
+};
+
+export const historyDetail = (entry: {
+  readonly action: string;
+  readonly metadata: HistoryMetadata;
+  readonly reason: string | null;
+}) => [
+  ...reasonLines(entry.reason),
+  ...draftEvidenceLines(entry.action, entry.metadata),
+  ...submitHistoryLines(entry.action, entry.metadata),
+  ...proofReplaceLines(entry.action, entry.metadata),
+  ...withdrawHistoryLines(entry.action, entry.metadata),
+  ...confirmHistoryLines(entry.action, entry.metadata),
+];
+
 export const companyModeLabel = (mode: string) =>
-	mode === "verified" ? "Existing verified company" : "New company proposal";
+  mode === "verified" ? "Existing verified company" : "New company proposal";
 
 export const companySourceLabel = (source: string) =>
-	source === "student_submitted"
-		? "Proposed by a student"
-		: "Registered by an employer";
+  source === "student_submitted"
+    ? "Proposed by a student"
+    : "Registered by an employer";
 
 export const companyStatusLabel = (status: string) => {
-	const labels: Record<string, string> = {
-		archived: "Archived",
-		draft: "Draft",
-		inactive: "Inactive",
-		needs_revision: "Needs revision",
-		pending_verification: "Pending verification",
-		rejected: "Rejected",
-		suspended: "Suspended",
-		verified: "Verified",
-	};
+  const labels = {
+    archived: "Archived",
+    draft: "Draft",
+    inactive: "Inactive",
+    needs_revision: "Needs revision",
+    pending_verification: "Pending verification",
+    rejected: "Rejected",
+    suspended: "Suspended",
+    verified: "Verified",
+  } satisfies Record<string, string>;
 
-	return labels[status] ?? "Not set";
+  return labelFrom(labels, status) ?? "Not set";
 };
 
 export const stepUrl = (
-	step: number,
-	requestSlug: string | null,
-	extra?: Record<string, string>
+  step: number,
+  requestSlug: string | null,
+  extra?: Record<string, string>
 ) => {
-	const params = new URLSearchParams();
+  const params = new URLSearchParams();
 
-	if (requestSlug !== null && requestSlug.length > 0) {
-		params.set("request", requestSlug);
-	}
+  if (requestSlug !== null && requestSlug.length > 0) {
+    params.set("request", requestSlug);
+  }
 
-	params.set("step", String(step));
+  params.set("step", String(step));
 
-	for (const [key, value] of Object.entries(extra ?? {})) {
-		if (value.trim().length > 0) {
-			params.set(key, value.trim());
-		}
-	}
+  for (const [key, value] of Object.entries(extra ?? {})) {
+    if (value.trim().length > 0) {
+      params.set(key, value.trim());
+    }
+  }
 
-	return `/student/external/new?${params.toString()}`;
+  return `/student/external/new?${params.toString()}`;
 };
 
 export const searchUrl = (input: {
-	company: string;
-	query: string;
-	requestSlug: string | null;
-	step: number;
+  company: string;
+  query: string;
+  requestSlug: string | null;
+  step: number;
 }) => {
-	const params = new URLSearchParams();
+  const params = new URLSearchParams();
 
-	if (input.requestSlug !== null && input.requestSlug.length > 0) {
-		params.set("request", input.requestSlug);
-	}
+  if (input.requestSlug !== null && input.requestSlug.length > 0) {
+    params.set("request", input.requestSlug);
+  }
 
-	params.set("step", String(input.step));
+  params.set("step", String(input.step));
 
-	if (input.company.trim().length > 0) {
-		params.set("company", input.company.trim());
-	}
+  if (input.company.trim().length > 0) {
+    params.set("company", input.company.trim());
+  }
 
-	if (input.query.trim().length > 0) {
-		params.set("q", input.query.trim());
-	}
+  if (input.query.trim().length > 0) {
+    params.set("q", input.query.trim());
+  }
 
-	return `/student/external/new?${params.toString()}`;
+  return `/student/external/new?${params.toString()}`;
 };

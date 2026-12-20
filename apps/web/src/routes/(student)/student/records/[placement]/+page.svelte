@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 	import PrinterIcon from "@hugeicons/core-free-icons/PrinterIcon";
@@ -75,7 +77,7 @@
 				Download summary (CSV)
 			</Button>
 			<a
-				href={view.exportPrintHref}
+				href={resolve(toAppPath(view.exportPrintHref))}
 				target="_blank"
 				rel="noreferrer"
 				class={cn(buttonVariants({ variant: "outline" }), "min-h-11")}

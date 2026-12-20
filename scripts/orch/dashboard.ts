@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -12,6 +11,8 @@ import {
   statSync,
 } from "node:fs";
 import path from "node:path";
+
+import { Option, Schema } from "effect";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const orchDir = path.join(repoRoot, ".orchestration");
@@ -45,11 +46,58 @@ interface AgentEvent {
   ts: string;
 }
 
+const officeConfigSchema = Schema.Struct({
+  accent: Schema.String,
+  branch: Schema.String,
+  id: Schema.String,
+  manager: Schema.String,
+  name: Schema.String,
+  path: Schema.String,
+  port: Schema.Finite,
+  scope: Schema.String,
+});
+
+const officesFileSchema = Schema.fromJsonString(
+  Schema.Struct({
+    offices: Schema.Array(officeConfigSchema),
+  })
+);
+
+const agentEventSchema = Schema.Struct({
+  agent: Schema.String,
+  detail: Schema.String,
+  kind: Schema.String,
+  message: Schema.String,
+  office: Schema.String,
+  role: Schema.String,
+  status: Schema.String,
+  task: Schema.String,
+  ts: Schema.String,
+});
+
+const agentEventJsonSchema = Schema.fromJsonString(agentEventSchema);
+
+const eventInputSchema = Schema.Struct({
+  agent: Schema.optional(Schema.NullOr(Schema.String)),
+  detail: Schema.optional(Schema.NullOr(Schema.String)),
+  kind: Schema.optional(Schema.NullOr(Schema.String)),
+  message: Schema.optional(Schema.NullOr(Schema.String)),
+  office: Schema.optional(Schema.NullOr(Schema.String)),
+  role: Schema.optional(Schema.NullOr(Schema.String)),
+  status: Schema.optional(Schema.NullOr(Schema.String)),
+  task: Schema.optional(Schema.NullOr(Schema.String)),
+  ts: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const eventInputJsonSchema = Schema.fromJsonString(eventInputSchema);
+
+const textJsonSchema = Schema.fromJsonString(Schema.String);
+
 const readOffices = () =>
-  (JSON.parse(readFileSync(officesFile, "utf-8")) as { offices: OfficeConfig[] })
+  Schema.decodeSync(officesFileSchema)(readFileSync(officesFile, "utf-8"))
     .offices;
 
-const readEvents = (): AgentEvent[] => {
+const readEvents = () => {
   if (!existsSync(eventsFile)) {
     return [];
   }
@@ -58,22 +106,36 @@ const readEvents = (): AgentEvent[] => {
     .split("\n")
     .filter((line) => line.trim() !== "")
     .flatMap((line) => {
-      try {
-        return [JSON.parse(line) as AgentEvent];
-      } catch {
-        return [];
-      }
+      const decoded = Schema.decodeOption(agentEventJsonSchema)(line);
+
+      return Option.isSome(decoded) ? [decoded.value] : [];
     });
 };
 
 const findPackageDir = (entryPrefix: string, packageName: string) => {
   const bunDir = path.join(repoRoot, "node_modules", ".bun");
-  const entry = readdirSync(bunDir).find((name) => name.startsWith(entryPrefix));
+
+  const entry = readdirSync(bunDir).find((name) =>
+    name.startsWith(entryPrefix)
+  );
 
   return entry === undefined
     ? null
     : path.join(bunDir, entry, "node_modules", packageName);
 };
+
+interface CssCompilerModule {
+  compile: (
+    css: string,
+    options: { base: string; onDependency: () => null }
+  ) => Promise<{ build: (candidates: string[]) => string }>;
+}
+
+const isCssCompilerModule = (value: unknown): value is CssCompilerModule =>
+  value !== null &&
+  typeof value === "object" &&
+  "compile" in value &&
+  typeof value.compile === "function";
 
 const buildCss = async () => {
   const nodeDir = findPackageDir("@tailwindcss+node@", "@tailwindcss/node");
@@ -83,30 +145,29 @@ const buildCss = async () => {
     return "";
   }
 
-  const { compile } = (await import(
-    path.join(nodeDir, "dist", "index.mjs")
-  )) as {
-    compile: (
-      css: string,
-      options: { base: string; onDependency: () => void }
-    ) => Promise<{ build: (candidates: string[]) => string }>;
-  };
+  const module: unknown = await import(path.join(nodeDir, "dist", "index.mjs"));
+
+  if (!isCssCompilerModule(module)) {
+    return "";
+  }
+
+  const { compile } = module;
 
   const compiler = await compile('@import "tailwindcss";', {
     base: twDir,
-    onDependency: () => undefined,
+    onDependency: () => null,
   });
 
   const source = readFileSync(htmlFile, "utf-8");
+
   const candidates = [
     ...new Set(
       source
         .split(/[\s"'`<>={}()]+/u)
-        .map((token) => token.replace(/^\$+|\$+$/gu, ""))
+        .map((token) => token.replaceAll(/^\$+|\$+$/gu, ""))
         .filter(
           (token) =>
-            token.length > 1 &&
-            /^[a-zA-Z!@:/[\]%.0-9_-]+$/u.test(token)
+            token.length > 1 && /^[a-zA-Z!@:/[\]%.0-9_-]+$/u.test(token)
         )
     ),
   ];
@@ -115,24 +176,32 @@ const buildCss = async () => {
 };
 
 const cssPromise = buildCss();
-const css = await cssPromise;
+
+await cssPromise;
 
 let gitCache = {
   fetchedAt: 0,
   value: new Map<string, GitInfo>(),
 };
 
-
 const AGENT_BASE =
   "/tmp/pi-subagents-1000/home-chalex-projects-refactor-nuclear-refactor-catalyst";
 
-const officeMarkers: Record<string, string> = {
+interface OfficeMarkerMap {
+  [name: string]: string;
+}
+
+interface ManagerFileMap {
+  [fileName: string]: string;
+}
+
+const officeMarkers: OfficeMarkerMap = {
   "wt-student-recruitment": "m1",
   "wt-student-placement": "m2",
   "wt-student-work-account": "m3",
 };
 
-const managerFiles: Record<string, string> = {
+const managerFiles: ManagerFileMap = {
   "665681dd-2659-4ea.output": "m1",
   "96a8b443-d8de-438.output": "m2",
   "33fedb72-9c9e-454.output": "m3",
@@ -156,7 +225,7 @@ const readRange = (file: string, start: number, length: number) => {
     const buffer = Buffer.alloc(length);
     const read = readSync(fd, buffer, 0, length, start);
 
-    return buffer.subarray(0, read).toString("utf8");
+    return buffer.subarray(0, read).toString("utf-8");
   } finally {
     closeSync(fd);
   }
@@ -191,11 +260,11 @@ const agentOutputFiles = () => {
 };
 
 const decodeJsonText = (raw: string) => {
-  try {
-    return JSON.parse(`"${raw}"`) as string;
-  } catch {
-    return raw.replaceAll('\\n', " ").replaceAll('\\"', '"');
-  }
+  const decoded = Schema.decodeOption(textJsonSchema)(`"${raw}"`);
+
+  return Option.isSome(decoded)
+    ? decoded.value
+    : raw.replaceAll("\\n", " ").replaceAll('\\"', '"');
 };
 
 const parseAgentFile = (file: string, size: number, mtimeMs: number) => {
@@ -211,42 +280,48 @@ const parseAgentFile = (file: string, size: number, mtimeMs: number) => {
   const tailLength = Math.min(size, 80_000);
   const tail = readRange(file, Math.max(0, size - tailLength), tailLength);
 
-  const nameMatch = /(?:You are \\?"|Name: )((?:Manager|Worker|Reviewer): [^"\\\n]{1,90})/.exec(
-    head
-  );
-  const name = nameMatch?.[1] ?? name0.replace(".output", "");
-  const role = name.startsWith("Manager")
-    ? "manager"
-    : name.startsWith("Reviewer")
-      ? "reviewer"
-      : name.startsWith("Worker")
-        ? "worker"
-        : "agent";
+  const nameMatch =
+    /(?:You are \\?"|Name: )(?<name>(?:Manager|Worker|Reviewer): [^"\\\n]{1,90})/u.exec(
+      head
+    );
 
-  const marker = Object.entries(officeMarkers)
+  const name = nameMatch?.groups?.name ?? name0.replace(".output", "");
+
+  let role = "agent";
+
+  if (name.startsWith("Manager")) {
+    role = "manager";
+  } else if (name.startsWith("Reviewer")) {
+    role = "reviewer";
+  } else if (name.startsWith("Worker")) {
+    role = "worker";
+  }
+
+  const [marker] = Object.entries(officeMarkers)
     .map(([markerName, officeId]) => ({
       index: head.indexOf(markerName),
       officeId,
     }))
     .filter((candidate) => candidate.index >= 0)
-    .toSorted((left, right) => left.index - right.index)[0];
+    .toSorted((left, right) => left.index - right.index);
+
   const office = marker?.officeId ?? managerFiles[name0] ?? "";
 
   let lastTool = "";
   let lastText = "";
 
-  const toolMatches = [...tail.matchAll(/"toolName":"([^"]+)"/gu)];
+  const toolMatches = [...tail.matchAll(/"toolName":"(?<toolName>[^"]+)"/gu)];
 
   if (toolMatches.length > 0) {
-    lastTool = toolMatches.at(-1)?.[1] ?? "";
+    lastTool = toolMatches.at(-1)?.groups?.toolName ?? "";
   }
 
   const textMatches = [
-    ...tail.matchAll(/"text":"((?:[^"\\]|\\.){6,400})"/gu),
+    ...tail.matchAll(/"text":"(?<text>(?:[^"\\]|\\.){6,400})"/gu),
   ];
 
   if (textMatches.length > 0) {
-    lastText = decodeJsonText(textMatches.at(-1)?.[1] ?? "")
+    lastText = decodeJsonText(textMatches.at(-1)?.groups?.text ?? "")
       .replaceAll(/\s+/gu, " ")
       .trim()
       .slice(0, 180);
@@ -310,12 +385,14 @@ const collectLiveAgents = (now: number) => {
 
 const readHost = () => {
   try {
-    const raw = readFileSync("/proc/meminfo", "utf8");
+    const raw = readFileSync("/proc/meminfo", "utf-8");
+
     const kb = (key: string) =>
-      Number(new RegExp(`^${key}:\\s+(\\d+)`, "m").exec(raw)?.[1] ?? 0);
+      Number(new RegExp(`^${key}:\\s+(\\d+)`, "mu").exec(raw)?.[1] ?? 0);
+
     const totalKb = kb("MemTotal");
     const availableKb = kb("MemAvailable");
-    const load1 = Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]);
+    const load1 = Number(readFileSync("/proc/loadavg", "utf-8").split(" ")[0]);
 
     return {
       load1: Number.isFinite(load1) ? load1 : 0,
@@ -336,7 +413,12 @@ interface ServiceHealth {
   url: string;
 }
 
-let serviceCache: { at: number; value: ServiceHealth[] } = { at: 0, value: [] };
+interface ServiceCache {
+  at: number;
+  value: ServiceHealth[];
+}
+
+let serviceCache: ServiceCache = { at: 0, value: [] };
 
 const readServices = async (now: number) => {
   if (now - serviceCache.at < 5000 && serviceCache.value.length > 0) {
@@ -349,7 +431,7 @@ const readServices = async (now: number) => {
   ];
 
   const value = await Promise.all(
-    defs.map(async (def): Promise<ServiceHealth> => {
+    defs.map(async (def) => {
       const started = Date.now();
 
       try {
@@ -357,10 +439,11 @@ const readServices = async (now: number) => {
           redirect: "manual",
           signal: AbortSignal.timeout(1500),
         });
-        const body = res.body;
+
+        const { body } = res;
 
         if (body !== null) {
-          await body.cancel().catch(() => undefined);
+          await body.cancel().catch(() => null);
         }
 
         return {
@@ -388,7 +471,7 @@ interface GitInfo {
   recentFiles: { ageSec: number; path: string }[];
 }
 
-const gitInfoFor = (office: OfficeConfig, now: number): GitInfo | null => {
+const gitInfoFor = (office: OfficeConfig, now: number) => {
   const worktreePath = path.resolve(repoRoot, office.path);
 
   if (now - gitCache.fetchedAt > 1000) {
@@ -460,6 +543,7 @@ const gitInfoFor = (office: OfficeConfig, now: number): GitInfo | null => {
       path: worktreePath,
       recentFiles,
     };
+
     gitCache.value.set(office.id, info);
 
     return info;
@@ -490,9 +574,10 @@ const deriveOffice = (
   const agents = [...byAgent.values()].map((event) => ({
     agent: event.agent,
     role: event.role,
-    status: event.status === "done" || event.status === "passed"
-      ? "done"
-      : event.status,
+    status:
+      event.status === "done" || event.status === "passed"
+        ? "done"
+        : event.status,
     latestTask: event.task,
     latestMessage: event.message,
     ts: event.ts,
@@ -509,11 +594,11 @@ const deriveOffice = (
     ).length,
   };
 
-  const status = latest === null
-    ? "idle"
-    : latest.status === "done" || latest.status === "passed"
-      ? "done"
-      : latest.status;
+  let status = latest?.status ?? "idle";
+
+  if (status === "done" || status === "passed") {
+    status = "done";
+  }
 
   return {
     ...office,
@@ -532,6 +617,7 @@ const state = async () => {
   const events = readEvents();
   const liveAgents = collectLiveAgents(now);
   const services = await readServices(now);
+
   const derived = offices.map((office) => {
     const base = deriveOffice(office, events, now);
     const ownAgents = liveAgents.filter((agent) => agent.office === office.id);
@@ -561,14 +647,36 @@ const state = async () => {
   };
 };
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
+interface JsonErrorBody {
+  error: string;
+}
+
+interface JsonOkBody {
+  ok: boolean;
+}
+
+type JsonBody = Awaited<ReturnType<typeof state>> | JsonErrorBody | JsonOkBody;
+
+const json = (body: JsonBody, status = 200) =>
+  Response.json(body, {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
     },
   });
+
+interface BunServeOptions {
+  fetch: (request: Request) => Promise<Response> | Response;
+  hostname: string;
+  port: number;
+}
+
+interface BunRuntime {
+  serve: (options: BunServeOptions) => void;
+}
+
+declare const Bun: BunRuntime;
 
 const port = 4317;
 
@@ -596,26 +704,35 @@ Bun.serve({
 
     if (pathname === "/api/event" && request.method === "POST") {
       try {
-        const input = (await request.json()) as Partial<AgentEvent>;
+        const input = Schema.decodeOption(eventInputJsonSchema)(
+          await request.text()
+        );
+
+        if (Option.isNone(input)) {
+          return json({ error: "Invalid event" }, 400);
+        }
+
+        const { office } = input.value;
         const offices = readOffices();
 
         if (
-          typeof input.office !== "string" ||
-          !offices.some((office) => office.id === input.office)
+          office === undefined ||
+          office === null ||
+          !offices.some((candidate) => candidate.id === office)
         ) {
           return json({ error: "Unknown office" }, 400);
         }
 
         const event: AgentEvent = {
-          agent: input.agent ?? "Manager",
-          detail: input.detail ?? "",
-          kind: input.kind ?? "note",
-          message: input.message ?? "",
-          office: input.office,
-          role: input.role ?? "manager",
-          status: input.status ?? "active",
-          task: input.task ?? "",
-          ts: input.ts ?? new Date().toISOString(),
+          agent: input.value.agent ?? "Manager",
+          detail: input.value.detail ?? "",
+          kind: input.value.kind ?? "note",
+          message: input.value.message ?? "",
+          office,
+          role: input.value.role ?? "manager",
+          status: input.value.status ?? "active",
+          task: input.value.task ?? "",
+          ts: input.value.ts ?? new Date().toISOString(),
         };
 
         mkdirSync(orchDir, { recursive: true });

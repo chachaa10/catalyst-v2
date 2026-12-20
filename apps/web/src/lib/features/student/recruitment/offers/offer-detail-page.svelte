@@ -11,7 +11,8 @@
 	import { enhance } from "$app/forms";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { onMount } from "svelte";
-	import type { SubmitFunction } from "@sveltejs/kit";
+	import { Option, Schema } from "effect";
+	import type { SubmitFunction } from "$app/forms";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -31,18 +32,23 @@
 		formatStudentDateTime
 	} from "#lib/features/student/format.ts";
 
-	import EmployerMark from "../shared/employer-mark.svelte";
+	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
 	import {
 		allowanceSummary,
 		formatPhilippineDateTime,
 		philippineTimeRemaining
-	} from "../shared/format.ts";
+	} from "#lib/features/student/recruitment/shared/format.ts";
 	import type { OfferDetailPageData } from "./types.ts";
 	import { offerPayLabel, offerStatusLabel, offerStatusTone } from "./view.ts";
 
 	interface Props {
 		data: OfferDetailPageData;
 	}
+
+	const failureSchema = Schema.Struct({
+		error: Schema.optional(Schema.String),
+		fieldErrors: Schema.optional(Schema.Record(Schema.String, Schema.String))
+	});
 
 	let { data }: Props = $props();
 
@@ -62,6 +68,7 @@
 
 	onMount(() => {
 		nowMs = Date.now();
+
 		const timer = setInterval(() => {
 			nowMs = Date.now();
 		}, 30_000);
@@ -76,20 +83,22 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(failureSchema)(result.data)
+				);
 
 				acceptBusy = false;
 				acceptError =
 					payload?.error ?? "Could not accept the offer. Review the offer and try again.";
-				acceptFieldError = payload?.fieldErrors?.acknowledged ?? null;
+				acceptFieldError = payload?.fieldErrors?.["acknowledged"] ?? null;
+
 				return;
 			}
 
 			if (result.type === "error") {
 				acceptBusy = false;
 				acceptError = "Could not accept the offer. Try again.";
+
 				return;
 			}
 
@@ -106,20 +115,22 @@
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
-				const payload = result.data as
-					| { error?: string; fieldErrors?: Record<string, string> }
-					| undefined;
+				const payload = Option.getOrNull(
+					Schema.decodeUnknownOption(failureSchema)(result.data)
+				);
 
 				declineBusy = false;
 				declineError =
 					payload?.error ?? "Could not decline the offer. Try again.";
-				declineFieldError = payload?.fieldErrors?.reason ?? null;
+				declineFieldError = payload?.fieldErrors?.["reason"] ?? null;
+
 				return;
 			}
 
 			if (result.type === "error") {
 				declineBusy = false;
 				declineError = "Could not decline the offer. Try again.";
+
 				return;
 			}
 

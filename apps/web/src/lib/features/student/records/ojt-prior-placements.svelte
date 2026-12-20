@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDate, formatStudentMinutes } from "#lib/features/student/format.ts";
 
@@ -35,7 +37,7 @@
 			{#each priorPlacements as placement (placement.slug)}
 				<li>
 					<a
-						href={placement.href}
+						href={resolve(toAppPath(placement.href))}
 						class="flex min-h-11 flex-col gap-2 px-4 py-4 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
 					>
 						<div class="flex flex-wrap items-center justify-between gap-2">

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
+	import { untrack } from "svelte";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -20,19 +23,27 @@
 
 	let { filters }: Props = $props();
 
-	let search = $state(filters.search);
-	let category = $state(filters.category ?? "all");
-	let from = $state(filters.from);
-	let to = $state(filters.to);
+	let search = $state(untrack(() => filters.search));
+	let category = $state(untrack(() => filters.category ?? "all"));
+	let from = $state(untrack(() => filters.from));
+	let to = $state(untrack(() => filters.to));
 
 	$effect(() => {
-		search = filters.search;
-		category = filters.category ?? "all";
-		from = filters.from;
-		to = filters.to;
+		const {
+			category: nextCategory,
+			from: nextFrom,
+			search: nextSearch,
+			to: nextTo,
+		} = filters;
+
+		search = nextSearch;
+		category = nextCategory ?? "all";
+		from = nextFrom;
+		to = nextTo;
 	});
 
 	const id = $props.id();
+
 	const views = [
 		{ key: "all" as const, label: "All" },
 		{ key: "unread" as const, label: "Unread" },
@@ -42,7 +53,7 @@
 <nav aria-label="Notification views" class="flex gap-4 border-b border-border">
 	{#each views as view (view.key)}
 		<a
-			href={noticeFiltersHref(filters, { view: view.key })}
+			href={resolve(toAppPath(noticeFiltersHref(filters, { view: view.key })))}
 			aria-current={filters.view === view.key ? "page" : undefined}
 			class={cn(
 				"inline-flex h-10 items-center border-b-2 px-1 text-sm no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

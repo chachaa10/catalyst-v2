@@ -21,12 +21,16 @@ import type {
   AnnouncementInquiryContextResult,
   AnnouncementInquiryStartResult,
   InboxAttachmentMetaInput,
+  InboxCategory,
   InboxContextView,
   InboxListView,
   InboxMessageView,
   InboxStartResult,
+  InboxSubjectResolution,
+  InboxThreadCandidateRecord,
   InboxThreadListItem,
   InboxThreadView,
+  InboxView,
 } from "@core/modules/notifications/domain/inbox-types";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
@@ -52,13 +56,76 @@ const accountGuard = (actor: Actor, action: "read" | "update") =>
   }).pipe(Effect.mapError(notificationErrorFromIdentity));
 
 const studentGuard = (actor: Actor, action: "read" | "update") =>
-  Effect.gen(function* studentGuardEffect() {
-    yield* accountGuard(actor, action);
+  accountGuard(actor, action).pipe(
+    Effect.flatMap(() =>
+      actor.role === "student"
+        ? Effect.void
+        : Effect.fail(notificationForbiddenError("student_account_only"))
+    )
+  );
 
-    if (actor.role !== "student") {
-      return yield* notificationForbiddenError("student_account_only");
-    }
-  });
+type AuthorizedInboxSubject = Extract<
+  InboxSubjectResolution,
+  { readonly authorized: true }
+>;
+
+const trimmedOrFallback = (
+  value: string | null | undefined,
+  fallback: string
+) => {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed.length > 0 ? trimmed : fallback;
+};
+
+const matchesInboxListFilters = (input: {
+  candidate: InboxThreadCandidateRecord;
+  category: InboxCategory | null;
+  subject: AuthorizedInboxSubject;
+  view: InboxView;
+}) => {
+  const { candidate, category, subject, view } = input;
+
+  if (view === "unread" && candidate.unreadCount === 0) {
+    return false;
+  }
+
+  if (view === "closed" && candidate.status === "open") {
+    return false;
+  }
+
+  if (category !== null && subject.category !== category) {
+    return false;
+  }
+
+  return true;
+};
+
+const matchesInboxSearch = (input: {
+  candidate: InboxThreadCandidateRecord;
+  lastMessagePreview: string;
+  needle: string;
+  participantNames: readonly string[];
+  subject: AuthorizedInboxSubject;
+  title: string;
+}) => {
+  if (input.needle.length === 0) {
+    return true;
+  }
+
+  const haystack = [
+    input.title,
+    input.subject.contextLabel,
+    input.candidate.subjectSlug ?? "",
+    ...input.participantNames,
+    input.candidate.lastMessage?.senderName ?? "",
+    input.lastMessagePreview,
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  return haystack.includes(input.needle);
+};
 
 export const readInboxList = Effect.fn("notifications.readInboxList")(
   function* readInboxList(input: {
@@ -103,19 +170,18 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
 
       const { candidate, subject } = entry;
 
-      if (view === "unread" && candidate.unreadCount === 0) {
+      if (
+        !matchesInboxListFilters({
+          candidate,
+          category,
+          subject,
+          view,
+        })
+      ) {
         continue;
       }
 
-      if (view === "closed" && candidate.status === "open") {
-        continue;
-      }
-
-      if (category !== null && subject.category !== category) {
-        continue;
-      }
-
-      const title = candidate.title?.trim() || subject.threadTitle;
+      const title = trimmedOrFallback(candidate.title, subject.threadTitle);
 
       const lastMessagePreview = previewMessageBody(
         candidate.lastMessage?.body ?? "",
@@ -129,21 +195,17 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
         .filter((participant) => participant.userId !== input.actor.userId)
         .map((participant) => participant.name);
 
-      if (needle.length > 0) {
-        const haystack = [
-          title,
-          subject.contextLabel,
-          candidate.subjectSlug ?? "",
-          ...participantNames,
-          candidate.lastMessage?.senderName ?? "",
+      if (
+        !matchesInboxSearch({
+          candidate,
           lastMessagePreview,
-        ]
-          .join(" ")
-          .toLowerCase();
-
-        if (!haystack.includes(needle)) {
-          continue;
-        }
+          needle,
+          participantNames,
+          subject,
+          title,
+        })
+      ) {
+        continue;
       }
 
       items.push({
@@ -240,60 +302,64 @@ export const readInboxThread = Effect.fn("notifications.readInboxThread")(
       status: candidate.status,
       subjectSlug: candidate.subjectSlug,
       subjectType: candidate.subjectType,
-      title: candidate.title?.trim() || subject.threadTitle,
+      title: trimmedOrFallback(candidate.title, subject.threadTitle),
     } satisfies InboxThreadView;
   }
 );
 
+const attachmentValidationError = (attachment: InboxAttachmentMetaInput) => {
+  const mimeType = attachment.mimeType.trim().toLowerCase();
+
+  if (
+    !isInboxAttachmentMimeType(mimeType) ||
+    !inboxAttachmentMimeTypes.some((type) => type === mimeType)
+  ) {
+    return notificationValidationError("attachment_mime_invalid");
+  }
+
+  if (
+    attachment.fileName.trim().length === 0 ||
+    attachment.fileName.length > 255
+  ) {
+    return notificationValidationError("attachment_name_missing");
+  }
+
+  if (!inboxAttachmentStorageKeyPattern.test(attachment.storageKey)) {
+    return notificationValidationError("attachment_storage_key_invalid");
+  }
+
+  if (!inboxChecksumPattern.test(attachment.checksumSha256)) {
+    return notificationValidationError("attachment_checksum_invalid");
+  }
+
+  if (!Number.isInteger(attachment.sizeBytes) || attachment.sizeBytes <= 0) {
+    return notificationValidationError("attachment_empty");
+  }
+
+  if (attachment.sizeBytes > maxFileBytes) {
+    return notificationValidationError("attachment_too_large");
+  }
+
+  return null;
+};
+
 const validateAttachments = (
   attachments: readonly InboxAttachmentMetaInput[]
-) =>
-  Effect.gen(function* validateAttachmentsEffect() {
-    if (attachments.length > inboxAttachmentLimit) {
-      return yield* notificationValidationError("attachment_limit");
+) => {
+  if (attachments.length > inboxAttachmentLimit) {
+    return Effect.fail(notificationValidationError("attachment_limit"));
+  }
+
+  for (const attachment of attachments) {
+    const error = attachmentValidationError(attachment);
+
+    if (error !== null) {
+      return Effect.fail(error);
     }
+  }
 
-    for (const attachment of attachments) {
-      const mimeType = attachment.mimeType.trim().toLowerCase();
-
-      if (
-        !isInboxAttachmentMimeType(mimeType) ||
-        !inboxAttachmentMimeTypes.some((type) => type === mimeType)
-      ) {
-        return yield* notificationValidationError("attachment_mime_invalid");
-      }
-
-      if (
-        attachment.fileName.trim().length === 0 ||
-        attachment.fileName.length > 255
-      ) {
-        return yield* notificationValidationError("attachment_name_missing");
-      }
-
-      if (!inboxAttachmentStorageKeyPattern.test(attachment.storageKey)) {
-        return yield* notificationValidationError(
-          "attachment_storage_key_invalid"
-        );
-      }
-
-      if (!inboxChecksumPattern.test(attachment.checksumSha256)) {
-        return yield* notificationValidationError(
-          "attachment_checksum_invalid"
-        );
-      }
-
-      if (
-        !Number.isInteger(attachment.sizeBytes) ||
-        attachment.sizeBytes <= 0
-      ) {
-        return yield* notificationValidationError("attachment_empty");
-      }
-
-      if (attachment.sizeBytes > maxFileBytes) {
-        return yield* notificationValidationError("attachment_too_large");
-      }
-    }
-  });
+  return Effect.void;
+};
 
 export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
   function* sendInboxMessage(input: {

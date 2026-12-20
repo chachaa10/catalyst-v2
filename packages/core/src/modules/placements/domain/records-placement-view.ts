@@ -218,93 +218,137 @@ const stageOf = (input: {
   officialStartDate: string | null;
   status: string;
   today: string;
-}): PlacementStageKey => {
+}) => {
   if (input.status === "pending_requirements") {
-    return "pending_requirements";
+    return "pending_requirements" satisfies PlacementStageKey;
   }
 
   if (input.status === "pending_deployment") {
-    return "awaiting_clearance";
+    return "awaiting_clearance" satisfies PlacementStageKey;
   }
 
   if (input.status === "inactive") {
-    return "on_hold";
+    return "on_hold" satisfies PlacementStageKey;
   }
 
   if (input.status === "pending_completion_review") {
-    return "pending_completion_review";
+    return "pending_completion_review" satisfies PlacementStageKey;
   }
 
   if (input.status === "completed") {
-    return "completed";
+    return "completed" satisfies PlacementStageKey;
   }
 
   if (input.status === "cancelled") {
-    return "cancelled";
+    return "cancelled" satisfies PlacementStageKey;
   }
 
   if (input.status === "terminated") {
-    return "terminated";
+    return "terminated" satisfies PlacementStageKey;
   }
 
   if (input.status === "active") {
     if (!input.clearanceGranted) {
-      return "awaiting_clearance";
+      return "awaiting_clearance" satisfies PlacementStageKey;
     }
 
     if (
       input.officialStartDate !== null &&
       input.today < input.officialStartDate
     ) {
-      return "cleared_to_start";
+      return "cleared_to_start" satisfies PlacementStageKey;
     }
 
-    return "active";
+    return "active" satisfies PlacementStageKey;
   }
 
-  return "pending_requirements";
+  return "pending_requirements" satisfies PlacementStageKey;
 };
 
 const clearanceStateOf = (input: {
   clearanceGranted: boolean;
   fact: RecordsPlacementClearanceFact | null;
   status: string;
-}): ClearanceState => {
+}) => {
   if (input.fact !== null) {
     if (input.fact.status === "approved") {
-      return "cleared";
+      return "cleared" satisfies ClearanceState;
     }
 
     if (
       input.fact.status === "needs_revision" ||
       input.fact.status === "rejected"
     ) {
-      return "returned";
+      return "returned" satisfies ClearanceState;
     }
 
     if (
       input.fact.status === "submitted" ||
       input.fact.status === "under_review"
     ) {
-      return "awaiting_review";
+      return "awaiting_review" satisfies ClearanceState;
     }
 
     if (input.fact.status === "pending_submission") {
-      return "not_submitted";
+      return "not_submitted" satisfies ClearanceState;
     }
 
-    return "none";
+    return "none" satisfies ClearanceState;
   }
 
   if (input.clearanceGranted) {
-    return "cleared";
+    return "cleared" satisfies ClearanceState;
   }
 
   if (input.status === "cancelled" || input.status === "terminated") {
-    return "none";
+    return "none" satisfies ClearanceState;
   }
 
-  return "not_submitted";
+  return "not_submitted" satisfies ClearanceState;
+};
+
+const pendingAttendanceOf = (input: {
+  clearance: RecordsPlacementClearance;
+  officialStartDate: string | null;
+  status: string;
+}) => {
+  if (input.clearance.state === "returned") {
+    return {
+      actor: "You",
+      label: "Clearance returned",
+      reason:
+        "Correct the returned clearance submission in Requirements, then resubmit it.",
+      unlocked: false,
+    };
+  }
+
+  if (input.status === "pending_requirements") {
+    return {
+      actor: "You",
+      label: "Requirements pending",
+      reason:
+        "Complete your initial requirements in Requirements before deployment clearance.",
+      unlocked: false,
+    };
+  }
+
+  if (input.status === "pending_deployment") {
+    return {
+      actor: "OJT adviser",
+      label: "Awaiting clearance",
+      reason:
+        "Your OJT adviser reviews your deployment clearance. Attendance opens after clearance and on the official start date.",
+      unlocked: false,
+    };
+  }
+
+  return {
+    actor: "OJT adviser",
+    label: "Awaiting clearance",
+    reason:
+      "Official start and end dates must be confirmed before attendance opens.",
+    unlocked: false,
+  };
 };
 
 const attendanceOf = (input: {
@@ -313,7 +357,7 @@ const attendanceOf = (input: {
   officialStartDate: string | null;
   status: string;
   today: string;
-}): RecordsPlacementAttendance => {
+}) => {
   if (input.status === "cancelled" || input.status === "terminated") {
     return {
       actor: "No further action",
@@ -342,43 +386,7 @@ const attendanceOf = (input: {
   }
 
   if (!input.clearance.granted) {
-    if (input.clearance.state === "returned") {
-      return {
-        actor: "You",
-        label: "Clearance returned",
-        reason:
-          "Correct the returned clearance submission in Requirements, then resubmit it.",
-        unlocked: false,
-      };
-    }
-
-    if (input.status === "pending_requirements") {
-      return {
-        actor: "You",
-        label: "Requirements pending",
-        reason:
-          "Complete your initial requirements in Requirements before deployment clearance.",
-        unlocked: false,
-      };
-    }
-
-    if (input.status === "pending_deployment") {
-      return {
-        actor: "OJT adviser",
-        label: "Awaiting clearance",
-        reason:
-          "Your OJT adviser reviews your deployment clearance. Attendance opens after clearance and on the official start date.",
-        unlocked: false,
-      };
-    }
-
-    return {
-      actor: "OJT adviser",
-      label: "Awaiting clearance",
-      reason:
-        "Official start and end dates must be confirmed before attendance opens.",
-      unlocked: false,
-    };
+    return pendingAttendanceOf(input);
   }
 
   if (
@@ -426,21 +434,28 @@ const attendanceOf = (input: {
   };
 };
 
+const nonEmptyText = (value: string | null | undefined, fallback: string) => {
+  const text = value?.trim();
+
+  return text !== undefined && text.length > 0 ? text : fallback;
+};
+
 const blockersOf = (input: {
   clearance: RecordsPlacementClearance;
   officialCompletionDate: string | null;
   officialStartDate: string | null;
   status: string;
   today: string;
-}): RecordsPlacementBlocker[] => {
+}) => {
   const blockers: RecordsPlacementBlocker[] = [];
 
   if (input.clearance.state === "returned") {
     blockers.push({
       actor: "You",
-      detail:
-        input.clearance.reviewFeedback?.trim() ||
-        "Correct the returned clearance submission and resubmit it in Requirements.",
+      detail: nonEmptyText(
+        input.clearance.reviewFeedback,
+        "Correct the returned clearance submission and resubmit it in Requirements."
+      ),
       key: "clearance-returned",
       title: "Clearance submission returned",
     });
@@ -517,7 +532,7 @@ const nextActionOf = (input: {
   clearance: RecordsPlacementClearance;
   stageKey: PlacementStageKey;
   status: string;
-}): RecordsPlacementAction | null => {
+}) => {
   if (input.attendance.unlocked) {
     return { href: "/student/time-records", label: "Add time record" };
   }
@@ -555,18 +570,21 @@ const nextActionOf = (input: {
 export const deriveStudentRecordsPlacementView = (
   facts: StudentRecordsPlacementFacts,
   now: Date
-): StudentRecordsPlacementView => {
+) => {
   const today = manilaDateKey(now);
+
   const clearanceGranted =
     facts.officialStartDate !== null &&
     facts.officialCompletionDate !== null &&
     facts.status !== "pending_requirements" &&
     facts.status !== "pending_deployment";
+
   const clearanceState = clearanceStateOf({
     clearanceGranted,
     fact: facts.clearanceSubmission,
     status: facts.status,
   });
+
   const clearance: RecordsPlacementClearance = {
     granted: clearanceGranted,
     reviewFeedback: facts.clearanceSubmission?.reviewFeedback ?? null,
@@ -576,12 +594,14 @@ export const deriveStudentRecordsPlacementView = (
     status: facts.clearanceSubmission?.status ?? null,
     submittedAt: facts.clearanceSubmission?.submittedAt ?? null,
   };
+
   const stageKey = stageOf({
     clearanceGranted,
     officialStartDate: facts.officialStartDate,
     status: facts.status,
     today,
   });
+
   const attendance = attendanceOf({
     clearance,
     officialCompletionDate: facts.officialCompletionDate,
@@ -589,6 +609,7 @@ export const deriveStudentRecordsPlacementView = (
     status: facts.status,
     today,
   });
+
   const blockers = blockersOf({
     clearance,
     officialCompletionDate: facts.officialCompletionDate,
@@ -596,13 +617,20 @@ export const deriveStudentRecordsPlacementView = (
     status: facts.status,
     today,
   });
+
   const targetMinutes =
     facts.requiredHoursSnapshot > 0 ? facts.requiredHoursSnapshot * 60 : null;
+
   const officialMinutes = facts.approvedMinutes + facts.carryOverMinutes;
+
   const remainingMinutes =
-    targetMinutes === null ? null : Math.max(0, targetMinutes - officialMinutes);
+    targetMinutes === null
+      ? null
+      : Math.max(0, targetMinutes - officialMinutes);
+
   const excessMinutes =
     targetMinutes === null ? 0 : Math.max(0, officialMinutes - targetMinutes);
+
   const progressPercent =
     targetMinutes === null
       ? null
@@ -653,21 +681,47 @@ export const deriveStudentRecordsPlacementView = (
     today,
     workArrangement: facts.workArrangement,
     workLocation: facts.workLocation,
-  };
+  } satisfies StudentRecordsPlacementView;
 };
 
-const requirementStageLabels: Record<string, string> = {
-  completion: "Final requirements",
-  during: "During OJT",
-  pre_deployment: "Before deployment",
+const requirementStageLabel = (stage: string) => {
+  if (stage === "completion") {
+    return "Final requirements";
+  }
+
+  if (stage === "during") {
+    return "During OJT";
+  }
+
+  if (stage === "pre_deployment") {
+    return "Before deployment";
+  }
+
+  return "Requirement deadline";
 };
 
-const weeklyReportStatusLabels: Record<string, string> = {
-  approved: "Approved",
-  draft: "Draft",
-  needs_revision: "Needs revision",
-  rejected: "Rejected",
-  submitted: "Submitted",
+const weeklyReportStatusLabel = (status: string) => {
+  if (status === "approved") {
+    return "Approved";
+  }
+
+  if (status === "draft") {
+    return "Draft";
+  }
+
+  if (status === "needs_revision") {
+    return "Needs revision";
+  }
+
+  if (status === "rejected") {
+    return "Rejected";
+  }
+
+  if (status === "submitted") {
+    return "Submitted";
+  }
+
+  return status;
 };
 
 const dateKeyToIsoTimestamp = (key: string) =>
@@ -676,10 +730,10 @@ const dateKeyToIsoTimestamp = (key: string) =>
 export const deriveStudentScheduleView = (
   facts: StudentScheduleFacts,
   now: Date
-): StudentScheduleView => {
+) => {
   const today = manilaDateKey(now);
   const items: ScheduleItem[] = [];
-  const placement = facts.placement;
+  const { placement } = facts;
 
   if (placement !== null) {
     if (
@@ -721,8 +775,7 @@ export const deriveStudentScheduleView = (
     items.push({
       allDay: true,
       at: dateKeyToIsoTimestamp(requirement.deadline),
-      detail:
-        requirementStageLabels[requirement.stage] ?? "Requirement deadline",
+      detail: requirementStageLabel(requirement.stage),
       href: `/student/requirements/${requirement.slug}`,
       id: `requirement-${requirement.slug}`,
       kind: "requirement_deadline",
@@ -738,8 +791,7 @@ export const deriveStudentScheduleView = (
     items.push({
       allDay: true,
       at: dateKeyToIsoTimestamp(report.weekEndDate),
-      detail:
-        weeklyReportStatusLabels[report.status] ?? report.status,
+      detail: weeklyReportStatusLabel(report.status),
       href: `/student/war/${report.slug}`,
       id: `weekly-report-${report.slug}`,
       kind: "weekly_report",
@@ -750,7 +802,7 @@ export const deriveStudentScheduleView = (
   items.sort((left, right) => {
     const diff = Date.parse(left.at) - Date.parse(right.at);
 
-    return diff !== 0 ? diff : left.id.localeCompare(right.id);
+    return diff === 0 ? left.id.localeCompare(right.id) : diff;
   });
 
   return {
@@ -764,5 +816,5 @@ export const deriveStudentScheduleView = (
             officialStartDate: placement.officialStartDate,
             slug: placement.slug,
           },
-  };
+  } satisfies StudentScheduleView;
 };

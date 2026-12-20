@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDate, formatStudentMinutes } from "#lib/features/student/format.ts";
 
@@ -95,7 +97,7 @@
 						<p class="text-xs break-words text-muted-foreground">
 							Signed weekly report:
 							<a
-								href={week.reportFile.href}
+								href={resolve(toAppPath(week.reportFile.href))}
 								class="inline-flex min-h-11 items-center rounded-md text-sm font-medium break-words text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 							>
 								{week.reportFile.fileName}

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStudentDateTime, formatStudentMinutes } from "#lib/features/student/format.ts";
 
@@ -72,7 +74,7 @@
 							</dt>
 							<dd class="mt-0.5 break-words">
 								<a
-									href={change.placement.href}
+									href={resolve(toAppPath(change.placement.href))}
 									class="font-medium text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 								>
 									{change.placement.companyName} · {change.placement.positionTitle}
@@ -86,7 +88,7 @@
 								</dt>
 								<dd class="mt-0.5 break-words">
 									<a
-										href={change.resultingPlacement.href}
+										href={resolve(toAppPath(change.resultingPlacement.href))}
 										class="font-medium text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 									>
 										{change.resultingPlacement.companyName} · {change.resultingPlacement.positionTitle}

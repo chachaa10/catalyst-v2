@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -16,7 +18,7 @@
 </script>
 
 <a
-	href={item.href}
+	href={resolve(toAppPath(item.href))}
 	class="flex min-h-11 flex-col gap-4 px-4 py-4 outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-row sm:items-start sm:justify-between sm:px-5"
 >
 	<div class="min-w-0 flex-1">
@@ -36,7 +38,7 @@
 			{item.positionTitle}
 		</p>
 		<p class="mt-1 text-xs break-words text-muted-foreground">
-			{item.programName} ({item.programCode}){#if item.sectionName}{" · "}{item.sectionName}{/if} · {item.sourceLabel}
+			{item.programName} ({item.programCode}){#if item.sectionName} · {item.sectionName}{/if} · {item.sourceLabel}
 		</p>
 		<p class="mt-1 text-xs break-words text-muted-foreground">
 			Official dates: {formatStudentDate(item.officialStartDate)} to

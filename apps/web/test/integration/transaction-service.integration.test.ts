@@ -271,9 +271,7 @@ describe("the scoped transaction service", () => {
               now: "2026-06-01T00:00:00.000Z",
             });
 
-            return yield* Effect.fail(
-              applicationConflictError("offer_expired")
-            );
+            return yield* applicationConflictError("offer_expired");
           })
         ).pipe(
           Effect.match({

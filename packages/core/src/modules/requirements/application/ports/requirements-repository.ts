@@ -1,21 +1,15 @@
 import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
+import type { RequirementsError } from "@core/modules/requirements/application/requirements-errors";
 import type {
   RequirementTemplateFileFact,
   RequirementUploadFileFact,
   StudentRequirementsFacts,
 } from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { RequirementsError } from "@core/modules/requirements/application/requirements-errors";
-
-type RepositoryEffect<A> = Effect.Effect<
-  A,
-  RequirementsError,
-  TransactionService
->;
+type RepositoryEffect<A> = Effect.Effect<A, RequirementsError>;
 
 export interface DiscardUploadRecordInput {
   actorId: string;

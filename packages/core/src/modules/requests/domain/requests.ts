@@ -1,4 +1,5 @@
-import { Data } from "effect";
+import { Data, Predicate } from "effect";
+import type { Schema } from "effect";
 
 export const requestKinds = [
   "placement_change",
@@ -86,7 +87,7 @@ export const correctionFieldOrder = [
   "email",
 ] as const;
 
-export const correctionFieldLabels: Record<string, string> = {
+export const correctionFieldLabels = {
   birthday: "Birthday",
   email: "Email address",
   extensionName: "Extension name",
@@ -96,6 +97,10 @@ export const correctionFieldLabels: Record<string, string> = {
   studentId: "Student ID",
   surname: "Surname",
 };
+
+const correctionFieldLabelByKey = new Map(
+  Object.entries(correctionFieldLabels)
+);
 
 export const requestKindLabels: Record<RequestKind, string> = {
   account_correction: "Account correction",
@@ -131,7 +136,7 @@ export const replacementReadinessLabels: Record<ReplacementReadiness, string> =
     searching: "Searching for a host company",
   };
 
-const placementStatusLabels: Record<string, string> = {
+const placementStatusLabels = {
   approved: "Approved",
   cancelled: "Cancelled",
   pending: "Pending review",
@@ -139,7 +144,7 @@ const placementStatusLabels: Record<string, string> = {
   under_review: "Under review",
 };
 
-const correctionStatusLabels: Record<string, string> = {
+const correctionStatusLabels = {
   approved: "Approved",
   cancelled: "Cancelled",
   pending: "Pending review",
@@ -148,7 +153,7 @@ const correctionStatusLabels: Record<string, string> = {
   under_review: "Under review",
 };
 
-const privacyStatusLabels: Record<string, string> = {
+const privacyStatusLabels = {
   approved: "Approved",
   fulfilled: "Fulfilled",
   pending: "Pending",
@@ -156,14 +161,28 @@ const privacyStatusLabels: Record<string, string> = {
   under_review: "Under review",
 };
 
-const complaintStatusLabels: Record<string, string> = {
+const complaintStatusLabels = {
   dismissed: "Dismissed",
   resolved: "Resolved",
   submitted: "Submitted",
   under_investigation: "Under investigation",
 };
 
-export const privacyRequestTypeLabels: Record<string, string> = {
+const placementStatusLabelByKey = new Map(
+  Object.entries(placementStatusLabels)
+);
+
+const correctionStatusLabelByKey = new Map(
+  Object.entries(correctionStatusLabels)
+);
+
+const privacyStatusLabelByKey = new Map(Object.entries(privacyStatusLabels));
+
+const complaintStatusLabelByKey = new Map(
+  Object.entries(complaintStatusLabels)
+);
+
+export const privacyRequestTypeLabels = {
   access: "Access",
   consent_withdrawal: "Consent withdrawal",
   correction: "Correction",
@@ -172,37 +191,9 @@ export const privacyRequestTypeLabels: Record<string, string> = {
   portability: "Portability",
 };
 
-export const placementChangeTypeLabelOf = (value: string) => {
-  const label = placementChangeTypeLabels[value as PlacementChangeType];
-
-  return label ?? "Placement change";
-};
-
-export const placementReasonCategoryLabelOf = (value: string | null) => {
-  if (value === null) {
-    return "Not set";
-  }
-
-  const label = placementReasonCategoryLabels[value as PlacementReasonCategory];
-
-  return label ?? value;
-};
-
-export const replacementReadinessLabelOf = (value: string | null) => {
-  if (value === null) {
-    return "Not set";
-  }
-
-  const label = replacementReadinessLabels[value as ReplacementReadiness];
-
-  return label ?? value;
-};
-
-export const privacyRequestTypeLabelOf = (value: string) =>
-  privacyRequestTypeLabels[value] ?? "Privacy request";
-
-export const correctionFieldLabelOf = (value: string) =>
-  correctionFieldLabels[value] ?? value;
+const privacyRequestTypeLabelByKey = new Map(
+  Object.entries(privacyRequestTypeLabels)
+);
 
 export const isPlacementChangeType = (
   value: string
@@ -219,26 +210,54 @@ export const isReplacementReadiness = (
 ): value is ReplacementReadiness =>
   replacementReadinessValues.some((candidate) => candidate === value);
 
+export const placementChangeTypeLabelOf = (value: string) =>
+  isPlacementChangeType(value)
+    ? placementChangeTypeLabels[value]
+    : "Placement change";
+
+export const placementReasonCategoryLabelOf = (value: string | null) => {
+  if (value === null) {
+    return "Not set";
+  }
+
+  return isPlacementReasonCategory(value)
+    ? placementReasonCategoryLabels[value]
+    : value;
+};
+
+export const replacementReadinessLabelOf = (value: string | null) => {
+  if (value === null) {
+    return "Not set";
+  }
+
+  return isReplacementReadiness(value)
+    ? replacementReadinessLabels[value]
+    : value;
+};
+
+export const privacyRequestTypeLabelOf = (value: string) =>
+  privacyRequestTypeLabelByKey.get(value) ?? "Privacy request";
+
+export const correctionFieldLabelOf = (value: string) =>
+  correctionFieldLabelByKey.get(value) ?? value;
+
 export const requestStatusLabelOf = (kind: RequestKind, status: string) => {
   if (kind === "placement_change") {
-    return placementStatusLabels[status] ?? status;
+    return placementStatusLabelByKey.get(status) ?? status;
   }
 
   if (kind === "account_correction") {
-    return correctionStatusLabels[status] ?? status;
+    return correctionStatusLabelByKey.get(status) ?? status;
   }
 
   if (kind === "privacy") {
-    return privacyStatusLabels[status] ?? status;
+    return privacyStatusLabelByKey.get(status) ?? status;
   }
 
-  return complaintStatusLabels[status] ?? status;
+  return complaintStatusLabelByKey.get(status) ?? status;
 };
 
-export const requestStatusGroupOf = (
-  kind: RequestKind,
-  status: string
-): RequestStatusGroup => {
+export const requestStatusGroupOf = (kind: RequestKind, status: string) => {
   if (kind === "concern") {
     return status === "submitted" || status === "under_investigation"
       ? "open"
@@ -252,37 +271,37 @@ export const canWithdrawRequest = (kind: RequestKind, status: string) =>
   (kind === "placement_change" || kind === "account_correction") &&
   (status === "pending" || status === "under_review");
 
-export const requestKindFilterOf = (
-  value: string | null | undefined
-): RequestKind | "all" =>
-  value === "placement_change" ||
-  value === "account_correction" ||
-  value === "privacy" ||
-  value === "concern"
-    ? value
-    : "all";
+export const requestKindFilterOf = (value: string | null | undefined) =>
+  requestKinds.find((kind) => kind === value) ?? "all";
 
-export const requestStatusFilterOf = (
-  value: string | null | undefined
-): RequestStatusFilter =>
-  value === "open" || value === "closed" ? value : "all";
+export const requestStatusFilterOf = (value: string | null | undefined) =>
+  requestStatusFilters.find((status) => status === value) ?? "all";
 
-export const placementEligibleTypesForStatus = (
-  status: string
-): readonly PlacementChangeType[] => {
+export const placementEligibleTypesForStatus = (status: string) => {
   if (status === "pending_requirements" || status === "pending_deployment") {
-    return ["cancellation", "transfer", "detail_correction"];
+    return [
+      "cancellation",
+      "transfer",
+      "detail_correction",
+    ] satisfies readonly PlacementChangeType[];
   }
 
   if (status === "active") {
-    return ["termination", "transfer", "detail_correction"];
+    return [
+      "termination",
+      "transfer",
+      "detail_correction",
+    ] satisfies readonly PlacementChangeType[];
   }
 
   if (status === "inactive") {
-    return ["transfer", "detail_correction"];
+    return [
+      "transfer",
+      "detail_correction",
+    ] satisfies readonly PlacementChangeType[];
   }
 
-  return [];
+  return [] satisfies readonly PlacementChangeType[];
 };
 
 export const placementEligibilityNoteForStatus = (status: string) => {
@@ -554,78 +573,144 @@ export const manilaDateOnly = (now: Date) => {
   return `${record["year"] ?? "1970"}-${record["month"] ?? "01"}-${record["day"] ?? "01"}`;
 };
 
+const placementRequestTypeState = (raw: string, status: string) => {
+  const eligible = placementEligibleTypesForStatus(status);
+  let error: RequestFieldErrorReason | null = null;
+  let value: PlacementChangeType | null = null;
+
+  if (!isPlacementChangeType(raw)) {
+    error = "choose_placement_request_type";
+  } else if (eligible.some((candidate) => candidate === raw)) {
+    value = raw;
+  } else if (raw === "cancellation" && status === "active") {
+    error = "cancellation_after_deployment";
+  } else if (
+    raw === "termination" &&
+    (status === "pending_requirements" || status === "pending_deployment")
+  ) {
+    error = "termination_before_deployment";
+  } else {
+    error = "placement_request_type_unavailable";
+  }
+
+  return { error, value };
+};
+
+const placementCategoryState = (raw: string) => {
+  let error: RequestFieldErrorReason | null = null;
+  let value: PlacementReasonCategory | null = null;
+
+  if (raw.length === 0) {
+    error = "choose_reason_category";
+  } else if (isPlacementReasonCategory(raw)) {
+    value = raw;
+  } else {
+    error = "choose_valid_reason_category";
+  }
+
+  return { error, value };
+};
+
+const placementReasonErrorOf = (reason: string) => {
+  let error: RequestFieldErrorReason | null = null;
+
+  if (reason.length < placementReasonMinLength) {
+    error = "reason_too_short";
+  } else if (reason.length > placementReasonMaxLength) {
+    error = "keep_explanation_too_long";
+  }
+
+  return error;
+};
+
+const placementEffectiveDateState = (raw: string, today: string) => {
+  let error: RequestFieldErrorReason | null = null;
+  let value: string | null = null;
+
+  if (raw.length > 0) {
+    if (!isValidDateOnly(raw)) {
+      error = "invalid_effective_date";
+    } else if (raw < today) {
+      error = "effective_date_past";
+    } else {
+      value = raw;
+    }
+  }
+
+  return { error, value };
+};
+
+const placementReadinessState = (
+  raw: string,
+  requestType: PlacementChangeType | null
+) => {
+  let error: RequestFieldErrorReason | null = null;
+  let value: ReplacementReadiness | null = null;
+
+  if (requestType === "transfer") {
+    if (raw.length === 0) {
+      error = "choose_replacement_readiness";
+    } else if (isReplacementReadiness(raw)) {
+      value = raw;
+    } else {
+      error = "choose_valid_replacement_readiness";
+    }
+  }
+
+  return { error, value };
+};
+
 export const validatePlacementRequestDraft = (
   draft: PlacementRequestDraftInput,
   context: { readonly status: string; readonly today: string }
-): DraftValidation<PlacementRequestNormalized> => {
+) => {
   const fieldErrors: Record<string, RequestFieldErrorReason> = {};
-  const requestTypeRaw = draft.requestType.trim();
-  const eligible = placementEligibleTypesForStatus(context.status);
-  let requestType: PlacementChangeType | null = null;
 
-  if (!isPlacementChangeType(requestTypeRaw)) {
-    fieldErrors["requestType"] = "choose_placement_request_type";
-  } else if (eligible.some((candidate) => candidate === requestTypeRaw)) {
-    requestType = requestTypeRaw;
-  } else {
-    if (requestTypeRaw === "cancellation" && context.status === "active") {
-      fieldErrors["requestType"] = "cancellation_after_deployment";
-    } else if (
-      requestTypeRaw === "termination" &&
-      (context.status === "pending_requirements" ||
-        context.status === "pending_deployment")
-    ) {
-      fieldErrors["requestType"] = "termination_before_deployment";
-    } else {
-      fieldErrors["requestType"] = "placement_request_type_unavailable";
-    }
+  const requestTypeState = placementRequestTypeState(
+    draft.requestType.trim(),
+    context.status
+  );
+
+  if (requestTypeState.error !== null) {
+    fieldErrors["requestType"] = requestTypeState.error;
   }
 
-  const categoryRaw = draft.category.trim();
-  let category: PlacementReasonCategory | null = null;
+  const requestType = requestTypeState.value;
+  const categoryState = placementCategoryState(draft.category.trim());
 
-  if (categoryRaw.length === 0) {
-    fieldErrors["category"] = "choose_reason_category";
-  } else if (isPlacementReasonCategory(categoryRaw)) {
-    category = categoryRaw;
-  } else {
-    fieldErrors["category"] = "choose_valid_reason_category";
+  if (categoryState.error !== null) {
+    fieldErrors["category"] = categoryState.error;
   }
 
+  const category = categoryState.value;
   const reason = draft.reason.trim();
+  const reasonError = placementReasonErrorOf(reason);
 
-  if (reason.length < placementReasonMinLength) {
-    fieldErrors["reason"] = "reason_too_short";
-  } else if (reason.length > placementReasonMaxLength) {
-    fieldErrors["reason"] = "keep_explanation_too_long";
+  if (reasonError !== null) {
+    fieldErrors["reason"] = reasonError;
   }
 
-  const effectiveDateRaw = draft.effectiveDate.trim();
-  let effectiveDate: string | null = null;
+  const effectiveDateState = placementEffectiveDateState(
+    draft.effectiveDate.trim(),
+    context.today
+  );
 
-  if (effectiveDateRaw.length > 0) {
-    if (!isValidDateOnly(effectiveDateRaw)) {
-      fieldErrors["effectiveDate"] = "invalid_effective_date";
-    } else if (effectiveDateRaw < context.today) {
-      fieldErrors["effectiveDate"] = "effective_date_past";
-    } else {
-      effectiveDate = effectiveDateRaw;
-    }
+  if (effectiveDateState.error !== null) {
+    fieldErrors["effectiveDate"] = effectiveDateState.error;
   }
 
-  const readinessRaw = draft.replacementReadiness.trim();
-  let replacementReadiness: ReplacementReadiness | null = null;
+  const effectiveDate = effectiveDateState.value;
 
-  if (requestType === "transfer") {
-    if (readinessRaw.length === 0) {
-      fieldErrors["replacementReadiness"] = "choose_replacement_readiness";
-    } else if (isReplacementReadiness(readinessRaw)) {
-      replacementReadiness = readinessRaw;
-    } else {
-      fieldErrors["replacementReadiness"] =
-        "choose_valid_replacement_readiness";
-    }
+  const readinessState = placementReadinessState(
+    draft.replacementReadiness.trim(),
+    requestType
+  );
+
+  if (readinessState.error !== null) {
+    fieldErrors["replacementReadiness"] = readinessState.error;
   }
+
+  const replacementReadiness = readinessState.value;
 
   if (!draft.acknowledgment) {
     fieldErrors["acknowledgment"] = "acknowledgment_required";
@@ -654,7 +739,7 @@ export const validatePlacementRequestDraft = (
 export const validateConcernDraft = (
   draft: ConcernDraftInput,
   allowedCompanyIds: readonly string[]
-): DraftValidation<ConcernNormalized> => {
+) => {
   const fieldErrors: Record<string, RequestFieldErrorReason> = {};
   const companyId = draft.companyId.trim();
 
@@ -694,19 +779,14 @@ export const validateConcernDraft = (
   };
 };
 
-export const unknownRecordOf = (
-  value: unknown
-): Record<string, unknown> | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
+const isJsonRecord = (
+  value: Schema.Json | undefined
+): value is Schema.JsonObject => Predicate.isObject(value);
 
-  return value as Record<string, unknown>;
-};
+export const unknownRecordOf = (value: Schema.Json | undefined) =>
+  isJsonRecord(value) ? value : null;
 
-export const stringRecordOf = (
-  value: unknown
-): Record<string, string> | null => {
+export const stringRecordOf = (value: Schema.Json | undefined) => {
   const record = unknownRecordOf(value);
 
   if (record === null) {
@@ -716,7 +796,7 @@ export const stringRecordOf = (
   const entries: [string, string][] = [];
 
   for (const [key, raw] of Object.entries(record)) {
-    if (typeof raw === "string") {
+    if (Predicate.isString(raw)) {
       entries.push([key, raw]);
     }
   }
@@ -724,9 +804,7 @@ export const stringRecordOf = (
   return entries.length === 0 ? null : Object.fromEntries(entries);
 };
 
-export const placementProposedChangesOf = (
-  value: unknown
-): PlacementProposedChanges => {
+export const placementProposedChangesOf = (value: Schema.Json | undefined) => {
   const record = unknownRecordOf(value);
   const category = record?.["category"];
   const effectiveDate = record?.["effectiveDate"];
@@ -734,19 +812,17 @@ export const placementProposedChangesOf = (
 
   return {
     category:
-      typeof category === "string" && category.length > 0 ? category : null,
+      Predicate.isString(category) && category.length > 0 ? category : null,
     effectiveDate:
-      typeof effectiveDate === "string" && effectiveDate.length > 0
+      Predicate.isString(effectiveDate) && effectiveDate.length > 0
         ? effectiveDate
         : null,
     replacementReadiness:
-      typeof readiness === "string" && readiness.length > 0 ? readiness : null,
+      Predicate.isString(readiness) && readiness.length > 0 ? readiness : null,
   };
 };
 
-export const placementPreviousSnapshotOf = (
-  value: unknown
-): PlacementPreviousSnapshot | null => {
+export const placementPreviousSnapshotOf = (value: Schema.Json | undefined) => {
   const record = unknownRecordOf(value);
 
   if (record === null) {
@@ -756,7 +832,7 @@ export const placementPreviousSnapshotOf = (
   const read = (key: string) => {
     const raw = record[key];
 
-    return typeof raw === "string" && raw.length > 0 ? raw : null;
+    return Predicate.isString(raw) && raw.length > 0 ? raw : null;
   };
 
   return {
@@ -772,7 +848,7 @@ export const placementPreviousSnapshotOf = (
 export const correctionChangesOf = (
   previous: Record<string, string> | null,
   proposed: Record<string, string>
-): AccountCorrectionChange[] => {
+) => {
   const changes: AccountCorrectionChange[] = [];
   const seen = new Set<string>();
 
@@ -818,11 +894,16 @@ export const previewText = (value: string, limit = 90) => {
   return `${compact.slice(0, limit - 1)}…`;
 };
 
-export const concernContactsFromSetting = (
-  value: unknown
-): ConcernUrgentContact[] => {
+export const concernContactsFromSetting = (value: Schema.Json | undefined) => {
   const record = unknownRecordOf(value);
-  const items = Array.isArray(value) ? value : record === null ? [] : [value];
+  let items: readonly (Schema.Json | undefined)[] = [];
+
+  if (Array.isArray(value)) {
+    items = value;
+  } else if (record !== null) {
+    items = [value];
+  }
+
   const contacts: ConcernUrgentContact[] = [];
 
   for (const item of items) {
@@ -834,8 +915,8 @@ export const concernContactsFromSetting = (
 
     const labelRaw = fields["label"];
     const contactRaw = fields["contact"] ?? fields["value"];
-    const label = typeof labelRaw === "string" ? labelRaw.trim() : "";
-    const contact = typeof contactRaw === "string" ? contactRaw.trim() : "";
+    const label = Predicate.isString(labelRaw) ? labelRaw.trim() : "";
+    const contact = Predicate.isString(contactRaw) ? contactRaw.trim() : "";
 
     if (label.length === 0 || contact.length === 0) {
       continue;

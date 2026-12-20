@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -92,7 +94,7 @@
 
 					<div class="flex flex-wrap items-center gap-3">
 						<a
-							href={row.requirementsHref}
+							href={resolve(toAppPath(row.requirementsHref))}
 							class="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-primary underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							Open requirement
@@ -104,7 +106,7 @@
 						</a>
 						{#if row.file}
 							<a
-								href={row.file.href}
+								href={resolve(toAppPath(row.file.href))}
 								class="inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-foreground underline decoration-border underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
 							>
 								{row.file.fileName}

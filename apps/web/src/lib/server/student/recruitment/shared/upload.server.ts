@@ -1,36 +1,46 @@
 export interface UploadedFormFile {
-	bytes: Uint8Array;
-	contentType: string;
-	fileName: string;
-	sizeBytes: number;
+  bytes: Uint8Array;
+  contentType: string;
+  fileName: string;
+  sizeBytes: number;
 }
 
-export const readFormFile = async (
-	formData: FormData,
-	field: string
-): Promise<
-	| { file: UploadedFormFile; ok: true }
-	| { message: string; ok: false }
-> => {
-	const value = formData.get(field);
+interface FormFileFailure {
+  readonly message: string;
+  readonly ok: false;
+}
 
-	if (!(value instanceof File)) {
-		return { message: "Choose a file to upload.", ok: false };
-	}
+interface FormFileSuccess {
+  readonly file: UploadedFormFile;
+  readonly ok: true;
+}
 
-	if (value.size === 0) {
-		return { message: "The file is empty. Choose a file to upload.", ok: false };
-	}
+export const readFormFile = async (formData: FormData, field: string) => {
+  const value = formData.get(field);
 
-	const bytes = new Uint8Array(await value.arrayBuffer());
+  if (!(value instanceof File)) {
+    return {
+      message: "Choose a file to upload.",
+      ok: false,
+    } satisfies FormFileFailure;
+  }
 
-	return {
-		file: {
-			bytes,
-			contentType: value.type || "application/octet-stream",
-			fileName: value.name,
-			sizeBytes: value.size
-		},
-		ok: true
-	};
+  if (value.size === 0) {
+    return {
+      message: "The file is empty. Choose a file to upload.",
+      ok: false,
+    } satisfies FormFileFailure;
+  }
+
+  const bytes = new Uint8Array(await value.arrayBuffer());
+
+  return {
+    file: {
+      bytes,
+      contentType: value.type || "application/octet-stream",
+      fileName: value.name,
+      sizeBytes: value.size,
+    },
+    ok: true,
+  } satisfies FormFileSuccess;
 };

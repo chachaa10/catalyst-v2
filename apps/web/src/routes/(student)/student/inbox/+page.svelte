@@ -35,11 +35,8 @@
 		view: normalizeInboxView(data.query.view),
 	});
 
-	const actionForm = $derived(
-		form === null || form === undefined
-			? undefined
-			: (form as unknown as InboxPageActionData)
-	);
+	const actionForm: InboxPageActionData | undefined = $derived(form ?? undefined);
+
 	const startError = $derived(
 		actionForm?.intent === "start" ? actionForm.error : undefined
 	);

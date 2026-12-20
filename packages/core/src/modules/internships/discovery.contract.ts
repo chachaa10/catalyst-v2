@@ -14,20 +14,31 @@ const dateInputPattern = /^\d{4}-\d{2}-\d{2}$/u;
 const textField = (maxLength: number, fallback = "") =>
   Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMaxLength(maxLength)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(fallback))
   );
 
 export const savedSearchNameSchema = Schema.String.pipe(
-  Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
+  Schema.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(100)
+  )
 );
 
 export const savedSearchKeySchema = Schema.String.pipe(
-  Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
+  Schema.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(100)
+  )
 );
 
 export const postingSlugSchema = Schema.String.pipe(
-  Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(160))
+  Schema.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(160)
+  )
 );
 
 export const dateInputSchema = Schema.String.pipe(
@@ -36,7 +47,6 @@ export const dateInputSchema = Schema.String.pipe(
     Schema.isMaxLength(10),
     Schema.isPattern(dateInputPattern)
   ),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(""))
 );
 
@@ -45,19 +55,16 @@ export const dateInputOrEmptySchema = Schema.Union([
   Schema.String.pipe(
     Schema.check(Schema.isPattern(dateInputPattern), Schema.isMaxLength(10))
   ),
-]).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed("")));
+]).pipe(Schema.withDecodingDefault(Effect.succeed("")));
 
 export const discoveryCriteriaFields = {
   allowance: Schema.Literals(allowanceFilters).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("all" as const))
   ),
   closing: Schema.Literals(closingFilters).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("any" as const))
   ),
   eligibility: Schema.Literals(eligibilityFilters).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("all" as const))
   ),
   industry: textField(120, "all"),
@@ -65,22 +72,23 @@ export const discoveryCriteriaFields = {
   program: textField(160, "all"),
   q: textField(160),
   schedule: Schema.Literals(scheduleFilters).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("all" as const))
   ),
   skills: Schema.Array(
     Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(120))
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(1),
+        Schema.isMaxLength(120)
+      )
     )
-  ).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed([]))),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   sort: Schema.Literals(discoverySorts).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("match" as const))
   ),
   startFrom: dateInputOrEmptySchema,
   startTo: dateInputOrEmptySchema,
   tab: Schema.Literals(discoveryTabs).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("recommended" as const))
   ),
 };
@@ -91,21 +99,27 @@ export const discoveryQuerySchema = Schema.Struct({
   ...discoveryCriteriaFields,
   page: Schema.Number.pipe(
     Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(1))
   ),
   posting: Schema.NullOr(
     Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(160))
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(1),
+        Schema.isMaxLength(160)
+      )
     )
-  ).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(null))),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   savedSearch: Schema.NullOr(
     Schema.String.pipe(
-      Schema.check(Schema.isTrimmed(), Schema.isMinLength(1), Schema.isMaxLength(100))
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(1),
+        Schema.isMaxLength(100)
+      )
     )
-  ).pipe(Schema.optional, Schema.withDecodingDefault(Effect.succeed(null))),
+  ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   tab: Schema.NullOr(Schema.Literals(discoveryTabs)).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(null))
   ),
 });

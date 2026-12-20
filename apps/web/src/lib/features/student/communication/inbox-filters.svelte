@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
+	import { untrack } from "svelte";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -22,12 +25,13 @@
 
 	let { basePath, filters }: Props = $props();
 
-	let query = $state(filters.q);
-	let category = $state(filters.category);
+	let query = $state(untrack(() => filters.q));
+	let category = $state(untrack(() => filters.category));
 
 	$effect(() => {
-		query = filters.q;
-		category = filters.category;
+		const { category: nextCategory, q: nextQuery } = filters;
+		query = nextQuery;
+		category = nextCategory;
 	});
 
 	const id = $props.id();
@@ -36,7 +40,7 @@
 <nav aria-label="Conversation views" class="flex gap-4 border-b border-border">
 	{#each inboxViewOptions as option (option.key)}
 		<a
-			href={inboxViewHref(basePath, filters, option.key)}
+			href={resolve(toAppPath(inboxViewHref(basePath, filters, option.key)))}
 			aria-current={filters.view === option.key ? "page" : undefined}
 			class={cn(
 				"inline-flex h-10 items-center border-b-2 px-1 text-sm no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

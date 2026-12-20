@@ -5,10 +5,8 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-const createDenialAuditWriterFor = (
-  db: DatabaseClient
-): DenialAuditWriter["Service"] => ({
-  append: (input) =>
+const createDenialAuditWriterFor = (db: DatabaseClient) => ({
+  append: (input: Parameters<DenialAuditWriter["Service"]["append"]>[0]) =>
     Effect.tryPromise({
       catch: () => identityDatabaseError("could_not_write_the_denial_row"),
       try: async () => {

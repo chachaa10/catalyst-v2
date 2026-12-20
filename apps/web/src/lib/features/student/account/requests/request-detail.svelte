@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import Chat01Icon from "@hugeicons/core-free-icons/Chat01Icon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
 	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
@@ -291,7 +293,7 @@
 						<h2 class="text-sm font-semibold text-foreground">Evidence</h2>
 						{#if detail.evidence}
 							<a
-								href={detail.evidence.href}
+								href={resolve(toAppPath(detail.evidence.href))}
 								class="inline-flex min-h-11 w-fit items-center gap-2 rounded-md text-sm font-medium text-state-info-ink underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
 							>
 								<HugeiconsIcon icon={FileTextIcon} class="size-4 shrink-0" aria-hidden="true" />

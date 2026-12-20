@@ -19,7 +19,6 @@ export const requirementVersionSchema = Schema.NumberFromString.pipe(
 export const saveRequirementDraftFormSchema = Schema.Struct({
   notes: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(1000)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   requirementSlug: requirementSlugSchema,

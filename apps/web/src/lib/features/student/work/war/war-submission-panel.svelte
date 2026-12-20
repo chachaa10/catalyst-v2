@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
@@ -42,7 +43,7 @@
 	}: Props = $props();
 
 	let acknowledged = $state(false);
-	let lastWeekStart = $state(week.weekStart);
+	let lastWeekStart = $state(untrack(() => week.weekStart));
 
 	$effect(() => {
 		if (week.weekStart !== lastWeekStart) {
@@ -54,38 +55,55 @@
 	const error = $derived(
 		form?.intent === "submit" && form.error !== undefined ? form.error : undefined
 	);
+
 	const fieldErrors = $derived(
 		form?.intent === "submit" ? (form.fieldErrors ?? {}) : {}
 	);
+
 	const signedFileError = $derived(fieldErrors["signedFile"]);
 	const acknowledgmentError = $derived(fieldErrors["acknowledgment"]);
 	const timeRecordsError = $derived(fieldErrors["timeRecords"]);
 	const submitted = $derived(form?.submitted);
 	const supportingFile = $derived(week.report?.supportingFile ?? null);
-	const returned =
-		week.status === "needs_revision" || week.status === "rejected";
+
+	const returned = untrack(
+		() => week.status === "needs_revision" || week.status === "rejected"
+	);
+
 	const savedFilledDays = $derived(
 		week.days.filter(
 			(day) => day.worked && (week.accomplishments[day.date] ?? "").trim().length > 0
 		).length
 	);
-	const timeSummary = $derived(
-		week.workedDays === 0
-			? "No time records for this week yet."
-			: week.allTimeRecordsDraft
-				? "All time records for this week are still drafts. Submit them in Time records first."
-				: `${week.workedDays} worked day${week.workedDays === 1 ? "" : "s"} with time records.`
-	);
-	const submitLabel = $derived(
-		submitBusy
-			? "Submitting signed report…"
-			: returned
-				? "Resubmit signed report"
-				: "Submit signed report"
-	);
+
+	const timeSummary = $derived.by(() => {
+		if (week.workedDays === 0) {
+			return "No time records for this week yet.";
+		}
+
+		if (week.allTimeRecordsDraft) {
+			return "All time records for this week are still drafts. Submit them in Time records first.";
+		}
+
+		return `${week.workedDays} worked day${week.workedDays === 1 ? "" : "s"} with time records.`;
+	});
+
+	const submitLabel = $derived.by(() => {
+		if (submitBusy) {
+			return "Submitting signed report…";
+		}
+
+		if (returned) {
+			return "Resubmit signed report";
+		}
+
+		return "Submit signed report";
+	});
+
 	const returnedTitle = $derived(
 		week.status === "rejected" ? "Report rejected" : "Returned for revision"
 	);
+
 	const reviewer = $derived(week.placement.adviserName ?? "your adviser");
 </script>
 

@@ -1,19 +1,16 @@
-import type {
-  AccountSecurityView,
-  Actor,
-  RevokeOthersSummary,
-  RevokedSessionSummary,
-} from "@catalyst-v2/core/identity";
+import type { AccountSecurityView, Actor } from "@catalyst-v2/core/identity";
 import {
   readAccountSecurity,
   revokeAccountSession,
   revokeOtherAccountSessions,
   validatePasswordChange,
 } from "@catalyst-v2/core/identity";
+import { Predicate } from "effect";
+
 import { deviceLabel } from "#lib/features/student/account/security/helpers.ts";
 import type { SecurityActionData } from "#lib/features/student/account/security/types.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
@@ -43,8 +40,9 @@ const failureOf = (
   cause: unknown,
   intent: string,
   labels?: Record<string, string>
-): SecurityOutcome<never> => {
+) => {
   const failure = diagnose(cause, labels);
+
   const payload: SecurityActionData = {
     error: failure.message,
     intent,
@@ -55,55 +53,65 @@ const failureOf = (
   }
 
   const status =
-    failure.status !== undefined && failure.status >= 400 && failure.status < 600
+    failure.status !== undefined &&
+    failure.status >= 400 &&
+    failure.status < 600
       ? failure.status
       : 400;
 
-  return { failure: payload, ok: false, status };
+  return {
+    failure: payload,
+    ok: false,
+    status,
+  } satisfies SecurityOutcome<SecuritySuccess>;
+};
+
+const numberProperty = (cause: unknown, key: string) => {
+  if (!Predicate.hasProperty(cause, key)) {
+    return null;
+  }
+
+  const value = cause[key];
+
+  return Predicate.isNumber(value) ? value : null;
+};
+
+const textProperty = (cause: unknown, key: string) => {
+  if (!Predicate.hasProperty(cause, key)) {
+    return null;
+  }
+
+  const value = cause[key];
+
+  return Predicate.isString(value) ? value : null;
 };
 
 const fieldFacts = (cause: unknown) => {
-  if (typeof cause !== "object" || cause === null) {
+  if (!Predicate.isObjectOrArray(cause)) {
     return { code: null, message: null, status: null };
   }
 
-  const statusValue =
-    "statusCode" in cause && typeof cause.statusCode === "number"
-      ? cause.statusCode
-      : "status" in cause && typeof cause.status === "number"
-        ? cause.status
-        : null;
-  const body =
-    "body" in cause && typeof cause.body === "object" && cause.body !== null
-      ? cause.body
-      : null;
+  const bodyValue = Predicate.hasProperty(cause, "body") ? cause.body : null;
+  const body = Predicate.isObjectOrArray(bodyValue) ? bodyValue : null;
 
-  const code =
-    body !== null && "code" in body && typeof body.code === "string"
-      ? body.code
-      : null;
+  const code = textProperty(body, "code");
+
   const message =
-    body !== null && "message" in body && typeof body.message === "string"
-      ? body.message
-      : "message" in cause && typeof cause.message === "string"
-        ? cause.message
-        : null;
+    textProperty(body, "message") ?? textProperty(cause, "message");
 
-  return { code, message, status: statusValue };
+  const status =
+    numberProperty(cause, "statusCode") ?? numberProperty(cause, "status");
+
+  return { code, message, status };
 };
 
-const passwordChangeFailure = (
-  cause: unknown,
-  intent: string
-): SecurityOutcome<never> => {
+const passwordChangeFailure = (cause: unknown, intent: string) => {
   const { code, message, status } = fieldFacts(cause);
   const lowered = message?.toLowerCase() ?? "";
 
-  if (
-    code === "INVALID_PASSWORD" ||
-    lowered.includes("invalid password")
-  ) {
+  if (code === "INVALID_PASSWORD" || lowered.includes("invalid password")) {
     const text = "The current password is not correct.";
+
     return {
       failure: {
         error: text,
@@ -112,7 +120,7 @@ const passwordChangeFailure = (
       },
       ok: false,
       status: 400,
-    };
+    } satisfies SecurityOutcome<SecuritySuccess>;
   }
 
   if (
@@ -121,12 +129,13 @@ const passwordChangeFailure = (
   ) {
     return {
       failure: {
-        error: "This account does not have a password to change. Contact Admin.",
+        error:
+          "This account does not have a password to change. Contact Admin.",
         intent,
       },
       ok: false,
       status: 400,
-    };
+    } satisfies SecurityOutcome<SecuritySuccess>;
   }
 
   if (status === 429) {
@@ -137,7 +146,7 @@ const passwordChangeFailure = (
       },
       ok: false,
       status: 429,
-    };
+    } satisfies SecurityOutcome<SecuritySuccess>;
   }
 
   console.error("[student-security] password change failed", cause);
@@ -149,13 +158,13 @@ const passwordChangeFailure = (
     },
     ok: false,
     status: 500,
-  };
+  } satisfies SecurityOutcome<SecuritySuccess>;
 };
 
 export const readSecurityPage = async (input: {
   actor: Actor;
   currentSessionToken: string;
-}): Promise<SecurityReadResult> => {
+}) => {
   const result = await runServerEffect(
     readAccountSecurity({
       actor: input.actor,
@@ -165,10 +174,13 @@ export const readSecurityPage = async (input: {
   );
 
   if (!result.ok) {
-    return { kind: "error", message: diagnose(result.error).message };
+    return {
+      kind: "error",
+      message: diagnose(result.error).message,
+    } satisfies SecurityReadResult;
   }
 
-  return { kind: "ready", value: result.value };
+  return { kind: "ready", value: result.value } satisfies SecurityReadResult;
 };
 
 export const changePasswordFromForm = async (input: {
@@ -176,7 +188,7 @@ export const changePasswordFromForm = async (input: {
   formData: FormData;
   headers: Headers;
   intent: string;
-}): Promise<SecurityOutcome<SecuritySuccess>> => {
+}) => {
   const checked = await runServerEffect(
     validatePasswordChange({
       actor: input.actor,
@@ -192,24 +204,26 @@ export const changePasswordFromForm = async (input: {
     return failureOf(checked.error, input.intent);
   }
 
-  if (!checked.value.ok) {
+  const validation = checked.value;
+
+  if (!validation.ok) {
     return {
       failure: {
-        error: checked.value.message,
-        fieldErrors: checked.value.fieldErrors,
+        error: validation.message,
+        fieldErrors: validation.fieldErrors,
         intent: input.intent,
       },
       ok: false,
       status: 400,
-    };
+    } satisfies SecurityOutcome<SecuritySuccess>;
   }
 
   const changed = await settle(
     async () =>
       await auth.api.changePassword({
         body: {
-          currentPassword: checked.value.value.currentPassword,
-          newPassword: checked.value.value.newPassword,
+          currentPassword: validation.value.currentPassword,
+          newPassword: validation.value.newPassword,
           revokeOtherSessions: false,
         },
         headers: input.headers,
@@ -229,7 +243,7 @@ export const changePasswordFromForm = async (input: {
         title: "Password changed",
       },
     },
-  };
+  } satisfies SecurityOutcome<SecuritySuccess>;
 };
 
 export const revokeSessionFromForm = async (input: {
@@ -237,7 +251,7 @@ export const revokeSessionFromForm = async (input: {
   currentSessionToken: string;
   formData: FormData;
   intent: string;
-}): Promise<SecurityOutcome<SecuritySuccess & { revoked: RevokedSessionSummary }>> => {
+}) => {
   const result = await runServerEffect(
     revokeAccountSession({
       actor: input.actor,
@@ -252,10 +266,8 @@ export const revokeSessionFromForm = async (input: {
   }
 
   const device = deviceLabel(result.value.userAgent);
-  const address =
-    result.value.ipAddress === null
-      ? "an unrecorded IP address"
-      : result.value.ipAddress;
+
+  const address = result.value.ipAddress ?? "an unrecorded IP address";
 
   return {
     ok: true,
@@ -267,14 +279,14 @@ export const revokeSessionFromForm = async (input: {
         title: "Session signed out",
       },
     },
-  };
+  } satisfies SecurityOutcome<unknown>;
 };
 
 export const revokeOtherSessionsFromForm = async (input: {
   actor: Actor;
   currentSessionToken: string;
   intent: string;
-}): Promise<SecurityOutcome<SecuritySuccess & { result: RevokeOthersSummary }>> => {
+}) => {
   const result = await runServerEffect(
     revokeOtherAccountSessions({
       actor: input.actor,
@@ -302,8 +314,11 @@ export const revokeOtherSessionsFromForm = async (input: {
             }
           : {
               text: `Signed out ${count} other ${count === 1 ? "session" : "sessions"}. This session stays signed in.`,
-              title: count === 1 ? "Other session signed out" : "Other sessions signed out",
+              title:
+                count === 1
+                  ? "Other session signed out"
+                  : "Other sessions signed out",
             },
     },
-  };
+  } satisfies SecurityOutcome<unknown>;
 };

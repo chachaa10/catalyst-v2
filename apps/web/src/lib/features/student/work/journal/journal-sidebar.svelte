@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
 	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 
@@ -129,7 +131,7 @@
 							{@const selected = entry.entryDate === selectedDate}
 							<li>
 								<a
-									href={journalHref(entry.entryDate, query)}
+									href={resolve(toAppPath(journalHref(entry.entryDate, query)))}
 									aria-current={selected ? "page" : undefined}
 									class={cn(
 										"relative flex flex-col gap-0.5 rounded-lg py-2.5 ps-3 pe-2.5 no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",

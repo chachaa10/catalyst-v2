@@ -220,12 +220,12 @@ const approvedMinutesFor = async (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
-  const rows = (
-    await client.timeRecord.findMany({
-      select: { renderedMinutes: true },
-      where: { placementId: placement.id, status: "approved" },
-    })
-  ).map((row) => decodeRow(placementMinutesRowSchema, row));
+  const timeRows = await client.timeRecord.findMany({
+    select: { renderedMinutes: true },
+    where: { placementId: placement.id, status: "approved" },
+  });
+
+  const rows = timeRows.map((row) => decodeRow(placementMinutesRowSchema, row));
 
   return (
     placement.carryOverMinutes +

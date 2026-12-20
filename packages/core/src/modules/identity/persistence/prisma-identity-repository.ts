@@ -39,10 +39,7 @@ import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -321,7 +318,9 @@ const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
 const loadGrantRows = async (
   client: Pick<DatabaseClient, "permissionGrant">
 ) => {
-  const stored = (await client.permissionGrant.findMany()).map((row) =>
+  const storedRows = await client.permissionGrant.findMany();
+
+  const stored = storedRows.map((row) =>
     decodeRow(permissionGrantRowSchema, row)
   );
 
@@ -409,13 +408,9 @@ type DirectIdentityRepository = {
     K in keyof IdentityRepository["Service"]
   ]: IdentityRepository["Service"][K] extends (
     ...args: infer A
-  ) => Effect.Effect<infer O, infer E, TransactionService>
+  ) => Effect.Effect<infer O, infer E>
     ? (...args: A) => Effect.Effect<O, E>
-    : IdentityRepository["Service"][K] extends Effect.Effect<
-          infer O,
-          infer E,
-          TransactionService
-        >
+    : IdentityRepository["Service"][K] extends Effect.Effect<infer O, infer E>
       ? Effect.Effect<O, E>
       : never;
 };
@@ -747,13 +742,15 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
           const user = decodeRow(accountSecurityRowSchema, userRow);
 
-          const sessions = (
-            await db.session.findMany({
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-              select: sessionSelect,
-              where: { expiresAt: { gt: input.now }, userId: user.id },
-            })
-          ).map((row) => decodeRow(sessionSecurityRowSchema, row));
+          const sessionRows = await db.session.findMany({
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: sessionSelect,
+            where: { expiresAt: { gt: input.now }, userId: user.id },
+          });
+
+          const sessions = sessionRows.map((row) =>
+            decodeRow(sessionSecurityRowSchema, row)
+          );
 
           return {
             email: user.email,
@@ -870,12 +867,10 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
   }) satisfies DirectIdentityRepository;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: IdentityRepository["Service"]
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: IdentityRepository["Service"]) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createIdentityRepositoryFor(db)));
 
-const createActiveIdentityRepository = (): IdentityRepository["Service"] => {
+const createActiveIdentityRepository = () => {
   const repository: IdentityRepository["Service"] = {
     createAssignment: (input) =>
       runOnRepository((repo) => repo.createAssignment(input)),

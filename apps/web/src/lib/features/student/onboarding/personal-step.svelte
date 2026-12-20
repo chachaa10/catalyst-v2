@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -25,9 +26,9 @@
 	let { form, profile }: Props = $props();
 
 	let busy = $state(false);
-	let phoneNumber = $state(profile.phoneNumber ?? "");
-	let address = $state(profile.address ?? "");
-	let postalCode = $state(profile.postalCode ?? "");
+	let phoneNumber = $state(untrack(() => profile.phoneNumber ?? ""));
+	let address = $state(untrack(() => profile.address ?? ""));
+	let postalCode = $state(untrack(() => profile.postalCode ?? ""));
 
 	const active = $derived(form?.intent === "personal" ? form : undefined);
 	const error = $derived(active?.error);

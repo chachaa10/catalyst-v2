@@ -23,14 +23,13 @@ import {
 } from "@catalyst-v2/core/requirements";
 import { withTransaction } from "@catalyst-v2/core/transaction";
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vite-plus/test";
-
 import {
   closeTestDatabase,
   seedAdmin,
   withTestDatabase,
 } from "@test/integration/harness";
+import { Effect } from "effect";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 

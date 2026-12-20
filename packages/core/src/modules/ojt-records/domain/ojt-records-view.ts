@@ -21,10 +21,7 @@ export const ojtPlacementStatusKeys = [
   "unknown",
 ] as const;
 
-export const ojtPlacementStatusLabels: Record<
-  OjtPlacementStatusKey,
-  string
-> = {
+export const ojtPlacementStatusLabels: Record<OjtPlacementStatusKey, string> = {
   active: "Active",
   cancelled: "Cancelled",
   completed: "Completed",
@@ -53,18 +50,16 @@ export type OjtTimeRecordStatusKey =
   | "voided"
   | "unknown";
 
-export const ojtTimeRecordStatusLabels: Record<
-  OjtTimeRecordStatusKey,
-  string
-> = {
-  approved: "Approved",
-  draft: "Draft",
-  needs_revision: "Needs revision",
-  rejected: "Rejected",
-  submitted: "Submitted for review",
-  unknown: "Recorded",
-  voided: "Voided",
-};
+export const ojtTimeRecordStatusLabels: Record<OjtTimeRecordStatusKey, string> =
+  {
+    approved: "Approved",
+    draft: "Draft",
+    needs_revision: "Needs revision",
+    rejected: "Rejected",
+    submitted: "Submitted for review",
+    unknown: "Recorded",
+    voided: "Voided",
+  };
 
 export type OjtWeeklyReportStatusKey =
   | "draft"
@@ -450,14 +445,10 @@ export interface OjtRecordsDetailView {
 const completionNote =
   "Reaching the target unlocks completion requirements only. It does not issue the certificate. Final approval still requires your adviser. This school summary is separate from any company-issued certificate.";
 
-const isPlacementStatusKey = (
-  value: string
-): value is OjtPlacementStatusKey =>
-  (ojtPlacementStatusKeys as readonly string[]).includes(value);
+const isPlacementStatusKey = (value: string): value is OjtPlacementStatusKey =>
+  ojtPlacementStatusKeys.some((candidate) => candidate === value);
 
-export const ojtPlacementStatusKeyOf = (
-  value: string
-): OjtPlacementStatusKey =>
+export const ojtPlacementStatusKeyOf = (value: string) =>
   isPlacementStatusKey(value) ? value : "unknown";
 
 const timeRecordStatusKeys: readonly OjtTimeRecordStatusKey[] = [
@@ -469,38 +460,24 @@ const timeRecordStatusKeys: readonly OjtTimeRecordStatusKey[] = [
   "voided",
 ];
 
-export const ojtTimeRecordStatusKeyOf = (
+const isTimeRecordStatusKey = (
   value: string
-): OjtTimeRecordStatusKey =>
-  (timeRecordStatusKeys as readonly string[]).includes(value)
-    ? (value as OjtTimeRecordStatusKey)
-    : "unknown";
+): value is OjtTimeRecordStatusKey =>
+  timeRecordStatusKeys.some((candidate) => candidate === value);
 
-const weeklyReportStatusKeyOf = (
-  value: string
-): OjtWeeklyReportStatusKey => {
-  if (value === "approved") {
-    return "approved";
-  }
+export const ojtTimeRecordStatusKeyOf = (value: string) =>
+  isTimeRecordStatusKey(value) ? value : "unknown";
 
-  if (value === "submitted") {
-    return "submitted";
-  }
+const weeklyReportStatusKeys: readonly OjtWeeklyReportStatusKey[] = [
+  "approved",
+  "submitted",
+  "needs_revision",
+  "rejected",
+  "draft",
+];
 
-  if (value === "needs_revision") {
-    return "needs_revision";
-  }
-
-  if (value === "rejected") {
-    return "rejected";
-  }
-
-  if (value === "draft") {
-    return "draft";
-  }
-
-  return "none";
-};
+const weeklyReportStatusKeyOf = (value: string) =>
+  weeklyReportStatusKeys.find((candidate) => candidate === value) ?? "none";
 
 const isOngoing = (statusKey: OjtPlacementStatusKey) =>
   ongoingPlacementStatuses.has(statusKey);
@@ -583,14 +560,20 @@ const deriveHours = (input: {
   carryOverMinutes: number;
   pendingMinutes: number;
   requiredHoursSnapshot: number;
-}): OjtHoursSummary => {
+}) => {
   const targetMinutes =
     input.requiredHoursSnapshot > 0 ? input.requiredHoursSnapshot * 60 : null;
+
   const officialMinutes = input.approvedMinutes + input.carryOverMinutes;
+
   const remainingMinutes =
-    targetMinutes === null ? null : Math.max(0, targetMinutes - officialMinutes);
+    targetMinutes === null
+      ? null
+      : Math.max(0, targetMinutes - officialMinutes);
+
   const excessMinutes =
     targetMinutes === null ? 0 : Math.max(0, officialMinutes - targetMinutes);
+
   const progressPercent =
     targetMinutes === null
       ? null
@@ -605,7 +588,7 @@ const deriveHours = (input: {
     progressPercent,
     remainingMinutes,
     targetMinutes,
-  };
+  } satisfies OjtHoursSummary;
 };
 
 const deriveCompletion = (input: {
@@ -613,10 +596,11 @@ const deriveCompletion = (input: {
   hours: OjtHoursSummary;
   officialCompletionDate: string | null;
   statusKey: OjtPlacementStatusKey;
-}): OjtCompletionSummary => {
+}) => {
   const targetReached =
     input.hours.targetMinutes !== null &&
     input.hours.officialMinutes >= input.hours.targetMinutes;
+
   const completed = input.statusKey === "completed";
 
   if (completed) {
@@ -630,7 +614,7 @@ const deriveCompletion = (input: {
       remainingMinutes: input.hours.remainingMinutes,
       state: "completed",
       targetReached,
-    };
+    } satisfies OjtCompletionSummary;
   }
 
   if (input.statusKey === "cancelled" || input.statusKey === "terminated") {
@@ -644,21 +628,22 @@ const deriveCompletion = (input: {
       remainingMinutes: input.hours.remainingMinutes,
       state: "ended",
       targetReached,
-    };
+    } satisfies OjtCompletionSummary;
   }
 
   if (input.hours.targetMinutes === null) {
     return {
       completed: false,
       completedAt: input.completedAt,
-      detail: "The hours target is not set for this placement. Completion requirements stay locked.",
+      detail:
+        "The hours target is not set for this placement. Completion requirements stay locked.",
       label: "Target not set",
       note: completionNote,
       officialCompletionDate: input.officialCompletionDate,
       remainingMinutes: null,
       state: "no_target",
       targetReached,
-    };
+    } satisfies OjtCompletionSummary;
   }
 
   if (targetReached) {
@@ -676,7 +661,7 @@ const deriveCompletion = (input: {
       remainingMinutes: input.hours.remainingMinutes,
       state: "target_reached",
       targetReached,
-    };
+    } satisfies OjtCompletionSummary;
   }
 
   return {
@@ -689,15 +674,13 @@ const deriveCompletion = (input: {
     remainingMinutes: input.hours.remainingMinutes,
     state: "below_target",
     targetReached,
-  };
+  } satisfies OjtCompletionSummary;
 };
 
-const deriveRow = (
-  facts: OjtPlacementOverviewFacts,
-  isCurrent: boolean
-): OjtPlacementRecordRowView => {
+const deriveRow = (facts: OjtPlacementOverviewFacts, isCurrent: boolean) => {
   const statusKey = ojtPlacementStatusKeyOf(facts.status);
   const hours = deriveHours(facts);
+
   const completion = deriveCompletion({
     completedAt: facts.completedAt,
     hours,
@@ -729,37 +712,36 @@ const deriveRow = (
     sectionName: facts.sectionName,
     slug: facts.slug,
     source: facts.source,
-    sourceLabel: facts.source === "external" ? "External placement" : "Portal placement",
+    sourceLabel:
+      facts.source === "external" ? "External placement" : "Portal placement",
     status: facts.status,
     statusKey,
     statusLabel: ojtPlacementStatusLabels[statusKey],
-  };
+  } satisfies OjtPlacementRecordRowView;
 };
 
-const requestTypeLabels: Record<string, string> = {
-  cancellation: "Cancellation",
-  detail_correction: "Detail correction",
-  termination: "Termination",
-  transfer: "Transfer",
-};
+const requestTypeLabels = new Map<string, string>([
+  ["cancellation", "Cancellation"],
+  ["detail_correction", "Detail correction"],
+  ["termination", "Termination"],
+  ["transfer", "Transfer"],
+]);
 
-const requestStatusLabels: Record<string, string> = {
-  approved: "Approved",
-  cancelled: "Cancelled",
-  pending: "Pending",
-  rejected: "Rejected",
-  under_review: "Under review",
-};
+const requestStatusLabels = new Map<string, string>([
+  ["approved", "Approved"],
+  ["cancelled", "Cancelled"],
+  ["pending", "Pending"],
+  ["rejected", "Rejected"],
+  ["under_review", "Under review"],
+]);
 
 const requestTypeLabel = (value: string) =>
-  requestTypeLabels[value] ?? "Placement request";
+  requestTypeLabels.get(value) ?? "Placement request";
 
 const requestStatusLabel = (value: string) =>
-  requestStatusLabels[value] ?? "Recorded";
+  requestStatusLabels.get(value) ?? "Recorded";
 
-const linkedViewOf = (
-  placement: OjtLinkedPlacementFacts
-): OjtLinkedPlacementView => {
+const linkedViewOf = (placement: OjtLinkedPlacementFacts) => {
   const statusKey = ojtPlacementStatusKeyOf(placement.status);
 
   return {
@@ -785,10 +767,7 @@ type DocumentSubmissionStatusKey =
   | "waived"
   | "missing";
 
-const documentSubmissionStatusKeyOf = (
-  status: string,
-  hasFile: boolean
-): DocumentSubmissionStatusKey => {
+const documentSubmissionStatusKeyOf = (status: string, hasFile: boolean) => {
   if (status === "approved") {
     return "approved";
   }
@@ -839,21 +818,19 @@ const documentSubmissionStatusLabels: Record<
   waived: "Waived",
 };
 
-const requirementStageOrder: Record<string, number> = {
-  completion: 2,
-  during: 1,
-  pre_deployment: 0,
-};
+const requirementStageOrder = new Map<string, number>([
+  ["completion", 2],
+  ["during", 1],
+  ["pre_deployment", 0],
+]);
 
-const requirementStageLabelsByKey: Record<string, string> = {
-  completion: "Final requirements",
-  during: "During OJT",
-  pre_deployment: "Initial requirements",
-};
+const requirementStageLabelsByKey = new Map<string, string>([
+  ["completion", "Final requirements"],
+  ["during", "During OJT"],
+  ["pre_deployment", "Initial requirements"],
+]);
 
-const evidenceFileViewOf = (
-  file: OjtDocumentFileFacts | null
-): OjtEvidenceFileView | null =>
+const evidenceFileViewOf = (file: OjtDocumentFileFacts | null) =>
   file === null
     ? null
     : {
@@ -865,10 +842,11 @@ const evidenceFileViewOf = (
 
 const deriveFinalEvidence = (
   submissions: readonly OjtDocumentSubmissionFacts[]
-): OjtFinalEvidenceView[] =>
+) =>
   submissions
     .map((submission) => {
       const file = submission.approvedFile ?? submission.currentFile;
+
       const statusKey = documentSubmissionStatusKeyOf(
         submission.status,
         file !== null
@@ -884,7 +862,7 @@ const deriveFinalEvidence = (
         reviewedAt: submission.reviewedAt,
         stage: submission.stage,
         stageLabel:
-          requirementStageLabelsByKey[submission.stage] ?? "Requirements",
+          requirementStageLabelsByKey.get(submission.stage) ?? "Requirements",
         statusKey,
         statusLabel: documentSubmissionStatusLabels[statusKey],
         submittedAt: submission.submittedAt,
@@ -892,23 +870,23 @@ const deriveFinalEvidence = (
     })
     .toSorted((left, right) => {
       const stageDiff =
-        (requirementStageOrder[left.stage] ?? 99) -
-        (requirementStageOrder[right.stage] ?? 99);
+        (requirementStageOrder.get(left.stage) ?? 99) -
+        (requirementStageOrder.get(right.stage) ?? 99);
 
       if (stageDiff !== 0) {
         return stageDiff;
       }
 
-      const nameDiff = left.requirementName.localeCompare(right.requirementName);
+      const nameDiff = left.requirementName.localeCompare(
+        right.requirementName
+      );
 
-      return nameDiff !== 0
-        ? nameDiff
-        : left.requirementSlug.localeCompare(right.requirementSlug);
+      return nameDiff === 0
+        ? left.requirementSlug.localeCompare(right.requirementSlug)
+        : nameDiff;
     });
 
-const deriveCertificate = (
-  finalEvidence: readonly OjtFinalEvidenceView[]
-): OjtCertificateView | null => {
+const deriveCertificate = (finalEvidence: readonly OjtFinalEvidenceView[]) => {
   const certificate = finalEvidence.find(
     (row) =>
       row.requirementSlug.startsWith("certificate-of-completion") ||
@@ -932,7 +910,7 @@ const deriveCertificate = (
 const deriveSignedFiles = (input: {
   finalEvidence: readonly OjtFinalEvidenceView[];
   weeks: readonly OjtWeekView[];
-}): OjtSignedFileView[] => {
+}) => {
   const weeklyFiles = input.weeks.flatMap((week) =>
     week.reportFile === null
       ? []
@@ -948,6 +926,7 @@ const deriveSignedFiles = (input: {
           },
         ]
   );
+
   const evidenceFiles = input.finalEvidence.flatMap((row) =>
     row.file === null
       ? []
@@ -967,7 +946,7 @@ const deriveSignedFiles = (input: {
   return [...weeklyFiles, ...evidenceFiles];
 };
 
-const readOnlyNoteOf = (statusKey: OjtPlacementStatusKey): string | null => {
+const readOnlyNoteOf = (statusKey: OjtPlacementStatusKey) => {
   if (statusKey === "completed") {
     return "This placement is completed. Records are read-only.";
   }
@@ -987,10 +966,11 @@ const deriveWeeks = (input: {
   officialStartDate: string | null;
   timeRecords: readonly OjtTimeRecordFacts[];
   weeklyReports: readonly OjtWeeklyReportFacts[];
-}): OjtWeekView[] => {
+}) => {
   const reportByWeek = new Map(
     input.weeklyReports.map((report) => [report.weekStartDate, report])
   );
+
   const weekFacts = new Map<
     string,
     {
@@ -1006,6 +986,7 @@ const deriveWeeks = (input: {
 
   for (const record of input.timeRecords) {
     const weekStart = weekStartKeyOf(record.workDate);
+
     const current = weekFacts.get(weekStart) ?? {
       approvedCount: 0,
       approvedMinutes: 0,
@@ -1015,6 +996,7 @@ const deriveWeeks = (input: {
       pendingMinutes: 0,
       totalCount: 0,
     };
+
     const minutes = record.renderedMinutes ?? 0;
 
     current.totalCount += 1;
@@ -1034,17 +1016,31 @@ const deriveWeeks = (input: {
   }
 
   const weekStarts = [...weekFacts.keys()].toSorted();
-  const anchorStart = input.officialStartDate !== null
-    ? weekStartKeyOf(input.officialStartDate)
-    : (weekStarts[0] ?? null);
-  const anchorTime = anchorStart === null ? 0 : dateFromKey(anchorStart).getTime();
+
+  const anchorStart =
+    input.officialStartDate === null
+      ? (weekStarts[0] ?? null)
+      : weekStartKeyOf(input.officialStartDate);
+
+  const anchorTime =
+    anchorStart === null ? 0 : dateFromKey(anchorStart).getTime();
 
   return weekStarts.map((weekStartKey) => {
-    const facts = weekFacts.get(weekStartKey)!;
+    const facts = weekFacts.get(weekStartKey) ?? {
+      approvedCount: 0,
+      approvedMinutes: 0,
+      excludedCount: 0,
+      excludedMinutes: 0,
+      pendingCount: 0,
+      pendingMinutes: 0,
+      totalCount: 0,
+    };
+
     const report = reportByWeek.get(weekStartKey) ?? null;
-    const reportStatusKey = report === null
-      ? "none"
-      : weeklyReportStatusKeyOf(report.status);
+
+    const reportStatusKey =
+      report === null ? "none" : weeklyReportStatusKeyOf(report.status);
+
     const reportFile = report?.supportingFile
       ? {
           documentId: report.supportingFile.documentId,
@@ -1053,14 +1049,17 @@ const deriveWeeks = (input: {
           sizeBytes: report.supportingFile.sizeBytes,
         }
       : null;
-    const weekNumber = anchorStart === null
-      ? 1
-      : Math.max(
-          1,
-          Math.floor(
-            (dateFromKey(weekStartKey).getTime() - anchorTime) / (7 * 86_400_000)
-          ) + 1
-        );
+
+    const weekNumber =
+      anchorStart === null
+        ? 1
+        : Math.max(
+            1,
+            Math.floor(
+              (dateFromKey(weekStartKey).getTime() - anchorTime) /
+                (7 * 86_400_000)
+            ) + 1
+          );
 
     return {
       approvedCount: facts.approvedCount,
@@ -1082,9 +1081,7 @@ const deriveWeeks = (input: {
   });
 };
 
-const deriveDailyRecords = (
-  timeRecords: readonly OjtTimeRecordFacts[]
-): OjtDailyRecordView[] =>
+const deriveDailyRecords = (timeRecords: readonly OjtTimeRecordFacts[]) =>
   [...timeRecords]
     .toSorted((left, right) => {
       const dateDiff = right.workDate.localeCompare(left.workDate);
@@ -1118,9 +1115,7 @@ const deriveDailyRecords = (
       };
     });
 
-const deriveCorrections = (
-  timeRecords: readonly OjtTimeRecordFacts[]
-): OjtCorrectionView[] =>
+const deriveCorrections = (timeRecords: readonly OjtTimeRecordFacts[]) =>
   timeRecords
     .flatMap((record) => {
       if (record.revisionOf === null) {
@@ -1130,6 +1125,7 @@ const deriveCorrections = (
       const originalStatusKey = ojtTimeRecordStatusKeyOf(
         record.revisionOf.status
       );
+
       const replacementStatusKey = ojtTimeRecordStatusKeyOf(record.status);
 
       return [
@@ -1160,23 +1156,24 @@ const deriveCorrections = (
         left.replacement.workDate
       );
 
-      return dateDiff !== 0
-        ? dateDiff
-        : right.replacement.slug.localeCompare(left.replacement.slug);
+      return dateDiff === 0
+        ? right.replacement.slug.localeCompare(left.replacement.slug)
+        : dateDiff;
     });
 
 const deriveChanges = (input: {
   changeRequests: readonly OjtPlacementChangeFacts[];
   placementSlug: string;
-}): OjtPlacementChangeView[] =>
+}) =>
   input.changeRequests.map((request) => {
     const onThis = request.placement.slug === input.placementSlug;
     const intoThis = request.resultingPlacement?.slug === input.placementSlug;
-    const direction = onThis && intoThis
-      ? "both"
-      : intoThis
-        ? "into_this"
-        : "on_this";
+
+    let direction: "on_this" | "into_this" | "both" = "on_this";
+
+    if (intoThis) {
+      direction = onThis ? "both" : "into_this";
+    }
 
     return {
       carryOverMinutesApproved: request.carryOverMinutesApproved,
@@ -1188,21 +1185,55 @@ const deriveChanges = (input: {
       requestedByName: request.requestedByName,
       requestLabel: requestTypeLabel(request.requestType),
       requestType: request.requestType,
-      resultingPlacement: request.resultingPlacement === null
-        ? null
-        : linkedViewOf(request.resultingPlacement),
+      resultingPlacement:
+        request.resultingPlacement === null
+          ? null
+          : linkedViewOf(request.resultingPlacement),
       reviewerName: request.reviewerName,
       slug: request.slug,
       statusLabel: requestStatusLabel(request.status),
       typeLabel: requestTypeLabel(request.requestType),
-    };
+    } satisfies OjtPlacementChangeView;
   });
+
+const carryOverRelatedPlacementOf = (
+  request: OjtPlacementChangeFacts,
+  intoThis: boolean
+) => {
+  if (intoThis) {
+    return linkedViewOf(request.placement);
+  }
+
+  if (request.resultingPlacement === null) {
+    return null;
+  }
+
+  return linkedViewOf(request.resultingPlacement);
+};
+
+const carryOverRowOf = (
+  request: OjtPlacementChangeFacts,
+  minutes: number,
+  intoThis: boolean
+) =>
+  ({
+    decidedAt: request.decidedAt,
+    direction: intoThis ? "in" : "out",
+    key: `carry-${request.slug}`,
+    minutes,
+    reason: request.reason,
+    relatedPlacement: carryOverRelatedPlacementOf(request, intoThis),
+    requestLabel: requestTypeLabel(request.requestType),
+    requestSlug: request.slug,
+    reviewerName: request.reviewerName,
+    statusLabel: requestStatusLabel(request.status),
+  }) satisfies OjtCarryOverView;
 
 const deriveCarryOvers = (input: {
   carryOverMinutes: number;
   changeRequests: readonly OjtPlacementChangeFacts[];
   placementSlug: string;
-}): OjtCarryOverView[] => {
+}) => {
   const rows: OjtCarryOverView[] = [];
   let hasIncoming = false;
 
@@ -1224,25 +1255,7 @@ const deriveCarryOvers = (input: {
       hasIncoming = true;
     }
 
-    const direction: "in" | "out" = intoThis ? "in" : "out";
-    const relatedPlacement = intoThis
-      ? linkedViewOf(request.placement)
-      : request.resultingPlacement === null
-        ? null
-        : linkedViewOf(request.resultingPlacement);
-
-    rows.push({
-      decidedAt: request.decidedAt,
-      direction,
-      key: `carry-${request.slug}`,
-      minutes,
-      reason: request.reason,
-      relatedPlacement,
-      requestLabel: requestTypeLabel(request.requestType),
-      requestSlug: request.slug,
-      reviewerName: request.reviewerName,
-      statusLabel: requestStatusLabel(request.status),
-    });
+    rows.push(carryOverRowOf(request, minutes, intoThis));
   }
 
   if (input.carryOverMinutes > 0 && !hasIncoming) {
@@ -1257,7 +1270,7 @@ const deriveCarryOvers = (input: {
       requestSlug: null,
       reviewerName: null,
       statusLabel: "Recorded on placement",
-    });
+    } satisfies OjtCarryOverView);
   }
 
   return rows.toSorted((left, right) => {
@@ -1269,22 +1282,29 @@ const deriveCarryOvers = (input: {
   });
 };
 
-export const deriveOjtRecordsListView = (
-  facts: OjtRecordsOverviewFacts
-): OjtRecordsListView => {
-  const rows = facts.placements.map((placement) =>
-    deriveRow(placement, false)
-  );
+export const deriveOjtRecordsListView = (facts: OjtRecordsOverviewFacts) => {
+  const rows = facts.placements.map((placement) => deriveRow(placement, false));
+
   const currentIndex = facts.placements.findIndex((placement) =>
     isOngoing(ojtPlacementStatusKeyOf(placement.status))
   );
-  const focusIndex = currentIndex >= 0 ? currentIndex : (rows.length > 0 ? 0 : -1);
+
+  let focusIndex = currentIndex;
+
+  if (currentIndex === -1) {
+    focusIndex = rows.length > 0 ? 0 : -1;
+  }
+
   const placements = rows.map((row, index) => ({
     ...row,
     isCurrent: index === focusIndex,
   }));
+
   const current = focusIndex >= 0 ? (placements[focusIndex] ?? null) : null;
-  const history = placements.filter((_, index) => index !== focusIndex);
+
+  const history = placements.flatMap((placement, index) =>
+    index === focusIndex ? [] : [placement]
+  );
 
   return {
     completion: current?.completion ?? null,
@@ -1294,39 +1314,44 @@ export const deriveOjtRecordsListView = (
     note: completionNote,
     placements,
     studentName: facts.studentName,
-  };
+  } satisfies OjtRecordsListView;
 };
 
-export const deriveOjtRecordsDetailView = (
-  facts: OjtRecordsDetailFacts
-): OjtRecordsDetailView => {
+export const deriveOjtRecordsDetailView = (facts: OjtRecordsDetailFacts) => {
   const placement = deriveRow(facts, false);
   const hours = deriveHours(facts);
+
   const completion = deriveCompletion({
     completedAt: facts.completedAt,
     hours,
     officialCompletionDate: facts.officialCompletionDate,
     statusKey: ojtPlacementStatusKeyOf(facts.status),
   });
+
   const weeks = deriveWeeks({
     officialStartDate: facts.officialStartDate,
     timeRecords: facts.timeRecords,
     weeklyReports: facts.weeklyReports,
   });
+
   const dailyRecords = deriveDailyRecords(facts.timeRecords);
   const corrections = deriveCorrections(facts.timeRecords);
+
   const changes = deriveChanges({
     changeRequests: facts.changeRequests,
     placementSlug: facts.slug,
   });
+
   const carryOvers = deriveCarryOvers({
     carryOverMinutes: facts.carryOverMinutes,
     changeRequests: facts.changeRequests,
     placementSlug: facts.slug,
   });
+
   const priorPlacements = facts.priorPlacements.map((record) =>
     deriveRow(record, false)
   );
+
   const finalEvidence = deriveFinalEvidence(facts.documentSubmissions);
   const certificate = deriveCertificate(finalEvidence);
   const signedFiles = deriveSignedFiles({ finalEvidence, weeks });
@@ -1365,5 +1390,5 @@ export const deriveOjtRecordsDetailView = (
     weeks,
     workArrangement: facts.workArrangement,
     workLocation: facts.workLocation,
-  };
+  } satisfies OjtRecordsDetailView;
 };

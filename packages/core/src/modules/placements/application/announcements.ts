@@ -1,4 +1,5 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
+import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import {
   announcementProblemReasons,
   announcementReasonProblemReason,
@@ -12,6 +13,7 @@ import {
   placementNotFoundError,
   placementValidationError,
 } from "./placement-errors";
+import type { AnnouncementRepositoryContract } from "./ports/announcement-repository";
 import { AnnouncementRepository } from "./ports/announcement-repository";
 import { inPlacementTransaction } from "./transaction";
 
@@ -22,6 +24,67 @@ const toAnnouncementDate = (value: string) => {
     ? new Date(Number.NaN)
     : DateTime.toDate(parsed.value);
 };
+
+const announcementEndsAtValue = (value: string | null) =>
+  value === null || value === "" ? null : toAnnouncementDate(value);
+
+const resolveAnnouncementEndsAt = (
+  requested: string | null | undefined,
+  current: string | null
+) => {
+  if (requested === null) {
+    return null;
+  }
+
+  if (requested === undefined) {
+    return announcementEndsAtValue(current);
+  }
+
+  return toAnnouncementDate(requested);
+};
+
+const announcementChangedFields = (input: {
+  body: string;
+  current: AnnouncementRow;
+  endsAt: Date | null;
+  next: {
+    body?: string;
+    endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
+    title?: string;
+  };
+  title: string;
+}) => {
+  const changed: string[] = [];
+
+  if (input.next.title !== undefined && input.title !== input.current.title) {
+    changed.push("title");
+  }
+
+  if (input.next.body !== undefined && input.body !== input.current.body) {
+    changed.push("body");
+  }
+
+  if (
+    input.next.endsAt !== undefined &&
+    (input.endsAt?.toISOString() ?? null) !== input.current.endsAt
+  ) {
+    changed.push("endsAt");
+  }
+
+  if (
+    input.next.requiresAcknowledgment !== undefined &&
+    input.next.requiresAcknowledgment !== input.current.requiresAcknowledgment
+  ) {
+    changed.push("requiresAcknowledgment");
+  }
+
+  return changed;
+};
+
+type AnnouncementUpdateInput = Parameters<
+  AnnouncementRepositoryContract["updateAnnouncement"]
+>[0];
 
 const requireAdviser = Effect.fn("placements.requireAdviser")(
   function* requireAdviser(actor: Actor) {
@@ -136,43 +199,15 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
 
     const title = (input.title ?? current.title).trim();
     const body = (input.body ?? current.body).trim();
+    const endsAt = resolveAnnouncementEndsAt(input.endsAt, current.endsAt);
 
-    const currentEndsAt =
-      current.endsAt === null || current.endsAt === ""
-        ? null
-        : toAnnouncementDate(current.endsAt);
-
-    let endsAt = currentEndsAt;
-
-    if (input.endsAt === null) {
-      endsAt = null;
-    } else if (input.endsAt !== undefined) {
-      endsAt = toAnnouncementDate(input.endsAt);
-    }
-
-    const changed: string[] = [];
-
-    if (input.title !== undefined && title !== current.title) {
-      changed.push("title");
-    }
-
-    if (input.body !== undefined && body !== current.body) {
-      changed.push("body");
-    }
-
-    if (
-      input.endsAt !== undefined &&
-      (endsAt?.toISOString() ?? null) !== current.endsAt
-    ) {
-      changed.push("endsAt");
-    }
-
-    if (
-      input.requiresAcknowledgment !== undefined &&
-      input.requiresAcknowledgment !== current.requiresAcknowledgment
-    ) {
-      changed.push("requiresAcknowledgment");
-    }
+    const changed = announcementChangedFields({
+      body,
+      current,
+      endsAt,
+      next: input,
+      title,
+    });
 
     if (changed.length === 0) {
       return yield* placementValidationError("announcement_no_changes");
@@ -187,21 +222,24 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
       });
     }
 
+    const update: AnnouncementUpdateInput = {
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      announcementId: input.announcementId,
+      body,
+      changed,
+      endsAt,
+      previousTitle: current.title,
+      title,
+    };
+
+    if (input.requiresAcknowledgment !== undefined) {
+      update.requiresAcknowledgment = input.requiresAcknowledgment;
+    }
+
     return yield* inPlacementTransaction(
       "save_notice",
-      repository.updateAnnouncement({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        announcementId: input.announcementId,
-        body,
-        changed,
-        endsAt,
-        previousTitle: current.title,
-        ...(input.requiresAcknowledgment === undefined
-          ? {}
-          : { requiresAcknowledgment: input.requiresAcknowledgment }),
-        title,
-      })
+      repository.updateAnnouncement(update)
     );
   }
 );

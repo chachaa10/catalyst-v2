@@ -325,17 +325,11 @@ export const profilePhotoSlugFromImage = (image: string | null) => {
   return slug.length > 0 ? slug : null;
 };
 
-export const validatePersonalInput = (input: {
-  address?: string | undefined;
-  bio?: string | undefined;
-  phoneNumber?: string | undefined;
-  postalCode?: string | undefined;
-}): PersonalValidationResult => {
-  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
-  const phoneNumber = trimText(input.phoneNumber);
+const phoneNumberReason = (phoneNumber: string) => {
+  let reason: ProfileFieldErrorReason | null = null;
 
   if (phoneNumber.length === 0) {
-    fieldErrors["phoneNumber"] = "enter_phone_number";
+    reason = "enter_phone_number";
   } else {
     const digits = phoneNumber.replaceAll(/\D/gu, "");
 
@@ -344,8 +338,25 @@ export const validatePersonalInput = (input: {
       digits.length < 7 ||
       digits.length > 15
     ) {
-      fieldErrors["phoneNumber"] = "enter_valid_phone_number";
+      reason = "enter_valid_phone_number";
     }
+  }
+
+  return reason;
+};
+
+export const validatePersonalInput = (input: {
+  address?: string | undefined;
+  bio?: string | undefined;
+  phoneNumber?: string | undefined;
+  postalCode?: string | undefined;
+}) => {
+  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
+  const phoneNumber = trimText(input.phoneNumber);
+  const phoneReason = phoneNumberReason(phoneNumber);
+
+  if (phoneReason !== null) {
+    fieldErrors["phoneNumber"] = phoneReason;
   }
 
   const address = emptyToNull(input.address);
@@ -387,7 +398,7 @@ export const validatePersonalInput = (input: {
 export const validateSkillsInput = (input: {
   preferredLocations?: string | undefined;
   skills: readonly string[];
-}): SkillsValidationResult => {
+}) => {
   const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
 
   const unique = [
@@ -419,59 +430,99 @@ export const validateSkillsInput = (input: {
   };
 };
 
-const verifyProtectedValue = (
-  field: ProfileProtectedField,
-  raw: string
-): ProfileFieldErrorReason | null => {
-  switch (field) {
-    case "studentId": {
-      return studentIdPattern.test(raw) ? null : "enter_8_digits_student_id";
-    }
+const studentIdReason = (raw: string) =>
+  studentIdPattern.test(raw)
+    ? null
+    : ("enter_8_digits_student_id" satisfies ProfileFieldErrorReason);
 
-    case "givenName": {
-      return raw.length === 0
-        ? "enter_given_name"
-        : raw.length > 100
-          ? "keep_given_name_short"
-          : null;
-    }
-
-    case "surname": {
-      return raw.length === 0
-        ? "enter_surname"
-        : raw.length > 100
-          ? "keep_surname_short"
-          : null;
-    }
-
-    case "middleName": {
-      return raw.length > 100 ? "keep_middle_name_short" : null;
-    }
-
-    case "extensionName": {
-      return raw.length > 30 ? "keep_extension_name_short" : null;
-    }
-
-    case "birthday": {
-      return isValidDateOnly(raw) ? null : "enter_valid_birthday";
-    }
-
-    case "gender": {
-      return raw.length > 50 ? "keep_gender_short" : null;
-    }
-
-    case "email": {
-      if (raw.length === 0) {
-        return "enter_email_address";
-      }
-
-      return emailPattern.test(raw) ? null : "enter_valid_email_address";
-    }
-
-    default: {
-      return null;
-    }
+const givenNameReason = (raw: string) => {
+  if (raw.length === 0) {
+    return "enter_given_name" satisfies ProfileFieldErrorReason;
   }
+
+  if (raw.length > 100) {
+    return "keep_given_name_short" satisfies ProfileFieldErrorReason;
+  }
+
+  return null;
+};
+
+const surnameReason = (raw: string) => {
+  if (raw.length === 0) {
+    return "enter_surname" satisfies ProfileFieldErrorReason;
+  }
+
+  if (raw.length > 100) {
+    return "keep_surname_short" satisfies ProfileFieldErrorReason;
+  }
+
+  return null;
+};
+
+const middleNameReason = (raw: string) =>
+  raw.length > 100
+    ? ("keep_middle_name_short" satisfies ProfileFieldErrorReason)
+    : null;
+
+const extensionNameReason = (raw: string) =>
+  raw.length > 30
+    ? ("keep_extension_name_short" satisfies ProfileFieldErrorReason)
+    : null;
+
+const birthdayReason = (raw: string) =>
+  isValidDateOnly(raw)
+    ? null
+    : ("enter_valid_birthday" satisfies ProfileFieldErrorReason);
+
+const emailReason = (raw: string) => {
+  if (raw.length === 0) {
+    return "enter_email_address" satisfies ProfileFieldErrorReason;
+  }
+
+  return emailPattern.test(raw)
+    ? null
+    : ("enter_valid_email_address" satisfies ProfileFieldErrorReason);
+};
+
+const genderReason = (raw: string) =>
+  raw.length > 50
+    ? ("keep_gender_short" satisfies ProfileFieldErrorReason)
+    : null;
+
+const verifyProtectedValue = (field: ProfileProtectedField, raw: string) => {
+  if (field === "studentId") {
+    return studentIdReason(raw);
+  }
+
+  if (field === "givenName") {
+    return givenNameReason(raw);
+  }
+
+  if (field === "surname") {
+    return surnameReason(raw);
+  }
+
+  if (field === "middleName") {
+    return middleNameReason(raw);
+  }
+
+  if (field === "extensionName") {
+    return extensionNameReason(raw);
+  }
+
+  if (field === "birthday") {
+    return birthdayReason(raw);
+  }
+
+  if (field === "email") {
+    return emailReason(raw);
+  }
+
+  if (field === "gender") {
+    return genderReason(raw);
+  }
+
+  return null;
 };
 
 const requiredProtected = new Set<ProfileProtectedField>([
@@ -506,49 +557,66 @@ const correctionValueFor = (
   return { currentValue, raw };
 };
 
+type CorrectionFieldOutcome =
+  | { readonly kind: "skip" }
+  | { readonly kind: "error"; readonly reason: ProfileFieldErrorReason }
+  | { readonly kind: "change"; readonly raw: string };
+
+const correctionFieldOutcome = (
+  field: ProfileProtectedField,
+  raw: string,
+  currentValue: string
+) => {
+  if (raw.length === 0) {
+    if (!requiredProtected.has(field)) {
+      return { kind: "skip" } satisfies CorrectionFieldOutcome;
+    }
+
+    const requiredProblem = verifyProtectedValue(field, raw);
+
+    if (requiredProblem === null) {
+      return { kind: "skip" } satisfies CorrectionFieldOutcome;
+    }
+
+    return {
+      kind: "error",
+      reason: requiredFieldReasons.get(field) ?? requiredProblem,
+    } satisfies CorrectionFieldOutcome;
+  }
+
+  if (raw === currentValue.trim()) {
+    return { kind: "skip" } satisfies CorrectionFieldOutcome;
+  }
+
+  const problem = verifyProtectedValue(field, raw);
+
+  if (problem !== null) {
+    return { kind: "error", reason: problem } satisfies CorrectionFieldOutcome;
+  }
+
+  return { kind: "change", raw } satisfies CorrectionFieldOutcome;
+};
+
 export const buildCorrectionRequest = (
   current: CorrectionCurrentValues,
   input: CorrectionDraftValues
-): CorrectionBuildResult => {
+) => {
   const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
   const proposedChanges: Record<string, string> = {};
   const previousValues: Record<string, string> = {};
 
   for (const field of profileProtectedFields) {
     const { currentValue, raw } = correctionValueFor(current, input, field);
-    const required = requiredProtected.has(field);
+    const outcome = correctionFieldOutcome(field, raw, currentValue);
 
-    if (raw.length === 0 && !required) {
-      continue;
+    if (outcome.kind === "error") {
+      fieldErrors[field] = outcome.reason;
     }
 
-    if (raw.length === 0 && required) {
-      const problem = verifyProtectedValue(field, raw);
-
-      if (problem !== null) {
-        fieldErrors[field] = requiredFieldReasons.get(field) ?? problem;
-      }
-
-      continue;
+    if (outcome.kind === "change") {
+      proposedChanges[field] = outcome.raw;
+      previousValues[field] = currentValue;
     }
-
-    if (raw === currentValue.trim()) {
-      continue;
-    }
-
-    if (!required && raw.length === 0) {
-      continue;
-    }
-
-    const problem = verifyProtectedValue(field, raw);
-
-    if (problem !== null) {
-      fieldErrors[field] = problem;
-      continue;
-    }
-
-    proposedChanges[field] = raw;
-    previousValues[field] = currentValue;
   }
 
   const reason = trimText(input.reason);
@@ -602,7 +670,7 @@ const safeProfilePhotoName = (value: string) => {
 
 export const validateProfilePhotoCandidate = (
   input: ProfilePhotoCandidateInput
-): ProfilePhotoCandidateResult => {
+) => {
   const declaredType = input.declaredType.trim().toLowerCase();
   const fileName = safeProfilePhotoName(input.fileName);
 
@@ -610,28 +678,28 @@ export const validateProfilePhotoCandidate = (
     return {
       fieldErrors: { photo: "choose_jpeg_or_png" },
       value: null,
-    };
+    } satisfies ProfilePhotoCandidateResult;
   }
 
   if (!profilePhotoTypes.some((type) => type === declaredType)) {
     return {
       fieldErrors: { photo: "upload_jpeg_or_png" },
       value: null,
-    };
+    } satisfies ProfilePhotoCandidateResult;
   }
 
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
     return {
       fieldErrors: { photo: "file_empty" },
       value: null,
-    };
+    } satisfies ProfilePhotoCandidateResult;
   }
 
   if (input.sizeBytes > input.maxBytes) {
     return {
       fieldErrors: { photo: "image_too_large" },
       value: null,
-    };
+    } satisfies ProfilePhotoCandidateResult;
   }
 
   if (
@@ -643,7 +711,7 @@ export const validateProfilePhotoCandidate = (
         photo: "bytes_mismatch",
       },
       value: null,
-    };
+    } satisfies ProfilePhotoCandidateResult;
   }
 
   return {
@@ -653,23 +721,28 @@ export const validateProfilePhotoCandidate = (
       mimeType: declaredType,
       sizeBytes: input.sizeBytes,
     },
-  };
+  } satisfies ProfilePhotoCandidateResult;
 };
 
 const skillNames = (skills: readonly ProfileSkillOption[]) =>
   skills.map((skill) => skill.name).join(", ");
 
-const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
-  const phone = emptyToNull(snapshot.account.phoneNumber);
+const schoolDetailsComplete = (snapshot: StudentProfileSnapshot) => {
   const { enrollment } = snapshot;
 
-  const schoolComplete =
-    enrollment !== null &&
+  if (enrollment === null) {
+    return false;
+  }
+
+  return (
     enrollment.programName.trim().length > 0 &&
     enrollment.termName.trim().length > 0 &&
-    enrollment.yearLevel > 0;
+    enrollment.yearLevel > 0
+  );
+};
 
-  const prerequisites: ReadinessItem[] = [
+const prerequisiteItems = (phone: string | null, schoolComplete: boolean) => {
+  const items: ReadinessItem[] = [
     {
       detail:
         phone === null
@@ -691,69 +764,70 @@ const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
     },
   ];
 
-  const optionalItems: ReadinessItem[] = [
-    {
-      detail:
-        emptyToNull(snapshot.account.address) === null
-          ? "Add a residential address."
-          : "Residential address is on file.",
+  return items;
+};
+
+const presenceItem = (input: {
+  absent: boolean;
+  absentDetail: string;
+  href: string;
+  key: string;
+  label: string;
+  presentDetail: string;
+}) => {
+  const state: ReadinessItem["state"] = input.absent ? "optional" : "complete";
+
+  return {
+    detail: input.absent ? input.absentDetail : input.presentDetail,
+    href: input.href,
+    key: input.key,
+    label: input.label,
+    state,
+  };
+};
+
+const optionalReadinessItems = (snapshot: StudentProfileSnapshot) => {
+  const items: ReadinessItem[] = [
+    presenceItem({
+      absent: emptyToNull(snapshot.account.address) === null,
+      absentDetail: "Add a residential address.",
       href: "/student/profile?section=personal",
       key: "address",
       label: "Address",
-      state:
-        emptyToNull(snapshot.account.address) === null
-          ? "optional"
-          : "complete",
-    },
-    {
-      detail:
-        emptyToNull(snapshot.account.postalCode) === null
-          ? "Add a postal code."
-          : "Postal code is on file.",
+      presentDetail: "Residential address is on file.",
+    }),
+    presenceItem({
+      absent: emptyToNull(snapshot.account.postalCode) === null,
+      absentDetail: "Add a postal code.",
       href: "/student/profile?section=personal",
       key: "postal_code",
       label: "Postal code",
-      state:
-        emptyToNull(snapshot.account.postalCode) === null
-          ? "optional"
-          : "complete",
-    },
-    {
-      detail:
-        profilePhotoSlugFromImage(snapshot.account.image) === null
-          ? "Add a profile photo."
-          : "Profile photo is on file.",
+      presentDetail: "Postal code is on file.",
+    }),
+    presenceItem({
+      absent: profilePhotoSlugFromImage(snapshot.account.image) === null,
+      absentDetail: "Add a profile photo.",
       href: "/student/profile?section=personal",
       key: "photo",
       label: "Profile photo",
-      state:
-        profilePhotoSlugFromImage(snapshot.account.image) === null
-          ? "optional"
-          : "complete",
-    },
-    {
-      detail:
-        snapshot.skills.length === 0
-          ? "Add skills from the catalog to improve recommendations."
-          : `${snapshot.skills.length} ${snapshot.skills.length === 1 ? "skill" : "skills"} selected.`,
+      presentDetail: "Profile photo is on file.",
+    }),
+    presenceItem({
+      absent: snapshot.skills.length === 0,
+      absentDetail: "Add skills from the catalog to improve recommendations.",
       href: "/student/profile?section=skills",
       key: "skills",
       label: "Skills",
-      state: snapshot.skills.length === 0 ? "optional" : "complete",
-    },
-    {
-      detail:
-        emptyToNull(snapshot.profile.preferredLocations) === null
-          ? "Add preferred locations to improve recommendations."
-          : "Preferred locations are on file.",
+      presentDetail: `${snapshot.skills.length} ${snapshot.skills.length === 1 ? "skill" : "skills"} selected.`,
+    }),
+    presenceItem({
+      absent: emptyToNull(snapshot.profile.preferredLocations) === null,
+      absentDetail: "Add preferred locations to improve recommendations.",
       href: "/student/profile?section=skills",
       key: "preferred_locations",
       label: "Preferred locations",
-      state:
-        emptyToNull(snapshot.profile.preferredLocations) === null
-          ? "optional"
-          : "complete",
-    },
+      presentDetail: "Preferred locations are on file.",
+    }),
     {
       detail:
         snapshot.profile.resume === null
@@ -774,6 +848,15 @@ const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
     },
   ];
 
+  return items;
+};
+
+const readinessOf = (snapshot: StudentProfileSnapshot) => {
+  const phone = emptyToNull(snapshot.account.phoneNumber);
+  const schoolComplete = schoolDetailsComplete(snapshot);
+  const prerequisites = prerequisiteItems(phone, schoolComplete);
+  const optionalItems = optionalReadinessItems(snapshot);
+
   return {
     missingPrerequisites: prerequisites.filter(
       (item) => item.state === "missing"
@@ -786,74 +869,98 @@ const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
   };
 };
 
-export const buildProfileView = (
-  snapshot: StudentProfileSnapshot,
-  photoMaxBytes: number = maxProfilePhotoDefaultBytes
-): StudentProfileView => {
-  const { account, enrollment, placement } = snapshot;
-
-  const legalName = [
+const legalNameOf = (account: StudentProfileSnapshot["account"]) =>
+  [
     account.givenName,
     account.middleName ?? "",
     account.surname,
     account.extensionName ?? "",
   ]
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
+    .flatMap((part) => {
+      const trimmed = part.trim();
+
+      return trimmed.length > 0 ? [trimmed] : [];
+    })
     .join(" ");
 
-  const photoFileSlug = profilePhotoSlugFromImage(account.image);
+const officialMinutesOf = (snapshot: StudentProfileSnapshot) => {
+  const { enrollment, placement } = snapshot;
 
-  const officialMinutes =
-    placement !== null && placement.requiredHoursSnapshot > 0
-      ? placement.requiredHoursSnapshot * 60
-      : enrollment === null
-        ? null
-        : enrollment.requiredHoursDefault * 60;
+  if (placement !== null && placement.requiredHoursSnapshot > 0) {
+    return placement.requiredHoursSnapshot * 60;
+  }
+
+  if (enrollment === null) {
+    return null;
+  }
+
+  return enrollment.requiredHoursDefault * 60;
+};
+
+const placementFields = (placement: StudentProfileSnapshot["placement"]) => ({
+  adviserName: placement?.adviserName ?? null,
+  companyName: placement?.companyName ?? null,
+  placementStatus: placement?.status ?? null,
+});
+
+const enrollmentIdentityFields = (
+  enrollment: StudentProfileSnapshot["enrollment"]
+) => ({
+  enrollmentStatus: enrollment?.status ?? null,
+  institutionName: enrollment?.institutionName ?? null,
+  programAbbreviation: enrollment?.programAbbreviation ?? null,
+  programName: enrollment?.programName ?? null,
+});
+
+const enrollmentTermFields = (
+  enrollment: StudentProfileSnapshot["enrollment"]
+) => ({
+  sectionName: enrollment?.sectionName ?? null,
+  termName: enrollment?.termName ?? null,
+  yearLevel: enrollment?.yearLevel ?? null,
+});
+
+export const buildProfileView = (
+  snapshot: StudentProfileSnapshot,
+  photoMaxBytes: number = maxProfilePhotoDefaultBytes
+) => {
+  const { account, enrollment, placement } = snapshot;
+  const photoFileSlug = profilePhotoSlugFromImage(account.image);
 
   return {
     accountEmail: account.email,
     address: emptyToNull(account.address),
-    adviserName: placement?.adviserName ?? null,
     birthday: emptyToNull(account.birthday),
     bio: emptyToNull(snapshot.profile.bio),
     catalog: snapshot.catalog,
-    companyName: placement?.companyName ?? null,
     corrections: snapshot.corrections,
-    enrollmentStatus: enrollment?.status ?? null,
+    ...enrollmentIdentityFields(enrollment),
+    ...enrollmentTermFields(enrollment),
     extensionName: account.extensionName ?? "",
     gender: emptyToNull(account.gender),
     givenName: account.givenName,
-    institutionName: enrollment?.institutionName ?? null,
-    legalName,
+    legalName: legalNameOf(account),
     middleName: account.middleName ?? "",
-    officialMinutes,
+    officialMinutes: officialMinutesOf(snapshot),
     phoneNumber: emptyToNull(account.phoneNumber),
     photoFileSlug,
     photoMaxBytes,
     photoUrl: photoFileSlug === null ? null : profilePhotoPath(photoFileSlug),
-    placementStatus: placement?.status ?? null,
+    ...placementFields(placement),
     postalCode: emptyToNull(account.postalCode),
     preferredLocations: emptyToNull(snapshot.profile.preferredLocations),
-    programAbbreviation: enrollment?.programAbbreviation ?? null,
-    programName: enrollment?.programName ?? null,
     readiness: readinessOf(snapshot),
     resume: snapshot.profile.resume,
-    sectionName: enrollment?.sectionName ?? null,
     selectedSkills: snapshot.skills,
     studentId: snapshot.profile.studentId,
     surname: account.surname,
-    termName: enrollment?.termName ?? null,
-    yearLevel: enrollment?.yearLevel ?? null,
   };
 };
 
 export const selectedSkillLabels = (skills: readonly ProfileSkillOption[]) =>
   skillNames(skills);
 
-export const onboardingSummaryOf = (
-  snapshot: StudentProfileSnapshot
-): OnboardingSummary => ({
+export const onboardingSummaryOf = (snapshot: StudentProfileSnapshot) => ({
   address: emptyToNull(snapshot.account.address),
   hasPhoto: profilePhotoSlugFromImage(snapshot.account.image) !== null,
   hasResume: snapshot.profile.resume !== null,
@@ -863,9 +970,7 @@ export const onboardingSummaryOf = (
   skillCount: snapshot.skills.length,
 });
 
-export const correctionCurrentValues = (
-  snapshot: StudentProfileSnapshot
-): CorrectionCurrentValues => ({
+export const correctionCurrentValues = (snapshot: StudentProfileSnapshot) => ({
   birthday: snapshot.account.birthday ?? "",
   email: snapshot.account.email,
   extensionName: snapshot.account.extensionName ?? "",

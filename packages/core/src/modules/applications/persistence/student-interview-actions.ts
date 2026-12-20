@@ -3,6 +3,10 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
+import {
+  reasonMaxLength,
+  reasonMinLength,
+} from "@core/modules/applications/domain/application-policy";
 import { canWithdrawApplicationStatus } from "@core/modules/applications/domain/application-rules";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
@@ -10,7 +14,6 @@ import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 
-import { reasonMaxLength, reasonMinLength } from "../domain/application-policy";
 import {
   interviewApplicationRowSchema,
   interviewAuditRowSchema,

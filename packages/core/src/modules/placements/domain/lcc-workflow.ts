@@ -71,7 +71,7 @@ export const clearanceDecisionProblemReason = (input: {
   reason: string;
   startsAt: Date | null;
   supervisorName: string;
-}): ClearanceDecisionProblemReason | null => {
+}) => {
   if (input.decision === "return") {
     return input.reason.trim().length >= 5 ? null : "reason_too_short";
   }

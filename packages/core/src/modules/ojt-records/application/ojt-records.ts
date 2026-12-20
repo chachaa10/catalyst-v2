@@ -63,9 +63,7 @@ export const readStudentOjtRecordDetail = Effect.fn(
     return yield* ojtRecordsForbiddenError("ojt_records_student_only");
   }
 
-  const parsed = Schema.decodeUnknownOption(placementSlugSchema)(
-    input.placementSlug
-  );
+  const parsed = Schema.decodeOption(placementSlugSchema)(input.placementSlug);
 
   if (Option.isNone(parsed)) {
     return yield* ojtRecordsValidationError(

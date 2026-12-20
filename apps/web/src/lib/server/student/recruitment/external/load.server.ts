@@ -1,257 +1,299 @@
+import type {
+  ExternalDashboardView,
+  ExternalRequestDetailView,
+  VerifiedCompanyOption,
+} from "@catalyst-v2/core/placements";
 import { error, redirect } from "@sveltejs/kit";
 
-import type {
-	ExternalDashboardView,
-	ExternalRequestDetailView,
-	VerifiedCompanyOption,
-} from "@catalyst-v2/core/placements";
-
-import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import { externalRegistrationService } from "./service.server.ts";
 
 export interface ExternalListErrorData {
-	readonly kind: "error";
-	readonly message: string;
+  readonly kind: "error";
+  readonly message: string;
 }
 
 export interface ExternalListReadyData extends ExternalDashboardView {
-	readonly kind: "ready";
+  readonly kind: "ready";
 }
 
 export type ExternalListPageData =
-	| ExternalListErrorData
-	| ExternalListReadyData;
+  | ExternalListErrorData
+  | ExternalListReadyData;
 
 export interface ExternalDetailErrorData {
-	readonly kind: "error";
-	readonly message: string;
+  readonly kind: "error";
+  readonly message: string;
 }
 
 export interface ExternalDetailReadyData {
-	readonly kind: "ready";
-	readonly request: ExternalRequestDetailView;
+  readonly kind: "ready";
+  readonly request: ExternalRequestDetailView;
 }
 
 export type ExternalDetailPageData =
-	| ExternalDetailErrorData
-	| ExternalDetailReadyData;
+  | ExternalDetailErrorData
+  | ExternalDetailReadyData;
 
 export interface ExternalNewStepData {
-	readonly kind: "ready";
-	readonly ownerKey: string;
-	readonly query: string;
-	readonly request: ExternalRequestDetailView | null;
-	readonly searchResults: readonly VerifiedCompanyOption[];
-	readonly step: number;
-	readonly verifiedCompany: VerifiedCompanyOption | null;
+  readonly kind: "ready";
+  readonly ownerKey: string;
+  readonly query: string;
+  readonly request: ExternalRequestDetailView | null;
+  readonly searchResults: readonly VerifiedCompanyOption[];
+  readonly step: number;
+  readonly verifiedCompany: VerifiedCompanyOption | null;
 }
 
 export interface ExternalNewBlockedData {
-	readonly kind: "blocked";
-	readonly placement: {
-		readonly companyName: string;
-		readonly status: string;
-	};
-	readonly query: string;
-	readonly request: ExternalRequestDetailView | null;
-	readonly searchResults: readonly [];
-	readonly step: number;
-	readonly verifiedCompany: null;
+  readonly kind: "blocked";
+  readonly placement: {
+    readonly companyName: string;
+    readonly status: string;
+  };
+  readonly query: string;
+  readonly request: ExternalRequestDetailView | null;
+  readonly searchResults: readonly [];
+  readonly step: number;
+  readonly verifiedCompany: null;
 }
 
 export interface ExternalNewErrorData {
-	readonly kind: "error";
-	readonly message: string;
-	readonly query: string;
-	readonly request: null;
-	readonly searchResults: readonly [];
-	readonly step: number;
-	readonly verifiedCompany: null;
+  readonly kind: "error";
+  readonly message: string;
+  readonly query: string;
+  readonly request: null;
+  readonly searchResults: readonly [];
+  readonly step: number;
+  readonly verifiedCompany: null;
 }
 
 export type ExternalNewPageData =
-	| ExternalNewBlockedData
-	| ExternalNewErrorData
-	| ExternalNewStepData;
+  | ExternalNewBlockedData
+  | ExternalNewErrorData
+  | ExternalNewStepData;
 
 const parseStep = (value: string | null) => {
-	if (value === null) {
-		return 1;
-	}
+  if (value === null) {
+    return 1;
+  }
 
-	const parsed = Number(value);
+  const parsed = Number(value);
 
-	return Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : 1;
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : 1;
 };
 
-export const loadExternalList = async (
-	locals: App.Locals
-): Promise<ExternalListPageData> => {
-	const actor = await requireStudent(locals);
-	const result = await runServerEffect(
-		externalRegistrationService.listDashboard({ actor })
-	);
+export const loadExternalList = async (locals: App.Locals) => {
+  const actor = await requireStudent(locals);
 
-	if (!result.ok) {
-		return { kind: "error", message: diagnose(result.error).message };
-	}
+  const result = await runServerEffect(
+    externalRegistrationService.listDashboard({ actor })
+  );
 
-	return { kind: "ready", ...result.value };
+  if (!result.ok) {
+    return {
+      kind: "error",
+      message: diagnose(result.error).message,
+    } satisfies ExternalListErrorData;
+  }
+
+  return { kind: "ready", ...result.value } satisfies ExternalListReadyData;
 };
 
 export const loadExternalDetail = async (
-	requestId: string,
-	locals: App.Locals
-): Promise<ExternalDetailPageData> => {
-	const actor = await requireStudent(locals);
-	const result = await runServerEffect(
-		externalRegistrationService.getDetail({ actor, requestId })
-	);
+  requestId: string,
+  locals: App.Locals
+) => {
+  const actor = await requireStudent(locals);
 
-	if (!result.ok) {
-		const failure = diagnose(result.error);
+  const result = await runServerEffect(
+    externalRegistrationService.getDetail({ actor, requestId })
+  );
 
-		if (failure.code === "NOT_FOUND") {
-			error(404, "Registration request not found.");
-		}
+  if (!result.ok) {
+    const failure = diagnose(result.error);
 
-		return { kind: "error", message: failure.message };
-	}
+    if (failure.code === "NOT_FOUND") {
+      error(404, "Registration request not found.");
+    }
 
-	return { kind: "ready", request: result.value };
+    return {
+      kind: "error",
+      message: failure.message,
+    } satisfies ExternalDetailErrorData;
+  }
+
+  return {
+    kind: "ready",
+    request: result.value,
+  } satisfies ExternalDetailReadyData;
 };
 
-export const loadExternalNew = async (
-	url: URL,
-	locals: App.Locals
-): Promise<ExternalNewPageData> => {
-	const actor = await requireStudent(locals);
-	const step = parseStep(url.searchParams.get("step"));
-	const requestId = url.searchParams.get("request")?.trim() ?? "";
-	const query = (url.searchParams.get("q") ?? "").trim().slice(0, 160);
-	const companySlug = (url.searchParams.get("company") ?? "").trim();
+interface ExternalNewRequestReady {
+  readonly kind: "ready";
+  readonly request: ExternalRequestDetailView | null;
+}
 
-	const dashboardResult = await runServerEffect(
-		externalRegistrationService.listDashboard({ actor })
-	);
+interface ExternalNewRequestError {
+  readonly kind: "error";
+  readonly message: string;
+}
 
-	if (!dashboardResult.ok) {
-		return {
-			kind: "error",
-			message: diagnose(dashboardResult.error).message,
-			query,
-			request: null,
-			searchResults: [],
-			step,
-			verifiedCompany: null,
-		};
-	}
+const loadNewRequest = async (
+  actor: Awaited<ReturnType<typeof requireStudent>>,
+  requestId: string,
+  dashboard: ExternalDashboardView
+) => {
+  if (requestId.length === 0) {
+    if (dashboard.ongoingRequest !== null) {
+      return redirect(
+        303,
+        `/student/external/${dashboard.ongoingRequest.slug}`
+      );
+    }
 
-	const dashboard = dashboardResult.value;
-	let request: ExternalRequestDetailView | null = null;
+    return {
+      kind: "ready",
+      request: null,
+    } satisfies ExternalNewRequestReady;
+  }
 
-	if (requestId.length > 0) {
-		const detailResult = await runServerEffect(
-			externalRegistrationService.getDetail({ actor, requestId })
-		);
+  const detailResult = await runServerEffect(
+    externalRegistrationService.getDetail({ actor, requestId })
+  );
 
-		if (!detailResult.ok) {
-			const failure = diagnose(detailResult.error);
+  if (!detailResult.ok) {
+    const failure = diagnose(detailResult.error);
 
-			if (failure.code === "NOT_FOUND") {
-				error(404, "Registration request not found.");
-			}
+    if (failure.code === "NOT_FOUND") {
+      error(404, "Registration request not found.");
+    }
 
-			return {
-				kind: "error",
-				message: failure.message,
-				query,
-				request: null,
-				searchResults: [],
-				step,
-				verifiedCompany: null,
-			};
-		}
+    return {
+      kind: "error",
+      message: failure.message,
+    } satisfies ExternalNewRequestError;
+  }
 
-		request = detailResult.value;
+  const request = detailResult.value;
 
-		if (request.status !== "draft" && request.status !== "needs_revision") {
-			redirect(303, `/student/external/${request.slug}`);
-		}
-	} else if (dashboard.ongoingRequest !== null) {
-		redirect(303, `/student/external/${dashboard.ongoingRequest.slug}`);
-	}
+  if (request.status !== "draft" && request.status !== "needs_revision") {
+    return redirect(303, `/student/external/${request.slug}`);
+  }
 
-	if (dashboard.ongoingPlacement !== null) {
-		return {
-			kind: "blocked",
-			placement: dashboard.ongoingPlacement,
-			query,
-			request,
-			searchResults: [],
-			step,
-			verifiedCompany: null,
-		};
-	}
+  return { kind: "ready", request } satisfies ExternalNewRequestReady;
+};
 
-	let searchResults: VerifiedCompanyOption[] = [];
+export const loadExternalNew = async (url: URL, locals: App.Locals) => {
+  const actor = await requireStudent(locals);
+  const step = parseStep(url.searchParams.get("step"));
+  const requestId = url.searchParams.get("request")?.trim() ?? "";
+  const query = (url.searchParams.get("q") ?? "").trim().slice(0, 160);
+  const companySlug = (url.searchParams.get("company") ?? "").trim();
 
-	if (query.length > 0) {
-		const searchResult = await runServerEffect(
-			externalRegistrationService.searchVerifiedCompanies({ actor, query })
-		);
+  const dashboardResult = await runServerEffect(
+    externalRegistrationService.listDashboard({ actor })
+  );
 
-		if (!searchResult.ok) {
-			return {
-				kind: "error",
-				message: diagnose(searchResult.error).message,
-				query,
-				request: null,
-				searchResults: [],
-				step,
-				verifiedCompany: null,
-			};
-		}
+  if (!dashboardResult.ok) {
+    return {
+      kind: "error",
+      message: diagnose(dashboardResult.error).message,
+      query,
+      request: null,
+      searchResults: [],
+      step,
+      verifiedCompany: null,
+    } satisfies ExternalNewErrorData;
+  }
 
-		searchResults = [...searchResult.value];
-	}
+  const dashboard = dashboardResult.value;
+  const requestLookup = await loadNewRequest(actor, requestId, dashboard);
 
-	let verifiedCompany: VerifiedCompanyOption | null =
-		request?.verifiedCompany ?? null;
+  if (requestLookup.kind === "error") {
+    return {
+      kind: "error",
+      message: requestLookup.message,
+      query,
+      request: null,
+      searchResults: [],
+      step,
+      verifiedCompany: null,
+    } satisfies ExternalNewErrorData;
+  }
 
-	if (companySlug.length > 0) {
-		const companyResult = await runServerEffect(
-			externalRegistrationService.getVerifiedCompany({
-				actor,
-				companyId: companySlug,
-			})
-		);
+  const { request } = requestLookup;
 
-		if (!companyResult.ok) {
-			return {
-				kind: "error",
-				message: diagnose(companyResult.error).message,
-				query,
-				request: null,
-				searchResults: [],
-				step,
-				verifiedCompany: null,
-			};
-		}
+  if (dashboard.ongoingPlacement !== null) {
+    return {
+      kind: "blocked",
+      placement: dashboard.ongoingPlacement,
+      query,
+      request,
+      searchResults: [],
+      step,
+      verifiedCompany: null,
+    } satisfies ExternalNewBlockedData;
+  }
 
-		verifiedCompany = companyResult.value;
-	}
+  let searchResults: VerifiedCompanyOption[] = [];
 
-	return {
-		kind: "ready",
-		ownerKey: dashboard.ownerKey,
-		query,
-		request,
-		searchResults,
-		step,
-		verifiedCompany,
-	};
+  if (query.length > 0) {
+    const searchResult = await runServerEffect(
+      externalRegistrationService.searchVerifiedCompanies({ actor, query })
+    );
+
+    if (!searchResult.ok) {
+      return {
+        kind: "error",
+        message: diagnose(searchResult.error).message,
+        query,
+        request: null,
+        searchResults: [],
+        step,
+        verifiedCompany: null,
+      } satisfies ExternalNewErrorData;
+    }
+
+    searchResults = [...searchResult.value];
+  }
+
+  let verifiedCompany: VerifiedCompanyOption | null =
+    request?.verifiedCompany ?? null;
+
+  if (companySlug.length > 0) {
+    const companyResult = await runServerEffect(
+      externalRegistrationService.getVerifiedCompany({
+        actor,
+        companyId: companySlug,
+      })
+    );
+
+    if (!companyResult.ok) {
+      return {
+        kind: "error",
+        message: diagnose(companyResult.error).message,
+        query,
+        request: null,
+        searchResults: [],
+        step,
+        verifiedCompany: null,
+      } satisfies ExternalNewErrorData;
+    }
+
+    verifiedCompany = companyResult.value;
+  }
+
+  return {
+    kind: "ready",
+    ownerKey: dashboard.ownerKey,
+    query,
+    request,
+    searchResults,
+    step,
+    verifiedCompany,
+  } satisfies ExternalNewStepData;
 };

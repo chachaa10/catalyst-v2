@@ -3,4 +3,4 @@ import { loadOfferComparePageData } from "#lib/server/student/recruitment/offers
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals, url }) =>
-	await loadOfferComparePageData(locals, url)) satisfies PageServerLoad;
+  await loadOfferComparePageData(locals, url)) satisfies PageServerLoad;

@@ -61,6 +61,7 @@ export const competingApplicationStatuses = [
 ] as const;
 
 export const companyModes = ["verified", "new"] as const;
+
 export type CompanyMode = (typeof companyModes)[number];
 
 export const evidenceTypes = [
@@ -69,6 +70,7 @@ export const evidenceTypes = [
   "moa",
   "other",
 ] as const;
+
 export type EvidenceType = (typeof evidenceTypes)[number];
 
 export const evidenceTypeLabels: Record<EvidenceType, string> = {
@@ -85,6 +87,7 @@ export const feedbackSections = [
   "documents",
   "general",
 ] as const;
+
 export type FeedbackSection = (typeof feedbackSections)[number];
 
 export const feedbackSectionLabels: Record<FeedbackSection, string> = {
@@ -104,12 +107,13 @@ export const feedbackSectionSteps: Record<FeedbackSection, number> = {
 };
 
 const requiredText = (max: number) =>
-  Schema.String.pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(max)));
+  Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(max))
+  );
 
 const optionalText = (max: number) =>
   Schema.String.pipe(
     Schema.check(Schema.isMaxLength(max)),
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   );
 
@@ -119,27 +123,32 @@ const datePattern = /^$|^\d{4}-\d{2}-\d{2}$/u;
 
 const optionalEmail = Schema.String.pipe(
   Schema.check(Schema.isMaxLength(254), Schema.isPattern(emailPattern)),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(""))
 );
 
 const requiredEmail = Schema.String.pipe(
-  Schema.check(Schema.isMinLength(5), Schema.isMaxLength(254), Schema.isPattern(emailPattern))
+  Schema.check(
+    Schema.isMinLength(5),
+    Schema.isMaxLength(254),
+    Schema.isPattern(emailPattern)
+  )
 );
 
 const requiredPhone = Schema.String.pipe(
-  Schema.check(Schema.isMinLength(7), Schema.isMaxLength(30), Schema.isPattern(phonePattern))
+  Schema.check(
+    Schema.isMinLength(7),
+    Schema.isMaxLength(30),
+    Schema.isPattern(phonePattern)
+  )
 );
 
 const optionalPhone = Schema.String.pipe(
   Schema.check(Schema.isMaxLength(30), Schema.isPattern(phonePattern)),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(""))
 );
 
 const optionalDate = Schema.String.pipe(
   Schema.check(Schema.isPattern(datePattern)),
-  Schema.optional,
   Schema.withDecodingDefault(Effect.succeed(""))
 );
 
@@ -227,7 +236,10 @@ export const createDraftVerifiedSchema = Schema.Struct({
   ...evidenceSchema.fields,
 });
 
-export type CreateDraftNewInput = Schema.Schema.Type<typeof createDraftNewSchema>;
+export type CreateDraftNewInput = Schema.Schema.Type<
+  typeof createDraftNewSchema
+>;
+
 export type CreateDraftVerifiedInput = Schema.Schema.Type<
   typeof createDraftVerifiedSchema
 >;
@@ -251,64 +263,47 @@ export const acknowledgeSchema = Schema.Struct({
 export const discardSchema = requestIdSchema;
 
 export const externalRequestMetadataSchema = Schema.Struct({
-  allowance: Schema.String.pipe(
-    Schema.optional,
-    Schema.withDecodingDefault(Effect.succeed(""))
-  ),
+  allowance: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   companyAddressLine: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   companyCity: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   companyFingerprint: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   companyMode: Schema.Literals(companyModes).pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("verified" as const))
   ),
   duplicateConfirmed: Schema.Boolean.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(false))
   ),
   duplicateMatches: Schema.Array(Schema.String).pipe(
-    Schema.optional,
-    Schema.withDecodingDefault(Effect.succeed([] as string[]))
+    Schema.withDecodingDefault(Effect.succeed<string[]>([]))
   ),
   evidenceType: evidenceTypeSchema.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed("acceptance_letter" as const))
   ),
   evidenceVersion: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   submittedCompanyFingerprint: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   supervisorAdditionalContact: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   supervisorDepartment: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   supervisorEmail: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   supervisorPhone: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
   supervisorPosition: Schema.String.pipe(
-    Schema.optional,
     Schema.withDecodingDefault(Effect.succeed(""))
   ),
 });
@@ -316,6 +311,10 @@ export const externalRequestMetadataSchema = Schema.Struct({
 export type ExternalRequestMetadata = Schema.Schema.Type<
   typeof externalRequestMetadataSchema
 >;
+
+const decodeJsonValue = Schema.decodeOption(
+  Schema.fromJsonString(Schema.Unknown)
+);
 
 export const emptyExternalRequestMetadata: ExternalRequestMetadata = {
   allowance: "",
@@ -348,7 +347,11 @@ export const encodeStudentNotes = (
 };
 
 export const decodeStudentNotes = (raw: string | null) => {
-  const text = raw ?? "";
+  if (raw === null) {
+    return { metadata: emptyExternalRequestMetadata, notes: "" };
+  }
+
+  const text = raw;
 
   if (!text.startsWith(metadataPrefix)) {
     return { metadata: emptyExternalRequestMetadata, notes: text };
@@ -357,14 +360,8 @@ export const decodeStudentNotes = (raw: string | null) => {
   const lineEnd = text.indexOf("\n");
   const line = lineEnd === -1 ? text : text.slice(0, lineEnd);
   const notes = lineEnd === -1 ? "" : text.slice(lineEnd + 1);
-  const parsed = Effect.runSync(
-    Effect.option(
-      Effect.try({
-        catch: () => null,
-        try: () => JSON.parse(line.slice(metadataPrefix.length)) as unknown,
-      })
-    )
-  );
+
+  const parsed = decodeJsonValue(line.slice(metadataPrefix.length));
 
   if (Option.isNone(parsed)) {
     return { metadata: emptyExternalRequestMetadata, notes: text };
@@ -383,7 +380,9 @@ export const combineAddress = (addressLine: string, city: string) =>
   `${addressLine.trim()}, ${city.trim()}`;
 
 export const supervisorContactOf = (email: string, phone: string) => {
-  const parts = [email.trim(), phone.trim()].filter((value) => value.length > 0);
+  const parts = [email.trim(), phone.trim()].filter(
+    (value) => value.length > 0
+  );
 
   return parts.join(" / ");
 };
@@ -391,7 +390,7 @@ export const supervisorContactOf = (email: string, phone: string) => {
 export const normalizeCompanyText = (value: string) =>
   value
     .normalize("NFKD")
-    .replaceAll(/[\u0300-\u036f]/gu, "")
+    .replaceAll(/[\u0300-\u036F]/gu, "")
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, " ")
     .trim();
@@ -415,7 +414,10 @@ export const emailDomainOf = (value: string) => {
     return "";
   }
 
-  const domain = value.slice(at + 1).trim().toLowerCase();
+  const domain = value
+    .slice(at + 1)
+    .trim()
+    .toLowerCase();
 
   return publicEmailDomains.has(domain) ? "" : domain;
 };
@@ -467,9 +469,7 @@ export interface VerifiedCompanyOption {
   readonly website: string | null;
 }
 
-export const publicCompanyOption = (
-  candidate: VerifiedCompanyCandidate
-): VerifiedCompanyOption => ({
+export const publicCompanyOption = (candidate: VerifiedCompanyCandidate) => ({
   address: candidate.address,
   companyId: candidate.companyId,
   description: candidate.description,
@@ -501,65 +501,96 @@ export interface DuplicateMatch {
   readonly registeredName: string;
 }
 
+const nameMatches = (proposedName: string, candidateName: string) =>
+  proposedName.length > 0 &&
+  candidateName.length > 0 &&
+  (proposedName === candidateName ||
+    proposedName.includes(candidateName) ||
+    candidateName.includes(proposedName));
+
+const addressMatches = (proposedAddress: string, candidateAddress: string) =>
+  proposedAddress.length > 0 &&
+  candidateAddress.length > 0 &&
+  proposedAddress === candidateAddress;
+
+const emailMatches = (proposedEmail: string, contactEmail: string) =>
+  proposedEmail.length > 0 &&
+  contactEmail.trim().toLowerCase() === proposedEmail;
+
+const domainMatches = (proposedDomain: string, candidateDomain: string) =>
+  proposedDomain.length > 0 &&
+  candidateDomain.length > 0 &&
+  proposedDomain === candidateDomain;
+
+const phoneMatches = (proposedPhone: string, contactPhone: string) =>
+  proposedPhone.length > 0 &&
+  normalizePhoneDigits(contactPhone) === proposedPhone;
+
+const duplicateReasonsFor = (
+  proposed: {
+    address: string;
+    domain: string;
+    email: string;
+    name: string;
+    phone: string;
+  },
+  candidate: VerifiedCompanyCandidate,
+  candidateAddress: string
+) => {
+  const reasons: DuplicateReason[] = [];
+
+  if (
+    nameMatches(proposed.name, normalizeCompanyText(candidate.registeredName))
+  ) {
+    reasons.push("name");
+  }
+
+  if (addressMatches(proposed.address, candidateAddress)) {
+    reasons.push("address");
+  }
+
+  if (emailMatches(proposed.email, candidate.contactEmail)) {
+    reasons.push("contact_email");
+  }
+
+  if (domainMatches(proposed.domain, emailDomainOf(candidate.contactEmail))) {
+    reasons.push("email_domain");
+  }
+
+  if (phoneMatches(proposed.phone, candidate.contactPhone)) {
+    reasons.push("contact_phone");
+  }
+
+  return reasons;
+};
+
 export const duplicateMatchesFor = (
   proposed: NewCompanyInput,
   candidates: readonly VerifiedCompanyCandidate[]
-): DuplicateMatch[] => {
+) => {
   const proposedName = normalizeCompanyText(proposed.registeredName);
+
   const proposedAddress = normalizeCompanyText(
     combineAddress(proposed.addressLine, proposed.cityMunicipality)
   );
+
   const proposedEmail = proposed.businessEmail.trim().toLowerCase();
   const proposedPhone = normalizePhoneDigits(proposed.businessPhone);
   const proposedDomain = emailDomainOf(proposed.businessEmail);
   const matches: DuplicateMatch[] = [];
 
   for (const candidate of candidates) {
-    const reasons: DuplicateReason[] = [];
-    const candidateName = normalizeCompanyText(candidate.registeredName);
-    const candidateAddress = normalizeCompanyText(candidate.address);
-
-    if (
-      proposedName.length > 0 &&
-      candidateName.length > 0 &&
-      (proposedName === candidateName ||
-        proposedName.includes(candidateName) ||
-        candidateName.includes(proposedName))
-    ) {
-      reasons.push("name");
-    }
-
-    if (
-      proposedAddress.length > 0 &&
-      candidateAddress.length > 0 &&
-      proposedAddress === candidateAddress
-    ) {
-      reasons.push("address");
-    }
-
-    if (
-      proposedEmail.length > 0 &&
-      candidate.contactEmail.trim().toLowerCase() === proposedEmail
-    ) {
-      reasons.push("contact_email");
-    }
-
-    const candidateDomain = emailDomainOf(candidate.contactEmail);
-
-    if (
-      proposedDomain.length > 0 &&
-      candidateDomain.length > 0 &&
-      proposedDomain === candidateDomain
-    ) {
-      reasons.push("email_domain");
-    }
-
-    if (
-      proposedPhone.length > 0 &&
-      normalizePhoneDigits(candidate.contactPhone) === proposedPhone
-    ) {
-      reasons.push("contact_phone");
-    }
+    const reasons = duplicateReasonsFor(
+      {
+        address: proposedAddress,
+        domain: proposedDomain,
+        email: proposedEmail,
+        name: proposedName,
+        phone: proposedPhone,
+      },
+      candidate,
+      normalizeCompanyText(candidate.address)
+    );
 
     if (reasons.length > 0) {
       matches.push({
@@ -619,12 +650,24 @@ const genericPositionSources = new Set([
   /\bposition\b/iu.source,
   /\brole\b/iu.source,
 ]);
+
 const genericContactSources = new Set([/\bcontact\b/iu.source]);
 
-export const sectionsForReason = (reason: string): FeedbackSection[] => {
+const feedbackSectionKeys = [
+  "company",
+  "documents",
+  "general",
+  "internship",
+  "supervisor",
+] as const satisfies readonly FeedbackSection[];
+
+const generalFeedbackSection: FeedbackSection = "general";
+
+export const sectionsForReason = (reason: string) => {
   const supervisorMatched = sectionKeywords.supervisor.some((pattern) =>
     pattern.test(reason)
   );
+
   const matchesSection = (section: FeedbackSection) => {
     if (section === "general") {
       return false;
@@ -654,20 +697,21 @@ export const sectionsForReason = (reason: string): FeedbackSection[] => {
       return pattern.test(reason);
     });
   };
-  const matched = (Object.keys(sectionKeywords) as FeedbackSection[]).filter(
-    (section) => matchesSection(section)
+
+  const matched: FeedbackSection[] = feedbackSectionKeys.filter((section) =>
+    matchesSection(section)
   );
 
-  return matched.length > 0 ? matched : ["general"];
+  return matched.length > 0 ? matched : [generalFeedbackSection];
 };
 
 export const feedbackEntriesFor = (input: {
   adviserReason: string | null;
   managerReason: string | null;
-}): RequestFeedbackEntry[] => {
+}) => {
   const entries: RequestFeedbackEntry[] = [];
 
-  if (input.adviserReason && input.adviserReason.trim().length > 0) {
+  if (input.adviserReason !== null && input.adviserReason.trim().length > 0) {
     entries.push({
       message: input.adviserReason.trim(),
       sections: sectionsForReason(input.adviserReason),
@@ -675,7 +719,7 @@ export const feedbackEntriesFor = (input: {
     });
   }
 
-  if (input.managerReason && input.managerReason.trim().length > 0) {
+  if (input.managerReason !== null && input.managerReason.trim().length > 0) {
     entries.push({
       message: input.managerReason.trim(),
       sections: sectionsForReason(input.managerReason),
@@ -705,14 +749,9 @@ export const optionalDateToDate = (value: string | null | undefined) => {
 };
 
 export const dateToInputValue = (value: Date | null | undefined) =>
-  value === null || value === undefined
-    ? ""
-    : value.toISOString().slice(0, 10);
+  value === null || value === undefined ? "" : value.toISOString().slice(0, 10);
 
-export const dateOrderProblem = (
-  startValue: string,
-  endValue: string
-): string | null => {
+export const dateOrderProblem = (startValue: string, endValue: string) => {
   if (startValue.length === 0 || endValue.length === 0) {
     return null;
   }

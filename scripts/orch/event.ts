@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { execFileSync } from "node:child_process";
 import { existsSync, appendFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
@@ -42,6 +41,7 @@ const mainRoot =
     existsSync(path.join(candidate, ".orchestration", "offices.json"))
   ) ??
   currentRoot;
+
 const dir = path.join(mainRoot, ".orchestration");
 
 mkdirSync(dir, { recursive: true });

@@ -1,13 +1,14 @@
-#!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 const logsDir = path.join(repoRoot, ".orchestration", "logs");
+
 mkdirSync(logsDir, { recursive: true });
 
 const bun = "/home/chalex/.bun/bin/bun";
+
 const basePath =
   "/home/chalex/.nvm/versions/node/v26.13.1/bin:/home/chalex/.bun/bin:/usr/local/bin:/usr/bin:/bin";
 
@@ -53,7 +54,7 @@ const services: ServiceDef[] = [
 ];
 
 const run = (command: string, args: string[]) =>
-  spawnSync(command, args, { encoding: "utf8" });
+  spawnSync(command, args, { encoding: "utf-8" });
 
 const isActive = (unit: string) =>
   run("systemctl", ["--user", "is-active", "--quiet", unit]).status === 0;
@@ -61,6 +62,7 @@ const isActive = (unit: string) =>
 const startService = (service: ServiceDef) => {
   if (isActive(service.unit)) {
     console.log(`active   ${service.unit}`);
+
     return;
   }
 
@@ -68,6 +70,7 @@ const startService = (service: ServiceDef) => {
   run("systemctl", ["--user", "reset-failed", service.unit]);
 
   const logPath = path.join(logsDir, service.log);
+
   const args = [
     "--user",
     `--unit=${service.unit}`,
@@ -86,11 +89,13 @@ const startService = (service: ServiceDef) => {
     "--",
     ...service.command,
   ];
+
   const result = run("systemd-run", args);
 
   if (result.status !== 0) {
     console.error(`failed   ${service.unit} ${result.stderr.trim()}`);
     process.exitCode = 1;
+
     return;
   }
 
@@ -105,25 +110,40 @@ const stopServices = () => {
   }
 };
 
+const readHealth = async (service: ServiceDef) => {
+  if (service.healthUrl === "") {
+    return "n/a";
+  }
+
+  const response = await fetch(service.healthUrl, {
+    signal: AbortSignal.timeout(2000),
+  }).catch(() => null);
+
+  if (response === null) {
+    return "down";
+  }
+
+  await response.body?.cancel().catch(() => null);
+
+  return `http ${response.status}`;
+};
+
 const showStatus = async () => {
-  for (const service of services) {
-    const active = run("systemctl", [
-      "--user",
-      "is-active",
-      service.unit,
-    ]).stdout.trim();
-    let health = "n/a";
+  const rows = await Promise.all(
+    services.map(async (service) => {
+      const active = run("systemctl", [
+        "--user",
+        "is-active",
+        service.unit,
+      ]).stdout.trim();
 
-    if (service.healthUrl !== "") {
-      const response = await fetch(service.healthUrl, {
-        signal: AbortSignal.timeout(2000),
-      }).catch(() => null);
-      health = response === null ? "down" : `http ${response.status}`;
-      if (response !== null) {
-        await response.body?.cancel().catch(() => undefined);
-      }
-    }
+      const health = await readHealth(service);
 
+      return { active, health, service };
+    })
+  );
+
+  for (const { active, health, service } of rows) {
     console.log(`${active.padEnd(8)} ${health.padEnd(8)} ${service.unit}`);
   }
 };
@@ -138,6 +158,7 @@ if (command === "up") {
   stopServices();
 } else if (command === "restart") {
   stopServices();
+
   for (const service of services) {
     startService(service);
   }

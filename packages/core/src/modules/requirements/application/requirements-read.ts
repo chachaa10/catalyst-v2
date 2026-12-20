@@ -1,5 +1,12 @@
-import { buildRequirementDetail, buildRequirementsList, requirementDateKey } from '@core/modules/requirements/domain/requirements-view';
-import type { RequirementDetailView, RequirementsListView } from '@core/modules/requirements/domain/requirements-view';
+import {
+  buildRequirementDetail,
+  buildRequirementsList,
+  requirementDateKey,
+} from "@core/modules/requirements/domain/requirements-view";
+import type {
+  RequirementDetailView,
+  RequirementsListView,
+} from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 

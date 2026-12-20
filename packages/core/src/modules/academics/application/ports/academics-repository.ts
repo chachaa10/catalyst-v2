@@ -1,3 +1,4 @@
+import type { AcademicsError } from "@core/modules/academics/application/academics-errors";
 import type {
   AdviserOption,
   ArchiveInput,
@@ -18,13 +19,10 @@ import type {
   UpdateTermInput,
 } from "@core/modules/academics/domain/academics";
 import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-import type { AcademicsError } from "@core/modules/academics/application/academics-errors";
-
-type RepositoryEffect<A> = Effect.Effect<A, AcademicsError, TransactionService>;
+type RepositoryEffect<A> = Effect.Effect<A, AcademicsError>;
 
 export interface AcademicsRepositoryContract {
   readonly listTerms: (filter: {

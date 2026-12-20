@@ -43,10 +43,7 @@ import {
 } from "@core/modules/internships/domain/posting-policy";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -515,10 +512,14 @@ const listPostingsWith = async (
   return rows;
 };
 
-const liveOfferWhere = (now: Date): Prisma.OfferWhereInput => ({
-  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-  status: "pending",
-});
+const liveOfferWhere = (now: Date) => {
+  const where: Prisma.OfferWhereInput = {
+    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    status: "pending",
+  };
+
+  return where;
+};
 
 const discoveryPostingSelect = (now: Date) =>
   ({
@@ -597,9 +598,7 @@ const liveOffersIn = (
     0
   );
 
-const toDiscoveryPostingRecord = (
-  recordInput: DiscoveryPostingPayload
-): DiscoveryPostingRecord => {
+const toDiscoveryPostingRecord = (recordInput: DiscoveryPostingPayload) => {
   const record = decodeRow(discoveryPostingPayloadSchema, recordInput);
 
   return {
@@ -643,7 +642,7 @@ const toDiscoveryPostingRecord = (
     slug: record.slug,
     title: record.positionTitle,
     workArrangement: record.workArrangement,
-  };
+  } satisfies DiscoveryPostingRecord;
 };
 
 const publicCompanySelect = {
@@ -659,9 +658,7 @@ type PublicCompanyPayload = Prisma.CompanyGetPayload<{
   select: typeof publicCompanySelect;
 }>;
 
-const toPublicCompany = (
-  recordInput: PublicCompanyPayload
-): CompanyPublicInfo => {
+const toPublicCompany = (recordInput: PublicCompanyPayload) => {
   const record = decodeRow(publicCompanyPayloadSchema, recordInput);
 
   return {
@@ -672,7 +669,7 @@ const toPublicCompany = (
     slug: record.slug,
     verified: true,
     website: record.website,
-  };
+  } satisfies CompanyPublicInfo;
 };
 
 const emptyDiscoveryProfile: DiscoveryProfile = {
@@ -702,7 +699,7 @@ const enrollmentDiscoverySelect = {
 const readDiscoveryProfileFromDb = async (
   db: DatabaseClient,
   input: { now: Date; userId: string }
-): Promise<DiscoveryProfile> => {
+) => {
   const studentId = toBigIntId(input.userId);
 
   if (studentId === null) {
@@ -847,7 +844,7 @@ type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
   select: ReturnType<typeof bookmarkRecordSelect>;
 }>;
 
-const toBookmarkRecord = (recordInput: BookmarkPayload): BookmarkRecord => {
+const toBookmarkRecord = (recordInput: BookmarkPayload) => {
   const record = decodeRow(bookmarkPayloadSchema, recordInput);
   const { posting } = record;
 
@@ -867,7 +864,7 @@ const toBookmarkRecord = (recordInput: BookmarkPayload): BookmarkRecord => {
       liveOffersIn(posting.applications)
     ),
     title: posting.positionTitle,
-  };
+  } satisfies BookmarkRecord;
 };
 
 const savedSearchKeyOf = (id: bigint) =>
@@ -879,7 +876,7 @@ const toSavedSearchRecord = (recordInput: {
   id: bigint;
   name: string | null;
   updatedAt: Date;
-}): SavedSearchRecord => {
+}) => {
   const record = decodeRow(savedSearchRowSchema, recordInput);
 
   return {
@@ -888,7 +885,7 @@ const toSavedSearchRecord = (recordInput: {
     key: savedSearchKeyOf(record.id),
     name: record.name ?? "Untitled search",
     updatedAt: record.updatedAt.toISOString(),
-  };
+  } satisfies SavedSearchRecord;
 };
 
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
@@ -1005,13 +1002,15 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     listProgramOptions: Effect.tryPromise({
       catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
       try: async () => {
-        const records = (
-          await db.program.findMany({
-            orderBy: { abbreviation: "asc" },
-            select: { abbreviation: true, name: true, slug: true },
-            where: { archivedAt: null },
-          })
-        ).map((row) => decodeRow(programOptionRowSchema, row));
+        const rows = await db.program.findMany({
+          orderBy: { abbreviation: "asc" },
+          select: { abbreviation: true, name: true, slug: true },
+          where: { archivedAt: null },
+        });
+
+        const records = rows.map((row) =>
+          decodeRow(programOptionRowSchema, row)
+        );
 
         return records.map((record) => ({
           code: record.abbreviation,
@@ -1058,13 +1057,15 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     listDiscoveryPrograms: Effect.tryPromise({
       catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
       try: async () => {
-        const records = (
-          await db.program.findMany({
-            orderBy: { abbreviation: "asc" },
-            select: { abbreviation: true, name: true, slug: true },
-            where: { archivedAt: null, status: "active" },
-          })
-        ).map((row) => decodeRow(programOptionRowSchema, row));
+        const rows = await db.program.findMany({
+          orderBy: { abbreviation: "asc" },
+          select: { abbreviation: true, name: true, slug: true },
+          where: { archivedAt: null, status: "active" },
+        });
+
+        const records = rows.map((row) =>
+          decodeRow(programOptionRowSchema, row)
+        );
 
         return records.map((record) => ({
           label: `${record.abbreviation} — ${record.name}`,
@@ -1240,12 +1241,12 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             throw internshipValidationError("sign_in_to_update_searches");
           }
 
-          const records = (
-            await db.studentSavedSearch.findMany({
-              select: { id: true },
-              where: { studentId },
-            })
-          ).map((row) => decodeRow(idRowSchema, row));
+          const rows = await db.studentSavedSearch.findMany({
+            select: { id: true },
+            where: { studentId },
+          });
+
+          const records = rows.map((row) => decodeRow(idRowSchema, row));
 
           const match = records.find(
             (record) => savedSearchKeyOf(record.id) === input.key
@@ -1285,12 +1286,12 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             return false;
           }
 
-          const records = (
-            await db.studentSavedSearch.findMany({
-              select: { id: true },
-              where: { studentId },
-            })
-          ).map((row) => decodeRow(idRowSchema, row));
+          const rows = await db.studentSavedSearch.findMany({
+            select: { id: true },
+            where: { studentId },
+          });
+
+          const records = rows.map((row) => decodeRow(idRowSchema, row));
 
           const match = records.find(
             (record) => savedSearchKeyOf(record.id) === input.key
@@ -1443,9 +1444,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies InternshipsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: InternshipsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: InternshipsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createInternshipsRepositoryFor(db)));
 
 export const createPrismaInternshipsRepository = () => {

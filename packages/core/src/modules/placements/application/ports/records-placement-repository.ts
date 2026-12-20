@@ -1,24 +1,18 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type {
   StudentRecordsPlacementFacts,
   StudentScheduleFacts,
 } from "@core/modules/placements/domain/records-placement-view";
-import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
-
-import type { PlacementError } from "../placement-errors";
 
 export interface RecordsPlacementRepositoryContract {
   readonly readStudentPlacement: (input: {
     userId: string;
-  }) => Effect.Effect<
-    StudentRecordsPlacementFacts | null,
-    PlacementError,
-    TransactionService
-  >;
+  }) => Effect.Effect<StudentRecordsPlacementFacts | null, PlacementError>;
   readonly readStudentSchedule: (input: {
     userId: string;
-  }) => Effect.Effect<StudentScheduleFacts, PlacementError, TransactionService>;
+  }) => Effect.Effect<StudentScheduleFacts, PlacementError>;
 }
 
 export class RecordsPlacementRepository extends Context.Service<
