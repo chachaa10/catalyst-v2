@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { ApplicationConflictError } from "./errors/conflict";
 import {
@@ -61,7 +61,12 @@ export const isApplicationError = (value: unknown): value is ApplicationError =>
   value instanceof ApplicationConflictError ||
   value instanceof ApplicationDatabaseError;
 
-export const applicationErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const applicationErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? applicationDatabaseError("authorize", cause)
     : applicationForbiddenError("action_not_allowed");

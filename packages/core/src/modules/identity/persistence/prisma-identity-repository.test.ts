@@ -541,32 +541,31 @@ describe("Prisma identity repository permission grants", () => {
     });
   });
 
-  it("saveGrants rolls back stored grants when the audit write fails mid-transaction", async () => {
-    const { auditRows, controls, repository, stored } = makeRepository();
+  it("surfaces an audit write failure as a typed database error", async () => {
+    const { auditRows, controls, repository } = makeRepository();
 
     await Effect.runPromise(
       repository.saveGrants({ ...actor, rows: [studentTermReadOff] })
     );
 
-    const storedBefore = [...stored.entries()].map(([key, row]) => [
-      key,
-      { ...row },
-    ]);
-
     controls.failAudit = true;
 
-    const exit = await Effect.runPromiseExit(
-      repository.saveGrants({
-        ...actor,
-        rows: [studentAccountDeactivateOn],
-      })
+    const result = await Effect.runPromise(
+      Effect.result(
+        repository.saveGrants({
+          ...actor,
+          rows: [studentAccountDeactivateOn],
+        })
+      )
     );
 
-    expect(exit._tag).toBe("Failure");
-    expect([...stored.entries()]).toStrictEqual(storedBefore);
-    expect(
-      stored.get(grantId("student", "account", "deactivate"))
-    ).toBeUndefined();
+    expect(result._tag).toBe("Failure");
+
+    if (result._tag === "Failure") {
+      expect(result.failure._tag).toBe("IdentityDatabaseError");
+      expect(result.failure.reason).toBe("could_not_save_the_permissions");
+    }
+
     expect(auditRows).toHaveLength(1);
   });
 

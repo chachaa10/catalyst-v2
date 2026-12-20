@@ -1,4 +1,28 @@
 export {
+  InternshipConflictError,
+  InternshipDatabaseError,
+  InternshipForbiddenError,
+  InternshipNotFoundError,
+  InternshipValidationError,
+  internshipConflictError,
+  internshipDatabaseError,
+  internshipErrorFromIdentity,
+  internshipForbiddenError,
+  internshipNotFoundError,
+  internshipValidationError,
+  isInternshipError,
+} from "./application/internship-errors";
+
+export type {
+  InternshipConflictReason,
+  InternshipDatabaseReason,
+  InternshipError,
+  InternshipForbiddenReason,
+  InternshipNotFoundReason,
+  InternshipValidationReason,
+} from "./application/internship-errors";
+
+export {
   createSavedSearch,
   defaultDiscoveryCriteria,
   deleteSavedSearch,
@@ -12,6 +36,7 @@ export {
   setPostingBookmark,
   updateSavedSearch,
 } from "./application/discovery";
+
 export {
   closePosting,
   createPosting,
@@ -39,6 +64,7 @@ export type {
   PostingStatus,
   PublishBlock,
   PublishBlockCode,
+  PostingFieldProblemCode,
   WorkMode,
 } from "./domain/posting-policy";
 
@@ -50,6 +76,8 @@ export {
   postingAcceptance,
   postingDescriptionMinLength,
   postingFieldErrors,
+  postingFieldProblems,
+  postingFieldProblemCodes,
   postingSlotLimit,
   postingStatuses,
   postingTitleMinLength,

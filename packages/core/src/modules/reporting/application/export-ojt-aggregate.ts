@@ -1,5 +1,4 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   OjtAggregate,
   OjtAggregateFilter,
@@ -7,10 +6,15 @@ import type {
 import { isPlacementStatus } from "@core/modules/reporting/domain/ojt-aggregate";
 import { ojtAggregateCsv } from "@core/modules/reporting/domain/ojt-aggregate-csv";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError, validationError } from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
+import {
+  reportingDatabaseError,
+  reportingForbiddenError,
+  reportingValidationError,
+} from "./reporting-errors";
+import { authorizeReporting } from "./transaction";
 
 export const loadOjtAggregate = Effect.fn("reporting.loadOjtAggregate")(
   function* loadOjtAggregate(input: {
@@ -18,7 +22,7 @@ export const loadOjtAggregate = Effect.fn("reporting.loadOjtAggregate")(
     actor: Actor;
     filter?: OjtAggregateFilter;
   }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: input.action,
       actor: input.actor,
       resource: "report",
@@ -26,17 +30,15 @@ export const loadOjtAggregate = Effect.fn("reporting.loadOjtAggregate")(
     });
 
     if (input.actor.role !== "admin") {
-      return yield* forbiddenError(
-        "The OJT totals belong to the Admin report."
+      return yield* reportingForbiddenError(
+        "the_ojt_totals_belong_to_the_admin_report"
       );
     }
 
     const status = input.filter?.status ?? null;
 
     if (status !== null && !isPlacementStatus(status)) {
-      return yield* validationError(
-        `Choose one of the placement states: ${["active", "completed", "ended"].join(", ")}.`
-      );
+      return yield* reportingValidationError("choose_a_placement_state");
     }
 
     const repository = yield* ReportingRepository;
@@ -84,7 +86,9 @@ export const exportOjtAggregate = Effect.fn("reporting.exportOjtAggregate")(
       outcome: "done",
       targetId: null,
       targetType: "report",
-    });
+    }).pipe(
+      Effect.mapError((cause) => reportingDatabaseError("record_audit", cause))
+    );
 
     return {
       exportedAt: now.toISOString(),

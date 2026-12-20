@@ -1,13 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type {
   PlacementStatus as DbPlacementStatus,
   PostingStatus as DbPostingStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import {
+  internshipConflictError,
+  internshipDatabaseError,
+  internshipNotFoundError,
+  internshipValidationError,
+  isInternshipError,
+} from "@core/modules/internships/application/internship-errors";
+import type { InternshipDatabaseReason } from "@core/modules/internships/application/internship-errors";
 import type {
+  InternshipsRepositoryContract,
   PostingWriteInput,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
@@ -33,14 +41,12 @@ import {
   canPublishPosting,
   canReopenPosting,
 } from "@core/modules/internships/domain/posting-policy";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 const ongoingPlacementStatuses: DbPlacementStatus[] = [
@@ -145,15 +151,10 @@ const postingSelect = {
 
 type PostingRecord = Prisma.PostingGetPayload<{ select: typeof postingSelect }>;
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TransactionClient = DatabaseClient;
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  return databaseError(fallback);
-};
+const asInternshipError = (cause: unknown, reason: InternshipDatabaseReason) =>
+  isInternshipError(cause) ? cause : internshipDatabaseError(reason, cause);
 
 const trimmedOrNull = (value: string | null) => {
   if (value === null) {
@@ -272,7 +273,7 @@ const resolveProgramId = async (client: TransactionClient, ref: string) => {
   });
 
   if (program === null) {
-    throw validationError("Choose the program for the posting.");
+    throw internshipValidationError("choose_the_program_for_the_posting");
   }
 
   return program.id;
@@ -285,7 +286,7 @@ const resolveCompany = async (client: TransactionClient, ref: string) => {
   });
 
   if (company === null) {
-    throw validationError("Choose the company for the posting.");
+    throw internshipValidationError("choose_the_company_for_the_posting");
   }
 
   return company;
@@ -306,7 +307,7 @@ const readPosting = async (
     (record.company.slug !== companyId &&
       String(record.companyId) !== companyId)
   ) {
-    throw notFoundError("Posting not found.");
+    throw internshipNotFoundError("posting_not_found");
   }
 
   return record;
@@ -332,13 +333,13 @@ const actorBigIntId = (actorId: string) => {
   const id = toBigIntId(actorId);
 
   if (id === null) {
-    throw validationError("The account is invalid.");
+    throw internshipValidationError("the_account_is_invalid");
   }
 
   return id;
 };
 
-type PostingReader = Pick<Database, "enrollment" | "posting">;
+type PostingReader = Pick<DatabaseClient, "enrollment" | "posting">;
 
 const findEmployerPostings = async (
   client: PostingReader,
@@ -561,7 +562,10 @@ const remainingAfterReservations = (
 const liveOffersIn = (
   applications: readonly { readonly offers: readonly unknown[] }[]
 ) =>
-  applications.reduce((total, application) => total + application.offers.length, 0);
+  applications.reduce(
+    (total, application) => total + application.offers.length,
+    0
+  );
 
 const toDiscoveryPostingRecord = (
   record: DiscoveryPostingPayload
@@ -654,7 +658,7 @@ const enrollmentDiscoverySelect = {
 } as const;
 
 const readDiscoveryProfileFromDb = async (
-  db: Database,
+  db: DatabaseClient,
   input: { now: Date; userId: string }
 ): Promise<DiscoveryProfile> => {
   const studentId = toBigIntId(input.userId);
@@ -672,6 +676,7 @@ const readDiscoveryProfileFromDb = async (
       term: { status: "active" },
     },
   });
+
   const latestEnrollment =
     activeEnrollment ??
     (await db.enrollment.findFirst({
@@ -733,39 +738,40 @@ const readDiscoveryProfileFromDb = async (
   };
 };
 
-const bookmarkRecordSelect = (now: Date) => ({
-  posting: {
-    select: {
-      _count: {
-        select: {
-          placements: { where: { status: { in: ongoingPlacementStatuses } } },
+const bookmarkRecordSelect = (now: Date) =>
+  ({
+    posting: {
+      select: {
+        _count: {
+          select: {
+            placements: { where: { status: { in: ongoingPlacementStatuses } } },
+          },
         },
-      },
-      applications: {
-        select: {
-          offers: { where: liveOfferWhere(now), select: { id: true } },
+        applications: {
+          select: {
+            offers: { where: liveOfferWhere(now), select: { id: true } },
+          },
         },
+        archivedAt: true,
+        availableSlots: true,
+        company: {
+          select: { archivedAt: true, registeredName: true, status: true },
+        },
+        deadline: true,
+        location: true,
+        positionTitle: true,
+        slug: true,
+        status: true,
       },
-      archivedAt: true,
-      availableSlots: true,
-      company: {
-        select: { archivedAt: true, registeredName: true, status: true },
-      },
-      deadline: true,
-      location: true,
-      positionTitle: true,
-      slug: true,
-      status: true,
     },
-  },
-}) satisfies Prisma.StudentBookmarkSelect;
+  }) satisfies Prisma.StudentBookmarkSelect;
 
 type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
   select: ReturnType<typeof bookmarkRecordSelect>;
 }>;
 
 const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
-  const posting = record.posting;
+  const { posting } = record;
 
   return {
     capacity: posting.availableSlots,
@@ -787,10 +793,7 @@ const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
 };
 
 const savedSearchKeyOf = (id: bigint) =>
-  createHash("sha256")
-    .update(`saved-search:${id}`)
-    .digest("hex")
-    .slice(0, 24);
+  createHash("sha256").update(`saved-search:${id}`).digest("hex").slice(0, 24);
 
 const toSavedSearchRecord = (record: {
   createdAt: Date;
@@ -806,526 +809,598 @@ const toSavedSearchRecord = (record: {
   updatedAt: record.updatedAt.toISOString(),
 });
 
-export const createPrismaInternshipsRepository = (db: Database) => ({
-  closePosting: (input: PostingTargetInput & { reason: string }) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not close the posting."),
-      try: async () =>
-        await db.$transaction(async (tx) => {
-          const record = await readPosting(
-            tx,
-            input.postingId,
-            input.companyId
-          );
-
-          if (!canClosePosting(factsOf(record))) {
-            throw conflictError("Only a published posting closes.");
-          }
-
-          const updated = await tx.posting.update({
-            data: {
-              closedAt: new Date(),
-              reviewReason: input.reason,
-              status: "closed",
-            },
-            select: postingSelect,
-            where: { id: record.id },
-          });
-
-          await appendAuditRow(tx, {
-            action: "posting.close",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { companyId: record.company.slug },
-            outcome: "done",
-            reason: input.reason,
-            targetId: record.slug,
-            targetType: "posting",
-          });
-
-          return toDetail(updated);
-        }),
-    }),
-
-  createPosting: (input: PostingWriteInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not create the posting."),
-      try: async () =>
-        await db.$transaction(async (tx) => {
-          const company = await resolveCompany(tx, input.companyId);
-          const programId = await resolveProgramId(tx, input.programId);
-          const createdById = actorBigIntId(input.actorId);
-
-          const created = await tx.posting.create({
-            data: {
-              ...writeFields(input),
-              companyId: company.id,
-              createdById,
-              eligibleAllPrograms: false,
-              postingPrograms: { create: { programId } },
-              slug: postingSlug(input.input.title),
-              status: "draft",
-            },
-            select: postingSelect,
-          });
-
-          await appendAuditRow(tx, {
-            action: "posting.create",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { programId: input.programId, slots: input.input.slots },
-            outcome: "done",
-            targetId: created.slug,
-            targetType: "posting",
-          });
-
-          return toDetail(created);
-        }),
-    }),
-
-  getPosting: (id: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the posting."),
-      try: async () => {
-        const record = await db.posting.findFirst({
-          select: postingSelect,
-          where: { archivedAt: null, ...slugOrIdWhere(id) },
-        });
-
-        return record === null ? null : toDetail(record);
-      },
-    }),
-
-  getPostingFacts: (id: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the posting."),
-      try: async () => {
-        const record = await db.posting.findFirst({
-          select: postingSelect,
-          where: { archivedAt: null, ...slugOrIdWhere(id) },
-        });
-
-        return record === null ? null : factsOf(record);
-      },
-    }),
-
-  listProgramOptions: Effect.tryPromise({
-    catch: (cause) => asAppError(cause, "Could not read the programs."),
-    try: async () => {
-      const records = await db.program.findMany({
-        orderBy: { abbreviation: "asc" },
-        select: { abbreviation: true, name: true, slug: true },
-        where: { archivedAt: null },
-      });
-
-      return records.map((record) => ({
-        code: record.abbreviation,
-        id: record.slug,
-        name: record.name,
-      }));
-    },
-  }),
-
-  listPostings: (query: PostingsQuery) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the postings."),
-      try: async () => await listPostingsWith(db, query),
-    }),
-
-  readDiscoveryProfile: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read your profile details."),
-      try: async () => await readDiscoveryProfileFromDb(db, input),
-    }),
-
-  listDiscoveryPostings: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read the internship postings."),
-      try: async () => {
-        const records = await db.posting.findMany({
-          orderBy: [{ deadline: "asc" }, { slug: "asc" }],
-          select: discoveryPostingSelect(input.now),
-          where: {
-            archivedAt: null,
-            availableSlots: { gt: 0 },
-            company: { archivedAt: null, status: "verified" },
-            status: "published",
-          },
-        });
-
-        return records.map(toDiscoveryPostingRecord);
-      },
-    }),
-
-  listDiscoveryPrograms: Effect.tryPromise({
-    catch: (cause) => asAppError(cause, "Could not read the programs."),
-    try: async () => {
-      const records = await db.program.findMany({
-        orderBy: { abbreviation: "asc" },
-        select: { abbreviation: true, name: true, slug: true },
-        where: { archivedAt: null, status: "active" },
-      });
-
-      return records.map((record) => ({
-        label: `${record.abbreviation} — ${record.name}`,
-        slug: record.slug,
-      }));
-    },
-  }),
-
-  listPublicCompanies: Effect.tryPromise({
-    catch: (cause) => asAppError(cause, "Could not read the companies."),
-    try: async () => {
-      const records = await db.company.findMany({
-        orderBy: { registeredName: "asc" },
-        select: publicCompanySelect,
-        where: { archivedAt: null, status: "verified" },
-      });
-
-      return records.map(toPublicCompany);
-    },
-  }),
-
-  getPublicCompany: (companyId) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the company."),
-      try: async () => {
-        const record = await db.company.findFirst({
-          select: publicCompanySelect,
-          where: { archivedAt: null, slug: companyId, status: "verified" },
-        });
-
-        return record === null ? null : toPublicCompany(record);
-      },
-    }),
-
-  listBookmarkRecords: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read your saved bookmarks."),
-      try: async () => {
-        const studentId = toBigIntId(input.userId);
-
-        if (studentId === null) {
-          return [];
-        }
-
-        const records = await db.studentBookmark.findMany({
-          orderBy: { createdAt: "desc" },
-          select: bookmarkRecordSelect(input.now),
-          where: { studentId },
-        });
-
-        return records.map(toBookmarkRecord);
-      },
-    }),
-
-  addBookmark: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not save the bookmark."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          throw validationError("Sign in to save bookmarks.");
-        }
-
-        const posting = await db.posting.findFirst({
-          select: { id: true },
-          where: { archivedAt: null, slug: input.postingId },
-        });
-
-        if (posting === null) {
-          throw notFoundError("Posting not found.");
-        }
-
-        await db.studentBookmark.upsert({
-          create: { postingId: posting.id, studentId },
-          update: {},
-          where: {
-            studentId_postingId: { postingId: posting.id, studentId },
-          },
-        });
-      },
-    }),
-
-  removeBookmark: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not remove the bookmark."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          return false;
-        }
-
-        const result = await db.studentBookmark.deleteMany({
-          where: { posting: { slug: input.postingId }, studentId },
-        });
-
-        return result.count > 0;
-      },
-    }),
-
-  listSavedSearches: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read your saved searches."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          return [];
-        }
-
-        const records = await db.studentSavedSearch.findMany({
-          orderBy: { createdAt: "desc" },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
-          where: { studentId },
-        });
-
-        return records.map(toSavedSearchRecord);
-      },
-    }),
-
-  createSavedSearch: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not save the search."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          throw validationError("Sign in to save searches.");
-        }
-
-        const record = await db.studentSavedSearch.create({
-          data: {
-            filters: input.filters as Prisma.InputJsonValue,
-            name: input.name,
-            studentId,
-          },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
-        });
-
-        return toSavedSearchRecord(record);
-      },
-    }),
-
-  updateSavedSearch: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not update the search."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          throw validationError("Sign in to update searches.");
-        }
-
-        const records = await db.studentSavedSearch.findMany({
-          select: { id: true },
-          where: { studentId },
-        });
-        const match = records.find(
-          (record) => savedSearchKeyOf(record.id) === input.key
-        );
-
-        if (match === undefined) {
-          throw notFoundError("Saved search not found.");
-        }
-
-        const record = await db.studentSavedSearch.update({
-          data: {
-            filters: input.filters as Prisma.InputJsonValue,
-            name: input.name,
-          },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
-          where: { id: match.id },
-        });
-
-        return toSavedSearchRecord(record);
-      },
-    }),
-
-  deleteSavedSearch: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not delete the search."),
-      try: async () => {
-        const studentId = toBigIntId(input.studentId);
-
-        if (studentId === null) {
-          return false;
-        }
-
-        const records = await db.studentSavedSearch.findMany({
-          select: { id: true },
-          where: { studentId },
-        });
-        const match = records.find(
-          (record) => savedSearchKeyOf(record.id) === input.key
-        );
-
-        if (match === undefined) {
-          return false;
-        }
-
-        await db.studentSavedSearch.delete({ where: { id: match.id } });
-
-        return true;
-      },
-    }),
-
-  publishPosting: (input: PostingTargetInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not publish the posting."),
-      try: async () =>
-        await db.$transaction(async (tx) => {
-          const current = await readPosting(
-            tx,
-            input.postingId,
-            input.companyId
-          );
-
-          if (!canPublishPosting(factsOf(current), new Date())) {
-            throw conflictError(
-              "The posting is not a draft with a free slot and a future deadline."
+const createInternshipsRepositoryFor = (db: DatabaseClient) =>
+  ({
+    closePosting: (input: PostingTargetInput & { reason: string }) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_close_the_posting"),
+        try: async () =>
+          await (async () => {
+            const record = await readPosting(
+              db,
+              input.postingId,
+              input.companyId
             );
-          }
 
-          const updated = await tx.posting.update({
-            data: {
-              publishedAt: new Date(),
-              reviewReason: null,
+            if (!canClosePosting(factsOf(record))) {
+              throw internshipConflictError("only_a_published_posting_closes");
+            }
+
+            const updated = await db.posting.update({
+              data: {
+                closedAt: new Date(),
+                reviewReason: input.reason,
+                status: "closed",
+              },
+              select: postingSelect,
+              where: { id: record.id },
+            });
+
+            await appendAuditRow(db, {
+              action: "posting.close",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { companyId: record.company.slug },
+              outcome: "done",
+              reason: input.reason,
+              targetId: record.slug,
+              targetType: "posting",
+            });
+
+            return toDetail(updated);
+          })(),
+      }),
+
+    createPosting: (input: PostingWriteInput) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_create_the_posting"),
+        try: async () =>
+          await (async () => {
+            const company = await resolveCompany(db, input.companyId);
+            const programId = await resolveProgramId(db, input.programId);
+            const createdById = actorBigIntId(input.actorId);
+
+            const created = await db.posting.create({
+              data: {
+                ...writeFields(input),
+                companyId: company.id,
+                createdById,
+                eligibleAllPrograms: false,
+                postingPrograms: { create: { programId } },
+                slug: postingSlug(input.input.title),
+                status: "draft",
+              },
+              select: postingSelect,
+            });
+
+            await appendAuditRow(db, {
+              action: "posting.create",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: {
+                programId: input.programId,
+                slots: input.input.slots,
+              },
+              outcome: "done",
+              targetId: created.slug,
+              targetType: "posting",
+            });
+
+            return toDetail(created);
+          })(),
+      }),
+
+    getPosting: (id: string) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_the_posting"),
+        try: async () => {
+          const record = await db.posting.findFirst({
+            select: postingSelect,
+            where: { archivedAt: null, ...slugOrIdWhere(id) },
+          });
+
+          return record === null ? null : toDetail(record);
+        },
+      }),
+
+    getPostingFacts: (id: string) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_the_posting"),
+        try: async () => {
+          const record = await db.posting.findFirst({
+            select: postingSelect,
+            where: { archivedAt: null, ...slugOrIdWhere(id) },
+          });
+
+          return record === null ? null : factsOf(record);
+        },
+      }),
+
+    listProgramOptions: Effect.tryPromise({
+      catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
+      try: async () => {
+        const records = await db.program.findMany({
+          orderBy: { abbreviation: "asc" },
+          select: { abbreviation: true, name: true, slug: true },
+          where: { archivedAt: null },
+        });
+
+        return records.map((record) => ({
+          code: record.abbreviation,
+          id: record.slug,
+          name: record.name,
+        }));
+      },
+    }),
+
+    listPostings: (query: PostingsQuery) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_the_postings"),
+        try: async () => await listPostingsWith(db, query),
+      }),
+
+    readDiscoveryProfile: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_your_profile_details"),
+        try: async () => await readDiscoveryProfileFromDb(db, input),
+      }),
+
+    listDiscoveryPostings: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_the_internship_postings"),
+        try: async () => {
+          const records = await db.posting.findMany({
+            orderBy: [{ deadline: "asc" }, { slug: "asc" }],
+            select: discoveryPostingSelect(input.now),
+            where: {
+              archivedAt: null,
+              availableSlots: { gt: 0 },
+              company: { archivedAt: null, status: "verified" },
               status: "published",
             },
-            select: postingSelect,
-            where: { id: current.id },
           });
 
-          await appendAuditRow(tx, {
-            action: "posting.publish",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            outcome: "done",
-            targetId: current.slug,
-            targetType: "posting",
-          });
+          return records.map(toDiscoveryPostingRecord);
+        },
+      }),
 
-          return toDetail(updated);
-        }),
+    listDiscoveryPrograms: Effect.tryPromise({
+      catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
+      try: async () => {
+        const records = await db.program.findMany({
+          orderBy: { abbreviation: "asc" },
+          select: { abbreviation: true, name: true, slug: true },
+          where: { archivedAt: null, status: "active" },
+        });
+
+        return records.map((record) => ({
+          label: `${record.abbreviation} — ${record.name}`,
+          slug: record.slug,
+        }));
+      },
     }),
 
-  reopenPosting: (input: PostingTargetInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not reopen the posting."),
-      try: async () =>
-        await db.$transaction(async (tx) => {
-          const current = await readPosting(
-            tx,
-            input.postingId,
-            input.companyId
+    listPublicCompanies: Effect.tryPromise({
+      catch: (cause) =>
+        asInternshipError(cause, "could_not_read_the_companies"),
+      try: async () => {
+        const records = await db.company.findMany({
+          orderBy: { registeredName: "asc" },
+          select: publicCompanySelect,
+          where: { archivedAt: null, status: "verified" },
+        });
+
+        return records.map(toPublicCompany);
+      },
+    }),
+
+    getPublicCompany: (companyId) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_the_company"),
+        try: async () => {
+          const record = await db.company.findFirst({
+            select: publicCompanySelect,
+            where: { archivedAt: null, slug: companyId, status: "verified" },
+          });
+
+          return record === null ? null : toPublicCompany(record);
+        },
+      }),
+
+    listBookmarkRecords: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_your_saved_bookmarks"),
+        try: async () => {
+          const studentId = toBigIntId(input.userId);
+
+          if (studentId === null) {
+            return [];
+          }
+
+          const records = await db.studentBookmark.findMany({
+            orderBy: { createdAt: "desc" },
+            select: bookmarkRecordSelect(input.now),
+            where: { studentId },
+          });
+
+          return records.map(toBookmarkRecord);
+        },
+      }),
+
+    addBookmark: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_save_the_bookmark"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            throw internshipValidationError("sign_in_to_save_bookmarks");
+          }
+
+          const posting = await db.posting.findFirst({
+            select: { id: true },
+            where: { archivedAt: null, slug: input.postingId },
+          });
+
+          if (posting === null) {
+            throw internshipNotFoundError("posting_not_found");
+          }
+
+          await db.studentBookmark.upsert({
+            create: { postingId: posting.id, studentId },
+            update: {},
+            where: {
+              studentId_postingId: { postingId: posting.id, studentId },
+            },
+          });
+        },
+      }),
+
+    removeBookmark: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_remove_the_bookmark"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            return false;
+          }
+
+          const result = await db.studentBookmark.deleteMany({
+            where: { posting: { slug: input.postingId }, studentId },
+          });
+
+          return result.count > 0;
+        },
+      }),
+
+    listSavedSearches: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_read_your_saved_searches"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            return [];
+          }
+
+          const records = await db.studentSavedSearch.findMany({
+            orderBy: { createdAt: "desc" },
+            select: {
+              createdAt: true,
+              filters: true,
+              id: true,
+              name: true,
+              updatedAt: true,
+            },
+            where: { studentId },
+          });
+
+          return records.map(toSavedSearchRecord);
+        },
+      }),
+
+    createSavedSearch: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asInternshipError(cause, "could_not_save_the_search"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            throw internshipValidationError("sign_in_to_save_searches");
+          }
+
+          const record = await db.studentSavedSearch.create({
+            data: {
+              filters: input.filters as Prisma.InputJsonValue,
+              name: input.name,
+              studentId,
+            },
+            select: {
+              createdAt: true,
+              filters: true,
+              id: true,
+              name: true,
+              updatedAt: true,
+            },
+          });
+
+          return toSavedSearchRecord(record);
+        },
+      }),
+
+    updateSavedSearch: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_update_the_search"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            throw internshipValidationError("sign_in_to_update_searches");
+          }
+
+          const records = await db.studentSavedSearch.findMany({
+            select: { id: true },
+            where: { studentId },
+          });
+
+          const match = records.find(
+            (record) => savedSearchKeyOf(record.id) === input.key
           );
 
-          if (!canReopenPosting(factsOf(current), new Date())) {
-            throw conflictError(
-              "A posting reopens before its deadline while the term is active."
-            );
+          if (match === undefined) {
+            throw internshipNotFoundError("saved_search_not_found");
           }
 
-          const updated = await tx.posting.update({
-            data: { closedAt: null, reviewReason: null, status: "published" },
-            select: postingSelect,
-            where: { id: current.id },
+          const record = await db.studentSavedSearch.update({
+            data: {
+              filters: input.filters as Prisma.InputJsonValue,
+              name: input.name,
+            },
+            select: {
+              createdAt: true,
+              filters: true,
+              id: true,
+              name: true,
+              updatedAt: true,
+            },
+            where: { id: match.id },
           });
 
-          await appendAuditRow(tx, {
-            action: "posting.reopen",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            outcome: "done",
-            targetId: current.slug,
-            targetType: "posting",
+          return toSavedSearchRecord(record);
+        },
+      }),
+
+    deleteSavedSearch: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_delete_the_search"),
+        try: async () => {
+          const studentId = toBigIntId(input.studentId);
+
+          if (studentId === null) {
+            return false;
+          }
+
+          const records = await db.studentSavedSearch.findMany({
+            select: { id: true },
+            where: { studentId },
           });
 
-          return toDetail(updated);
-        }),
-    }),
-
-  updatePosting: (input: PostingWriteInput & { postingId: string }) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not save the posting."),
-      try: async () =>
-        await db.$transaction(async (tx) => {
-          const current = await readPosting(
-            tx,
-            input.postingId,
-            input.companyId
+          const match = records.find(
+            (record) => savedSearchKeyOf(record.id) === input.key
           );
 
-          const facts = factsOf(current);
-
-          if (!canEditPosting(facts)) {
-            throw conflictError(
-              current._count.applications > 0
-                ? "Close the posting and open a new one after the first application."
-                : "A closed posting does not change."
-            );
+          if (match === undefined) {
+            return false;
           }
 
-          if (input.input.slots < facts.filledSlots) {
-            throw conflictError(
-              "The slots cannot fall below the filled slots."
+          await db.studentSavedSearch.delete({ where: { id: match.id } });
+
+          return true;
+        },
+      }),
+
+    publishPosting: (input: PostingTargetInput) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_publish_the_posting"),
+        try: async () =>
+          await (async () => {
+            const current = await readPosting(
+              db,
+              input.postingId,
+              input.companyId
             );
-          }
 
-          const programId = await resolveProgramId(tx, input.programId);
+            if (!canPublishPosting(factsOf(current), new Date())) {
+              throw internshipConflictError(
+                "the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline"
+              );
+            }
 
-          await tx.postingProgram.deleteMany({
-            where: { postingId: current.id },
-          });
-          await tx.postingProgram.create({
-            data: { postingId: current.id, programId },
-          });
+            const updated = await db.posting.update({
+              data: {
+                publishedAt: new Date(),
+                reviewReason: null,
+                status: "published",
+              },
+              select: postingSelect,
+              where: { id: current.id },
+            });
 
-          const updated = await tx.posting.update({
-            data: writeFields(input),
-            select: postingSelect,
-            where: { id: current.id },
-          });
+            await appendAuditRow(db, {
+              action: "posting.publish",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "done",
+              targetId: current.slug,
+              targetType: "posting",
+            });
 
-          await appendAuditRow(tx, {
-            action: "posting.update",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { slots: input.input.slots },
-            outcome: "done",
-            targetId: current.slug,
-            targetType: "posting",
-          });
+            return toDetail(updated);
+          })(),
+      }),
 
-          return toDetail(updated);
-        }),
-    }),
-});
+    reopenPosting: (input: PostingTargetInput) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_reopen_the_posting"),
+        try: async () =>
+          await (async () => {
+            const current = await readPosting(
+              db,
+              input.postingId,
+              input.companyId
+            );
+
+            if (!canReopenPosting(factsOf(current), new Date())) {
+              throw internshipConflictError(
+                "a_posting_reopens_before_its_deadline_while_the_term_is_active"
+              );
+            }
+
+            const updated = await db.posting.update({
+              data: { closedAt: null, reviewReason: null, status: "published" },
+              select: postingSelect,
+              where: { id: current.id },
+            });
+
+            await appendAuditRow(db, {
+              action: "posting.reopen",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              outcome: "done",
+              targetId: current.slug,
+              targetType: "posting",
+            });
+
+            return toDetail(updated);
+          })(),
+      }),
+
+    updatePosting: (input: PostingWriteInput & { postingId: string }) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asInternshipError(cause, "could_not_save_the_posting"),
+        try: async () =>
+          await (async () => {
+            const current = await readPosting(
+              db,
+              input.postingId,
+              input.companyId
+            );
+
+            const facts = factsOf(current);
+
+            if (!canEditPosting(facts)) {
+              throw internshipConflictError(
+                current._count.applications > 0
+                  ? "close_the_posting_and_open_a_new_one_after_the_first_application"
+                  : "a_closed_posting_does_not_change"
+              );
+            }
+
+            if (input.input.slots < facts.filledSlots) {
+              throw internshipConflictError(
+                "the_slots_cannot_fall_below_the_filled_slots"
+              );
+            }
+
+            const programId = await resolveProgramId(db, input.programId);
+
+            await db.postingProgram.deleteMany({
+              where: { postingId: current.id },
+            });
+            await db.postingProgram.create({
+              data: { postingId: current.id, programId },
+            });
+
+            const updated = await db.posting.update({
+              data: writeFields(input),
+              select: postingSelect,
+              where: { id: current.id },
+            });
+
+            await appendAuditRow(db, {
+              action: "posting.update",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { slots: input.input.slots },
+              outcome: "done",
+              targetId: current.slug,
+              targetType: "posting",
+            });
+
+            return toDetail(updated);
+          })(),
+      }),
+  }) satisfies InternshipsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: InternshipsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createInternshipsRepositoryFor(db)));
+
+export const createPrismaInternshipsRepository = () => {
+  const repository: InternshipsRepositoryContract = {
+    closePosting: (input) =>
+      runOnRepository((repo) => repo.closePosting(input)),
+    createPosting: (input) =>
+      runOnRepository((repo) => repo.createPosting(input)),
+    getPostingFacts: (id) =>
+      runOnRepository((repo) => repo.getPostingFacts(id)),
+    getPosting: (id) => runOnRepository((repo) => repo.getPosting(id)),
+    listProgramOptions: runOnRepository((repo) => repo.listProgramOptions),
+    listPostings: (query) =>
+      runOnRepository((repo) => repo.listPostings(query)),
+    readDiscoveryProfile: (input) =>
+      runOnRepository((repo) => repo.readDiscoveryProfile(input)),
+    listDiscoveryPostings: (input) =>
+      runOnRepository((repo) => repo.listDiscoveryPostings(input)),
+    listDiscoveryPrograms: runOnRepository(
+      (repo) => repo.listDiscoveryPrograms
+    ),
+    listPublicCompanies: runOnRepository((repo) => repo.listPublicCompanies),
+    getPublicCompany: (companyId) =>
+      runOnRepository((repo) => repo.getPublicCompany(companyId)),
+    listBookmarkRecords: (input) =>
+      runOnRepository((repo) => repo.listBookmarkRecords(input)),
+    addBookmark: (input) => runOnRepository((repo) => repo.addBookmark(input)),
+    removeBookmark: (input) =>
+      runOnRepository((repo) => repo.removeBookmark(input)),
+    listSavedSearches: (input) =>
+      runOnRepository((repo) => repo.listSavedSearches(input)),
+    createSavedSearch: (input) =>
+      runOnRepository((repo) => repo.createSavedSearch(input)),
+    updateSavedSearch: (input) =>
+      runOnRepository((repo) => repo.updateSavedSearch(input)),
+    deleteSavedSearch: (input) =>
+      runOnRepository((repo) => repo.deleteSavedSearch(input)),
+    publishPosting: (input) =>
+      runOnRepository((repo) => repo.publishPosting(input)),
+    reopenPosting: (input) =>
+      runOnRepository((repo) => repo.reopenPosting(input)),
+    updatePosting: (input) =>
+      runOnRepository((repo) => repo.updatePosting(input)),
+  };
+
+  return repository;
+};
 
 interface PostingTargetInput {
   actorId: string;

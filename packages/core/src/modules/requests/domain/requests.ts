@@ -15,6 +15,29 @@ export type RequestStatusGroup = "open" | "closed";
 
 export type RequestStatusFilter = "all" | RequestStatusGroup;
 
+export type RequestFieldErrorReason =
+  | "acknowledgment_required"
+  | "choose_company_from_records"
+  | "choose_placement_company"
+  | "choose_placement_request_type"
+  | "choose_reason_category"
+  | "choose_replacement_readiness"
+  | "choose_valid_reason_category"
+  | "choose_valid_replacement_readiness"
+  | "cancellation_after_deployment"
+  | "concern_acknowledgment_required"
+  | "details_too_long"
+  | "details_too_short"
+  | "effective_date_past"
+  | "invalid_effective_date"
+  | "keep_explanation_too_long"
+  | "placement_request_type_unavailable"
+  | "reason_too_long"
+  | "reason_too_short"
+  | "subject_too_long"
+  | "subject_too_short"
+  | "termination_before_deployment";
+
 export const placementChangeTypes = [
   "cancellation",
   "termination",
@@ -486,16 +509,15 @@ export interface ConcernNormalized {
 }
 
 export interface DraftValidation<Value> {
-  readonly fieldErrors: Record<string, string>;
+  readonly fieldErrors: Record<string, RequestFieldErrorReason>;
   readonly value: Value | null;
 }
 
 export class RequestValidationError extends Data.TaggedError(
   "RequestValidationError"
 )<{
-  readonly code: "VALIDATION";
   readonly fieldErrors: Record<string, string>;
-  readonly message: string;
+  readonly transient: false;
 }> {}
 
 const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/u;
@@ -536,29 +558,26 @@ export const validatePlacementRequestDraft = (
   draft: PlacementRequestDraftInput,
   context: { readonly status: string; readonly today: string }
 ): DraftValidation<PlacementRequestNormalized> => {
-  const fieldErrors: Record<string, string> = {};
+  const fieldErrors: Record<string, RequestFieldErrorReason> = {};
   const requestTypeRaw = draft.requestType.trim();
   const eligible = placementEligibleTypesForStatus(context.status);
   let requestType: PlacementChangeType | null = null;
 
   if (!isPlacementChangeType(requestTypeRaw)) {
-    fieldErrors["requestType"] = "Choose a placement request type.";
+    fieldErrors["requestType"] = "choose_placement_request_type";
   } else if (eligible.some((candidate) => candidate === requestTypeRaw)) {
     requestType = requestTypeRaw;
   } else {
     if (requestTypeRaw === "cancellation" && context.status === "active") {
-      fieldErrors["requestType"] =
-        "Cancellation is not available after deployment. Use termination or transfer.";
+      fieldErrors["requestType"] = "cancellation_after_deployment";
     } else if (
       requestTypeRaw === "termination" &&
       (context.status === "pending_requirements" ||
         context.status === "pending_deployment")
     ) {
-      fieldErrors["requestType"] =
-        "Termination is not available before deployment. Use cancellation or transfer.";
+      fieldErrors["requestType"] = "termination_before_deployment";
     } else {
-      fieldErrors["requestType"] =
-        "That placement request type is not available for your placement now.";
+      fieldErrors["requestType"] = "placement_request_type_unavailable";
     }
   }
 
@@ -566,22 +585,19 @@ export const validatePlacementRequestDraft = (
   let category: PlacementReasonCategory | null = null;
 
   if (categoryRaw.length === 0) {
-    fieldErrors["category"] =
-      "Choose the reason category that fits this request.";
+    fieldErrors["category"] = "choose_reason_category";
   } else if (isPlacementReasonCategory(categoryRaw)) {
     category = categoryRaw;
   } else {
-    fieldErrors["category"] = "Choose a valid reason category.";
+    fieldErrors["category"] = "choose_valid_reason_category";
   }
 
   const reason = draft.reason.trim();
 
   if (reason.length < placementReasonMinLength) {
-    fieldErrors["reason"] =
-      `Give at least ${placementReasonMinLength} characters to explain the request.`;
+    fieldErrors["reason"] = "reason_too_short";
   } else if (reason.length > placementReasonMaxLength) {
-    fieldErrors["reason"] =
-      `Keep the explanation to ${placementReasonMaxLength} characters or fewer.`;
+    fieldErrors["reason"] = "keep_explanation_too_long";
   }
 
   const effectiveDateRaw = draft.effectiveDate.trim();
@@ -589,9 +605,9 @@ export const validatePlacementRequestDraft = (
 
   if (effectiveDateRaw.length > 0) {
     if (!isValidDateOnly(effectiveDateRaw)) {
-      fieldErrors["effectiveDate"] = "Enter a valid date in YYYY-MM-DD format.";
+      fieldErrors["effectiveDate"] = "invalid_effective_date";
     } else if (effectiveDateRaw < context.today) {
-      fieldErrors["effectiveDate"] = "Choose today or a later date.";
+      fieldErrors["effectiveDate"] = "effective_date_past";
     } else {
       effectiveDate = effectiveDateRaw;
     }
@@ -602,19 +618,17 @@ export const validatePlacementRequestDraft = (
 
   if (requestType === "transfer") {
     if (readinessRaw.length === 0) {
-      fieldErrors["replacementReadiness"] =
-        "Choose your replacement readiness.";
+      fieldErrors["replacementReadiness"] = "choose_replacement_readiness";
     } else if (isReplacementReadiness(readinessRaw)) {
       replacementReadiness = readinessRaw;
     } else {
       fieldErrors["replacementReadiness"] =
-        "Choose a valid replacement readiness.";
+        "choose_valid_replacement_readiness";
     }
   }
 
   if (!draft.acknowledgment) {
-    fieldErrors["acknowledgment"] =
-      "Confirm that you understand the request does not change your placement until your adviser records a decision.";
+    fieldErrors["acknowledgment"] = "acknowledgment_required";
   }
 
   if (
@@ -641,38 +655,33 @@ export const validateConcernDraft = (
   draft: ConcernDraftInput,
   allowedCompanyIds: readonly string[]
 ): DraftValidation<ConcernNormalized> => {
-  const fieldErrors: Record<string, string> = {};
+  const fieldErrors: Record<string, RequestFieldErrorReason> = {};
   const companyId = draft.companyId.trim();
 
   if (companyId.length === 0) {
-    fieldErrors["companyId"] = "Choose your placement company.";
+    fieldErrors["companyId"] = "choose_placement_company";
   } else if (!allowedCompanyIds.some((id) => id === companyId)) {
-    fieldErrors["companyId"] = "Choose a company from your placement records.";
+    fieldErrors["companyId"] = "choose_company_from_records";
   }
 
   const subject = draft.subject.trim();
 
   if (subject.length < concernSubjectMinLength) {
-    fieldErrors["subject"] =
-      `Enter a concern subject of at least ${concernSubjectMinLength} characters.`;
+    fieldErrors["subject"] = "subject_too_short";
   } else if (subject.length > concernSubjectMaxLength) {
-    fieldErrors["subject"] =
-      `Keep the subject to ${concernSubjectMaxLength} characters or fewer.`;
+    fieldErrors["subject"] = "subject_too_long";
   }
 
   const details = draft.details.trim();
 
   if (details.length < concernDetailsMinLength) {
-    fieldErrors["details"] =
-      `Describe the concern in at least ${concernDetailsMinLength} characters.`;
+    fieldErrors["details"] = "details_too_short";
   } else if (details.length > concernDetailsMaxLength) {
-    fieldErrors["details"] =
-      `Keep the details to ${concernDetailsMaxLength} characters or fewer.`;
+    fieldErrors["details"] = "details_too_long";
   }
 
   if (!draft.acknowledgment) {
-    fieldErrors["acknowledgment"] =
-      "Confirm that you understand who can see this concern.";
+    fieldErrors["acknowledgment"] = "concern_acknowledgment_required";
   }
 
   if (Object.keys(fieldErrors).length > 0) {

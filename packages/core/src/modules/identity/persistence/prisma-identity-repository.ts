@@ -1,13 +1,16 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import { parseFullName } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type { UserRole } from "@catalyst-v2/db/generated";
+import { appendAuditRow, trimReason } from "@core/modules/audit/audit.public";
 import {
-  appendAuditRow,
-  trimReason,
-} from "@core/modules/audit/audit.public";
+  identityDatabaseError,
+  identityNotFoundError,
+  identityValidationError,
+  isIdentityError,
+} from "@core/modules/identity/application/identity-errors";
+import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
 import type { IdentityRepository } from "@core/modules/identity/application/ports/identity-repository";
 import type {
   PermissionGrant,
@@ -32,15 +35,14 @@ import type {
   StaffAccount,
   StaffInvitation,
 } from "@core/modules/identity/domain/staff";
-import {
-  AppError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 const roleToDomain: Record<UserRole, Role> = {
@@ -65,13 +67,8 @@ const staffRoleValues: UserRole[] = [
   DatabaseUserRole.company_manager,
 ];
 
-const throwAppError: (error: AppError) => never = (error) => {
-  const failure = new Error(error.message);
-
-  Object.setPrototypeOf(failure, AppError.prototype);
-
-  throw Object.assign(failure, error);
-};
+const asIdentityError = (cause: unknown, reason: IdentityDatabaseReason) =>
+  isIdentityError(cause) ? cause : identityDatabaseError(reason, cause);
 
 const sessionSelect = {
   createdAt: true,
@@ -129,7 +126,7 @@ const userSelect = {
 const userWhere = (userId: string) =>
   isNumericId(userId) ? { id: toBigIntId(userId) ?? -1n } : { slug: userId };
 
-const findUser = async (db: Database, userId: string) =>
+const findUser = async (db: DatabaseClient, userId: string) =>
   await db.user.findFirst({ select: userSelect, where: userWhere(userId) });
 
 const isActiveUser = (user: IdentityUser) =>
@@ -147,7 +144,7 @@ const stateOf = (user: IdentityUser) => {
 const deactivatedAtOf = (user: IdentityUser) =>
   stateOf(user) === "deactivated" ? user.updatedAt : null;
 
-type ScopeDb = Pick<Database, "company" | "enrollment">;
+type ScopeDb = Pick<DatabaseClient, "company" | "enrollment">;
 
 const companyScope = async (db: ScopeDb, user: IdentityUser) => {
   const company = await db.company.findFirst({
@@ -292,7 +289,9 @@ const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
   return [...byKey.values()];
 };
 
-const loadGrantRows = async (client: Pick<Database, "permissionGrant">) => {
+const loadGrantRows = async (
+  client: Pick<DatabaseClient, "permissionGrant">
+) => {
   const stored = await client.permissionGrant.findMany();
 
   return mergeGrantRows(
@@ -312,7 +311,7 @@ const loadGrantRows = async (client: Pick<Database, "permissionGrant">) => {
 };
 
 const upsertGrantRows = async (
-  client: Pick<Database, "permissionGrant">,
+  client: Pick<DatabaseClient, "permissionGrant">,
   rows: readonly PermissionGrantRow[]
 ) => {
   await Promise.all(
@@ -339,7 +338,7 @@ const upsertGrantRows = async (
 };
 
 const writeGrantRows = async (
-  client: Pick<Database, "auditLog" | "permissionGrant">,
+  client: Pick<DatabaseClient, "auditLog" | "permissionGrant">,
   input: {
     action: string;
     actorId: string;
@@ -374,30 +373,46 @@ const grantsChanged = (
   );
 };
 
-export const createPrismaIdentityRepository = (db: Database) =>
+type DirectIdentityRepository = {
+  [
+    K in keyof IdentityRepository["Service"]
+  ]: IdentityRepository["Service"][K] extends (
+    ...args: infer A
+  ) => Effect.Effect<infer O, infer E, TransactionService>
+    ? (...args: A) => Effect.Effect<O, E>
+    : IdentityRepository["Service"][K] extends Effect.Effect<
+          infer O,
+          infer E,
+          TransactionService
+        >
+      ? Effect.Effect<O, E>
+      : never;
+};
+
+const createIdentityRepositoryFor = (db: DatabaseClient) =>
   ({
     createAssignment: (input: NewRoleAssignment) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not assign the role."),
+        catch: (cause) => asIdentityError(cause, "could_not_assign_the_role"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const user = await tx.user.findFirst({
+          await (async () => {
+            const user = await db.user.findFirst({
               select: userSelect,
               where: userWhere(input.userId),
             });
 
             if (user === null) {
-              throw new Error("User not found");
+              throw identityNotFoundError("user_not_found");
             }
 
-            const updated = await tx.user.update({
+            const updated = await db.user.update({
               data: { role: roleToDatabase[input.role] },
               select: userSelect,
               where: { id: user.id },
             });
 
             if (input.role === "adviser" || input.role === "company_manager") {
-              await tx.staffProfile.upsert({
+              await db.staffProfile.upsert({
                 create: {
                   slug: randomUUID(),
                   userId: user.id,
@@ -407,7 +422,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
               });
             }
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "identity.role.assign",
               actorId: input.grantedBy,
               actorRole: "admin",
@@ -421,13 +436,14 @@ export const createPrismaIdentityRepository = (db: Database) =>
               targetType: "user",
             });
 
-            return await toAssignment(tx, updated);
-          }),
+            return await toAssignment(db, updated);
+          })(),
       }),
 
     findActiveByUser: (userId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the role assignment."),
+        catch: () =>
+          identityDatabaseError("could_not_read_the_role_assignment"),
         try: async () => {
           const user = await findUser(db, userId);
 
@@ -441,7 +457,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     findActiveGrant: (key: GrantKey) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the role grant."),
+        catch: () => identityDatabaseError("could_not_read_the_role_grant"),
         try: async () => {
           const user = await findUser(db, key.userId);
 
@@ -464,7 +480,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     grantsForRole: (role) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the permissions."),
+        catch: () => identityDatabaseError("could_not_read_the_permissions"),
         try: async () => {
           const rows = await loadGrantRows(db);
 
@@ -473,24 +489,24 @@ export const createPrismaIdentityRepository = (db: Database) =>
       }),
 
     listGrants: Effect.tryPromise({
-      catch: () => databaseError("Could not read the permissions."),
+      catch: () => identityDatabaseError("could_not_read_the_permissions"),
       try: async () => await loadGrantRows(db),
     }),
 
     saveGrants: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not save the permissions."),
+        catch: () => identityDatabaseError("could_not_save_the_permissions"),
         try: async () => {
           const rows = mergeGrantRows(await loadGrantRows(db), input.rows);
 
-          await db.$transaction(async (tx) => {
-            await writeGrantRows(tx, {
+          await (async () => {
+            await writeGrantRows(db, {
               action: "identity.permission.save",
               actorId: input.actorId,
               actorRole: input.actorRole,
               rows: input.rows,
             });
-          });
+          })();
 
           return rows;
         },
@@ -498,7 +514,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     publishGrants: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not publish the permissions."),
+        catch: () => identityDatabaseError("could_not_publish_the_permissions"),
         try: async () => {
           const effective = await loadGrantRows(db);
           const candidate = mergeGrantRows(effective, input.rows);
@@ -511,14 +527,14 @@ export const createPrismaIdentityRepository = (db: Database) =>
             return { rows: effective, status: "unchanged" as const };
           }
 
-          await db.$transaction(async (tx) => {
-            await writeGrantRows(tx, {
+          await (async () => {
+            await writeGrantRows(db, {
               action: "identity.permission.publish",
               actorId: input.actorId,
               actorRole: input.actorRole,
               rows: input.rows,
             });
-          });
+          })();
 
           return { rows: candidate, status: "changed" as const };
         },
@@ -526,13 +542,13 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     userExists: (userId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the user."),
+        catch: () => identityDatabaseError("could_not_read_the_user"),
         try: async () => (await findUser(db, userId)) !== null,
       }),
 
     listStaff: (role) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the staff accounts."),
+        catch: () => identityDatabaseError("could_not_read_the_staff_accounts"),
         try: async () => {
           const users = await db.user.findMany({
             orderBy: { name: "asc" },
@@ -549,7 +565,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     getStaffAccount: (userId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the account."),
+        catch: () => identityDatabaseError("could_not_read_the_account"),
         try: async () => {
           const user = await findUser(db, userId);
 
@@ -566,7 +582,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
       }),
 
     countActiveAdmins: Effect.tryPromise({
-      catch: () => databaseError("Could not count the admins."),
+      catch: () => identityDatabaseError("could_not_count_the_admins"),
       try: async () =>
         await db.user.count({
           where: { role: DatabaseUserRole.admin, status: "active" },
@@ -575,7 +591,7 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     hasUserWithEmail: (email) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the user."),
+        catch: () => identityDatabaseError("could_not_read_the_user"),
         try: async () =>
           (await db.user.count({
             where: { email: { equals: email, mode: "insensitive" } },
@@ -586,14 +602,14 @@ export const createPrismaIdentityRepository = (db: Database) =>
 
     createInvitation: (input: NewInvitation) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not create the invitation."),
+        catch: () => identityDatabaseError("could_not_create_the_invitation"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const parsed = parseFullName(input.name);
             const givenName = parsed?.givenName ?? input.name;
             const surname = parsed?.surname ?? input.name;
 
-            const user = await tx.user.create({
+            const user = await db.user.create({
               data: {
                 email: input.email,
                 givenName,
@@ -611,12 +627,12 @@ export const createPrismaIdentityRepository = (db: Database) =>
             });
 
             if (input.role === "adviser" || input.role === "company_manager") {
-              await tx.staffProfile.create({
+              await db.staffProfile.create({
                 data: { slug: randomUUID(), userId: user.id },
               });
             }
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "identity.staff.invite",
               actorId: input.invitedBy,
               actorRole: "admin",
@@ -633,24 +649,25 @@ export const createPrismaIdentityRepository = (db: Database) =>
               name: user.name ?? user.email,
               role: roleToDomain[user.role],
             } satisfies StaffInvitation;
-          }),
+          })(),
       }),
 
     setAccountActive: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not change the account."),
+        catch: (cause) =>
+          asIdentityError(cause, "could_not_change_the_account"),
         try: async () => {
-          await db.$transaction(async (tx) => {
-            const user = await tx.user.findFirst({
+          await (async () => {
+            const user = await db.user.findFirst({
               select: { id: true },
               where: userWhere(input.userId),
             });
 
             if (user === null) {
-              throw new Error("User not found");
+              throw identityNotFoundError("user_not_found");
             }
 
-            await tx.user.update({
+            await db.user.update({
               data: {
                 banned: !input.active,
                 status: input.active ? "active" : "deactivated",
@@ -659,17 +676,18 @@ export const createPrismaIdentityRepository = (db: Database) =>
             });
 
             if (!input.active) {
-              await tx.session.deleteMany({ where: { userId: user.id } });
+              await db.session.deleteMany({ where: { userId: user.id } });
             }
 
-            await appendAuditRow(tx, accountAuditData(input));
-          });
+            await appendAuditRow(db, accountAuditData(input));
+          })();
         },
       }),
 
     getAccountSecurity: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the account security."),
+        catch: () =>
+          identityDatabaseError("could_not_read_the_account_security"),
         try: async () => {
           const user = await db.user.findFirst({
             select: {
@@ -714,19 +732,17 @@ export const createPrismaIdentityRepository = (db: Database) =>
     revokeAccountSession: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not sign out the session."),
+          asIdentityError(cause, "could_not_sign_out_the_session"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const actorId = toBigIntId(input.actorId);
             const sessionId = toBigIntId(input.sessionId);
 
             if (actorId === null || sessionId === null) {
-              throwAppError(validationError("Choose a session to sign out."));
+              throw identityValidationError("choose_a_session_to_sign_out");
             }
 
-            const target = await tx.session.findFirst({
+            const target = await db.session.findFirst({
               select: {
                 id: true,
                 ipAddress: true,
@@ -741,20 +757,18 @@ export const createPrismaIdentityRepository = (db: Database) =>
             });
 
             if (target === null) {
-              throwAppError(notFoundError("That session is no longer active."));
+              throw identityNotFoundError("that_session_is_no_longer_active");
             }
 
             if (target.token === input.currentSessionToken) {
-              throwAppError(
-                validationError(
-                  "Use Sign out to end the current session. This session cannot be signed out here."
-                )
+              throw identityValidationError(
+                "use_sign_out_to_end_the_current_session_this_session_cannot_be_signed_out_here"
               );
             }
 
-            await tx.session.delete({ where: { id: target.id } });
+            await db.session.delete({ where: { id: target.id } });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "account.session_revoke",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -769,30 +783,31 @@ export const createPrismaIdentityRepository = (db: Database) =>
               ipAddress: target.ipAddress,
               userAgent: target.userAgent,
             };
-          }),
+          })(),
       }),
 
     revokeOtherAccountSessions: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not sign out the other sessions."),
+        catch: (cause) =>
+          asIdentityError(cause, "could_not_sign_out_the_other_sessions"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const actorId = toBigIntId(input.actorId);
 
             if (actorId === null) {
-              throwAppError(
-                validationError("Sign in again to manage your sessions.")
+              throw identityValidationError(
+                "sign_in_again_to_manage_your_sessions"
               );
             }
 
-            const deleted = await tx.session.deleteMany({
+            const deleted = await db.session.deleteMany({
               where: {
                 token: { not: input.currentSessionToken },
                 userId: actorId,
               },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "account.sessions_revoke",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -803,6 +818,60 @@ export const createPrismaIdentityRepository = (db: Database) =>
             });
 
             return { revoked: deleted.count };
-          }),
+          })(),
       }),
-  }) satisfies IdentityRepository["Service"];
+  }) satisfies DirectIdentityRepository;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: IdentityRepository["Service"]
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createIdentityRepositoryFor(db)));
+
+const createActiveIdentityRepository = (): IdentityRepository["Service"] => {
+  const repository: IdentityRepository["Service"] = {
+    createAssignment: (input) =>
+      runOnRepository((repo) => repo.createAssignment(input)),
+    findActiveByUser: (userId) =>
+      runOnRepository((repo) => repo.findActiveByUser(userId)),
+    findActiveGrant: (key) =>
+      runOnRepository((repo) => repo.findActiveGrant(key)),
+    grantsForRole: (role) =>
+      runOnRepository((repo) => repo.grantsForRole(role)),
+    listGrants: runOnRepository((repo) => repo.listGrants),
+    saveGrants: (input) => runOnRepository((repo) => repo.saveGrants(input)),
+    publishGrants: (input) =>
+      runOnRepository((repo) => repo.publishGrants(input)),
+    userExists: (userId) => runOnRepository((repo) => repo.userExists(userId)),
+    listStaff: (role) => runOnRepository((repo) => repo.listStaff(role)),
+    getStaffAccount: (userId) =>
+      runOnRepository((repo) => repo.getStaffAccount(userId)),
+    countActiveAdmins: runOnRepository((repo) => repo.countActiveAdmins),
+    hasUserWithEmail: (email) =>
+      runOnRepository((repo) => repo.hasUserWithEmail(email)),
+    hasPendingInvitation: (email) =>
+      runOnRepository((repo) => repo.hasPendingInvitation(email)),
+    createInvitation: (input) =>
+      runOnRepository((repo) => repo.createInvitation(input)),
+    setAccountActive: (input) =>
+      runOnRepository((repo) => repo.setAccountActive(input)),
+    getAccountSecurity: (input) =>
+      runOnRepository((repo) => repo.getAccountSecurity(input)),
+    revokeAccountSession: (input) =>
+      runOnRepository((repo) => repo.revokeAccountSession(input)),
+    revokeOtherAccountSessions: (input) =>
+      runOnRepository((repo) => repo.revokeOtherAccountSessions(input)),
+  };
+
+  return repository;
+};
+
+export function createPrismaIdentityRepository(): IdentityRepository["Service"];
+export function createPrismaIdentityRepository(
+  db: DatabaseClient
+): DirectIdentityRepository;
+export function createPrismaIdentityRepository(db?: DatabaseClient) {
+  return db === undefined
+    ? createActiveIdentityRepository()
+    : createIdentityRepositoryFor(db);
+}

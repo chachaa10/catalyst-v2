@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
@@ -17,6 +16,12 @@ import type {
   DataRequestInput,
   ReportingRepository as ReportingRepositoryService,
 } from "@core/modules/reporting/application/ports/reporting-repository";
+import {
+  isReportingError,
+  reportingConflictError,
+  reportingDatabaseError,
+  reportingNotFoundError,
+} from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
   ArchiveItem,
@@ -40,16 +45,15 @@ import type {
 } from "@core/modules/reporting/domain/ojt-aggregate";
 import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-} from "@core/shared/errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Predicate, Schema } from "effect";
 
-type Db = Database;
+type Db = DatabaseClient;
 
 interface DateRange {
   readonly gte?: Date;
@@ -73,13 +77,6 @@ const terminalPlacementStatuses = [
 
 const isTerminalStatus = (status: string) =>
   status === "completed" || status === "terminated" || status === "cancelled";
-
-const throwAppError: (error: AppError) => never = (error) => {
-  const failure = new Error(error.message);
-
-  Object.setPrototypeOf(failure, AppError.prototype);
-  throw Object.assign(failure, error);
-};
 
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
@@ -1464,109 +1461,109 @@ const listDataRequestsForActorData = async (
   return requests.map((request) => toDataRequestRow(request, input.now));
 };
 
-const submitDataRequestData = async (db: Db, input: DataRequestInput) =>
-  await db.$transaction(async (tx) => {
-    const requesterId = toBigIntId(input.actorId);
+const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
+  const requesterId = toBigIntId(input.actorId);
 
-    if (requesterId === null) {
-      throwAppError(notFoundError("Student record not found."));
-    }
+  if (requesterId === null) {
+    throw reportingNotFoundError("student_record_not_found");
+  }
 
-    const requester = await tx.user.findUnique({
-      select: { studentProfile: { select: { studentId: true } } },
-      where: { id: requesterId },
-    });
-
-    if (requester === null) {
-      throwAppError(notFoundError("Student record not found."));
-    }
-
-    const request = await tx.privacyRequest.create({
-      data: {
-        description: input.details,
-        requestType: privacyTypeFor(input.type),
-        requesterId,
-        slug: randomUUID(),
-      },
-      select: privacySelect,
-    });
-
-    await appendAuditRow(tx, {
-      action: "privacy_request.submit",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      outcome: "done",
-      targetId: request.slug,
-      targetType: "privacy_request",
-    });
-
-    const admins = await tx.user.findMany({
-      select: { email: true, id: true },
-      where: { role: "admin", status: "active" },
-    });
-
-    await Promise.all(
-      admins.map(async (admin) => {
-        const event = adminNoticeEvent({
-          recipient: { email: admin.email, userId: String(admin.id) },
-          relatedId: request.slug,
-          relatedType: "privacy_request",
-          template: adminNoticeTemplates.dataRequest,
-          variables: {
-            studentId:
-              requester.studentProfile?.studentId ?? String(requesterId),
-          },
-        });
-
-        return await appendNoticeOutbox(tx, {
-          availableAt: input.now,
-          payload: event.payload,
-        });
-      })
-    );
-
-    return toDataRequestRow(request, input.now);
+  const requester = await db.user.findUnique({
+    select: { studentProfile: { select: { studentId: true } } },
+    where: { id: requesterId },
   });
 
-const decideDataRequestData = async (db: Db, input: DataRequestDecisionInput) =>
-  await db.$transaction(async (tx) => {
-    const current = await tx.privacyRequest.findUnique({
-      select: privacySelect,
-      where: { slug: input.id },
-    });
+  if (requester === null) {
+    throw reportingNotFoundError("student_record_not_found");
+  }
 
-    if (current === null) {
-      throwAppError(notFoundError("Data request not found."));
-    }
-
-    if (current.status !== "pending" && current.status !== "under_review") {
-      throwAppError(conflictError("The request already has a decision."));
-    }
-
-    const request = await tx.privacyRequest.update({
-      data: {
-        decidedAt: input.now,
-        decisionReason: input.reason,
-        handlerId: toBigIntId(input.actorId),
-        status: input.decision === "approved" ? "approved" : "rejected",
-      },
-      select: privacySelect,
-      where: { slug: input.id },
-    });
-
-    await appendAuditRow(tx, {
-      action: "privacy_request.decide",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { actionTaken: input.actionTaken, decision: input.decision },
-      outcome: "done",
-      reason: input.reason,
-      targetId: request.slug,
-      targetType: "privacy_request",
-    });
-
-    return toDataRequestRow(request, input.now, input.actionTaken);
+  const request = await db.privacyRequest.create({
+    data: {
+      description: input.details,
+      requestType: privacyTypeFor(input.type),
+      requesterId,
+      slug: randomUUID(),
+    },
+    select: privacySelect,
   });
+
+  await appendAuditRow(db, {
+    action: "privacy_request.submit",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    outcome: "done",
+    targetId: request.slug,
+    targetType: "privacy_request",
+  });
+
+  const admins = await db.user.findMany({
+    select: { email: true, id: true },
+    where: { role: "admin", status: "active" },
+  });
+
+  await Promise.all(
+    admins.map(async (admin) => {
+      const event = adminNoticeEvent({
+        recipient: { email: admin.email, userId: String(admin.id) },
+        relatedId: request.slug,
+        relatedType: "privacy_request",
+        template: adminNoticeTemplates.dataRequest,
+        variables: {
+          studentId: requester.studentProfile?.studentId ?? String(requesterId),
+        },
+      });
+
+      return await appendNoticeOutbox(db, {
+        availableAt: input.now,
+        payload: event.payload,
+      });
+    })
+  );
+
+  return toDataRequestRow(request, input.now);
+};
+
+const decideDataRequestData = async (
+  db: Db,
+  input: DataRequestDecisionInput
+) => {
+  const current = await db.privacyRequest.findUnique({
+    select: privacySelect,
+    where: { slug: input.id },
+  });
+
+  if (current === null) {
+    throw reportingNotFoundError("data_request_not_found");
+  }
+
+  if (current.status !== "pending" && current.status !== "under_review") {
+    throw reportingConflictError("the_request_already_has_a_decision");
+  }
+
+  const request = await db.privacyRequest.update({
+    data: {
+      decidedAt: input.now,
+      decisionReason: input.reason,
+      handlerId: toBigIntId(input.actorId),
+      status: input.decision === "approved" ? "approved" : "rejected",
+    },
+    select: privacySelect,
+    where: { slug: input.id },
+  });
+
+  await appendAuditRow(db, {
+    action: "privacy_request.decide",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { actionTaken: input.actionTaken, decision: input.decision },
+    outcome: "done",
+    reason: input.reason,
+    targetId: request.slug,
+    targetType: "privacy_request",
+  });
+
+  return toDataRequestRow(request, input.now, input.actionTaken);
+};
 
 const outcomeFrom = (value: Prisma.JsonValue) => {
   if (!Predicate.isObject(value)) {
@@ -1968,88 +1965,142 @@ const readArchiveRecordData: (
   return null;
 };
 
-export const createPrismaReportingRepository = (db: Db) => {
+const createReportingRepositoryFor = (db: Db) => {
   const repository: ReportingRepositoryContract = {
     archivePlacements: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not archive the placements."),
+        catch: () => reportingDatabaseError("could_not_archive_the_placements"),
         try: async () => await archivePlacementsData(db, input),
       }),
     decideDataRequest: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
-          cause instanceof AppError
+          isReportingError(cause)
             ? cause
-            : databaseError("Could not decide the data request."),
+            : reportingDatabaseError(
+                "could_not_decide_the_data_request",
+                cause
+              ),
         try: async () => await decideDataRequestData(db, input),
       }),
     latestClosedTerm: Effect.tryPromise({
-      catch: () => databaseError("Could not read the closed term."),
+      catch: () => reportingDatabaseError("could_not_read_the_closed_term"),
       try: async () => await latestClosedTermData(db),
     }),
     listAccreditationCompliance: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the compliance report."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_compliance_report"),
         try: async () => await listAccreditationData(db, filter),
       }),
     listAdviserWorkload: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the workload report."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_workload_report"),
         try: async () => await listAdviserWorkloadData(db, filter),
       }),
     listArchive: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the archive."),
+        catch: () => reportingDatabaseError("could_not_read_the_archive"),
         try: async () => await listArchiveData(db, filter),
       }),
     listCompanyEngagement: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the engagement report."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_engagement_report"),
         try: async () => await listCompanyEngagementData(db, filter),
       }),
     listDataRequests: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the data requests."),
+        catch: () => reportingDatabaseError("could_not_read_the_data_requests"),
         try: async () => await listDataRequestsData(db, input),
       }),
     listDataRequestsForActor: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the data requests."),
+        catch: () => reportingDatabaseError("could_not_read_the_data_requests"),
         try: async () => await listDataRequestsForActorData(db, input),
       }),
     listStudentProgress: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the progress report."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_progress_report"),
         try: async () => await listStudentProgressData(db, filter),
       }),
     readAdminGlobal: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the admin global report."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_admin_global_report"),
         try: async () => await readAdminGlobalData(db, filter),
       }),
     readAdminQueue: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the admin queue."),
+        catch: () => reportingDatabaseError("could_not_read_the_admin_queue"),
         try: async () => await readAdminQueueData(db, input),
       }),
     readArchiveRecord: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the archived record."),
+        catch: () =>
+          reportingDatabaseError("could_not_read_the_archived_record"),
         try: async () => await readArchiveRecordData(db, input),
       }),
     readOjtAggregate: (filter) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the OJT totals."),
+        catch: () => reportingDatabaseError("could_not_read_the_ojt_totals"),
         try: async () => await readOjtAggregateData(db, filter),
       }),
     submitDataRequest: (input) =>
       Effect.tryPromise({
         catch: (cause) =>
-          cause instanceof AppError
+          isReportingError(cause)
             ? cause
-            : databaseError("Could not submit the data request."),
+            : reportingDatabaseError(
+                "could_not_submit_the_data_request",
+                cause
+              ),
         try: async () => await submitDataRequestData(db, input),
       }),
+  };
+
+  return repository;
+};
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: ReportingRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createReportingRepositoryFor(db)));
+
+export const createPrismaReportingRepository = () => {
+  const repository: ReportingRepositoryContract = {
+    archivePlacements: (input) =>
+      runOnRepository((repo) => repo.archivePlacements(input)),
+    decideDataRequest: (input) =>
+      runOnRepository((repo) => repo.decideDataRequest(input)),
+    latestClosedTerm: runOnRepository((repo) => repo.latestClosedTerm),
+    listAccreditationCompliance: (filter) =>
+      runOnRepository((repo) => repo.listAccreditationCompliance(filter)),
+    listAdviserWorkload: (filter) =>
+      runOnRepository((repo) => repo.listAdviserWorkload(filter)),
+    listArchive: (filter) =>
+      runOnRepository((repo) => repo.listArchive(filter)),
+    listCompanyEngagement: (filter) =>
+      runOnRepository((repo) => repo.listCompanyEngagement(filter)),
+    listDataRequests: (input) =>
+      runOnRepository((repo) => repo.listDataRequests(input)),
+    listDataRequestsForActor: (input) =>
+      runOnRepository((repo) => repo.listDataRequestsForActor(input)),
+    listStudentProgress: (filter) =>
+      runOnRepository((repo) => repo.listStudentProgress(filter)),
+    readAdminGlobal: (filter) =>
+      runOnRepository((repo) => repo.readAdminGlobal(filter)),
+    readAdminQueue: (input) =>
+      runOnRepository((repo) => repo.readAdminQueue(input)),
+    readArchiveRecord: (input) =>
+      runOnRepository((repo) => repo.readArchiveRecord(input)),
+    readOjtAggregate: (filter) =>
+      runOnRepository((repo) => repo.readOjtAggregate(filter)),
+    submitDataRequest: (input) =>
+      runOnRepository((repo) => repo.submitDataRequest(input)),
   };
 
   return repository;

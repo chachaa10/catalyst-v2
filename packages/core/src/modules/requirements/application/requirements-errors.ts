@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { RequirementsConflictError } from "./errors/conflict";
 import {
@@ -66,7 +66,12 @@ export const isRequirementsError = (
   value instanceof RequirementsConflictError ||
   value instanceof RequirementsDatabaseError;
 
-export const requirementsErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const requirementsErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? requirementsDatabaseError("authorize", cause)
     : requirementsForbiddenError("action_not_allowed");

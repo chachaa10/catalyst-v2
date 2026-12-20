@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   listFailedNotices,
   readNoticeCounts,
@@ -8,10 +7,12 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
+import { reportingDatabaseError } from "./reporting-errors";
+import { authorizeReporting } from "./transaction";
 
 export const readAdminHome = Effect.fn("reporting.readAdminHome")(
   function* readAdminHome(input: { actor: Actor; now: Date }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: "read",
       actor: input.actor,
       resource: "report",
@@ -22,8 +23,16 @@ export const readAdminHome = Effect.fn("reporting.readAdminHome")(
     const [snapshot, noticeCounts, failedNotices] = yield* Effect.all(
       [
         repository.readAdminQueue({ now: input.now }),
-        readNoticeCounts({ actor: input.actor }),
-        listFailedNotices({ actor: input.actor, limit: 5 }),
+        readNoticeCounts({ actor: input.actor }).pipe(
+          Effect.mapError((cause) =>
+            reportingDatabaseError("read_notices", cause)
+          )
+        ),
+        listFailedNotices({ actor: input.actor, limit: 5 }).pipe(
+          Effect.mapError((cause) =>
+            reportingDatabaseError("read_notices", cause)
+          )
+        ),
       ],
       { concurrency: "unbounded" }
     );

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
@@ -16,6 +15,14 @@ import type {
   StudentsRepository,
   StudentViewer,
 } from "@core/modules/students/application/ports/students-repository";
+import {
+  isStudentError,
+  studentConflictError,
+  studentDatabaseError,
+  studentNotFoundError,
+  studentValidationError,
+} from "@core/modules/students/application/student-errors";
+import type { StudentDatabaseReason } from "@core/modules/students/application/student-errors";
 import type {
   AccountCorrectionRow,
   CorrectionStatus,
@@ -43,21 +50,19 @@ import type {
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
-import type { AppError } from "@core/shared/errors";
-import {
-  conflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { hashPassword } from "./password-hash.js";
 
 type StudentsRepositoryContract = typeof StudentsRepository.Service;
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TransactionClient = DatabaseClient;
 
 const PLACEHOLDER_DOMAIN = "@students.invalid";
 
@@ -65,10 +70,10 @@ const isUniqueViolation = (cause: unknown) =>
   cause instanceof Prisma.PrismaClientKnownRequestError &&
   cause.code === "P2002";
 
-const saveStudentError = (message: string) => (cause: unknown) =>
+const saveStudentError = (reason: StudentDatabaseReason) => (cause: unknown) =>
   isUniqueViolation(cause)
-    ? conflictError("This email or student ID is already in use.")
-    : databaseError(message);
+    ? studentConflictError("this_email_or_student_id_is_already_in_use")
+    : studentDatabaseError(reason, cause);
 
 const placeholderEmail = (studentId: string) =>
   `${studentId.trim()}${PLACEHOLDER_DOMAIN}`;
@@ -559,7 +564,7 @@ const toDataRequest: (row: PrivacyRecord) => DataRequestRow = (row) => ({
 });
 
 const resolveStudentUserId = async (
-  db: Pick<Database, "user">,
+  db: Pick<DatabaseClient, "user">,
   slug: string
 ) => {
   const user = await db.user.findFirst({
@@ -625,29 +630,8 @@ const createAccount = async (
   return String(user.id);
 };
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
-
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
-
-const validationError = (message: string) =>
-  failWith(appValidationError(message));
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof Error) {
-    const inner = cause.cause as Error & { code?: string };
-
-    if (inner.code !== undefined) {
-      return inner as AppError;
-    }
-  }
-
-  if (cause instanceof Error && "code" in cause) {
-    return cause as AppError;
-  }
-
-  return databaseError(fallback);
-};
+const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
+  isStudentError(cause) ? cause : studentDatabaseError(reason, cause);
 
 const dateOnlyOf = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -867,11 +851,11 @@ const snapshotOf = (
   };
 };
 
-export const createPrismaStudentsRepository = (db: Database) =>
+const createStudentsRepositoryFor = (db: DatabaseClient) =>
   ({
     listStudents: (viewer) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the students."),
+        catch: () => studentDatabaseError("could_not_read_the_students"),
         try: async () => {
           const rows = await db.user.findMany({
             orderBy: [{ surname: "asc" }, { givenName: "asc" }],
@@ -885,7 +869,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     getStudent: (id, viewer) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the student."),
+        catch: () => studentDatabaseError("could_not_read_the_student"),
         try: async () => {
           const row = await db.user.findFirst({
             select: studentSelect,
@@ -897,7 +881,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
       }),
 
     listOptions: Effect.tryPromise({
-      catch: () => databaseError("Could not read the form options."),
+      catch: () => studentDatabaseError("could_not_read_the_form_options"),
       try: async () => {
         const [institutionRow, programRows, sectionRows] = await Promise.all([
           db.institution.findFirst({
@@ -941,7 +925,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     findProgram: (code) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the program."),
+        catch: () => studentDatabaseError("could_not_read_the_program"),
         try: async () => {
           const row = await db.program.findFirst({
             select: {
@@ -970,7 +954,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     findSectionCourse: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the section course."),
+        catch: () => studentDatabaseError("could_not_read_the_section_course"),
         try: async () => {
           const row = await db.section.findFirst({
             select: {
@@ -1008,7 +992,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     findActiveStudent: (studentId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the student."),
+        catch: () => studentDatabaseError("could_not_read_the_student"),
         try: async () => {
           const row = await db.studentProfile.findFirst({
             select: {
@@ -1028,7 +1012,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     findStudentByEmail: (email) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the student."),
+        catch: () => studentDatabaseError("could_not_read_the_student"),
         try: async () => {
           const row = await db.user.findFirst({
             select: { slug: true },
@@ -1043,7 +1027,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     countLivePlacements: (profileId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the placements."),
+        catch: () => studentDatabaseError("could_not_read_the_placements"),
         try: async () => {
           const userId = await resolveStudentUserId(db, profileId);
 
@@ -1070,40 +1054,37 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     saveStudent: (record: SaveStudentRecord) =>
       Effect.tryPromise({
-        catch: saveStudentError("Could not save the student."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const id = await saveStudentRecord(tx, {
-              actionCreate: "student.create",
-              actionUpdate: "student.update",
-              actorId: record.actorId,
-              actorRole: record.actorRole,
-              fields: record,
-              id: record.id,
-              metadata: { studentId: record.studentId },
-            });
+        catch: saveStudentError("could_not_save_the_student"),
+        try: async () => {
+          const id = await saveStudentRecord(db, {
+            actionCreate: "student.create",
+            actionUpdate: "student.update",
+            actorId: record.actorId,
+            actorRole: record.actorRole,
+            fields: record,
+            id: record.id,
+            metadata: { studentId: record.studentId },
+          });
 
-            return { id };
-          }),
+          return { id };
+        },
       }),
 
     saveImportRows: (input) =>
       Effect.tryPromise({
-        catch: saveStudentError("Could not save the import rows."),
+        catch: saveStudentError("could_not_save_the_import_rows"),
         try: async () => {
-          await db.$transaction(async (tx) => {
-            await Promise.all(
-              input.rows.map(async (row) => {
-                await saveImportRow(tx, input.actorId, input.actorRole, row);
-              })
-            );
-          });
+          await Promise.all(
+            input.rows.map(async (row) => {
+              await saveImportRow(db, input.actorId, input.actorRole, row);
+            })
+          );
         },
       }),
 
     selectAccountCandidates: (profileIds) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the students."),
+        catch: () => studentDatabaseError("could_not_read_the_students"),
         try: async () => {
           const rows = await db.user.findMany({
             select: {
@@ -1145,27 +1126,24 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     createAccounts: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not create the accounts."),
+        catch: () => studentDatabaseError("could_not_create_the_accounts"),
         try: async () =>
-          await db.$transaction(
-            async (tx) =>
-              await Promise.all(
-                input.accounts.map(async (account) => ({
-                  profileId: account.profileId,
-                  userId: await createAccount(
-                    tx,
-                    input.actorId,
-                    input.actorRole,
-                    account
-                  ),
-                }))
-              )
+          await Promise.all(
+            input.accounts.map(async (account) => ({
+              profileId: account.profileId,
+              userId: await createAccount(
+                db,
+                input.actorId,
+                input.actorRole,
+                account
+              ),
+            }))
           ),
       }),
 
     findProfileByUser: (userId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the student."),
+        catch: () => studentDatabaseError("could_not_read_the_student"),
         try: async () => {
           const numericId = toBigIntId(userId);
 
@@ -1189,7 +1167,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     listDataRequests: (profileId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the requests."),
+        catch: () => studentDatabaseError("could_not_read_the_requests"),
         try: async () => {
           const requesterId = await resolveStudentUserId(db, profileId);
 
@@ -1209,43 +1187,42 @@ export const createPrismaStudentsRepository = (db: Database) =>
 
     createDataRequest: (input: CreateDataRequestInput) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not save the request."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const requesterId = await resolveStudentUserId(tx, input.profileId);
+        catch: (cause) => asStudentError(cause, "could_not_save_the_request"),
+        try: async () => {
+          const requesterId = await resolveStudentUserId(db, input.profileId);
 
-            if (requesterId === null) {
-              throw new Error("Student not found.");
-            }
+          if (requesterId === null) {
+            throw studentNotFoundError("student_record_not_found");
+          }
 
-            const row = await tx.privacyRequest.create({
-              data: {
-                description: input.details,
-                requestType: requestTypeToDatabase(input.type),
-                slug: randomUUID(),
-                status: "pending",
-                requesterId,
-              },
-              select: privacySelect,
-            });
+          const row = await db.privacyRequest.create({
+            data: {
+              description: input.details,
+              requestType: requestTypeToDatabase(input.type),
+              slug: randomUUID(),
+              status: "pending",
+              requesterId,
+            },
+            select: privacySelect,
+          });
 
-            await appendAuditRow(tx, {
-              action: "data_request.create",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { type: input.type },
-              outcome: "done",
-              targetId: row.slug,
-              targetType: "privacy_request",
-            });
+          await appendAuditRow(db, {
+            action: "data_request.create",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { type: input.type },
+            outcome: "done",
+            targetId: row.slug,
+            targetType: "privacy_request",
+          });
 
-            return toDataRequest(row);
-          }),
+          return toDataRequest(row);
+        },
       }),
 
     readProfileSnapshot: (actorId) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not load your profile."),
+        catch: (cause) => asStudentError(cause, "could_not_load_your_profile"),
         try: async () => {
           const numericId = toBigIntId(actorId);
 
@@ -1277,7 +1254,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
       }),
 
     readImageMaxBytes: Effect.tryPromise({
-      catch: () => databaseError("Could not read the image limit."),
+      catch: () => studentDatabaseError("could_not_read_the_image_limit"),
       try: async () => {
         const setting = await db.systemSetting.findUnique({
           select: { settingValue: true },
@@ -1291,16 +1268,16 @@ export const createPrismaStudentsRepository = (db: Database) =>
     saveStudentPersonal: (input: SaveStudentPersonalInput) =>
       Effect.tryPromise({
         catch: (cause) =>
-          asAppError(cause, "Could not save your personal information."),
+          asStudentError(cause, "could_not_save_your_personal_information"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const userId = toBigIntId(input.actorId);
 
             if (userId === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const user = await tx.user.findFirst({
+            const user = await db.user.findFirst({
               select: {
                 address: true,
                 id: true,
@@ -1317,7 +1294,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (user === null || user.studentProfile === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
             const changes: ProfileChange[] = [];
@@ -1347,7 +1324,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
             }
 
             if (changes.length > 0) {
-              await tx.user.update({
+              await db.user.update({
                 data: {
                   address: input.address,
                   phoneNumber: input.phoneNumber,
@@ -1357,13 +1334,13 @@ export const createPrismaStudentsRepository = (db: Database) =>
               });
 
               if (input.bio !== undefined) {
-                await tx.studentProfile.update({
+                await db.studentProfile.update({
                   data: { bio: input.bio },
                   where: { id: user.studentProfile.id },
                 });
               }
 
-              await appendAuditRow(tx, {
+              await appendAuditRow(db, {
                 action: "profile.personal.update",
                 actorId: input.actorId,
                 actorRole: input.actorRole,
@@ -1379,21 +1356,21 @@ export const createPrismaStudentsRepository = (db: Database) =>
             return {
               changes,
             } satisfies SaveStudentPersonalResult;
-          }),
+          })(),
       }),
 
     saveStudentSkills: (input: SaveStudentSkillsInput) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save your skills."),
+        catch: (cause) => asStudentError(cause, "could_not_save_your_skills"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const userId = toBigIntId(input.actorId);
 
             if (userId === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const user = await tx.user.findFirst({
+            const user = await db.user.findFirst({
               select: {
                 id: true,
                 slug: true,
@@ -1416,10 +1393,10 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (user === null || user.studentProfile === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const desired = await tx.skill.findMany({
+            const desired = await db.skill.findMany({
               select: { id: true, name: true, slug: true },
               where: {
                 archivedAt: null,
@@ -1428,7 +1405,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (desired.length !== input.skillSlugs.length) {
-              throw validationError("Choose skills from the catalog.");
+              throw studentValidationError("choose_skills_from_the_catalog");
             }
 
             const existingSlugs = new Set(
@@ -1485,7 +1462,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
                 .map((row) => row.id);
 
               if (removeIds.length > 0) {
-                await tx.studentSkill.deleteMany({
+                await db.studentSkill.deleteMany({
                   where: { id: { in: removeIds } },
                 });
               }
@@ -1499,14 +1476,14 @@ export const createPrismaStudentsRepository = (db: Database) =>
                 .map((skill) => ({ skillId: skill.id, studentId: userId }));
 
               if (createRows.length > 0) {
-                await tx.studentSkill.createMany({
+                await db.studentSkill.createMany({
                   data: createRows,
                   skipDuplicates: true,
                 });
               }
 
               if (preferredChanged) {
-                await tx.studentProfile.update({
+                await db.studentProfile.update({
                   data: {
                     preferredLocations: input.preferredLocations ?? null,
                   },
@@ -1514,7 +1491,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
                 });
               }
 
-              await appendAuditRow(tx, {
+              await appendAuditRow(db, {
                 action: "profile.skills.update",
                 actorId: input.actorId,
                 actorRole: input.actorRole,
@@ -1539,22 +1516,22 @@ export const createPrismaStudentsRepository = (db: Database) =>
               removed,
               selectedCount: desired.length,
             } satisfies SaveStudentSkillsResult;
-          }),
+          })(),
       }),
 
     createAccountCorrection: (input: CreateAccountCorrectionInput) =>
       Effect.tryPromise({
         catch: (cause) =>
-          asAppError(cause, "Could not save the correction request."),
+          asStudentError(cause, "could_not_save_the_correction_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const userId = toBigIntId(input.actorId);
 
             if (userId === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const user = await tx.user.findFirst({
+            const user = await db.user.findFirst({
               select: { id: true },
               where: {
                 archivedAt: null,
@@ -1564,10 +1541,10 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (user === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const row = await tx.accountCorrectionRequest.create({
+            const row = await db.accountCorrectionRequest.create({
               data: {
                 previousValues: input.previousValues,
                 proposedChanges: input.proposedChanges,
@@ -1591,7 +1568,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
               },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "account_correction_request.create",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -1603,14 +1580,14 @@ export const createPrismaStudentsRepository = (db: Database) =>
               targetType: "account_correction_request",
             });
 
-            const admin = await tx.user.findFirst({
+            const admin = await db.user.findFirst({
               orderBy: { id: "asc" },
               select: { id: true },
               where: { archivedAt: null, role: "admin", status: "active" },
             });
 
             if (admin !== null) {
-              const thread = await tx.communicationThread.create({
+              const thread = await db.communicationThread.create({
                 data: {
                   createdById: user.id,
                   slug: `inbox-${randomUUID()}`,
@@ -1637,7 +1614,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
                 select: { slug: true },
               });
 
-              await appendAuditRow(tx, {
+              await appendAuditRow(db, {
                 action: "inbox.thread.start",
                 actorId: input.actorId,
                 actorRole: input.actorRole,
@@ -1652,22 +1629,22 @@ export const createPrismaStudentsRepository = (db: Database) =>
             }
 
             return toCorrectionRow(row);
-          }),
+          })(),
       }),
 
     saveProfilePhoto: (input: SaveProfilePhotoInput) =>
       Effect.tryPromise({
         catch: (cause) =>
-          asAppError(cause, "Could not save the profile photo."),
+          asStudentError(cause, "could_not_save_the_profile_photo"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const userId = toBigIntId(input.actorId);
 
             if (userId === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const user = await tx.user.findFirst({
+            const user = await db.user.findFirst({
               select: { id: true, image: true },
               where: {
                 archivedAt: null,
@@ -1677,7 +1654,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (user === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
             const previousSlug = profilePhotoSlugFromImage(user.image);
@@ -1685,12 +1662,12 @@ export const createPrismaStudentsRepository = (db: Database) =>
             const previousFile =
               previousSlug === null
                 ? null
-                : await tx.file.findUnique({
+                : await db.file.findUnique({
                     select: { originalFilename: true },
                     where: { slug: previousSlug },
                   });
 
-            const created = await tx.file.create({
+            const created = await db.file.create({
               data: {
                 mimeType: input.mimeType,
                 originalFilename: input.fileName,
@@ -1704,12 +1681,12 @@ export const createPrismaStudentsRepository = (db: Database) =>
               select: { slug: true },
             });
 
-            await tx.user.update({
+            await db.user.update({
               data: { image: profilePhotoPath(created.slug) },
               where: { id: user.id },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "profile.photo.update",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -1727,22 +1704,22 @@ export const createPrismaStudentsRepository = (db: Database) =>
               fileSlug: created.slug,
               previousFileName: previousFile?.originalFilename ?? null,
             } satisfies SaveProfilePhotoResult;
-          }),
+          })(),
       }),
 
     removeProfilePhoto: (actorId) =>
       Effect.tryPromise({
         catch: (cause) =>
-          asAppError(cause, "Could not remove the profile photo."),
+          asStudentError(cause, "could_not_remove_the_profile_photo"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await (async () => {
             const userId = toBigIntId(actorId);
 
             if (userId === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
-            const user = await tx.user.findFirst({
+            const user = await db.user.findFirst({
               select: { id: true, image: true, slug: true },
               where: {
                 archivedAt: null,
@@ -1752,7 +1729,7 @@ export const createPrismaStudentsRepository = (db: Database) =>
             });
 
             if (user === null) {
-              throw notFoundError("Student record not found.");
+              throw studentNotFoundError("student_record_not_found");
             }
 
             if (user.image === null || user.image.length === 0) {
@@ -1767,17 +1744,17 @@ export const createPrismaStudentsRepository = (db: Database) =>
             const previousFile =
               previousSlug === null
                 ? null
-                : await tx.file.findUnique({
+                : await db.file.findUnique({
                     select: { originalFilename: true },
                     where: { slug: previousSlug },
                   });
 
-            await tx.user.update({
+            await db.user.update({
               data: { image: null },
               where: { id: user.id },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "profile.photo.remove",
               actorId,
               actorRole: "student",
@@ -1793,12 +1770,12 @@ export const createPrismaStudentsRepository = (db: Database) =>
               hadPhoto: true,
               previousFileName: previousFile?.originalFilename ?? null,
             } satisfies RemoveProfilePhotoResult;
-          }),
+          })(),
       }),
 
     openProfilePhoto: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the profile photo."),
+        catch: () => studentDatabaseError("could_not_read_the_profile_photo"),
         try: async () => {
           const userId = toBigIntId(input.actorId);
 
@@ -1843,6 +1820,62 @@ export const createPrismaStudentsRepository = (db: Database) =>
         },
       }),
   }) satisfies StudentsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: StudentsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createStudentsRepositoryFor(db)));
+
+export const createPrismaStudentsRepository = () => {
+  const repository: StudentsRepositoryContract = {
+    listStudents: (viewer) =>
+      runOnRepository((repo) => repo.listStudents(viewer)),
+    getStudent: (id, viewer) =>
+      runOnRepository((repo) => repo.getStudent(id, viewer)),
+    listOptions: runOnRepository((repo) => repo.listOptions),
+    findProgram: (code) => runOnRepository((repo) => repo.findProgram(code)),
+    findSectionCourse: (input) =>
+      runOnRepository((repo) => repo.findSectionCourse(input)),
+    findActiveStudent: (studentId) =>
+      runOnRepository((repo) => repo.findActiveStudent(studentId)),
+    findStudentByEmail: (email) =>
+      runOnRepository((repo) => repo.findStudentByEmail(email)),
+    countLivePlacements: (profileId) =>
+      runOnRepository((repo) => repo.countLivePlacements(profileId)),
+    saveStudent: (record) =>
+      runOnRepository((repo) => repo.saveStudent(record)),
+    saveImportRows: (input) =>
+      runOnRepository((repo) => repo.saveImportRows(input)),
+    selectAccountCandidates: (profileIds) =>
+      runOnRepository((repo) => repo.selectAccountCandidates(profileIds)),
+    createAccounts: (input) =>
+      runOnRepository((repo) => repo.createAccounts(input)),
+    findProfileByUser: (userId) =>
+      runOnRepository((repo) => repo.findProfileByUser(userId)),
+    listDataRequests: (profileId) =>
+      runOnRepository((repo) => repo.listDataRequests(profileId)),
+    createDataRequest: (input) =>
+      runOnRepository((repo) => repo.createDataRequest(input)),
+    readProfileSnapshot: (actorId) =>
+      runOnRepository((repo) => repo.readProfileSnapshot(actorId)),
+    readImageMaxBytes: runOnRepository((repo) => repo.readImageMaxBytes),
+    saveStudentPersonal: (input) =>
+      runOnRepository((repo) => repo.saveStudentPersonal(input)),
+    saveStudentSkills: (input) =>
+      runOnRepository((repo) => repo.saveStudentSkills(input)),
+    createAccountCorrection: (input) =>
+      runOnRepository((repo) => repo.createAccountCorrection(input)),
+    saveProfilePhoto: (input) =>
+      runOnRepository((repo) => repo.saveProfilePhoto(input)),
+    removeProfilePhoto: (actorId) =>
+      runOnRepository((repo) => repo.removeProfilePhoto(actorId)),
+    openProfilePhoto: (input) =>
+      runOnRepository((repo) => repo.openProfilePhoto(input)),
+  };
+
+  return repository;
+};
 
 const saveImportRow = async (
   tx: TransactionClient,

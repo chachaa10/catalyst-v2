@@ -3,10 +3,12 @@ import {
   termsHoldToken,
 } from "@core/modules/identity/domain/terms-policy";
 import type { Actor } from "@core/shared/actor";
-import { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { identityConflictError } from "./identity-errors";
+import type { IdentityError } from "./identity-errors";
 import { TermsRepository } from "./ports/terms-repository";
+import { inIdentityTransaction } from "./transaction";
 
 export interface AcknowledgeTermsInput {
   readonly token: string;
@@ -14,11 +16,8 @@ export interface AcknowledgeTermsInput {
   readonly requestId: string | null;
 }
 
-const termsChanged: Effect.Effect<never, AppError> = Effect.fail(
-  new AppError({
-    code: "CONFLICT",
-    message: "The Terms changed. Read the current Terms.",
-  })
+const termsChanged: Effect.Effect<never, IdentityError> = Effect.fail(
+  identityConflictError("terms_changed")
 );
 
 export const termsAcknowledgement = Effect.fn("identity.termsAcknowledgement")(
@@ -50,12 +49,15 @@ export const acknowledgeTerms = Effect.fn("identity.acknowledgeTerms")(
       return yield* termsChanged;
     }
 
-    const accepted = yield* repository.accept({
-      actorRole: input.actor.role,
-      requestId: input.requestId,
-      userId: input.actor.userId,
-      version: effective.version,
-    });
+    const accepted = yield* inIdentityTransaction(
+      "could_not_record_terms_acceptance",
+      repository.accept({
+        actorRole: input.actor.role,
+        requestId: input.requestId,
+        userId: input.actor.userId,
+        version: effective.version,
+      })
+    );
 
     if (!accepted) {
       return yield* termsChanged;

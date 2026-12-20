@@ -1,16 +1,23 @@
-import type { Database } from "@catalyst-v2/db";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type { DenialAuditWriter } from "@core/modules/identity/application/ports/denial-audit-writer";
-import { databaseError } from "@core/shared/errors";
+import type { DatabaseClient } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-export const createPrismaDenialAuditWriter = (db: Pick<Database, "auditLog">) =>
-  ({
-    append: (input) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not write the denial row."),
-        try: async () => {
-          await appendAuditRow(db, input);
-        },
-      }),
-  }) satisfies DenialAuditWriter["Service"];
+const createDenialAuditWriterFor = (
+  db: DatabaseClient
+): DenialAuditWriter["Service"] => ({
+  append: (input) =>
+    Effect.tryPromise({
+      catch: () => identityDatabaseError("could_not_write_the_denial_row"),
+      try: async () => {
+        await appendAuditRow(db, input);
+      },
+    }),
+});
+
+export const createPrismaDenialAuditWriter = () => ({
+  append: (input: Parameters<DenialAuditWriter["Service"]["append"]>[0]) =>
+    withActiveDatabase((db) => createDenialAuditWriterFor(db).append(input)),
+});

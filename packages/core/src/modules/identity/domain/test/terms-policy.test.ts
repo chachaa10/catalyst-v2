@@ -1,3 +1,4 @@
+import type { Database } from "@catalyst-v2/db";
 import { TermsRepository } from "@core/modules/identity/application/ports/terms-repository";
 import {
   acknowledgeTerms,
@@ -19,8 +20,30 @@ import {
 } from "@core/modules/identity/domain/terms-policy";
 import { createInMemoryTermsRepository } from "@core/modules/identity/persistence/in-memory-terms-repository";
 import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
+import { DatabaseService } from "@core/shared/database";
+import { TransactionService } from "@core/shared/transaction";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
+
+const isDatabase = Schema.declare<Database>(
+  (value): value is Database =>
+    Predicate.isObject(value) && "$transaction" in value
+);
+
+const fakeDatabase = Schema.decodeUnknownSync(isDatabase)({
+  $transaction: async <A>(run: (client: Database) => Promise<A>): Promise<A> =>
+    await run(fakeDatabase),
+});
+
+const termsLayer = (repository: TermsRepository["Service"]) =>
+  Layer.mergeAll(
+    Layer.succeed(TermsRepository, repository),
+    Layer.succeed(DatabaseService, DatabaseService.of({ db: fakeDatabase })),
+    Layer.succeed(
+      TransactionService,
+      TransactionService.of({ active: false, db: fakeDatabase })
+    )
+  );
 
 const terms = (version: string, effectiveDay: number, publishedDay = 1) => ({
   effectiveAt: new Date(Date.UTC(2026, 10, effectiveDay)),
@@ -147,9 +170,10 @@ describe("Built-in copy", () => {
   it("falls back to built-in sections when the inline body is incomplete", async () => {
     const result = await Effect.runPromise(
       termsAcknowledgement("42").pipe(
-        Effect.provideService(
-          TermsRepository,
-          createInMemoryTermsRepository(snapshotWith("7", "too short", null))
+        Effect.provide(
+          termsLayer(
+            createInMemoryTermsRepository(snapshotWith("7", "too short", null))
+          )
         )
       )
     );
@@ -163,9 +187,10 @@ describe("Built-in copy", () => {
   it("keeps a complete inline body", async () => {
     const result = await Effect.runPromise(
       termsAcknowledgement("42").pipe(
-        Effect.provideService(
-          TermsRepository,
-          createInMemoryTermsRepository(snapshotWith("7", completeBody, "7"))
+        Effect.provide(
+          termsLayer(
+            createInMemoryTermsRepository(snapshotWith("7", completeBody, "7"))
+          )
         )
       )
     );
@@ -178,10 +203,11 @@ describe("Built-in copy", () => {
   it("holds a token for a pending version", async () => {
     const pending = await Effect.runPromise(
       termsAcknowledgement("42").pipe(
-        Effect.provideService(
-          TermsRepository,
-          createInMemoryTermsRepository(
-            snapshotWith("7", completeBody, oldAccepted.version)
+        Effect.provide(
+          termsLayer(
+            createInMemoryTermsRepository(
+              snapshotWith("7", completeBody, oldAccepted.version)
+            )
           )
         )
       )
@@ -196,9 +222,10 @@ describe("Built-in copy", () => {
   it("passes without a hold once the version is accepted", async () => {
     const accepted = await Effect.runPromise(
       termsAcknowledgement("42").pipe(
-        Effect.provideService(
-          TermsRepository,
-          createInMemoryTermsRepository(snapshotWith("7", completeBody, "7"))
+        Effect.provide(
+          termsLayer(
+            createInMemoryTermsRepository(snapshotWith("7", completeBody, "7"))
+          )
         )
       )
     );
@@ -209,15 +236,13 @@ describe("Built-in copy", () => {
 
   it("passes with built-in copy when there is no effective row", async () => {
     const results = await Promise.all(
-      [null, "42"].map(async (userId) =>
-        Effect.runPromise(
-          termsAcknowledgement(userId).pipe(
-            Effect.provideService(
-              TermsRepository,
-              createInMemoryTermsRepository()
+      [null, "42"].map(
+        async (userId) =>
+          await Effect.runPromise(
+            termsAcknowledgement(userId).pipe(
+              Effect.provide(termsLayer(createInMemoryTermsRepository()))
             )
           )
-        )
       )
     );
 
@@ -233,10 +258,11 @@ describe("Built-in copy", () => {
   it("does not hold a token for an anonymous reader", async () => {
     const anonymous = await Effect.runPromise(
       termsAcknowledgement(null).pipe(
-        Effect.provideService(
-          TermsRepository,
-          createInMemoryTermsRepository(
-            snapshotWith("7", completeBody, oldAccepted.version)
+        Effect.provide(
+          termsLayer(
+            createInMemoryTermsRepository(
+              snapshotWith("7", completeBody, oldAccepted.version)
+            )
           )
         )
       )
@@ -254,16 +280,16 @@ describe("Built-in copy", () => {
       snapshotWith("8", completeBody, oldAccepted.version)
     );
 
-    const message = await Effect.runPromise(
+    const failure = await Effect.runPromise(
       Effect.flip(
         acknowledgeTerms({ actor, requestId: "request-1", token }).pipe(
-          Effect.mapError((error) => error.message),
-          Effect.provideService(TermsRepository, repository)
+          Effect.provide(termsLayer(repository))
         )
       )
     );
 
-    expect(message).toBe("The Terms changed. Read the current Terms.");
+    expect(failure._tag).toBe("IdentityConflictError");
+    expect(failure.reason).toBe("terms_changed");
     expect(repository.acceptances()).toStrictEqual([]);
   });
 
@@ -277,7 +303,7 @@ describe("Built-in copy", () => {
         actor,
         requestId: "request-9",
         token: termsHoldToken("42", "7", effectiveAt),
-      }).pipe(Effect.provideService(TermsRepository, repository))
+      }).pipe(Effect.provide(termsLayer(repository)))
     );
 
     expect(result).toStrictEqual({ version: "7" });

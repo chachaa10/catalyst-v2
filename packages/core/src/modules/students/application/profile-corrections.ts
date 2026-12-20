@@ -1,16 +1,15 @@
-import type { Actor } from "@core/shared/actor";
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   buildCorrectionRequest,
   correctionCurrentValues,
-  firstFieldErrorMessage,
   ProfileValidationError,
 } from "@core/modules/students/domain/profile";
 import type { CorrectionDraftValues } from "@core/modules/students/domain/profile";
-import { notFoundError } from "@core/shared/errors";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { studentNotFoundError } from "./student-errors";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const createAccountCorrection = Effect.fn(
   "students.createAccountCorrection"
@@ -18,7 +17,7 @@ export const createAccountCorrection = Effect.fn(
   actor: Actor;
   draft: CorrectionDraftValues;
 }) {
-  yield* authorize({
+  yield* authorizeStudent({
     action: "update",
     actor: input.actor,
     resource: "account",
@@ -28,7 +27,7 @@ export const createAccountCorrection = Effect.fn(
   const snapshot = yield* repository.readProfileSnapshot(input.actor.userId);
 
   if (snapshot === null) {
-    return yield* notFoundError("Student record not found.");
+    return yield* studentNotFoundError("student_record_not_found");
   }
 
   const built = buildCorrectionRequest(
@@ -38,21 +37,20 @@ export const createAccountCorrection = Effect.fn(
 
   if (Object.keys(built.fieldErrors).length > 0) {
     return yield* new ProfileValidationError({
-      code: "VALIDATION",
       fieldErrors: built.fieldErrors,
-      message: firstFieldErrorMessage(
-        built.fieldErrors,
-        "Check the correction request and try again."
-      ),
+      transient: false,
     });
   }
 
-  return yield* repository.createAccountCorrection({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    previousValues: built.previousValues,
-    proposedChanges: built.proposedChanges,
-    reason: (input.draft.reason ?? "").trim(),
-    recordVersion: 1,
-  });
+  return yield* inStudentTransaction(
+    "could_not_save_the_correction_request",
+    repository.createAccountCorrection({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      previousValues: built.previousValues,
+      proposedChanges: built.proposedChanges,
+      reason: (input.draft.reason ?? "").trim(),
+      recordVersion: 1,
+    })
+  );
 });

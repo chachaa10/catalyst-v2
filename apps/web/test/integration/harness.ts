@@ -212,6 +212,22 @@ const legacyFailure = Schema.Struct({
   message: Schema.String,
 });
 
+export const failureSummary = (error: unknown) => {
+  const mapped = mapModuleFailure(error);
+
+  if (mapped !== null) {
+    return { code: mapped.code, message: mapped.message };
+  }
+
+  const legacy = Schema.decodeUnknownOption(legacyFailure)(error);
+
+  if (Option.isSome(legacy)) {
+    return { code: legacy.value.code, message: legacy.value.message };
+  }
+
+  return { code: "UNKNOWN", message: String(error) };
+};
+
 export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
   E,
@@ -219,21 +235,7 @@ export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
 >(effect: Effect.Effect<A, E, R>) {
   return yield* effect.pipe(
     Effect.match({
-      onFailure: (error) => {
-        const mapped = mapModuleFailure(error);
-
-        if (mapped !== null) {
-          return { code: mapped.code, message: mapped.message };
-        }
-
-        const legacy = Schema.decodeUnknownOption(legacyFailure)(error);
-
-        if (Option.isSome(legacy)) {
-          return { code: legacy.value.code, message: legacy.value.message };
-        }
-
-        return { code: "UNKNOWN", message: String(error) };
-      },
+      onFailure: failureSummary,
       onSuccess: () => ({ code: "ok", message: "" }),
     })
   );

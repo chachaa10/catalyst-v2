@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { OrganizationsConflictError } from "./errors/conflict";
 import {
@@ -63,7 +63,12 @@ export const isOrganizationsError = (
   value instanceof OrganizationsConflictError ||
   value instanceof OrganizationsDatabaseError;
 
-export const organizationsErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const organizationsErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? organizationsDatabaseError("authorize", cause)
     : organizationsForbiddenError("action_not_allowed");

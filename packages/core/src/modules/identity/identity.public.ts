@@ -1,3 +1,27 @@
+export {
+  IdentityConflictError,
+  IdentityDatabaseError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  identityConflictError,
+  identityDatabaseError,
+  identityErrorFromIdentity,
+  identityForbiddenError,
+  identityNotFoundError,
+  identityValidationError,
+  isIdentityError,
+} from "./application/identity-errors";
+
+export type {
+  IdentityConflictReason,
+  IdentityDatabaseReason,
+  IdentityError,
+  IdentityForbiddenReason,
+  IdentityNotFoundReason,
+  IdentityValidationReason,
+} from "./application/identity-errors";
+
 export type { Actor } from "@core/shared/actor";
 
 export type { Role, ScopeType } from "@core/shared/roles";

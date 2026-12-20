@@ -1,10 +1,14 @@
 import type { Actor } from "@core/shared/actor";
-import { notFoundError, validationError } from "@core/shared/errors";
 import { isNumericId } from "@core/shared/keys";
 import { Effect } from "effect";
 
 import { authorize } from "./authorize";
+import {
+  identityNotFoundError,
+  identityValidationError,
+} from "./identity-errors";
 import { IdentityRepository } from "./ports/identity-repository";
+import { inIdentityTransaction } from "./transaction";
 
 export const readAccountSecurity = Effect.fn("identity.readAccountSecurity")(
   function* readAccountSecurity(input: {
@@ -19,6 +23,7 @@ export const readAccountSecurity = Effect.fn("identity.readAccountSecurity")(
       targetType: "user",
     });
     const repository = yield* IdentityRepository;
+
     const view = yield* repository.getAccountSecurity({
       currentSessionToken: input.currentSessionToken,
       now: input.now,
@@ -26,7 +31,7 @@ export const readAccountSecurity = Effect.fn("identity.readAccountSecurity")(
     });
 
     if (view === null) {
-      return yield* notFoundError("Account not found.");
+      return yield* identityNotFoundError("account_not_found");
     }
 
     return view;
@@ -51,22 +56,27 @@ export const revokeAccountSession = Effect.fn("identity.revokeAccountSession")(
     });
 
     if (input.currentSessionToken.length === 0) {
-      return yield* validationError("Sign in again to manage your sessions.");
+      return yield* identityValidationError(
+        "sign_in_again_to_manage_your_sessions"
+      );
     }
 
     if (!isNumericId(sessionId)) {
-      return yield* validationError("Choose a session to sign out.");
+      return yield* identityValidationError("choose_a_session_to_sign_out");
     }
 
     const repository = yield* IdentityRepository;
 
-    return yield* repository.revokeAccountSession({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      currentSessionToken: input.currentSessionToken,
-      now: input.now,
-      sessionId,
-    });
+    return yield* inIdentityTransaction(
+      "could_not_sign_out_the_session",
+      repository.revokeAccountSession({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        currentSessionToken: input.currentSessionToken,
+        now: input.now,
+        sessionId,
+      })
+    );
   }
 );
 
@@ -85,14 +95,19 @@ export const revokeOtherAccountSessions = Effect.fn(
   });
 
   if (input.currentSessionToken.length === 0) {
-    return yield* validationError("Sign in again to manage your sessions.");
+    return yield* identityValidationError(
+      "sign_in_again_to_manage_your_sessions"
+    );
   }
 
   const repository = yield* IdentityRepository;
 
-  return yield* repository.revokeOtherAccountSessions({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    currentSessionToken: input.currentSessionToken,
-  });
+  return yield* inIdentityTransaction(
+    "could_not_sign_out_the_other_sessions",
+    repository.revokeOtherAccountSessions({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      currentSessionToken: input.currentSessionToken,
+    })
+  );
 });
