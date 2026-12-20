@@ -9,7 +9,7 @@ import { MailError, sendMail } from "#lib/mail.server.js";
 export const GmailNoticeMailer = Layer.succeed(
   NoticeMailer,
   NoticeMailer.of({
-    send: (message) =>
+    send: (message, options) =>
       Effect.tryPromise({
         catch: (cause) => {
           const detail =
@@ -18,12 +18,13 @@ export const GmailNoticeMailer = Layer.succeed(
               : undefined;
 
           return notificationUnavailableError({
+            cause,
             detail,
             reason: "mail_delivery_failed",
             transient: cause instanceof MailError ? cause.retryable : true,
           });
         },
-        try: async () => await sendMail(message),
+        try: async () => await sendMail(message, options),
       }).pipe(Effect.as(undefined)),
   })
 );

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { Effect, Predicate } from "effect";
 import { createTransport } from "nodemailer";
 import type { Transporter } from "nodemailer";
@@ -174,8 +176,21 @@ const ensureTransport = async () => {
   return mailer;
 };
 
-export const sendMail = async ({ html, subject, text, to }: MailMessage) => {
+const messageIdFor = (idempotencyKey: string) =>
+  `<${createHash("sha256").update(idempotencyKey).digest("hex")}@catalyst.local>`;
+
+export const sendMail = async (
+  { html, subject, text, to }: MailMessage,
+  options?: { readonly idempotencyKey?: string }
+) => {
   assertMessage({ subject, text, to });
+
+  const idempotencyKey = options?.idempotencyKey;
+
+  const messageId =
+    idempotencyKey === undefined || idempotencyKey.length === 0
+      ? undefined
+      : messageIdFor(idempotencyKey);
 
   const info = await Effect.runPromise(
     Effect.gen(function* sendMailEffect() {
@@ -189,7 +204,12 @@ export const sendMail = async ({ html, subject, text, to }: MailMessage) => {
         try: async () =>
           await mailer.sendMail({
             from: fromAddress(),
+            headers:
+              idempotencyKey === undefined || idempotencyKey.length === 0
+                ? undefined
+                : { "X-Catalyst-Idempotency-Key": idempotencyKey },
             html,
+            messageId,
             subject,
             text,
             to,

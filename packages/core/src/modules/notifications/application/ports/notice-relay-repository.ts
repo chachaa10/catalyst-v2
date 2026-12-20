@@ -18,6 +18,7 @@ export interface NoticeDeliveryOutcome {
   readonly leaseExpiresAt: Date;
   readonly nextAttemptAt?: Date | null;
   readonly now: Date;
+  readonly releaseLease?: boolean;
   readonly status: "completed" | "failed" | "retry";
 }
 

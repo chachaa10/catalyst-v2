@@ -19,6 +19,14 @@ const claimDueJobsImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "read_notice_queue"),
     try: async () => {
+      await db.job.updateMany({
+        data: { leaseExpiresAt: null },
+        where: {
+          leaseExpiresAt: { lte: input.now },
+          status: "completed",
+        },
+      });
+
       const claimed = await db.$queryRaw<{ id: bigint }[]>`
         UPDATE "jobs"
         SET "status" = 'processing'::"JobStatus",
@@ -105,7 +113,10 @@ const recordJobOutcomeImpl = (
         data: {
           completedAt: input.status === "completed" ? input.now : null,
           lastError: failed ? (input.error ?? "unknown") : null,
-          leaseExpiresAt: null,
+          leaseExpiresAt:
+            input.status === "completed" && input.releaseLease !== true
+              ? input.leaseExpiresAt
+              : null,
           nextAttemptAt:
             input.status === "retry" ? (input.nextAttemptAt ?? null) : null,
           status: input.status,
@@ -113,7 +124,7 @@ const recordJobOutcomeImpl = (
         where: {
           id: jobId,
           leaseExpiresAt: input.leaseExpiresAt,
-          status: "processing",
+          status: { in: ["processing", "completed"] },
         },
       });
     },
