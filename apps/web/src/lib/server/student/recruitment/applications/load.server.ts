@@ -6,6 +6,7 @@ import {
 	type StudentApplicationListItem,
 } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
+import { Option, Schema } from "effect";
 
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -60,10 +61,13 @@ export type ApplicationDetailPageData =
 			message: string;
 	  };
 
-const parseTab = (value: string | null): ApplicationTab =>
-	applicationTabs.includes(value as ApplicationTab)
-		? (value as ApplicationTab)
-		: "all";
+const applicationTabSchema = Schema.Literals(applicationTabs);
+
+const parseTab = (value: string | null): ApplicationTab => {
+	const decoded = Schema.decodeUnknownOption(applicationTabSchema)(value ?? "");
+
+	return Option.getOrElse(decoded, () => "all");
+};
 
 export const countsFor = (
 	items: StudentApplicationListItem[]

@@ -27,12 +27,12 @@ const pluralCount = (count: number, singular: string) =>
 
 type ActionInput = Pick<RequestEvent, "cookies" | "locals" | "params" | "request">;
 
-const decodeWith = async <A, I>(
-	schema: Schema.Schema<A, I>,
+const decodeWith = async <A, E>(
+	schema: Schema.Codec<A, E>,
 	candidate: unknown
 ) => {
 	const result = await runServerEffect(
-		Schema.decodeUnknownEffect(schema)(candidate)
+		Schema.decodeUnknownEffect(schema, { errors: "all" })(candidate)
 	);
 
 	if (!result.ok) {

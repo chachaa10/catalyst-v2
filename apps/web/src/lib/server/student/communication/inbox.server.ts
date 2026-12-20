@@ -8,8 +8,12 @@ import {
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
 	inboxAboutSchema,
+	inboxAttachmentsSchema,
+	inboxCategorySchema,
+	inboxSearchSchema,
 	inboxSendSchema,
 	inboxStartSchema,
+	inboxViewSchema,
 	openInboxAttachment,
 	readInboxContexts,
 	readInboxList,
@@ -28,8 +32,7 @@ import {
 	unavailableError,
 	validationError,
 } from "@catalyst-v2/core/shared/errors";
-import { Schema } from "effect";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 import { getStorage } from "@/lib/neon.server";
@@ -218,18 +221,40 @@ export type InboxPageRead =
 	  }
 	| { readonly kind: "error"; readonly message: string };
 
+const decodeInboxFilters = (filters: InboxFilterInput) => {
+	const category = Schema.decodeUnknownOption(inboxCategorySchema)(
+		filters.category ?? ""
+	);
+
+	const search = Schema.decodeOption(inboxSearchSchema)(
+		filters.query ?? ""
+	);
+
+	const view = Schema.decodeUnknownOption(inboxViewSchema)(
+		filters.view ?? ""
+	);
+
+	return {
+		category: Option.isSome(category) ? category.value : null,
+		query: Option.isSome(search) ? search.value : "",
+		view: Option.isSome(view) ? view.value : "all",
+	};
+};
+
 export const readInboxPage = async (input: {
 	about: string | null;
 	actor: Actor;
 	filters: InboxFilterInput;
 }): Promise<InboxPageRead> => {
+	const filters = decodeInboxFilters(input.filters);
+
 	const [listResult, contextsResult] = await Promise.all([
 		runServerEffect(
 			readInboxList({
 				actor: input.actor,
-				category: input.filters.category,
-				search: input.filters.query,
-				view: input.filters.view,
+				category: filters.category,
+				search: filters.query,
+				view: filters.view,
 			})
 		),
 		runServerEffect(readInboxContexts({ actor: input.actor })),
@@ -326,12 +351,13 @@ export const readThreadPage = async (input: {
 		return { kind: "error", message: failure.message };
 	}
 
+	const filters = decodeInboxFilters(input.filters);
 	const listResult = await runServerEffect(
 		readInboxList({
 			actor: input.actor,
-			category: input.filters.category,
-			search: input.filters.query,
-			view: input.filters.view,
+			category: filters.category,
+			search: filters.query,
+			view: filters.view,
 		})
 	);
 
@@ -525,7 +551,10 @@ export const sendMessageFromForm = async (input: {
 	);
 
 	if (!decoded.ok) {
-		return failureOf(decoded.error, "send", { body: "message" });
+		return failureOf(decoded.error, "send", {
+			body: "message",
+			threadSlug: "conversation",
+		});
 	}
 
 	const files = input.formData
@@ -548,6 +577,18 @@ export const sendMessageFromForm = async (input: {
 		);
 	}
 
+	const attachmentDecoded = await runServerEffect(
+		Schema.decodeEffect(inboxAttachmentsSchema, { errors: "all" })(
+			prepared.value.map((upload) => upload.meta)
+		)
+	);
+
+	if (!attachmentDecoded.ok) {
+		return failureOf(attachmentDecoded.error, "send", {
+			attachments: "attachments",
+		});
+	}
+
 	if (prepared.value.length > 0) {
 		const uploaded = await runServerEffect(uploadPrepared(prepared.value));
 
@@ -563,7 +604,7 @@ export const sendMessageFromForm = async (input: {
 	const result = await runServerEffect(
 		sendInboxMessage({
 			actor: input.actor,
-			attachments: prepared.value.map((upload) => upload.meta),
+			attachments: [...attachmentDecoded.value],
 			body: decoded.value.body,
 			nonce: decoded.value.nonce ?? null,
 			now: new Date(),

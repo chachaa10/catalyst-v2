@@ -126,6 +126,7 @@ export {
   reviewApplicationSchema,
   scheduleInterviewSchema,
   sendOfferSchema,
+  uploadApplyDocumentSchema,
   withdrawApplicationSchema,
   withdrawOfferSchema,
 } from "./applications.contract";
@@ -141,5 +142,6 @@ export type {
   ReviewApplicationPayload,
   ScheduleInterviewPayload,
   SendOfferPayload,
+  UploadApplyDocumentPayload,
   WithdrawOfferPayload,
 } from "./applications.contract";

@@ -6,11 +6,12 @@ import {
 	markStudentNoticeRead,
 	markStudentNoticesRead,
 	noticeActionSchema,
+	noticeQuerySchema,
 	normalizeNoticeDate,
 	openStudentNotice,
 } from "@catalyst-v2/core/notifications";
 import type { StudentNoticeItemView } from "@catalyst-v2/core/notifications";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
@@ -41,19 +42,32 @@ export interface NoticeQueryInput {
 	view: string | null;
 }
 
+const decodeNoticesQuery = (query: NoticeQueryInput) => {
+	const candidate = {
+		category: query.category ?? undefined,
+		from: query.from ?? undefined,
+		q: query.query ?? undefined,
+		to: query.to ?? undefined,
+		view: query.view ?? undefined,
+	};
+
+	const decoded = Schema.decodeOption(noticeQuerySchema)(candidate);
+
+	return Option.isSome(decoded) ? decoded.value : {};
+};
+
 export const readNoticesPage = async (input: {
 	actor: Actor;
 	query: NoticeQueryInput;
 }): Promise<NoticesPageRead> => {
-	const view = isStudentNoticeView(input.query.view)
-		? input.query.view
-		: "all";
-	const category = isStudentNoticeCategoryKey(input.query.category)
-		? input.query.category
+	const query = decodeNoticesQuery(input.query);
+	const view = isStudentNoticeView(query.view) ? query.view : "all";
+	const category = isStudentNoticeCategoryKey(query.category)
+		? query.category
 		: null;
-	const search = input.query.query?.trim() ?? "";
-	const from = normalizeNoticeDate(input.query.from) ?? "";
-	const to = normalizeNoticeDate(input.query.to) ?? "";
+	const search = query.q?.trim() ?? "";
+	const from = normalizeNoticeDate(query.from) ?? "";
+	const to = normalizeNoticeDate(query.to) ?? "";
 
 	const result = await runServerEffect(
 		listStudentNotices({
@@ -110,7 +124,7 @@ export const markNoticeReadFromForm = async (input: {
 	const decoded = await decodeNoticeAction(input.formData);
 
 	if (!decoded.ok) {
-		return failureOf(decoded.error, "read");
+		return failureOf(decoded.error, "read", { noticeId: "notification" });
 	}
 
 	const result = await runServerEffect(
@@ -172,7 +186,7 @@ export const openNoticeFromForm = async (input: {
 	const decoded = await decodeNoticeAction(input.formData);
 
 	if (!decoded.ok) {
-		return failureOf(decoded.error, "open");
+		return failureOf(decoded.error, "open", { noticeId: "notification" });
 	}
 
 	const result = await runServerEffect(

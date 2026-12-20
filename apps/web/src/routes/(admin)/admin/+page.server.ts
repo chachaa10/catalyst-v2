@@ -2,18 +2,21 @@ import { getActiveTerm } from "@catalyst-v2/core/academics";
 import type { TermDetail } from "@catalyst-v2/core/academics";
 import { expireOffers } from "@catalyst-v2/core/applications";
 import {
+  noticeRetrySchema,
   retryNotice,
   sendQueuedNotices,
 } from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
 import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
 import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
-import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -64,14 +67,24 @@ export const actions = {
   resend: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
     const formData = await request.formData();
-    const id = textOf(formData, "id");
 
-    if (!id) {
-      return fail(400, { error: "No notice was selected." });
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(noticeRetrySchema, { errors: "all" })(
+        formRecord(formData)
+      )
+    );
+
+    if (!decoded.ok) {
+      const failure = diagnose(decoded.error, { id: "notice" });
+
+      return fail(failure.status ?? 400, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
+      });
     }
 
     const result = await runServerEffect(
-      retryNotice({ actor, id, now: new Date() })
+      retryNotice({ actor, id: decoded.value.id, now: new Date() })
     );
 
     if (!result.ok) {

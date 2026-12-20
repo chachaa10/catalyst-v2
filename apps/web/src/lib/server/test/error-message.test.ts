@@ -1,9 +1,15 @@
 import {
   applicationDatabaseError,
   applicationValidationError,
+  applySchema,
+  confirmInterviewSchema,
+  uploadApplyDocumentSchema,
 } from "@catalyst-v2/core/applications";
 import type { AppServices } from "@catalyst-v2/core/layers";
-import { notificationValidationError } from "@catalyst-v2/core/notifications";
+import {
+  inboxSendSchema,
+  notificationValidationError,
+} from "@catalyst-v2/core/notifications";
 import { isHttpError, redirect } from "@sveltejs/kit";
 import { Data, Effect, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -503,6 +509,118 @@ describe(diagnose, () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("pilot contract decode failures", () => {
+  it("maps an invalid application submission to field sentences", () => {
+    const input = {
+      consent: true,
+      coverNote: "A short note.",
+      endorsementDocumentId: "",
+      postingId: "",
+      resumeDocumentId: "",
+      sharingAcknowledged: true,
+    };
+
+    const result = Schema.decodeUnknownResult(applySchema, {
+      errors: "all",
+    })(input);
+
+    if (result._tag !== "Failure") {
+      throw new Error("Expected a schema failure for the test input.");
+    }
+
+    const failure = diagnose(result.failure, {
+      endorsementDocumentId: "endorsement letter",
+      postingId: "internship",
+      resumeDocumentId: "résumé",
+    });
+
+    expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
+    expect(failure.fieldErrors).toStrictEqual({
+      endorsementDocumentId: "Enter an endorsement letter.",
+      postingId: "Enter an internship.",
+      resumeDocumentId: "Enter a résumé.",
+    });
+    expect(failure.message).toBe(
+      "Enter an endorsement letter. Enter an internship. Enter a résumé."
+    );
+    expect(failure.message).not.toContain("Expected");
+    expect(failure.message).not.toContain("[");
+  });
+
+  it("maps an invalid inbox message to field sentences", () => {
+    const result = Schema.decodeResult(inboxSendSchema, { errors: "all" })({
+      body: "   ",
+      threadSlug: "",
+    });
+
+    if (result._tag !== "Failure") {
+      throw new Error("Expected a schema failure for the test input.");
+    }
+
+    const failure = diagnose(result.failure, {
+      body: "message",
+      threadSlug: "conversation",
+    });
+
+    expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
+    expect(failure.fieldErrors).toStrictEqual({
+      body: "Enter a message.",
+      threadSlug: "Enter a conversation.",
+    });
+    expect(failure.message).toBe("Enter a message. Enter a conversation.");
+    expect(failure.message).not.toContain("Expected");
+    expect(failure.message).not.toContain("threadSlug");
+  });
+
+  it("maps a missing interview application to a field sentence", () => {
+    const result = Schema.decodeResult(confirmInterviewSchema, {
+      errors: "all",
+    })({ applicationId: "   " });
+
+    if (result._tag !== "Failure") {
+      throw new Error("Expected a schema failure for the test input.");
+    }
+
+    const failure = diagnose(result.failure, {
+      applicationId: "Choose an application first.",
+    });
+
+    expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
+    expect(failure.fieldErrors).toStrictEqual({
+      applicationId: "Choose an application first.",
+    });
+    expect(failure.message).toBe("Choose an application first.");
+    expect(failure.message).not.toContain("Expected");
+    expect(failure.message).not.toContain("applicationId");
+  });
+
+  it("maps an invalid document upload type without enum literals", () => {
+    const input = { documentType: "photo" };
+
+    const result = Schema.decodeUnknownResult(uploadApplyDocumentSchema, {
+      errors: "all",
+    })(input);
+
+    if (result._tag !== "Failure") {
+      throw new Error("Expected a schema failure for the test input.");
+    }
+
+    const failure = diagnose(result.failure, {
+      documentType: "Choose résumé or endorsement letter before uploading.",
+    });
+
+    expect([failure.status, failure.code]).toStrictEqual([400, "VALIDATION"]);
+    expect(failure.fieldErrors).toStrictEqual({
+      documentType: "Choose résumé or endorsement letter before uploading.",
+    });
+    expect(failure.message).toBe(
+      "Choose résumé or endorsement letter before uploading."
+    );
+    expect(failure.message).not.toContain("Expected");
+    expect(failure.message).not.toContain("endorsement_letter");
   });
 });
 
