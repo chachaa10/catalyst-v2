@@ -1,6 +1,5 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
+  FileStorage,
   openPrivateFile,
   readDocumentLibrary,
   recordLibraryUpload,
@@ -12,7 +11,7 @@ import type {
   LibraryWorkspaceView,
 } from "@catalyst-v2/core/documents";
 import { error } from "@sveltejs/kit";
-import { Data, Effect } from "effect";
+import { Effect } from "effect";
 
 import type {
   DocumentActionData,
@@ -21,7 +20,6 @@ import type {
 } from "#lib/features/student/account/documents/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
-import { ENV } from "@/env.server";
 
 import { newStorageKey, storeBytes } from "./profile.server.ts";
 
@@ -44,37 +42,7 @@ export type DocumentOutcome<Value> =
   | { ok: true; value: Value }
   | DocumentBridgeFailure;
 
-const bucket = "assets";
 const downloadSeconds = 300;
-const unsafeFileNameChar = /[!'()*]/gu;
-let objectStore: S3Client | undefined;
-
-class PreviewPreparationError extends Data.TaggedError(
-  "PreviewPreparationError"
-)<{ readonly cause: unknown }> {}
-
-const storageClient = () => {
-  objectStore ??= new S3Client({
-    credentials: {
-      accessKeyId: ENV.AWS_ACCESS_KEY_ID,
-      secretAccessKey: ENV.AWS_SECRET_ACCESS_KEY,
-    },
-    endpoint: ENV.AWS_ENDPOINT_URL_S3,
-    forcePathStyle: true,
-    region: ENV.AWS_REGION,
-  });
-
-  return objectStore;
-};
-
-const inlineDisposition = (fileName: string) => {
-  const encoded = encodeURIComponent(fileName).replaceAll(
-    unsafeFileNameChar,
-    (char) => `%${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`
-  );
-
-  return `inline; filename="document"; filename*=UTF-8''${encoded}`;
-};
 
 const fileFailure = (
   cause: unknown,
@@ -296,20 +264,16 @@ export const inlinePrivatePreview = async (document: {
   storageKey: string;
 }) => {
   const result = await runServerEffect(
-    Effect.tryPromise({
-      catch: (cause) => new PreviewPreparationError({ cause }),
-      try: async () =>
-        await getSignedUrl(
-          storageClient(),
-          new GetObjectCommand({
-            Bucket: bucket,
-            Key: document.storageKey,
-            ResponseCacheControl: "private, no-store",
-            ResponseContentDisposition: inlineDisposition(document.fileName),
-            ResponseContentType: document.contentType,
-          }),
-          { expiresIn: downloadSeconds }
-        ),
+    Effect.gen(function* preparePrivatePreview() {
+      const storage = yield* FileStorage;
+
+      return yield* storage.downloadLink({
+        contentType: document.contentType,
+        expiresInSeconds: downloadSeconds,
+        fileName: document.fileName,
+        inline: true,
+        key: document.storageKey,
+      });
     })
   );
 

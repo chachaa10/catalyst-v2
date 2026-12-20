@@ -1,6 +1,7 @@
+import { resilientNoticeMailerLayer } from "@core/modules/notifications/application/notice-mailer-resilience";
+import { notificationUnavailableError } from "@core/modules/notifications/application/notification-errors";
+import type { ResiliencePolicy } from "@core/shared/resilience";
 import { Effect, Layer } from "effect";
-
-import { notificationUnavailableError } from "./application/notification-errors";
 import { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
 import { InboxWritesRepository } from "./application/ports/inbox-writes-repository";
 import { NoticeMailer } from "./application/ports/notice-mailer";
@@ -32,7 +33,13 @@ const NoticeMailerDisabled = Layer.succeed(
   })
 );
 
-export const notificationsLayer = (mailer: Layer.Layer<NoticeMailer>) =>
-  Layer.merge(NotificationsRepositoriesLive, mailer);
+export const notificationsLayer = (
+  mailer: Layer.Layer<NoticeMailer> = NoticeMailerDisabled,
+  policy?: ResiliencePolicy
+) =>
+  Layer.merge(
+    NotificationsRepositoriesLive,
+    resilientNoticeMailerLayer(mailer, policy)
+  );
 
-export const NotificationsLayer = notificationsLayer(NoticeMailerDisabled);
+export const NotificationsLayer = notificationsLayer();

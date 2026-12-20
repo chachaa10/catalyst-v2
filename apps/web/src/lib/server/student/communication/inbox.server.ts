@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
+	FileStorage,
 	checkUpload,
 	detectFileType,
 	maxFileBytes,
@@ -35,7 +36,6 @@ import {
 import { Effect, Option, Schema } from "effect";
 
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
-import { getStorage } from "@/lib/neon.server";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
@@ -520,21 +520,28 @@ export type InboxSendOutcome =
 	  };
 
 const uploadPrepared = (prepared: readonly PreparedUpload[]) =>
-	Effect.forEach(
-		prepared,
-		(upload) =>
-			Effect.tryPromise({
-				catch: () =>
-					unavailableError(
-						"Could not store the attached file. Try again."
-					),
-				try: async () =>
-					await getStorage().upload(upload.meta.storageKey, upload.bytes, {
+	Effect.gen(function* uploadInboxAttachments() {
+		const storage = yield* FileStorage;
+
+		return yield* Effect.forEach(
+			prepared,
+			(upload) =>
+				storage
+					.upload({
+						bytes: upload.bytes,
 						contentType: upload.meta.mimeType,
-					}),
-			}),
-		{ concurrency: 1 }
-	);
+						key: upload.meta.storageKey,
+					})
+					.pipe(
+						Effect.mapError(() =>
+							unavailableError(
+								"Could not store the attached file. Try again."
+							)
+						)
+					),
+			{ concurrency: 1 }
+		);
+	});
 
 export const sendMessageFromForm = async (input: {
 	actor: Actor;
