@@ -4,7 +4,8 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { notificationErrorFromIdentity } from "./notification-errors";
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
+import { NoticeReadsRepository } from "./ports/notice-reads-repository";
 import { inNotificationTransaction } from "./transaction";
 
 const guard = (input: {
@@ -31,7 +32,7 @@ export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeReadsRepository;
 
     const query: Parameters<typeof repository.listNotifications>[0] = {
       userId: input.actor.userId,
@@ -56,7 +57,7 @@ export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeReadsRepository;
 
     const query: Parameters<typeof repository.listNotifications>[0] = {
       status: "failed",
@@ -82,7 +83,7 @@ export const listNoticesByStatus = Effect.fn(
     actor: input.actor,
     targetId: input.actor.userId,
   });
-  const repository = yield* NotificationsRepository;
+  const repository = yield* NoticeReadsRepository;
 
   return yield* repository.listNotifications(input);
 });
@@ -94,7 +95,7 @@ export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeReadsRepository;
 
     const [failed, unread] = yield* Effect.all(
       [
@@ -115,7 +116,7 @@ export const markNoticesRead = Effect.fn("notifications.markNoticesRead")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeReadsRepository;
 
     return yield* repository.markAllRead({
       now: input.now,
@@ -131,7 +132,7 @@ export const retryNotice = Effect.fn("notifications.retryNotice")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeOutboxRepository;
 
     return yield* inNotificationTransaction(
       "resend_notice",

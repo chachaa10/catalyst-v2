@@ -5,12 +5,12 @@ import type {
 import { adminNoticeEvent } from "@core/modules/notifications/domain/notification";
 import { DateTime, Effect } from "effect";
 
-import { NotificationsRepository } from "./ports/notifications-repository";
+import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
 import { inNotificationTransaction } from "./transaction";
 
 export const queueAdminNotice = Effect.fn("notifications.queueAdminNotice")(
   function* queueAdminNotice(input: AdminNoticeInput & { availableAt?: Date }) {
-    const repository = yield* NotificationsRepository;
+    const repository = yield* NoticeOutboxRepository;
     const event = adminNoticeEvent(input);
 
     return yield* inNotificationTransaction(
@@ -27,7 +27,7 @@ export const queueAdminNotice = Effect.fn("notifications.queueAdminNotice")(
 export const deliverNoticeOutbox = Effect.fn(
   "notifications.deliverNoticeOutbox"
 )(function* deliverNoticeOutbox(input: { limit?: number; now: Date }) {
-  const repository = yield* NotificationsRepository;
+  const repository = yield* NoticeOutboxRepository;
 
   const events = yield* inNotificationTransaction(
     "read_notice_queue",
@@ -72,7 +72,7 @@ export const recordNoticeDelivery = Effect.fn(
   now: Date;
   status: "failed" | "sent";
 }) {
-  const repository = yield* NotificationsRepository;
+  const repository = yield* NoticeOutboxRepository;
 
   return yield* inNotificationTransaction(
     "record_notice_delivery",
