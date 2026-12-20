@@ -5,6 +5,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentNotFoundError, studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const requestDataSubject = Effect.fn("students.requestDataSubject")(
@@ -46,12 +47,21 @@ export const requestDataSubject = Effect.fn("students.requestDataSubject")(
 
     return yield* inStudentTransaction(
       "could_not_save_the_request",
-      repository.createDataRequest({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        details,
-        profileId: profile.id,
-        type: input.type,
+      Effect.gen(function* createDataRequestTransaction() {
+        const outcome = yield* repository.createDataRequest({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          details,
+          profileId: profile.id,
+          type: input.type,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_the_request"
+        );
+
+        return outcome.request;
       })
     );
   }

@@ -21,6 +21,7 @@ import {
   internshipNotFoundError,
   internshipValidationError,
 } from "./internship-errors";
+import { recordInternshipAudits } from "./internship-events";
 import { InternshipsRepository } from "./ports/internships-repository";
 import { authorizeInternship, inInternshipTransaction } from "./transaction";
 
@@ -174,12 +175,21 @@ export const createPosting = Effect.fn("internships.createPosting")(
 
     return yield* inInternshipTransaction(
       "could_not_create_the_posting",
-      repository.createPosting({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        companyId: scope.id,
-        input: input.input,
-        programId: fields.programId,
+      Effect.gen(function* createPostingTransaction() {
+        const outcome = yield* repository.createPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: scope.id,
+          input: input.input,
+          programId: fields.programId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_create_the_posting"
+        );
+
+        return outcome.posting;
       })
     );
   }
@@ -226,13 +236,22 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
 
     return yield* inInternshipTransaction(
       "could_not_save_the_posting",
-      repository.updatePosting({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        companyId: scope.id,
-        input: input.input,
-        postingId: input.postingId,
-        programId: fields.programId,
+      Effect.gen(function* updatePostingTransaction() {
+        const outcome = yield* repository.updatePosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: scope.id,
+          input: input.input,
+          postingId: input.postingId,
+          programId: fields.programId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_save_the_posting"
+        );
+
+        return outcome.posting;
       })
     );
   }
@@ -267,11 +286,20 @@ export const publishPosting = Effect.fn("internships.publishPosting")(
 
     return yield* inInternshipTransaction(
       "could_not_publish_the_posting",
-      repository.publishPosting({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        companyId: facts.companyId,
-        postingId: input.postingId,
+      Effect.gen(function* publishPostingTransaction() {
+        const outcome = yield* repository.publishPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_publish_the_posting"
+        );
+
+        return outcome.posting;
       })
     );
   }
@@ -309,12 +337,21 @@ export const closePosting = Effect.fn("internships.closePosting")(
 
     return yield* inInternshipTransaction(
       "could_not_close_the_posting",
-      repository.closePosting({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        companyId: facts.companyId,
-        postingId: input.postingId,
-        reason: reason.slice(0, 500),
+      Effect.gen(function* closePostingTransaction() {
+        const outcome = yield* repository.closePosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+          reason: reason.slice(0, 500),
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_close_the_posting"
+        );
+
+        return outcome.posting;
       })
     );
   }
@@ -349,11 +386,20 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
 
     return yield* inInternshipTransaction(
       "could_not_reopen_the_posting",
-      repository.reopenPosting({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        companyId: facts.companyId,
-        postingId: input.postingId,
+      Effect.gen(function* reopenPostingTransaction() {
+        const outcome = yield* repository.reopenPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_reopen_the_posting"
+        );
+
+        return outcome.posting;
       })
     );
   }

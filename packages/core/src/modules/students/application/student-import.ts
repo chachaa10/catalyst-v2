@@ -16,6 +16,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 import { validateProgramYear, validateStudentFields } from "./validation";
 
@@ -295,10 +296,17 @@ export const importStudents = Effect.fn("students.importStudents")(
     if (rows.length > 0) {
       yield* inStudentTransaction(
         "could_not_save_the_import_rows",
-        repository.saveImportRows({
-          actorId: input.actor.userId,
-          actorRole: input.actor.role,
-          rows,
+        Effect.gen(function* saveImportRowsTransaction() {
+          const auditEvents = yield* repository.saveImportRows({
+            actorId: input.actor.userId,
+            actorRole: input.actor.role,
+            rows,
+          });
+
+          yield* recordStudentAudits(
+            auditEvents,
+            "could_not_save_the_import_rows"
+          );
         })
       );
     }

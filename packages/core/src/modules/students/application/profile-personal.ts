@@ -6,6 +6,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
@@ -41,13 +42,22 @@ export const saveStudentPersonal = Effect.fn("students.saveStudentPersonal")(
 
     return yield* inStudentTransaction(
       "could_not_save_your_personal_information",
-      repository.saveStudentPersonal({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        address: validated.value.address,
-        bio: validated.value.bio,
-        phoneNumber: validated.value.phoneNumber,
-        postalCode: validated.value.postalCode,
+      Effect.gen(function* saveStudentPersonalTransaction() {
+        const outcome = yield* repository.saveStudentPersonal({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          address: validated.value.address,
+          bio: validated.value.bio,
+          phoneNumber: validated.value.phoneNumber,
+          postalCode: validated.value.postalCode,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_your_personal_information"
+        );
+
+        return { changes: outcome.changes };
       })
     );
   }

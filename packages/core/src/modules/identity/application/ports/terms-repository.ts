@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -30,7 +31,10 @@ export interface TermsRepositoryContract {
 
   readonly accept: (
     input: TermsAcceptanceInput
-  ) => Effect.Effect<boolean, IdentityError>;
+  ) => Effect.Effect<
+    { accepted: boolean; auditEvents: readonly AuditInput[] },
+    IdentityError
+  >;
 }
 
 export class TermsRepository extends Context.Service<

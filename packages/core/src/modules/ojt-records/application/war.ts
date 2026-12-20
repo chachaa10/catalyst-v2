@@ -10,6 +10,7 @@ import type { WarDayInput } from "@core/modules/ojt-records/domain/records-workf
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option } from "effect";
 
+import { queueOjtStudentNotices, recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
@@ -90,16 +91,22 @@ export const saveWarDraft = Effect.fn("ojt-records.saveWarDraft")(
 
     return yield* inOjtRecordsTransaction(
       "save_draft",
-      repository.saveWarDraft({
-        actorId: input.actor.userId,
-        days: input.days.map((day) => ({
-          ...day,
-          workDate: new Date(day.workDate).toISOString(),
-        })),
-        department: trimmedOrNull(input.department),
-        supervisorContact: trimmedOrNull(input.supervisorContact),
-        supervisorName: trimmedOrNull(input.supervisorName),
-        weekStart: weekStart.toISOString(),
+      Effect.gen(function* saveWarDraftTransaction() {
+        const outcome = yield* repository.saveWarDraft({
+          actorId: input.actor.userId,
+          days: input.days.map((day) => ({
+            ...day,
+            workDate: new Date(day.workDate).toISOString(),
+          })),
+          department: trimmedOrNull(input.department),
+          supervisorContact: trimmedOrNull(input.supervisorContact),
+          supervisorName: trimmedOrNull(input.supervisorName),
+          weekStart: weekStart.toISOString(),
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_draft");
+
+        return outcome.report;
       })
     );
   }
@@ -118,10 +125,16 @@ export const deleteWarDraft = Effect.fn("ojt-records.deleteWarDraft")(
 
     return yield* inOjtRecordsTransaction(
       "delete_draft",
-      repository.deleteWarDraft({
-        actorId: input.actor.userId,
-        weekStart:
-          weekStart === null ? "Invalid Date" : weekStart.toISOString(),
+      Effect.gen(function* deleteWarDraftTransaction() {
+        const outcome = yield* repository.deleteWarDraft({
+          actorId: input.actor.userId,
+          weekStart:
+            weekStart === null ? "Invalid Date" : weekStart.toISOString(),
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "delete_draft");
+
+        return { placementId: outcome.placementId };
       })
     );
   }
@@ -166,11 +179,17 @@ export const submitSignedWar = Effect.fn("ojt-records.submitSignedWar")(
 
     return yield* inOjtRecordsTransaction(
       "submit_signed_report",
-      repository.submitSignedWar({
-        actorId: input.actor.userId,
-        contentSha256: hash,
-        documentId: input.documentId.trim(),
-        weekStart: weekStart.toISOString(),
+      Effect.gen(function* submitSignedWarTransaction() {
+        const outcome = yield* repository.submitSignedWar({
+          actorId: input.actor.userId,
+          contentSha256: hash,
+          documentId: input.documentId.trim(),
+          weekStart: weekStart.toISOString(),
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "submit_signed_report");
+
+        return outcome.report;
       })
     );
   }
@@ -216,13 +235,25 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
 
     return yield* inOjtRecordsTransaction(
       "save_report_decision",
-      repository.decideWar({
-        actor: input.actor,
-        decision: input.decision,
-        reason: input.reason?.trim() ?? "",
-        recordedMinutes:
-          input.decision === "record" ? (input.recordedMinutes ?? null) : null,
-        submissionId: input.submissionId,
+      Effect.gen(function* decideWarTransaction() {
+        const outcome = yield* repository.decideWar({
+          actor: input.actor,
+          decision: input.decision,
+          reason: input.reason?.trim() ?? "",
+          recordedMinutes:
+            input.decision === "record"
+              ? (input.recordedMinutes ?? null)
+              : null,
+          submissionId: input.submissionId,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_report_decision");
+        yield* queueOjtStudentNotices(
+          outcome.noticeEvents,
+          "save_report_decision"
+        );
+
+        return outcome.report;
       })
     );
   }

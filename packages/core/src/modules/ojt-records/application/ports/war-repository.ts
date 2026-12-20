@@ -3,6 +3,8 @@ import type { WarTimeRecordFact } from "@core/modules/ojt-records/domain/war-rep
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+import type { RecordedAuditEvents } from "./recorded-events";
+
 export interface WarPlacementContext {
   readonly adviserName: string | null;
   readonly companyName: string;
@@ -81,7 +83,7 @@ export interface WarSaveDraftInput {
   readonly weekStart: string;
 }
 
-export interface WarSaveDraftResult {
+export interface WarSaveDraftResult extends RecordedAuditEvents {
   readonly created: boolean;
   readonly report: WarReportRecord;
 }
@@ -100,7 +102,7 @@ export interface WarSubmitInput {
   readonly weekStart: string;
 }
 
-export interface WarSubmitResult {
+export interface WarSubmitResult extends RecordedAuditEvents {
   readonly created: boolean;
   readonly file: WarFileRef;
   readonly previousFile: WarFileRef | null;

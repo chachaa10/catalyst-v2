@@ -51,10 +51,12 @@ import {
 } from "@core/modules/placements/domain/external-registration";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Predicate } from "effect";
+import type { Schema } from "effect";
+import { Effect, Predicate, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -117,6 +119,30 @@ const asAppError = (cause: unknown, reason: PlacementDatabaseReason) => {
 
   return asPlacementError(cause, reason);
 };
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asAppError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asAppError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
+type RequestDetailRow = Schema.Schema.Type<
+  typeof externalRequestDetailRowSchema
+>;
+
+type RequestBasicRow = Schema.Schema.Type<typeof externalRequestBasicRowSchema>;
 
 const requireBigInt = (value: string, reason: PlacementValidationReason) => {
   const parsed = toBigIntId(value);
@@ -290,20 +316,21 @@ const mapVerifiedCompany = (rowInput: {
   registeredName: string;
   slug: string;
   website: string | null;
-}) => {
-  const row = decodeRow(verifiedCompanyRowSchema, rowInput);
-
-  return {
-    address: row.address,
-    companyId: row.slug,
-    contactEmail: row.contactEmail,
-    contactPhone: row.contactPhone,
-    description: row.description,
-    industry: row.industry,
-    registeredName: row.registeredName,
-    website: row.website,
-  } satisfies VerifiedCompanyRecord;
-};
+}) =>
+  Result.map(
+    decodeRowResult(verifiedCompanyRowSchema, rowInput),
+    (row) =>
+      ({
+        address: row.address,
+        companyId: row.slug,
+        contactEmail: row.contactEmail,
+        contactPhone: row.contactPhone,
+        description: row.description,
+        industry: row.industry,
+        registeredName: row.registeredName,
+        website: row.website,
+      }) satisfies VerifiedCompanyRecord
+  );
 
 const insetAddressParts = (
   address: string,
@@ -332,121 +359,121 @@ const insetAddressParts = (
 };
 
 const mapDetail = (
-  rowInput: NonNullable<Awaited<ReturnType<typeof loadRequestRow>>>,
+  rowInput: RequestDetailRow,
   history: readonly HistoryRecord[],
   competingApplications: DetailRecord["competingApplications"],
   pendingOffers: DetailRecord["pendingOffers"],
   otherRequests: DetailRecord["otherRequests"],
   requiredHoursSnapshot: number | null = null,
   proofVersions: readonly ProofVersionRecord[] = []
-) => {
-  const row = decodeRow(externalRequestDetailRowSchema, rowInput);
-  const decoded = decodeStudentNotes(row.studentNotes);
-  const rep = row.company.companyRepresentatives[0] ?? null;
-  const addressParts = insetAddressParts(row.company.address, decoded.metadata);
-  const { companyMode } = decoded.metadata;
-  const { supervisorPosition } = decoded.metadata;
+) =>
+  Result.map(
+    decodeRowResult(externalRequestDetailRowSchema, rowInput),
+    (row) => {
+      const decoded = decodeStudentNotes(row.studentNotes);
+      const rep = row.company.companyRepresentatives[0] ?? null;
 
-  return {
-    address: row.company.address,
-    addressLine: addressParts.addressLine,
-    adviserReviewReason: row.adviserReviewReason,
-    allowance: decoded.metadata.allowance,
-    companyCity: addressParts.city,
-    companyContactEmail: row.company.contactEmail,
-    companyContactPhone: row.company.contactPhone,
-    companyDescription: row.company.description,
-    companyIndustry: row.company.industry,
-    companyMode,
-    companyName: row.company.registeredName,
-    companyReviewStatus: row.companyReviewStatus,
-    companySlug: row.company.slug,
-    companySource: row.company.source,
-    companyStatus: row.company.status,
-    companyWebsite: row.company.website,
-    competingApplications,
-    createdAt: row.createdAt.toISOString(),
-    decidedAt: iso(row.decidedAt),
-    evidenceType: decoded.metadata.evidenceType,
-    evidenceTypeLabel: evidenceTypeLabels[decoded.metadata.evidenceType],
-    evidenceVersion: decoded.metadata.evidenceVersion,
-    expectedEndDate: dateInput(row.expectedEndDate),
-    expectedStartDate: dateInput(row.expectedStartDate),
-    feedback: feedbackEntriesFor({
-      adviserReason: row.adviserReviewReason,
-      managerReason: row.managerReviewReason,
-    }),
-    history,
-    institutionId: null,
-    managerReviewReason: row.managerReviewReason,
-    metadata: decoded.metadata,
-    notes: decoded.notes,
-    otherRequests,
-    pendingOffers,
-    placement:
-      row.placement === null
-        ? null
-        : {
-            adviserName: row.placement.adviser?.name ?? null,
-            confirmedAt: row.placement.confirmedAt.toISOString(),
-            requiredHoursSnapshot: row.placement.requiredHoursSnapshot,
-            slug: row.placement.slug,
-            status: row.placement.status,
-          },
-    positionTitle: row.positionTitle,
-    requiredHoursSnapshot,
-    proofFile:
-      row.proofOfAcceptanceFile === null
-        ? null
-        : {
-            fileName: row.proofOfAcceptanceFile.originalFilename,
-            mimeType: row.proofOfAcceptanceFile.mimeType,
-            scanStatus: row.proofOfAcceptanceFile.scanStatus,
-            sizeBytes: Number(row.proofOfAcceptanceFile.sizeBytes),
-            slug: row.proofOfAcceptanceFile.slug,
-            storageKey: row.proofOfAcceptanceFile.storageKey,
-            uploadedById: String(row.proofOfAcceptanceFile.uploadedById),
-          },
-    proofFileId:
-      row.proofOfAcceptanceFileId === null
-        ? null
-        : (row.proofOfAcceptanceFile?.slug ?? null),
-    proofVersions,
-    representative:
-      rep === null || companyMode !== "new"
-        ? null
-        : {
-            email: rep.email,
-            fullName: rep.fullName,
-            phoneNumber: rep.phoneNumber,
-            position: rep.jobTitle,
-          },
-    responsibilities: row.responsibilities ?? "",
-    schedule: row.schedule ?? "",
-    slug: row.slug,
-    status: row.status,
-    submittedAt: iso(row.submittedAt),
-    supervisorAdditionalContact: decoded.metadata.supervisorAdditionalContact,
-    supervisorContact: row.supervisorContact ?? "",
-    supervisorDepartment: decoded.metadata.supervisorDepartment,
-    supervisorEmail: decoded.metadata.supervisorEmail,
-    supervisorName: row.supervisorName ?? "",
-    supervisorPhone: decoded.metadata.supervisorPhone,
-    supervisorPosition,
-    updatedAt: row.updatedAt.toISOString(),
-    workArrangement: row.workArrangement,
-    workLocation: row.workLocation ?? "",
-  };
-};
+      const addressParts = insetAddressParts(
+        row.company.address,
+        decoded.metadata
+      );
 
-const loadRequestRow = async (client: TransactionClient, slug: string) => {
-  const row = await client.externalPlacementRequest.findUnique({
-    select: requestSelect,
-    where: { slug },
-  });
+      const { companyMode } = decoded.metadata;
+      const { supervisorPosition } = decoded.metadata;
 
-  return row === null ? null : decodeRow(externalRequestDetailRowSchema, row);
-};
+      return {
+        address: row.company.address,
+        addressLine: addressParts.addressLine,
+        adviserReviewReason: row.adviserReviewReason,
+        allowance: decoded.metadata.allowance,
+        companyCity: addressParts.city,
+        companyContactEmail: row.company.contactEmail,
+        companyContactPhone: row.company.contactPhone,
+        companyDescription: row.company.description,
+        companyIndustry: row.company.industry,
+        companyMode,
+        companyName: row.company.registeredName,
+        companyReviewStatus: row.companyReviewStatus,
+        companySlug: row.company.slug,
+        companySource: row.company.source,
+        companyStatus: row.company.status,
+        companyWebsite: row.company.website,
+        competingApplications,
+        createdAt: row.createdAt.toISOString(),
+        decidedAt: iso(row.decidedAt),
+        evidenceType: decoded.metadata.evidenceType,
+        evidenceTypeLabel: evidenceTypeLabels[decoded.metadata.evidenceType],
+        evidenceVersion: decoded.metadata.evidenceVersion,
+        expectedEndDate: dateInput(row.expectedEndDate),
+        expectedStartDate: dateInput(row.expectedStartDate),
+        feedback: feedbackEntriesFor({
+          adviserReason: row.adviserReviewReason,
+          managerReason: row.managerReviewReason,
+        }),
+        history,
+        institutionId: null,
+        managerReviewReason: row.managerReviewReason,
+        metadata: decoded.metadata,
+        notes: decoded.notes,
+        otherRequests,
+        pendingOffers,
+        placement:
+          row.placement === null
+            ? null
+            : {
+                adviserName: row.placement.adviser?.name ?? null,
+                confirmedAt: row.placement.confirmedAt.toISOString(),
+                requiredHoursSnapshot: row.placement.requiredHoursSnapshot,
+                slug: row.placement.slug,
+                status: row.placement.status,
+              },
+        positionTitle: row.positionTitle,
+        requiredHoursSnapshot,
+        proofFile:
+          row.proofOfAcceptanceFile === null
+            ? null
+            : {
+                fileName: row.proofOfAcceptanceFile.originalFilename,
+                mimeType: row.proofOfAcceptanceFile.mimeType,
+                scanStatus: row.proofOfAcceptanceFile.scanStatus,
+                sizeBytes: Number(row.proofOfAcceptanceFile.sizeBytes),
+                slug: row.proofOfAcceptanceFile.slug,
+                storageKey: row.proofOfAcceptanceFile.storageKey,
+                uploadedById: String(row.proofOfAcceptanceFile.uploadedById),
+              },
+        proofFileId:
+          row.proofOfAcceptanceFileId === null
+            ? null
+            : (row.proofOfAcceptanceFile?.slug ?? null),
+        proofVersions,
+        representative:
+          rep === null || companyMode !== "new"
+            ? null
+            : {
+                email: rep.email,
+                fullName: rep.fullName,
+                phoneNumber: rep.phoneNumber,
+                position: rep.jobTitle,
+              },
+        responsibilities: row.responsibilities ?? "",
+        schedule: row.schedule ?? "",
+        slug: row.slug,
+        status: row.status,
+        submittedAt: iso(row.submittedAt),
+        supervisorAdditionalContact:
+          decoded.metadata.supervisorAdditionalContact,
+        supervisorContact: row.supervisorContact ?? "",
+        supervisorDepartment: decoded.metadata.supervisorDepartment,
+        supervisorEmail: decoded.metadata.supervisorEmail,
+        supervisorName: row.supervisorName ?? "",
+        supervisorPhone: decoded.metadata.supervisorPhone,
+        supervisorPosition,
+        updatedAt: row.updatedAt.toISOString(),
+        workArrangement: row.workArrangement,
+        workLocation: row.workLocation ?? "",
+      };
+    }
+  );
 
 const requestBasicSelect = {
   companyId: true,
@@ -519,7 +546,11 @@ const requestBasicSelect = {
   enrollmentId: true,
 } as const;
 
-const loadOwnedRequestBasicRow = async (
+const loadOwnedRequestBasicRow: (
+  client: TransactionClient,
+  studentId: bigint,
+  slug: string
+) => Promise<Result.Result<RequestBasicRow | null, RowDecodeError>> = async (
   client: TransactionClient,
   studentId: bigint,
   slug: string
@@ -529,7 +560,9 @@ const loadOwnedRequestBasicRow = async (
     where: { slug, studentId },
   });
 
-  return row === null ? null : decodeRow(externalRequestBasicRowSchema, row);
+  return row === null
+    ? Result.succeed(null)
+    : decodeRowResult(externalRequestBasicRowSchema, row);
 };
 
 const requireEditableRequest = async (
@@ -537,7 +570,13 @@ const requireEditableRequest = async (
   studentId: bigint,
   slug: string
 ) => {
-  const request = await loadOwnedRequestBasicRow(client, studentId, slug);
+  const requestResult = await loadOwnedRequestBasicRow(client, studentId, slug);
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
 
   if (request === null) {
     throw notFoundError("registration_request");
@@ -547,7 +586,7 @@ const requireEditableRequest = async (
     throw conflictError("external_request_locked_change");
   }
 
-  return request;
+  return Result.succeed(request);
 };
 
 const verifiedCompanyData = (input: NewCompanyInput) => ({
@@ -632,17 +671,26 @@ const cleanupDraftCompanyIfOrphan = async (
   });
 
   if (company === null) {
-    return false;
+    return Result.succeed(false);
   }
 
-  const decodedCompany = decodeRow(cleanupCompanyRowSchema, company);
+  const decodedCompanyResult = decodeRowResult(
+    cleanupCompanyRowSchema,
+    company
+  );
+
+  if (Result.isFailure(decodedCompanyResult)) {
+    return Result.fail(decodedCompanyResult.failure);
+  }
+
+  const decodedCompany = decodedCompanyResult.success;
 
   if (
     decodedCompany.source !== "student_submitted" ||
     decodedCompany.status !== "draft" ||
     decodedCompany.submittedById !== input.studentId
   ) {
-    return false;
+    return Result.succeed(false);
   }
 
   const companyId = decodedCompany.id;
@@ -678,12 +726,12 @@ const cleanupDraftCompanyIfOrphan = async (
       complaints >
     0
   ) {
-    return false;
+    return Result.succeed(false);
   }
 
   await tx.company.delete({ where: { id: companyId } });
 
-  return true;
+  return Result.succeed(true);
 };
 
 const auditDraft = async (
@@ -730,7 +778,13 @@ const requireProofFile = async (
     throw validationError("external_proof_required");
   }
 
-  const file = decodeRow(externalProofFileWithIdSchema, fileRow);
+  const fileResult = decodeRowResult(externalProofFileWithIdSchema, fileRow);
+
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  const file = fileResult.success;
 
   if (file.uploadedById !== input.studentId) {
     throw validationError("external_proof_not_owned");
@@ -748,7 +802,7 @@ const requireProofFile = async (
     throw validationError("external_proof_too_large");
   }
 
-  return file;
+  return Result.succeed(file);
 };
 
 const adviserScopeScore = (assignment: {
@@ -793,15 +847,20 @@ const adviserIdForScope = async (
     },
   });
 
-  const assignments = assignmentRows.map((row) =>
-    decodeRow(adviserScopeAssignmentSchema, row)
-  );
+  return Result.map(
+    Result.all(
+      assignmentRows.map((row) =>
+        decodeRowResult(adviserScopeAssignmentSchema, row)
+      )
+    ),
+    (assignments) => {
+      const ordered = assignments.toSorted(
+        (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      );
 
-  const ordered = assignments.toSorted(
-    (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      return ordered[0]?.adviserId ?? null;
+    }
   );
-
-  return ordered[0]?.adviserId ?? null;
 };
 
 const proofDownloadRecordOf = (fileInput: {
@@ -812,19 +871,19 @@ const proofDownloadRecordOf = (fileInput: {
   slug: string;
   storageKey: string;
   uploadedById: bigint;
-}) => {
-  const file = decodeRow(proofDownloadFileRowSchema, fileInput);
-
-  return {
-    fileName: file.originalFilename,
-    mimeType: file.mimeType,
-    scanStatus: file.scanStatus,
-    sizeBytes: Number(file.sizeBytes),
-    slug: file.slug,
-    storageKey: file.storageKey,
-    uploadedById: String(file.uploadedById),
-  };
-};
+}) =>
+  Result.map(
+    decodeRowResult(proofDownloadFileRowSchema, fileInput),
+    (file) => ({
+      fileName: file.originalFilename,
+      mimeType: file.mimeType,
+      scanStatus: file.scanStatus,
+      sizeBytes: Number(file.sizeBytes),
+      slug: file.slug,
+      storageKey: file.storageKey,
+      uploadedById: String(file.uploadedById),
+    })
+  );
 
 const unrecordedProofSlug = (
   slug: string | null,
@@ -893,7 +952,7 @@ const proofVersionsFor = async (
   const versionSlugs = [...versionEntries.keys()];
 
   if (versionSlugs.length === 0) {
-    return [];
+    return Result.succeed<ProofVersionRecord[]>([]);
   }
 
   const versionFiles = await db.file.findMany({
@@ -911,32 +970,40 @@ const proofVersionsFor = async (
     },
   });
 
-  const versionFileBySlug = new Map(
-    versionFiles
-      .map((file) => decodeRow(proofVersionFileRowSchema, file))
-      .map((file) => [file.slug, file])
+  const versionFilesResult = Result.all(
+    versionFiles.map((file) => decodeRowResult(proofVersionFileRowSchema, file))
   );
 
-  return versionSlugs.flatMap((fileSlug) => {
-    const file = versionFileBySlug.get(fileSlug);
-    const version = versionEntries.get(fileSlug);
+  if (Result.isFailure(versionFilesResult)) {
+    return Result.fail(versionFilesResult.failure);
+  }
 
-    if (file === undefined || version === undefined) {
-      return [];
-    }
+  const versionFileBySlug = new Map(
+    versionFilesResult.success.map((file) => [file.slug, file])
+  );
 
-    return [
-      {
-        evidenceTypeLabel: evidenceTypeLabelFor(version.evidenceType),
-        fileName: file.originalFilename,
-        fileSlug: file.slug,
-        mimeType: file.mimeType,
-        scanStatus: file.scanStatus,
-        sizeBytes: Number(file.sizeBytes),
-        versionLabel: version.versionLabel,
-      },
-    ];
-  }) satisfies ProofVersionRecord[];
+  return Result.succeed(
+    versionSlugs.flatMap((fileSlug) => {
+      const file = versionFileBySlug.get(fileSlug);
+      const version = versionEntries.get(fileSlug);
+
+      if (file === undefined || version === undefined) {
+        return [];
+      }
+
+      return [
+        {
+          evidenceTypeLabel: evidenceTypeLabelFor(version.evidenceType),
+          fileName: file.originalFilename,
+          fileSlug: file.slug,
+          mimeType: file.mimeType,
+          scanStatus: file.scanStatus,
+          sizeBytes: Number(file.sizeBytes),
+          versionLabel: version.versionLabel,
+        },
+      ];
+    }) satisfies ProofVersionRecord[]
+  );
 };
 
 const requestDetailFor = async (
@@ -952,10 +1019,19 @@ const requestDetailFor = async (
   });
 
   if (rowInput === null) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const row = decodeRow(externalRequestDetailRowSchema, rowInput);
+  const decodedRowResult = decodeRowResult(
+    externalRequestDetailRowSchema,
+    rowInput
+  );
+
+  if (Result.isFailure(decodedRowResult)) {
+    return Result.fail(decodedRowResult.failure);
+  }
+
+  const row = decodedRowResult.success;
 
   const [
     historyRows,
@@ -1035,71 +1111,118 @@ const requestDetailFor = async (
     }),
   ]);
 
-  const history: HistoryRecord[] = historyRows.map((entryInput, index) => {
-    const entry = decodeRow(externalHistoryAuditRowSchema, entryInput);
+  const historyResult = Result.all(
+    historyRows.map((entryInput, index) =>
+      Result.map(
+        decodeRowResult(externalHistoryAuditRowSchema, entryInput),
+        (entry) => ({
+          action: entry.action,
+          createdAt: entry.createdAt.toISOString(),
+          key: `${entry.action}:${entry.createdAt.toISOString()}:${index}`,
+          metadata: historyMetadataOf(entry.newValues),
+          reason: entry.reason,
+        })
+      )
+    )
+  );
 
-    return {
-      action: entry.action,
-      createdAt: entry.createdAt.toISOString(),
-      key: `${entry.action}:${entry.createdAt.toISOString()}:${index}`,
-      metadata: historyMetadataOf(entry.newValues),
-      reason: entry.reason,
-    };
-  });
+  if (Result.isFailure(historyResult)) {
+    return Result.fail(historyResult.failure);
+  }
 
+  const history = historyResult.success;
   const currentProofSlug = row.proofOfAcceptanceFile?.slug ?? null;
-
   const versionEntries = versionEntriesFromHistory(history, currentProofSlug);
+  const proofVersionsResult = await proofVersionsFor(db, id, versionEntries);
 
-  const proofVersions = await proofVersionsFor(db, id, versionEntries);
+  if (Result.isFailure(proofVersionsResult)) {
+    return Result.fail(proofVersionsResult.failure);
+  }
 
-  const detail = mapDetail(
-    row,
-    history,
-    applicationRows.map((application) => {
-      const decoded = decodeRow(competingApplicationRowSchema, application);
+  const competingApplicationsResult = Result.all(
+    applicationRows.map((application) =>
+      Result.map(
+        decodeRowResult(competingApplicationRowSchema, application),
+        (decoded) => ({
+          companyName: decoded.posting.company.registeredName,
+          positionTitle: decoded.posting.positionTitle,
+          slug: decoded.slug,
+          status: decoded.status,
+        })
+      )
+    )
+  );
 
-      return {
-        companyName: decoded.posting.company.registeredName,
-        positionTitle: decoded.posting.positionTitle,
-        slug: decoded.slug,
-        status: decoded.status,
-      };
-    }),
-    offerRows.map((offer) => {
-      const decoded = decodeRow(pendingOfferRowSchema, offer);
-
-      return {
+  const pendingOffersResult = Result.all(
+    offerRows.map((offer) =>
+      Result.map(decodeRowResult(pendingOfferRowSchema, offer), (decoded) => ({
         applicationSlug: decoded.application.slug,
         slug: decoded.slug,
         status: decoded.status,
-      };
-    }),
-    otherRequestRows.map((otherInput) => {
-      const other = decodeRow(externalOtherRequestRowSchema, otherInput);
-
-      return {
-        companyName: other.company.registeredName,
-        slug: other.slug,
-        status: other.status,
-      };
-    }),
-    activeEnrollment === null
-      ? null
-      : decodeRow(enrollmentHoursRowSchema, activeEnrollment).program
-          .requiredHoursDefault,
-    proofVersions
+      }))
+    )
   );
 
-  const institutionId =
-    userRow === null
-      ? null
-      : decodeRow(userInstitutionRowSchema, userRow).institutionId;
+  const otherRequestsResult = Result.all(
+    otherRequestRows.map((otherInput) =>
+      Result.map(
+        decodeRowResult(externalOtherRequestRowSchema, otherInput),
+        (other) => ({
+          companyName: other.company.registeredName,
+          slug: other.slug,
+          status: other.status,
+        })
+      )
+    )
+  );
 
-  return {
-    ...detail,
-    institutionId: institutionId === null ? null : String(institutionId),
-  };
+  const requiredHoursResult =
+    activeEnrollment === null
+      ? Result.succeed<number | null>(null)
+      : Result.map(
+          decodeRowResult(enrollmentHoursRowSchema, activeEnrollment),
+          (decoded) => decoded.program.requiredHoursDefault
+        );
+
+  const institutionIdResult =
+    userRow === null
+      ? Result.succeed<bigint | null>(null)
+      : Result.map(
+          decodeRowResult(userInstitutionRowSchema, userRow),
+          (decoded) => decoded.institutionId
+        );
+
+  return Result.flatMap(
+    Result.all({
+      competingApplications: competingApplicationsResult,
+      institutionId: institutionIdResult,
+      otherRequests: otherRequestsResult,
+      pendingOffers: pendingOffersResult,
+      requiredHoursSnapshot: requiredHoursResult,
+    }),
+    ({
+      competingApplications,
+      institutionId,
+      otherRequests,
+      pendingOffers,
+      requiredHoursSnapshot,
+    }) =>
+      Result.map(
+        mapDetail(
+          row,
+          history,
+          competingApplications,
+          pendingOffers,
+          otherRequests,
+          requiredHoursSnapshot,
+          proofVersionsResult.success
+        ),
+        (detail) => ({
+          ...detail,
+          institutionId: institutionId === null ? null : String(institutionId),
+        })
+      )
+  );
 };
 
 const proofHistoryAllowedSlugs = (
@@ -1157,14 +1280,23 @@ const proofDownloadFor = async (
   });
 
   if (rowInput === null) {
-    return null;
+    return Result.succeed<ProofFileRecord | null>(null);
   }
 
-  const row = decodeRow(externalPlacementRequestProofRowSchema, rowInput);
+  const rowResult = decodeRowResult(
+    externalPlacementRequestProofRowSchema,
+    rowInput
+  );
+
+  if (Result.isFailure(rowResult)) {
+    return Result.fail(rowResult.failure);
+  }
+
+  const row = rowResult.success;
 
   if (fileSlug === null || fileSlug.length === 0) {
     return row.proofOfAcceptanceFile === null
-      ? null
+      ? Result.succeed<ProofFileRecord | null>(null)
       : proofDownloadRecordOf(row.proofOfAcceptanceFile);
   }
 
@@ -1177,17 +1309,23 @@ const proofDownloadFor = async (
     },
   });
 
-  const historyEntries = auditRows.map((entryInput) =>
-    decodeRow(proofHistoryAuditRowSchema, entryInput)
+  const historyEntriesResult = Result.all(
+    auditRows.map((entryInput) =>
+      decodeRowResult(proofHistoryAuditRowSchema, entryInput)
+    )
   );
+
+  if (Result.isFailure(historyEntriesResult)) {
+    return Result.fail(historyEntriesResult.failure);
+  }
 
   const allowedSlugs = proofHistoryAllowedSlugs(
     row.proofOfAcceptanceFile?.slug ?? null,
-    historyEntries
+    historyEntriesResult.success
   );
 
   if (!allowedSlugs.has(fileSlug)) {
-    return null;
+    return Result.succeed<ProofFileRecord | null>(null);
   }
 
   const fileRow = await db.file.findUnique({
@@ -1204,20 +1342,26 @@ const proofDownloadFor = async (
   });
 
   if (fileRow === null) {
-    return null;
+    return Result.succeed<ProofFileRecord | null>(null);
   }
 
-  const file = decodeRow(proofDownloadFileRowSchema, fileRow);
+  const fileResult = decodeRowResult(proofDownloadFileRowSchema, fileRow);
+
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  const file = fileResult.success;
 
   if (file.uploadedById !== id || !allowedProofMimeTypes.has(file.mimeType)) {
-    return null;
+    return Result.succeed<ProofFileRecord | null>(null);
   }
 
   return proofDownloadRecordOf(file);
 };
 
 type OwnedRequestBasic = NonNullable<
-  Awaited<ReturnType<typeof loadOwnedRequestBasicRow>>
+  Result.Result.Success<Awaited<ReturnType<typeof loadOwnedRequestBasicRow>>>
 >;
 
 interface SavedCompanyDetails {
@@ -1283,10 +1427,16 @@ const createDraftOnClient = async (
     throw validationError("external_student_school_record_internship");
   }
 
-  const proofFile = await requireProofFile(tx, {
+  const proofFileResult = await requireProofFile(tx, {
     fileSlug: input.proofFileSlug,
     studentId: actorId,
   });
+
+  if (Result.isFailure(proofFileResult)) {
+    return Result.fail(proofFileResult.failure);
+  }
+
+  const proofFile = proofFileResult.success;
 
   const enrollment = await tx.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
@@ -1403,7 +1553,7 @@ const createDraftOnClient = async (
     requestSlug: created.slug,
   });
 
-  return { requestSlug: created.slug };
+  return Result.succeed({ requestSlug: created.slug });
 };
 
 const resolveSavedCompany = async (
@@ -1513,7 +1663,17 @@ const saveCompanyOnClient = async (
   actorId: bigint,
   input: SaveCompanyRepositoryInput
 ) => {
-  const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+  const requestResult = await requireEditableRequest(
+    tx,
+    actorId,
+    input.requestSlug
+  );
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
 
   const oldCompanyId = request.companyId;
   const saved = await resolveSavedCompany(tx, actorId, request, input);
@@ -1544,13 +1704,19 @@ const saveCompanyOnClient = async (
     where: { id: request.id },
   });
 
-  const deletedOld =
+  const deletedOldResult =
     oldCompanyId === saved.companyId
-      ? false
+      ? Result.succeed(false)
       : await cleanupDraftCompanyIfOrphan(tx, {
           companyId: oldCompanyId,
           studentId: actorId,
         });
+
+  if (Result.isFailure(deletedOldResult)) {
+    return Result.fail(deletedOldResult.failure);
+  }
+
+  const deletedOld = deletedOldResult.success;
 
   await auditDraft(tx, {
     action: "external.company.save",
@@ -1566,7 +1732,7 @@ const saveCompanyOnClient = async (
     requestSlug: request.slug,
   });
 
-  return { requestSlug: request.slug };
+  return Result.succeed({ requestSlug: request.slug });
 };
 
 const saveDocumentsOnClient = async (
@@ -1574,7 +1740,17 @@ const saveDocumentsOnClient = async (
   actorId: bigint,
   input: SaveDocumentsRepositoryInput
 ) => {
-  const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+  const requestResult = await requireEditableRequest(
+    tx,
+    actorId,
+    input.requestSlug
+  );
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
 
   const previousDecoded = decodeStudentNotes(request.studentNotes);
   const previousEvidenceType = previousDecoded.metadata.evidenceType;
@@ -1594,12 +1770,16 @@ const saveDocumentsOnClient = async (
   let nextFileId = request.proofOfAcceptanceFileId;
 
   if (input.proofFileSlug !== null) {
-    const proofFile = await requireProofFile(tx, {
+    const proofFileResult = await requireProofFile(tx, {
       fileSlug: input.proofFileSlug,
       studentId: actorId,
     });
 
-    nextFileId = proofFile.id;
+    if (Result.isFailure(proofFileResult)) {
+      return Result.fail(proofFileResult.failure);
+    }
+
+    nextFileId = proofFileResult.success.id;
   }
 
   await tx.externalPlacementRequest.update({
@@ -1647,7 +1827,7 @@ const saveDocumentsOnClient = async (
     requestSlug: request.slug,
   });
 
-  return { requestSlug: request.slug };
+  return Result.succeed({ requestSlug: request.slug });
 };
 
 const unchangedApprovedCompany = (
@@ -1714,12 +1894,28 @@ const submitRequestOnClient = async (
   actorId: bigint,
   input: SubmitRepositoryInput
 ) => {
-  const request = await requireEditableRequest(tx, actorId, input.requestSlug);
+  const requestResult = await requireEditableRequest(
+    tx,
+    actorId,
+    input.requestSlug
+  );
 
-  const proofFile = await requireProofFile(tx, {
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
+
+  const proofFileResult = await requireProofFile(tx, {
     fileSlug: request.proofOfAcceptanceFile?.slug ?? "",
     studentId: actorId,
   });
+
+  if (Result.isFailure(proofFileResult)) {
+    return Result.fail(proofFileResult.failure);
+  }
+
+  const proofFile = proofFileResult.success;
 
   const ongoingPlacement = await tx.placement.findFirst({
     select: { id: true },
@@ -1816,12 +2012,12 @@ const submitRequestOnClient = async (
     requestSlug: request.slug,
   });
 
-  return {
+  return Result.succeed({
     companyName: company.registeredName,
     positionTitle: request.positionTitle,
     requestSlug: request.slug,
     submittedAt: submittedAt.toISOString(),
-  };
+  });
 };
 
 const requireConfirmActor = async (tx: TransactionClient, actorId: bigint) => {
@@ -1841,7 +2037,13 @@ const requireConfirmActor = async (tx: TransactionClient, actorId: bigint) => {
     throw conflictError("external_account_inactive_confirmation");
   }
 
-  const user = decodeRow(simpleRoleStatusRowSchema, userRow);
+  const userResult = decodeRowResult(simpleRoleStatusRowSchema, userRow);
+
+  if (Result.isFailure(userResult)) {
+    return Result.fail(userResult.failure);
+  }
+
+  const user = userResult.success;
 
   if (
     user.role !== "student" ||
@@ -1851,6 +2053,8 @@ const requireConfirmActor = async (tx: TransactionClient, actorId: bigint) => {
   ) {
     throw conflictError("external_account_inactive_confirmation");
   }
+
+  return Result.succeed(undefined);
 };
 
 const requireConfirmableRequest = async (
@@ -1858,7 +2062,17 @@ const requireConfirmableRequest = async (
   actorId: bigint,
   requestSlug: string
 ) => {
-  const request = await loadOwnedRequestBasicRow(tx, actorId, requestSlug);
+  const requestResult = await loadOwnedRequestBasicRow(
+    tx,
+    actorId,
+    requestSlug
+  );
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
 
   if (request === null) {
     throw notFoundError("registration_request");
@@ -1893,7 +2107,7 @@ const requireConfirmableRequest = async (
     throw conflictError("external_proof_no_longer_valid");
   }
 
-  return request;
+  return Result.succeed(request);
 };
 
 const requireConfirmEnrollment = async (
@@ -1935,16 +2149,33 @@ const requireConfirmEnrollment = async (
     throw conflictError("external_not_enrolled_active_term");
   }
 
-  const decodedEnrollment = decodeRow(externalEnrollmentRowSchema, enrollment);
+  const decodedResult = decodeRowResult(
+    externalEnrollmentRowSchema,
+    enrollment
+  );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const decodedEnrollment = decodedResult.success;
 
   if (decodedEnrollment.program.status !== "active") {
     throw conflictError("external_program_inactive_confirmation");
   }
 
-  return { decodedEnrollment, enrollment };
+  return Result.succeed({ decodedEnrollment, enrollment });
 };
 
-const resolveConfirmationAdviser = async (
+const resolveConfirmationAdviser: (
+  tx: TransactionClient,
+  enrollment: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number;
+  }
+) => Promise<Result.Result<ConfirmationAdviser, RowDecodeError>> = async (
   tx: TransactionClient,
   enrollment: {
     programId: bigint;
@@ -1953,13 +2184,19 @@ const resolveConfirmationAdviser = async (
     yearLevel: number;
   }
 ) => {
-  const adviserId = await adviserIdForScope(tx, enrollment);
+  const adviserIdResult = await adviserIdForScope(tx, enrollment);
+
+  if (Result.isFailure(adviserIdResult)) {
+    return Result.fail(adviserIdResult.failure);
+  }
+
+  const adviserId = adviserIdResult.success;
 
   if (adviserId === null) {
-    return {
+    return Result.succeed<ConfirmationAdviser>({
       adviser: null,
       adviserId: null,
-    } satisfies ConfirmationAdviser;
+    });
   }
 
   const adviserRow = await tx.user.findUnique({
@@ -1967,13 +2204,20 @@ const resolveConfirmationAdviser = async (
     where: { id: adviserId },
   });
 
-  return {
-    adviser:
-      adviserRow === null
-        ? null
-        : decodeRow(externalAdviserRowSchema, adviserRow),
-    adviserId,
-  } satisfies ConfirmationAdviser;
+  const adviserResult: Result.Result<{ name: string } | null, RowDecodeError> =
+    adviserRow === null
+      ? Result.succeed(null)
+      : decodeRowResult(externalAdviserRowSchema, adviserRow);
+
+  return adviserResult.pipe(
+    Result.map(
+      (adviser) =>
+        ({
+          adviser,
+          adviserId,
+        }) satisfies ConfirmationAdviser
+    )
+  );
 };
 
 const createConfirmedPlacement = async (
@@ -2008,7 +2252,7 @@ const createConfirmedPlacement = async (
     select: { slug: true },
   });
 
-  return decodeRow(slugRowSchema, placementRow);
+  return decodeRowResult(slugRowSchema, placementRow);
 };
 
 const closeCompetingApplications = async (
@@ -2026,9 +2270,17 @@ const closeCompetingApplications = async (
     },
   });
 
-  const competingApplications = applicationRows.map((row) =>
-    decodeRow(convertedApplicationRowSchema, row)
+  const decodedResult = Result.all(
+    applicationRows.map((row) =>
+      decodeRowResult(convertedApplicationRowSchema, row)
+    )
   );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const competingApplications = decodedResult.success;
 
   if (competingApplications.length > 0) {
     await tx.application.updateMany({
@@ -2057,7 +2309,7 @@ const closeCompetingApplications = async (
     );
   }
 
-  return competingApplications;
+  return Result.succeed(competingApplications);
 };
 
 const withdrawPendingOffers = async (
@@ -2080,9 +2332,15 @@ const withdrawPendingOffers = async (
     },
   });
 
-  const pendingOffers = offerRows.map((row) =>
-    decodeRow(convertedOfferRowSchema, row)
+  const decodedResult = Result.all(
+    offerRows.map((row) => decodeRowResult(convertedOfferRowSchema, row))
   );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const pendingOffers = decodedResult.success;
 
   if (pendingOffers.length > 0) {
     await tx.offer.updateMany({
@@ -2110,7 +2368,7 @@ const withdrawPendingOffers = async (
     );
   }
 
-  return pendingOffers;
+  return Result.succeed(pendingOffers);
 };
 
 const withdrawOtherRequests = async (
@@ -2130,9 +2388,15 @@ const withdrawOtherRequests = async (
     },
   });
 
-  const otherRequests = requestRows.map((row) =>
-    decodeRow(convertedRequestRowSchema, row)
+  const decodedResult = Result.all(
+    requestRows.map((row) => decodeRowResult(convertedRequestRowSchema, row))
   );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const otherRequests = decodedResult.success;
 
   if (otherRequests.length > 0) {
     await tx.externalPlacementRequest.updateMany({
@@ -2159,31 +2423,55 @@ const withdrawOtherRequests = async (
     );
   }
 
-  return otherRequests;
+  return Result.succeed(otherRequests);
 };
 
-const confirmPlacementOnClient = async (
+const confirmPlacementOnClient: (
+  tx: TransactionClient,
+  actorId: bigint,
+  requestSlug: string
+) => Promise<Result.Result<ConfirmSummaryRecord, RowDecodeError>> = async (
   tx: TransactionClient,
   actorId: bigint,
   requestSlug: string
 ) => {
-  await requireConfirmActor(tx, actorId);
+  const actorResult = await requireConfirmActor(tx, actorId);
 
-  const request = await requireConfirmableRequest(tx, actorId, requestSlug);
+  if (Result.isFailure(actorResult)) {
+    return Result.fail(actorResult.failure);
+  }
 
-  const { decodedEnrollment, enrollment } = await requireConfirmEnrollment(
+  const requestResult = await requireConfirmableRequest(
     tx,
-    actorId
+    actorId,
+    requestSlug
   );
 
-  const { adviser, adviserId } = await resolveConfirmationAdviser(
-    tx,
-    enrollment
-  );
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
+
+  const enrollmentResult = await requireConfirmEnrollment(tx, actorId);
+
+  if (Result.isFailure(enrollmentResult)) {
+    return Result.fail(enrollmentResult.failure);
+  }
+
+  const { decodedEnrollment, enrollment } = enrollmentResult.success;
+
+  const adviserResult = await resolveConfirmationAdviser(tx, enrollment);
+
+  if (Result.isFailure(adviserResult)) {
+    return Result.fail(adviserResult.failure);
+  }
+
+  const { adviser, adviserId } = adviserResult.success;
 
   const confirmedAt = new Date();
 
-  const placement = await createConfirmedPlacement(
+  const placementResult = await createConfirmedPlacement(
     tx,
     actorId,
     request,
@@ -2192,27 +2480,51 @@ const confirmPlacementOnClient = async (
     confirmedAt
   );
 
-  const competingApplications = await closeCompetingApplications(
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
+
+  const competingApplicationsResult = await closeCompetingApplications(
     tx,
     actorId,
     request.slug,
     confirmedAt
   );
 
-  const pendingOffers = await withdrawPendingOffers(
+  if (Result.isFailure(competingApplicationsResult)) {
+    return Result.fail(competingApplicationsResult.failure);
+  }
+
+  const competingApplications = competingApplicationsResult.success;
+
+  const pendingOffersResult = await withdrawPendingOffers(
     tx,
     actorId,
     request.slug,
     confirmedAt
   );
 
-  const otherRequests = await withdrawOtherRequests(
+  if (Result.isFailure(pendingOffersResult)) {
+    return Result.fail(pendingOffersResult.failure);
+  }
+
+  const pendingOffers = pendingOffersResult.success;
+
+  const otherRequestsResult = await withdrawOtherRequests(
     tx,
     actorId,
     request.id,
     request.slug,
     confirmedAt
   );
+
+  if (Result.isFailure(otherRequestsResult)) {
+    return Result.fail(otherRequestsResult.failure);
+  }
+
+  const otherRequests = otherRequestsResult.success;
 
   await tx.externalPlacementRequest.update({
     data: { decidedAt: confirmedAt, status: "confirmed" },
@@ -2241,7 +2553,7 @@ const confirmPlacementOnClient = async (
     requestSlug: request.slug,
   });
 
-  return {
+  return Result.succeed({
     adviserName: adviser?.name ?? null,
     closedApplicationCount: competingApplications.length,
     closedApplicationSlugs: competingApplications.map((row) => row.slug),
@@ -2254,210 +2566,327 @@ const confirmPlacementOnClient = async (
     requiredHoursSnapshot: decodedEnrollment.program.requiredHoursDefault,
     withdrawnOfferCount: pendingOffers.length,
     withdrawnOfferSlugs: pendingOffers.map((row) => row.slug),
-  } satisfies ConfirmSummaryRecord;
+  } satisfies ConfirmSummaryRecord);
+};
+
+const withdrawRequestOnClient: (
+  tx: TransactionClient,
+  actorId: bigint,
+  input: WithdrawRepositoryInput
+) => Promise<
+  Result.Result<
+    { companyName: string; positionTitle: string; previousStatus: string },
+    RowDecodeError
+  >
+> = async (tx, actorId, input) => {
+  const requestResult = await loadOwnedRequestBasicRow(
+    tx,
+    actorId,
+    input.requestSlug
+  );
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
+
+  if (request === null) {
+    throw notFoundError("registration_request");
+  }
+
+  if (!isOneOf(withdrawableRequestStatuses, request.status)) {
+    throw conflictError("external_withdraw_locked");
+  }
+
+  const withdrawnAt = new Date();
+  await tx.externalPlacementRequest.update({
+    data: { decidedAt: withdrawnAt, status: "withdrawn" },
+    select: { id: true },
+    where: { id: request.id },
+  });
+
+  await auditDraft(tx, {
+    action: "external.withdraw",
+    actorId,
+    metadata: {
+      companyName: request.company.registeredName,
+      previousStatus: request.status,
+      positionTitle: request.positionTitle,
+      withdrawnAt: withdrawnAt.toISOString(),
+    },
+    reason: input.reason.trim().length > 0 ? input.reason.trim() : null,
+    requestSlug: request.slug,
+  });
+
+  return Result.succeed({
+    companyName: request.company.registeredName,
+    positionTitle: request.positionTitle,
+    previousStatus: request.status,
+  });
+};
+
+const discardDraftOnClient: (
+  tx: TransactionClient,
+  actorId: bigint,
+  requestSlug: string
+) => Promise<
+  Result.Result<{ companyName: string; positionTitle: string }, RowDecodeError>
+> = async (tx, actorId, requestSlug) => {
+  const requestResult = await loadOwnedRequestBasicRow(
+    tx,
+    actorId,
+    requestSlug
+  );
+
+  if (Result.isFailure(requestResult)) {
+    return Result.fail(requestResult.failure);
+  }
+
+  const request = requestResult.success;
+
+  if (request === null) {
+    throw notFoundError("registration_request");
+  }
+
+  if (request.status !== "draft") {
+    throw conflictError("external_draft_only_discardable");
+  }
+
+  await tx.externalPlacementRequest.delete({
+    select: { id: true },
+    where: { id: request.id },
+  });
+
+  const companyDeletedResult = await cleanupDraftCompanyIfOrphan(tx, {
+    companyId: request.company.id,
+    studentId: actorId,
+  });
+
+  if (Result.isFailure(companyDeletedResult)) {
+    return Result.fail(companyDeletedResult.failure);
+  }
+
+  const companyDeleted = companyDeletedResult.success;
+
+  await appendAuditRow(tx, {
+    action: "external.draft.discard",
+    actorId: String(actorId),
+    actorRole: "student",
+    metadata: {
+      companyName: request.company.registeredName,
+      companySlug: request.company.slug,
+      draftOnlyCompanyDeleted: companyDeleted,
+      positionTitle: request.positionTitle,
+    },
+    outcome: "done",
+    targetId: request.slug,
+    targetType: "external_placement_request",
+  });
+
+  return Result.succeed({
+    companyName: request.company.registeredName,
+    positionTitle: request.positionTitle,
+  });
 };
 
 const buildPrismaExternalRegistrationRepository = (db: Database) => ({
   listRequests: (studentId: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_external_requests"),
-      try: async () => {
-        const id = requireBigInt(studentId, "student_record_missing");
+    dbResultCall("read_external_requests", async () => {
+      const id = requireBigInt(studentId, "student_record_missing");
 
-        const requestRows = await db.externalPlacementRequest.findMany({
-          orderBy: { updatedAt: "desc" },
-          select: {
-            company: { select: { registeredName: true } },
-            companyReviewStatus: true,
-            positionTitle: true,
-            slug: true,
-            status: true,
-            submittedAt: true,
-            updatedAt: true,
-          },
-          where: { studentId: id },
-        });
+      const requestRows = await db.externalPlacementRequest.findMany({
+        orderBy: { updatedAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          companyReviewStatus: true,
+          positionTitle: true,
+          slug: true,
+          status: true,
+          submittedAt: true,
+          updatedAt: true,
+        },
+        where: { studentId: id },
+      });
 
-        const rows = requestRows.map((row) =>
-          decodeRow(externalRequestListRowSchema, row)
-        );
-
-        return rows.map(
-          (row) =>
-            ({
-              companyName: row.company.registeredName,
-              companyReviewStatus: row.companyReviewStatus,
-              positionTitle: row.positionTitle,
-              slug: row.slug,
-              status: row.status,
-              submittedAt: iso(row.submittedAt),
-              updatedAt: row.updatedAt.toISOString(),
-            }) satisfies RequestListRecord
-        );
-      },
+      return Result.map(
+        Result.all(
+          requestRows.map((row) =>
+            decodeRowResult(externalRequestListRowSchema, row)
+          )
+        ),
+        (rows) =>
+          rows.map(
+            (row) =>
+              ({
+                companyName: row.company.registeredName,
+                companyReviewStatus: row.companyReviewStatus,
+                positionTitle: row.positionTitle,
+                slug: row.slug,
+                status: row.status,
+                submittedAt: iso(row.submittedAt),
+                updatedAt: row.updatedAt.toISOString(),
+              }) satisfies RequestListRecord
+          )
+      );
     }),
 
   findOngoingPlacement: (studentId: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "check_placement"),
-      try: async () => {
-        const id = requireBigInt(studentId, "student_record_missing");
+    dbResultCall("check_placement", async () => {
+      const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.placement.findFirst({
-          orderBy: { confirmedAt: "desc" },
-          select: {
-            company: { select: { registeredName: true } },
-            status: true,
-          },
-          where: {
-            status: { in: [...ongoingPlacementStatuses] },
-            studentId: id,
-          },
-        });
+      const row = await db.placement.findFirst({
+        orderBy: { confirmedAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          status: true,
+        },
+        where: {
+          status: { in: [...ongoingPlacementStatuses] },
+          studentId: id,
+        },
+      });
 
-        if (row === null) {
-          return null;
-        }
+      if (row === null) {
+        return Result.succeed<OngoingPlacementRecord | null>(null);
+      }
 
-        const decoded = decodeRow(ongoingPlacementRowSchema, row);
-
-        return {
-          companyName: decoded.company.registeredName,
-          status: decoded.status,
-        } satisfies OngoingPlacementRecord;
-      },
+      return Result.map(
+        decodeRowResult(ongoingPlacementRowSchema, row),
+        (decoded) =>
+          ({
+            companyName: decoded.company.registeredName,
+            status: decoded.status,
+          }) satisfies OngoingPlacementRecord
+      );
     }),
 
   findOngoingRequest: (studentId: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "check_ongoing_registration"),
-      try: async () => {
-        const id = requireBigInt(studentId, "student_record_missing");
+    dbResultCall("check_ongoing_registration", async () => {
+      const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.externalPlacementRequest.findFirst({
-          orderBy: { updatedAt: "desc" },
-          select: {
-            company: { select: { registeredName: true } },
-            companyReviewStatus: true,
-            positionTitle: true,
-            slug: true,
-            status: true,
-          },
-          where: {
-            status: { in: [...ongoingRequestStatuses] },
-            studentId: id,
-          },
-        });
+      const row = await db.externalPlacementRequest.findFirst({
+        orderBy: { updatedAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          companyReviewStatus: true,
+          positionTitle: true,
+          slug: true,
+          status: true,
+        },
+        where: {
+          status: { in: [...ongoingRequestStatuses] },
+          studentId: id,
+        },
+      });
 
-        if (row === null) {
-          return null;
-        }
+      if (row === null) {
+        return Result.succeed<OngoingRequestRecord | null>(null);
+      }
 
-        const decoded = decodeRow(ongoingExternalRequestRowSchema, row);
-
-        return {
-          companyName: decoded.company.registeredName,
-          companyReviewStatus: decoded.companyReviewStatus,
-          positionTitle: decoded.positionTitle,
-          slug: decoded.slug,
-          status: decoded.status,
-        } satisfies OngoingRequestRecord;
-      },
+      return Result.map(
+        decodeRowResult(ongoingExternalRequestRowSchema, row),
+        (decoded) =>
+          ({
+            companyName: decoded.company.registeredName,
+            companyReviewStatus: decoded.companyReviewStatus,
+            positionTitle: decoded.positionTitle,
+            slug: decoded.slug,
+            status: decoded.status,
+          }) satisfies OngoingRequestRecord
+      );
     }),
 
   studentPublicKey: (studentId: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_account_key"),
-      try: async () => {
-        const id = requireBigInt(studentId, "student_record_missing");
+    dbResultCall("read_account_key", async () => {
+      const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.user.findUnique({
-          select: { slug: true },
-          where: { id },
-        });
+      const row = await db.user.findUnique({
+        select: { slug: true },
+        where: { id },
+      });
 
-        return row === null ? null : decodeRow(slugRowSchema, row).slug;
-      },
+      return row === null
+        ? Result.succeed<string | null>(null)
+        : Result.map(
+            decodeRowResult(slugRowSchema, row),
+            (decoded) => decoded.slug
+          );
     }),
 
   listVerifiedCompanyCandidates: () =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "search_verified_companies"),
-      try: async () => {
-        const rows = await db.company.findMany({
-          orderBy: { registeredName: "asc" },
-          select: {
-            address: true,
-            contactEmail: true,
-            contactPhone: true,
-            description: true,
-            industry: true,
-            registeredName: true,
-            slug: true,
-            website: true,
-          },
-          where: activeCompanyWhere,
-        });
+    dbResultCall("search_verified_companies", async () => {
+      const rows = await db.company.findMany({
+        orderBy: { registeredName: "asc" },
+        select: {
+          address: true,
+          contactEmail: true,
+          contactPhone: true,
+          description: true,
+          industry: true,
+          registeredName: true,
+          slug: true,
+          website: true,
+        },
+        where: activeCompanyWhere,
+      });
 
-        return rows.map((row) => mapVerifiedCompany(row));
-      },
+      return Result.all(rows.map((row) => mapVerifiedCompany(row)));
     }),
 
   getVerifiedCompanyCandidate: (companySlug: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_verified_company"),
-      try: async () => {
-        const row = await db.company.findFirst({
-          select: {
-            address: true,
-            contactEmail: true,
-            contactPhone: true,
-            description: true,
-            industry: true,
-            registeredName: true,
-            slug: true,
-            website: true,
-          },
-          where: { ...activeCompanyWhere, slug: companySlug },
-        });
+    dbResultCall("read_verified_company", async () => {
+      const row = await db.company.findFirst({
+        select: {
+          address: true,
+          contactEmail: true,
+          contactPhone: true,
+          description: true,
+          industry: true,
+          registeredName: true,
+          slug: true,
+          website: true,
+        },
+        where: { ...activeCompanyWhere, slug: companySlug },
+      });
 
-        return row === null ? null : mapVerifiedCompany(row);
-      },
+      return row === null
+        ? Result.succeed<VerifiedCompanyRecord | null>(null)
+        : mapVerifiedCompany(row);
     }),
 
   getProofFileRecord: (fileSlug: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_uploaded_file"),
-      try: async () => {
-        const fileRow = await db.file.findUnique({
-          select: {
-            mimeType: true,
-            originalFilename: true,
-            scanStatus: true,
-            sizeBytes: true,
-            slug: true,
-            storageKey: true,
-            uploadedById: true,
-          },
-          where: { slug: fileSlug },
-        });
+    dbResultCall("read_uploaded_file", async () => {
+      const fileRow = await db.file.findUnique({
+        select: {
+          mimeType: true,
+          originalFilename: true,
+          scanStatus: true,
+          sizeBytes: true,
+          slug: true,
+          storageKey: true,
+          uploadedById: true,
+        },
+        where: { slug: fileSlug },
+      });
 
-        if (fileRow === null) {
-          return null;
-        }
+      if (fileRow === null) {
+        return Result.succeed<ProofFileRecord | null>(null);
+      }
 
-        const file = decodeRow(proofFileRowSchema, fileRow);
-
-        return {
-          fileName: file.originalFilename,
-          mimeType: file.mimeType,
-          scanStatus: file.scanStatus,
-          sizeBytes: Number(file.sizeBytes),
-          slug: file.slug,
-          storageKey: file.storageKey,
-          uploadedById: String(file.uploadedById),
-        } satisfies ProofFileRecord;
-      },
+      return Result.map(
+        decodeRowResult(proofFileRowSchema, fileRow),
+        (file) =>
+          ({
+            fileName: file.originalFilename,
+            mimeType: file.mimeType,
+            scanStatus: file.scanStatus,
+            sizeBytes: Number(file.sizeBytes),
+            slug: file.slug,
+            storageKey: file.storageKey,
+            uploadedById: String(file.uploadedById),
+          }) satisfies ProofFileRecord
+      );
     }),
 
   recordProofFile: (input: {
@@ -2468,377 +2897,282 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     sizeBytes: number;
     storageKey: string;
   }) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "record_proof"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("record_proof", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(db, async (tx) => {
-          const created = await tx.file.create({
-            data: {
-              checksumSha256: input.checksumSha256,
-              mimeType: input.mimeType,
-              originalFilename: input.fileName,
-              scanStatus: "pending",
-              sizeBytes: BigInt(input.sizeBytes),
-              slug: randomUUID(),
-              storageKey: input.storageKey,
-              uploadedById: actorId,
-            },
-            select: { scanStatus: true, slug: true },
-          });
-
-          await appendAuditRow(tx, {
-            action: "document.upload",
-            actorId: String(actorId),
-            actorRole: "student",
-            metadata: {
-              sizeBytes: input.sizeBytes,
-              type: "company_acceptance",
-            },
-            outcome: "done",
-            targetId: created.slug,
-            targetType: "file",
-          });
-
-          return { documentId: created.slug, scanStatus: created.scanStatus };
+      return await runOnClient(db, async (tx) => {
+        const created = await tx.file.create({
+          data: {
+            checksumSha256: input.checksumSha256,
+            mimeType: input.mimeType,
+            originalFilename: input.fileName,
+            scanStatus: "pending",
+            sizeBytes: BigInt(input.sizeBytes),
+            slug: randomUUID(),
+            storageKey: input.storageKey,
+            uploadedById: actorId,
+          },
+          select: { scanStatus: true, slug: true },
         });
-      },
+
+        await appendAuditRow(tx, {
+          action: "document.upload",
+          actorId: String(actorId),
+          actorRole: "student",
+          metadata: {
+            sizeBytes: input.sizeBytes,
+            type: "company_acceptance",
+          },
+          outcome: "done",
+          targetId: created.slug,
+          targetType: "file",
+        });
+
+        return Result.succeed({
+          documentId: created.slug,
+          scanStatus: created.scanStatus,
+        });
+      });
     }),
 
   getDetail: (studentId: string, requestSlug: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_registration_request"),
-      try: async () => await requestDetailFor(db, studentId, requestSlug),
-    }),
+    dbResultCall(
+      "read_registration_request",
+      async () => await requestDetailFor(db, studentId, requestSlug)
+    ),
 
   getProofDownload: (
     studentId: string,
     requestSlug: string,
     fileSlug: string | null = null
   ) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_proof_file"),
-      try: async () =>
-        await proofDownloadFor(db, studentId, requestSlug, fileSlug),
-    }),
+    dbResultCall(
+      "read_proof_file",
+      async () => await proofDownloadFor(db, studentId, requestSlug, fileSlug)
+    ),
 
   createDraft: (input: CreateDraftRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "save_draft"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("save_draft", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(
-          db,
-          async (tx) => await createDraftOnClient(tx, actorId, input)
-        );
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await createDraftOnClient(tx, actorId, input)
+      );
     }),
 
   saveCompanyStep: (input: SaveCompanyRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "save_company_details"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("save_company_details", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(
-          db,
-          async (tx) => await saveCompanyOnClient(tx, actorId, input)
-        );
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await saveCompanyOnClient(tx, actorId, input)
+      );
     }),
 
   saveInternshipStep: (input: SaveInternshipRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "save_internship_details"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
+    dbResultCall("save_internship_details", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
+
+      return await runOnClient(db, async (tx) => {
+        const requestResult = await requireEditableRequest(
+          tx,
+          actorId,
+          input.requestSlug
         );
 
-        return await runOnClient(db, async (tx) => {
-          const request = await requireEditableRequest(
-            tx,
-            actorId,
-            input.requestSlug
-          );
+        if (Result.isFailure(requestResult)) {
+          return Result.fail(requestResult.failure);
+        }
 
-          const metadata: ExternalRequestMetadata = {
-            ...input.metadata,
-            allowance: input.internship.allowance,
-          };
+        const request = requestResult.success;
 
-          await tx.externalPlacementRequest.update({
-            data: {
-              expectedEndDate: dateValue(input.internship.expectedEndDate),
-              expectedStartDate: dateValue(input.internship.expectedStartDate),
-              positionTitle: input.internship.positionTitle,
-              responsibilities: input.internship.responsibilities,
-              schedule: input.internship.schedule,
-              studentNotes: encodeStudentNotes(metadata, input.notes),
-              workArrangement: "onsite",
-              workLocation: input.internship.workLocation,
-            },
-            select: { id: true },
-            where: { id: request.id },
-          });
+        const metadata: ExternalRequestMetadata = {
+          ...input.metadata,
+          allowance: input.internship.allowance,
+        };
 
-          await auditDraft(tx, {
-            action: "external.internship.save",
-            actorId,
-            metadata: {
-              allowance: input.internship.allowance,
-              expectedEndDate: input.internship.expectedEndDate,
-              expectedStartDate: input.internship.expectedStartDate,
-              positionTitle: input.internship.positionTitle,
-              workLocation: input.internship.workLocation,
-            },
-            requestSlug: request.slug,
-          });
-
-          return { requestSlug: request.slug };
+        await tx.externalPlacementRequest.update({
+          data: {
+            expectedEndDate: dateValue(input.internship.expectedEndDate),
+            expectedStartDate: dateValue(input.internship.expectedStartDate),
+            positionTitle: input.internship.positionTitle,
+            responsibilities: input.internship.responsibilities,
+            schedule: input.internship.schedule,
+            studentNotes: encodeStudentNotes(metadata, input.notes),
+            workArrangement: "onsite",
+            workLocation: input.internship.workLocation,
+          },
+          select: { id: true },
+          where: { id: request.id },
         });
-      },
+
+        await auditDraft(tx, {
+          action: "external.internship.save",
+          actorId,
+          metadata: {
+            allowance: input.internship.allowance,
+            expectedEndDate: input.internship.expectedEndDate,
+            expectedStartDate: input.internship.expectedStartDate,
+            positionTitle: input.internship.positionTitle,
+            workLocation: input.internship.workLocation,
+          },
+          requestSlug: request.slug,
+        });
+
+        return Result.succeed({ requestSlug: request.slug });
+      });
     }),
 
   saveSupervisorStep: (input: SaveSupervisorRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "save_supervisor_details"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
+    dbResultCall("save_supervisor_details", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
+
+      return await runOnClient(db, async (tx) => {
+        const requestResult = await requireEditableRequest(
+          tx,
+          actorId,
+          input.requestSlug
         );
 
-        return await runOnClient(db, async (tx) => {
-          const request = await requireEditableRequest(
-            tx,
-            actorId,
-            input.requestSlug
-          );
+        if (Result.isFailure(requestResult)) {
+          return Result.fail(requestResult.failure);
+        }
 
-          const metadata: ExternalRequestMetadata = {
-            ...input.metadata,
-            supervisorAdditionalContact:
-              input.supervisor.supervisorAdditionalContact,
-            supervisorDepartment: input.supervisor.supervisorDepartment,
-            supervisorEmail: input.supervisor.supervisorEmail,
-            supervisorPhone: input.supervisor.supervisorPhone,
-            supervisorPosition: input.supervisor.supervisorPosition,
-          };
+        const request = requestResult.success;
 
-          await tx.externalPlacementRequest.update({
-            data: {
-              studentNotes: encodeStudentNotes(metadata, input.notes),
-              supervisorContact: input.supervisorContact,
-              supervisorName: input.supervisor.supervisorName,
-            },
-            select: { id: true },
-            where: { id: request.id },
-          });
+        const metadata: ExternalRequestMetadata = {
+          ...input.metadata,
+          supervisorAdditionalContact:
+            input.supervisor.supervisorAdditionalContact,
+          supervisorDepartment: input.supervisor.supervisorDepartment,
+          supervisorEmail: input.supervisor.supervisorEmail,
+          supervisorPhone: input.supervisor.supervisorPhone,
+          supervisorPosition: input.supervisor.supervisorPosition,
+        };
 
-          await auditDraft(tx, {
-            action: "external.supervisor.save",
-            actorId,
-            metadata: {
-              supervisorName: input.supervisor.supervisorName,
-              supervisorPosition: input.supervisor.supervisorPosition,
-            },
-            requestSlug: request.slug,
-          });
-
-          return { requestSlug: request.slug };
+        await tx.externalPlacementRequest.update({
+          data: {
+            studentNotes: encodeStudentNotes(metadata, input.notes),
+            supervisorContact: input.supervisorContact,
+            supervisorName: input.supervisor.supervisorName,
+          },
+          select: { id: true },
+          where: { id: request.id },
         });
-      },
+
+        await auditDraft(tx, {
+          action: "external.supervisor.save",
+          actorId,
+          metadata: {
+            supervisorName: input.supervisor.supervisorName,
+            supervisorPosition: input.supervisor.supervisorPosition,
+          },
+          requestSlug: request.slug,
+        });
+
+        return Result.succeed({ requestSlug: request.slug });
+      });
     }),
 
   saveDocumentsStep: (input: SaveDocumentsRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "save_acceptance_evidence"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("save_acceptance_evidence", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(
-          db,
-          async (tx) => await saveDocumentsOnClient(tx, actorId, input)
-        );
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await saveDocumentsOnClient(tx, actorId, input)
+      );
     }),
 
   submitRequest: (input: SubmitRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "submit_registration"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("submit_registration", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(
-          db,
-          async (tx) => await submitRequestOnClient(tx, actorId, input)
-        );
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await submitRequestOnClient(tx, actorId, input)
+      );
     }),
 
   withdrawRequest: (input: WithdrawRepositoryInput) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "withdraw_request"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("withdraw_request", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(db, async (tx) => {
-          const request = await loadOwnedRequestBasicRow(
-            tx,
-            actorId,
-            input.requestSlug
-          );
-
-          if (request === null) {
-            throw notFoundError("registration_request");
-          }
-
-          if (!isOneOf(withdrawableRequestStatuses, request.status)) {
-            throw conflictError("external_withdraw_locked");
-          }
-
-          const withdrawnAt = new Date();
-          await tx.externalPlacementRequest.update({
-            data: { decidedAt: withdrawnAt, status: "withdrawn" },
-            select: { id: true },
-            where: { id: request.id },
-          });
-
-          await auditDraft(tx, {
-            action: "external.withdraw",
-            actorId,
-            metadata: {
-              companyName: request.company.registeredName,
-              previousStatus: request.status,
-              positionTitle: request.positionTitle,
-              withdrawnAt: withdrawnAt.toISOString(),
-            },
-            reason: input.reason.trim().length > 0 ? input.reason.trim() : null,
-            requestSlug: request.slug,
-          });
-
-          return {
-            companyName: request.company.registeredName,
-            positionTitle: request.positionTitle,
-            previousStatus: request.status,
-          };
-        });
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await withdrawRequestOnClient(tx, actorId, input)
+      );
     }),
 
   confirmPlacement: (input: { actor: Actor; requestSlug: string }) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "confirm_external_placement"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("confirm_external_placement", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(
-          db,
-          async (tx) =>
-            await confirmPlacementOnClient(tx, actorId, input.requestSlug)
-        );
-      },
+      return await runOnClient(
+        db,
+        async (tx) =>
+          await confirmPlacementOnClient(tx, actorId, input.requestSlug)
+      );
     }),
 
   discardDraft: (input: { actor: Actor; requestSlug: string }) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "discard_draft"),
-      try: async () => {
-        const actorId = requireBigInt(
-          input.actor.userId,
-          "student_record_missing"
-        );
+    dbResultCall("discard_draft", async () => {
+      const actorId = requireBigInt(
+        input.actor.userId,
+        "student_record_missing"
+      );
 
-        return await runOnClient(db, async (tx) => {
-          const request = await loadOwnedRequestBasicRow(
-            tx,
-            actorId,
-            input.requestSlug
-          );
-
-          if (request === null) {
-            throw notFoundError("registration_request");
-          }
-
-          if (request.status !== "draft") {
-            throw conflictError("external_draft_only_discardable");
-          }
-
-          await tx.externalPlacementRequest.delete({
-            select: { id: true },
-            where: { id: request.id },
-          });
-
-          const companyDeleted = await cleanupDraftCompanyIfOrphan(tx, {
-            companyId: request.company.id,
-            studentId: actorId,
-          });
-
-          await appendAuditRow(tx, {
-            action: "external.draft.discard",
-            actorId: String(actorId),
-            actorRole: "student",
-            metadata: {
-              companyName: request.company.registeredName,
-              companySlug: request.company.slug,
-              draftOnlyCompanyDeleted: companyDeleted,
-              positionTitle: request.positionTitle,
-            },
-            outcome: "done",
-            targetId: request.slug,
-            targetType: "external_placement_request",
-          });
-
-          return {
-            companyName: request.company.registeredName,
-            positionTitle: request.positionTitle,
-          };
-        });
-      },
+      return await runOnClient(
+        db,
+        async (tx) => await discardDraftOnClient(tx, actorId, input.requestSlug)
+      );
     }),
 
   getEditRecord: (studentId: string, requestSlug: string) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "read_registration_request"),
-      try: async () => {
-        const id = requireBigInt(studentId, "student_record_missing");
+    dbResultCall("read_registration_request", async () => {
+      const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.externalPlacementRequest.findFirst({
-          select: requestSelect,
-          where: { slug: requestSlug, studentId: id },
-        });
+      const row = await db.externalPlacementRequest.findFirst({
+        select: requestSelect,
+        where: { slug: requestSlug, studentId: id },
+      });
 
-        if (row === null) {
-          return null;
-        }
+      if (row === null) {
+        return Result.succeed<Result.Result.Success<
+          ReturnType<typeof mapDetail>
+        > | null>(null);
+      }
 
-        return mapDetail(row, [], [], [], []);
-      },
+      return mapDetail(row, [], [], [], []);
     }),
 });
 

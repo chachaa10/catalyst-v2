@@ -1,3 +1,5 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { AdminNoticeInput } from "@core/modules/notifications/notifications.public";
 import type { OrganizationsError } from "@core/modules/organizations/application/organizations-errors";
 import type {
   CompanyDecision,
@@ -11,6 +13,12 @@ import type { Effect } from "effect";
 type RepositoryEffect<A> = Effect.Effect<A, OrganizationsError>;
 
 export type CompanyAccreditation = "active" | "expired" | "pending";
+
+export interface AuditEvents {
+  readonly auditEvents: readonly AuditInput[];
+}
+
+export type NoticeEvent = AdminNoticeInput & { readonly availableAt: Date };
 
 export interface CompanyViewer {
   readonly role: string;
@@ -83,6 +91,26 @@ export interface EmployerSignupResult {
   membershipId: string;
 }
 
+export interface EmployerSignupOutcome
+  extends EmployerSignupResult, AuditEvents {}
+
+export interface MembershipRequestOutcome extends AuditEvents {
+  readonly membership: MembershipRow;
+  readonly noticeEvents: readonly NoticeEvent[];
+}
+
+export interface CompanyDecisionOutcome extends AuditEvents {
+  readonly company: CompanyDetail;
+}
+
+export interface MembershipDecisionOutcome extends AuditEvents {
+  readonly membership: MembershipRow;
+}
+
+export interface CompanyResubmitOutcome extends AuditEvents {
+  readonly company: CompanyDetail;
+}
+
 export interface OrganizationsRepositoryPort {
   readonly actorIsActiveEmployer: (input: {
     userId: string;
@@ -113,21 +141,21 @@ export interface OrganizationsRepositoryPort {
     companyId: string;
     now: Date;
     proofFileId: string;
-  }) => RepositoryEffect<MembershipRow>;
+  }) => RepositoryEffect<MembershipRequestOutcome>;
   readonly decideCompany: (input: {
     actorId: string;
     actorRole: string;
     companyId: string;
     decision: CompanyDecision;
     reason: string;
-  }) => RepositoryEffect<CompanyDetail>;
+  }) => RepositoryEffect<CompanyDecisionOutcome>;
   readonly decideMembership: (input: {
     actorId: string;
     actorRole: string;
     decision: MembershipDecision;
     membershipId: string;
     reason: string;
-  }) => RepositoryEffect<MembershipRow>;
+  }) => RepositoryEffect<MembershipDecisionOutcome>;
   readonly getCompany: (
     id: string,
     viewer: CompanyViewer
@@ -147,17 +175,17 @@ export interface OrganizationsRepositoryPort {
     actorRole: string;
     company: CompanyProfileInput;
     companyId: string;
-  }) => RepositoryEffect<CompanyDetail>;
+  }) => RepositoryEffect<CompanyResubmitOutcome>;
   readonly signupEmployer: (input: {
     actorId: string;
     actorRole: string;
     company: CompanyProfileInput;
-  }) => RepositoryEffect<EmployerSignupResult>;
+  }) => RepositoryEffect<EmployerSignupOutcome>;
   readonly registerEmployer: (input: {
     actorId: string;
     actorRole: string;
     company: CompanyProfileInput;
-  }) => RepositoryEffect<EmployerSignupResult>;
+  }) => RepositoryEffect<EmployerSignupOutcome>;
 }
 
 export class OrganizationsRepository extends Context.Service<

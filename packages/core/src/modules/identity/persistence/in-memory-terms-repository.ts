@@ -30,7 +30,7 @@ export const createInMemoryTermsRepository = (
         ? Effect.sync(() => {
             recorded = [...recorded, input];
 
-            return true;
+            return { accepted: true, auditEvents: [] };
           })
         : Effect.fail(failure),
     acceptances: () => recorded,

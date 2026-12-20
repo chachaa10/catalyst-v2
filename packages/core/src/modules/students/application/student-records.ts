@@ -9,6 +9,7 @@ import {
   studentNotFoundError,
   studentValidationError,
 } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 import {
   validateProgramYearReasons,
@@ -182,20 +183,29 @@ export const saveStudent = Effect.fn("students.saveStudent")(
 
     return yield* inStudentTransaction(
       "could_not_save_the_student",
-      repository.saveStudent({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        email,
-        extensionName: input.extensionName,
-        firstName: input.firstName,
-        id: input.id ?? null,
-        middleName: input.middleName,
-        programId: program.id,
-        sectionCourseId: sectionCourse.id,
-        studentId: input.studentId.trim(),
-        surname: input.surname,
-        termId: sectionCourse.termId,
-        yearLevel: input.yearLevel,
+      Effect.gen(function* saveStudentTransaction() {
+        const outcome = yield* repository.saveStudent({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          email,
+          extensionName: input.extensionName,
+          firstName: input.firstName,
+          id: input.id ?? null,
+          middleName: input.middleName,
+          programId: program.id,
+          sectionCourseId: sectionCourse.id,
+          studentId: input.studentId.trim(),
+          surname: input.surname,
+          termId: sectionCourse.termId,
+          yearLevel: input.yearLevel,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_the_student"
+        );
+
+        return { id: outcome.id };
       })
     );
   }

@@ -7,6 +7,7 @@ import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
 import { studentNotFoundError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const saveStudentSkills = Effect.fn("students.saveStudentSkills")(
@@ -50,11 +51,26 @@ export const saveStudentSkills = Effect.fn("students.saveStudentSkills")(
 
     return yield* inStudentTransaction(
       "could_not_save_your_skills",
-      repository.saveStudentSkills({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        preferredLocations: validated.preferredLocations,
-        skillSlugs: validated.skillSlugs,
+      Effect.gen(function* saveStudentSkillsTransaction() {
+        const outcome = yield* repository.saveStudentSkills({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          preferredLocations: validated.preferredLocations,
+          skillSlugs: validated.skillSlugs,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_your_skills"
+        );
+
+        return {
+          added: outcome.added,
+          changes: outcome.changes,
+          preferredLocations: outcome.preferredLocations,
+          removed: outcome.removed,
+          selectedCount: outcome.selectedCount,
+        };
       })
     );
   }

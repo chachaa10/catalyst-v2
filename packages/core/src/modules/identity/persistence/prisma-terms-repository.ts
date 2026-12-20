@@ -1,5 +1,5 @@
 import type { PolicyType, Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
 import type {
@@ -225,6 +225,11 @@ const acceptedVersion = async (
   return Result.succeed(acceptance !== null);
 };
 
+const acceptedOutcome = (
+  accepted: boolean,
+  auditEvents: readonly AuditInput[] = []
+) => ({ accepted, auditEvents });
+
 const acceptTerms = async (
   client: AcceptClient,
   input: TermsAcceptanceInput
@@ -232,7 +237,7 @@ const acceptTerms = async (
   const userIdBigInt = toBigIntId(input.userId);
 
   if (userIdBigInt === null) {
-    return Result.succeed(false);
+    return Result.succeed(acceptedOutcome(false));
   }
 
   const termsResult = await currentPolicy(client, "terms_and_conditions");
@@ -244,7 +249,10 @@ const acceptTerms = async (
   const termsRow = termsResult.success;
 
   if (termsRow === null || termsRow.version !== input.version) {
-    return await acceptedVersion(client, userIdBigInt, input.version);
+    return Result.map(
+      await acceptedVersion(client, userIdBigInt, input.version),
+      (accepted) => acceptedOutcome(accepted)
+    );
   }
 
   const acceptedResult = await acceptedVersion(
@@ -258,7 +266,7 @@ const acceptTerms = async (
   }
 
   if (acceptedResult.success) {
-    return Result.succeed(true);
+    return Result.succeed(acceptedOutcome(true));
   }
 
   const privacyResult = await currentPolicy(client, "data_privacy_notice");
@@ -270,7 +278,7 @@ const acceptTerms = async (
   const privacyRow = privacyResult.success;
 
   if (privacyRow === null) {
-    return Result.succeed(false);
+    return Result.succeed(acceptedOutcome(false));
   }
 
   const { count } = await client.policyAcceptance.createMany({
@@ -282,24 +290,30 @@ const acceptTerms = async (
     skipDuplicates: true,
   });
 
+  const auditEvents: AuditInput[] =
+    count > 0
+      ? [
+          {
+            action: "identity.terms.accept",
+            actorId: input.userId,
+            actorRole: input.actorRole,
+            metadata: { version: input.version },
+            outcome: "done",
+            requestId: input.requestId,
+            targetId: input.userId,
+            targetType: "user",
+          },
+        ]
+      : [];
+
   if (count > 0) {
     await client.user.update({
       data: { termsPolicyId: termsRow.id },
       where: { id: userIdBigInt },
     });
-    await appendAuditRow(client, {
-      action: "identity.terms.accept",
-      actorId: input.userId,
-      actorRole: input.actorRole,
-      metadata: { version: input.version },
-      outcome: "done",
-      requestId: input.requestId,
-      targetId: input.userId,
-      targetType: "user",
-    });
   }
 
-  return Result.succeed(true);
+  return Result.succeed(acceptedOutcome(true, auditEvents));
 };
 
 const createTermsRepositoryFor = (db: DatabaseClient) =>

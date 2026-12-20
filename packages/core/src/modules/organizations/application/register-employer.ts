@@ -3,6 +3,7 @@ import type { CompanyProfileInput } from "@core/modules/organizations/applicatio
 import { OrganizationsRepository } from "@core/modules/organizations/application/ports/organizations-repository";
 import { Effect } from "effect";
 
+import { recordOrganizationAudits } from "./organization-events";
 import {
   organizationsConflictError,
   organizationsValidationError,
@@ -41,11 +42,18 @@ export const registerEmployer = Effect.fn("organizations.registerEmployer")(
           );
         }
 
-        return yield* repository.registerEmployer({
+        const outcome = yield* repository.registerEmployer({
           actorId: input.userId,
           actorRole: "employer",
           company: { ...input.company, address, name },
         });
+
+        yield* recordOrganizationAudits(outcome.auditEvents, "create_company");
+
+        return {
+          companyId: outcome.companyId,
+          membershipId: outcome.membershipId,
+        };
       })
     );
   }

@@ -4,7 +4,7 @@ import { identityDatabaseError } from "./application/identity-errors";
 import { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 import { IdentityRepository } from "./application/ports/identity-repository";
 import { TermsRepository } from "./application/ports/terms-repository";
-import { createPrismaDenialAuditWriter } from "./persistence/prisma-denial-audit-writer";
+import { createDenialAuditWriter } from "./application/record-denial";
 import { createPrismaIdentityRepository } from "./persistence/prisma-identity-repository";
 import { createPrismaTermsRepository } from "./persistence/prisma-terms-repository";
 
@@ -39,7 +39,7 @@ const IdentityRepositoryLive = Layer.succeed(
 
 const DenialAuditWriterLive = Layer.succeed(
   DenialAuditWriter,
-  DenialAuditWriter.of(createPrismaDenialAuditWriter())
+  DenialAuditWriter.of(createDenialAuditWriter())
 );
 
 const TermsRepositoryLive = Layer.succeed(

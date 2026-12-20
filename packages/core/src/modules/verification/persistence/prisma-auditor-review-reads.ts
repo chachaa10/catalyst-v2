@@ -5,9 +5,10 @@ import type {
   RecruitmentReviewRow,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { verificationDatabaseError } from "@core/modules/verification/application/verification-errors";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import type { Schema } from "effect";
 
 import {
   companyClosed,
@@ -31,6 +32,9 @@ import {
   reviewHistoryRowSchema,
   userIdNameRowSchema,
 } from "./verification-row-schemas";
+
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
 
 export {
   companyFactsSelect,
@@ -66,7 +70,7 @@ const namesFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
 
   return new Map(
     rows
-      .map((row) => decodeRow(userIdNameRowSchema, row))
+      .map((row) => decode(userIdNameRowSchema, row))
       .map((row) => [String(row.id), row.name])
   );
 };
@@ -97,7 +101,7 @@ const buildRepresentativeRow = async (
   const latestProof =
     latestProofRow === null
       ? null
-      : decodeRow(latestCompanyDocumentSchema, latestProofRow);
+      : decode(latestCompanyDocumentSchema, latestProofRow);
 
   const status = representativeSubmissionStatus(representative, proofStatus);
   const closed = status === "approved" || status === "rejected";
@@ -137,7 +141,7 @@ const buildCompanyRow = async (
   const latestDoc =
     latestDocRow === null
       ? null
-      : decodeRow(companyDocumentVersionRowSchema, latestDocRow);
+      : decode(companyDocumentVersionRowSchema, latestDocRow);
 
   const reviewerId = await latestReviewerId(db, company.id);
 
@@ -194,7 +198,7 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
   });
 
   const documents = documentRows.map((row) =>
-    decodeRow(representativeDocumentRowSchema, row)
+    decode(representativeDocumentRowSchema, row)
   );
 
   return documents
@@ -248,7 +252,7 @@ const documentHistory = async (
   });
 
   const documents = documentRows.map((row) =>
-    decodeRow(documentHistoryRowSchema, row)
+    decode(documentHistoryRowSchema, row)
   );
 
   for (const document of documents) {
@@ -298,9 +302,7 @@ const companyReviewHistory = async (
     where: { companyId: subject.company.id },
   });
 
-  const reviews = reviewRows.map((row) =>
-    decodeRow(reviewHistoryRowSchema, row)
-  );
+  const reviews = reviewRows.map((row) => decode(reviewHistoryRowSchema, row));
 
   return reviews.map((review) => ({
     action: historyActionForReview(review.decision),
@@ -338,7 +340,7 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
   });
 
   const owner =
-    ownerRow === null ? null : decodeRow(ownerIdentityRowSchema, ownerRow);
+    ownerRow === null ? null : decode(ownerIdentityRowSchema, ownerRow);
 
   return {
     representativeEmail: owner?.email ?? null,
@@ -356,7 +358,7 @@ const companyIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
   const representative =
     representativeRow === null
       ? null
-      : decodeRow(representativeFactsSchema, representativeRow);
+      : decode(representativeFactsSchema, representativeRow);
 
   if (representative !== null) {
     return {
@@ -467,7 +469,7 @@ const evidenceFileFor = async (
     return null;
   }
 
-  const { file } = decodeRow(evidenceFileRowSchema, documentRow);
+  const { file } = decode(evidenceFileRowSchema, documentRow);
 
   if (file.scanStatus !== "clean") {
     return null;

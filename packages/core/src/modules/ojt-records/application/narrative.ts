@@ -2,6 +2,7 @@ import { hoursGate } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { queueOjtStudentNotices, recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import {
   ojtRecordsConflictError,
@@ -110,10 +111,16 @@ export const submitNarrativeReport = Effect.fn(
 
   return yield* inOjtRecordsTransaction(
     "submit_report",
-    repository.submitNarrative({
-      actorId: input.actor.userId,
-      documentId: input.documentId.trim(),
-      placementId: input.placementId,
+    Effect.gen(function* submitNarrativeTransaction() {
+      const outcome = yield* repository.submitNarrative({
+        actorId: input.actor.userId,
+        documentId: input.documentId.trim(),
+        placementId: input.placementId,
+      });
+
+      yield* recordOjtAudits(outcome.auditEvents, "submit_report");
+
+      return outcome.narrative;
     })
   );
 });
@@ -144,11 +151,21 @@ export const decideNarrativeReport = Effect.fn(
 
   return yield* inOjtRecordsTransaction(
     "save_report_decision",
-    repository.decideNarrative({
-      actor: input.actor,
-      decision: input.decision,
-      reason: input.reason?.trim() ?? "",
-      submissionId: input.submissionId,
+    Effect.gen(function* decideNarrativeTransaction() {
+      const outcome = yield* repository.decideNarrative({
+        actor: input.actor,
+        decision: input.decision,
+        reason: input.reason?.trim() ?? "",
+        submissionId: input.submissionId,
+      });
+
+      yield* recordOjtAudits(outcome.auditEvents, "save_report_decision");
+      yield* queueOjtStudentNotices(
+        outcome.noticeEvents,
+        "save_report_decision"
+      );
+
+      return outcome.narrative;
     })
   );
 });

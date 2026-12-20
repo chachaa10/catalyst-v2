@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
 import type { RequirementsError } from "@core/modules/requirements/application/requirements-errors";
 import type {
@@ -32,6 +33,7 @@ export interface SaveRequirementDraftRecordInput {
 }
 
 export interface SaveRequirementDraftRecordResult {
+  auditEvents: readonly AuditInput[];
   fileName: string;
   submissionSlug: string;
   versionNo: number;
@@ -46,6 +48,7 @@ export interface SubmitRequirementRecordInput {
 }
 
 export interface SubmitRequirementRecordResult {
+  auditEvents: readonly AuditInput[];
   fileName: string;
   submissionSlug: string;
   versionNo: number;
@@ -63,6 +66,7 @@ export interface SubmitRequirementFolderRecordInput {
 }
 
 export interface SubmitRequirementFolderRecordResult {
+  auditEvents: readonly AuditInput[];
   submitted: {
     label: string;
     requirementSlug: string;
@@ -79,6 +83,7 @@ export interface RemoveRequirementDraftRecordInput {
 }
 
 export interface RemoveRequirementDraftRecordResult {
+  auditEvents: readonly AuditInput[];
   fileName: string;
   mode: "submission" | "version";
   requirementSlug: string;

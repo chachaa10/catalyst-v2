@@ -4,6 +4,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
+import { recordOrganizationAudits } from "./organization-events";
 import { organizationsValidationError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 import { inOrganizationsTransaction } from "./transaction";
@@ -32,12 +33,21 @@ export const decideMembership = Effect.fn("organizations.decideMembership")(
 
     return yield* inOrganizationsTransaction(
       "decide_membership",
-      repository.decideMembership({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        decision: input.decision,
-        membershipId: input.membershipId,
-        reason,
+      Effect.gen(function* decideMembershipTransaction() {
+        const outcome = yield* repository.decideMembership({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          decision: input.decision,
+          membershipId: input.membershipId,
+          reason,
+        });
+
+        yield* recordOrganizationAudits(
+          outcome.auditEvents,
+          "decide_membership"
+        );
+
+        return outcome.membership;
       })
     );
   }

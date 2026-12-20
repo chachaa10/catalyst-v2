@@ -2,16 +2,16 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
   ojtRecordsValidationError,
 } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/application/ojt-records-errors";
+import type { RecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
+import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import type {
   SavedTimeRecordView,
-  TimeActionRecord,
   TimeContextRead,
   TimePlacementView,
   TimeRecordRepositoryContract,
@@ -276,8 +276,8 @@ const dailyLimitFor = async (client: TransactionClient | Database) => {
   return parseDailyLimitValue(dailyLimitSettingOf(setting?.settingValue));
 };
 
-const appendDayExplanations = async (
-  tx: TransactionClient,
+const appendDayExplanations = (
+  events: RecordedEvents,
   input: {
     actorId: string;
     dailyLimitMinutes: number;
@@ -288,7 +288,7 @@ const appendDayExplanations = async (
   }
 ) => {
   if (input.day.excessMinutes > 0 && input.excessExplanation.length > 0) {
-    await appendAuditRow(tx, {
+    events.audits.push({
       action: "time_record.excess_explanation",
       actorId: input.actorId,
       actorRole: "student",
@@ -306,7 +306,7 @@ const appendDayExplanations = async (
   }
 
   if (input.day.offSchedule && input.offScheduleExplanation.length > 0) {
-    await appendAuditRow(tx, {
+    events.audits.push({
       action: "time_record.off_schedule_explanation",
       actorId: input.actorId,
       actorRole: "student",
@@ -383,7 +383,8 @@ const createDayRecord = async (
   studentId: bigint,
   placementId: bigint,
   input: TimeSaveInput,
-  day: DayComputation
+  day: DayComputation,
+  events: RecordedEvents
 ) => {
   const rowInput = await tx.timeRecord.create({
     data: {
@@ -416,7 +417,7 @@ const createDayRecord = async (
 
   const row = decoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "time_record.create",
     actorId: input.actorId,
     actorRole: "student",
@@ -429,7 +430,7 @@ const createDayRecord = async (
     targetId: row.slug,
     targetType: "time_record",
   });
-  await appendDayExplanations(tx, {
+  appendDayExplanations(events, {
     actorId: input.actorId,
     dailyLimitMinutes: input.dailyLimitMinutes,
     day,
@@ -447,7 +448,8 @@ const createSavedDays = async (
   placementId: bigint,
   input: TimeSaveInput,
   saved: SavedTimeRecordView[],
-  index: number
+  index: number,
+  events: RecordedEvents
 ) => {
   const day = input.days[index];
 
@@ -460,7 +462,8 @@ const createSavedDays = async (
     studentId,
     placementId,
     input,
-    day
+    day,
+    events
   );
 
   if (Result.isFailure(recordResult)) {
@@ -475,7 +478,8 @@ const createSavedDays = async (
     placementId,
     input,
     saved,
-    index + 1
+    index + 1,
+    events
   );
 };
 
@@ -483,7 +487,8 @@ const writeCreatedDays = async (
   tx: TransactionClient,
   studentId: bigint,
   placementId: bigint,
-  input: TimeSaveInput
+  input: TimeSaveInput,
+  events: RecordedEvents
 ) => {
   const validated = await validateNewDays(
     tx,
@@ -499,7 +504,15 @@ const writeCreatedDays = async (
 
   const saved: SavedTimeRecordView[] = [];
 
-  return await createSavedDays(tx, studentId, placementId, input, saved, 0);
+  return await createSavedDays(
+    tx,
+    studentId,
+    placementId,
+    input,
+    saved,
+    0,
+    events
+  );
 };
 
 const updateExistingTimeRecordOnClient = async (
@@ -507,7 +520,8 @@ const updateExistingTimeRecordOnClient = async (
   input: TimeSaveInput,
   entryId: string,
   placementId: bigint,
-  studentId: bigint
+  studentId: bigint,
+  events: RecordedEvents
 ) => {
   const ownedRow = await tx.timeRecord.findFirst({
     select: {
@@ -603,7 +617,7 @@ const updateExistingTimeRecordOnClient = async (
 
   const updated = updatedDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "time_record.update",
     actorId: input.actorId,
     actorRole: "student",
@@ -616,7 +630,7 @@ const updateExistingTimeRecordOnClient = async (
     targetId: updated.slug,
     targetType: "time_record",
   });
-  await appendDayExplanations(tx, {
+  appendDayExplanations(events, {
     actorId: input.actorId,
     dailyLimitMinutes: input.dailyLimitMinutes,
     day,
@@ -625,26 +639,27 @@ const updateExistingTimeRecordOnClient = async (
     slug: updated.slug,
   });
 
-  return Result.map(
-    savedViewOf(updated, day),
-    (record) =>
-      ({
-        created: false,
-        previous: {
-          breakMinutes: owned.breakMinutes,
-          renderedMinutes: owned.renderedMinutes ?? 0,
-          status: owned.status,
-          timeIn: formatClockTime(minutesOfUtcDate(owned.timeIn)),
-          timeOut: formatClockTime(minutesOfUtcDate(owned.timeOut)),
-        },
-        records: [record],
-      }) satisfies TimeSaveResult
-  );
+  return Result.map(savedViewOf(updated, day), (record) => {
+    const outcome: Omit<TimeSaveResult, "auditEvents"> = {
+      created: false,
+      previous: {
+        breakMinutes: owned.breakMinutes,
+        renderedMinutes: owned.renderedMinutes ?? 0,
+        status: owned.status,
+        timeIn: formatClockTime(minutesOfUtcDate(owned.timeIn)),
+        timeOut: formatClockTime(minutesOfUtcDate(owned.timeOut)),
+      },
+      records: [record],
+    };
+
+    return outcome;
+  });
 };
 
 const saveRecordOnClient = async (
   tx: TransactionClient,
-  input: TimeSaveInput
+  input: TimeSaveInput,
+  events: RecordedEvents
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
@@ -679,13 +694,16 @@ const saveRecordOnClient = async (
 
   if (input.entryId === null) {
     return Result.map(
-      await writeCreatedDays(tx, studentId, placement.id, input),
-      (records) =>
-        ({
+      await writeCreatedDays(tx, studentId, placement.id, input, events),
+      (records) => {
+        const outcome: Omit<TimeSaveResult, "auditEvents"> = {
           created: true,
           previous: null,
           records,
-        }) satisfies TimeSaveResult
+        };
+
+        return outcome;
+      }
     );
   }
 
@@ -694,7 +712,8 @@ const saveRecordOnClient = async (
     input,
     input.entryId,
     placement.id,
-    studentId
+    studentId,
+    events
   );
 };
 
@@ -716,7 +735,8 @@ const editableSubmitOwnerOrThrow = (owned: {
 
 const voidRecordImpl = async (
   db: Database,
-  input: Parameters<TimeRecordRepositoryContract["voidRecord"]>[0]
+  input: Parameters<TimeRecordRepositoryContract["voidRecord"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
@@ -765,7 +785,7 @@ const voidRecordImpl = async (
 
   const updated = updatedDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "time_record.void",
     actorId: input.actorId,
     actorRole: "student",
@@ -780,12 +800,13 @@ const voidRecordImpl = async (
     status: updated.status,
     submittedAt: null,
     workDate: utcToDateOnly(updated.workDate),
-  } satisfies TimeActionRecord);
+  });
 };
 
 const submitRecordImpl = async (
   db: Database,
-  input: Parameters<TimeRecordRepositoryContract["submitRecord"]>[0]
+  input: Parameters<TimeRecordRepositoryContract["submitRecord"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
@@ -837,7 +858,7 @@ const submitRecordImpl = async (
 
   const updated = updatedDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "time_record.submit",
     actorId: input.actorId,
     actorRole: "student",
@@ -853,7 +874,7 @@ const submitRecordImpl = async (
     submittedAt:
       updated.submittedAt === null ? null : updated.submittedAt.toISOString(),
     workDate: utcToDateOnly(updated.workDate),
-  } satisfies TimeActionRecord);
+  });
 };
 
 const readContextImpl = async (
@@ -986,25 +1007,36 @@ const buildPrismaTimeRecordRepository = (db: Database) =>
         async () => await readContextImpl(db, input)
       ),
     saveRecord: (input) =>
-      dbResultCall<TimeSaveResult>(
-        "save_time_record",
-        async () =>
+      dbResultCall<TimeSaveResult>("save_time_record", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(
             db,
-            async (tx) => await saveRecordOnClient(tx, input)
-          )
-      ),
+            async (tx) => await saveRecordOnClient(tx, input, events)
+          ),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
 
     submitRecord: (input) =>
-      dbResultCall(
-        "submit_time_record",
-        async () => await submitRecordImpl(db, input)
-      ),
+      dbResultCall("submit_time_record", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await submitRecordImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
     voidRecord: (input) =>
-      dbResultCall(
-        "discard_time_record",
-        async () => await voidRecordImpl(db, input)
-      ),
+      dbResultCall("discard_time_record", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await voidRecordImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
   }) satisfies TimeRecordRepositoryContract;
 
 export const createPrismaTimeRecordRepository = () =>

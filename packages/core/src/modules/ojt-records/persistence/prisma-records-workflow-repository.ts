@@ -2,18 +2,16 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
+import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
+import type { StudentNoticeInput } from "@core/modules/notifications/notifications.public";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
   ojtRecordsValidationError,
 } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/application/ojt-records-errors";
+import type { RecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
+import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import type {
   PlacementProgress,
   RecordsWorkflowRepositoryContract,
@@ -285,25 +283,23 @@ const activePlacementFor = async (
   return Result.succeed(decoded.success);
 };
 
-const queueStudentNotice = async (
-  client: TransactionClient,
+const recordStudentNotice = (
+  events: RecordedEvents,
   input: {
     relatedId: string;
     relatedType: string;
     student: { email: string; id: bigint };
-    template: (typeof studentNoticeTemplates)[keyof typeof studentNoticeTemplates];
+    template: StudentNoticeInput["template"];
     variables: Record<string, string>;
   }
 ) => {
-  const event = studentNoticeEvent({
+  events.notices.push({
     recipient: { email: input.student.email, userId: String(input.student.id) },
     relatedId: input.relatedId,
     relatedType: input.relatedType,
     template: input.template,
     variables: input.variables,
   });
-
-  await appendNoticeOutbox(client, { payload: event.payload });
 };
 
 const notesFor = (input: {
@@ -730,7 +726,8 @@ interface DecideNarrativeInput {
 
 const decideNarrativeTx = async (
   tx: TransactionClient,
-  input: DecideNarrativeInput
+  input: DecideNarrativeInput,
+  events: RecordedEvents
 ) => {
   const recordResult = await readSubmission(tx, input.submissionId);
 
@@ -771,7 +768,7 @@ const decideNarrativeTx = async (
       },
       where: { id: record.id },
     });
-    await appendAuditRow(tx, {
+    events.audits.push({
       action: "narrative.return",
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -781,7 +778,7 @@ const decideNarrativeTx = async (
       targetId: record.slug,
       targetType: "document_submission",
     });
-    await queueStudentNotice(tx, {
+    recordStudentNotice(events, {
       relatedId: record.slug,
       relatedType: "document_submission",
       student: placement.student,
@@ -832,7 +829,7 @@ const decideNarrativeTx = async (
     data: { completedAt: now, status: "completed" },
     where: { id: placement.id },
   });
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "narrative.accept",
     actorId: input.actor.userId,
     actorRole: input.actor.role,
@@ -841,7 +838,7 @@ const decideNarrativeTx = async (
     targetId: record.slug,
     targetType: "document_submission",
   });
-  await queueStudentNotice(tx, {
+  recordStudentNotice(events, {
     relatedId: record.slug,
     relatedType: "document_submission",
     student: placement.student,
@@ -866,7 +863,11 @@ interface DecideWarInput {
   submissionId: string;
 }
 
-const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
+const decideWarTx = async (
+  tx: TransactionClient,
+  input: DecideWarInput,
+  events: RecordedEvents
+) => {
   const recordRow = await tx.weeklyReport.findUnique({
     select: weeklySelect,
     where: { slug: input.submissionId },
@@ -928,7 +929,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
         workDate: { gte: record.weekStartDate, lte: record.weekEndDate },
       },
     });
-    await appendAuditRow(tx, {
+    events.audits.push({
       action: "weekly_report.return",
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -938,7 +939,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
       targetId: record.slug,
       targetType: "weekly_report",
     });
-    await queueStudentNotice(tx, {
+    recordStudentNotice(events, {
       relatedId: record.slug,
       relatedType: "weekly_report",
       student: record.placement.student,
@@ -972,7 +973,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
         workDate: { gte: record.weekStartDate, lte: record.weekEndDate },
       },
     });
-    await appendAuditRow(tx, {
+    events.audits.push({
       action: "weekly_report.record",
       actorId: input.actor.userId,
       actorRole: input.actor.role,
@@ -981,7 +982,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
       targetId: record.slug,
       targetType: "weekly_report",
     });
-    await queueStudentNotice(tx, {
+    recordStudentNotice(events, {
       relatedId: record.slug,
       relatedType: "weekly_report",
       student: record.placement.student,
@@ -1032,7 +1033,8 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
 
 const saveWarDraftTx = async (
   tx: TransactionClient,
-  input: WorkflowInput<"saveWarDraft">
+  input: WorkflowInput<"saveWarDraft">,
+  events: RecordedEvents
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
@@ -1229,7 +1231,7 @@ const saveWarDraftTx = async (
 
   const createdDays = createdDaysResult.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "weekly_report.draft",
     actorId: input.actorId,
     actorRole: "student",
@@ -1278,7 +1280,8 @@ const reconcileSignedFile = async (
 
 const submitSignedWarTx = async (
   tx: TransactionClient,
-  input: WorkflowInput<"submitSignedWar">
+  input: WorkflowInput<"submitSignedWar">,
+  events: RecordedEvents
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
@@ -1423,7 +1426,7 @@ const submitSignedWarTx = async (
 
   const weekly = weeklyDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "weekly_report.submit",
     actorId: input.actorId,
     actorRole: "student",
@@ -1447,6 +1450,7 @@ const submitSignedWarTx = async (
 const submitNewNarrative = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitNarrative">,
+  events: RecordedEvents,
   context: {
     file: { id: bigint };
     now: Date;
@@ -1498,7 +1502,7 @@ const submitNewNarrative = async (
     return Result.fail(appendedResult.failure);
   }
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "narrative.submit",
     actorId: input.actorId,
     actorRole: "student",
@@ -1519,7 +1523,8 @@ const submitNewNarrative = async (
 
 const submitNarrativeTx = async (
   tx: TransactionClient,
-  input: WorkflowInput<"submitNarrative">
+  input: WorkflowInput<"submitNarrative">,
+  events: RecordedEvents
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
@@ -1598,7 +1603,7 @@ const submitNarrativeTx = async (
   const now = new Date();
 
   if (existing === null) {
-    return await submitNewNarrative(tx, input, {
+    return await submitNewNarrative(tx, input, events, {
       file,
       now,
       placement,
@@ -1637,7 +1642,7 @@ const submitNarrativeTx = async (
     return Result.fail(appendedResult.failure);
   }
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "narrative.submit",
     actorId: input.actorId,
     actorRole: "student",
@@ -1975,7 +1980,8 @@ type WorkflowInput<K extends keyof RecordsWorkflowRepositoryContract> =
 
 const deleteWarDraftImpl = async (
   db: Database,
-  input: Parameters<RecordsWorkflowRepositoryContract["deleteWarDraft"]>[0]
+  input: Parameters<RecordsWorkflowRepositoryContract["deleteWarDraft"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
@@ -2023,7 +2029,7 @@ const deleteWarDraftImpl = async (
     },
   });
   await tx.weeklyReport.delete({ where: { id: record.id } });
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "weekly_report.draft.delete",
     actorId: input.actorId,
     actorRole: "student",
@@ -2136,24 +2142,42 @@ const saveJournalEntryImpl = async (
 const buildPrismaRecordsWorkflowRepository = (db: Database) =>
   ({
     decideNarrative: (input) =>
-      dbResultCall(
-        "save_report_decision",
-        async () =>
+      dbResultCall("save_report_decision", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(
             db,
-            async (tx) => await decideNarrativeTx(tx, input)
-          )
-      ),
+            async (tx) => await decideNarrativeTx(tx, input, events)
+          ),
+          (narrative) => ({
+            auditEvents: events.audits,
+            narrative,
+            noticeEvents: events.notices,
+          })
+        );
+      }),
     decideWar: (input) =>
-      dbResultCall(
-        "save_report_decision",
-        async () =>
-          await runOnClient(db, async (tx) => await decideWarTx(tx, input))
-      ),
+      dbResultCall("save_report_decision", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await runOnClient(
+            db,
+            async (tx) => await decideWarTx(tx, input, events)
+          ),
+          (report) => ({
+            auditEvents: events.audits,
+            noticeEvents: events.notices,
+            report,
+          })
+        );
+      }),
     deleteJournalEntry: (input) =>
-      dbResultCall(
-        "delete_note",
-        async () =>
+      dbResultCall("delete_note", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
@@ -2181,7 +2205,7 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
               data: { deletedAt: new Date(), deletedById: studentId },
               where: { id: entry.id },
             });
-            await appendAuditRow(tx, {
+            events.audits.push({
               action: "journal.delete",
               actorId: input.actorId,
               actorRole: "student",
@@ -2191,8 +2215,10 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
             });
 
             return Result.succeed({ id: entry.slug });
-          })
-      ),
+          }),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
     listJournal: (input) =>
       dbResultCall("read_notes", async () => {
         const studentId = requireBigInt(
@@ -2228,34 +2254,50 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
         async () => await saveJournalEntryImpl(db, input)
       ),
     deleteWarDraft: (input) =>
-      dbResultCall(
-        "delete_draft",
-        async () => await deleteWarDraftImpl(db, input)
-      ),
+      dbResultCall("delete_draft", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await deleteWarDraftImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
     saveWarDraft: (input) =>
-      dbResultCall(
-        "save_draft",
-        async () =>
-          await runOnClient(db, async (tx) => await saveWarDraftTx(tx, input))
-      ),
+      dbResultCall("save_draft", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await runOnClient(
+            db,
+            async (tx) => await saveWarDraftTx(tx, input, events)
+          ),
+          (report) => ({ auditEvents: events.audits, report })
+        );
+      }),
     submitSignedWar: (input) =>
-      dbResultCall(
-        "submit_signed_report",
-        async () =>
+      dbResultCall("submit_signed_report", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(
             db,
-            async (tx) => await submitSignedWarTx(tx, input)
-          )
-      ),
+            async (tx) => await submitSignedWarTx(tx, input, events)
+          ),
+          (report) => ({ auditEvents: events.audits, report })
+        );
+      }),
     submitNarrative: (input) =>
-      dbResultCall(
-        "submit_report",
-        async () =>
+      dbResultCall("submit_report", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(
             db,
-            async (tx) => await submitNarrativeTx(tx, input)
-          )
-      ),
+            async (tx) => await submitNarrativeTx(tx, input, events)
+          ),
+          (narrative) => ({ auditEvents: events.audits, narrative })
+        );
+      }),
     getProgress: (input) =>
       dbResultCall(
         "read_placement",

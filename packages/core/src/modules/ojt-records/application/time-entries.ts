@@ -18,6 +18,7 @@ import type { TimeIntervalInput } from "@core/modules/ojt-records/domain/time-re
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
+import { recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import {
   ojtRecordsConflictError,
@@ -402,15 +403,25 @@ export const saveTimeRecord = Effect.fn("ojt-records.saveTimeRecord")(
 
     return yield* inOjtRecordsTransaction(
       "save_time_record",
-      repository.saveRecord({
-        actorId: input.actor.userId,
-        dailyLimitMinutes: context.dailyLimitMinutes,
-        days: validation.days,
-        entryId,
-        excessExplanation: (input.excessExplanation ?? "").trim(),
-        offScheduleExplanation: (input.offScheduleExplanation ?? "").trim(),
-        placementId: placement.id,
-        workDate: input.workDate,
+      Effect.gen(function* saveTimeRecordTransaction() {
+        const outcome = yield* repository.saveRecord({
+          actorId: input.actor.userId,
+          dailyLimitMinutes: context.dailyLimitMinutes,
+          days: validation.days,
+          entryId,
+          excessExplanation: (input.excessExplanation ?? "").trim(),
+          offScheduleExplanation: (input.offScheduleExplanation ?? "").trim(),
+          placementId: placement.id,
+          workDate: input.workDate,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_time_record");
+
+        return {
+          created: outcome.created,
+          previous: outcome.previous,
+          records: outcome.records,
+        };
       })
     );
   }
@@ -429,9 +440,20 @@ export const submitTimeRecord = Effect.fn("ojt-records.submitTimeRecord")(
 
     return yield* inOjtRecordsTransaction(
       "submit_time_record",
-      repository.submitRecord({
-        actorId: input.actor.userId,
-        slug: input.slug,
+      Effect.gen(function* submitTimeRecordTransaction() {
+        const outcome = yield* repository.submitRecord({
+          actorId: input.actor.userId,
+          slug: input.slug,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "submit_time_record");
+
+        return {
+          slug: outcome.slug,
+          status: outcome.status,
+          submittedAt: outcome.submittedAt,
+          workDate: outcome.workDate,
+        };
       })
     );
   }
@@ -450,9 +472,20 @@ export const voidTimeRecord = Effect.fn("ojt-records.voidTimeRecord")(
 
     return yield* inOjtRecordsTransaction(
       "discard_time_record",
-      repository.voidRecord({
-        actorId: input.actor.userId,
-        slug: input.slug,
+      Effect.gen(function* voidTimeRecordTransaction() {
+        const outcome = yield* repository.voidRecord({
+          actorId: input.actor.userId,
+          slug: input.slug,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "discard_time_record");
+
+        return {
+          slug: outcome.slug,
+          status: outcome.status,
+          submittedAt: outcome.submittedAt,
+          workDate: outcome.workDate,
+        };
       })
     );
   }

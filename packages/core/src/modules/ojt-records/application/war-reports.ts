@@ -22,6 +22,7 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
+import { recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import {
   ojtRecordsConflictError,
@@ -857,13 +858,22 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
 
     const saved = yield* inOjtRecordsTransaction(
       "save_report_draft",
-      repository.saveDraft({
-        actorId: input.actor.userId,
-        changedDates,
-        placementId: activePlacement.id,
-        summary: encodeWarSummary(next),
-        weekEnd,
-        weekStart,
+      Effect.gen(function* saveWarReportDraftTransaction() {
+        const outcome = yield* repository.saveDraft({
+          actorId: input.actor.userId,
+          changedDates,
+          placementId: activePlacement.id,
+          summary: encodeWarSummary(next),
+          weekEnd,
+          weekStart,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_report_draft");
+
+        return {
+          created: outcome.created,
+          report: outcome.report,
+        };
       })
     );
 
@@ -1055,18 +1065,30 @@ export const submitStudentWarReport = Effect.fn(
 
   const saved = yield* inOjtRecordsTransaction(
     "submit_signed_report",
-    repository.submitReport({
-      actorId: input.actor.userId,
-      checksumSha256: file.checksumSha256,
-      contentHash: currentHash,
-      fileName,
-      mimeType: "application/pdf",
-      placementId: activePlacement.id,
-      sizeBytes: file.sizeBytes,
-      storageKey: file.storageKey.trim(),
-      summary: encodeWarSummary(decoded.accomplishments),
-      weekEnd,
-      weekStart,
+    Effect.gen(function* submitWarReportTransaction() {
+      const outcome = yield* repository.submitReport({
+        actorId: input.actor.userId,
+        checksumSha256: file.checksumSha256,
+        contentHash: currentHash,
+        fileName,
+        mimeType: "application/pdf",
+        placementId: activePlacement.id,
+        sizeBytes: file.sizeBytes,
+        storageKey: file.storageKey.trim(),
+        summary: encodeWarSummary(decoded.accomplishments),
+        weekEnd,
+        weekStart,
+      });
+
+      yield* recordOjtAudits(outcome.auditEvents, "submit_signed_report");
+
+      return {
+        created: outcome.created,
+        file: outcome.file,
+        previousFile: outcome.previousFile,
+        report: outcome.report,
+        revision: outcome.revision,
+      };
     })
   );
 

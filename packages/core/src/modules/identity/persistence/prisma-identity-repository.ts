@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { parseFullName } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type { UserRole } from "@catalyst-v2/db/generated";
-import { appendAuditRow, trimReason } from "@core/modules/audit/audit.public";
+import { trimReason } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   identityDatabaseError,
   identityNotFoundError,
@@ -442,15 +443,18 @@ const writeGrantRows = async (
   const rows = dedupeGrantRows(input.rows);
 
   await upsertGrantRows(client, rows);
-  await appendAuditRow(client, {
-    action: input.action,
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { count: rows.length },
-    outcome: "done",
-    targetId: null,
-    targetType: "permission",
-  });
+
+  return [
+    {
+      action: input.action,
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { count: rows.length },
+      outcome: "done",
+      targetId: null,
+      targetType: "permission",
+    },
+  ] satisfies AuditInput[];
 };
 
 const grantsChanged = (
@@ -479,73 +483,90 @@ type DirectIdentityRepository = {
 };
 
 interface GrantPublicationResult {
+  auditEvents: readonly AuditInput[];
   rows: PermissionGrantRow[];
   status: "changed" | "unchanged" | "lockout";
 }
 
+const assignRoleInRepository = async (
+  db: DatabaseClient,
+  input: Parameters<IdentityRepository["Service"]["createAssignment"]>[0]
+) => {
+  const userRow = await db.user.findFirst({
+    select: userSelect,
+    where: userWhere(input.userId),
+  });
+
+  if (userRow === null) {
+    throw identityNotFoundError("user_not_found");
+  }
+
+  const userResult = decodeRowResult(identityUserSchema, userRow);
+
+  if (Result.isFailure(userResult)) {
+    return Result.fail(userResult.failure);
+  }
+
+  const user = userResult.success;
+
+  const updatedResult = decodeRowResult(
+    identityUserSchema,
+    await db.user.update({
+      data: { role: roleToDatabase[input.role] },
+      select: userSelect,
+      where: { id: user.id },
+    })
+  );
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  const updated = updatedResult.success;
+
+  if (input.role === "adviser" || input.role === "company_manager") {
+    await db.staffProfile.upsert({
+      create: {
+        slug: randomUUID(),
+        userId: user.id,
+      },
+      update: {},
+      where: { userId: user.id },
+    });
+  }
+
+  const auditEvents: AuditInput[] = [
+    {
+      action: "identity.role.assign",
+      actorId: input.grantedBy,
+      actorRole: "admin",
+      metadata: {
+        role: input.role,
+        scopeId: input.scopeId ?? "",
+        scopeType: input.scopeType,
+      },
+      outcome: "done",
+      targetId: input.userId,
+      targetType: "user",
+    },
+  ];
+
+  const assignment = await toAssignment(db, updated);
+
+  if (Result.isFailure(assignment)) {
+    return Result.fail(assignment.failure);
+  }
+
+  return Result.succeed({ assignment: assignment.success, auditEvents });
+};
+
 const createIdentityRepositoryFor = (db: DatabaseClient) =>
   ({
     createAssignment: (input) =>
-      dbResultCall("could_not_assign_the_role", async () => {
-        const userRow = await db.user.findFirst({
-          select: userSelect,
-          where: userWhere(input.userId),
-        });
-
-        if (userRow === null) {
-          throw identityNotFoundError("user_not_found");
-        }
-
-        const userResult = decodeRowResult(identityUserSchema, userRow);
-
-        if (Result.isFailure(userResult)) {
-          return Result.fail(userResult.failure);
-        }
-
-        const user = userResult.success;
-
-        const updatedResult = decodeRowResult(
-          identityUserSchema,
-          await db.user.update({
-            data: { role: roleToDatabase[input.role] },
-            select: userSelect,
-            where: { id: user.id },
-          })
-        );
-
-        if (Result.isFailure(updatedResult)) {
-          return Result.fail(updatedResult.failure);
-        }
-
-        const updated = updatedResult.success;
-
-        if (input.role === "adviser" || input.role === "company_manager") {
-          await db.staffProfile.upsert({
-            create: {
-              slug: randomUUID(),
-              userId: user.id,
-            },
-            update: {},
-            where: { userId: user.id },
-          });
-        }
-
-        await appendAuditRow(db, {
-          action: "identity.role.assign",
-          actorId: input.grantedBy,
-          actorRole: "admin",
-          metadata: {
-            role: input.role,
-            scopeId: input.scopeId ?? "",
-            scopeType: input.scopeType,
-          },
-          outcome: "done",
-          targetId: input.userId,
-          targetType: "user",
-        });
-
-        return await toAssignment(db, updated);
-      }),
+      dbResultCall(
+        "could_not_assign_the_role",
+        async () => await assignRoleInRepository(db, input)
+      ),
 
     findActiveByUser: (userId) =>
       dbResultCall("could_not_read_the_role_assignment", async () => {
@@ -621,14 +642,14 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         const rows = mergeGrantRows(rowsResult.success, input.rows);
 
-        await writeGrantRows(db, {
+        const auditEvents = await writeGrantRows(db, {
           action: "identity.permission.save",
           actorId: input.actorId,
           actorRole: input.actorRole,
           rows: input.rows,
         });
 
-        return Result.succeed(rows);
+        return Result.succeed({ auditEvents, rows });
       }),
 
     publishGrants: (input) =>
@@ -646,6 +667,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
           if (blocksAdminLockout(candidate)) {
             return Result.succeed({
+              auditEvents: [],
               rows: effective,
               status: "lockout",
             } satisfies GrantPublicationResult);
@@ -653,12 +675,13 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
           if (!grantsChanged(effective, input.rows)) {
             return Result.succeed({
+              auditEvents: [],
               rows: effective,
               status: "unchanged",
             } satisfies GrantPublicationResult);
           }
 
-          await writeGrantRows(db, {
+          const auditEvents = await writeGrantRows(db, {
             action: "identity.permission.publish",
             actorId: input.actorId,
             actorRole: input.actorRole,
@@ -666,6 +689,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           });
 
           return Result.succeed({
+            auditEvents,
             rows: candidate,
             status: "changed",
           } satisfies GrantPublicationResult);
@@ -776,23 +800,26 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           });
         }
 
-        await appendAuditRow(db, {
-          action: "identity.staff.invite",
-          actorId: input.invitedBy,
-          actorRole: "admin",
-          metadata: { role: input.role },
-          outcome: "done",
-          targetId: String(user.id),
-          targetType: "user",
-        });
-
         return Result.succeed({
-          email: user.email,
-          expiresAt: input.expiresAt,
-          id: String(user.id),
-          name: user.name ?? user.email,
-          role: roleToDomain[user.role],
-        } satisfies StaffInvitation);
+          auditEvents: [
+            {
+              action: "identity.staff.invite",
+              actorId: input.invitedBy,
+              actorRole: "admin",
+              metadata: { role: input.role },
+              outcome: "done",
+              targetId: String(user.id),
+              targetType: "user",
+            },
+          ] satisfies AuditInput[],
+          invitation: {
+            email: user.email,
+            expiresAt: input.expiresAt,
+            id: String(user.id),
+            name: user.name ?? user.email,
+            role: roleToDomain[user.role],
+          } satisfies StaffInvitation,
+        });
       }),
 
     setAccountActive: (input) =>
@@ -826,9 +853,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           await db.session.deleteMany({ where: { userId: user.id } });
         }
 
-        await appendAuditRow(db, accountAuditData(input));
-
-        return Result.succeed(undefined);
+        return Result.succeed({ auditEvents: [accountAuditData(input)] });
       }),
 
     getAccountSecurity: (input) =>
@@ -932,20 +957,23 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
         await db.session.delete({ where: { id: target.id } });
 
-        await appendAuditRow(db, {
-          action: "account.session_revoke",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          metadata: { sessionId: String(target.id) },
-          outcome: "done",
-          targetId: input.actorId,
-          targetType: "user",
-        });
-
         return Result.succeed({
-          id: String(target.id),
-          ipAddress: target.ipAddress,
-          userAgent: target.userAgent,
+          auditEvents: [
+            {
+              action: "account.session_revoke",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { sessionId: String(target.id) },
+              outcome: "done",
+              targetId: input.actorId,
+              targetType: "user",
+            },
+          ] satisfies AuditInput[],
+          revocation: {
+            id: String(target.id),
+            ipAddress: target.ipAddress,
+            userAgent: target.userAgent,
+          },
         });
       }),
 
@@ -969,17 +997,20 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          await appendAuditRow(db, {
-            action: "account.sessions_revoke",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { revoked: deleted.count },
-            outcome: "done",
-            targetId: input.actorId,
-            targetType: "user",
-          });
-
-          return { revoked: deleted.count };
+          return {
+            auditEvents: [
+              {
+                action: "account.sessions_revoke",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: { revoked: deleted.count },
+                outcome: "done",
+                targetId: input.actorId,
+                targetType: "user",
+              },
+            ] satisfies AuditInput[],
+            revocation: { revoked: deleted.count },
+          };
         },
       }),
   }) satisfies DirectIdentityRepository;

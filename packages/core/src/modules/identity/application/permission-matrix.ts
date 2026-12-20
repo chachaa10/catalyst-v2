@@ -14,6 +14,7 @@ import { Effect } from "effect";
 
 import { authorize } from "./authorize";
 import { identityValidationError } from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
@@ -98,10 +99,19 @@ export const savePermissionMatrix = Effect.fn("identity.savePermissionMatrix")(
 
     return yield* inIdentityTransaction(
       "could_not_save_the_permissions",
-      repository.saveGrants({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        rows: input.rows,
+      Effect.gen(function* saveGrantsTransaction() {
+        const outcome = yield* repository.saveGrants({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          rows: input.rows,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_save_the_permissions"
+        );
+
+        return outcome.rows;
       })
     );
   }
@@ -143,10 +153,19 @@ export const savePermissionGroup = Effect.fn("identity.savePermissionGroup")(
 
     const result = yield* inIdentityTransaction(
       "could_not_publish_the_permissions",
-      repository.publishGrants({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        rows: input.rows,
+      Effect.gen(function* publishGrantsTransaction() {
+        const outcome = yield* repository.publishGrants({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          rows: input.rows,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_publish_the_permissions"
+        );
+
+        return { rows: outcome.rows, status: outcome.status };
       })
     );
 

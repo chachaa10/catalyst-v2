@@ -1,15 +1,21 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import type { AnnouncementFeedRepository } from "@core/modules/placements/application/ports/announcement-feed-repository";
+import type {
+  AnnouncementFeedRepository,
+  StudentAnnouncementAcknowledgeResult,
+  StudentAnnouncementDetail,
+  StudentAnnouncementFeed,
+} from "@core/modules/placements/application/ports/announcement-feed-repository";
 import { availabilityOf } from "@core/modules/placements/domain/announcement-feed-view";
 import type {
   AnnouncementAttachmentAccess,
   AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -68,7 +74,33 @@ interface EnrollmentFacts {
   yearLevel: number;
 }
 
-const enrollmentsFor = async (db: Database, studentId: bigint) => {
+type PlacementDatabaseReason = Parameters<typeof asPlacementError>[1];
+
+const decode = <A>(
+  reason: PlacementDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asPlacementError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: PlacementDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asPlacementError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
+const enrollmentsFor: (
+  db: Database,
+  studentId: bigint
+) => Promise<Result.Result<EnrollmentFacts[], RowDecodeError>> = async (
+  db: Database,
+  studentId: bigint
+) => {
   const rows = await db.enrollment.findMany({
     select: {
       programId: true,
@@ -79,7 +111,9 @@ const enrollmentsFor = async (db: Database, studentId: bigint) => {
     where: { status: "enrolled", studentId },
   });
 
-  return rows.map((row) => decodeRow(enrollmentMatchRowSchema, row));
+  return Result.all(
+    rows.map((row) => decodeRowResult(enrollmentMatchRowSchema, row))
+  );
 };
 
 const matchesEnrollment = (
@@ -139,46 +173,56 @@ interface ReceiptRecord {
   readAt: Date | null;
 }
 
-const feedRecordOf = (
+const feedRecordOf: (
+  recordInput: AnnouncementRecord,
+  receiptInput?: ReceiptRecord | null
+) => Result.Result<AnnouncementFeedRecord, RowDecodeError> = (
   recordInput: AnnouncementRecord,
   receiptInput: ReceiptRecord | null = null
-) => {
-  const record = decodeRow(announcementFeedRecordSchema, recordInput);
+) =>
+  Result.flatMap(
+    decodeRowResult(announcementFeedRecordSchema, recordInput),
+    (record) => {
+      const receiptResult: Result.Result<ReceiptRecord | null, RowDecodeError> =
+        receiptInput === null
+          ? Result.succeed<ReceiptRecord | null>(null)
+          : decodeRowResult(announcementReceiptRowSchema, receiptInput);
 
-  const receipt =
-    receiptInput === null
-      ? null
-      : decodeRow(announcementReceiptRowSchema, receiptInput);
-
-  return {
-    acknowledgedAt: isoOf(receipt?.acknowledgedAt),
-    archiveReason: record.archiveReason,
-    archivedAt: isoOf(record.archivedAt),
-    authorId: String(record.authorId),
-    authorName: record.author.name,
-    authorRole: record.author.role,
-    body: record.body,
-    expiresAt: isoOf(record.expiresAt),
-    files: record.announcementFiles.map((link) => ({
-      fileName: link.file.originalFilename,
-      fileSlug: link.file.slug,
-      sizeBytes: Number(link.file.sizeBytes),
-    })),
-    programAbbreviation: record.program?.abbreviation ?? null,
-    programName: record.program?.name ?? null,
-    publishAt: record.publishAt.toISOString(),
-    readAt: isoOf(receipt?.readAt),
-    requiresAcknowledgment: record.requiresAcknowledgment,
-    scopeType: record.scopeType,
-    sectionName: record.section?.generatedName ?? null,
-    slug: record.slug,
-    status: record.status,
-    termCode: record.term?.code ?? null,
-    termName: record.term?.name ?? null,
-    title: record.title,
-    yearLevel: record.yearLevel,
-  } satisfies AnnouncementFeedRecord;
-};
+      return receiptResult.pipe(
+        Result.map(
+          (receipt) =>
+            ({
+              acknowledgedAt: isoOf(receipt?.acknowledgedAt),
+              archiveReason: record.archiveReason,
+              archivedAt: isoOf(record.archivedAt),
+              authorId: String(record.authorId),
+              authorName: record.author.name,
+              authorRole: record.author.role,
+              body: record.body,
+              expiresAt: isoOf(record.expiresAt),
+              files: record.announcementFiles.map((link) => ({
+                fileName: link.file.originalFilename,
+                fileSlug: link.file.slug,
+                sizeBytes: Number(link.file.sizeBytes),
+              })),
+              programAbbreviation: record.program?.abbreviation ?? null,
+              programName: record.program?.name ?? null,
+              publishAt: record.publishAt.toISOString(),
+              readAt: isoOf(receipt?.readAt),
+              requiresAcknowledgment: record.requiresAcknowledgment,
+              scopeType: record.scopeType,
+              sectionName: record.section?.generatedName ?? null,
+              slug: record.slug,
+              status: record.status,
+              termCode: record.term?.code ?? null,
+              termName: record.term?.name ?? null,
+              title: record.title,
+              yearLevel: record.yearLevel,
+            }) satisfies AnnouncementFeedRecord
+        )
+      );
+    }
+  );
 
 const visibleStatuses = ["published", "archived"] as const;
 
@@ -192,7 +236,11 @@ const ongoingStatuses = [
 
 const terminalStatuses = ["completed", "cancelled", "terminated"] as const;
 
-const assignedAdviserIdFor = async (
+const assignedAdviserIdFor: (
+  db: Database,
+  studentId: bigint,
+  enrollments: readonly EnrollmentFacts[]
+) => Promise<Result.Result<string | null, RowDecodeError>> = async (
   db: Database,
   studentId: bigint,
   enrollments: readonly EnrollmentFacts[]
@@ -211,19 +259,24 @@ const assignedAdviserIdFor = async (
       where: { status: { in: [...terminalStatuses] }, studentId },
     }));
 
-  const currentPlacement =
+  const currentPlacementResult =
     currentPlacementRow === null
-      ? null
-      : decodeRow(placementAdviserIdRowSchema, currentPlacementRow);
+      ? Result.succeed<{ adviserId: bigint | null } | null>(null)
+      : decodeRowResult(placementAdviserIdRowSchema, currentPlacementRow);
 
+  if (Result.isFailure(currentPlacementResult)) {
+    return Result.fail(currentPlacementResult.failure);
+  }
+
+  const currentPlacement = currentPlacementResult.success;
   const placementAdviserId = currentPlacement?.adviserId ?? null;
 
   if (placementAdviserId !== null) {
-    return String(placementAdviserId);
+    return Result.succeed<string | null>(String(placementAdviserId));
   }
 
   if (enrollments.length === 0) {
-    return null;
+    return Result.succeed<string | null>(null);
   }
 
   const termIds = [
@@ -242,30 +295,35 @@ const assignedAdviserIdFor = async (
     where: { status: "active", termId: { in: termIds } },
   });
 
-  const assignments = assignmentRows.map((row) =>
-    decodeRow(assignmentScopeRowSchema, row)
-  );
+  return Result.map(
+    Result.all(
+      assignmentRows.map((row) =>
+        decodeRowResult(assignmentScopeRowSchema, row)
+      )
+    ),
+    (assignments) => {
+      const matching = assignments.find((assignment) =>
+        enrollments.some((enrollment) => {
+          if (assignment.termId !== enrollment.termId) {
+            return false;
+          }
 
-  const matching = assignments.find((assignment) =>
-    enrollments.some((enrollment) => {
-      if (assignment.termId !== enrollment.termId) {
-        return false;
-      }
+          if (assignment.sectionId !== null) {
+            return assignment.sectionId === enrollment.sectionId;
+          }
 
-      if (assignment.sectionId !== null) {
-        return assignment.sectionId === enrollment.sectionId;
-      }
-
-      return (
-        (assignment.programId === null ||
-          assignment.programId === enrollment.programId) &&
-        (assignment.yearLevel === null ||
-          assignment.yearLevel === enrollment.yearLevel)
+          return (
+            (assignment.programId === null ||
+              assignment.programId === enrollment.programId) &&
+            (assignment.yearLevel === null ||
+              assignment.yearLevel === enrollment.yearLevel)
+          );
+        })
       );
-    })
-  );
 
-  return matching === undefined ? null : String(matching.adviserId);
+      return matching === undefined ? null : String(matching.adviserId);
+    }
+  );
 };
 
 const visibleAnnouncementWhere = (now: Date) => ({
@@ -295,20 +353,37 @@ const attachmentSelect = {
   yearLevel: true,
 } as const;
 
-const visibleStudentRecord = async (
+interface VisibleStudentRecord {
+  enrollments: EnrollmentFacts[];
+  record: AnnouncementRecord;
+  studentId: bigint;
+}
+
+const visibleStudentRecord: (
+  db: Database,
+  input: { now: Date; slug: string; userId: string }
+) => Promise<
+  Result.Result<VisibleStudentRecord | null, RowDecodeError>
+> = async (
   db: Database,
   input: { now: Date; slug: string; userId: string }
 ) => {
   const studentId = toBigIntId(input.userId);
 
   if (studentId === null) {
-    return null;
+    return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
-  const enrollments = await enrollmentsFor(db, studentId);
+  const enrollmentsResult = await enrollmentsFor(db, studentId);
+
+  if (Result.isFailure(enrollmentsResult)) {
+    return Result.fail(enrollmentsResult.failure);
+  }
+
+  const enrollments = enrollmentsResult.success;
 
   if (enrollments.length === 0) {
-    return null;
+    return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
   const recordRow = await db.announcement.findFirst({
@@ -320,19 +395,33 @@ const visibleStudentRecord = async (
   });
 
   if (recordRow === null) {
-    return null;
+    return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
-  const record = decodeRow(announcementFeedRecordSchema, recordRow);
+  const recordResult = decodeRowResult(announcementFeedRecordSchema, recordRow);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
 
   if (!visibleTo(record, enrollments)) {
-    return null;
+    return Result.succeed<VisibleStudentRecord | null>(null);
   }
 
-  return { enrollments, record, studentId };
+  return Result.succeed<VisibleStudentRecord>({
+    enrollments,
+    record,
+    studentId,
+  });
 };
 
-const receiptFor = async (
+const receiptFor: (
+  db: Database,
+  announcementId: bigint,
+  userId: bigint
+) => Promise<Result.Result<ReceiptRecord | null, RowDecodeError>> = async (
   db: Database,
   announcementId: bigint,
   userId: bigint
@@ -345,30 +434,50 @@ const receiptFor = async (
   });
 
   return receipt === null
-    ? null
-    : decodeRow(announcementReceiptRowSchema, receipt);
+    ? Result.succeed<ReceiptRecord | null>(null)
+    : decodeRowResult(announcementReceiptRowSchema, receipt);
 };
 
-const detailOf = async (
+const detailOf: (
   db: Database,
-  found: {
-    enrollments: EnrollmentFacts[];
-    record: AnnouncementRecord;
-    studentId: bigint;
-  }
-) => ({
-  assignedAdviserId: await assignedAdviserIdFor(
+  found: VisibleStudentRecord
+) => Promise<Result.Result<StudentAnnouncementDetail, RowDecodeError>> = async (
+  db: Database,
+  found: VisibleStudentRecord
+) => {
+  const assignedAdviserIdResult = await assignedAdviserIdFor(
     db,
     found.studentId,
     found.enrollments
-  ),
-  record: feedRecordOf(
-    found.record,
-    await receiptFor(db, found.record.id, found.studentId)
-  ),
-});
+  );
 
-const openAttachmentAccess = async (
+  const receiptResult = await receiptFor(db, found.record.id, found.studentId);
+
+  return assignedAdviserIdResult.pipe(
+    Result.flatMap((assignedAdviserId) =>
+      receiptResult.pipe(
+        Result.flatMap((receipt) =>
+          Result.map(feedRecordOf(found.record, receipt), (record) => ({
+            assignedAdviserId,
+            record,
+          }))
+        )
+      )
+    )
+  );
+};
+
+const openAttachmentAccess: (
+  db: Database,
+  input: {
+    announcementSlug: string;
+    fileSlug: string;
+    now: Date;
+    userId: string;
+  }
+) => Promise<
+  Result.Result<AnnouncementAttachmentAccess, RowDecodeError>
+> = async (
   db: Database,
   input: {
     announcementSlug: string;
@@ -380,13 +489,19 @@ const openAttachmentAccess = async (
   const studentId = toBigIntId(input.userId);
 
   if (studentId === null) {
-    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
-  const enrollments = await enrollmentsFor(db, studentId);
+  const enrollmentsResult = await enrollmentsFor(db, studentId);
+
+  if (Result.isFailure(enrollmentsResult)) {
+    return Result.fail(enrollmentsResult.failure);
+  }
+
+  const enrollments = enrollmentsResult.success;
 
   if (enrollments.length === 0) {
-    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
   const recordRow = await db.announcement.findFirst({
@@ -414,184 +529,257 @@ const openAttachmentAccess = async (
   });
 
   if (recordRow === null) {
-    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
-  const record = decodeRow(announcementAttachmentRowSchema, recordRow);
+  const recordResult = decodeRowResult(
+    announcementAttachmentRowSchema,
+    recordRow
+  );
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
 
   if (!visibleTo(record, enrollments)) {
-    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
   const [link] = record.announcementFiles;
 
   if (link === undefined) {
-    return { kind: "not_found" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "not_found" });
   }
 
   if (link.file.scanStatus === "infected") {
-    return { kind: "infected" } satisfies AnnouncementAttachmentAccess;
+    return Result.succeed<AnnouncementAttachmentAccess>({ kind: "infected" });
   }
 
-  return {
+  return Result.succeed<AnnouncementAttachmentAccess>({
     fileName: link.file.originalFilename,
     kind: "ready",
     sizeBytes: Number(link.file.sizeBytes),
     storageKey: link.file.storageKey,
-  } satisfies AnnouncementAttachmentAccess;
+  });
+};
+
+const listStudentAnnouncementFeedFor: (
+  db: Database,
+  input: { now: Date; userId: string }
+) => Promise<Result.Result<StudentAnnouncementFeed, RowDecodeError>> = async (
+  db: Database,
+  input: { now: Date; userId: string }
+) => {
+  const studentId = toBigIntId(input.userId);
+
+  if (studentId === null) {
+    return Result.succeed<StudentAnnouncementFeed>({
+      assignedAdviserId: null,
+      records: [],
+    });
+  }
+
+  const enrollmentsResult = await enrollmentsFor(db, studentId);
+
+  if (Result.isFailure(enrollmentsResult)) {
+    return Result.fail(enrollmentsResult.failure);
+  }
+
+  const enrollments = enrollmentsResult.success;
+
+  if (enrollments.length === 0) {
+    return Result.succeed<StudentAnnouncementFeed>({
+      assignedAdviserId: null,
+      records: [],
+    });
+  }
+
+  const recordRows = await db.announcement.findMany({
+    orderBy: { publishAt: "desc" },
+    select: announcementSelect,
+    where: visibleAnnouncementWhere(input.now),
+  });
+
+  const decodedResult = Result.all(
+    recordRows.map((row) => decodeRowResult(announcementFeedRecordSchema, row))
+  );
+
+  if (Result.isFailure(decodedResult)) {
+    return Result.fail(decodedResult.failure);
+  }
+
+  const visible = decodedResult.success.filter((record) =>
+    visibleTo(record, enrollments)
+  );
+
+  const receipts =
+    visible.length === 0
+      ? []
+      : await db.announcementReceipt.findMany({
+          select: {
+            acknowledgedAt: true,
+            announcementId: true,
+            readAt: true,
+          },
+          where: {
+            announcementId: {
+              in: visible.map((record) => record.id),
+            },
+            userId: studentId,
+          },
+        });
+
+  const receiptsResult = Result.all(
+    receipts.map((receipt) =>
+      decodeRowResult(announcementReceiptWithIdRowSchema, receipt)
+    )
+  );
+
+  if (Result.isFailure(receiptsResult)) {
+    return Result.fail(receiptsResult.failure);
+  }
+
+  const receiptsById = new Map(
+    receiptsResult.success.map((receipt) => [
+      String(receipt.announcementId),
+      receipt,
+    ])
+  );
+
+  const assignedAdviserIdResult = await assignedAdviserIdFor(
+    db,
+    studentId,
+    enrollments
+  );
+
+  return assignedAdviserIdResult.pipe(
+    Result.flatMap((assignedAdviserId) =>
+      Result.map(
+        Result.all(
+          visible.map((record) =>
+            feedRecordOf(record, receiptsById.get(String(record.id)) ?? null)
+          )
+        ),
+        (records) => ({ assignedAdviserId, records })
+      )
+    )
+  );
 };
 
 const buildPrismaAnnouncementFeedRepository = (db: Database) =>
   ({
     listStudentAnnouncementFeed: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_announcements"),
-        try: async () => {
-          const studentId = toBigIntId(input.userId);
-
-          if (studentId === null) {
-            return { assignedAdviserId: null, records: [] };
-          }
-
-          const enrollments = await enrollmentsFor(db, studentId);
-
-          if (enrollments.length === 0) {
-            return { assignedAdviserId: null, records: [] };
-          }
-
-          const recordRows = await db.announcement.findMany({
-            orderBy: { publishAt: "desc" },
-            select: announcementSelect,
-            where: visibleAnnouncementWhere(input.now),
-          });
-
-          const records = recordRows.map((row) =>
-            decodeRow(announcementFeedRecordSchema, row)
-          );
-
-          const visible = records.filter((record) =>
-            visibleTo(record, enrollments)
-          );
-
-          const receipts =
-            visible.length === 0
-              ? []
-              : await db.announcementReceipt.findMany({
-                  select: {
-                    acknowledgedAt: true,
-                    announcementId: true,
-                    readAt: true,
-                  },
-                  where: {
-                    announcementId: {
-                      in: visible.map((record) => record.id),
-                    },
-                    userId: studentId,
-                  },
-                });
-
-          const receiptsById = new Map(
-            receipts
-              .map((receipt) =>
-                decodeRow(announcementReceiptWithIdRowSchema, receipt)
-              )
-              .map((receipt) => [String(receipt.announcementId), receipt])
-          );
-
-          const assignedAdviserId = await assignedAdviserIdFor(
-            db,
-            studentId,
-            enrollments
-          );
-
-          return {
-            assignedAdviserId,
-            records: visible.map((record) =>
-              feedRecordOf(record, receiptsById.get(String(record.id)) ?? null)
-            ),
-          };
-        },
-      }),
+      dbResultCall(
+        "read_announcements",
+        async () => await listStudentAnnouncementFeedFor(db, input)
+      ),
     acknowledgeStudentAnnouncement: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "acknowledge_announcement"),
-        try: async () => {
-          const found = await visibleStudentRecord(db, input);
+      dbResultCall("acknowledge_announcement", async () => {
+        const foundResult = await visibleStudentRecord(db, input);
 
-          if (found === null) {
-            return { kind: "not_found" as const };
-          }
+        if (Result.isFailure(foundResult)) {
+          return Result.fail(foundResult.failure);
+        }
 
-          if (!found.record.requiresAcknowledgment) {
-            return { kind: "not_required" as const };
-          }
+        const found = foundResult.success;
 
-          if (
-            availabilityOf(feedRecordOf(found.record), input.now) !== "active"
-          ) {
-            return { kind: "not_active" as const };
-          }
+        if (found === null) {
+          return Result.succeed<StudentAnnouncementAcknowledgeResult>({
+            kind: "not_found",
+          });
+        }
 
-          await db.$executeRaw`
-            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "acknowledged_at", "created_at", "updated_at")
-            VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
-            ON CONFLICT ("announcement_id", "user_id")
-            DO UPDATE SET
-              "acknowledged_at" = COALESCE("announcement_receipts"."acknowledged_at", EXCLUDED."acknowledged_at"),
-              "updated_at" = CASE
-                WHEN "announcement_receipts"."acknowledged_at" IS NULL THEN CURRENT_TIMESTAMP
-                ELSE "announcement_receipts"."updated_at"
-              END
-          `;
+        if (!found.record.requiresAcknowledgment) {
+          return Result.succeed<StudentAnnouncementAcknowledgeResult>({
+            kind: "not_required",
+          });
+        }
 
-          return {
-            ...(await detailOf(db, found)),
-            kind: "acknowledged" as const,
-          };
-        },
+        const recordResult = feedRecordOf(found.record);
+
+        if (Result.isFailure(recordResult)) {
+          return Result.fail(recordResult.failure);
+        }
+
+        if (availabilityOf(recordResult.success, input.now) !== "active") {
+          return Result.succeed<StudentAnnouncementAcknowledgeResult>({
+            kind: "not_active",
+          });
+        }
+
+        await db.$executeRaw`
+          INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "acknowledged_at", "created_at", "updated_at")
+          VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
+          ON CONFLICT ("announcement_id", "user_id")
+          DO UPDATE SET
+            "acknowledged_at" = COALESCE("announcement_receipts"."acknowledged_at", EXCLUDED."acknowledged_at"),
+            "updated_at" = CASE
+              WHEN "announcement_receipts"."acknowledged_at" IS NULL THEN CURRENT_TIMESTAMP
+              ELSE "announcement_receipts"."updated_at"
+            END
+        `;
+
+        const detailResult = await detailOf(db, found);
+
+        return detailResult.pipe(
+          Result.flatMap((detail) =>
+            Result.succeed<StudentAnnouncementAcknowledgeResult>({
+              ...detail,
+              kind: "acknowledged",
+            })
+          )
+        );
       }),
     markStudentAnnouncementRead: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_announcement"),
-        try: async () => {
-          const found = await visibleStudentRecord(db, input);
+      dbResultCall("read_announcement", async () => {
+        const foundResult = await visibleStudentRecord(db, input);
 
-          if (found === null) {
-            return null;
-          }
+        if (Result.isFailure(foundResult)) {
+          return Result.fail(foundResult.failure);
+        }
 
-          await db.$executeRaw`
-            INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "read_at", "created_at", "updated_at")
-            VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
-            ON CONFLICT ("announcement_id", "user_id")
-            DO UPDATE SET
-              "read_at" = COALESCE("announcement_receipts"."read_at", EXCLUDED."read_at"),
-              "updated_at" = CASE
-                WHEN "announcement_receipts"."read_at" IS NULL THEN CURRENT_TIMESTAMP
-                ELSE "announcement_receipts"."updated_at"
-              END
-          `;
+        const found = foundResult.success;
 
-          return await detailOf(db, found);
-        },
+        if (found === null) {
+          return Result.succeed<StudentAnnouncementDetail | null>(null);
+        }
+
+        await db.$executeRaw`
+          INSERT INTO "announcement_receipts" ("announcement_id", "user_id", "read_at", "created_at", "updated_at")
+          VALUES (${found.record.id}, ${found.studentId}, ${input.now}, ${input.now}, ${input.now})
+          ON CONFLICT ("announcement_id", "user_id")
+          DO UPDATE SET
+            "read_at" = COALESCE("announcement_receipts"."read_at", EXCLUDED."read_at"),
+            "updated_at" = CASE
+              WHEN "announcement_receipts"."read_at" IS NULL THEN CURRENT_TIMESTAMP
+              ELSE "announcement_receipts"."updated_at"
+            END
+        `;
+
+        return await detailOf(db, found);
       }),
     openStudentAnnouncementAttachment: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_announcement_file"),
-        try: async () => await openAttachmentAccess(db, input),
-      }),
+      dbResultCall(
+        "read_announcement_file",
+        async () => await openAttachmentAccess(db, input)
+      ),
     readStudentAnnouncementDetail: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asPlacementError(cause, "read_announcement"),
-        try: async () => {
-          const found = await visibleStudentRecord(db, input);
+      dbResultCall("read_announcement", async () => {
+        const foundResult = await visibleStudentRecord(db, input);
 
-          if (found === null) {
-            return null;
-          }
+        if (Result.isFailure(foundResult)) {
+          return Result.fail(foundResult.failure);
+        }
 
-          return await detailOf(db, found);
-        },
+        const found = foundResult.success;
+
+        if (found === null) {
+          return Result.succeed<StudentAnnouncementDetail | null>(null);
+        }
+
+        return await detailOf(db, found);
       }),
   }) satisfies Parameters<typeof AnnouncementFeedRepository.of>[0];
 

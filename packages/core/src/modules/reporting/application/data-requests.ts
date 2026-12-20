@@ -11,6 +11,10 @@ import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
 import { reportingValidationError } from "./reporting-errors";
+import {
+  queueReportingAdminNotices,
+  recordReportingAudits,
+} from "./reporting-events";
 import { authorizeReporting, inReportingTransaction } from "./transaction";
 
 const detailsMinLength = 10;
@@ -36,6 +40,7 @@ export const submitDataRequest = Effect.fn("reporting.submitDataRequest")(
       return yield* reportingValidationError("choose_a_request_type");
     }
 
+    const { type } = input;
     const details = input.details.trim();
 
     if (details.length < detailsMinLength) {
@@ -54,12 +59,25 @@ export const submitDataRequest = Effect.fn("reporting.submitDataRequest")(
 
     return yield* inReportingTransaction(
       "could_not_submit_the_data_request",
-      repository.submitDataRequest({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        details,
-        now: input.now,
-        type: input.type,
+      Effect.gen(function* submitDataRequestTransaction() {
+        const outcome = yield* repository.submitDataRequest({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          details,
+          now: input.now,
+          type,
+        });
+
+        yield* recordReportingAudits(
+          outcome.auditEvents,
+          "could_not_submit_the_data_request"
+        );
+        yield* queueReportingAdminNotices(
+          outcome.noticeEvents,
+          "could_not_submit_the_data_request"
+        );
+
+        return outcome.dataRequest;
       })
     );
   }
@@ -129,6 +147,7 @@ export const decideDataRequest = Effect.fn("reporting.decideDataRequest")(
       return yield* reportingValidationError("choose_approve_or_reject");
     }
 
+    const { decision } = input;
     const reason = input.reason.trim();
 
     if (reason.length < dataRequestReasonMinLength) {
@@ -159,14 +178,23 @@ export const decideDataRequest = Effect.fn("reporting.decideDataRequest")(
 
     return yield* inReportingTransaction(
       "could_not_decide_the_data_request",
-      repository.decideDataRequest({
-        actionTaken,
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        decision: input.decision,
-        id: input.id,
-        now: input.now,
-        reason,
+      Effect.gen(function* decideDataRequestTransaction() {
+        const outcome = yield* repository.decideDataRequest({
+          actionTaken,
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          decision,
+          id: input.id,
+          now: input.now,
+          reason,
+        });
+
+        yield* recordReportingAudits(
+          outcome.auditEvents,
+          "could_not_decide_the_data_request"
+        );
+
+        return outcome.dataRequest;
       })
     );
   }

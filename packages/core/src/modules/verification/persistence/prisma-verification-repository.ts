@@ -24,10 +24,15 @@ import {
   caseAgeDays,
 } from "@core/modules/verification/domain/case-policy";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import {
+  decodeRowEffect,
+  decodeRowResult,
+  liftRowResult,
+} from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Result } from "effect";
+import type { Schema } from "effect";
 
 import {
   companyFactsSelect,
@@ -44,6 +49,9 @@ import {
   nameRowSchema,
   userIdNameRowSchema,
 } from "./verification-row-schemas";
+
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
@@ -157,7 +165,7 @@ const namesForReviewers = async (
 
   return new Map(
     rows
-      .map((row) => decodeRow(userIdNameRowSchema, row))
+      .map((row) => decode(userIdNameRowSchema, row))
       .map((row) => [String(row.id), row.name])
   );
 };
@@ -252,7 +260,7 @@ const managerNameFor = async (
     where: { id: numericId },
   });
 
-  return manager === null ? null : decodeRow(nameRowSchema, manager).name;
+  return manager === null ? null : decode(nameRowSchema, manager).name;
 };
 
 const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
@@ -270,7 +278,7 @@ const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
     return { reopenedAt: null, reopenedById: null };
   }
 
-  const row = decodeRow(latestReopenRowSchema, rowInput);
+  const row = decode(latestReopenRowSchema, rowInput);
 
   return {
     reopenedAt: row.createdAt.toISOString(),
@@ -362,7 +370,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               input.company_managerId
             );
 
-            const updated = decodeRow(
+            const updated = decode(
               companyFactsSchema,
               await db.company.update({
                 data: { assignedManagerId },
@@ -391,11 +399,13 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
       }),
 
     closeCasesForTerm: () =>
-      Effect.tryPromise({
-        catch: () => verificationDatabaseError("could_not_close_the_cases"),
-        try: async () =>
-          await (async () => {
-            const companyRows = await db.company.findMany({
+      Effect.gen(function* closeCasesForTermEffect() {
+        const reason = "could_not_close_the_cases";
+
+        const companyRows = yield* Effect.tryPromise({
+          catch: () => verificationDatabaseError(reason),
+          try: async () =>
+            await db.company.findMany({
               orderBy: { createdAt: "asc" },
               select: companyFactsSelect,
               where: {
@@ -404,12 +414,19 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
                   in: ["draft", "pending_verification", "needs_revision"],
                 },
               },
-            });
+            }),
+        });
 
-            const companies = companyRows.map((row) =>
-              decodeRow(companyFactsSchema, row)
-            );
+        const companies = yield* liftRowResult(
+          Result.all(
+            companyRows.map((row) => decodeRowResult(companyFactsSchema, row))
+          ),
+          (cause) => verificationDatabaseError(reason, cause)
+        );
 
+        yield* Effect.tryPromise({
+          catch: () => verificationDatabaseError(reason),
+          try: async () =>
             await Promise.all(
               companies.map(async (company) => {
                 await appendAuditRow(db, {
@@ -422,10 +439,10 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
                   targetType: "company",
                 });
               })
-            );
+            ),
+        });
 
-            return companies.length;
-          })(),
+        return companies.length;
       }),
 
     getCase: (input: { company_managerId?: string }, id: string) =>
@@ -457,29 +474,39 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         });
       }),
 
-    listCompanyManagers: Effect.tryPromise({
-      catch: () =>
-        verificationDatabaseError(
-          "could_not_read_the_company_manager_accounts"
-        ),
-      try: async () => {
-        const rows = await db.user.findMany({
-          orderBy: { name: "asc" },
-          select: { id: true, name: true },
-          where: {
-            archivedAt: null,
-            role: "company_manager",
-            status: "active",
-          },
-        });
+    listCompanyManagers: Effect.gen(function* listCompanyManagersEffect() {
+      const reason = "could_not_read_the_company_manager_accounts";
 
-        return rows
-          .map((row) => decodeRow(userIdNameRowSchema, row))
-          .map((row) => ({
-            id: String(row.id),
-            name: row.name,
-          })) satisfies CompanyManagerOption[];
-      },
+      const rows = yield* Effect.tryPromise({
+        catch: () => verificationDatabaseError(reason),
+        try: async () =>
+          await db.user.findMany({
+            orderBy: { name: "asc" },
+            select: { id: true, name: true },
+            where: {
+              archivedAt: null,
+              role: "company_manager",
+              status: "active",
+            },
+          }),
+      });
+
+      return yield* Effect.forEach(
+        rows,
+        (row) =>
+          decodeRowEffect(userIdNameRowSchema, row, (cause) =>
+            verificationDatabaseError(reason, cause)
+          ).pipe(
+            Effect.map(
+              (decoded) =>
+                ({
+                  id: String(decoded.id),
+                  name: decoded.name,
+                }) satisfies CompanyManagerOption
+            )
+          ),
+        { concurrency: "unbounded" }
+      );
     }),
 
     listCases: (query: {
@@ -501,7 +528,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
             });
 
             const companies = companyRows.map((row) =>
-              decodeRow(companyFactsSchema, row)
+              decode(companyFactsSchema, row)
             );
 
             const names = await namesForReviewers(db, companies);
@@ -549,7 +576,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               input.company_managerId
             );
 
-            const updated = decodeRow(
+            const updated = decode(
               companyFactsSchema,
               await db.company.update({
                 data: { assignedManagerId },
@@ -599,7 +626,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               throw verificationConflictError("the_case_is_not_rejected");
             }
 
-            const updated = decodeRow(
+            const updated = decode(
               companyFactsSchema,
               await db.company.update({
                 data: { status: "pending_verification", statusReason: null },
