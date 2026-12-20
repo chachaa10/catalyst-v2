@@ -1,6 +1,6 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import { createAppLayer } from "@catalyst-v2/core/layers";
-import type { AppServices } from "@catalyst-v2/core/layers";
+import type { AppLayerOptions, AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
 import { Data, Effect, ManagedRuntime, Predicate } from "effect";
@@ -106,9 +106,10 @@ export const closeTestDatabase = async () => {
 const runWithRuntime = async (
   db: Database,
   transactionStarts: () => number,
-  body: (suite: TestSuite) => Promise<void>
+  body: (suite: TestSuite) => Promise<void>,
+  options?: AppLayerOptions
 ) => {
-  const runtime = ManagedRuntime.make(createAppLayer(db));
+  const runtime = ManagedRuntime.make(createAppLayer(db, options));
 
   await Effect.runPromise(
     Effect.ensuring(
@@ -127,7 +128,8 @@ const runWithRuntime = async (
 };
 
 export const withTestDatabase = async (
-  body: (suite: TestSuite) => Promise<void>
+  body: (suite: TestSuite) => Promise<void>,
+  options?: AppLayerOptions
 ) => {
   const program = Effect.tryPromise({
     catch: asHarnessFailure,
@@ -144,7 +146,7 @@ export const withTestDatabase = async (
 
         const proxy = asDatabase(tx);
 
-        await runWithRuntime(proxy.db, proxy.transactionStarts, body);
+        await runWithRuntime(proxy.db, proxy.transactionStarts, body, options);
 
         throw new HarnessFailure({
           cause: new Error("rollback"),

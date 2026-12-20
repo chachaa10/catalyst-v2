@@ -33,13 +33,18 @@ export {
 
 export { sendQueuedNotices } from "./application/deliver-notices";
 
+export { relayDueNotices } from "./application/relay-notices";
+
 export type { NoticeSendResult } from "./application/deliver-notices";
 
 export { queueStudentNotice } from "./application/notice-outbox";
 
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
-export type { NoticeMessage } from "./application/ports/notice-mailer";
+export type {
+  NoticeMessage,
+  NoticeSendOptions,
+} from "./application/ports/notice-mailer";
 
 export {
   listFailedNotices,
@@ -180,6 +185,14 @@ export { NoticeReadsRepository } from "./application/ports/notice-reads-reposito
 
 export type { NoticeReadsRepositoryContract } from "./application/ports/notice-reads-repository";
 
+export { NoticeRelayRepository } from "./application/ports/notice-relay-repository";
+
+export type {
+  NoticeDeliveryJob,
+  NoticeDeliveryOutcome,
+  NoticeRelayRepositoryContract,
+} from "./application/ports/notice-relay-repository";
+
 export { StudentNoticesRepository } from "./application/ports/student-notices-repository";
 
 export type { StudentNoticesRepositoryContract } from "./application/ports/student-notices-repository";
@@ -206,6 +219,11 @@ export {
   canRetryNotice,
   isNotificationStatus,
   noticeContentOf,
+  noticeLeaseDurationMs,
+  noticeLeaseExpiresAt,
+  noticeMaxAttempts,
+  noticeRetryAt,
+  noticeRetryDelayMinutesFor,
   notificationOutboxType,
   notificationStatusForJob,
   notificationStatuses,

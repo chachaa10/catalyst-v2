@@ -8,9 +8,14 @@ export interface NoticeMessage {
   readonly to: string;
 }
 
+export interface NoticeSendOptions {
+  readonly idempotencyKey?: string;
+}
+
 export interface NoticeMailerContract {
   readonly send: (
-    message: NoticeMessage
+    message: NoticeMessage,
+    options?: NoticeSendOptions
   ) => Effect.Effect<void, NotificationUnavailableError>;
 }
 
