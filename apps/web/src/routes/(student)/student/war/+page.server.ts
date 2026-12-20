@@ -1,4 +1,4 @@
-import { normalizeWarWeek } from "@catalyst-v2/core/placements";
+import { normalizeWarWeek } from "@catalyst-v2/core/ojt-records";
 import { redirect } from "@sveltejs/kit";
 
 import { readWarIndex } from "#lib/server/student/work/war.server.ts";

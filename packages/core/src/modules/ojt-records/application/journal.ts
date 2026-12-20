@@ -1,11 +1,11 @@
 import { authorize } from "@core/modules/identity/identity.public";
-import { journalProblems } from "@core/modules/placements/domain/lcc-workflow";
+import { journalProblems } from "@core/modules/ojt-records/domain/journal-entry";
 import type { Actor } from "@core/shared/actor";
 import { validationError } from "@core/shared/errors";
 import type { AppError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
-import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
+import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 
 const toJournalDate = (value: string) => {
   const parsed = DateTime.make(value);
@@ -23,7 +23,7 @@ export const listJournal = Effect.fn("placements.listJournal")(
       resource: "journal",
       targetType: "journal_entry",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listJournal({ actorId: input.actor.userId });
   }
@@ -59,7 +59,7 @@ export const saveJournalEntry = Effect.fn("placements.saveJournalEntry")(
       return yield* failure;
     }
 
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.saveJournalEntry({
       actorId: input.actor.userId,
@@ -79,7 +79,7 @@ export const deleteJournalEntry = Effect.fn("placements.deleteJournalEntry")(
       targetId: input.entryId,
       targetType: "journal_entry",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.deleteJournalEntry({
       actorId: input.actor.userId,

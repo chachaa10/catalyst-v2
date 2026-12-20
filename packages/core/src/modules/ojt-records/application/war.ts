@@ -6,13 +6,13 @@ import {
   warDayProblems,
   warWeekMaxMinutes,
   weekMinutes,
-} from "@core/modules/placements/domain/lcc-workflow";
-import type { WarDayInput } from "@core/modules/placements/domain/lcc-workflow";
+} from "@core/modules/ojt-records/domain/records-workflow";
+import type { WarDayInput } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
 import { validationError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
-import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
+import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 
 const weekStartOf = (value: string) => {
   const parsed = DateTime.make(value);
@@ -40,7 +40,7 @@ export const listWarReports = Effect.fn("placements.listWarReports")(
       resource: "weekly_report",
       targetType: "weekly_report",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listWarReports({ actorId: input.actor.userId });
   }
@@ -87,7 +87,7 @@ export const saveWarDraft = Effect.fn("placements.saveWarDraft")(
       return yield* validationError("The week total is too large.");
     }
 
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.saveWarDraft({
       actorId: input.actor.userId,
@@ -111,7 +111,7 @@ export const deleteWarDraft = Effect.fn("placements.deleteWarDraft")(
       resource: "weekly_report",
       targetType: "weekly_report",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
     const weekStart = weekStartOf(input.weekStart);
 
     return yield* repository.deleteWarDraft({
@@ -150,7 +150,7 @@ export const submitSignedWar = Effect.fn("placements.submitSignedWar")(
       return yield* validationError("Attach the signed report.");
     }
 
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.submitSignedWar({
       actorId: input.actor.userId,
@@ -193,7 +193,7 @@ export const decideWar = Effect.fn("placements.decideWar")(
       );
     }
 
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.decideWar({
       actor: input.actor,
@@ -214,7 +214,7 @@ export const listWarQueue = Effect.fn("placements.listWarQueue")(
       resource: "weekly_report",
       targetType: "war_submission",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listWarQueue({ actor: input.actor });
   }

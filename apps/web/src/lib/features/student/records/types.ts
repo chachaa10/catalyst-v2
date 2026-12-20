@@ -14,4 +14,4 @@ export type {
   OjtTimeRecordStatusKey,
   OjtWeekView,
   OjtWeeklyReportStatusKey,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";

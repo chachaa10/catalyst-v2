@@ -9,11 +9,11 @@ import type {
 	JournalRepositoryContract,
 	JournalSaveResult,
 	JournalWorkspaceRead,
-} from "@core/modules/placements/application/ports/journal-repository";
+} from "@core/modules/ojt-records/application/ports/journal-repository";
 import {
 	dateOnlyToUtc,
 	utcToDateOnly,
-} from "@core/modules/placements/domain/time-calendar";
+} from "@core/modules/ojt-records/domain/time-calendar";
 import {
 	AppError,
 	conflictError as appConflictError,
@@ -23,8 +23,6 @@ import {
 } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
-
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
 const failWith = (error: AppError) =>
 	new Error(error.message, { cause: error });

@@ -1,5 +1,5 @@
 import type { Actor } from "@catalyst-v2/core/identity";
-import { readStudentOjtRecordDetail } from "@catalyst-v2/core/placements";
+import { readStudentOjtRecordDetail } from "@catalyst-v2/core/ojt-records";
 import { Option, Schema } from "effect";
 
 import {
