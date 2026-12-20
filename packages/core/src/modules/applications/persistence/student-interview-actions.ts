@@ -11,8 +11,9 @@ import {
 import { canWithdrawApplicationStatus } from "@core/modules/applications/domain/application-rules";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
+import { Result } from "effect";
 
 import {
   interviewApplicationRowSchema,
@@ -56,10 +57,16 @@ const requireActiveInterviewApplication = async (
     throw applicationNotFoundError("application");
   }
 
-  const application = decodeRow(
+  const decodedApplication = decodeRowResult(
     interviewApplicationRowSchema,
     applicationInput
   );
+
+  if (Result.isFailure(decodedApplication)) {
+    return Result.fail(decodedApplication.failure);
+  }
+
+  const application = decodedApplication.success;
 
   if (!canWithdrawApplicationStatus(application.status)) {
     throw applicationConflictError("application_not_active");
@@ -79,9 +86,10 @@ const requireActiveInterviewApplication = async (
     throw applicationConflictError("interview_not_scheduled");
   }
 
-  const interview = decodeRow(interviewAuditRowSchema, interviewInput);
-
-  return { application, interview, studentId };
+  return Result.map(
+    decodeRowResult(interviewAuditRowSchema, interviewInput),
+    (interview) => ({ application, interview, studentId })
+  );
 };
 
 export const confirmStudentInterview = async (
@@ -89,10 +97,13 @@ export const confirmStudentInterview = async (
   input: { actor: Actor; applicationId: string }
 ) =>
   await runWithClient(db, async (tx) => {
-    const { application, interview } = await requireActiveInterviewApplication(
-      tx,
-      input
-    );
+    const required = await requireActiveInterviewApplication(tx, input);
+
+    if (Result.isFailure(required)) {
+      return Result.fail(required.failure);
+    }
+
+    const { application, interview } = required.success;
 
     const existing = await tx.auditLog.findFirst({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -110,7 +121,7 @@ export const confirmStudentInterview = async (
 
     const metadata = metadataOf(interview.newValues);
 
-    return [
+    return Result.succeed([
       {
         action: "application.interview_confirm",
         actorId: input.actor.userId,
@@ -124,7 +135,7 @@ export const confirmStudentInterview = async (
         targetId: application.slug,
         targetType: "application",
       },
-    ] satisfies ApplicationAuditEvent[];
+    ] satisfies ApplicationAuditEvent[]);
   });
 
 export const requestStudentInterviewReschedule = async (
@@ -140,10 +151,13 @@ export const requestStudentInterviewReschedule = async (
 
     const trimmedReason = reason.slice(0, reasonMaxLength);
 
-    const { application, interview } = await requireActiveInterviewApplication(
-      tx,
-      input
-    );
+    const required = await requireActiveInterviewApplication(tx, input);
+
+    if (Result.isFailure(required)) {
+      return Result.fail(required.failure);
+    }
+
+    const { application, interview } = required.success;
 
     const existing = await tx.auditLog.findFirst({
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -161,7 +175,7 @@ export const requestStudentInterviewReschedule = async (
 
     const metadata = metadataOf(interview.newValues);
 
-    return [
+    return Result.succeed([
       {
         action: "application.interview_reschedule_request",
         actorId: input.actor.userId,
@@ -177,5 +191,5 @@ export const requestStudentInterviewReschedule = async (
         targetId: application.slug,
         targetType: "application",
       },
-    ] satisfies ApplicationAuditEvent[];
+    ] satisfies ApplicationAuditEvent[]);
   });

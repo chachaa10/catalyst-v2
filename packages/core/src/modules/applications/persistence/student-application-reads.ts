@@ -16,7 +16,9 @@ import {
 } from "@core/modules/applications/domain/application-rules";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import type { Schema } from "effect";
+import { Result } from "effect";
 
 import {
   buildInterviewSummary,
@@ -29,6 +31,10 @@ import {
   toStudentOfferDetail,
 } from "./application-row-mappers";
 import type { AuditWithActor } from "./application-row-mappers";
+import type {
+  enrollmentRecordSchema,
+  placementSummarySchema,
+} from "./application-row-schemas";
 import {
   applicationDocumentFileRowSchema,
   auditNewValuesRowSchema,
@@ -91,7 +97,7 @@ const listUploadAuditTypes = async (
   files: { id: bigint; slug: string }[]
 ) => {
   if (files.length === 0) {
-    return new Map<string, string>();
+    return Result.succeed(new Map<string, string>());
   }
 
   const audits = await client.auditLog.findMany({
@@ -111,7 +117,13 @@ const listUploadAuditTypes = async (
   const types = new Map<string, string>();
 
   for (const auditInput of audits) {
-    const audit = decodeRow(uploadAuditRowSchema, auditInput);
+    const decoded = decodeRowResult(uploadAuditRowSchema, auditInput);
+
+    if (Result.isFailure(decoded)) {
+      return Result.fail(decoded.failure);
+    }
+
+    const audit = decoded.success;
 
     const slug =
       audit.entitySlug ??
@@ -126,7 +138,7 @@ const listUploadAuditTypes = async (
     }
   }
 
-  return types;
+  return Result.succeed(types);
 };
 
 export const loadStudentDocuments = async (
@@ -154,11 +166,23 @@ export const loadStudentDocuments = async (
     where: { uploadedById: studentId },
   });
 
-  const files = fileRows.map((row) =>
-    decodeRow(studentDocumentFileRowSchema, row)
+  const decodedFiles = Result.all(
+    fileRows.map((row) => decodeRowResult(studentDocumentFileRowSchema, row))
   );
 
-  const types = await listUploadAuditTypes(client, files);
+  if (Result.isFailure(decodedFiles)) {
+    return Result.fail(decodedFiles.failure);
+  }
+
+  const files = decodedFiles.success;
+
+  const decodedTypes = await listUploadAuditTypes(client, files);
+
+  if (Result.isFailure(decodedTypes)) {
+    return Result.fail(decodedTypes.failure);
+  }
+
+  const types = decodedTypes.success;
   const usable = files.filter((file) => file.scanStatus !== "infected");
   const profileResumeId = profile?.resumeFileId ?? null;
 
@@ -196,7 +220,7 @@ export const loadStudentDocuments = async (
     .filter((file) => types.get(file.slug) === "endorsement_letter")
     .map((file) => refOf(file, "endorsement_letter"));
 
-  return { endorsements, resumes };
+  return Result.succeed({ endorsements, resumes });
 };
 
 const postingVisibleFor = async (
@@ -219,12 +243,16 @@ const postingVisibleFor = async (
   return (await freeSlotsForPosting(client, posting, now, excludeOfferId)) >= 1;
 };
 
+type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema> | null;
+
+type PlacementFacts = Schema.Schema.Type<typeof placementSummarySchema> | null;
+
 const reapplyStateFor = async (
   client: TransactionClient,
   input: {
-    enrollment: Awaited<ReturnType<typeof activeEnrollmentFor>>;
+    enrollment: EnrollmentFacts;
     now: Date;
-    placement: Awaited<ReturnType<typeof ongoingPlacementFor>>;
+    placement: PlacementFacts;
     record: StudentApplicationRecord;
     studentId: bigint;
   }
@@ -277,9 +305,9 @@ const toListBase = async (
   record: StudentApplicationRecord,
   interviews: Map<string, StudentInterviewSummary | null>,
   input: {
-    enrollment: Awaited<ReturnType<typeof activeEnrollmentFor>>;
+    enrollment: EnrollmentFacts;
     now: Date;
-    placement: Awaited<ReturnType<typeof ongoingPlacementFor>>;
+    placement: PlacementFacts;
     studentId: bigint;
   }
 ) => {
@@ -316,7 +344,7 @@ const interviewsForApplications = async (
   const filtered = slugs.filter((slug) => slug.length > 0);
 
   if (filtered.length === 0) {
-    return result;
+    return Result.succeed(result);
   }
 
   const rowInputs = await client.auditLog.findMany({
@@ -335,10 +363,17 @@ const interviewsForApplications = async (
     },
   });
 
-  const rows = rowInputs.map((row) => decodeRow(auditWithActorSchema, row));
+  const decodedRows = Result.all(
+    rowInputs.map((row) => decodeRowResult(auditWithActorSchema, row))
+  );
+
+  if (Result.isFailure(decodedRows)) {
+    return Result.fail(decodedRows.failure);
+  }
+
   const grouped = new Map<string, AuditWithActor[]>();
 
-  for (const row of rows) {
+  for (const row of decodedRows.success) {
     if (row.entitySlug === null) {
       continue;
     }
@@ -349,11 +384,19 @@ const interviewsForApplications = async (
     grouped.set(row.entitySlug, list);
   }
 
-  for (const slug of filtered) {
-    result.set(slug, buildInterviewSummary(grouped.get(slug) ?? []));
+  const summaries = Result.all(
+    filtered.map((slug) => buildInterviewSummary(grouped.get(slug) ?? []))
+  );
+
+  if (Result.isFailure(summaries)) {
+    return Result.fail(summaries.failure);
   }
 
-  return result;
+  for (const [index, slug] of filtered.entries()) {
+    result.set(slug, summaries.success[index] ?? null);
+  }
+
+  return Result.succeed(result);
 };
 
 export const loadStudentApplicationList = async (
@@ -369,20 +412,45 @@ export const loadStudentApplicationList = async (
     where: { studentId },
   });
 
-  const records = recordInputs.map((row) =>
-    decodeRow(studentApplicationRecordSchema, row)
+  const decodedRecords = Result.all(
+    recordInputs.map((row) =>
+      decodeRowResult(studentApplicationRecordSchema, row)
+    )
   );
 
-  const [enrollment, placement, interviews] = await Promise.all([
-    activeEnrollmentFor(client, studentId),
-    ongoingPlacementFor(client, studentId),
-    interviewsForApplications(
-      client,
-      records.map((record) => record.slug)
-    ),
-  ]);
+  if (Result.isFailure(decodedRecords)) {
+    return Result.fail(decodedRecords.failure);
+  }
 
-  return await Promise.all(
+  const records = decodedRecords.success;
+
+  const [decodedEnrollment, decodedPlacement, decodedInterviews] =
+    await Promise.all([
+      activeEnrollmentFor(client, studentId),
+      ongoingPlacementFor(client, studentId),
+      interviewsForApplications(
+        client,
+        records.map((record) => record.slug)
+      ),
+    ]);
+
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  if (Result.isFailure(decodedInterviews)) {
+    return Result.fail(decodedInterviews.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
+  const placement = decodedPlacement.success;
+  const interviews = decodedInterviews.success;
+
+  const bases = await Promise.all(
     records.map(
       async (record) =>
         await toListBase(client, record, interviews, {
@@ -393,6 +461,8 @@ export const loadStudentApplicationList = async (
         })
     )
   );
+
+  return Result.all(bases);
 };
 
 export const loadStudentApplicationDetail = async (
@@ -412,50 +482,99 @@ export const loadStudentApplicationDetail = async (
     throw applicationNotFoundError("application");
   }
 
-  const record = decodeRow(studentApplicationRecordSchema, recordInput);
+  const decodedRecord = decodeRowResult(
+    studentApplicationRecordSchema,
+    recordInput
+  );
+
+  if (Result.isFailure(decodedRecord)) {
+    return Result.fail(decodedRecord.failure);
+  }
+
+  const record = decodedRecord.success;
   const offerSlugs = record.offers.map((offer) => offer.slug);
 
-  const [enrollment, placement, applicationAuditInputs, offerAuditInputs] =
-    await Promise.all([
-      activeEnrollmentFor(client, studentId),
-      ongoingPlacementFor(client, studentId),
-      client.auditLog.findMany({
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        select: auditSelect,
-        where: {
-          OR: [
-            { entitySlug: record.slug, entityType: "application" },
-            { entityId: record.id, entityType: "application" },
-          ],
-        },
-      }),
-      offerSlugs.length === 0
-        ? Promise.resolve([])
-        : client.auditLog.findMany({
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: auditSelect,
-            where: { entitySlug: { in: offerSlugs }, entityType: "offer" },
-          }),
-    ]);
-
-  const applicationAudits = applicationAuditInputs.map((row) =>
-    decodeRow(auditWithActorSchema, row)
-  );
-
-  const offerAudits = offerAuditInputs.map((row) =>
-    decodeRow(auditWithActorSchema, row)
-  );
-
-  const interviews = new Map<string, StudentInterviewSummary | null>([
-    [record.slug, buildInterviewSummary(applicationAudits)],
+  const [
+    decodedEnrollment,
+    decodedPlacement,
+    applicationAuditInputs,
+    offerAuditInputs,
+  ] = await Promise.all([
+    activeEnrollmentFor(client, studentId),
+    ongoingPlacementFor(client, studentId),
+    client.auditLog.findMany({
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: auditSelect,
+      where: {
+        OR: [
+          { entitySlug: record.slug, entityType: "application" },
+          { entityId: record.id, entityType: "application" },
+        ],
+      },
+    }),
+    offerSlugs.length === 0
+      ? Promise.resolve([])
+      : client.auditLog.findMany({
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: auditSelect,
+          where: { entitySlug: { in: offerSlugs }, entityType: "offer" },
+        }),
   ]);
 
-  const base = await toListBase(client, record, interviews, {
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
+  const placement = decodedPlacement.success;
+
+  const decodedApplicationAudits = Result.all(
+    applicationAuditInputs.map((row) =>
+      decodeRowResult(auditWithActorSchema, row)
+    )
+  );
+
+  if (Result.isFailure(decodedApplicationAudits)) {
+    return Result.fail(decodedApplicationAudits.failure);
+  }
+
+  const decodedOfferAudits = Result.all(
+    offerAuditInputs.map((row) => decodeRowResult(auditWithActorSchema, row))
+  );
+
+  if (Result.isFailure(decodedOfferAudits)) {
+    return Result.fail(decodedOfferAudits.failure);
+  }
+
+  const applicationAudits = decodedApplicationAudits.success;
+  const offerAudits = decodedOfferAudits.success;
+
+  const decodedInterview = buildInterviewSummary(applicationAudits);
+
+  if (Result.isFailure(decodedInterview)) {
+    return Result.fail(decodedInterview.failure);
+  }
+
+  const interviews = new Map<string, StudentInterviewSummary | null>([
+    [record.slug, decodedInterview.success],
+  ]);
+
+  const decodedBase = await toListBase(client, record, interviews, {
     enrollment,
     now,
     placement,
     studentId,
   });
+
+  if (Result.isFailure(decodedBase)) {
+    return Result.fail(decodedBase.failure);
+  }
+
+  const base = decodedBase.success;
 
   const pendingOffer = record.offers.find(
     (offer) => offer.status === "pending"
@@ -492,10 +611,16 @@ export const loadStudentApplyContext = async (
     where: slugOrIdWhere(postingId),
   });
 
-  const posting =
+  const decodedPosting =
     postingInput === null
-      ? null
-      : decodeRow(studentPostingRecordSchema, postingInput);
+      ? Result.succeed(null)
+      : decodeRowResult(studentPostingRecordSchema, postingInput);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
 
   if (
     posting === null ||
@@ -510,13 +635,13 @@ export const loadStudentApplyContext = async (
   const [
     user,
     profile,
-    activeEnrollment,
-    latestEnrollment,
+    decodedActiveEnrollment,
+    decodedLatestEnrollment,
     skillRows,
-    placement,
+    decodedPlacement,
     existingApplication,
     priorAttempt,
-    documents,
+    decodedDocuments,
   ] = await Promise.all([
     client.user.findUnique({
       select: {
@@ -558,6 +683,27 @@ export const loadStudentApplyContext = async (
     loadStudentDocuments(client, actor),
   ]);
 
+  if (Result.isFailure(decodedActiveEnrollment)) {
+    return Result.fail(decodedActiveEnrollment.failure);
+  }
+
+  if (Result.isFailure(decodedLatestEnrollment)) {
+    return Result.fail(decodedLatestEnrollment.failure);
+  }
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  if (Result.isFailure(decodedDocuments)) {
+    return Result.fail(decodedDocuments.failure);
+  }
+
+  const activeEnrollment = decodedActiveEnrollment.success;
+  const latestEnrollment = decodedLatestEnrollment.success;
+  const placement = decodedPlacement.success;
+  const documents = decodedDocuments.success;
+
   const freeSlots = await freeSlotsForPosting(client, posting, now);
 
   return toStudentApplyContext({
@@ -597,7 +743,16 @@ export const loadStudentApplicationDocument = async (
     throw applicationNotFoundError("document");
   }
 
-  const record = decodeRow(studentApplicationDocumentRowSchema, recordInput);
+  const decodedRecord = decodeRowResult(
+    studentApplicationDocumentRowSchema,
+    recordInput
+  );
+
+  if (Result.isFailure(decodedRecord)) {
+    return Result.fail(decodedRecord.failure);
+  }
+
+  const record = decodedRecord.success;
 
   const submitRowInput = await client.auditLog.findFirst({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -609,10 +764,16 @@ export const loadStudentApplicationDocument = async (
     },
   });
 
-  const submitRow =
+  const decodedSubmitRow =
     submitRowInput === null
-      ? null
-      : decodeRow(auditNewValuesRowSchema, submitRowInput);
+      ? Result.succeed(null)
+      : decodeRowResult(auditNewValuesRowSchema, submitRowInput);
+
+  if (Result.isFailure(decodedSubmitRow)) {
+    return Result.fail(decodedSubmitRow.failure);
+  }
+
+  const submitRow = decodedSubmitRow.success;
 
   const docs = nestedRecord(metadataOf(submitRow?.newValues), "documents");
   const allowed = new Set<string>();
@@ -650,13 +811,22 @@ export const loadStudentApplicationDocument = async (
     throw applicationNotFoundError("document");
   }
 
-  const file = decodeRow(applicationDocumentFileRowSchema, fileInput);
+  const decodedFile = decodeRowResult(
+    applicationDocumentFileRowSchema,
+    fileInput
+  );
+
+  if (Result.isFailure(decodedFile)) {
+    return Result.fail(decodedFile.failure);
+  }
+
+  const file = decodedFile.success;
 
   if (file.scanStatus === "infected") {
     throw applicationConflictError("file_not_ready_for_download");
   }
 
-  return toApplicationDocumentResponse(file);
+  return Result.succeed(toApplicationDocumentResponse(file));
 };
 
 export const loadStudentOffers = async (
@@ -670,13 +840,21 @@ export const loadStudentOffers = async (
     where: { application: { studentId } },
   });
 
-  const offers = offerInputs.map((row) =>
-    decodeRow(studentOfferRecordSchema, row)
+  const decodedOffers = Result.all(
+    offerInputs.map((row) => decodeRowResult(studentOfferRecordSchema, row))
   );
 
-  const rows = offers.map(toOfferRow);
+  if (Result.isFailure(decodedOffers)) {
+    return Result.fail(decodedOffers.failure);
+  }
 
-  return sortStudentOfferRows(rows);
+  const rows = Result.all(decodedOffers.success.map(toOfferRow));
+
+  if (Result.isFailure(rows)) {
+    return Result.fail(rows.failure);
+  }
+
+  return Result.succeed(sortStudentOfferRows(rows.success));
 };
 
 export const loadStudentOfferDetail = async (
@@ -695,16 +873,26 @@ export const loadStudentOfferDetail = async (
     throw applicationNotFoundError("offer");
   }
 
-  const offer = decodeRow(studentOfferRecordSchema, offerInput);
+  const decodedOffer = decodeRowResult(studentOfferRecordSchema, offerInput);
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const offer = decodedOffer.success;
 
   if (offer.application.studentId !== studentId) {
     throw applicationNotFoundError("offer");
   }
 
   const now = new Date();
-  const preview = await buildOfferPreview(client, offer, studentId, now);
+  const decodedPreview = await buildOfferPreview(client, offer, studentId, now);
 
-  return toStudentOfferDetail(offer, preview);
+  if (Result.isFailure(decodedPreview)) {
+    return Result.fail(decodedPreview.failure);
+  }
+
+  return toStudentOfferDetail(offer, decodedPreview.success);
 };
 
 export const loadOfferComparison = async (
@@ -721,7 +909,7 @@ export const loadOfferComparison = async (
   const unique = [...new Set(offerIds)];
 
   if (unique.length === 0) {
-    return [];
+    return Result.succeed([] satisfies StudentOfferRow[]);
   }
 
   const offerInputs = await client.offer.findMany({
@@ -729,28 +917,30 @@ export const loadOfferComparison = async (
     where: { application: { studentId } },
   });
 
-  const offers = offerInputs.map((row) =>
-    decodeRow(studentOfferRecordSchema, row)
+  const decodedOffers = Result.all(
+    offerInputs.map((row) => decodeRowResult(studentOfferRecordSchema, row))
   );
+
+  if (Result.isFailure(decodedOffers)) {
+    return Result.fail(decodedOffers.failure);
+  }
 
   const byRef = new Map<string, StudentOfferRecord>();
 
-  for (const offer of offers) {
+  for (const offer of decodedOffers.success) {
     byRef.set(offer.slug, offer);
     byRef.set(String(offer.id), offer);
   }
 
-  const selected: StudentOfferRow[] = [];
-
-  for (const ref of unique) {
+  const selected = unique.map((ref) => {
     const offer = byRef.get(ref);
 
     if (offer === undefined) {
       throw applicationValidationError("offer_compare_unavailable");
     }
 
-    selected.push(toOfferRow(offer));
-  }
+    return toOfferRow(offer);
+  });
 
-  return selected;
+  return Result.all(selected);
 };
