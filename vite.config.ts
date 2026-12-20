@@ -32,6 +32,10 @@ export default defineConfig({
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
       { name: "catalyst", specifier: "./oxlint/plugins/no-try.js" },
       {
+        name: "catalyst-architecture",
+        specifier: "./oxlint/plugins/architecture.js",
+      },
+      {
         name: "catalyst-test-naming",
         specifier: "./oxlint/plugins/test-naming.js",
       },
@@ -60,6 +64,9 @@ export default defineConfig({
         },
       ],
       "catalyst/no-comments": "error",
+      "catalyst-architecture/application-no-persistence": "error",
+      "catalyst-architecture/exhaustive-error-mapping": "error",
+      "catalyst-architecture/persistence-public-imports": "error",
       "catalyst-test-naming/test-file-naming": "error",
       "landmines-style/no-comments": "off",
       "typescript/consistent-type-assertions": [
@@ -90,6 +97,25 @@ export default defineConfig({
           "typescript/no-unsafe-return": "off",
           "typescript/no-unsafe-argument": "off",
           "typescript/strict-boolean-expressions": "off",
+        },
+      },
+      {
+        files: [
+          "apps/web/src/**/*.ts",
+          "packages/auth/src/**/*.ts",
+          "packages/core/src/layers.ts",
+          "packages/core/src/modules/academics/**/*.ts",
+          "packages/core/src/modules/applications/**/*.ts",
+          "packages/core/src/modules/audit/**/*.ts",
+          "packages/core/src/modules/notifications/**/*.ts",
+          "packages/core/src/modules/ojt-records/**/*.ts",
+          "packages/core/src/modules/organizations/**/*.ts",
+          "packages/core/src/modules/placements/**/*.ts",
+          "packages/core/src/modules/requirements/**/*.ts",
+          "packages/core/src/shared/**/*.ts",
+        ],
+        rules: {
+          "catalyst-architecture/transaction-service-only": "error",
         },
       },
       {

@@ -1,0 +1,202 @@
+import path from "node:path";
+
+import { RuleTester } from "vite-plus/lint/plugins-dev";
+import { describe, expect, test } from "vite-plus/test";
+
+import architecture from "./architecture.js";
+
+RuleTester.describe = (name, run) => {
+  describe(name, () => {
+    run();
+  });
+};
+
+RuleTester.it = (name, run) => {
+  test(name, () => {
+    expect(() => {
+      run();
+    }).not.toThrow();
+  });
+};
+
+const tester = new RuleTester({
+  cwd: process.cwd(),
+  languageOptions: { parserOptions: { lang: "ts" } },
+});
+
+const persistenceFile =
+  "/repo/packages/core/src/modules/notifications/persistence/repo.ts";
+
+const applicationFile =
+  "/repo/packages/core/src/modules/placements/application/service.ts";
+
+const rawTransactionFile =
+  "/repo/packages/core/src/modules/notifications/persistence/repo.ts";
+
+const sharedTransactionFile = "/repo/packages/core/src/shared/transaction.ts";
+
+tester.run(
+  "persistence-public-imports",
+  architecture.rules["persistence-public-imports"],
+  {
+    valid: [
+      {
+        code: 'import { x } from "@core/modules/notifications/domain/notification";',
+        filename: persistenceFile,
+      },
+      {
+        code: 'import { x } from "@core/modules/audit/audit.public";',
+        filename: persistenceFile,
+      },
+      {
+        code: 'import { x } from "@catalyst-v2/core/audit";',
+        filename: persistenceFile,
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { x } from "@core/modules/applications/domain/application";',
+        filename: persistenceFile,
+        errors: [{ messageId: "internal" }],
+      },
+      {
+        code: 'import { x } from "@core/modules/audit/domain/audit";',
+        filename: persistenceFile,
+        errors: [{ messageId: "internal" }],
+      },
+      {
+        code: 'import type { x } from "../../applications/application/application-errors";',
+        filename: persistenceFile,
+        errors: [{ messageId: "internal" }],
+      },
+    ],
+  }
+);
+
+tester.run(
+  "application-no-persistence",
+  architecture.rules["application-no-persistence"],
+  {
+    valid: [
+      {
+        code: 'import { x } from "../domain/external-registration";',
+        filename: applicationFile,
+      },
+      {
+        code: 'import { x } from "./ports/external-registration-repository";',
+        filename: applicationFile,
+      },
+      {
+        code: 'import { x } from "@core/modules/audit/audit.public";',
+        filename: applicationFile,
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { x } from "../persistence/prisma-external-registration-repository";',
+        filename: applicationFile,
+        errors: [{ messageId: "persistence" }],
+      },
+      {
+        code: 'import type { x } from "@core/modules/audit/persistence/prisma-audit-repository";',
+        filename: applicationFile,
+        errors: [{ messageId: "persistence" }],
+      },
+    ],
+  }
+);
+
+tester.run(
+  "transaction-service-only",
+  architecture.rules["transaction-service-only"],
+  {
+    valid: [
+      {
+        code: "const run = () => db.$transaction(async (tx) => tx);",
+        filename: sharedTransactionFile,
+      },
+      {
+        code: 'type Tx = Database["$transaction"];',
+        filename: rawTransactionFile,
+      },
+      {
+        code: "const run = () => withTransaction(effect);",
+        filename: rawTransactionFile,
+      },
+    ],
+    invalid: [
+      {
+        code: "const run = () => db.$transaction(async (tx) => tx);",
+        filename: rawTransactionFile,
+        errors: [{ messageId: "transaction" }],
+      },
+      {
+        code: "const run = () => prisma.$transaction(async (tx) => tx);",
+        filename: rawTransactionFile,
+        errors: [{ messageId: "transaction" }],
+      },
+    ],
+  }
+);
+
+const localUnion = `type Failure = AlphaError | BetaError;
+declare const unreachable: (value: never) => never;
+const map = (error: Failure) => {
+  switch (error._tag) {`;
+
+tester.run(
+  "exhaustive-error-mapping",
+  architecture.rules["exhaustive-error-mapping"],
+  {
+    valid: [
+      {
+        code: `${localUnion}
+    case "AlphaError": return "a";
+    case "BetaError": return "b";
+    default: return unreachable(error);
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
+      },
+      {
+        code: `type Issue = AlphaIssue | BetaIssue;
+const walk = (issue: Issue) => {
+  switch (issue._tag) {
+    case "AlphaIssue": return 1;
+    default: return 0;
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-message.server.ts",
+      },
+    ],
+    invalid: [
+      {
+        code: `${localUnion}
+    case "AlphaError": return "a";
+    default: return unreachable(error);
+  }
+};`,
+        filename: "/repo/apps/web/src/lib/server/error-mapping.ts",
+        errors: [{ messageId: "missingCase" }],
+      },
+      {
+        code: `import type { ApplicationError } from "@catalyst-v2/core/applications";
+declare const unreachable: (value: never) => never;
+const map = (error: ApplicationError) => {
+  switch (error._tag) {
+    case "ApplicationValidationError": return 1;
+    case "ApplicationNotFoundError": return 2;
+    case "ApplicationForbiddenError": return 3;
+    case "ApplicationConflictError": return 4;
+    default: return unreachable(error);
+  }
+};`,
+        filename: path.join(
+          process.cwd(),
+          "apps/web/src/lib/server/module-error-mapping.server.ts"
+        ),
+        errors: [{ messageId: "missingCase" }],
+      },
+    ],
+  }
+);

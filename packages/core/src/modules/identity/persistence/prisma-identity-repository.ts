@@ -4,8 +4,10 @@ import type { Database } from "@catalyst-v2/db";
 import { parseFullName } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
 import type { UserRole } from "@catalyst-v2/db/generated";
-import { trimReason } from "@core/modules/audit/domain/audit";
-import { appendAuditRow } from "@core/modules/audit/persistence/prisma-audit-repository";
+import {
+  appendAuditRow,
+  trimReason,
+} from "@core/modules/audit/audit.public";
 import type { IdentityRepository } from "@core/modules/identity/application/ports/identity-repository";
 import type {
   PermissionGrant,
