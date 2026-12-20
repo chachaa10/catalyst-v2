@@ -3,6 +3,8 @@ import type { DayComputation } from "@core/modules/ojt-records/domain/time-recor
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+import type { RecordedAuditEvents } from "./recorded-events";
+
 export interface TimePlacementView {
   adviserName: string | null;
   companyName: string;
@@ -66,7 +68,7 @@ export interface SavedTimeRecordView {
   workDate: string;
 }
 
-export interface TimeSaveResult {
+export interface TimeSaveResult extends RecordedAuditEvents {
   created: boolean;
   previous: {
     breakMinutes: number;
@@ -78,7 +80,7 @@ export interface TimeSaveResult {
   records: SavedTimeRecordView[];
 }
 
-export interface TimeActionRecord {
+export interface TimeActionRecord extends RecordedAuditEvents {
   slug: string;
   status: string;
   submittedAt: string | null;

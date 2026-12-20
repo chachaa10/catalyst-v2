@@ -6,12 +6,8 @@ import type {
   EmployerClaimStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  adminNoticeEvent,
-  adminNoticeTemplates,
-  appendNoticeOutbox,
-} from "@core/modules/notifications/notifications.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type { OrganizationsDatabaseReason } from "@core/modules/organizations/application/organizations-errors";
 import {
   isOrganizationsError,
@@ -25,6 +21,7 @@ import type {
   CompanyDetail,
   CompanyRow,
   MembershipRow,
+  NoticeEvent,
   OrganizationsRepositoryPort,
 } from "@core/modules/organizations/application/ports/organizations-repository";
 import type {
@@ -559,27 +556,22 @@ const notifyMembershipAdmins = async (
     return Result.fail(admins.failure);
   }
 
-  await Promise.all(
-    admins.success.map(async (admin) => {
-      const event = adminNoticeEvent({
-        recipient: { email: admin.email, userId: String(admin.id) },
-        relatedId: input.claimSlug,
-        relatedType: "membership",
-        template: adminNoticeTemplates.membershipRequest,
-        variables: {
-          company: input.companyName,
-          employer: input.actorName,
-        },
-      });
-
-      await appendNoticeOutbox(tx, {
-        availableAt: input.now,
-        payload: event.payload,
-      });
-    })
+  return Result.succeed(
+    admins.success.map(
+      (admin) =>
+        ({
+          availableAt: input.now,
+          recipient: { email: admin.email, userId: String(admin.id) },
+          relatedId: input.claimSlug,
+          relatedType: "membership",
+          template: adminNoticeTemplates.membershipRequest,
+          variables: {
+            company: input.companyName,
+            employer: input.actorName,
+          },
+        }) satisfies NoticeEvent
+    )
   );
-
-  return Result.succeed(undefined);
 };
 
 const companiesWhere = (query: {
@@ -679,7 +671,11 @@ const requestMembershipInTransaction = async (
   });
 
   if (active !== null) {
-    return toMembershipRow(active);
+    return Result.map(toMembershipRow(active), (membership) => ({
+      auditEvents: [],
+      membership,
+      noticeEvents: [],
+    }));
   }
 
   const claimResult = decodeRowResult(
@@ -702,15 +698,17 @@ const requestMembershipInTransaction = async (
 
   const claim = claimResult.success;
 
-  await appendAuditRow(tx, {
-    action: "membership.request",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { companyId: company.slug },
-    outcome: "done",
-    targetId: claim.slug,
-    targetType: "employer_claim",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "membership.request",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { companyId: company.slug },
+      outcome: "done",
+      targetId: claim.slug,
+      targetType: "employer_claim",
+    },
+  ];
 
   const notified = await notifyMembershipAdmins(tx, {
     actorName: input.actorName,
@@ -723,7 +721,11 @@ const requestMembershipInTransaction = async (
     return Result.fail(notified.failure);
   }
 
-  return toMembershipRow(claim);
+  return Result.map(toMembershipRow(claim), (membership) => ({
+    auditEvents,
+    membership,
+    noticeEvents: notified.success satisfies NoticeEvent[],
+  }));
 };
 
 const decideCompanyInTransaction = async (
@@ -780,17 +782,23 @@ const decideCompanyInTransaction = async (
       slug: randomUUID(),
     },
   });
-  await appendAuditRow(tx, {
-    action: `company.${input.decision}`,
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { reason: input.reason },
-    outcome: "done",
-    targetId: company.slug,
-    targetType: "company",
-  });
 
-  return toCompanyDetail(updated);
+  const auditEvents: AuditInput[] = [
+    {
+      action: `company.${input.decision}`,
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { reason: input.reason },
+      outcome: "done",
+      targetId: company.slug,
+      targetType: "company",
+    },
+  ];
+
+  return Result.map(toCompanyDetail(updated), (detail) => ({
+    auditEvents,
+    company: detail,
+  }));
 };
 
 const decideMembershipInTransaction = async (
@@ -858,17 +866,22 @@ const decideMembershipInTransaction = async (
     return Result.fail(applied.failure);
   }
 
-  await appendAuditRow(tx, {
-    action: `membership.${input.decision}`,
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { reason: input.reason },
-    outcome: "done",
-    targetId: decodedClaim.slug,
-    targetType: "employer_claim",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: `membership.${input.decision}`,
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { reason: input.reason },
+      outcome: "done",
+      targetId: decodedClaim.slug,
+      targetType: "employer_claim",
+    },
+  ];
 
-  return toMembershipRow(updated);
+  return Result.map(toMembershipRow(updated), (membership) => ({
+    auditEvents,
+    membership,
+  }));
 };
 
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
@@ -1151,16 +1164,21 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               where: { id: decodedCompany.id },
             });
 
-            await appendAuditRow(tx, {
-              action: "company.resubmit",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              targetId: decodedCompany.slug,
-              targetType: "company",
-            });
+            const auditEvents: AuditInput[] = [
+              {
+                action: "company.resubmit",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                outcome: "done",
+                targetId: decodedCompany.slug,
+                targetType: "company",
+              },
+            ];
 
-            return toCompanyDetail(updated);
+            return Result.map(toCompanyDetail(updated), (detail) => ({
+              auditEvents,
+              company: detail,
+            }));
           })
       ),
 
@@ -1222,16 +1240,18 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                 userId: actorId,
               },
             });
-            await appendAuditRow(tx, {
-              action: "company.signup",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              targetId: company.slug,
-              targetType: "company",
-            });
 
             return Result.succeed({
+              auditEvents: [
+                {
+                  action: "company.signup",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  outcome: "done",
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ] satisfies AuditInput[],
               companyId: company.slug,
               membershipId: company.slug,
             });
@@ -1306,16 +1326,17 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               where: { id: actorId },
             });
 
-            await appendAuditRow(tx, {
-              action: "company.signup",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              targetId: company.slug,
-              targetType: "company",
-            });
-
             return Result.succeed({
+              auditEvents: [
+                {
+                  action: "company.signup",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  outcome: "done",
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ] satisfies AuditInput[],
               companyId: company.slug,
               membershipId: company.slug,
             });

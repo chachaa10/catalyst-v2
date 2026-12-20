@@ -3,6 +3,7 @@ import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
 import { findMatchingCompany } from "./find-matching-company";
+import { recordOrganizationAudits } from "./organization-events";
 import {
   organizationsConflictError,
   organizationsValidationError,
@@ -49,11 +50,18 @@ export const signupEmployer = Effect.fn("organizations.signupEmployer")(
           );
         }
 
-        return yield* repository.signupEmployer({
+        const outcome = yield* repository.signupEmployer({
           actorId: input.actor.userId,
           actorRole: input.actor.role,
           company: { ...input.company, address, name },
         });
+
+        yield* recordOrganizationAudits(outcome.auditEvents, "create_company");
+
+        return {
+          companyId: outcome.companyId,
+          membershipId: outcome.membershipId,
+        };
       })
     );
   }

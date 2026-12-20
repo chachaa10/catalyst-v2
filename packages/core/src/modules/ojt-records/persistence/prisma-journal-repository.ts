@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -9,11 +8,11 @@ import {
 } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type { OjtRecordsValidationReason } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type {
-  JournalDeleteResult,
   JournalRepositoryContract,
-  JournalSaveResult,
   JournalWorkspaceRead,
 } from "@core/modules/ojt-records/application/ports/journal-repository";
+import type { RecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
+import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import {
   dateOnlyToUtc,
   utcToDateOnly,
@@ -169,7 +168,8 @@ const saveOwnedEntry = async (
   placementId: bigint,
   entryId: string,
   input: SaveEntryInput,
-  journalDate: Date
+  journalDate: Date,
+  events: RecordedEvents
 ) => {
   const ownedRow = await tx.dailyJournal.findFirst({
     select: {
@@ -247,7 +247,7 @@ const saveOwnedEntry = async (
 
   const updated = updatedDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "journal.update",
     actorId: input.actorId,
     actorRole: "student",
@@ -256,15 +256,11 @@ const saveOwnedEntry = async (
     targetType: "daily_journal",
   });
 
-  return Result.map(
-    entryRowOf(updated),
-    (entry) =>
-      ({
-        created: false,
-        entry,
-        previousBody: owned.accomplishments,
-      }) satisfies JournalSaveResult
-  );
+  return Result.map(entryRowOf(updated), (entry) => ({
+    created: false,
+    entry,
+    previousBody: owned.accomplishments,
+  }));
 };
 
 const saveExistingEntry = async (
@@ -272,7 +268,8 @@ const saveExistingEntry = async (
   studentId: bigint,
   placementId: bigint,
   input: SaveEntryInput,
-  journalDate: Date
+  journalDate: Date,
+  events: RecordedEvents
 ) => {
   const existingRow = await tx.dailyJournal.findUnique({
     select: {
@@ -339,7 +336,7 @@ const saveExistingEntry = async (
 
   const saved = savedDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: restored ? "journal.create" : "journal.update",
     actorId: input.actorId,
     actorRole: "student",
@@ -348,20 +345,17 @@ const saveExistingEntry = async (
     targetType: "daily_journal",
   });
 
-  return Result.map(
-    entryRowOf(saved),
-    (entry) =>
-      ({
-        created: restored,
-        entry,
-        previousBody: restored ? null : existing.accomplishments,
-      }) satisfies JournalSaveResult
-  );
+  return Result.map(entryRowOf(saved), (entry) => ({
+    created: restored,
+    entry,
+    previousBody: restored ? null : existing.accomplishments,
+  }));
 };
 
 const saveEntryImpl = async (
   db: Database,
-  input: Parameters<JournalRepositoryContract["saveEntry"]>[0]
+  input: Parameters<JournalRepositoryContract["saveEntry"]>[0],
+  events: RecordedEvents
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
@@ -396,7 +390,8 @@ const saveEntryImpl = async (
       placement.id,
       input.entryId,
       input,
-      journalDate
+      journalDate,
+      events
     );
   }
 
@@ -405,7 +400,8 @@ const saveEntryImpl = async (
     studentId,
     placement.id,
     input,
-    journalDate
+    journalDate,
+    events
   );
 
   if (existing !== null) {
@@ -438,7 +434,7 @@ const saveEntryImpl = async (
 
   const created = createdDecoded.success;
 
-  await appendAuditRow(tx, {
+  events.audits.push({
     action: "journal.create",
     actorId: input.actorId,
     actorRole: "student",
@@ -447,23 +443,20 @@ const saveEntryImpl = async (
     targetType: "daily_journal",
   });
 
-  return Result.map(
-    entryRowOf(created),
-    (entry) =>
-      ({
-        created: true,
-        entry,
-        previousBody: null,
-      }) satisfies JournalSaveResult
-  );
+  return Result.map(entryRowOf(created), (entry) => ({
+    created: true,
+    entry,
+    previousBody: null,
+  }));
 };
 
 const buildPrismaJournalRepository = (db: Database) => {
   const repository: JournalRepositoryContract = {
     deleteEntry: (input) =>
-      dbResultCall(
-        "delete_journal_entry",
-        async () =>
+      dbResultCall("delete_journal_entry", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
           await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
@@ -494,7 +487,8 @@ const buildPrismaJournalRepository = (db: Database) => {
               data: { deletedAt: new Date(), deletedById: studentId },
               where: { id: entry.id },
             });
-            await appendAuditRow(tx, {
+
+            events.audits.push({
               action: "journal.delete",
               actorId: input.actorId,
               actorRole: "student",
@@ -506,9 +500,11 @@ const buildPrismaJournalRepository = (db: Database) => {
             return Result.succeed({
               entryDate: utcToDateOnly(entry.journalDate),
               id: entry.slug,
-            } satisfies JournalDeleteResult);
-          })
-      ),
+            });
+          }),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
 
     readWorkspace: (input) =>
       dbResultCall<JournalWorkspaceRead>("read_journal_entries", async () => {
@@ -580,10 +576,14 @@ const buildPrismaJournalRepository = (db: Database) => {
       }),
 
     saveEntry: (input) =>
-      dbResultCall(
-        "save_journal_entry",
-        async () => await saveEntryImpl(db, input)
-      ),
+      dbResultCall("save_journal_entry", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await saveEntryImpl(db, input, events),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
+        );
+      }),
   };
 
   return repository;

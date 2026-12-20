@@ -7,6 +7,7 @@ import { Effect } from "effect";
 
 import { identityConflictError } from "./identity-errors";
 import type { IdentityError } from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { TermsRepository } from "./ports/terms-repository";
 import { inIdentityTransaction } from "./transaction";
 
@@ -51,11 +52,20 @@ export const acknowledgeTerms = Effect.fn("identity.acknowledgeTerms")(
 
     const accepted = yield* inIdentityTransaction(
       "could_not_record_terms_acceptance",
-      repository.accept({
-        actorRole: input.actor.role,
-        requestId: input.requestId,
-        userId: input.actor.userId,
-        version: effective.version,
+      Effect.gen(function* acceptTermsTransaction() {
+        const outcome = yield* repository.accept({
+          actorRole: input.actor.role,
+          requestId: input.requestId,
+          userId: input.actor.userId,
+          version: effective.version,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_record_terms_acceptance"
+        );
+
+        return outcome.accepted;
       })
     );
 

@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { DocumentError } from "@core/modules/documents/application/document-errors";
 import type {
   DocumentType,
@@ -60,14 +61,20 @@ export interface CreateLibraryFileInput {
 }
 
 export interface CreateLibraryFileResult {
+  auditEvents: readonly AuditInput[];
   file: LibraryFileRow;
   replacedResume: LibraryFileRow | null;
 }
 
 export interface DocumentsRepositoryContract {
-  readonly createDocument: (
-    input: DocumentUploadInput
-  ) => Effect.Effect<{ id: string; scanStatus: ScanStatus }, DocumentError>;
+  readonly createDocument: (input: DocumentUploadInput) => Effect.Effect<
+    {
+      auditEvents: readonly AuditInput[];
+      id: string;
+      scanStatus: ScanStatus;
+    },
+    DocumentError
+  >;
   readonly findFile: (
     id: string
   ) => Effect.Effect<PrivateFile | null, DocumentError>;

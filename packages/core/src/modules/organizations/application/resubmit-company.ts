@@ -2,6 +2,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
+import { recordOrganizationAudits } from "./organization-events";
 import type { CompanyProfileInput } from "./ports/organizations-repository";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 import { inOrganizationsTransaction } from "./transaction";
@@ -24,15 +25,24 @@ export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
 
     return yield* inOrganizationsTransaction(
       "resubmit_company",
-      repository.resubmitCompany({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        company: {
-          ...input.company,
-          address: input.company.address.trim(),
-          name: input.company.name.trim(),
-        },
-        companyId: input.companyId,
+      Effect.gen(function* resubmitCompanyTransaction() {
+        const outcome = yield* repository.resubmitCompany({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          company: {
+            ...input.company,
+            address: input.company.address.trim(),
+            name: input.company.name.trim(),
+          },
+          companyId: input.companyId,
+        });
+
+        yield* recordOrganizationAudits(
+          outcome.auditEvents,
+          "resubmit_company"
+        );
+
+        return outcome.company;
       })
     );
   }

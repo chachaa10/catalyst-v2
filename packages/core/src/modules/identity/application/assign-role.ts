@@ -9,6 +9,7 @@ import {
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
@@ -69,12 +70,21 @@ export const assignRole = Effect.fn("identity.assignRole")(function* assignRole(
 
   return yield* inIdentityTransaction(
     "could_not_assign_the_role",
-    repository.createAssignment({
-      grantedBy: input.actor.userId,
-      role: input.role,
-      scopeId: input.scopeId,
-      scopeType: input.scopeType,
-      userId: input.userId,
+    Effect.gen(function* assignRoleTransaction() {
+      const outcome = yield* repository.createAssignment({
+        grantedBy: input.actor.userId,
+        role: input.role,
+        scopeId: input.scopeId,
+        scopeType: input.scopeType,
+        userId: input.userId,
+      });
+
+      yield* recordIdentityAudits(
+        outcome.auditEvents,
+        "could_not_assign_the_role"
+      );
+
+      return outcome.assignment;
     })
   );
 });

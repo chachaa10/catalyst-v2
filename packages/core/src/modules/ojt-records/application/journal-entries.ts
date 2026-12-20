@@ -9,6 +9,7 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
+import { recordOjtAudits } from "./ojt-event-recording";
 import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { JournalRepository } from "./ports/journal-repository";
@@ -152,11 +153,21 @@ export const saveJournalNote = Effect.fn("ojt-records.saveJournalNote")(
 
     return yield* inOjtRecordsTransaction(
       "save_journal_entry",
-      repository.saveEntry({
-        actorId: input.actor.userId,
-        body: input.body.trim(),
-        entryDate: input.entryDate,
-        entryId,
+      Effect.gen(function* saveJournalNoteTransaction() {
+        const outcome = yield* repository.saveEntry({
+          actorId: input.actor.userId,
+          body: input.body.trim(),
+          entryDate: input.entryDate,
+          entryId,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_journal_entry");
+
+        return {
+          created: outcome.created,
+          entry: outcome.entry,
+          previousBody: outcome.previousBody,
+        };
       })
     );
   }
@@ -175,9 +186,15 @@ export const deleteJournalNote = Effect.fn("ojt-records.deleteJournalNote")(
 
     return yield* inOjtRecordsTransaction(
       "delete_journal_entry",
-      repository.deleteEntry({
-        actorId: input.actor.userId,
-        entryId: input.entryId,
+      Effect.gen(function* deleteJournalNoteTransaction() {
+        const outcome = yield* repository.deleteEntry({
+          actorId: input.actor.userId,
+          entryId: input.entryId,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "delete_journal_entry");
+
+        return { entryDate: outcome.entryDate, id: outcome.id };
       })
     );
   }

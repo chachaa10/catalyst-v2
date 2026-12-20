@@ -2,6 +2,8 @@ import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+import type { RecordedAuditEvents } from "./recorded-events";
+
 export interface JournalPlacementView {
   adviserName: string | null;
   companyName: string;
@@ -28,13 +30,13 @@ export interface JournalWorkspaceRead {
   placement: JournalPlacementView | null;
 }
 
-export interface JournalSaveResult {
+export interface JournalSaveResult extends RecordedAuditEvents {
   created: boolean;
   entry: JournalEntryRow;
   previousBody: string | null;
 }
 
-export interface JournalDeleteResult {
+export interface JournalDeleteResult extends RecordedAuditEvents {
   entryDate: string;
   id: string;
 }
