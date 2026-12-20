@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
@@ -14,7 +15,13 @@
 	import Pager from "#lib/admin/components/pager.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { formatStatus, matchCount } from "#lib/admin/format.ts";
+	import {
+		rosterListView,
+		studentRosterCell,
+		studentRowKey,
+		studentSelectable,
+	} from "#lib/admin/roster-presentation.ts";
+	import type { StudentRow } from "#lib/admin/roster-presentation.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
@@ -28,27 +35,7 @@
 
 	let busy = $state(false);
 
-	const initialsFor = (name: string) =>
-		name
-			.trim()
-			.split(/\s+/u)
-			.filter((part) => part !== "")
-			.slice(0, 2)
-			.map((part) => part.charAt(0).toUpperCase())
-			.join("") || "?";
-
-	type StudentRow = Extract<PageData["students"], { ok: true }>["value"]["rows"][number];
-
-	const columns = [
-		{ id: "studentId", label: "Student ID", value: (student: StudentRow) => student.studentId },
-		{ id: "student", label: "Student", value: (student: StudentRow) => student.name },
-		{ id: "program", label: "Program", value: (student: StudentRow) => student.programCode },
-		{ id: "section", label: "Section", value: (student: StudentRow) => student.sectionCode },
-		{ id: "year", label: "Year", align: "right", value: (student: StudentRow) => student.yearLevel },
-		{ id: "account", label: "Account", value: (student: StudentRow) => formatStatus(student.accountState) },
-		{ id: "placement", label: "Placement", value: (student: StudentRow) => formatStatus(student.placementState) },
-		{ id: "action", label: "Action", sortable: false, fixed: true, value: (student: StudentRow) => student.name },
-	] as const;
+	const view = $derived(rosterListView(data));
 </script>
 
 <svelte:head>
@@ -81,73 +68,69 @@
 	{/if}
 
 	<FilterBar
-		search={data.search}
+		search={view.search}
 		searchLabel="Search by name, student ID, email, program, or section (optional)"
 		searchPlaceholder="Search students…"
 	/>
 
-	{#if data.students.ok}
-		{#if data.students.value.total === 0}
+	{#if view.ok}
+		{#if view.total === 0}
 			<FeedbackState
 				kind="empty"
 				title="No students found"
-				description={data.search ? "No student matches the search." : "Students will appear here after you add or import them."}
+				description={view.emptyDescription}
 			/>
 		{:else}
 			{#snippet cell(student: StudentRow, columnId: string)}
-				{#if columnId === "studentId"}
-					<span class="font-medium tabular-nums">{student.studentId}</span>
-				{:else if columnId === "student"}
+				{@const entry = studentRosterCell(student, columnId)}
+				{#if entry.kind === "studentId"}
+					<span class="font-medium tabular-nums">{entry.text}</span>
+				{:else if entry.kind === "student"}
 					<a
 						class="flex items-center gap-2 focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
-						href={resolve("/(admin)/admin/students/[id]", { id: student.id })}
+						href={resolve(toAppPath(entry.href))}
 					>
 						<span
 							class="grid size-7 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-semibold text-secondary-foreground"
 							aria-hidden="true"
 						>
-							{initialsFor(student.name)}
+							{entry.initials}
 						</span>
 						<span class="flex min-w-0 flex-col gap-[2px]">
-							<span class="font-semibold text-foreground">{student.name}</span>
-							<span class="text-xs text-muted-foreground">{student.email || "Not set"}</span>
+							<span class="font-semibold text-foreground">{entry.name}</span>
+							<span class="text-xs text-muted-foreground">{entry.emailLabel}</span>
 						</span>
 					</a>
-				{:else if columnId === "program"}
-					<Badge
-						variant="secondary"
-						style={`background-color: var(--program-${student.programCode.toLowerCase()}-soft, var(--muted)); color: var(--program-${student.programCode.toLowerCase()}-ink, var(--muted-foreground))`}
-					>
-						{student.programCode}
+				{:else if entry.kind === "program"}
+					<Badge variant="secondary" style={entry.style}>
+						{entry.label}
 					</Badge>
-				{:else if columnId === "section"}
-					{student.sectionCode}
-				{:else if columnId === "year"}
-					<span class="tabular-nums">{student.yearLevel}</span>
-				{:else if columnId === "account"}
-					<StatusBadge label={formatStatus(student.accountState)} />
-				{:else if columnId === "placement"}
-					<StatusBadge label={formatStatus(student.placementState)} />
-				{:else if columnId === "action"}
-					<Button href={`/admin/students/${student.id}`} variant="ghost" size="sm" aria-label={`Edit ${student.name}`}>
+				{:else if entry.kind === "text"}
+					{entry.text}
+				{:else if entry.kind === "numeric"}
+					<span class="tabular-nums">{entry.text}</span>
+				{:else if entry.kind === "status"}
+					<StatusBadge label={entry.label} />
+				{:else if entry.kind === "action"}
+					<Button href={entry.href} variant="ghost" size="sm" aria-label={entry.ariaLabel}>
 						<HugeiconsIcon icon={PencilEdit02Icon} data-icon="inline-start" aria-hidden="true" />
-						Edit
+						{entry.label}
 					</Button>
 				{/if}
 			{/snippet}
 
 			<form novalidate method="POST" action="?/createAccounts" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }} class="flex flex-col gap-4">
 				<FlexibleTable
-					rows={data.students.value.rows}
-					{columns}
-					rowKey={(student: StudentRow) => student.id}
+					rows={view.rows}
+					columns={view.columns}
+					rowKey={studentRowKey}
 					{cell}
 					label="Students"
-					resultLabel={matchCount(data.students.value.total, "student")}
+					resultLabel={view.resultLabel}
 					manual
 					statusColumn="account"
 					selectionName="profileId"
-					selectable={(student: StudentRow) => student.accountState === "none"}
+					selectable={studentSelectable}
 				/>
 
 				<div class="flex flex-wrap items-center gap-3">
@@ -159,9 +142,9 @@
 				</div>
 			</form>
 
-			<Pager basePath="/admin/students" search={data.search} page={data.students.value.page} pageCount={data.students.value.pageCount} size={data.students.value.size} />
+			<Pager basePath="/admin/students" search={view.search} page={view.page} pageCount={view.pageCount} size={view.size} />
 		{/if}
 	{:else}
-		<FeedbackState kind="error" title="Students did not load" description={data.students.message} href="/admin/students" actionLabel="Retry" />
+		<FeedbackState kind="error" title="Students did not load" description={view.errorMessage} href="/admin/students" actionLabel="Retry" />
 	{/if}
 </div>
