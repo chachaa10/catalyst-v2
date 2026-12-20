@@ -23,7 +23,7 @@
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { cn } from "#lib/utils.js";
 
-	import type { DiscoveredPosting } from "@catalyst-v2/core/internships";
+	import type { DiscoveredPostingView } from "#lib/features/student/recruitment/shared/application-copy.ts";
 
 	import BookmarkButton from "./bookmark-button.svelte";
 	import EmployerMark from "#lib/features/student/recruitment/shared/employer-mark.svelte";
@@ -38,7 +38,7 @@
 		companyHref: string;
 		mode?: "full" | "split";
 		openFullHref?: string | null;
-		posting: DiscoveredPosting;
+		posting: DiscoveredPostingView;
 		returnTo?: string | null;
 	}
 

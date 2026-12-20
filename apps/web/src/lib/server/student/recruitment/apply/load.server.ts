@@ -1,13 +1,16 @@
 import {
-  consentText,
   getStudentApplyContext,
   getStudentPublicKey,
-  sharingAcknowledgmentText,
 } from "@catalyst-v2/core/applications";
-import type { StudentApplyContext } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
+import {
+  applyContextWithCopy,
+  consentText,
+  sharingAcknowledgmentText,
+} from "#lib/features/student/recruitment/shared/application-copy.ts";
+import type { ApplyContextView } from "#lib/features/student/recruitment/shared/application-copy.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
@@ -25,7 +28,7 @@ export type ApplyPageData =
         consentText: string;
         sharingAcknowledgmentText: string;
       };
-      context: StudentApplyContext;
+      context: ApplyContextView;
       kind: "ready";
       ownerKey: string;
       postingSlug: string;
@@ -82,7 +85,7 @@ export const loadApplyPageData = async (
 
   return {
     copy: { consentText, sharingAcknowledgmentText },
-    context: result.value,
+    context: applyContextWithCopy(result.value),
     kind: "ready",
     ownerKey: ownerKeyResult.value,
     postingSlug,

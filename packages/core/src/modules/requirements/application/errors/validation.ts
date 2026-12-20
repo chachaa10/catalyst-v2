@@ -1,4 +1,7 @@
-import type { RequirementFileProblemKind } from "@core/modules/requirements/domain/requirements-view";
+import type {
+  RequirementBlockedReason,
+  RequirementFileProblemKind,
+} from "@core/modules/requirements/domain/requirements-view";
 import { Data } from "effect";
 
 export type RequirementsValidationReason =
@@ -31,7 +34,7 @@ export interface RequirementsValidationFields {
   readonly allowedFormatsLabel?: string | undefined;
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
-  readonly reasons?: readonly string[] | undefined;
+  readonly reasons?: readonly RequirementBlockedReason[] | undefined;
 }
 
 export class RequirementsValidationError extends Data.TaggedError(
@@ -41,7 +44,7 @@ export class RequirementsValidationError extends Data.TaggedError(
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
   readonly reason: RequirementsValidationReason;
-  readonly reasons?: readonly string[] | undefined;
+  readonly reasons?: readonly RequirementBlockedReason[] | undefined;
   readonly transient: false;
 }> {}
 

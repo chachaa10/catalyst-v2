@@ -144,9 +144,69 @@ export interface RequirementNextAction {
   label: string;
 }
 
+export const requirementBlockedReasonCodes = [
+  "folder_all_ready",
+  "folder_placement_closed",
+  "folder_placement_required",
+  "folder_slot_missing",
+  "folder_slot_needs_revision",
+  "folder_slot_not_ready",
+  "folder_slot_rejected",
+  "folder_slot_superseded",
+  "folder_slot_waived",
+  "hours_below_target",
+  "hours_gate_not_open",
+  "hours_no_placement",
+  "hours_no_target",
+  "pef_below_target",
+  "pef_no_placement",
+  "pef_no_target",
+  "placement_closed",
+  "placement_required",
+  "requirement_superseded",
+  "requirement_waived",
+] as const;
+
+export type RequirementBlockedReasonCode =
+  (typeof requirementBlockedReasonCodes)[number];
+
+export interface RequirementBlockedReasonFacts {
+  readonly label: string | null;
+  readonly officialMinutes: number | null;
+  readonly targetMinutes: number | null;
+}
+
+export interface RequirementBlockedReason {
+  readonly code: RequirementBlockedReasonCode;
+  readonly facts: RequirementBlockedReasonFacts;
+}
+
+const requirementReason = (
+  code: RequirementBlockedReasonCode,
+  facts: {
+    readonly label?: string | null;
+    readonly officialMinutes?: number | null;
+    readonly targetMinutes?: number | null;
+  } = {}
+) =>
+  ({
+    code,
+    facts: {
+      label: facts.label ?? null,
+      officialMinutes: facts.officialMinutes ?? null,
+      targetMinutes: facts.targetMinutes ?? null,
+    },
+  }) satisfies RequirementBlockedReason;
+
+export interface RequirementFolderSummary {
+  readonly code: "folder_summary_ready" | "folder_summary_submit";
+  readonly readyCount: number;
+  readonly total: number;
+}
+
 export interface RequirementHoursView {
   approvedMinutes: number;
-  blockedReason: string | null;
+  blockedReason: RequirementBlockedReason | null;
   carryOverMinutes: number;
   gateOpen: boolean;
   officialMinutes: number;
@@ -193,7 +253,7 @@ export interface RequirementListItemView {
   isRequired: boolean;
   late: boolean;
   locked: boolean;
-  lockedReason: string | null;
+  lockedReason: RequirementBlockedReason | null;
   name: string;
   nextAction: RequirementNextAction | null;
   slug: string;
@@ -218,9 +278,9 @@ export interface InitialFolderItemView {
 }
 
 export interface InitialFolderView {
-  blockedReasons: string[];
+  blockedReasons: RequirementBlockedReason[];
   canSubmitFolder: boolean;
-  folderSummary: string;
+  folderSummary: RequirementFolderSummary;
   items: InitialFolderItemView[];
   missingLabels: string[];
   readyCount: number;
@@ -260,7 +320,7 @@ export interface RequirementDetailView {
   isRequired: boolean;
   late: boolean;
   locked: boolean;
-  lockedReason: string | null;
+  lockedReason: RequirementBlockedReason | null;
   maxSizeLabel: string;
   name: string;
   nextAction: RequirementNextAction | null;
@@ -280,7 +340,7 @@ export interface RequirementDetailView {
   submittedAt: string | null;
   template: RequirementTemplateView | null;
   templateLocked: boolean;
-  templateLockedReason: string | null;
+  templateLockedReason: RequirementBlockedReason | null;
   templateVersions: RequirementTemplateView[];
   versions: RequirementVersionView[];
 }
@@ -325,9 +385,6 @@ const formatsLabelOf = (labels: readonly string[]) => {
   return `${leading}, or ${last}`;
 };
 
-export const uploadErrorForAllowedFormats = (label: string) =>
-  label === "PDF" ? "Upload a PDF file." : `Upload a ${label} file.`;
-
 export const requirementFormatProfile = (allowedFileFormats: string | null) => {
   const tokens = new Set(
     (allowedFileFormats ?? "")
@@ -356,7 +413,6 @@ export const requirementFormatProfile = (allowedFileFormats: string | null) => {
     acceptedMimeTypes: keys.map((key) => formatMimes[key]),
     allowedFormats: labels,
     allowedFormatsLabel: label,
-    uploadError: uploadErrorForAllowedFormats(label),
   };
 };
 
@@ -415,40 +471,6 @@ export const requirementFileProblemFacts = (input: {
   return null;
 };
 
-export const requirementFileProblem = (input: {
-  acceptedMimeTypes: readonly string[];
-  allowedFormatsLabel: string;
-  maxBytes: number;
-  mimeType: string;
-  mode: "draft" | "submit";
-  scanStatus: string;
-  sizeBytes: number;
-}) => {
-  const problem = requirementFileProblemFacts(input);
-
-  if (problem === null) {
-    return null;
-  }
-
-  if (problem.kind === "file_failed_safety_check") {
-    return "This file failed the safety check. Upload a clean PDF before submitting.";
-  }
-
-  if (problem.kind === "file_infected_scan") {
-    return "The file failed the safety scan. Upload another file.";
-  }
-
-  if (problem.kind === "file_empty") {
-    return "The file is empty.";
-  }
-
-  if (problem.kind === "file_too_large") {
-    return "The file is larger than 10 MB.";
-  }
-
-  return uploadErrorForAllowedFormats(problem.allowedFormatsLabel);
-};
-
 const requirementScopeLabel = (scope: RequirementScopeFacts | null) => {
   if (scope === null) {
     return "School-wide";
@@ -464,18 +486,6 @@ const requirementScopeLabel = (scope: RequirementScopeFacts | null) => {
   ].filter((part): part is string => part !== null && part.trim().length > 0);
 
   return parts.length > 0 ? parts.join(" · ") : "School-wide";
-};
-
-export const requirementMinutesLabel = (minutes: number) => {
-  const whole = Math.max(0, Math.round(minutes));
-  const hours = Math.floor(whole / 60);
-  const rest = whole % 60;
-
-  if (hours === 0) {
-    return `${rest} min`;
-  }
-
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 };
 
 const manilaDayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -518,15 +528,17 @@ export const deriveRequirementHours = (
     targetMinutes !== null &&
     officialMinutes >= targetMinutes;
 
-  let blockedReason: string | null = null;
+  let blockedReason: RequirementBlockedReason | null = null;
 
   if (placement === null) {
-    blockedReason = "Confirm your placement to see the approved hours gate.";
+    blockedReason = requirementReason("hours_no_placement");
   } else if (targetMinutes === null) {
-    blockedReason =
-      "The school has not confirmed the hours target for this program.";
+    blockedReason = requirementReason("hours_no_target");
   } else if (!gateOpen) {
-    blockedReason = `Official approved hours are ${requirementMinutesLabel(officialMinutes)} of ${requirementMinutesLabel(targetMinutes)}. Final requirements open when official hours reach ${requirementMinutesLabel(targetMinutes)}.`;
+    blockedReason = requirementReason("hours_below_target", {
+      officialMinutes,
+      targetMinutes,
+    });
   }
 
   return {
@@ -550,14 +562,19 @@ const pefLockedReason = (
   hours: RequirementHoursView
 ) => {
   if (placement === null) {
-    return "The evaluation form opens after your placement is cleared and approved hours reach the target.";
+    return requirementReason("pef_no_placement");
   }
 
   if (hours.targetMinutes === null) {
-    return `The evaluation form opens after your school confirms the hours target. Official approved hours are ${requirementMinutesLabel(hours.officialMinutes)}.`;
+    return requirementReason("pef_no_target", {
+      officialMinutes: hours.officialMinutes,
+    });
   }
 
-  return `The evaluation form opens after approved hours reach the target. Official approved hours are ${requirementMinutesLabel(hours.officialMinutes)} of ${requirementMinutesLabel(hours.targetMinutes)}.`;
+  return requirementReason("pef_below_target", {
+    officialMinutes: hours.officialMinutes,
+    targetMinutes: hours.targetMinutes,
+  });
 };
 
 interface DerivedRequirementCore {
@@ -571,7 +588,7 @@ interface DerivedRequirementCore {
   late: boolean;
   latestSubmission: RequirementSubmissionFacts | null;
   locked: boolean;
-  lockedReason: string | null;
+  lockedReason: RequirementBlockedReason | null;
   nextAction: RequirementNextAction | null;
   rawStatus: string | null;
   replacementReady: boolean;
@@ -579,7 +596,7 @@ interface DerivedRequirementCore {
   statusLabel: string;
   template: RequirementTemplateView | null;
   templateLocked: boolean;
-  templateLockedReason: string | null;
+  templateLockedReason: RequirementBlockedReason | null;
   templateVersions: RequirementTemplateView[];
   versions: RequirementVersionView[];
 }
@@ -725,24 +742,30 @@ const lockedStateOf = (input: {
   statusKey: RequirementStatusKey;
 }) => {
   if (input.statusKey === "superseded") {
-    return { locked: true, lockedReason: "This requirement was superseded." };
+    return {
+      locked: true,
+      lockedReason: requirementReason("requirement_superseded"),
+    };
   }
 
   if (input.statusKey === "waived") {
-    return { locked: true, lockedReason: "This requirement was waived." };
+    return {
+      locked: true,
+      lockedReason: requirementReason("requirement_waived"),
+    };
   }
 
   if (input.placement === null) {
     return {
       locked: true,
-      lockedReason: "Requirements open after placement confirmation.",
+      lockedReason: requirementReason("placement_required"),
     };
   }
 
   if (input.placementClosed) {
     return {
       locked: true,
-      lockedReason: "This placement is closed. Records are read-only.",
+      lockedReason: requirementReason("placement_closed"),
     };
   }
 
@@ -750,8 +773,7 @@ const lockedStateOf = (input: {
     return {
       locked: true,
       lockedReason:
-        input.hours.blockedReason ??
-        "Final requirements open when official approved hours reach the target.",
+        input.hours.blockedReason ?? requirementReason("hours_gate_not_open"),
     };
   }
 
@@ -1075,28 +1097,29 @@ const folderSlotStateOf = (
   return state;
 };
 
+const folderSlotReasonByStatus: Record<
+  RequirementStatusKey,
+  RequirementBlockedReasonCode
+> = {
+  approved: "folder_slot_not_ready",
+  draft: "folder_slot_not_ready",
+  missing: "folder_slot_missing",
+  needs_revision: "folder_slot_needs_revision",
+  not_yet_available: "folder_slot_not_ready",
+  rejected: "folder_slot_rejected",
+  submitted: "folder_slot_not_ready",
+  superseded: "folder_slot_superseded",
+  under_review: "folder_slot_not_ready",
+  waived: "folder_slot_waived",
+};
+
 const folderSlotBlockedReason = (slot: FolderSlotState) => {
-  if (slot.requirementSlug === null || slot.statusKey === "missing") {
-    return `${slot.label} is missing. Upload a draft first.`;
-  }
+  const code =
+    slot.requirementSlug === null
+      ? "folder_slot_missing"
+      : folderSlotReasonByStatus[slot.statusKey];
 
-  if (slot.statusKey === "needs_revision") {
-    return `${slot.label} needs a corrected file after the adviser's feedback.`;
-  }
-
-  if (slot.statusKey === "superseded") {
-    return `${slot.label} was superseded.`;
-  }
-
-  if (slot.statusKey === "waived") {
-    return `${slot.label} was waived.`;
-  }
-
-  if (slot.statusKey === "rejected") {
-    return `${slot.label} was rejected. Request a correction through Help and requests.`;
-  }
-
-  return `${slot.label} is not ready for folder submission.`;
+  return requirementReason(code, { label: slot.label });
 };
 
 const folderBlockedReasonsOf = (input: {
@@ -1107,11 +1130,11 @@ const folderBlockedReasonsOf = (input: {
   slots: readonly FolderSlotState[];
 }) => {
   if (input.placement === null) {
-    return ["Confirm your placement before submitting the initial folder."];
+    return [requirementReason("folder_placement_required")];
   }
 
   if (input.closed) {
-    return ["This placement is closed. Records are read-only."];
+    return [requirementReason("folder_placement_closed")];
   }
 
   const reasons = input.slots.flatMap((slot) =>
@@ -1119,9 +1142,7 @@ const folderBlockedReasonsOf = (input: {
   );
 
   if (input.allReady && !input.anyNeedsSubmit) {
-    reasons.push(
-      "All three initial documents are already submitted or approved."
-    );
+    reasons.push(requirementReason("folder_all_ready"));
   }
 
   return reasons;
@@ -1160,11 +1181,11 @@ const buildInitialFolder = (
     slots,
   });
 
-  const baseSummary = `${readyCount} of ${slots.length} initial documents are ready.`;
-
-  const folderSummary = canSubmitFolder
-    ? `${baseSummary} Submit the folder to send drafts and corrections for review.`
-    : baseSummary;
+  const folderSummary: RequirementFolderSummary = {
+    code: canSubmitFolder ? "folder_summary_submit" : "folder_summary_ready",
+    readyCount,
+    total: slots.length,
+  };
 
   return {
     blockedReasons,

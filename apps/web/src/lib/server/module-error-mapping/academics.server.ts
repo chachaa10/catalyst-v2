@@ -27,6 +27,8 @@ import type {
   RequirementsValidationReason,
 } from "@catalyst-v2/core/requirements";
 
+import { requirementReasonCopyFor } from "#lib/features/student/requirements/copy.ts";
+
 import { unreachable } from "./shared.server.js";
 import type { ModuleFailure } from "./shared.server.js";
 
@@ -294,9 +296,13 @@ const requirementValidationMessage = (error: RequirementsValidationError) => {
   }
 
   if (error.reason === "folder_not_ready") {
-    return (
-      error.reasons?.join(" ") ?? "The initial folder is not ready to submit."
-    );
+    if (error.reasons === undefined) {
+      return "The initial folder is not ready to submit.";
+    }
+
+    return error.reasons
+      .map((reason) => requirementReasonCopyFor(reason) ?? "")
+      .join(" ");
   }
 
   return requirementValidationCopy[error.reason];

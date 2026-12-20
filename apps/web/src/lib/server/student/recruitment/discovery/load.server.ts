@@ -21,6 +21,7 @@ import {
   buildPostingsQuery,
   buildSavedSearchRerunHref,
 } from "#lib/features/student/recruitment/discovery/view.ts";
+import { discoveredPostingWithCopy } from "#lib/features/student/recruitment/shared/application-copy.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
@@ -102,12 +103,17 @@ export const loadExploreData = async (url: URL, locals: App.Locals) => {
     );
   }
 
-  const selected =
+  const selectedPosting =
     (query.posting === null
       ? undefined
       : result.value.items.find((item) => item.slug === query.posting)) ??
     result.value.items[0] ??
     null;
+
+  const selected =
+    selectedPosting === null
+      ? null
+      : discoveredPostingWithCopy(selectedPosting);
 
   return {
     kind: "postings",
@@ -146,7 +152,7 @@ export const loadPostingDetailData = async (
   return {
     kind: "ready",
     detailHref: `${url.pathname}${url.search}`,
-    posting: result.value,
+    posting: discoveredPostingWithCopy(result.value),
     returnHref,
   } satisfies PostingDetailData;
 };

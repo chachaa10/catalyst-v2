@@ -103,8 +103,7 @@
 		detail !== null &&
 			(detail.placement?.status === "completed" ||
 				detail.placement?.status === "cancelled" ||
-				detail.placement?.status === "terminated" ||
-				(detail.lockedReason?.toLowerCase().includes("read-only") ?? false))
+				detail.placement?.status === "terminated")
 	);
 
 	const terminalStatus = $derived(

@@ -282,7 +282,7 @@
 			</Alert.Description>
 		</Alert.Root>
 		<ul class="flex flex-col gap-3">
-			{#each context.blocked as problem (problem.code + problem.message)}
+			{#each context.blocked as problem (problem.code)}
 				<li class="rounded-xl border border-border bg-card p-4">
 					<p class="text-sm font-medium text-foreground">{problem.message}</p>
 					<p class="mt-1 text-sm leading-5 text-muted-foreground">{problem.nextStep}</p>

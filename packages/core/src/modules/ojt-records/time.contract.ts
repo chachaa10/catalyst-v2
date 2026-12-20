@@ -6,7 +6,7 @@ const explanationSchema = Schema.optional(
   Schema.String.pipe(
     Schema.check(
       Schema.isMaxLength(explanationMaxLength, {
-        message: `Keep the explanation to ${explanationMaxLength} characters or fewer.`,
+        message: "validation:explanation_too_long",
       })
     )
   )
@@ -16,13 +16,13 @@ export const timeIntervalSchema = Schema.Struct({
   end: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
-      Schema.isMinLength(1, { message: "Enter an end time." })
+      Schema.isMinLength(1, { message: "validation:end_time_required" })
     )
   ),
   start: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
-      Schema.isMinLength(1, { message: "Enter a start time." })
+      Schema.isMinLength(1, { message: "validation:start_time_required" })
     )
   ),
 });
@@ -31,12 +31,12 @@ export const timeEntrySchema = Schema.Struct({
   breakMinutes: Schema.optional(
     Schema.NumberFromString.pipe(
       Schema.check(
-        Schema.isInt({ message: "Enter break minutes as a whole number." }),
+        Schema.isInt({ message: "validation:break_minutes_integer" }),
         Schema.isGreaterThanOrEqualTo(0, {
-          message: "Break minutes cannot be negative.",
+          message: "validation:break_minutes_negative",
         }),
         Schema.isLessThanOrEqualTo(1440, {
-          message: "Break minutes must be one day or less.",
+          message: "validation:break_minutes_too_long",
         })
       )
     )
@@ -51,7 +51,7 @@ export const timeEntrySchema = Schema.Struct({
   intervals: Schema.Array(timeIntervalSchema).pipe(
     Schema.check(
       Schema.isMaxLength(maxTimeIntervals, {
-        message: `Use up to ${maxTimeIntervals} work intervals.`,
+        message: "validation:time_intervals_too_many",
       })
     ),
     Schema.withDecodingDefault(Effect.succeed([]))
@@ -66,7 +66,7 @@ export const timeEntrySchema = Schema.Struct({
       Schema.isTrimmed(),
       Schema.isMinLength(1),
       Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, {
-        message: "Enter a valid work date.",
+        message: "validation:work_date_invalid",
       })
     )
   ),

@@ -68,12 +68,27 @@ export interface StudentDocumentLibrary {
   resumes: StudentDocumentRef[];
 }
 
+export const studentApplyBlockerCodes = [
+  "already_applied",
+  "company_suspended",
+  "company_unverified",
+  "deadline_passed",
+  "enrollment_required",
+  "missing_endorsement",
+  "missing_resume",
+  "no_slots",
+  "ongoing_placement",
+  "ongoing_placement_exists",
+  "posting_program_mismatch",
+  "posting_year_level_too_low",
+  "reapply_blocked",
+] as const;
+
+export type StudentApplyBlockerCode = (typeof studentApplyBlockerCodes)[number];
+
 export interface StudentDocumentBlocker {
-  actionLabel: string;
-  code: string;
+  code: StudentApplyBlockerCode;
   href: string | null;
-  message: string;
-  nextStep: string;
 }
 
 export interface StudentApplyPosting {
