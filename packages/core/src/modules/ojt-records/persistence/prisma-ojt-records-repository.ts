@@ -11,9 +11,10 @@ import type {
   OjtWeeklyReportFacts,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   changeRequestRecordSchema,
@@ -35,6 +36,26 @@ const dateKeyOf = (value: Date | null | undefined) =>
     : value.toISOString().slice(0, 10);
 
 const requiredDateKeyOf = (value: Date) => value.toISOString().slice(0, 10);
+
+type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
+
+const decode = <A>(
+  reason: OjtRecordsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: OjtRecordsDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asOjtRecordsError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const overviewPlacementSelect = {
   adviser: { select: { name: true } },
@@ -69,53 +90,57 @@ interface HoursTotals {
 const overviewFactOf = (
   recordInput: OverviewPlacementRecord,
   hours: HoursTotals
-) => {
-  const record = decodeRow(overviewPlacementRecordSchema, recordInput);
-
-  return {
-    adviserName: record.adviser?.name ?? "",
-    approvedMinutes: hours.approvedMinutes,
-    carryOverMinutes: record.carryOverMinutes,
-    companyName: record.company.registeredName,
-    completedAt: isoOf(record.completedAt),
-    confirmedAt: record.confirmedAt.toISOString(),
-    deployedAt: isoOf(record.deployedAt),
-    endReason: record.endReason,
-    endedAt: isoOf(record.endedAt),
-    id: record.id.toString(),
-    officialCompletionDate: dateKeyOf(record.officialCompletionDate),
-    officialStartDate: dateKeyOf(record.officialStartDate),
-    pendingMinutes: hours.pendingMinutes,
-    positionTitle: record.positionTitle,
-    programCode: record.program.abbreviation,
-    programName: record.program.name,
-    requiredHoursSnapshot: record.requiredHoursSnapshot,
-    sectionName: record.section?.generatedName ?? null,
-    slug: record.slug,
-    source: record.source === "external" ? "external" : "portal",
-    status: record.status,
-  } satisfies OjtPlacementOverviewFacts;
-};
+) =>
+  Result.map(
+    decodeRowResult(overviewPlacementRecordSchema, recordInput),
+    (record) =>
+      ({
+        adviserName: record.adviser?.name ?? "",
+        approvedMinutes: hours.approvedMinutes,
+        carryOverMinutes: record.carryOverMinutes,
+        companyName: record.company.registeredName,
+        completedAt: isoOf(record.completedAt),
+        confirmedAt: record.confirmedAt.toISOString(),
+        deployedAt: isoOf(record.deployedAt),
+        endReason: record.endReason,
+        endedAt: isoOf(record.endedAt),
+        id: record.id.toString(),
+        officialCompletionDate: dateKeyOf(record.officialCompletionDate),
+        officialStartDate: dateKeyOf(record.officialStartDate),
+        pendingMinutes: hours.pendingMinutes,
+        positionTitle: record.positionTitle,
+        programCode: record.program.abbreviation,
+        programName: record.program.name,
+        requiredHoursSnapshot: record.requiredHoursSnapshot,
+        sectionName: record.section?.generatedName ?? null,
+        slug: record.slug,
+        source: record.source === "external" ? "external" : "portal",
+        status: record.status,
+      }) satisfies OjtPlacementOverviewFacts
+  );
 
 const hoursFromRows = (
   rowsInput: readonly { renderedMinutes: number | null; status: string }[]
-) => {
-  const rows = rowsInput.map((row) => decodeRow(hoursRowSchema, row));
-  let approvedMinutes = 0;
-  let pendingMinutes = 0;
+) =>
+  Result.map(
+    Result.all(rowsInput.map((row) => decodeRowResult(hoursRowSchema, row))),
+    (rows) => {
+      let approvedMinutes = 0;
+      let pendingMinutes = 0;
 
-  for (const row of rows) {
-    const minutes = row.renderedMinutes ?? 0;
+      for (const row of rows) {
+        const minutes = row.renderedMinutes ?? 0;
 
-    if (row.status === "approved") {
-      approvedMinutes += minutes;
-    } else if (row.status === "submitted") {
-      pendingMinutes += minutes;
+        if (row.status === "approved") {
+          approvedMinutes += minutes;
+        } else if (row.status === "submitted") {
+          pendingMinutes += minutes;
+        }
+      }
+
+      return { approvedMinutes, pendingMinutes } satisfies HoursTotals;
     }
-  }
-
-  return { approvedMinutes, pendingMinutes } satisfies HoursTotals;
-};
+  );
 
 const hoursFromGrouped = (
   rowsInput: readonly {
@@ -123,29 +148,34 @@ const hoursFromGrouped = (
     placementId: bigint;
     status: string;
   }[]
-) => {
-  const rows = rowsInput.map((row) => decodeRow(groupedMinutesRowSchema, row));
-  const totals = new Map<bigint, HoursTotals>();
+) =>
+  Result.map(
+    Result.all(
+      rowsInput.map((row) => decodeRowResult(groupedMinutesRowSchema, row))
+    ),
+    (rows) => {
+      const totals = new Map<bigint, HoursTotals>();
 
-  for (const row of rows) {
-    const current = totals.get(row.placementId) ?? {
-      approvedMinutes: 0,
-      pendingMinutes: 0,
-    };
+      for (const row of rows) {
+        const current = totals.get(row.placementId) ?? {
+          approvedMinutes: 0,
+          pendingMinutes: 0,
+        };
 
-    const minutes = row._sum.renderedMinutes ?? 0;
+        const minutes = row._sum.renderedMinutes ?? 0;
 
-    if (row.status === "approved") {
-      current.approvedMinutes += minutes;
-    } else if (row.status === "submitted") {
-      current.pendingMinutes += minutes;
+        if (row.status === "approved") {
+          current.approvedMinutes += minutes;
+        } else if (row.status === "submitted") {
+          current.pendingMinutes += minutes;
+        }
+
+        totals.set(row.placementId, current);
+      }
+
+      return totals;
     }
-
-    totals.set(row.placementId, current);
-  }
-
-  return totals;
-};
+  );
 
 const linkedPlacementSelect = {
   company: { select: { registeredName: true } },
@@ -160,18 +190,19 @@ type LinkedPlacementRecord = Prisma.PlacementGetPayload<{
   select: typeof linkedPlacementSelect;
 }>;
 
-const linkedPlacementFactOf = (recordInput: LinkedPlacementRecord) => {
-  const record = decodeRow(linkedPlacementRecordSchema, recordInput);
-
-  return {
-    companyName: record.company.registeredName,
-    officialCompletionDate: dateKeyOf(record.officialCompletionDate),
-    officialStartDate: dateKeyOf(record.officialStartDate),
-    positionTitle: record.positionTitle,
-    slug: record.slug,
-    status: record.status,
-  } satisfies OjtLinkedPlacementFacts;
-};
+const linkedPlacementFactOf = (recordInput: LinkedPlacementRecord) =>
+  Result.map(
+    decodeRowResult(linkedPlacementRecordSchema, recordInput),
+    (record) =>
+      ({
+        companyName: record.company.registeredName,
+        officialCompletionDate: dateKeyOf(record.officialCompletionDate),
+        officialStartDate: dateKeyOf(record.officialStartDate),
+        positionTitle: record.positionTitle,
+        slug: record.slug,
+        status: record.status,
+      }) satisfies OjtLinkedPlacementFacts
+  );
 
 const changeRequestSelect = {
   carryOverMinutesApproved: true,
@@ -192,27 +223,35 @@ type ChangeRequestRecord = Prisma.PlacementChangeRequestGetPayload<{
   select: typeof changeRequestSelect;
 }>;
 
-const changeRequestFactOf = (recordInput: ChangeRequestRecord) => {
-  const record = decodeRow(changeRequestRecordSchema, recordInput);
-
-  return {
-    carryOverMinutesApproved: record.carryOverMinutesApproved,
-    createdAt: record.createdAt.toISOString(),
-    decidedAt: isoOf(record.decidedAt),
-    id: record.id.toString(),
-    placement: linkedPlacementFactOf(record.placement),
-    reason: record.reason,
-    requestedByName: record.requestedBy?.name ?? null,
-    requestType: record.requestType,
-    resultingPlacement:
-      record.resultingPlacement === null
-        ? null
-        : linkedPlacementFactOf(record.resultingPlacement),
-    reviewerName: record.reviewer?.name ?? null,
-    slug: record.slug,
-    status: record.status,
-  } satisfies OjtPlacementChangeFacts;
-};
+const changeRequestFactOf = (recordInput: ChangeRequestRecord) =>
+  Result.flatMap(
+    decodeRowResult(changeRequestRecordSchema, recordInput),
+    (record) =>
+      Result.map(
+        Result.all({
+          placement: linkedPlacementFactOf(record.placement),
+          resultingPlacement:
+            record.resultingPlacement === null
+              ? Result.succeed(null)
+              : linkedPlacementFactOf(record.resultingPlacement),
+        }),
+        ({ placement, resultingPlacement }) =>
+          ({
+            carryOverMinutesApproved: record.carryOverMinutesApproved,
+            createdAt: record.createdAt.toISOString(),
+            decidedAt: isoOf(record.decidedAt),
+            id: record.id.toString(),
+            placement,
+            reason: record.reason,
+            requestedByName: record.requestedBy?.name ?? null,
+            requestType: record.requestType,
+            resultingPlacement,
+            reviewerName: record.reviewer?.name ?? null,
+            slug: record.slug,
+            status: record.status,
+          }) satisfies OjtPlacementChangeFacts
+      )
+  );
 
 const detailTimeRecordOrderBy: Prisma.TimeRecordOrderByWithRelationInput[] = [
   { workDate: "asc" },
@@ -410,159 +449,179 @@ const detailFactOf = (input: {
   priorHours: Map<bigint, HoursTotals>;
   priorRecords: OverviewPlacementRecord[];
 }) => {
-  const record = decodeRow(detailPlacementRecordSchema, input.record);
-  const hours = hoursFromRows(record.timeRecords);
-
-  const priorPlacements = input.priorRecords.map((prior) =>
-    overviewFactOf(prior, input.priorHours.get(prior.id) ?? emptyHours)
+  const recordResult = decodeRowResult(
+    detailPlacementRecordSchema,
+    input.record
   );
 
-  return {
-    adviserName: record.adviser?.name ?? "",
-    approvedMinutes: hours.approvedMinutes,
-    carryOverMinutes: record.carryOverMinutes,
-    changeRequests: input.changeRequests.map(changeRequestFactOf),
-    companyName: record.company.registeredName,
-    completedAt: isoOf(record.completedAt),
-    confirmedAt: record.confirmedAt.toISOString(),
-    deployedAt: isoOf(record.deployedAt),
-    documentSubmissions: record.documentSubmissions.map(submissionFactOf),
-    endReason: record.endReason,
-    endedAt: isoOf(record.endedAt),
-    id: record.id.toString(),
-    officialCompletionDate: dateKeyOf(record.officialCompletionDate),
-    officialStartDate: dateKeyOf(record.officialStartDate),
-    pendingMinutes: hours.pendingMinutes,
-    positionTitle: record.positionTitle,
-    priorPlacements,
-    programCode: record.program.abbreviation,
-    programName: record.program.name,
-    requiredHoursSnapshot: record.requiredHoursSnapshot,
-    schedule: record.schedule,
-    sectionName: record.section?.generatedName ?? null,
-    slug: record.slug,
-    source: record.source === "external" ? "external" : "portal",
-    status: record.status,
-    studentName: record.student.name,
-    supervisorContact: record.supervisorContact,
-    supervisorName: record.supervisorName,
-    timeRecords: record.timeRecords.map(timeRecordFactOf),
-    weeklyReports: record.weeklyReports.map(weeklyReportFactOf),
-    workArrangement: record.workArrangement ?? null,
-    workLocation: record.workLocation,
-  } satisfies OjtRecordsDetailFacts;
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
+
+  const hoursResult = hoursFromRows(record.timeRecords);
+
+  if (Result.isFailure(hoursResult)) {
+    return Result.fail(hoursResult.failure);
+  }
+
+  const hours = hoursResult.success;
+
+  return Result.map(
+    Result.all({
+      changeRequests: Result.all(input.changeRequests.map(changeRequestFactOf)),
+      priorPlacements: Result.all(
+        input.priorRecords.map((prior) =>
+          overviewFactOf(prior, input.priorHours.get(prior.id) ?? emptyHours)
+        )
+      ),
+    }),
+    ({ changeRequests, priorPlacements }) =>
+      ({
+        adviserName: record.adviser?.name ?? "",
+        approvedMinutes: hours.approvedMinutes,
+        carryOverMinutes: record.carryOverMinutes,
+        changeRequests,
+        companyName: record.company.registeredName,
+        completedAt: isoOf(record.completedAt),
+        confirmedAt: record.confirmedAt.toISOString(),
+        deployedAt: isoOf(record.deployedAt),
+        documentSubmissions: record.documentSubmissions.map(submissionFactOf),
+        endReason: record.endReason,
+        endedAt: isoOf(record.endedAt),
+        id: record.id.toString(),
+        officialCompletionDate: dateKeyOf(record.officialCompletionDate),
+        officialStartDate: dateKeyOf(record.officialStartDate),
+        pendingMinutes: hours.pendingMinutes,
+        positionTitle: record.positionTitle,
+        priorPlacements,
+        programCode: record.program.abbreviation,
+        programName: record.program.name,
+        requiredHoursSnapshot: record.requiredHoursSnapshot,
+        schedule: record.schedule,
+        sectionName: record.section?.generatedName ?? null,
+        slug: record.slug,
+        source: record.source === "external" ? "external" : "portal",
+        status: record.status,
+        studentName: record.student.name,
+        supervisorContact: record.supervisorContact,
+        supervisorName: record.supervisorName,
+        timeRecords: record.timeRecords.map(timeRecordFactOf),
+        weeklyReports: record.weeklyReports.map(weeklyReportFactOf),
+        workArrangement: record.workArrangement ?? null,
+        workLocation: record.workLocation,
+      }) satisfies OjtRecordsDetailFacts
+  );
 };
 
 const buildPrismaOjtRecordsRepository = (db: Database) =>
   ({
     readStudentRecordsDetail: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_placement_records"),
-        try: async () => {
-          const studentId = toBigIntId(input.userId);
+      dbResultCall("read_placement_records", async () => {
+        const studentId = toBigIntId(input.userId);
 
-          if (studentId === null) {
-            return null;
-          }
+        if (studentId === null) {
+          return Result.succeed(null);
+        }
 
-          const record = await db.placement.findFirst({
-            select: detailPlacementSelect,
-            where: { slug: input.placementSlug, studentId },
-          });
+        const record = await db.placement.findFirst({
+          select: detailPlacementSelect,
+          where: { slug: input.placementSlug, studentId },
+        });
 
-          if (record === null) {
-            return null;
-          }
+        if (record === null) {
+          return Result.succeed(null);
+        }
 
-          const [changeRequestRows, priorRecordRows] = await Promise.all([
-            db.placementChangeRequest.findMany({
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-              select: changeRequestSelect,
-              where: {
-                OR: [
-                  { placementId: record.id },
-                  { resultingPlacementId: record.id },
-                ],
-              },
-            }),
-            db.placement.findMany({
-              orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-              select: overviewPlacementSelect,
-              where: { id: { not: record.id }, studentId },
-            }),
-          ]);
+        const [changeRequestRows, priorRecordRows] = await Promise.all([
+          db.placementChangeRequest.findMany({
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: changeRequestSelect,
+            where: {
+              OR: [
+                { placementId: record.id },
+                { resultingPlacementId: record.id },
+              ],
+            },
+          }),
+          db.placement.findMany({
+            orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+            select: overviewPlacementSelect,
+            where: { id: { not: record.id }, studentId },
+          }),
+        ]);
 
-          const changeRequests = changeRequestRows.map((row) =>
-            decodeRow(changeRequestRecordSchema, row)
-          );
+        const priorIds = priorRecordRows.map((prior) => prior.id);
 
-          const priorRecords = priorRecordRows.map((row) =>
-            decodeRow(overviewPlacementRecordSchema, row)
-          );
+        const grouped =
+          priorIds.length === 0
+            ? []
+            : await db.timeRecord.groupBy({
+                _sum: { renderedMinutes: true },
+                by: ["placementId", "status"],
+                where: { placementId: { in: priorIds } },
+              });
 
-          const priorIds = priorRecords.map((prior) => prior.id);
-
-          const grouped =
-            priorIds.length === 0
-              ? []
-              : await db.timeRecord.groupBy({
-                  _sum: { renderedMinutes: true },
-                  by: ["placementId", "status"],
-                  where: { placementId: { in: priorIds } },
-                });
-
-          const priorHours = hoursFromGrouped(grouped);
-
-          return detailFactOf({
-            changeRequests,
+        return Result.flatMap(hoursFromGrouped(grouped), (priorHours) =>
+          detailFactOf({
+            changeRequests: changeRequestRows,
             priorHours,
-            priorRecords,
+            priorRecords: priorRecordRows,
             record,
-          });
-        },
+          })
+        );
       }),
     readStudentRecordsOverview: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_ojt_records"),
-        try: async () => {
-          const studentId = toBigIntId(input.userId);
+      dbResultCall("read_ojt_records", async () => {
+        const studentId = toBigIntId(input.userId);
 
-          if (studentId === null) {
-            return {
-              placements: [],
-              studentName: "",
-            } satisfies OjtRecordsOverviewFacts;
-          }
+        if (studentId === null) {
+          return Result.succeed({
+            placements: [],
+            studentName: "",
+          } satisfies OjtRecordsOverviewFacts);
+        }
 
-          const [student, records, grouped] = await Promise.all([
-            db.user.findUnique({
-              select: { name: true },
-              where: { id: studentId },
+        const [student, records, grouped] = await Promise.all([
+          db.user.findUnique({
+            select: { name: true },
+            where: { id: studentId },
+          }),
+          db.placement.findMany({
+            orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
+            select: overviewPlacementSelect,
+            where: { studentId },
+          }),
+          db.timeRecord.groupBy({
+            _sum: { renderedMinutes: true },
+            by: ["placementId", "status"],
+            where: { studentId },
+          }),
+        ]);
+
+        return Result.flatMap(hoursFromGrouped(grouped), (hours) => {
+          const studentRowResult =
+            student === null
+              ? Result.succeed(null)
+              : decodeRowResult(nameRowSchema, student);
+
+          const studentNameResult = Result.all({ studentRowResult }).pipe(
+            Result.map(({ studentRowResult: row }) => row?.name ?? "")
+          );
+
+          return Result.map(
+            Result.all({
+              placements: Result.all(
+                records.map((record) =>
+                  overviewFactOf(record, hours.get(record.id) ?? emptyHours)
+                )
+              ),
+              studentName: studentNameResult,
             }),
-            db.placement.findMany({
-              orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-              select: overviewPlacementSelect,
-              where: { studentId },
-            }),
-            db.timeRecord.groupBy({
-              _sum: { renderedMinutes: true },
-              by: ["placementId", "status"],
-              where: { studentId },
-            }),
-          ]);
-
-          const hours = hoursFromGrouped(grouped);
-
-          const studentRow =
-            student === null ? null : decodeRow(nameRowSchema, student);
-
-          return {
-            placements: records.map((record) =>
-              overviewFactOf(record, hours.get(record.id) ?? emptyHours)
-            ),
-            studentName: studentRow?.name ?? "",
-          } satisfies OjtRecordsOverviewFacts;
-        },
+            (value) => value satisfies OjtRecordsOverviewFacts
+          );
+        });
       }),
   }) satisfies Parameters<typeof OjtRecordsRepository.of>[0];
 

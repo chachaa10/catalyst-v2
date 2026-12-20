@@ -32,10 +32,11 @@ import {
 } from "@core/modules/ojt-records/domain/records-workflow";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   draftTimeRowSchema,
@@ -64,6 +65,26 @@ type TransactionClient = DatabaseClient;
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
+
+type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
+
+const decode = <A>(
+  reason: OjtRecordsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: OjtRecordsDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asOjtRecordsError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
 
 const runOnClient = async <A>(
   client: DatabaseClient,
@@ -143,24 +164,34 @@ const resolveFile = async (client: TransactionClient, slug: string) => {
     throw validationError("file_choose_again");
   }
 
-  return decodeRow(workflowFileRowSchema, file);
+  const decoded = decodeRowResult(workflowFileRowSchema, file);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed(decoded.success);
 };
 
 const requireOwnedCleanFile = async (
   client: TransactionClient,
   input: { slug: string; uploaderId: bigint }
 ) => {
-  const file = await resolveFile(client, input.slug);
+  const fileResult = await resolveFile(client, input.slug);
 
-  if (file.uploadedById !== input.uploaderId) {
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  if (fileResult.success.uploadedById !== input.uploaderId) {
     throw validationError("file_not_owned");
   }
 
-  if (file.scanStatus !== "clean") {
+  if (fileResult.success.scanStatus !== "clean") {
     throw conflictError("file_not_ready_review");
   }
 
-  return file;
+  return fileResult;
 };
 
 const placementCoreSelect = {
@@ -218,11 +249,11 @@ const approvedMinutesFor = async (
     where: { placementId: placement.id, status: "approved" },
   });
 
-  const rows = rawRows.map((row) => decodeRow(hoursRowSchema, row));
-
-  return (
-    placement.carryOverMinutes +
-    rows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0)
+  return Result.map(
+    Result.all(rawRows.map((row) => decodeRowResult(hoursRowSchema, row))),
+    (rows) =>
+      placement.carryOverMinutes +
+      rows.reduce((total, row) => total + (row.renderedMinutes ?? 0), 0)
   );
 };
 
@@ -245,7 +276,13 @@ const activePlacementFor = async (
     throw conflictError("student_no_active_placement");
   }
 
-  return decodeRow(workflowPlacementRecordSchema, placement);
+  const decoded = decodeRowResult(workflowPlacementRecordSchema, placement);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed(decoded.success);
 };
 
 const queueStudentNotice = async (
@@ -330,7 +367,7 @@ const ensureRequirement = async (
   });
 
   if (existing !== null) {
-    return decodeRow(idRowSchema, existing);
+    return decodeRowResult(idRowSchema, existing);
   }
 
   const scope: Prisma.RequirementCreateInput = {
@@ -355,7 +392,7 @@ const ensureRequirement = async (
     select: { id: true },
   });
 
-  return decodeRow(idRowSchema, created);
+  return decodeRowResult(idRowSchema, created);
 };
 
 const narrativeRequirementSlug = (placementSlug: string) =>
@@ -381,8 +418,17 @@ const appendVersions = async (
     where: { submissionId: input.submissionId },
   });
 
-  const baseVersion =
-    latest === null ? 0 : decodeRow(versionNoRowSchema, latest).versionNo;
+  let baseVersion = 0;
+
+  if (latest !== null) {
+    const decoded = decodeRowResult(versionNoRowSchema, latest);
+
+    if (Result.isFailure(decoded)) {
+      return Result.fail(decoded.failure);
+    }
+
+    baseVersion = decoded.success.versionNo;
+  }
 
   await Promise.all(
     input.files.map(
@@ -399,6 +445,8 @@ const appendVersions = async (
         })
     )
   );
+
+  return Result.succeed(null);
 };
 
 const submissionSelect = {
@@ -472,7 +520,13 @@ const readSubmission = async (client: TransactionClient, slug: string) => {
     throw notFoundError("submission");
   }
 
-  return decodeRow(workflowSubmissionRecordSchema, record);
+  const decoded = decodeRowResult(workflowSubmissionRecordSchema, record);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed(decoded.success);
 };
 
 const findSubmissionFor = async (
@@ -488,9 +542,17 @@ const findSubmissionFor = async (
     },
   });
 
-  return record === null
-    ? null
-    : decodeRow(workflowSubmissionRecordSchema, record);
+  if (record === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(workflowSubmissionRecordSchema, record);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed(decoded.success);
 };
 
 const narrativeStatusOf: (
@@ -510,32 +572,34 @@ const narrativeStatusOf: (
 const toNarrativeRow = (
   recordInput: SubmissionRecord,
   approvedMinutes: number
-) => {
-  const record = decodeRow(workflowSubmissionRecordSchema, recordInput);
+) =>
+  Result.map(
+    decodeRowResult(workflowSubmissionRecordSchema, recordInput),
+    (record) => {
+      const status: "accepted" | "in_review" | "returned" = narrativeStatusOf(
+        record.status
+      );
 
-  const status: "accepted" | "in_review" | "returned" = narrativeStatusOf(
-    record.status
+      const latest = Math.max(
+        0,
+        ...record.documentSubmissionVersions.map((version) => version.versionNo)
+      );
+
+      const accepted = status === "accepted";
+
+      return {
+        decidedAt: record.reviewedAt?.toISOString() ?? null,
+        documentId: record.documentSubmissionVersions.at(-1)?.file.slug ?? "",
+        id: record.slug,
+        recordedMinutes: accepted ? approvedMinutes : null,
+        returnReason: status === "returned" ? record.reviewFeedback : null,
+        revision: latest,
+        status,
+        submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+        targetMinutes: accepted ? targetMinutesOf(record.placement) : null,
+      };
+    }
   );
-
-  const latest = Math.max(
-    0,
-    ...record.documentSubmissionVersions.map((version) => version.versionNo)
-  );
-
-  const accepted = status === "accepted";
-
-  return {
-    decidedAt: record.reviewedAt?.toISOString() ?? null,
-    documentId: record.documentSubmissionVersions.at(-1)?.file.slug ?? "",
-    id: record.slug,
-    recordedMinutes: accepted ? approvedMinutes : null,
-    returnReason: status === "returned" ? record.reviewFeedback : null,
-    revision: latest,
-    status,
-    submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
-    targetMinutes: accepted ? targetMinutesOf(record.placement) : null,
-  };
-};
 
 const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
   status
@@ -563,28 +627,27 @@ const warRowOf = (input: {
     weekStartDate: Date;
   };
   studentName: string;
-}) => {
-  const record = decodeRow(warRowRecordSchema, input.record);
+}) =>
+  Result.map(decodeRowResult(warRowRecordSchema, input.record), (record) => {
+    const status: "recorded" | "returned" | "in_review" = warStatusOf(
+      record.status
+    );
 
-  const status: "recorded" | "returned" | "in_review" = warStatusOf(
-    record.status
-  );
-
-  return {
-    contentSha256: record.supportingFile?.checksumSha256 ?? "",
-    decidedAt: record.reviewedAt?.toISOString() ?? null,
-    documentId: record.supportingFile?.slug ?? "",
-    id: record.slug,
-    recordedMinutes: status === "recorded" ? input.minutes : null,
-    reportId: record.slug,
-    returnReason: status === "returned" ? record.reviewFeedback : null,
-    revision: 1,
-    status,
-    studentName: input.studentName,
-    submittedAt: (record.submittedAt ?? new Date()).toISOString(),
-    weekStart: record.weekStartDate.toISOString(),
-  };
-};
+    return {
+      contentSha256: record.supportingFile?.checksumSha256 ?? "",
+      decidedAt: record.reviewedAt?.toISOString() ?? null,
+      documentId: record.supportingFile?.slug ?? "",
+      id: record.slug,
+      recordedMinutes: status === "recorded" ? input.minutes : null,
+      reportId: record.slug,
+      returnReason: status === "returned" ? record.reviewFeedback : null,
+      revision: 1,
+      status,
+      studentName: input.studentName,
+      submittedAt: (record.submittedAt ?? new Date()).toISOString(),
+      weekStart: record.weekStartDate.toISOString(),
+    };
+  });
 
 const weeklySelect = {
   id: true,
@@ -628,9 +691,10 @@ const weekMinutesIn = async (
     },
   });
 
-  const rows = rawRows.map((row) => decodeRow(draftTimeRowSchema, row));
-
-  return rows.reduce((total, row) => total + netOf(row), 0);
+  return Result.map(
+    Result.all(rawRows.map((row) => decodeRowResult(draftTimeRowSchema, row))),
+    (rows) => rows.reduce((total, row) => total + netOf(row), 0)
+  );
 };
 
 const dayTimes = (day: WarDayInput) => {
@@ -668,7 +732,13 @@ const decideNarrativeTx = async (
   tx: TransactionClient,
   input: DecideNarrativeInput
 ) => {
-  const record = await readSubmission(tx, input.submissionId);
+  const recordResult = await readSubmission(tx, input.submissionId);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
 
   if (!record.requirement.slug.startsWith("narrative-report")) {
     throw notFoundError("report");
@@ -719,10 +789,22 @@ const decideNarrativeTx = async (
       variables: { reason: input.reason, status: "returned" },
     });
 
-    return toNarrativeRow(await readSubmission(tx, record.slug), 0);
+    const updatedResult = await readSubmission(tx, record.slug);
+
+    if (Result.isFailure(updatedResult)) {
+      return Result.fail(updatedResult.failure);
+    }
+
+    return toNarrativeRow(updatedResult.success, 0);
   }
 
-  const recordedMinutes = await approvedMinutesFor(tx, placement);
+  const recordedMinutesResult = await approvedMinutesFor(tx, placement);
+
+  if (Result.isFailure(recordedMinutesResult)) {
+    return Result.fail(recordedMinutesResult.failure);
+  }
+
+  const recordedMinutes = recordedMinutesResult.success;
   const targetMinutes = targetMinutesOf(placement);
   const gate = hoursGate({ recordedMinutes, targetMinutes });
 
@@ -767,7 +849,13 @@ const decideNarrativeTx = async (
     variables: { status: "accepted" },
   });
 
-  return toNarrativeRow(await readSubmission(tx, record.slug), recordedMinutes);
+  const updatedResult = await readSubmission(tx, record.slug);
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  return toNarrativeRow(updatedResult.success, recordedMinutes);
 };
 
 interface DecideWarInput {
@@ -788,7 +876,13 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
     throw notFoundError("signed_report");
   }
 
-  const record = decodeRow(workflowWeeklyRecordSchema, recordRow);
+  const decoded = decodeRowResult(workflowWeeklyRecordSchema, recordRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const record = decoded.success;
 
   const actorId = actorBigInt(input.actor);
 
@@ -905,7 +999,7 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
     });
   }
 
-  const updated = decodeRow(
+  const updatedDecoded = decodeRowResult(
     workflowWeeklyRecordSchema,
     await tx.weeklyReport.findUniqueOrThrow({
       select: weeklySelect,
@@ -913,14 +1007,24 @@ const decideWarTx = async (tx: TransactionClient, input: DecideWarInput) => {
     })
   );
 
-  const minutes = await weekMinutesIn(tx, {
+  if (Result.isFailure(updatedDecoded)) {
+    return Result.fail(updatedDecoded.failure);
+  }
+
+  const updated = updatedDecoded.success;
+
+  const minutesResult = await weekMinutesIn(tx, {
     placementId,
     weekEnd: updated.weekEndDate,
     weekStart: updated.weekStartDate,
   });
 
+  if (Result.isFailure(minutesResult)) {
+    return Result.fail(minutesResult.failure);
+  }
+
   return warRowOf({
-    minutes,
+    minutes: minutesResult.success,
     record: updated,
     studentName: record.placement.student.name,
   });
@@ -932,7 +1036,13 @@ const saveWarDraftTx = async (
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placement = await activePlacementFor(tx, studentId);
+  const placementResult = await activePlacementFor(tx, studentId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
   const weekStart = weekStartOf(input.weekStart);
   const weekEnd = endOfWeek(weekStart);
 
@@ -945,28 +1055,58 @@ const saveWarDraftTx = async (
     },
   });
 
-  const overlap =
-    overlapRow === null ? null : decodeRow(weekStartDateRowSchema, overlapRow);
+  const overlapDecoded =
+    overlapRow === null
+      ? Result.succeed(null)
+      : decodeRowResult(weekStartDateRowSchema, overlapRow);
+
+  if (Result.isFailure(overlapDecoded)) {
+    return Result.fail(overlapDecoded.failure);
+  }
 
   if (
-    overlap !== null &&
-    overlap.weekStartDate.getTime() !== weekStart.getTime()
+    overlapDecoded.success !== null &&
+    overlapDecoded.success.weekStartDate.getTime() !== weekStart.getTime()
   ) {
     throw conflictError("report_week_overlaps");
   }
 
-  const existingRow = await tx.weeklyReport.findUnique({
-    select: { id: true, slug: true, status: true },
-    where: {
-      placementId_weekStartDate: {
-        placementId: placement.id,
-        weekStartDate: weekStart,
+  const [existingRow, lockedRow] = await Promise.all([
+    tx.weeklyReport.findUnique({
+      select: { id: true, slug: true, status: true },
+      where: {
+        placementId_weekStartDate: {
+          placementId: placement.id,
+          weekStartDate: weekStart,
+        },
       },
-    },
+    }),
+    tx.timeRecord.findFirst({
+      select: { id: true },
+      where: {
+        placementId: placement.id,
+        status: { in: ["submitted", "approved", "rejected"] },
+        workDate: { gte: weekStart, lte: weekEnd },
+      },
+    }),
+  ]);
+
+  const rowsDecoded = Result.all({
+    existing:
+      existingRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(weeklyOwnedRowSchema, existingRow),
+    locked:
+      lockedRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(idRowSchema, lockedRow),
   });
 
-  const existing =
-    existingRow === null ? null : decodeRow(weeklyOwnedRowSchema, existingRow);
+  if (Result.isFailure(rowsDecoded)) {
+    return Result.fail(rowsDecoded.failure);
+  }
+
+  const { existing, locked } = rowsDecoded.success;
 
   if (existing?.status === "submitted") {
     throw conflictError("signed_copy_adviser_holds");
@@ -976,17 +1116,7 @@ const saveWarDraftTx = async (
     throw conflictError("report_already_counts");
   }
 
-  const lockedRow = await tx.timeRecord.findFirst({
-    select: { id: true },
-    where: {
-      placementId: placement.id,
-      status: { in: ["submitted", "approved", "rejected"] },
-      workDate: { gte: weekStart, lte: weekEnd },
-    },
-  });
-
-  if (lockedRow !== null) {
-    decodeRow(idRowSchema, lockedRow);
+  if (locked !== null) {
     throw conflictError("signed_copy_on_file");
   }
 
@@ -1010,7 +1140,13 @@ const saveWarDraftTx = async (
           where: { id: existing.id },
         });
 
-  const weekly = decodeRow(idSlugRowSchema, weeklyRow);
+  const weeklyDecoded = decodeRowResult(idSlugRowSchema, weeklyRow);
+
+  if (Result.isFailure(weeklyDecoded)) {
+    return Result.fail(weeklyDecoded.failure);
+  }
+
+  const weekly = weeklyDecoded.success;
 
   await tx.timeRecord.deleteMany({
     where: {
@@ -1020,7 +1156,7 @@ const saveWarDraftTx = async (
     },
   });
 
-  const createdDays = await Promise.all(
+  const createdDayResults = await Promise.all(
     input.days.map(async (day) => {
       const workDate = dateOnly(new Date(day.workDate));
 
@@ -1046,7 +1182,13 @@ const saveWarDraftTx = async (
         },
       });
 
-      const journal = decodeRow(idRowSchema, journalRow);
+      const journalDecoded = decodeRowResult(idRowSchema, journalRow);
+
+      if (Result.isFailure(journalDecoded)) {
+        return Result.fail(journalDecoded.failure);
+      }
+
+      const journal = journalDecoded.success;
 
       const times = dayTimes(day);
 
@@ -1066,11 +1208,26 @@ const saveWarDraftTx = async (
         select: { slug: true },
       });
 
-      const created = decodeRow(slugRowSchema, createdRow);
+      const createdDecoded = decodeRowResult(slugRowSchema, createdRow);
 
-      return { id: created.slug, workDate: day.workDate };
+      if (Result.isFailure(createdDecoded)) {
+        return Result.fail(createdDecoded.failure);
+      }
+
+      return Result.succeed({
+        id: createdDecoded.success.slug,
+        workDate: day.workDate,
+      });
     })
   );
+
+  const createdDaysResult = Result.all(createdDayResults);
+
+  if (Result.isFailure(createdDaysResult)) {
+    return Result.fail(createdDaysResult.failure);
+  }
+
+  const createdDays = createdDaysResult.success;
 
   await appendAuditRow(tx, {
     action: "weekly_report.draft",
@@ -1086,7 +1243,7 @@ const saveWarDraftTx = async (
     targetType: "weekly_report",
   });
 
-  return {
+  return Result.succeed({
     days: input.days.map((day, index) => ({
       ...day,
       id: createdDays[index]?.id ?? day.workDate,
@@ -1099,7 +1256,24 @@ const saveWarDraftTx = async (
     ),
     weekStart: weekStart.toISOString(),
     weeklyMinutes: weekMinutes(input.days),
-  } satisfies WarReportRow;
+  } satisfies WarReportRow);
+};
+
+const reconcileSignedFile = async (
+  tx: TransactionClient,
+  file: { checksumSha256: string | null; id: bigint },
+  contentSha256: string
+) => {
+  if (file.checksumSha256 !== null && file.checksumSha256 !== contentSha256) {
+    throw validationError("hash_mismatch");
+  }
+
+  if (file.checksumSha256 === null) {
+    await tx.file.update({
+      data: { checksumSha256: contentSha256 },
+      where: { id: file.id },
+    });
+  }
 };
 
 const submitSignedWarTx = async (
@@ -1108,45 +1282,80 @@ const submitSignedWarTx = async (
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placement = await activePlacementFor(tx, studentId);
+  const [placementResult, fileResult] = await Promise.all([
+    activePlacementFor(tx, studentId),
+    requireOwnedCleanFile(tx, {
+      slug: input.documentId,
+      uploaderId: studentId,
+    }),
+  ]);
 
-  const file = await requireOwnedCleanFile(tx, {
-    slug: input.documentId,
-    uploaderId: studentId,
+  const initial = Result.all({
+    placement: placementResult,
+    file: fileResult,
   });
 
-  if (
-    file.checksumSha256 !== null &&
-    file.checksumSha256 !== input.contentSha256
-  ) {
-    throw validationError("hash_mismatch");
+  if (Result.isFailure(initial)) {
+    return Result.fail(initial.failure);
   }
 
-  if (file.checksumSha256 === null) {
-    await tx.file.update({
-      data: { checksumSha256: input.contentSha256 },
-      where: { id: file.id },
-    });
-  }
+  const { placement, file } = initial.success;
+
+  await reconcileSignedFile(tx, file, input.contentSha256);
 
   const weekStart = weekStartOf(input.weekStart);
   const weekEnd = endOfWeek(weekStart);
 
-  const duplicateRow = await tx.weeklyReport.findFirst({
-    orderBy: { submittedAt: "desc" },
-    select: weeklySelect,
-    where: {
-      placementId: placement.id,
-      supportingFile: {
-        checksumSha256: input.contentSha256,
+  const [duplicateRow, overlapRow, existingRow] = await Promise.all([
+    tx.weeklyReport.findFirst({
+      orderBy: { submittedAt: "desc" },
+      select: weeklySelect,
+      where: {
+        placementId: placement.id,
+        supportingFile: {
+          checksumSha256: input.contentSha256,
+        },
       },
-    },
+    }),
+    tx.weeklyReport.findFirst({
+      select: { weekStartDate: true },
+      where: {
+        placementId: placement.id,
+        weekEndDate: { gte: weekStart },
+        weekStartDate: { lte: weekEnd },
+      },
+    }),
+    tx.weeklyReport.findUnique({
+      select: { id: true, status: true },
+      where: {
+        placementId_weekStartDate: {
+          placementId: placement.id,
+          weekStartDate: weekStart,
+        },
+      },
+    }),
+  ]);
+
+  const rowsDecoded = Result.all({
+    duplicate:
+      duplicateRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(workflowWeeklyRecordSchema, duplicateRow),
+    overlap:
+      overlapRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(weekStartDateRowSchema, overlapRow),
+    existing:
+      existingRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(existingPlacementRowSchema, existingRow),
   });
 
-  const duplicate =
-    duplicateRow === null
-      ? null
-      : decodeRow(workflowWeeklyRecordSchema, duplicateRow);
+  if (Result.isFailure(rowsDecoded)) {
+    return Result.fail(rowsDecoded.failure);
+  }
+
+  const { duplicate, overlap, existing } = rowsDecoded.success;
 
   if (duplicate !== null) {
     if (duplicate.weekStartDate.getTime() === weekStart.getTime()) {
@@ -1160,39 +1369,12 @@ const submitSignedWarTx = async (
     throw conflictError("signed_report_already_on_file");
   }
 
-  const overlapRow = await tx.weeklyReport.findFirst({
-    select: { weekStartDate: true },
-    where: {
-      placementId: placement.id,
-      weekEndDate: { gte: weekStart },
-      weekStartDate: { lte: weekEnd },
-    },
-  });
-
-  const overlap =
-    overlapRow === null ? null : decodeRow(weekStartDateRowSchema, overlapRow);
-
   if (
     overlap !== null &&
     overlap.weekStartDate.getTime() !== weekStart.getTime()
   ) {
     throw conflictError("report_week_overlaps");
   }
-
-  const existingRow = await tx.weeklyReport.findUnique({
-    select: { id: true, status: true },
-    where: {
-      placementId_weekStartDate: {
-        placementId: placement.id,
-        weekStartDate: weekStart,
-      },
-    },
-  });
-
-  const existing =
-    existingRow === null
-      ? null
-      : decodeRow(existingPlacementRowSchema, existingRow);
 
   if (existing?.status === "approved") {
     throw conflictError("report_already_counts");
@@ -1233,7 +1415,13 @@ const submitSignedWarTx = async (
           where: { id: existing.id },
         });
 
-  const weekly = decodeRow(workflowWeeklyRecordSchema, weeklyRow);
+  const weeklyDecoded = decodeRowResult(workflowWeeklyRecordSchema, weeklyRow);
+
+  if (Result.isFailure(weeklyDecoded)) {
+    return Result.fail(weeklyDecoded.failure);
+  }
+
+  const weekly = weeklyDecoded.success;
 
   await appendAuditRow(tx, {
     action: "weekly_report.submit",
@@ -1256,19 +1444,104 @@ const submitSignedWarTx = async (
   });
 };
 
+const submitNewNarrative = async (
+  tx: TransactionClient,
+  input: WorkflowInput<"submitNarrative">,
+  context: {
+    file: { id: bigint };
+    now: Date;
+    placement: { id: bigint };
+    recordedMinutes: number;
+    requirementId: bigint;
+    studentId: bigint;
+    targetMinutes: number | null;
+  }
+) => {
+  const {
+    file,
+    now,
+    placement,
+    recordedMinutes,
+    requirementId,
+    studentId,
+    targetMinutes,
+  } = context;
+
+  const createdRow = await tx.documentSubmission.create({
+    data: {
+      placementId: placement.id,
+      requirementId,
+      slug: randomUUID(),
+      status: "submitted",
+      studentId,
+      submittedAt: now,
+    },
+    select: { id: true, slug: true },
+  });
+
+  const createdDecoded = decodeRowResult(idSlugRowSchema, createdRow);
+
+  if (Result.isFailure(createdDecoded)) {
+    return Result.fail(createdDecoded.failure);
+  }
+
+  const created = createdDecoded.success;
+
+  const appendedResult = await appendVersions(tx, {
+    files: [{ fileId: file.id }],
+    notes: { revision: 1 },
+    submissionId: created.id,
+    uploadedById: studentId,
+  });
+
+  if (Result.isFailure(appendedResult)) {
+    return Result.fail(appendedResult.failure);
+  }
+
+  await appendAuditRow(tx, {
+    action: "narrative.submit",
+    actorId: input.actorId,
+    actorRole: "student",
+    metadata: { recordedMinutes, targetMinutes },
+    outcome: "done",
+    targetId: created.slug,
+    targetType: "document_submission",
+  });
+
+  const updatedResult = await readSubmission(tx, created.slug);
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  return toNarrativeRow(updatedResult.success, 0);
+};
+
 const submitNarrativeTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitNarrative">
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placement = await activePlacementFor(tx, studentId);
+  const placementResult = await activePlacementFor(tx, studentId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
 
   if (placement.slug !== input.placementId) {
     throw notFoundError("placement");
   }
 
-  const recordedMinutes = await approvedMinutesFor(tx, placement);
+  const recordedMinutesResult = await approvedMinutesFor(tx, placement);
+
+  if (Result.isFailure(recordedMinutesResult)) {
+    return Result.fail(recordedMinutesResult.failure);
+  }
+
+  const recordedMinutes = recordedMinutesResult.success;
   const targetMinutes = targetMinutesOf(placement);
   const gate = hoursGate({ recordedMinutes, targetMinutes });
 
@@ -1276,12 +1549,18 @@ const submitNarrativeTx = async (
     throw gateConflict(targetMinutes);
   }
 
-  const file = await requireOwnedCleanFile(tx, {
+  const fileResult = await requireOwnedCleanFile(tx, {
     slug: input.documentId,
     uploaderId: studentId,
   });
 
-  const requirement = await ensureRequirement(tx, {
+  if (Result.isFailure(fileResult)) {
+    return Result.fail(fileResult.failure);
+  }
+
+  const file = fileResult.success;
+
+  const requirementResult = await ensureRequirement(tx, {
     createdById: studentId,
     name: "Narrative report",
     placement,
@@ -1290,10 +1569,22 @@ const submitNarrativeTx = async (
     termId: placement.enrollment?.termId ?? null,
   });
 
-  const existing = await findSubmissionFor(tx, {
+  if (Result.isFailure(requirementResult)) {
+    return Result.fail(requirementResult.failure);
+  }
+
+  const requirement = requirementResult.success;
+
+  const existingResult = await findSubmissionFor(tx, {
     placementId: placement.id,
     requirementSlug: narrativeRequirementSlug(placement.slug),
   });
+
+  if (Result.isFailure(existingResult)) {
+    return Result.fail(existingResult.failure);
+  }
+
+  const existing = existingResult.success;
 
   if (
     existing !== null &&
@@ -1307,37 +1598,15 @@ const submitNarrativeTx = async (
   const now = new Date();
 
   if (existing === null) {
-    const createdRow = await tx.documentSubmission.create({
-      data: {
-        placementId: placement.id,
-        requirementId: requirement.id,
-        slug: randomUUID(),
-        status: "submitted",
-        studentId,
-        submittedAt: now,
-      },
-      select: { id: true, slug: true },
+    return await submitNewNarrative(tx, input, {
+      file,
+      now,
+      placement,
+      recordedMinutes,
+      requirementId: requirement.id,
+      studentId,
+      targetMinutes,
     });
-
-    const created = decodeRow(idSlugRowSchema, createdRow);
-
-    await appendVersions(tx, {
-      files: [{ fileId: file.id }],
-      notes: { revision: 1 },
-      submissionId: created.id,
-      uploadedById: studentId,
-    });
-    await appendAuditRow(tx, {
-      action: "narrative.submit",
-      actorId: input.actorId,
-      actorRole: "student",
-      metadata: { recordedMinutes, targetMinutes },
-      outcome: "done",
-      targetId: created.slug,
-      targetType: "document_submission",
-    });
-
-    return toNarrativeRow(await readSubmission(tx, created.slug), 0);
   }
 
   const revision =
@@ -1356,12 +1625,18 @@ const submitNarrativeTx = async (
     },
     where: { id: existing.id },
   });
-  await appendVersions(tx, {
+
+  const appendedResult = await appendVersions(tx, {
     files: [{ fileId: file.id }],
     notes: { revision },
     submissionId: existing.id,
     uploadedById: studentId,
   });
+
+  if (Result.isFailure(appendedResult)) {
+    return Result.fail(appendedResult.failure);
+  }
+
   await appendAuditRow(tx, {
     action: "narrative.submit",
     actorId: input.actorId,
@@ -1372,7 +1647,13 @@ const submitNarrativeTx = async (
     targetType: "document_submission",
   });
 
-  return toNarrativeRow(await readSubmission(tx, existing.slug), 0);
+  const updatedResult = await readSubmission(tx, existing.slug);
+
+  if (Result.isFailure(updatedResult)) {
+    return Result.fail(updatedResult.failure);
+  }
+
+  return toNarrativeRow(updatedResult.success, 0);
 };
 
 const getProgressFor = async (
@@ -1385,10 +1666,19 @@ const getProgressFor = async (
   });
 
   if (placementRow === null) {
-    return null;
+    return Result.succeed(null);
   }
 
-  const placement = decodeRow(workflowPlacementRecordSchema, placementRow);
+  const placementDecoded = decodeRowResult(
+    workflowPlacementRecordSchema,
+    placementRow
+  );
+
+  if (Result.isFailure(placementDecoded)) {
+    return Result.fail(placementDecoded.failure);
+  }
+
+  const placement = placementDecoded.success;
 
   const actorId = actorBigInt(input.actor);
 
@@ -1398,7 +1688,7 @@ const getProgressFor = async (
     placement.studentId === actorId;
 
   if (!scoped) {
-    return null;
+    return Result.succeed(null);
   }
 
   const rawDrafts = await client.timeRecord.findMany({
@@ -1411,20 +1701,35 @@ const getProgressFor = async (
     where: { placementId: placement.id, status: "draft" },
   });
 
-  const drafts = rawDrafts.map((row) => decodeRow(draftTimeRowSchema, row));
+  const draftsDecoded = Result.all(
+    rawDrafts.map((row) => decodeRowResult(draftTimeRowSchema, row))
+  );
+
+  if (Result.isFailure(draftsDecoded)) {
+    return Result.fail(draftsDecoded.failure);
+  }
+
+  const hoursResult = await approvedMinutesFor(client, placement);
+
+  if (Result.isFailure(hoursResult)) {
+    return Result.fail(hoursResult.failure);
+  }
 
   const progress: PlacementProgress = {
     completionStatus: placement.status === "completed" ? "completed" : null,
     hours: {
-      recordedMinutes: await approvedMinutesFor(client, placement),
+      recordedMinutes: hoursResult.success,
       targetMinutes: targetMinutesOf(placement),
     },
     placementId: placement.slug,
     studentName: placement.student.name,
-    weeklyMinutes: drafts.reduce((total, row) => total + netOf(row), 0),
+    weeklyMinutes: draftsDecoded.success.reduce(
+      (total, row) => total + netOf(row),
+      0
+    ),
   };
 
-  return progress;
+  return Result.succeed(progress);
 };
 
 const listNarrativesFor = async (
@@ -1462,9 +1767,17 @@ const listNarrativesFor = async (
     },
   });
 
-  const records = rawRecords.map((row) =>
-    decodeRow(workflowSubmissionRecordSchema, row)
+  const recordsDecoded = Result.all(
+    rawRecords.map((row) =>
+      decodeRowResult(workflowSubmissionRecordSchema, row)
+    )
   );
+
+  if (Result.isFailure(recordsDecoded)) {
+    return Result.fail(recordsDecoded.failure);
+  }
+
+  const records = recordsDecoded.success;
 
   const placementById = new Map(
     records.map((record) => [record.placement.id, record.placement] as const)
@@ -1477,10 +1790,24 @@ const listNarrativesFor = async (
     )
   );
 
-  const minutesByPlacement = new Map(minuteEntries);
+  const minutesResult = Result.all(
+    minuteEntries.map(([placementId, minutes]) =>
+      Result.all({ minutes }).pipe(
+        Result.map(({ minutes: value }) => [placementId, value] as const)
+      )
+    )
+  );
 
-  return records.map((record) =>
-    toNarrativeRow(record, minutesByPlacement.get(record.placement.id) ?? 0)
+  if (Result.isFailure(minutesResult)) {
+    return Result.fail(minutesResult.failure);
+  }
+
+  const minutesByPlacement = new Map(minutesResult.success);
+
+  return Result.all(
+    records.map((record) =>
+      toNarrativeRow(record, minutesByPlacement.get(record.placement.id) ?? 0)
+    )
   );
 };
 
@@ -1503,18 +1830,26 @@ const listWarQueueFor = async (
     where: { placement: placementWhere, status: "submitted" },
   });
 
-  const records = rawRecords.map((row) =>
-    decodeRow(workflowWeeklyRecordSchema, row)
+  const recordsDecoded = Result.all(
+    rawRecords.map((row) => decodeRowResult(workflowWeeklyRecordSchema, row))
   );
 
-  return records.map((record) => ({
-    ...warRowOf({
-      minutes: null,
-      record,
-      studentName: record.placement.student.name,
-    }),
-    placementId: record.placement.slug,
-  }));
+  if (Result.isFailure(recordsDecoded)) {
+    return Result.fail(recordsDecoded.failure);
+  }
+
+  return Result.all(
+    recordsDecoded.success.map((record) =>
+      Result.map(
+        warRowOf({
+          minutes: null,
+          record,
+          studentName: record.placement.student.name,
+        }),
+        (warRow) => ({ ...warRow, placementId: record.placement.slug })
+      )
+    )
+  );
 };
 
 const listWarReportsFor = async (
@@ -1523,7 +1858,13 @@ const listWarReportsFor = async (
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placement = await activePlacementFor(client, studentId);
+  const placementResult = await activePlacementFor(client, studentId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
 
   const rawRecords = await client.weeklyReport.findMany({
     orderBy: { weekStartDate: "asc" },
@@ -1537,9 +1878,13 @@ const listWarReportsFor = async (
     where: { placementId: placement.id },
   });
 
-  const records = rawRecords.map((row) =>
-    decodeRow(warReportListRowSchema, row)
+  const recordsDecoded = Result.all(
+    rawRecords.map((row) => decodeRowResult(warReportListRowSchema, row))
   );
+
+  if (Result.isFailure(recordsDecoded)) {
+    return Result.fail(recordsDecoded.failure);
+  }
 
   const rawTimeRows = await client.timeRecord.findMany({
     orderBy: { workDate: "asc" },
@@ -1557,88 +1902,258 @@ const listWarReportsFor = async (
     },
   });
 
-  const timeRows = rawTimeRows.map((row) =>
-    decodeRow(warReportTimeRowSchema, row)
+  const timeRowsDecoded = Result.all(
+    rawTimeRows.map((row) => decodeRowResult(warReportTimeRowSchema, row))
   );
+
+  if (Result.isFailure(timeRowsDecoded)) {
+    return Result.fail(timeRowsDecoded.failure);
+  }
 
   const rawJournals = await client.dailyJournal.findMany({
     select: { accomplishments: true, journalDate: true },
     where: { deletedAt: null, placementId: placement.id },
   });
 
-  const journals = rawJournals.map((row) =>
-    decodeRow(warReportJournalRowSchema, row)
+  const journalsDecoded = Result.all(
+    rawJournals.map((row) => decodeRowResult(warReportJournalRowSchema, row))
   );
 
+  if (Result.isFailure(journalsDecoded)) {
+    return Result.fail(journalsDecoded.failure);
+  }
+
   const journalByDate = new Map(
-    journals.map((row) => [
+    journalsDecoded.success.map((row) => [
       dateOnly(row.journalDate).toISOString(),
       row.accomplishments,
     ])
   );
 
-  return records.map((record) => {
-    const days = timeRows
-      .filter(
-        (row) =>
-          row.workDate.getTime() >= record.weekStartDate.getTime() &&
-          row.workDate.getTime() <= record.weekEndDate.getTime()
-      )
-      .map((row) => ({
-        accomplishments:
-          journalByDate.get(dateOnly(row.workDate).toISOString()) ?? "",
-        id: row.slug,
-        netMinutes: netOf(row),
-        ranges: [
-          {
-            endMinute: minutesOfDay(row.timeOut),
-            startMinute: minutesOfDay(row.timeIn),
-          },
-        ],
-        workDate: row.workDate.toISOString(),
-      }));
+  return Result.all(
+    recordsDecoded.success.map((record) => {
+      const days = timeRowsDecoded.success
+        .filter(
+          (row) =>
+            row.workDate.getTime() >= record.weekStartDate.getTime() &&
+            row.workDate.getTime() <= record.weekEndDate.getTime()
+        )
+        .map((row) => ({
+          accomplishments:
+            journalByDate.get(dateOnly(row.workDate).toISOString()) ?? "",
+          id: row.slug,
+          netMinutes: netOf(row),
+          ranges: [
+            {
+              endMinute: minutesOfDay(row.timeOut),
+              startMinute: minutesOfDay(row.timeIn),
+            },
+          ],
+          workDate: row.workDate.toISOString(),
+        }));
 
-    return {
-      days,
-      draftUpdatedAt:
-        record.status === "draft" || record.status === "needs_revision"
-          ? record.updatedAt.toISOString()
-          : null,
-      weekEnd: record.weekEndDate.toISOString(),
-      weekNumber: weekNumberFor(
-        placement.officialStartDate ?? placement.confirmedAt,
-        record.weekStartDate
-      ),
-      weekStart: record.weekStartDate.toISOString(),
-      weeklyMinutes: weekMinutes(days),
-    };
-  });
+      return Result.succeed({
+        days,
+        draftUpdatedAt:
+          record.status === "draft" || record.status === "needs_revision"
+            ? record.updatedAt.toISOString()
+            : null,
+        weekEnd: record.weekEndDate.toISOString(),
+        weekNumber: weekNumberFor(
+          placement.officialStartDate ?? placement.confirmedAt,
+          record.weekStartDate
+        ),
+        weekStart: record.weekStartDate.toISOString(),
+        weeklyMinutes: weekMinutes(days),
+      });
+    })
+  );
 };
 
 type WorkflowInput<K extends keyof RecordsWorkflowRepositoryContract> =
   Parameters<RecordsWorkflowRepositoryContract[K]>[0];
 
+const deleteWarDraftImpl = async (
+  db: Database,
+  input: Parameters<RecordsWorkflowRepositoryContract["deleteWarDraft"]>[0]
+) => {
+  const tx = db;
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
+
+  const placementResult = await activePlacementFor(tx, studentId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
+  const weekStart = weekStartOf(input.weekStart);
+
+  const recordRow = await tx.weeklyReport.findUnique({
+    select: { id: true, slug: true, status: true },
+    where: {
+      placementId_weekStartDate: {
+        placementId: placement.id,
+        weekStartDate: weekStart,
+      },
+    },
+  });
+
+  if (recordRow === null) {
+    throw notFoundError("draft");
+  }
+
+  const recordDecoded = decodeRowResult(weeklyOwnedRowSchema, recordRow);
+
+  if (Result.isFailure(recordDecoded)) {
+    return Result.fail(recordDecoded.failure);
+  }
+
+  const record = recordDecoded.success;
+
+  if (record.status === "submitted" || record.status === "approved") {
+    throw conflictError("war_draft_signed_copy_on_file");
+  }
+
+  await tx.timeRecord.deleteMany({
+    where: {
+      placementId: placement.id,
+      status: { in: ["draft", "needs_revision"] },
+      workDate: { gte: weekStart, lte: endOfWeek(weekStart) },
+    },
+  });
+  await tx.weeklyReport.delete({ where: { id: record.id } });
+  await appendAuditRow(tx, {
+    action: "weekly_report.draft.delete",
+    actorId: input.actorId,
+    actorRole: "student",
+    outcome: "done",
+    targetId: record.slug,
+    targetType: "weekly_report",
+  });
+
+  return Result.succeed({ placementId: placement.slug });
+};
+
+const saveJournalEntryImpl = async (
+  db: Database,
+  input: Parameters<RecordsWorkflowRepositoryContract["saveJournalEntry"]>[0]
+) => {
+  const tx = db;
+  const studentId = requireBigInt(input.actorId, "student_record_missing");
+
+  const placementResult = await activePlacementFor(tx, studentId);
+
+  if (Result.isFailure(placementResult)) {
+    return Result.fail(placementResult.failure);
+  }
+
+  const placement = placementResult.success;
+  const journalDate = dateOnly(new Date(input.entryDate));
+
+  const entryId =
+    input.entryId === null || input.entryId.trim().length === 0
+      ? null
+      : input.entryId;
+
+  if (entryId !== null) {
+    const ownedRow = await tx.dailyJournal.findFirst({
+      select: { id: true },
+      where: { deletedAt: null, slug: entryId, studentId },
+    });
+
+    if (ownedRow === null) {
+      throw notFoundError("note");
+    }
+
+    const ownedDecoded = decodeRowResult(idRowSchema, ownedRow);
+
+    if (Result.isFailure(ownedDecoded)) {
+      return Result.fail(ownedDecoded.failure);
+    }
+
+    const updatedRow = await tx.dailyJournal.update({
+      data: {
+        accomplishments: input.body,
+        journalDate,
+        status: "saved",
+      },
+      select: {
+        accomplishments: true,
+        journalDate: true,
+        slug: true,
+        updatedAt: true,
+      },
+      where: { id: ownedDecoded.success.id },
+    });
+
+    return Result.map(
+      decodeRowResult(warJournalRowSchema, updatedRow),
+      (updated) => ({
+        body: updated.accomplishments,
+        entryDate: updated.journalDate.toISOString(),
+        id: updated.slug,
+        updatedAt: updated.updatedAt.toISOString(),
+      })
+    );
+  }
+
+  const savedRow = await tx.dailyJournal.upsert({
+    create: {
+      accomplishments: input.body,
+      journalDate,
+      placementId: placement.id,
+      slug: randomUUID(),
+      status: "saved",
+      studentId,
+    },
+    select: {
+      accomplishments: true,
+      journalDate: true,
+      slug: true,
+      updatedAt: true,
+    },
+    update: { accomplishments: input.body, status: "saved" },
+    where: {
+      placementId_journalDate: {
+        journalDate,
+        placementId: placement.id,
+      },
+    },
+  });
+
+  return Result.map(
+    decodeRowResult(warJournalRowSchema, savedRow),
+    (saved) => ({
+      body: saved.accomplishments,
+      entryDate: saved.journalDate.toISOString(),
+      id: saved.slug,
+      updatedAt: saved.updatedAt.toISOString(),
+    })
+  );
+};
+
 const buildPrismaRecordsWorkflowRepository = (db: Database) =>
   ({
     decideNarrative: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "save_report_decision"),
-        try: async () =>
+      dbResultCall(
+        "save_report_decision",
+        async () =>
           await runOnClient(
             db,
             async (tx) => await decideNarrativeTx(tx, input)
-          ),
-      }),
+          )
+      ),
     decideWar: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "save_report_decision"),
-        try: async () =>
-          await runOnClient(db, async (tx) => await decideWarTx(tx, input)),
-      }),
+      dbResultCall(
+        "save_report_decision",
+        async () =>
+          await runOnClient(db, async (tx) => await decideWarTx(tx, input))
+      ),
     deleteJournalEntry: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "delete_note"),
-        try: async () =>
+      dbResultCall(
+        "delete_note",
+        async () =>
           await runOnClient(db, async (tx) => {
             const studentId = requireBigInt(
               input.actorId,
@@ -1654,7 +2169,13 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
               throw notFoundError("note");
             }
 
-            const entry = decodeRow(idSlugRowSchema, entryRow);
+            const entryDecoded = decodeRowResult(idSlugRowSchema, entryRow);
+
+            if (Result.isFailure(entryDecoded)) {
+              return Result.fail(entryDecoded.failure);
+            }
+
+            const entry = entryDecoded.success;
 
             await tx.dailyJournal.update({
               data: { deletedAt: new Date(), deletedById: studentId },
@@ -1669,229 +2190,92 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
               targetType: "daily_journal",
             });
 
-            return { id: entry.slug };
-          }),
-      }),
+            return Result.succeed({ id: entry.slug });
+          })
+      ),
     listJournal: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_notes"),
-        try: async () => {
-          const studentId = requireBigInt(
-            input.actorId,
-            "student_record_missing"
-          );
+      dbResultCall("read_notes", async () => {
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
 
-          const rawEntries = await db.dailyJournal.findMany({
-            orderBy: [{ journalDate: "desc" }, { createdAt: "desc" }],
-            select: {
-              accomplishments: true,
-              journalDate: true,
-              slug: true,
-              updatedAt: true,
-            },
-            where: { deletedAt: null, studentId },
-          });
+        const rawEntries = await db.dailyJournal.findMany({
+          orderBy: [{ journalDate: "desc" }, { createdAt: "desc" }],
+          select: {
+            accomplishments: true,
+            journalDate: true,
+            slug: true,
+            updatedAt: true,
+          },
+          where: { deletedAt: null, studentId },
+        });
 
-          const entries = rawEntries.map((row) =>
-            decodeRow(warJournalRowSchema, row)
-          );
-
-          return entries.map((entry) => ({
-            body: entry.accomplishments,
-            entryDate: entry.journalDate.toISOString(),
-            id: entry.slug,
-            updatedAt: entry.updatedAt.toISOString(),
-          }));
-        },
+        return Result.all(
+          rawEntries.map((row) =>
+            Result.map(decodeRowResult(warJournalRowSchema, row), (entry) => ({
+              body: entry.accomplishments,
+              entryDate: entry.journalDate.toISOString(),
+              id: entry.slug,
+              updatedAt: entry.updatedAt.toISOString(),
+            }))
+          )
+        );
       }),
     saveJournalEntry: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "save_note"),
-        try: async () =>
-          await runOnClient(db, async (tx) => {
-            const studentId = requireBigInt(
-              input.actorId,
-              "student_record_missing"
-            );
-
-            const placement = await activePlacementFor(tx, studentId);
-            const journalDate = dateOnly(new Date(input.entryDate));
-
-            const entryId =
-              input.entryId === null || input.entryId.trim().length === 0
-                ? null
-                : input.entryId;
-
-            if (entryId !== null) {
-              const ownedRow = await tx.dailyJournal.findFirst({
-                select: { id: true },
-                where: { deletedAt: null, slug: entryId, studentId },
-              });
-
-              if (ownedRow === null) {
-                throw notFoundError("note");
-              }
-
-              const owned = decodeRow(idRowSchema, ownedRow);
-
-              const updated = decodeRow(
-                warJournalRowSchema,
-                await tx.dailyJournal.update({
-                  data: {
-                    accomplishments: input.body,
-                    journalDate,
-                    status: "saved",
-                  },
-                  select: {
-                    accomplishments: true,
-                    journalDate: true,
-                    slug: true,
-                    updatedAt: true,
-                  },
-                  where: { id: owned.id },
-                })
-              );
-
-              return {
-                body: updated.accomplishments,
-                entryDate: updated.journalDate.toISOString(),
-                id: updated.slug,
-                updatedAt: updated.updatedAt.toISOString(),
-              };
-            }
-
-            const saved = decodeRow(
-              warJournalRowSchema,
-              await tx.dailyJournal.upsert({
-                create: {
-                  accomplishments: input.body,
-                  journalDate,
-                  placementId: placement.id,
-                  slug: randomUUID(),
-                  status: "saved",
-                  studentId,
-                },
-                select: {
-                  accomplishments: true,
-                  journalDate: true,
-                  slug: true,
-                  updatedAt: true,
-                },
-                update: { accomplishments: input.body, status: "saved" },
-                where: {
-                  placementId_journalDate: {
-                    journalDate,
-                    placementId: placement.id,
-                  },
-                },
-              })
-            );
-
-            return {
-              body: saved.accomplishments,
-              entryDate: saved.journalDate.toISOString(),
-              id: saved.slug,
-              updatedAt: saved.updatedAt.toISOString(),
-            };
-          }),
-      }),
+      dbResultCall(
+        "save_note",
+        async () => await saveJournalEntryImpl(db, input)
+      ),
     deleteWarDraft: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "delete_draft"),
-        try: async () =>
-          await runOnClient(db, async (tx) => {
-            const studentId = requireBigInt(
-              input.actorId,
-              "student_record_missing"
-            );
-
-            const placement = await activePlacementFor(tx, studentId);
-            const weekStart = weekStartOf(input.weekStart);
-
-            const recordRow = await tx.weeklyReport.findUnique({
-              select: { id: true, slug: true, status: true },
-              where: {
-                placementId_weekStartDate: {
-                  placementId: placement.id,
-                  weekStartDate: weekStart,
-                },
-              },
-            });
-
-            if (recordRow === null) {
-              throw notFoundError("draft");
-            }
-
-            const record = decodeRow(weeklyOwnedRowSchema, recordRow);
-
-            if (record.status === "submitted" || record.status === "approved") {
-              throw conflictError("war_draft_signed_copy_on_file");
-            }
-
-            await tx.timeRecord.deleteMany({
-              where: {
-                placementId: placement.id,
-                status: { in: ["draft", "needs_revision"] },
-                workDate: { gte: weekStart, lte: endOfWeek(weekStart) },
-              },
-            });
-            await tx.weeklyReport.delete({ where: { id: record.id } });
-            await appendAuditRow(tx, {
-              action: "weekly_report.draft.delete",
-              actorId: input.actorId,
-              actorRole: "student",
-              outcome: "done",
-              targetId: record.slug,
-              targetType: "weekly_report",
-            });
-
-            return { placementId: placement.slug };
-          }),
-      }),
+      dbResultCall(
+        "delete_draft",
+        async () => await deleteWarDraftImpl(db, input)
+      ),
     saveWarDraft: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "save_draft"),
-        try: async () =>
-          await runOnClient(db, async (tx) => await saveWarDraftTx(tx, input)),
-      }),
+      dbResultCall(
+        "save_draft",
+        async () =>
+          await runOnClient(db, async (tx) => await saveWarDraftTx(tx, input))
+      ),
     submitSignedWar: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "submit_signed_report"),
-        try: async () =>
+      dbResultCall(
+        "submit_signed_report",
+        async () =>
           await runOnClient(
             db,
             async (tx) => await submitSignedWarTx(tx, input)
-          ),
-      }),
+          )
+      ),
     submitNarrative: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "submit_report"),
-        try: async () =>
+      dbResultCall(
+        "submit_report",
+        async () =>
           await runOnClient(
             db,
             async (tx) => await submitNarrativeTx(tx, input)
-          ),
-      }),
+          )
+      ),
     getProgress: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_placement"),
-        try: async () => await getProgressFor(db, input),
-      }),
+      dbResultCall(
+        "read_placement",
+        async () => await getProgressFor(db, input)
+      ),
     listNarratives: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_reports"),
-        try: async () => await listNarrativesFor(db, input),
-      }),
+      dbResultCall(
+        "read_reports",
+        async () => await listNarrativesFor(db, input)
+      ),
     listWarQueue: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_signed_reports"),
-        try: async () => await listWarQueueFor(db, input),
-      }),
+      dbResultCall(
+        "read_signed_reports",
+        async () => await listWarQueueFor(db, input)
+      ),
     listWarReports: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOjtRecordsError(cause, "read_weekly_reports"),
-        try: async () => await listWarReportsFor(db, input),
-      }),
+      dbResultCall(
+        "read_weekly_reports",
+        async () => await listWarReportsFor(db, input)
+      ),
   }) satisfies RecordsWorkflowRepositoryContract;
 
 export const createPrismaRecordsWorkflowRepository = () =>
