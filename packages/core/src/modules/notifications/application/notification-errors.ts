@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { NotificationConflictError } from "./errors/conflict";
 import {
@@ -73,7 +73,12 @@ export const isNotificationError = (
   value instanceof NotificationDatabaseError ||
   value instanceof NotificationUnavailableError;
 
-export const notificationErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const notificationErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? notificationDatabaseError("authorize", cause)
     : notificationForbiddenError("action_not_allowed");

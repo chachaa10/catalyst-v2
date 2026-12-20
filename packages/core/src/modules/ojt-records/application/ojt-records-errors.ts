@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { OjtRecordsConflictError } from "./errors/conflict";
 import {
@@ -64,7 +64,12 @@ export const isOjtRecordsError = (value: unknown): value is OjtRecordsError =>
   value instanceof OjtRecordsConflictError ||
   value instanceof OjtRecordsDatabaseError;
 
-export const ojtRecordsErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const ojtRecordsErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? ojtRecordsDatabaseError("authorize", cause)
     : ojtRecordsForbiddenError("action_not_allowed");

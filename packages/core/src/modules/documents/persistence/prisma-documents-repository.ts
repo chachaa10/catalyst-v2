@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import {
+  documentDatabaseError,
+  documentForbiddenError,
+  documentNotFoundError,
+  isDocumentError,
+} from "@core/modules/documents/application/document-errors";
+import type { DocumentDatabaseReason } from "@core/modules/documents/application/document-errors";
 import type {
   CreateLibraryFileInput,
   CreateLibraryFileResult,
@@ -18,12 +24,12 @@ import type {
   LibraryFileRow,
   LibraryWorkspaceData,
 } from "@core/modules/documents/domain/library-policy";
-import type { AppError } from "@core/shared/errors";
-import {
-  databaseError,
-  notFoundError as appNotFoundError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  TransactionService,
+  DatabaseClient,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { getUploadOwner } from "./prisma-upload-owner.js";
@@ -67,7 +73,7 @@ interface DerivedOwner {
 }
 
 type OwnerDerivation = (
-  db: Database,
+  db: DatabaseClient,
   fileId: bigint
 ) => Promise<DerivedOwner | null>;
 
@@ -200,7 +206,7 @@ const derivations: readonly OwnerDerivation[] = [
 ];
 
 type OwnerDerivationAt = (
-  db: Database,
+  db: DatabaseClient,
   fileId: bigint,
   index: number
 ) => Promise<DerivedOwner | null>;
@@ -221,7 +227,7 @@ const deriveOwnerAt: OwnerDerivationAt = async (db, fileId, index) => {
   return await deriveOwnerAt(db, fileId, index + 1);
 };
 
-const deriveOwner = async (db: Database, file: FileRecord) => {
+const deriveOwner = async (db: DatabaseClient, file: FileRecord) => {
   const owner = await deriveOwnerAt(db, file.id, 0);
 
   if (owner !== null) {
@@ -260,7 +266,7 @@ interface ActorLike {
 }
 
 const studentAllows = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: bigint,
   owner: DerivedOwner
 ) => {
@@ -285,7 +291,7 @@ const studentAllows = async (
 };
 
 const adviserAllows = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: bigint,
   owner: DerivedOwner
 ) => {
@@ -311,7 +317,7 @@ const adviserAllows = async (
 };
 
 const employerAllows = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: bigint,
   owner: DerivedOwner
 ) => {
@@ -340,7 +346,7 @@ const employerAllows = async (
 };
 
 const isAllowed = async (
-  db: Database,
+  db: DatabaseClient,
   actor: ActorLike,
   owner: DerivedOwner
 ) => {
@@ -369,26 +375,11 @@ const isAllowed = async (
   return false;
 };
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
+const notFoundError = (reason: "student_record") =>
+  documentNotFoundError(reason);
 
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof Error) {
-    const inner = cause.cause as Error & { code?: string };
-
-    if (inner.code !== undefined) {
-      return inner as AppError;
-    }
-  }
-
-  if (cause instanceof Error && "code" in cause) {
-    return cause as AppError;
-  }
-
-  return databaseError(fallback);
-};
+const asDocumentError = (cause: unknown, reason: DocumentDatabaseReason) =>
+  isDocumentError(cause) ? cause : documentDatabaseError(reason, cause);
 
 const libraryScanStatus = (status: string): ScanStatus =>
   status === "clean" || status === "infected" ? status : "pending";
@@ -425,58 +416,57 @@ const libraryFileSelect = {
 const libraryDocumentTypes = (kind: LibraryFileKind): DocumentType =>
   kind === "supporting" || kind === "previous_resume" ? "other" : "resume";
 
-export const createPrismaDocumentsRepository = (db: Database) =>
+const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
     createDocument: (input: DocumentUploadInput) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not record the file."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const resolvedOwnerId = await getUploadOwner(tx, input);
+        catch: (cause) => asDocumentError(cause, "record_file"),
+        try: async () => {
+          const resolvedOwnerId = await getUploadOwner(db, input);
 
-            if (resolvedOwnerId !== input.ownerId) {
-              throw new Error("You cannot upload files for this record.");
-            }
+          if (resolvedOwnerId !== input.ownerId) {
+            throw documentForbiddenError("upload_scope");
+          }
 
-            const uploadedById = toBigIntId(input.actor.userId);
+          const uploadedById = toBigIntId(input.actor.userId);
 
-            if (uploadedById === null) {
-              throw new Error("You cannot upload files for this record.");
-            }
+          if (uploadedById === null) {
+            throw documentForbiddenError("upload_scope");
+          }
 
-            const created = await tx.file.create({
-              data: {
-                mimeType: input.detectedType ?? input.declaredType,
-                originalFilename: input.fileName,
-                scanStatus: "pending",
-                sizeBytes: BigInt(input.sizeBytes),
-                slug: randomUUID(),
-                storageKey: input.storageKey,
-                uploadedById,
-              },
-              select: { scanStatus: true, slug: true },
-            });
+          const created = await db.file.create({
+            data: {
+              mimeType: input.detectedType ?? input.declaredType,
+              originalFilename: input.fileName,
+              scanStatus: "pending",
+              sizeBytes: BigInt(input.sizeBytes),
+              slug: randomUUID(),
+              storageKey: input.storageKey,
+              uploadedById,
+            },
+            select: { scanStatus: true, slug: true },
+          });
 
-            await appendAuditRow(tx, {
-              action: "document.upload",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { sizeBytes: input.sizeBytes, type: input.type },
-              outcome: "done",
-              targetId: created.slug,
-              targetType: "file",
-            });
+          await appendAuditRow(db, {
+            action: "document.upload",
+            actorId: input.actor.userId,
+            actorRole: input.actor.role,
+            metadata: { sizeBytes: input.sizeBytes, type: input.type },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "file",
+          });
 
-            return {
-              id: created.slug,
-              scanStatus: "pending" as const,
-            };
-          }),
+          return {
+            id: created.slug,
+            scanStatus: "pending" as const,
+          };
+        },
       }),
 
     findFile: (id) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the file."),
+        catch: () => documentDatabaseError("read_file"),
         try: async () => {
           const record = await db.file.findUnique({
             select: fileSelect,
@@ -493,13 +483,13 @@ export const createPrismaDocumentsRepository = (db: Database) =>
 
     resolveUploadOwner: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not check the upload scope."),
+        catch: () => documentDatabaseError("check_upload_scope"),
         try: async () => await getUploadOwner(db, input),
       }),
 
     resolveAccess: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not check the file."),
+        catch: () => documentDatabaseError("check_file"),
         try: async () => {
           const record = await db.file.findUnique({
             select: fileSelect,
@@ -512,6 +502,7 @@ export const createPrismaDocumentsRepository = (db: Database) =>
 
           const owner = await deriveOwner(db, record);
           const actorId = toBigIntId(input.actor.userId);
+
           const ownStudentUpload =
             input.actor.role === "student" &&
             actorId !== null &&
@@ -519,8 +510,7 @@ export const createPrismaDocumentsRepository = (db: Database) =>
 
           return {
             allowed:
-              ownStudentUpload ||
-              (await isAllowed(db, input.actor, owner)),
+              ownStudentUpload || (await isAllowed(db, input.actor, owner)),
             file: toPrivateFile(record, owner),
             scope: owner.ownerType,
           };
@@ -529,7 +519,7 @@ export const createPrismaDocumentsRepository = (db: Database) =>
 
     listLibrary: (actorId) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not load your documents."),
+        catch: (cause) => asDocumentError(cause, "load_documents"),
         try: async () => {
           const userId = toBigIntId(actorId);
 
@@ -655,108 +645,131 @@ export const createPrismaDocumentsRepository = (db: Database) =>
 
     createLibraryFile: (input: CreateLibraryFileInput) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the document."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const userId = toBigIntId(input.actorId);
+        catch: (cause) => asDocumentError(cause, "save_library_file"),
+        try: async () => {
+          const userId = toBigIntId(input.actorId);
 
-            if (userId === null) {
-              throw notFoundError("Student record not found.");
+          if (userId === null) {
+            throw notFoundError("student_record");
+          }
+
+          const user = await db.user.findFirst({
+            select: { id: true },
+            where: {
+              archivedAt: null,
+              id: userId,
+              role: "student",
+            },
+          });
+
+          if (user === null) {
+            throw notFoundError("student_record");
+          }
+
+          let replacedResume: LibraryFileRow | null = null;
+
+          const profile =
+            input.kind === "resume"
+              ? await db.studentProfile.findUnique({
+                  select: {
+                    id: true,
+                    resumeFile: { select: libraryFileSelect },
+                  },
+                  where: { userId: user.id },
+                })
+              : null;
+
+          if (input.kind === "resume") {
+            if (profile === null) {
+              throw notFoundError("student_record");
             }
 
-            const user = await tx.user.findFirst({
-              select: { id: true },
-              where: {
-                archivedAt: null,
-                id: userId,
-                role: "student",
-              },
+            if (profile.resumeFile !== null) {
+              replacedResume = toLibraryFile(
+                profile.resumeFile,
+                "previous_resume"
+              );
+            }
+          }
+
+          const created = await db.file.create({
+            data: {
+              mimeType: input.mimeType,
+              originalFilename: input.fileName,
+              scanStatus: "pending",
+              sizeBytes: BigInt(input.sizeBytes),
+              slug: randomUUID(),
+              storageKey: input.storageKey,
+              uploadedById: user.id,
+              visibility: "private",
+            },
+            select: { ...libraryFileSelect, id: true },
+          });
+
+          if (input.kind === "resume" && profile !== null) {
+            await db.studentProfile.update({
+              data: { resumeFileId: created.id },
+              where: { id: profile.id },
             });
+          }
 
-            if (user === null) {
-              throw notFoundError("Student record not found.");
-            }
-
-            let replacedResume: LibraryFileRow | null = null;
-
-            const profile =
-              input.kind === "resume"
-                ? await tx.studentProfile.findUnique({
-                    select: {
-                      id: true,
-                      resumeFile: { select: libraryFileSelect },
-                    },
-                    where: { userId: user.id },
-                  })
-                : null;
-
-            if (input.kind === "resume") {
-              if (profile === null) {
-                throw notFoundError("Student record not found.");
-              }
-
-              if (profile.resumeFile !== null) {
-                replacedResume = toLibraryFile(
-                  profile.resumeFile,
-                  "previous_resume"
-                );
-              }
-            }
-
-            const created = await tx.file.create({
-              data: {
-                mimeType: input.mimeType,
-                originalFilename: input.fileName,
-                scanStatus: "pending",
-                sizeBytes: BigInt(input.sizeBytes),
-                slug: randomUUID(),
-                storageKey: input.storageKey,
-                uploadedById: user.id,
-                visibility: "private",
-              },
-              select: { ...libraryFileSelect, id: true },
-            });
-
-            if (input.kind === "resume" && profile !== null) {
-              await tx.studentProfile.update({
-                data: { resumeFileId: created.id },
-                where: { id: profile.id },
-              });
-            }
-
-            if (replacedResume !== null) {
-              await appendAuditRow(tx, {
-                action: "document.library_replace",
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: {
-                  fileName: input.fileName,
-                  previousFileName: replacedResume.fileName,
-                },
-                outcome: "done",
-                targetId: replacedResume.id,
-                targetType: "file",
-              });
-            }
-
-            await appendAuditRow(tx, {
-              action: "document.library_upload",
+          if (replacedResume !== null) {
+            await appendAuditRow(db, {
+              action: "document.library_replace",
               actorId: input.actorId,
               actorRole: input.actorRole,
               metadata: {
                 fileName: input.fileName,
-                kind: input.kind,
-                type: libraryDocumentTypes(input.kind),
+                previousFileName: replacedResume.fileName,
               },
               outcome: "done",
-              targetId: created.slug,
+              targetId: replacedResume.id,
               targetType: "file",
             });
+          }
 
-            return {
-              file: toLibraryFile(created, input.kind),
-              replacedResume,
-            } satisfies CreateLibraryFileResult;
-          }),
+          await appendAuditRow(db, {
+            action: "document.library_upload",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              fileName: input.fileName,
+              kind: input.kind,
+              type: libraryDocumentTypes(input.kind),
+            },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "file",
+          });
+
+          return {
+            file: toLibraryFile(created, input.kind),
+            replacedResume,
+          } satisfies CreateLibraryFileResult;
+        },
       }),
   }) satisfies DocumentsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: DocumentsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createDocumentsRepositoryFor(db)));
+
+export const createPrismaDocumentsRepository = () => {
+  const repository: DocumentsRepositoryContract = {
+    createDocument: (input) =>
+      runOnRepository((repo) => repo.createDocument(input)),
+    findFile: (id) => runOnRepository((repo) => repo.findFile(id)),
+    resolveUploadOwner: (input) =>
+      runOnRepository((repo) => repo.resolveUploadOwner(input)),
+    resolveAccess: (input) =>
+      runOnRepository((repo) => repo.resolveAccess(input)),
+    listLibrary: (actorId) =>
+      runOnRepository((repo) => repo.listLibrary(actorId)),
+    createLibraryFile: (input) =>
+      runOnRepository((repo) => repo.createLibraryFile(input)),
+  };
+
+  return repository;
+};

@@ -1,14 +1,13 @@
-import type { Actor } from "@core/shared/actor";
-import { authorize } from "@core/modules/identity/identity.public";
 import {
-  firstFieldErrorMessage,
   ProfileValidationError,
   validateProfilePhotoCandidate,
 } from "@core/modules/students/domain/profile";
-import { notFoundError } from "@core/shared/errors";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { studentNotFoundError } from "./student-errors";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 const storedFileKey = /^files\/\d{4}\/\d{2}\/[0-9a-f-]{36}$/u;
 
@@ -21,7 +20,7 @@ export const validateProfilePhotoUpload = Effect.fn(
   fileName: string;
   sizeBytes: number;
 }) {
-  yield* authorize({
+  yield* authorizeStudent({
     action: "update",
     actor: input.actor,
     resource: "account",
@@ -29,6 +28,7 @@ export const validateProfilePhotoUpload = Effect.fn(
   });
   const repository = yield* StudentsRepository;
   const maxBytes = yield* repository.readImageMaxBytes;
+
   const checked = validateProfilePhotoCandidate({
     bytes: input.bytes,
     declaredType: input.declaredType,
@@ -39,12 +39,9 @@ export const validateProfilePhotoUpload = Effect.fn(
 
   if (checked.value === null) {
     return yield* new ProfileValidationError({
-      code: "VALIDATION",
       fieldErrors: checked.fieldErrors,
-      message: firstFieldErrorMessage(
-        checked.fieldErrors,
-        "Choose a valid profile photo."
-      ),
+      photoMaxBytes: maxBytes,
+      transient: false,
     });
   }
 
@@ -60,7 +57,7 @@ export const saveProfilePhoto = Effect.fn("students.saveProfilePhoto")(
     sizeBytes: number;
     storageKey: string;
   }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "update",
       actor: input.actor,
       resource: "account",
@@ -68,6 +65,7 @@ export const saveProfilePhoto = Effect.fn("students.saveProfilePhoto")(
     });
     const repository = yield* StudentsRepository;
     const maxBytes = yield* repository.readImageMaxBytes;
+
     const checked = validateProfilePhotoCandidate({
       bytes: input.bytes,
       declaredType: input.declaredType,
@@ -78,39 +76,36 @@ export const saveProfilePhoto = Effect.fn("students.saveProfilePhoto")(
 
     if (checked.value === null) {
       return yield* new ProfileValidationError({
-        code: "VALIDATION",
         fieldErrors: checked.fieldErrors,
-        message: firstFieldErrorMessage(
-          checked.fieldErrors,
-          "Choose a valid profile photo."
-        ),
+        photoMaxBytes: maxBytes,
+        transient: false,
       });
     }
 
     if (!storedFileKey.test(input.storageKey)) {
       return yield* new ProfileValidationError({
-        code: "VALIDATION",
-        fieldErrors: { photo: "The upload does not hold a valid file key." },
-        message: "The upload does not hold a valid file key.",
+        fieldErrors: { photo: "upload_key_invalid" },
+        transient: false,
       });
     }
 
-    return yield* repository.saveProfilePhoto({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      fileName: checked.value.fileName,
-      mimeType: checked.value.mimeType,
-      sizeBytes: checked.value.sizeBytes,
-      storageKey: input.storageKey,
-    });
+    return yield* inStudentTransaction(
+      "could_not_save_the_profile_photo",
+      repository.saveProfilePhoto({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        fileName: checked.value.fileName,
+        mimeType: checked.value.mimeType,
+        sizeBytes: checked.value.sizeBytes,
+        storageKey: input.storageKey,
+      })
+    );
   }
 );
 
 export const removeProfilePhoto = Effect.fn("students.removeProfilePhoto")(
-  function* removeProfilePhoto(input: {
-    actor: Actor;
-  }) {
-    yield* authorize({
+  function* removeProfilePhoto(input: { actor: Actor }) {
+    yield* authorizeStudent({
       action: "update",
       actor: input.actor,
       resource: "account",
@@ -118,29 +113,30 @@ export const removeProfilePhoto = Effect.fn("students.removeProfilePhoto")(
     });
     const repository = yield* StudentsRepository;
 
-    return yield* repository.removeProfilePhoto(input.actor.userId);
+    return yield* inStudentTransaction(
+      "could_not_remove_the_profile_photo",
+      repository.removeProfilePhoto(input.actor.userId)
+    );
   }
 );
 
 export const openProfilePhoto = Effect.fn("students.openProfilePhoto")(
-  function* openProfilePhoto(input: {
-    actor: Actor;
-    fileSlug: string;
-  }) {
-    yield* authorize({
+  function* openProfilePhoto(input: { actor: Actor; fileSlug: string }) {
+    yield* authorizeStudent({
       action: "read",
       actor: input.actor,
       resource: "account",
       targetType: "user",
     });
     const repository = yield* StudentsRepository;
+
     const grant = yield* repository.openProfilePhoto({
       actorId: input.actor.userId,
       fileSlug: input.fileSlug,
     });
 
     if (grant === null) {
-      return yield* notFoundError("The photo is not available.");
+      return yield* studentNotFoundError("the_photo_is_not_available");
     }
 
     return grant;

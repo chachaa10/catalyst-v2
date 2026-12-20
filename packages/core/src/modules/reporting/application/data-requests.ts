@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { DataRequestStatus } from "@core/modules/reporting/domain/data-request";
 import {
   dataRequestReasonMaxLength,
@@ -8,10 +7,11 @@ import {
   isDataRequestType,
 } from "@core/modules/reporting/domain/data-request";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
+import { reportingValidationError } from "./reporting-errors";
+import { authorizeReporting, inReportingTransaction } from "./transaction";
 
 const detailsMinLength = 10;
 const detailsMaxLength = 2000;
@@ -25,7 +25,7 @@ export const submitDataRequest = Effect.fn("reporting.submitDataRequest")(
     now: Date;
     type: string;
   }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: "create",
       actor: input.actor,
       resource: "data_request",
@@ -33,28 +33,35 @@ export const submitDataRequest = Effect.fn("reporting.submitDataRequest")(
     });
 
     if (!isDataRequestType(input.type)) {
-      return yield* validationError("Choose a request type.");
+      return yield* reportingValidationError("choose_a_request_type");
     }
 
     const details = input.details.trim();
 
     if (details.length < detailsMinLength) {
-      return yield* validationError("Add at least 10 characters of detail.");
+      return yield* reportingValidationError(
+        "add_at_least_10_characters_of_detail"
+      );
     }
 
     if (details.length > detailsMaxLength) {
-      return yield* validationError("Keep the detail to 2000 characters.");
+      return yield* reportingValidationError(
+        "keep_the_detail_to_2000_characters"
+      );
     }
 
     const repository = yield* ReportingRepository;
 
-    return yield* repository.submitDataRequest({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      details,
-      now: input.now,
-      type: input.type,
-    });
+    return yield* inReportingTransaction(
+      "could_not_submit_the_data_request",
+      repository.submitDataRequest({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        details,
+        now: input.now,
+        type: input.type,
+      })
+    );
   }
 );
 
@@ -64,7 +71,7 @@ export const listDataRequests = Effect.fn("reporting.listDataRequests")(
     now: Date;
     status?: string | null;
   }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: "read",
       actor: input.actor,
       resource: "data_request",
@@ -86,7 +93,7 @@ export const listDataRequests = Effect.fn("reporting.listDataRequests")(
 
 export const listOwnDataRequests = Effect.fn("reporting.listOwnDataRequests")(
   function* listOwnDataRequests(input: { actor: Actor; now: Date }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: "read",
       actor: input.actor,
       resource: "data_request",
@@ -110,7 +117,7 @@ export const decideDataRequest = Effect.fn("reporting.decideDataRequest")(
     now: Date;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeReporting({
       action: "decide",
       actor: input.actor,
       resource: "data_request",
@@ -119,40 +126,49 @@ export const decideDataRequest = Effect.fn("reporting.decideDataRequest")(
     });
 
     if (!isDataRequestDecision(input.decision)) {
-      return yield* validationError("Choose approve or reject.");
+      return yield* reportingValidationError("choose_approve_or_reject");
     }
 
     const reason = input.reason.trim();
 
     if (reason.length < dataRequestReasonMinLength) {
-      return yield* validationError("Add at least 10 characters of reason.");
+      return yield* reportingValidationError(
+        "add_at_least_10_characters_of_reason"
+      );
     }
 
     if (reason.length > dataRequestReasonMaxLength) {
-      return yield* validationError("Keep the reason to 500 characters.");
+      return yield* reportingValidationError(
+        "keep_the_reason_to_500_characters"
+      );
     }
 
     const actionTaken = input.actionTaken.trim();
 
     if (actionTaken.length < actionTakenMinLength) {
-      return yield* validationError("State the action taken.");
+      return yield* reportingValidationError("state_the_action_taken");
     }
 
     if (actionTaken.length > actionTakenMaxLength) {
-      return yield* validationError("Keep the action taken to 200 characters.");
+      return yield* reportingValidationError(
+        "keep_the_action_taken_to_200_characters"
+      );
     }
 
     const repository = yield* ReportingRepository;
 
-    return yield* repository.decideDataRequest({
-      actionTaken,
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      decision: input.decision,
-      id: input.id,
-      now: input.now,
-      reason,
-    });
+    return yield* inReportingTransaction(
+      "could_not_decide_the_data_request",
+      repository.decideDataRequest({
+        actionTaken,
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        decision: input.decision,
+        id: input.id,
+        now: input.now,
+        reason,
+      })
+    );
   }
 );
 

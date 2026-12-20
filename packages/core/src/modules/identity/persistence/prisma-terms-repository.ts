@@ -1,19 +1,23 @@
-import type { Database } from "@catalyst-v2/db";
 import type { PolicyType, Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type {
   TermsAcceptanceInput,
   TermsRepository,
   TermsSnapshot,
 } from "@core/modules/identity/application/ports/terms-repository";
-import { databaseError } from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-type TermsClient = Pick<Database, "policyAcceptance" | "policyDocument">;
+type TermsClient = Pick<DatabaseClient, "policyAcceptance" | "policyDocument">;
 
 type AcceptClient = Pick<
-  Database,
+  DatabaseClient,
   "auditLog" | "policyAcceptance" | "policyDocument" | "user"
 >;
 
@@ -54,9 +58,7 @@ const toPublished = (row: PolicyRow) => ({
   version: row.version,
 });
 
-const toEffective = (
-  row: PublishedPolicy | null
-): TermsSnapshot["effective"] =>
+const toEffective = (row: PublishedPolicy | null): TermsSnapshot["effective"] =>
   row === null
     ? null
     : {
@@ -200,21 +202,27 @@ const acceptTerms = async (
   return true;
 };
 
-export const createPrismaTermsRepository = (db: Database) =>
+const createTermsRepositoryFor = (db: DatabaseClient) =>
   ({
     accept: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not record Terms acceptance."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const accepted = await acceptTerms(tx, input);
-
-            return accepted;
-          }),
+        catch: () => identityDatabaseError("could_not_record_terms_acceptance"),
+        try: async () => await acceptTerms(db, input),
       }),
     load: (userId) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the Terms."),
+        catch: () => identityDatabaseError("could_not_read_the_terms"),
         try: async () => await loadSnapshot(db, userId),
       }),
   }) satisfies TermsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: TermsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createTermsRepositoryFor(db)));
+
+export const createPrismaTermsRepository = (): TermsRepositoryContract => ({
+  accept: (input) => runOnRepository((repo) => repo.accept(input)),
+  load: (userId) => runOnRepository((repo) => repo.load(userId)),
+});

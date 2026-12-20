@@ -2,19 +2,14 @@ import { fileStorageError } from "@core/modules/documents/application/errors/fil
 import { resilientFileStorageLayer } from "@core/modules/documents/application/file-storage-resilience";
 import { DocumentsRepository } from "@core/modules/documents/application/ports/documents-repository";
 import { FileStorage } from "@core/modules/documents/application/ports/file-storage";
-import { DatabaseService } from "@core/shared/database";
 import type { ResiliencePolicy } from "@core/shared/resilience";
 import { Effect, Layer } from "effect";
 
 import { createPrismaDocumentsRepository } from "./persistence/prisma-documents-repository";
 
-const DocumentsRepositoryLive = Layer.effect(
+const DocumentsRepositoryLive = Layer.succeed(
   DocumentsRepository,
-  Effect.gen(function* buildRepository() {
-    const { db } = yield* DatabaseService;
-
-    return DocumentsRepository.of(createPrismaDocumentsRepository(db));
-  })
+  DocumentsRepository.of(createPrismaDocumentsRepository())
 );
 
 const FileStorageDisabled = Layer.succeed(

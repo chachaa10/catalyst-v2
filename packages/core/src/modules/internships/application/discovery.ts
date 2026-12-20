@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   BookmarkMutationResult,
   BookmarkRecord,
@@ -34,18 +33,19 @@ import {
   toDiscoveredPosting,
 } from "@core/modules/internships/domain/discovery";
 import type { Actor } from "@core/shared/actor";
-import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { DateTime, Effect, Option, Schema } from "effect";
 
 import {
   discoveryCriteriaSchema,
   savedSearchNameSchema,
 } from "../discovery.contract";
+import {
+  internshipForbiddenError,
+  internshipNotFoundError,
+  internshipValidationError,
+} from "./internship-errors";
 import { InternshipsRepository } from "./ports/internships-repository";
+import { authorizeInternship } from "./transaction";
 
 export const defaultDiscoveryCriteria: DiscoveryCriteria = {
   allowance: "all",
@@ -67,7 +67,9 @@ const requireStudent = (actor: Actor) =>
   actor.role === "student"
     ? Effect.void
     : Effect.fail(
-        forbiddenError("Internship discovery belongs to the student account.")
+        internshipForbiddenError(
+          "internship_discovery_belongs_to_the_student_account"
+        )
       );
 
 const decodeCriteria = (filters: unknown): DiscoveryCriteria => {
@@ -88,23 +90,25 @@ const toSavedSearchView = (record: SavedSearchRecord): SavedSearchView => ({
   updatedAt: record.updatedAt,
 });
 
-const loadDiscoveryState = Effect.fn(
-  "internships.loadDiscoveryState"
-)(function* loadDiscoveryState(input: { actor: Actor; now: Date }) {
-  const repository = yield* InternshipsRepository;
+const loadDiscoveryState = Effect.fn("internships.loadDiscoveryState")(
+  function* loadDiscoveryState(input: { actor: Actor; now: Date }) {
+    const repository = yield* InternshipsRepository;
 
-  const profile = yield* repository.readDiscoveryProfile({
-    now: input.now,
-    userId: input.actor.userId,
-  });
-  const records = yield* repository.listDiscoveryPostings({ now: input.now });
-  const todayKey = philippineDateKey(input.now);
-  const visible = records
-    .map((record) => toDiscoveredPosting(record, profile))
-    .filter((item) => postingIsVisible(item, todayKey));
+    const profile = yield* repository.readDiscoveryProfile({
+      now: input.now,
+      userId: input.actor.userId,
+    });
 
-  return { profile, todayKey, visible };
-});
+    const records = yield* repository.listDiscoveryPostings({ now: input.now });
+    const todayKey = philippineDateKey(input.now);
+
+    const visible = records
+      .map((record) => toDiscoveredPosting(record, profile))
+      .filter((item) => postingIsVisible(item, todayKey));
+
+    return { profile, todayKey, visible };
+  }
+);
 
 const facetsOf = (
   items: readonly DiscoveredPosting[],
@@ -113,6 +117,7 @@ const facetsOf = (
   const industries = [
     ...new Set(items.map((item) => item.company.industry)),
   ].toSorted((left, right) => left.localeCompare(right));
+
   const skills = [
     ...new Set(
       items.flatMap((item) => [
@@ -148,17 +153,12 @@ const criteriaFromQuery = (
   tab,
 });
 
-const currentTime = Effect.map(DateTime.now, (now) =>
-  DateTime.toDateUtc(now)
-);
+const currentTime = Effect.map(DateTime.now, (now) => DateTime.toDateUtc(now));
 
 export const discoverPostings = Effect.fn("internships.discoverPostings")(
-  function* discoverPostings(input: {
-    actor: Actor;
-    query: DiscoveryQuery;
-  }) {
+  function* discoverPostings(input: { actor: Actor; query: DiscoveryQuery }) {
     yield* requireStudent(input.actor);
-    yield* authorize({
+    yield* authorizeInternship({
       action: "read",
       actor: input.actor,
       resource: "posting",
@@ -172,25 +172,32 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
     const profileSufficient = profileIsSufficient(state.profile);
     const defaultTab = defaultTabFor(profileSufficient);
     const requestedTab = input.query.tab ?? defaultTab;
+
     const activeTab: DiscoveryTab =
       requestedTab === "companies" ? "all" : requestedTab;
+
     const criteria = criteriaFromQuery(input.query, activeTab);
+
     const filtered = filterDiscoveredPostings(
       state.visible,
       criteria,
       state.todayKey
     );
+
     const sorted = sortDiscoveredPostings(
       filtered,
       input.query.sort,
       activeTab === "recommended" ? "recommended" : "all"
     );
+
     const resultCount = sorted.length;
     const pageCount = Math.ceil(resultCount / discoveryPageSize);
+
     const page = Math.min(
       Math.max(1, input.query.page),
       Math.max(1, pageCount)
     );
+
     const start = (page - 1) * discoveryPageSize;
     const items = sorted.slice(start, start + discoveryPageSize);
     let activeSavedSearch: SavedSearchView | null = null;
@@ -222,29 +229,26 @@ export const discoverPostings = Effect.fn("internships.discoverPostings")(
   }
 );
 
-export const getDiscoveryPosting = Effect.fn(
-  "internships.getDiscoveryPosting"
-)(function* getDiscoveryPosting(input: {
-  actor: Actor;
-  postingId: string;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const now = yield* currentTime;
-  const state = yield* loadDiscoveryState({ actor: input.actor, now });
-  const posting = state.visible.find((item) => item.slug === input.postingId);
+export const getDiscoveryPosting = Effect.fn("internships.getDiscoveryPosting")(
+  function* getDiscoveryPosting(input: { actor: Actor; postingId: string }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const now = yield* currentTime;
+    const state = yield* loadDiscoveryState({ actor: input.actor, now });
+    const posting = state.visible.find((item) => item.slug === input.postingId);
 
-  if (posting === undefined) {
-    return yield* notFoundError("Posting not found.");
+    if (posting === undefined) {
+      return yield* internshipNotFoundError("posting_not_found");
+    }
+
+    return posting;
   }
-
-  return posting;
-});
+);
 
 const normalizeSearchText = (value: string) =>
   value.toLowerCase().replaceAll(/\s+/gu, " ").trim();
@@ -261,7 +265,7 @@ export const listVerifiedCompanies = Effect.fn(
   query: CompanyDirectoryQuery;
 }) {
   yield* requireStudent(input.actor);
-  yield* authorize({
+  yield* authorizeInternship({
     action: "read",
     actor: input.actor,
     resource: "company",
@@ -271,12 +275,15 @@ export const listVerifiedCompanies = Effect.fn(
   const state = yield* loadDiscoveryState({ actor: input.actor, now });
   const repository = yield* InternshipsRepository;
   const companies = yield* repository.listPublicCompanies;
+
   const industries = [
     ...new Set(companies.map((company) => company.industry)),
   ].toSorted((left, right) => left.localeCompare(right));
+
   const search = normalizeSearchText(input.query.q);
   const location = normalizeSearchText(input.query.location);
   const industry = normalizeSearchText(input.query.industry);
+
   const filtered = companies.filter((company) => {
     if (search.length > 0) {
       const haystack = normalizeSearchText(
@@ -305,18 +312,17 @@ export const listVerifiedCompanies = Effect.fn(
 
     return true;
   });
+
   const counted = filtered.map((company) =>
     toCompanyDirectoryItem(
       company,
       state.visible.filter((item) => item.company.slug === company.slug).length
     )
   );
+
   const total = counted.length;
   const pageCount = Math.ceil(total / discoveryPageSize);
-  const page = Math.min(
-    Math.max(1, input.query.page),
-    Math.max(1, pageCount)
-  );
+  const page = Math.min(Math.max(1, input.query.page), Math.max(1, pageCount));
   const start = (page - 1) * discoveryPageSize;
 
   return {
@@ -336,7 +342,7 @@ export const getVerifiedCompanyProfile = Effect.fn(
   companyId: string;
 }) {
   yield* requireStudent(input.actor);
-  yield* authorize({
+  yield* authorizeInternship({
     action: "read",
     actor: input.actor,
     resource: "company",
@@ -346,11 +352,12 @@ export const getVerifiedCompanyProfile = Effect.fn(
   const company = yield* repository.getPublicCompany(input.companyId);
 
   if (company === null) {
-    return yield* notFoundError("Company not found.");
+    return yield* internshipNotFoundError("company_not_found");
   }
 
   const now = yield* currentTime;
   const state = yield* loadDiscoveryState({ actor: input.actor, now });
+
   const openings = sortDiscoveredPostings(
     state.visible.filter((item) => item.company.slug === company.slug),
     "closing",
@@ -364,59 +371,62 @@ export const getVerifiedCompanyProfile = Effect.fn(
   } satisfies CompanyProfileView;
 });
 
-export const listSavedBookmarks = Effect.fn(
-  "internships.listSavedBookmarks"
-)(function* listSavedBookmarks(input: { actor: Actor }) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const now = yield* currentTime;
-  const repository = yield* InternshipsRepository;
-  const [state, records] = yield* Effect.all([
-    loadDiscoveryState({ actor: input.actor, now }),
-    repository.listBookmarkRecords({ now, userId: input.actor.userId }),
-  ]);
-  const visibleBySlug = new Map(
-    state.visible.map((item) => [item.slug, item])
-  );
-  const available: DiscoveredPosting[] = [];
-  const unavailable: UnavailableBookmark[] = [];
+export const listSavedBookmarks = Effect.fn("internships.listSavedBookmarks")(
+  function* listSavedBookmarks(input: { actor: Actor }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const now = yield* currentTime;
+    const repository = yield* InternshipsRepository;
 
-  for (const record of records) {
-    const bookmarkState = bookmarkStateOf(record, state.todayKey);
+    const [state, records] = yield* Effect.all([
+      loadDiscoveryState({ actor: input.actor, now }),
+      repository.listBookmarkRecords({ now, userId: input.actor.userId }),
+    ]);
 
-    if (bookmarkState === "available") {
-      const item = visibleBySlug.get(record.postingSlug);
+    const visibleBySlug = new Map(
+      state.visible.map((item) => [item.slug, item])
+    );
 
-      if (item !== undefined) {
-        available.push({ ...item, saved: true });
+    const available: DiscoveredPosting[] = [];
+    const unavailable: UnavailableBookmark[] = [];
+
+    for (const record of records) {
+      const bookmarkState = bookmarkStateOf(record, state.todayKey);
+
+      if (bookmarkState === "available") {
+        const item = visibleBySlug.get(record.postingSlug);
+
+        if (item !== undefined) {
+          available.push({ ...item, saved: true });
+        }
+
+        continue;
       }
 
-      continue;
+      const detailsAllowed =
+        bookmarkState === "closed" ||
+        bookmarkState === "deadline_passed" ||
+        bookmarkState === "filled";
+
+      unavailable.push({
+        companyName: detailsAllowed ? record.companyName : null,
+        deadline: detailsAllowed ? record.deadline : null,
+        location: detailsAllowed ? record.location : null,
+        postingSlug: record.postingSlug,
+        reason: bookmarkReasonLabel(bookmarkState),
+        state: bookmarkState,
+        title: detailsAllowed ? record.title : null,
+      });
     }
 
-    const detailsAllowed =
-      bookmarkState === "closed" ||
-      bookmarkState === "deadline_passed" ||
-      bookmarkState === "filled";
-
-    unavailable.push({
-      companyName: detailsAllowed ? record.companyName : null,
-      deadline: detailsAllowed ? record.deadline : null,
-      location: detailsAllowed ? record.location : null,
-      postingSlug: record.postingSlug,
-      reason: bookmarkReasonLabel(bookmarkState),
-      state: bookmarkState,
-      title: detailsAllowed ? record.title : null,
-    });
+    return { available, unavailable } satisfies SavedBookmarksResult;
   }
-
-  return { available, unavailable } satisfies SavedBookmarksResult;
-});
+);
 
 const bookmarkResultOf = (
   record: BookmarkRecord,
@@ -424,6 +434,7 @@ const bookmarkResultOf = (
 ): BookmarkMutationResult => {
   const bookmarkState = bookmarkStateOf(record, todayKey);
   const available = bookmarkState === "available";
+
   const detailsAllowed =
     available ||
     bookmarkState === "closed" ||
@@ -439,90 +450,93 @@ const bookmarkResultOf = (
   };
 };
 
-export const setPostingBookmark = Effect.fn(
-  "internships.setPostingBookmark"
-)(function* setPostingBookmark(input: {
-  actor: Actor;
-  postingId: string;
-  saved: boolean;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const now = yield* currentTime;
-  const repository = yield* InternshipsRepository;
+export const setPostingBookmark = Effect.fn("internships.setPostingBookmark")(
+  function* setPostingBookmark(input: {
+    actor: Actor;
+    postingId: string;
+    saved: boolean;
+  }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const now = yield* currentTime;
+    const repository = yield* InternshipsRepository;
 
-  if (input.saved) {
-    const state = yield* loadDiscoveryState({ actor: input.actor, now });
-    const item = state.visible.find(
-      (posting) => posting.slug === input.postingId
-    );
+    if (input.saved) {
+      const state = yield* loadDiscoveryState({ actor: input.actor, now });
 
-    if (item === undefined) {
-      return yield* notFoundError("Posting not found.");
+      const item = state.visible.find(
+        (posting) => posting.slug === input.postingId
+      );
+
+      if (item === undefined) {
+        return yield* internshipNotFoundError("posting_not_found");
+      }
+
+      yield* repository.addBookmark({
+        postingId: input.postingId,
+        studentId: input.actor.userId,
+      });
+
+      return {
+        available: true,
+        companyName: item.company.name,
+        postingId: item.slug,
+        saved: true,
+        title: item.title,
+      } satisfies BookmarkMutationResult;
     }
 
-    yield* repository.addBookmark({
+    const records = yield* repository.listBookmarkRecords({
+      now,
+      userId: input.actor.userId,
+    });
+
+    const record = records.find((row) => row.postingSlug === input.postingId);
+
+    yield* repository.removeBookmark({
       postingId: input.postingId,
       studentId: input.actor.userId,
     });
 
-    return {
-      available: true,
-      companyName: item.company.name,
-      postingId: item.slug,
-      saved: true,
-      title: item.title,
-    } satisfies BookmarkMutationResult;
+    if (record === undefined) {
+      return {
+        available: true,
+        companyName: null,
+        postingId: input.postingId,
+        saved: false,
+        title: null,
+      } satisfies BookmarkMutationResult;
+    }
+
+    const result = bookmarkResultOf(record, philippineDateKey(now));
+
+    return { ...result, saved: false } satisfies BookmarkMutationResult;
   }
+);
 
-  const records = yield* repository.listBookmarkRecords({
-    now,
-    userId: input.actor.userId,
-  });
-  const record = records.find((row) => row.postingSlug === input.postingId);
+export const listSavedSearches = Effect.fn("internships.listSavedSearches")(
+  function* listSavedSearches(input: { actor: Actor }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const repository = yield* InternshipsRepository;
 
-  yield* repository.removeBookmark({
-    postingId: input.postingId,
-    studentId: input.actor.userId,
-  });
+    const records = yield* repository.listSavedSearches({
+      studentId: input.actor.userId,
+    });
 
-  if (record === undefined) {
-    return {
-      available: true,
-      companyName: null,
-      postingId: input.postingId,
-      saved: false,
-      title: null,
-    } satisfies BookmarkMutationResult;
+    return records.map(toSavedSearchView);
   }
-
-  const result = bookmarkResultOf(record, philippineDateKey(now));
-
-  return { ...result, saved: false } satisfies BookmarkMutationResult;
-});
-
-export const listSavedSearches = Effect.fn(
-  "internships.listSavedSearches"
-)(function* listSavedSearches(input: { actor: Actor }) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const repository = yield* InternshipsRepository;
-  const records = yield* repository.listSavedSearches({
-    studentId: input.actor.userId,
-  });
-
-  return records.map(toSavedSearchView);
-});
+);
 
 const validName = (name: string) => {
   const decoded = Schema.decodeUnknownOption(savedSearchNameSchema)(name);
@@ -534,148 +548,153 @@ const validName = (name: string) => {
   return decoded.value;
 };
 
-export const createSavedSearch = Effect.fn(
-  "internships.createSavedSearch"
-)(function* createSavedSearch(input: {
-  actor: Actor;
-  criteria: DiscoveryCriteria;
-  name: string;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const name = validName(input.name);
+export const createSavedSearch = Effect.fn("internships.createSavedSearch")(
+  function* createSavedSearch(input: {
+    actor: Actor;
+    criteria: DiscoveryCriteria;
+    name: string;
+  }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const name = validName(input.name);
 
-  if (name === null) {
-    return yield* validationError(
-      "Enter a search name with 100 characters or fewer."
-    );
+    if (name === null) {
+      return yield* internshipValidationError(
+        "enter_a_search_name_with_100_characters_or_fewer"
+      );
+    }
+
+    const repository = yield* InternshipsRepository;
+
+    const record = yield* repository.createSavedSearch({
+      filters: normalizeSavedSearchCriteria(input.criteria),
+      name,
+      studentId: input.actor.userId,
+    });
+
+    return toSavedSearchView(record);
   }
+);
 
-  const repository = yield* InternshipsRepository;
-  const record = yield* repository.createSavedSearch({
-    filters: normalizeSavedSearchCriteria(input.criteria),
-    name,
-    studentId: input.actor.userId,
-  });
+export const updateSavedSearch = Effect.fn("internships.updateSavedSearch")(
+  function* updateSavedSearch(input: {
+    actor: Actor;
+    criteria: DiscoveryCriteria;
+    name: string;
+    savedSearchId: string;
+  }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const name = validName(input.name);
 
-  return toSavedSearchView(record);
-});
+    if (name === null) {
+      return yield* internshipValidationError(
+        "enter_a_search_name_with_100_characters_or_fewer"
+      );
+    }
 
-export const updateSavedSearch = Effect.fn(
-  "internships.updateSavedSearch"
-)(function* updateSavedSearch(input: {
-  actor: Actor;
-  criteria: DiscoveryCriteria;
-  name: string;
-  savedSearchId: string;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const name = validName(input.name);
+    const repository = yield* InternshipsRepository;
 
-  if (name === null) {
-    return yield* validationError(
-      "Enter a search name with 100 characters or fewer."
-    );
+    const record = yield* repository.updateSavedSearch({
+      filters: normalizeSavedSearchCriteria(input.criteria),
+      key: input.savedSearchId,
+      name,
+      studentId: input.actor.userId,
+    });
+
+    return toSavedSearchView(record);
   }
+);
 
-  const repository = yield* InternshipsRepository;
-  const record = yield* repository.updateSavedSearch({
-    filters: normalizeSavedSearchCriteria(input.criteria),
-    key: input.savedSearchId,
-    name,
-    studentId: input.actor.userId,
-  });
+export const renameSavedSearch = Effect.fn("internships.renameSavedSearch")(
+  function* renameSavedSearch(input: {
+    actor: Actor;
+    name: string;
+    savedSearchId: string;
+  }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const name = validName(input.name);
 
-  return toSavedSearchView(record);
-});
+    if (name === null) {
+      return yield* internshipValidationError(
+        "enter_a_search_name_with_100_characters_or_fewer"
+      );
+    }
 
-export const renameSavedSearch = Effect.fn(
-  "internships.renameSavedSearch"
-)(function* renameSavedSearch(input: {
-  actor: Actor;
-  name: string;
-  savedSearchId: string;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const name = validName(input.name);
+    const repository = yield* InternshipsRepository;
 
-  if (name === null) {
-    return yield* validationError(
-      "Enter a search name with 100 characters or fewer."
-    );
+    const records = yield* repository.listSavedSearches({
+      studentId: input.actor.userId,
+    });
+
+    const existing = records.find((row) => row.key === input.savedSearchId);
+
+    if (existing === undefined) {
+      return yield* internshipNotFoundError("saved_search_not_found");
+    }
+
+    const record = yield* repository.updateSavedSearch({
+      filters: existing.filters,
+      key: input.savedSearchId,
+      name,
+      studentId: input.actor.userId,
+    });
+
+    return {
+      previousName: toSavedSearchView(existing).name,
+      search: toSavedSearchView(record),
+    } satisfies SavedSearchRenameResult;
   }
+);
 
-  const repository = yield* InternshipsRepository;
-  const records = yield* repository.listSavedSearches({
-    studentId: input.actor.userId,
-  });
-  const existing = records.find((row) => row.key === input.savedSearchId);
+export const deleteSavedSearch = Effect.fn("internships.deleteSavedSearch")(
+  function* deleteSavedSearch(input: { actor: Actor; savedSearchId: string }) {
+    yield* requireStudent(input.actor);
+    yield* authorizeInternship({
+      action: "read",
+      actor: input.actor,
+      resource: "posting",
+      targetType: "posting",
+    });
+    const repository = yield* InternshipsRepository;
 
-  if (existing === undefined) {
-    return yield* notFoundError("Saved search not found.");
+    const records = yield* repository.listSavedSearches({
+      studentId: input.actor.userId,
+    });
+
+    const existing = records.find((row) => row.key === input.savedSearchId);
+
+    if (existing === undefined) {
+      return yield* internshipNotFoundError("saved_search_not_found");
+    }
+
+    const deleted = yield* repository.deleteSavedSearch({
+      key: input.savedSearchId,
+      studentId: input.actor.userId,
+    });
+
+    if (!deleted) {
+      return yield* internshipNotFoundError("saved_search_not_found");
+    }
+
+    return {
+      name: toSavedSearchView(existing).name,
+    } satisfies DeletedSavedSearch;
   }
-
-  const record = yield* repository.updateSavedSearch({
-    filters: existing.filters,
-    key: input.savedSearchId,
-    name,
-    studentId: input.actor.userId,
-  });
-
-  return {
-    previousName: toSavedSearchView(existing).name,
-    search: toSavedSearchView(record),
-  } satisfies SavedSearchRenameResult;
-});
-
-export const deleteSavedSearch = Effect.fn(
-  "internships.deleteSavedSearch"
-)(function* deleteSavedSearch(input: {
-  actor: Actor;
-  savedSearchId: string;
-}) {
-  yield* requireStudent(input.actor);
-  yield* authorize({
-    action: "read",
-    actor: input.actor,
-    resource: "posting",
-    targetType: "posting",
-  });
-  const repository = yield* InternshipsRepository;
-  const records = yield* repository.listSavedSearches({
-    studentId: input.actor.userId,
-  });
-  const existing = records.find((row) => row.key === input.savedSearchId);
-
-  if (existing === undefined) {
-    return yield* notFoundError("Saved search not found.");
-  }
-
-  const deleted = yield* repository.deleteSavedSearch({
-    key: input.savedSearchId,
-    studentId: input.actor.userId,
-  });
-
-  if (!deleted) {
-    return yield* notFoundError("Saved search not found.");
-  }
-
-  return { name: toSavedSearchView(existing).name } satisfies DeletedSavedSearch;
-});
+);

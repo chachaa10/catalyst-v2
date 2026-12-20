@@ -1,4 +1,5 @@
-import type { AppError } from "@core/shared/errors";
+import type { IdentityError } from "@core/modules/identity/application/identity-errors";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -26,11 +27,11 @@ export interface TermsAcceptanceInput {
 export interface TermsRepositoryContract {
   readonly load: (
     userId: string | null
-  ) => Effect.Effect<TermsSnapshot, AppError>;
+  ) => Effect.Effect<TermsSnapshot, IdentityError, TransactionService>;
 
   readonly accept: (
     input: TermsAcceptanceInput
-  ) => Effect.Effect<boolean, AppError>;
+  ) => Effect.Effect<boolean, IdentityError, TransactionService>;
 }
 
 export class TermsRepository extends Context.Service<

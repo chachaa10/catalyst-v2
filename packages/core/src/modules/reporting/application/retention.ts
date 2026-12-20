@@ -2,6 +2,7 @@ import { archiveOldAuditRows } from "@core/modules/audit/audit.public";
 import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
+import { reportingDatabaseError } from "./reporting-errors";
 
 const oneYearAfter = (value: Date) => {
   const next = new Date(value);
@@ -36,7 +37,11 @@ export const runRetention = Effect.fn("reporting.runRetention")(
     if (closedTerm) {
       const cutoff = oneYearAfterDate(closedTerm.endsAt);
       auditCutoff = cutoff.toISOString();
-      auditRows = yield* archiveOldAuditRows({ cutoff });
+      auditRows = yield* archiveOldAuditRows({ cutoff }).pipe(
+        Effect.mapError((cause) =>
+          reportingDatabaseError("archive_audit", cause)
+        )
+      );
     }
 
     return {

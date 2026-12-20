@@ -1,6 +1,30 @@
 export type { Actor } from "@core/shared/actor";
 
 export {
+  DocumentConflictError,
+  DocumentDatabaseError,
+  DocumentForbiddenError,
+  DocumentNotFoundError,
+  DocumentValidationError,
+  documentConflictError,
+  documentDatabaseError,
+  documentErrorFromIdentity,
+  documentForbiddenError,
+  documentNotFoundError,
+  documentValidationError,
+  isDocumentError,
+} from "./application/document-errors";
+
+export type {
+  DocumentConflictReason,
+  DocumentDatabaseReason,
+  DocumentError,
+  DocumentForbiddenReason,
+  DocumentNotFoundReason,
+  DocumentValidationReason,
+} from "./application/document-errors";
+
+export {
   authorizePrivateUpload,
   openPrivateFile,
   recordCheckedUpload,
@@ -61,6 +85,7 @@ export type {
   DocumentType,
   ScanStatus,
   UploadCheck,
+  UploadProblemCode,
 } from "./domain/file-policy";
 
 export {
@@ -73,6 +98,7 @@ export {
   maxFileBytes,
   scanStatuses,
   signedLinkSeconds,
+  uploadProblemCodes,
 } from "./domain/file-policy";
 
 export {

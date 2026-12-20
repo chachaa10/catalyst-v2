@@ -1,3 +1,27 @@
+export {
+  ReportingConflictError,
+  ReportingDatabaseError,
+  ReportingForbiddenError,
+  ReportingNotFoundError,
+  ReportingValidationError,
+  isReportingError,
+  reportingConflictError,
+  reportingDatabaseError,
+  reportingErrorFromIdentity,
+  reportingForbiddenError,
+  reportingNotFoundError,
+  reportingValidationError,
+} from "./application/reporting-errors";
+
+export type {
+  ReportingConflictReason,
+  ReportingDatabaseReason,
+  ReportingError,
+  ReportingForbiddenReason,
+  ReportingNotFoundReason,
+  ReportingValidationReason,
+} from "./application/reporting-errors";
+
 export { listArchive, readArchiveRecord } from "./application/archive";
 
 export {

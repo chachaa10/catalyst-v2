@@ -1,9 +1,9 @@
+import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import type {
   TermsAcceptanceInput,
   TermsRepositoryContract,
   TermsSnapshot,
 } from "@core/modules/identity/application/ports/terms-repository";
-import type { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 export const emptyTermsSnapshot: TermsSnapshot = {
@@ -13,7 +13,7 @@ export const emptyTermsSnapshot: TermsSnapshot = {
 
 export interface InMemoryTermsRepository extends TermsRepositoryContract {
   readonly acceptances: () => readonly TermsAcceptanceInput[];
-  readonly failWith: (error: AppError | null) => void;
+  readonly failWith: (error: IdentityError | null) => void;
   readonly setSnapshot: (snapshot: TermsSnapshot) => void;
 }
 
@@ -22,7 +22,7 @@ export const createInMemoryTermsRepository = (
 ) => {
   let snapshot = initial;
   let recorded: readonly TermsAcceptanceInput[] = [];
-  let failure: AppError | null = null;
+  let failure: IdentityError | null = null;
 
   const repository: InMemoryTermsRepository = {
     accept: (input) =>

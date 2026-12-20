@@ -1,5 +1,4 @@
 import { recordSensitiveRead } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   ReportDefinition,
   ReportFilter,
@@ -12,7 +11,6 @@ import {
   reportFileName,
 } from "@core/modules/reporting/domain/reports";
 import type { Actor } from "@core/shared/actor";
-import { notFoundError } from "@core/shared/errors";
 import { Effect, Schema } from "effect";
 
 import type {
@@ -22,6 +20,11 @@ import type {
   StudentProgressRow,
 } from "./ports/reporting-repository";
 import { ReportingRepository } from "./ports/reporting-repository";
+import {
+  reportingDatabaseError,
+  reportingNotFoundError,
+} from "./reporting-errors";
+import { authorizeReporting } from "./transaction";
 
 interface ReportRow {
   readonly [key: string]: string | number | null;
@@ -60,7 +63,7 @@ const guardRead = (input: {
   actor: Actor;
   slug: string;
 }) =>
-  authorize({
+  authorizeReporting({
     action: input.action,
     actor: input.actor,
     resource: "report",
@@ -78,7 +81,7 @@ export const readReport = Effect.fn("reporting.readReport")(
     const definition = findReportDefinition(input.slug);
 
     if (!definition) {
-      return yield* notFoundError("Report not found.");
+      return yield* reportingNotFoundError("report_not_found");
     }
 
     const repository = yield* ReportingRepository;
@@ -276,7 +279,11 @@ export const exportReport = Effect.fn("reporting.exportReport")(
       read: "report_export",
       targetId: input.slug,
       targetType: "report",
-    });
+    }).pipe(
+      Effect.mapError((cause) =>
+        reportingDatabaseError("record_sensitive_read", cause)
+      )
+    );
     const result = yield* readReport(input);
 
     const cap = Math.min(

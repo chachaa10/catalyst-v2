@@ -1,3 +1,4 @@
+import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
 import type {
   GrantKey,
@@ -16,8 +17,8 @@ import type {
   StaffInvitation,
   StaffRole,
 } from "@core/modules/identity/domain/staff";
-import type { AppError } from "@core/shared/errors";
 import type { Role } from "@core/shared/roles";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -32,26 +33,32 @@ interface SetAccountActiveInput {
 export interface IdentityRepositoryContract {
   readonly findActiveByUser: (
     userId: string
-  ) => Effect.Effect<RoleAssignment | null, AppError>;
+  ) => Effect.Effect<RoleAssignment | null, IdentityError, TransactionService>;
   readonly findActiveGrant: (
     key: GrantKey
-  ) => Effect.Effect<RoleAssignment | null, AppError>;
-  readonly userExists: (userId: string) => Effect.Effect<boolean, AppError>;
+  ) => Effect.Effect<RoleAssignment | null, IdentityError, TransactionService>;
+  readonly userExists: (
+    userId: string
+  ) => Effect.Effect<boolean, IdentityError, TransactionService>;
   readonly createAssignment: (
     input: NewRoleAssignment
-  ) => Effect.Effect<RoleAssignment, AppError>;
+  ) => Effect.Effect<RoleAssignment, IdentityError, TransactionService>;
 
   readonly grantsForRole: (
     role: Role
-  ) => Effect.Effect<PermissionGrantRow[], AppError>;
+  ) => Effect.Effect<PermissionGrantRow[], IdentityError, TransactionService>;
 
-  readonly listGrants: Effect.Effect<PermissionGrantRow[], AppError>;
+  readonly listGrants: Effect.Effect<
+    PermissionGrantRow[],
+    IdentityError,
+    TransactionService
+  >;
 
   readonly saveGrants: (input: {
     actorId: string;
     actorRole: string;
     rows: PermissionGrantRow[];
-  }) => Effect.Effect<PermissionGrantRow[], AppError>;
+  }) => Effect.Effect<PermissionGrantRow[], IdentityError, TransactionService>;
 
   readonly publishGrants: (input: {
     actorId: string;
@@ -59,45 +66,58 @@ export interface IdentityRepositoryContract {
     rows: PermissionGrantRow[];
   }) => Effect.Effect<
     { rows: PermissionGrantRow[]; status: "changed" | "unchanged" | "lockout" },
-    AppError
+    IdentityError,
+    TransactionService
   >;
 
   readonly listStaff: (
     role: StaffRole | null
-  ) => Effect.Effect<StaffAccount[], AppError>;
+  ) => Effect.Effect<StaffAccount[], IdentityError, TransactionService>;
   readonly getStaffAccount: (
     userId: string
-  ) => Effect.Effect<StaffAccountDetail | null, AppError>;
-  readonly countActiveAdmins: Effect.Effect<number, AppError>;
+  ) => Effect.Effect<
+    StaffAccountDetail | null,
+    IdentityError,
+    TransactionService
+  >;
+  readonly countActiveAdmins: Effect.Effect<
+    number,
+    IdentityError,
+    TransactionService
+  >;
   readonly hasUserWithEmail: (
     email: string
-  ) => Effect.Effect<boolean, AppError>;
+  ) => Effect.Effect<boolean, IdentityError, TransactionService>;
   readonly hasPendingInvitation: (
     email: string
-  ) => Effect.Effect<boolean, AppError>;
+  ) => Effect.Effect<boolean, IdentityError, TransactionService>;
   readonly createInvitation: (
     input: NewInvitation
-  ) => Effect.Effect<StaffInvitation, AppError>;
+  ) => Effect.Effect<StaffInvitation, IdentityError, TransactionService>;
   readonly setAccountActive: (
     input: SetAccountActiveInput
-  ) => Effect.Effect<void, AppError>;
+  ) => Effect.Effect<void, IdentityError, TransactionService>;
   readonly getAccountSecurity: (input: {
     currentSessionToken: string;
     now: Date;
     userId: string;
-  }) => Effect.Effect<AccountSecurityView | null, AppError>;
+  }) => Effect.Effect<
+    AccountSecurityView | null,
+    IdentityError,
+    TransactionService
+  >;
   readonly revokeAccountSession: (input: {
     actorId: string;
     actorRole: string;
     currentSessionToken: string;
     now: Date;
     sessionId: string;
-  }) => Effect.Effect<RevokedSessionSummary, AppError>;
+  }) => Effect.Effect<RevokedSessionSummary, IdentityError, TransactionService>;
   readonly revokeOtherAccountSessions: (input: {
     actorId: string;
     actorRole: string;
     currentSessionToken: string;
-  }) => Effect.Effect<RevokeOthersSummary, AppError>;
+  }) => Effect.Effect<RevokeOthersSummary, IdentityError, TransactionService>;
 }
 
 export class IdentityRepository extends Context.Service<

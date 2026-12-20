@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import { Predicate } from "effect";
 
 import { PlacementConflictError } from "./errors/conflict";
 import {
@@ -64,7 +64,12 @@ export const isPlacementError = (value: unknown): value is PlacementError =>
   value instanceof PlacementConflictError ||
   value instanceof PlacementDatabaseError;
 
-export const placementErrorFromIdentity = (cause: AppError) =>
-  cause.code === "DATABASE"
+const isDatabaseIdentityFailure = (cause: unknown) =>
+  Predicate.isObject(cause) &&
+  (("code" in cause && cause["code"] === "DATABASE") ||
+    ("_tag" in cause && cause["_tag"] === "IdentityDatabaseError"));
+
+export const placementErrorFromIdentity = (cause: unknown) =>
+  isDatabaseIdentityFailure(cause)
     ? placementDatabaseError("authorize", cause)
     : placementForbiddenError("action_not_allowed");

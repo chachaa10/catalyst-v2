@@ -11,17 +11,35 @@ import {
 } from "@core/modules/documents/domain/file-policy";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
+import { TransactionError, withTransaction } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  documentConflictError,
+  documentDatabaseError,
+  documentErrorFromIdentity,
+  documentForbiddenError,
+  documentNotFoundError,
+  documentValidationError,
+} from "./document-errors";
+import type { DocumentDatabaseReason, DocumentError } from "./document-errors";
 import { DocumentsRepository } from "./ports/documents-repository";
 import type { DocumentOwnerQuery } from "./ports/documents-repository";
+
+const authorizeDocument = (input: Parameters<typeof authorize>[0]) =>
+  authorize(input).pipe(Effect.mapError(documentErrorFromIdentity));
+
+const inDocumentTransaction = <A, R>(
+  reason: DocumentDatabaseReason,
+  effect: Effect.Effect<A, DocumentError, R>
+) =>
+  withTransaction(effect).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof TransactionError
+        ? documentDatabaseError(reason, cause)
+        : cause
+    )
+  );
 
 export interface RecordUploadInput {
   actor: Actor;
@@ -48,14 +66,12 @@ export const authorizePrivateUpload = Effect.fn(
     access.targetId = input.ownerId;
   }
 
-  yield* authorize(access);
+  yield* authorizeDocument(access);
   const repository = yield* DocumentsRepository;
   const ownerId = yield* repository.resolveUploadOwner(input);
 
   if (ownerId === null || ownerId === "") {
-    return yield* forbiddenError(
-      "You cannot upload files for this record."
-    ) satisfies AppError;
+    return yield* documentForbiddenError("upload_scope");
   }
 
   return ownerId;
@@ -70,16 +86,14 @@ const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
   detectedType: string | null
 ) {
   yield* authorizePrivateUpload(input);
-  const [firstProblem] = checkUpload(input).problems;
+  const [firstProblem] = checkUpload(input).codes;
 
   if (firstProblem !== undefined) {
-    return yield* validationError(firstProblem) satisfies AppError;
+    return yield* documentValidationError(firstProblem);
   }
 
   if (!storedFileKey.test(input.storageKey)) {
-    return yield* validationError(
-      "The upload does not hold a valid file key."
-    ) satisfies AppError;
+    return yield* documentValidationError("upload_key_invalid");
   }
 
   const fileName = input.fileName
@@ -90,19 +104,20 @@ const saveUpload = Effect.fn("documents.saveUpload")(function* saveUpload(
     .slice(0, 200);
 
   if (fileName === undefined || fileName === "") {
-    return yield* validationError(
-      "The upload does not hold a file name."
-    ) satisfies AppError;
+    return yield* documentValidationError("upload_name_missing");
   }
 
   const repository = yield* DocumentsRepository;
 
-  return yield* repository.createDocument({
-    ...input,
-    declaredType: input.declaredType.toLowerCase(),
-    detectedType,
-    fileName,
-  });
+  return yield* inDocumentTransaction(
+    "record_file",
+    repository.createDocument({
+      ...input,
+      declaredType: input.declaredType.toLowerCase(),
+      detectedType,
+      fileName,
+    })
+  );
 });
 
 export const recordUpload = (input: RecordUploadInput) =>
@@ -119,9 +134,7 @@ export const recordCheckedUpload = Effect.fn("documents.recordCheckedUpload")(
       type !== input.declaredType.toLowerCase() ||
       input.sizeBytes !== input.bytes.byteLength
     ) {
-      return yield* validationError(
-        "The file bytes do not match the declared type or size."
-      ) satisfies AppError;
+      return yield* documentValidationError("bytes_mismatch");
     }
 
     return yield* saveUpload(input, type);
@@ -160,7 +173,7 @@ export interface PrivateFileGrant {
 
 export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
   function* openPrivateFile(input: { actor: Actor; documentId: string }) {
-    yield* authorize({
+    yield* authorizeDocument({
       action: "download",
       actor: input.actor,
       resource: "document",
@@ -175,7 +188,7 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
     });
 
     if (!access.file) {
-      return yield* notFoundError("File not found.") satisfies AppError;
+      return yield* documentNotFoundError("file");
     }
 
     if (!access.allowed) {
@@ -188,17 +201,15 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
         reason: "out of scope",
         targetId: input.documentId,
         targetType: "document",
-      });
+      }).pipe(
+        Effect.mapError((cause) => documentDatabaseError("check_file", cause))
+      );
 
-      return yield* forbiddenError(
-        "The file belongs to another record."
-      ) satisfies AppError;
+      return yield* documentForbiddenError("file_scope");
     }
 
     if (!canDownloadFile(access.file.scanStatus)) {
-      return yield* conflictError(
-        "The file is not ready for a download."
-      ) satisfies AppError;
+      return yield* documentConflictError("file_not_ready");
     }
 
     yield* recordSensitiveRead({
@@ -206,7 +217,9 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
       read: sensitiveReadFor(access.file.type),
       targetId: input.documentId,
       targetType: "document",
-    });
+    }).pipe(
+      Effect.mapError((cause) => documentDatabaseError("read_file", cause))
+    );
 
     return {
       declaredType: access.file.declaredType,

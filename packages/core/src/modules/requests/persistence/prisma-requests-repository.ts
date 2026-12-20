@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type { ThreadSubjectType } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
@@ -14,21 +13,57 @@ import type {
   RequestsRepositoryContract,
   WithdrawRepositoryResult,
 } from "@core/modules/requests/application/ports/requests-repository";
-import { canWithdrawRequest, concernContactsFromSetting, correctionChangesOf, isPlacementChangeType, placementChangeTypeLabelOf, placementEligibleTypesForStatus, placementEligibilityNoteForStatus, placementPreviousSnapshotOf, placementProposedChangesOf, previewText, privacyRequestTypeLabelOf, requestStatusGroupOf, requestStatusLabelOf, stringRecordOf } from '@core/modules/requests/domain/requests';
-import type { AccountCorrectionDetail, ConcernDetail, ConcernUrgentContact, CorrectionPrefill, NewRequestOptions, PlacementRequestContext, PlacementRequestDetail, RequestCompanyOption, RequestDetailResolution, RequestListRow, RequestThreadLink } from '@core/modules/requests/domain/requests';
 import {
-  AppError,
-  conflictError as appConflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
+  isRequestError,
+  requestConflictError,
+  requestDatabaseError,
+  requestNotFoundError,
+  requestValidationError,
+} from "@core/modules/requests/application/request-errors";
+import type {
+  RequestDatabaseReason,
+  RequestValidationReason,
+} from "@core/modules/requests/application/request-errors";
+import {
+  canWithdrawRequest,
+  concernContactsFromSetting,
+  correctionChangesOf,
+  isPlacementChangeType,
+  placementChangeTypeLabelOf,
+  placementEligibleTypesForStatus,
+  placementEligibilityNoteForStatus,
+  placementPreviousSnapshotOf,
+  placementProposedChangesOf,
+  previewText,
+  privacyRequestTypeLabelOf,
+  requestStatusGroupOf,
+  requestStatusLabelOf,
+  stringRecordOf,
+} from "@core/modules/requests/domain/requests";
+import type {
+  AccountCorrectionDetail,
+  ConcernDetail,
+  ConcernUrgentContact,
+  CorrectionPrefill,
+  NewRequestOptions,
+  PlacementRequestContext,
+  PlacementRequestDetail,
+  RequestCompanyOption,
+  RequestDetailResolution,
+  RequestListRow,
+  RequestThreadLink,
+} from "@core/modules/requests/domain/requests";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TransactionClient = DatabaseClient;
 
-type ThreadClient = Pick<Database, "communicationThread">;
+type ThreadClient = Pick<DatabaseClient, "communicationThread">;
 
 const ongoingPlacementStatuses = [
   "pending_requirements",
@@ -44,28 +79,14 @@ const urgentContactKeys = [
   "contact.urgent",
 ];
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
+const asRequestError = (cause: unknown, reason: RequestDatabaseReason) =>
+  isRequestError(cause) ? cause : requestDatabaseError(reason, cause);
 
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
-
-const requireBigInt = (value: string, message: string) => {
+const requireBigInt = (value: string, reason: RequestValidationReason) => {
   const parsed = toBigIntId(value);
 
   if (parsed === null) {
-    throw failWith(appValidationError(message));
+    throw requestValidationError(reason);
   }
 
   return parsed;
@@ -123,7 +144,7 @@ const findThreadLink = async (
 };
 
 const threadLinksFor = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: bigint,
   keys: readonly { subjectId: bigint; subjectType: ThreadSubjectType }[]
 ) => {
@@ -162,7 +183,7 @@ const threadLinksFor = async (
 };
 
 const createThreadForSubject = async (
-  tx: TransactionClient,
+  db: TransactionClient,
   input: {
     actorId: bigint;
     actorRole: string;
@@ -175,7 +196,7 @@ const createThreadForSubject = async (
     title: string;
   }
 ) => {
-  const thread = await tx.communicationThread.create({
+  const thread = await db.communicationThread.create({
     data: {
       createdById: input.actorId,
       slug: `inbox-${randomUUID()}`,
@@ -202,7 +223,7 @@ const createThreadForSubject = async (
     select: { slug: true },
   });
 
-  await appendAuditRow(tx, {
+  await appendAuditRow(db, {
     action: "inbox.thread.start",
     actorId: String(input.actorId),
     actorRole: input.actorRole,
@@ -250,7 +271,7 @@ const prefillOfUser = (user: {
   };
 };
 
-const readUrgentContacts = async (db: Database) => {
+const readUrgentContacts = async (db: DatabaseClient) => {
   const settings = await db.systemSetting.findMany({
     select: { settingValue: true },
     where: { settingKey: { in: urgentContactKeys } },
@@ -276,7 +297,7 @@ const readUrgentContacts = async (db: Database) => {
 };
 
 const listOwnRequestRows = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: string
 ): Promise<RequestListRow[]> => {
   const actorBig = toBigIntId(actorId);
@@ -468,7 +489,7 @@ const listOwnRequestRows = async (
 };
 
 const readDetailImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actorId: string; slug: string }
 ): Promise<RequestDetailResolution | null> => {
   const actorBig = toBigIntId(input.actorId);
@@ -668,7 +689,7 @@ const readDetailImpl = async (
 };
 
 const readConcernDetailImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actorId: string; slug: string }
 ): Promise<ConcernDetail | null> => {
   const actorBig = toBigIntId(input.actorId);
@@ -728,7 +749,7 @@ const readConcernDetailImpl = async (
 };
 
 const readCorrectionPrefillImpl = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: string
 ): Promise<CorrectionPrefill | null> => {
   const actorBig = toBigIntId(actorId);
@@ -755,7 +776,7 @@ const readCorrectionPrefillImpl = async (
 };
 
 const readNewRequestOptionsImpl = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: string
 ): Promise<NewRequestOptions> => {
   const actorBig = toBigIntId(actorId);
@@ -859,7 +880,7 @@ const readNewRequestOptionsImpl = async (
 };
 
 const readPlacementContextImpl = async (
-  db: Database,
+  db: DatabaseClient,
   actorId: string
 ): Promise<PlacementContextRecord | null> => {
   const actorBig = toBigIntId(actorId);
@@ -883,21 +904,21 @@ const readPlacementContextImpl = async (
 };
 
 const createPlacementRequestImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: CreatePlacementRequestInput
 ): Promise<CreatePlacementRequestResult> =>
-  await db.$transaction(async (tx) => {
+  await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
-      "The student record is missing."
+      "the_student_record_is_missing"
     );
 
     const placementBig = requireBigInt(
       input.placementId,
-      "The placement record is missing."
+      "the_placement_record_is_missing"
     );
 
-    const placement = await tx.placement.findFirst({
+    const placement = await db.placement.findFirst({
       select: {
         adviser: {
           select: { archivedAt: true, id: true, name: true, role: true },
@@ -914,22 +935,20 @@ const createPlacementRequestImpl = async (
     });
 
     if (placement === null) {
-      throw failWith(
-        appConflictError("Your placement is not available for this request.")
+      throw requestConflictError(
+        "your_placement_is_not_available_for_this_request"
       );
     }
 
     const eligible = placementEligibleTypesForStatus(placement.status);
 
     if (!eligible.some((candidate) => candidate === input.draft.requestType)) {
-      throw failWith(
-        appConflictError(
-          "That request type is not available for your placement now."
-        )
+      throw requestConflictError(
+        "that_request_type_is_not_available_for_your_placement_now"
       );
     }
 
-    const pendingForPlacement = await tx.placementChangeRequest.findMany({
+    const pendingForPlacement = await db.placementChangeRequest.findMany({
       select: { reason: true, requestType: true },
       where: {
         placementId: placement.id,
@@ -944,10 +963,8 @@ const createPlacementRequestImpl = async (
           existing.reason.trim() === input.draft.reason
       )
     ) {
-      throw failWith(
-        appConflictError(
-          "You already have a pending request of this type with the same explanation."
-        )
+      throw requestConflictError(
+        "you_already_have_a_pending_request_of_this_type_with_the_same_explanation"
       );
     }
 
@@ -986,7 +1003,7 @@ const createPlacementRequestImpl = async (
         input.draft.replacementReadiness;
     }
 
-    const request = await tx.placementChangeRequest.create({
+    const request = await db.placementChangeRequest.create({
       data: {
         placementId: placement.id,
         previousValues,
@@ -1000,7 +1017,7 @@ const createPlacementRequestImpl = async (
       select: { id: true, slug: true },
     });
 
-    await appendAuditRow(tx, {
+    await appendAuditRow(db, {
       action: "placement_request.create",
       actorId: input.actorId,
       actorRole: input.actorRole,
@@ -1010,10 +1027,10 @@ const createPlacementRequestImpl = async (
       targetType: "placement_change_request",
     });
 
-    const {adviser} = placement;
+    const { adviser } = placement;
 
     if (adviser !== null && adviser.archivedAt === null) {
-      await createThreadForSubject(tx, {
+      await createThreadForSubject(db, {
         actorId: actorBig,
         actorRole: input.actorRole,
         audienceId: adviser.id,
@@ -1032,28 +1049,28 @@ const createPlacementRequestImpl = async (
       slug: request.slug,
       typeLabel: placementChangeTypeLabelOf(input.draft.requestType),
     };
-  });
+  })();
 
 const createAccountCorrectionImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: CreateAccountCorrectionInput
 ): Promise<CreateAccountCorrectionResult> =>
-  await db.$transaction(async (tx) => {
+  await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
-      "The student record is missing."
+      "the_student_record_is_missing"
     );
 
-    const user = await tx.user.findFirst({
+    const user = await db.user.findFirst({
       select: { id: true, studentProfile: { select: { id: true } } },
       where: { archivedAt: null, id: actorBig, role: "student" },
     });
 
     if (user === null || user.studentProfile === null) {
-      throw failWith(appNotFoundError("Student record not found."));
+      throw requestNotFoundError("student_record_not_found");
     }
 
-    const request = await tx.accountCorrectionRequest.create({
+    const request = await db.accountCorrectionRequest.create({
       data: {
         previousValues: input.previousValues,
         proposedChanges: input.proposedChanges,
@@ -1067,7 +1084,7 @@ const createAccountCorrectionImpl = async (
       select: { id: true, slug: true },
     });
 
-    await appendAuditRow(tx, {
+    await appendAuditRow(db, {
       action: "account_correction_request.create",
       actorId: input.actorId,
       actorRole: input.actorRole,
@@ -1077,14 +1094,14 @@ const createAccountCorrectionImpl = async (
       targetType: "account_correction_request",
     });
 
-    const admin = await tx.user.findFirst({
+    const admin = await db.user.findFirst({
       orderBy: { id: "asc" },
       select: { id: true, role: true },
       where: { archivedAt: null, role: "admin", status: "active" },
     });
 
     if (admin !== null) {
-      await createThreadForSubject(tx, {
+      await createThreadForSubject(db, {
         actorId: actorBig,
         actorRole: input.actorRole,
         audienceId: admin.id,
@@ -1098,36 +1115,36 @@ const createAccountCorrectionImpl = async (
     }
 
     return { slug: request.slug };
-  });
+  })();
 
 const createConcernImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: CreateConcernInput
 ): Promise<CreateConcernResult> =>
-  await db.$transaction(async (tx) => {
+  await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
-      "The student record is missing."
+      "the_student_record_is_missing"
     );
 
     const companyBig = requireBigInt(
       input.companyId,
-      "Choose a company from your placement records."
+      "choose_a_company_from_your_placement_records"
     );
 
-    const placement = await tx.placement.findFirst({
+    const placement = await db.placement.findFirst({
       orderBy: { confirmedAt: "desc" },
       select: { id: true },
       where: { companyId: companyBig, studentId: actorBig },
     });
 
     if (placement === null) {
-      throw failWith(
-        appValidationError("Choose a company from your placement records.")
+      throw requestValidationError(
+        "choose_a_company_from_your_placement_records"
       );
     }
 
-    const complaint = await tx.companyComplaint.create({
+    const complaint = await db.companyComplaint.create({
       data: {
         companyId: companyBig,
         complainantId: actorBig,
@@ -1144,7 +1161,7 @@ const createConcernImpl = async (
       },
     });
 
-    await appendAuditRow(tx, {
+    await appendAuditRow(db, {
       action: "company_complaint.create",
       actorId: input.actorId,
       actorRole: input.actorRole,
@@ -1159,10 +1176,10 @@ const createConcernImpl = async (
       slug: complaint.slug,
       subject: complaint.subject,
     };
-  });
+  })();
 
 const withdrawRequestImpl = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actorId: string; actorRole: string; slug: string }
 ): Promise<WithdrawRepositoryResult> => {
   const actorBig = toBigIntId(input.actorId);
@@ -1191,41 +1208,39 @@ const withdrawRequestImpl = async (
       };
     }
 
-    const outcome = await db.$transaction(
-      async (tx): Promise<WithdrawRepositoryResult> => {
-        const updated = await tx.placementChangeRequest.updateMany({
-          data: { status: "cancelled" },
-          where: {
-            id: placementRequest.id,
-            status: { in: ["pending", "under_review"] },
-          },
-        });
+    const outcome = await (async (): Promise<WithdrawRepositoryResult> => {
+      const updated = await db.placementChangeRequest.updateMany({
+        data: { status: "cancelled" },
+        where: {
+          id: placementRequest.id,
+          status: { in: ["pending", "under_review"] },
+        },
+      });
 
-        if (updated.count === 0) {
-          return {
-            kind: "not_withdrawable",
-            requestKind: "placement_change",
-            status: placementRequest.status,
-          };
-        }
-
-        await appendAuditRow(tx, {
-          action: "placement_request.withdraw",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          outcome: "done",
-          targetId: placementRequest.slug,
-          targetType: "placement_change_request",
-        });
-
+      if (updated.count === 0) {
         return {
-          kind: "withdrawn",
+          kind: "not_withdrawable",
           requestKind: "placement_change",
-          slug: placementRequest.slug,
-          subjectLabel: `${placementChangeTypeLabelOf(placementRequest.requestType).toLowerCase()} request for ${placementRequest.placement.company.registeredName}`,
+          status: placementRequest.status,
         };
       }
-    );
+
+      await appendAuditRow(db, {
+        action: "placement_request.withdraw",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: placementRequest.slug,
+        targetType: "placement_change_request",
+      });
+
+      return {
+        kind: "withdrawn",
+        requestKind: "placement_change",
+        slug: placementRequest.slug,
+        subjectLabel: `${placementChangeTypeLabelOf(placementRequest.requestType).toLowerCase()} request for ${placementRequest.placement.company.registeredName}`,
+      };
+    })();
 
     return outcome;
   }
@@ -1247,41 +1262,39 @@ const withdrawRequestImpl = async (
       };
     }
 
-    const outcome = await db.$transaction(
-      async (tx): Promise<WithdrawRepositoryResult> => {
-        const updated = await tx.accountCorrectionRequest.updateMany({
-          data: { status: "cancelled" },
-          where: {
-            id: correction.id,
-            status: { in: ["pending", "under_review"] },
-          },
-        });
+    const outcome = await (async (): Promise<WithdrawRepositoryResult> => {
+      const updated = await db.accountCorrectionRequest.updateMany({
+        data: { status: "cancelled" },
+        where: {
+          id: correction.id,
+          status: { in: ["pending", "under_review"] },
+        },
+      });
 
-        if (updated.count === 0) {
-          return {
-            kind: "not_withdrawable",
-            requestKind: "account_correction",
-            status: correction.status,
-          };
-        }
-
-        await appendAuditRow(tx, {
-          action: "account_correction_request.withdraw",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          outcome: "done",
-          targetId: correction.slug,
-          targetType: "account_correction_request",
-        });
-
+      if (updated.count === 0) {
         return {
-          kind: "withdrawn",
+          kind: "not_withdrawable",
           requestKind: "account_correction",
-          slug: correction.slug,
-          subjectLabel: "account correction request",
+          status: correction.status,
         };
       }
-    );
+
+      await appendAuditRow(db, {
+        action: "account_correction_request.withdraw",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: correction.slug,
+        targetType: "account_correction_request",
+      });
+
+      return {
+        kind: "withdrawn",
+        requestKind: "account_correction",
+        slug: correction.slug,
+        subjectLabel: "account correction request",
+      };
+    })();
 
     return outcome;
   }
@@ -1315,61 +1328,94 @@ const withdrawRequestImpl = async (
   return { kind: "not_found" };
 };
 
-export const createPrismaRequestsRepository = (
-  db: Database
-): RequestsRepositoryContract => ({
-  createAccountCorrection: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not submit the correction request."),
-      try: async () => await createAccountCorrectionImpl(db, input),
-    }),
-  createConcern: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not submit the concern."),
-      try: async () => await createConcernImpl(db, input),
-    }),
-  createPlacementRequest: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not submit the placement request."),
-      try: async () => await createPlacementRequestImpl(db, input),
-    }),
-  listOwnRequests: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read your requests."),
-      try: async () => await listOwnRequestRows(db, input.actorId),
-    }),
-  readConcernDetail: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the concern."),
-      try: async () => await readConcernDetailImpl(db, input),
-    }),
-  readCorrectionPrefill: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not read your account record."),
-      try: async () => await readCorrectionPrefillImpl(db, input.actorId),
-    }),
-  readDetail: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read the request."),
-      try: async () => await readDetailImpl(db, input),
-    }),
-  readNewRequestOptions: (input) =>
-    Effect.tryPromise({
-      catch: (cause) =>
-        asAppError(cause, "Could not load the request options."),
-      try: async () => await readNewRequestOptionsImpl(db, input.actorId),
-    }),
-  readPlacementContext: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not read your placement."),
-      try: async () => await readPlacementContextImpl(db, input.actorId),
-    }),
-  withdrawRequest: (input) =>
-    Effect.tryPromise({
-      catch: (cause) => asAppError(cause, "Could not withdraw the request."),
-      try: async () => await withdrawRequestImpl(db, input),
-    }),
-});
+const createRequestsRepositoryFor = (db: DatabaseClient) =>
+  ({
+    createAccountCorrection: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_submit_the_correction_request"),
+        try: async () => await createAccountCorrectionImpl(db, input),
+      }),
+    createConcern: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequestError(cause, "could_not_submit_the_concern"),
+        try: async () => await createConcernImpl(db, input),
+      }),
+    createPlacementRequest: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_submit_the_placement_request"),
+        try: async () => await createPlacementRequestImpl(db, input),
+      }),
+    listOwnRequests: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequestError(cause, "could_not_read_your_requests"),
+        try: async () => await listOwnRequestRows(db, input.actorId),
+      }),
+    readConcernDetail: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequestError(cause, "could_not_read_the_concern"),
+        try: async () => await readConcernDetailImpl(db, input),
+      }),
+    readCorrectionPrefill: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_read_your_account_record"),
+        try: async () => await readCorrectionPrefillImpl(db, input.actorId),
+      }),
+    readDetail: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequestError(cause, "could_not_read_the_request"),
+        try: async () => await readDetailImpl(db, input),
+      }),
+    readNewRequestOptions: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_load_the_request_options"),
+        try: async () => await readNewRequestOptionsImpl(db, input.actorId),
+      }),
+    readPlacementContext: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_read_your_placement"),
+        try: async () => await readPlacementContextImpl(db, input.actorId),
+      }),
+    withdrawRequest: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asRequestError(cause, "could_not_withdraw_the_request"),
+        try: async () => await withdrawRequestImpl(db, input),
+      }),
+  }) satisfies RequestsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: RequestsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createRequestsRepositoryFor(db)));
+
+export const createPrismaRequestsRepository = () => {
+  const repository: RequestsRepositoryContract = {
+    createAccountCorrection: (input) =>
+      runOnRepository((repo) => repo.createAccountCorrection(input)),
+    createConcern: (input) =>
+      runOnRepository((repo) => repo.createConcern(input)),
+    createPlacementRequest: (input) =>
+      runOnRepository((repo) => repo.createPlacementRequest(input)),
+    listOwnRequests: (input) =>
+      runOnRepository((repo) => repo.listOwnRequests(input)),
+    readConcernDetail: (input) =>
+      runOnRepository((repo) => repo.readConcernDetail(input)),
+    readCorrectionPrefill: (input) =>
+      runOnRepository((repo) => repo.readCorrectionPrefill(input)),
+    readDetail: (input) => runOnRepository((repo) => repo.readDetail(input)),
+    readNewRequestOptions: (input) =>
+      runOnRepository((repo) => repo.readNewRequestOptions(input)),
+    readPlacementContext: (input) =>
+      runOnRepository((repo) => repo.readPlacementContext(input)),
+    withdrawRequest: (input) =>
+      runOnRepository((repo) => repo.withdrawRequest(input)),
+  };
+
+  return repository;
+};

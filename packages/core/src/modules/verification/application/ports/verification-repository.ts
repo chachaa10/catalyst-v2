@@ -1,5 +1,6 @@
+import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
-import type { AppError } from "@core/shared/errors";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -36,35 +37,59 @@ export interface VerificationRepositoryContract {
     actorRole: string;
     company_managerId: string;
     caseId: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<
+    VerificationCaseDetail,
+    VerificationError,
+    TransactionService
+  >;
 
   readonly closeCasesForTerm: (
     termId: string
-  ) => Effect.Effect<number, AppError>;
+  ) => Effect.Effect<number, VerificationError, TransactionService>;
   readonly getCase: (
     input: { company_managerId?: string },
     id: string
-  ) => Effect.Effect<VerificationCaseDetail | null, AppError>;
+  ) => Effect.Effect<
+    VerificationCaseDetail | null,
+    VerificationError,
+    TransactionService
+  >;
 
-  readonly listCompanyManagers: Effect.Effect<CompanyManagerOption[], AppError>;
+  readonly listCompanyManagers: Effect.Effect<
+    CompanyManagerOption[],
+    VerificationError,
+    TransactionService
+  >;
   readonly listCases: (query: {
     company_managerId?: string;
     search: string;
     status?: VerificationStatus;
-  }) => Effect.Effect<VerificationCaseRow[], AppError>;
+  }) => Effect.Effect<
+    VerificationCaseRow[],
+    VerificationError,
+    TransactionService
+  >;
   readonly reassignCase: (input: {
     actorId: string;
     actorRole: string;
     company_managerId: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<
+    VerificationCaseDetail,
+    VerificationError,
+    TransactionService
+  >;
   readonly reopenCase: (input: {
     actorId: string;
     actorRole: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<
+    VerificationCaseDetail,
+    VerificationError,
+    TransactionService
+  >;
 }
 
 export class VerificationRepository extends Context.Service<

@@ -1,17 +1,17 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { ArchiveFilter } from "@core/modules/reporting/domain/archive";
 import type { Actor } from "@core/shared/actor";
-import { notFoundError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
+import { reportingNotFoundError } from "./reporting-errors";
+import { authorizeReporting } from "./transaction";
 
 const guard = (input: {
   actor: Actor;
   targetId?: string | null;
   targetType: string;
 }) =>
-  authorize({
+  authorizeReporting({
     action: "read",
     actor: input.actor,
     resource: "archive",
@@ -47,7 +47,7 @@ export const readArchiveRecord = Effect.fn("reporting.readArchiveRecord")(
     });
 
     if (!record) {
-      return yield* notFoundError("Archived record not found.");
+      return yield* reportingNotFoundError("archived_record_not_found");
     }
 
     return record;

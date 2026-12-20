@@ -1,14 +1,13 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { notFoundError } from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { VerificationRepository } from "./ports/verification-repository";
+import { authorizeVerification } from "./transaction";
+import { verificationNotFoundError } from "./verification-errors";
 
 export const getCase = Effect.fn("verification.getCase")(
   function* getCase(input: { actor: Actor; caseId: string }) {
-    yield* authorize({
+    yield* authorizeVerification({
       action: "read",
       actor: input.actor,
       resource: "case",
@@ -29,7 +28,7 @@ export const getCase = Effect.fn("verification.getCase")(
     const row = yield* repository.getCase(query, input.caseId);
 
     if (row === null) {
-      const failure: AppError = notFoundError("Case not found.");
+      const failure = verificationNotFoundError("case_not_found");
 
       return yield* failure;
     }

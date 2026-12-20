@@ -13,6 +13,43 @@ export interface StudentFields {
   yearLevel: number;
 }
 
+export type StudentValidationReason =
+  | "enter_8_digits_for_the_student_id"
+  | "enter_the_first_name"
+  | "enter_the_surname"
+  | "enter_a_valid_email"
+  | "select_the_year_level";
+
+export const validateStudentFieldReasons = (
+  fields: StudentFields
+): StudentValidationReason[] => {
+  const reasons: StudentValidationReason[] = [];
+
+  if (!studentIdPattern.test(fields.studentId.trim())) {
+    reasons.push("enter_8_digits_for_the_student_id");
+  }
+
+  if (fields.firstName.trim() === "") {
+    reasons.push("enter_the_first_name");
+  }
+
+  if (fields.surname.trim() === "") {
+    reasons.push("enter_the_surname");
+  }
+
+  const email = fields.email.trim();
+
+  if (email.length > 0 && !emailPattern.test(email)) {
+    reasons.push("enter_a_valid_email");
+  }
+
+  if (!studentYearLevels.some((level) => level === fields.yearLevel)) {
+    reasons.push("select_the_year_level");
+  }
+
+  return reasons;
+};
+
 export const validateStudentFields = (fields: StudentFields) => {
   const errors: string[] = [];
 
@@ -40,6 +77,14 @@ export const validateStudentFields = (fields: StudentFields) => {
 
   return errors;
 };
+
+export const validateProgramYearReasons = (
+  yearLevel: number,
+  program: ProgramOption
+) =>
+  yearLevel === program.ojtStartYear
+    ? []
+    : (["the_year_level_must_match_the_program_ojt_year"] as const);
 
 export const validateProgramYear = (
   yearLevel: number,

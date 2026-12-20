@@ -1,17 +1,16 @@
 import { validateRoleScope } from "@core/modules/identity/domain/role-policy";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-} from "@core/shared/errors";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { Effect } from "effect";
 
+import {
+  identityConflictError,
+  identityForbiddenError,
+  identityNotFoundError,
+  identityValidationError,
+} from "./identity-errors";
 import { IdentityRepository } from "./ports/identity-repository";
-
-const fail = (error: AppError) => Effect.fail(error);
+import { inIdentityTransaction } from "./transaction";
 
 export interface AssignRoleInput {
   actor: Actor;
@@ -27,7 +26,7 @@ export const assignRole = Effect.fn("identity.assignRole")(function* assignRole(
   const repository = yield* IdentityRepository;
 
   if (input.actor.role !== "admin") {
-    return yield* fail(forbiddenError("Only an admin can assign roles."));
+    return yield* identityForbiddenError("only_an_admin_can_assign_roles");
   }
 
   const scopeError = validateRoleScope(
@@ -36,14 +35,25 @@ export const assignRole = Effect.fn("identity.assignRole")(function* assignRole(
     input.scopeId
   );
 
-  if (scopeError) {
-    return yield* fail(scopeError);
+  if (scopeError !== null) {
+    if (scopeError.type === "role_scope_invalid") {
+      return yield* identityValidationError("role_scope_invalid", {
+        role: scopeError.role,
+        scopeType: scopeError.scopeType,
+      });
+    }
+
+    return yield* identityValidationError(
+      scopeError.type === "global_scope_takes_no_id"
+        ? "global_scope_does_not_take_a_scope_id"
+        : "this_scope_needs_a_scope_id"
+    );
   }
 
   const exists = yield* repository.userExists(input.userId);
 
   if (!exists) {
-    return yield* fail(notFoundError("User not found."));
+    return yield* identityNotFoundError("user_not_found");
   }
 
   const existing = yield* repository.findActiveGrant({
@@ -54,14 +64,17 @@ export const assignRole = Effect.fn("identity.assignRole")(function* assignRole(
   });
 
   if (existing) {
-    return yield* fail(conflictError("This role is already active."));
+    return yield* identityConflictError("this_role_is_already_active");
   }
 
-  return yield* repository.createAssignment({
-    grantedBy: input.actor.userId,
-    role: input.role,
-    scopeId: input.scopeId,
-    scopeType: input.scopeType,
-    userId: input.userId,
-  });
+  return yield* inIdentityTransaction(
+    "could_not_assign_the_role",
+    repository.createAssignment({
+      grantedBy: input.actor.userId,
+      role: input.role,
+      scopeId: input.scopeId,
+      scopeType: input.scopeType,
+      userId: input.userId,
+    })
+  );
 });

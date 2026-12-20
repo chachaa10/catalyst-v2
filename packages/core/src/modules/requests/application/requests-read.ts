@@ -1,16 +1,25 @@
-import { forbiddenError, notFoundError } from "@core/shared/errors";
+import {
+  requestKindFilterOf,
+  requestStatusFilterOf,
+} from "@core/modules/requests/domain/requests";
+import type {
+  ConcernDetail,
+  NewRequestOptions,
+  RequestDetailResolution,
+  RequestListRead,
+} from "@core/modules/requests/domain/requests";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { requestKindFilterOf, requestStatusFilterOf } from '@core/modules/requests/domain/requests';
-import type { ConcernDetail, NewRequestOptions, RequestDetailResolution, RequestListRead } from '@core/modules/requests/domain/requests';
-
 import { RequestsRepository } from "./ports/requests-repository";
+import { requestForbiddenError, requestNotFoundError } from "./request-errors";
 
 const ensureStudent = (actor: Actor) =>
   actor.role === "student"
     ? Effect.void
-    : Effect.fail(forbiddenError("This area belongs to the student account."));
+    : Effect.fail(
+        requestForbiddenError("this_area_belongs_to_the_student_account")
+      );
 
 export const listOwnRequests = Effect.fn("requests.listOwnRequests")(
   function* listOwnRequests(input: {
@@ -60,7 +69,7 @@ export const readRequestDetail = Effect.fn("requests.readRequestDetail")(
     const slug = input.slug.trim();
 
     if (slug.length === 0) {
-      return yield* notFoundError("The request is not available.");
+      return yield* requestNotFoundError("the_request_is_not_available");
     }
 
     const repository = yield* RequestsRepository;
@@ -71,7 +80,7 @@ export const readRequestDetail = Effect.fn("requests.readRequestDetail")(
     });
 
     if (resolution === null) {
-      return yield* notFoundError("The request is not available.");
+      return yield* requestNotFoundError("the_request_is_not_available");
     }
 
     return resolution satisfies RequestDetailResolution;
@@ -84,7 +93,7 @@ export const readConcernDetail = Effect.fn("requests.readConcernDetail")(
     const slug = input.slug.trim();
 
     if (slug.length === 0) {
-      return yield* notFoundError("The concern is not available.");
+      return yield* requestNotFoundError("the_concern_is_not_available");
     }
 
     const repository = yield* RequestsRepository;
@@ -95,7 +104,7 @@ export const readConcernDetail = Effect.fn("requests.readConcernDetail")(
     });
 
     if (detail === null) {
-      return yield* notFoundError("The concern is not available.");
+      return yield* requestNotFoundError("the_concern_is_not_available");
     }
 
     return detail satisfies ConcernDetail;
