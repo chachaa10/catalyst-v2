@@ -18,6 +18,7 @@ import { DateTime, Effect, Option, Schema } from "effect";
 
 import { authorizeRequirements } from "./authorize";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
+import { recordRequirementAudits } from "./requirement-events";
 import type {
   RequirementsDatabaseReason,
   RequirementsError,
@@ -283,16 +284,24 @@ export const saveRequirementDraft = Effect.fn(
     return yield* fileProblem;
   }
 
+  const placementSlug = detail.placement.slug;
+
   const saved = yield* runRequirementTransaction(
     "save_draft",
-    repository.saveDraft({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      fileSlug: file.slug,
-      notes: notes.length > 0 ? notes : null,
-      now,
-      placementSlug: detail.placement.slug,
-      requirementSlug: detail.slug,
+    Effect.gen(function* saveDraftTransaction() {
+      const outcome = yield* repository.saveDraft({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        fileSlug: file.slug,
+        notes: notes.length > 0 ? notes : null,
+        now,
+        placementSlug,
+        requirementSlug: detail.slug,
+      });
+
+      yield* recordRequirementAudits(outcome.auditEvents, "save_draft");
+
+      return outcome;
     })
   );
 
@@ -362,14 +371,25 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
       });
     }
 
+    const placementSlug = detail.placement.slug;
+
     const submitted = yield* runRequirementTransaction(
       "submit_requirement",
-      repository.submitRequirement({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        now,
-        placementSlug: detail.placement.slug,
-        requirementSlug: detail.slug,
+      Effect.gen(function* submitRequirementTransaction() {
+        const outcome = yield* repository.submitRequirement({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          now,
+          placementSlug,
+          requirementSlug: detail.slug,
+        });
+
+        yield* recordRequirementAudits(
+          outcome.auditEvents,
+          "submit_requirement"
+        );
+
+        return outcome;
       })
     );
 
@@ -459,14 +479,22 @@ export const submitRequirementFolder = Effect.fn(
     return yield* requirementsValidationError("folder_nothing_to_submit");
   }
 
+  const folderPlacementSlug = view.placement.slug;
+
   const submitted = yield* runRequirementTransaction(
     "submit_folder",
-    repository.submitFolder({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      items: toSubmit,
-      now,
-      placementSlug: view.placement.slug,
+    Effect.gen(function* submitFolderTransaction() {
+      const outcome = yield* repository.submitFolder({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        items: toSubmit,
+        now,
+        placementSlug: folderPlacementSlug,
+      });
+
+      yield* recordRequirementAudits(outcome.auditEvents, "submit_folder");
+
+      return outcome;
     })
   );
 
@@ -578,14 +606,22 @@ export const removeRequirementDraft = Effect.fn(
     return yield* removeBlockedError(detail.statusKey);
   }
 
+  const placementSlug = detail.placement.slug;
+
   const removed = yield* runRequirementTransaction(
     "remove_draft",
-    repository.removeDraft({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      now,
-      placementSlug: detail.placement.slug,
-      requirementSlug: detail.slug,
+    Effect.gen(function* removeDraftTransaction() {
+      const outcome = yield* repository.removeDraft({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        now,
+        placementSlug,
+        requirementSlug: detail.slug,
+      });
+
+      yield* recordRequirementAudits(outcome.auditEvents, "remove_draft");
+
+      return outcome;
     })
   );
 

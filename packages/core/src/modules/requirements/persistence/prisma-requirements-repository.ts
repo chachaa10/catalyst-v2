@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import { maxFileBytes } from "@core/modules/documents/documents.public";
 import { clearanceEvidenceKinds } from "@core/modules/placements/placements.public";
 import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
@@ -14,9 +14,11 @@ import type {
   RemoveRequirementDraftRecordResult,
   RequirementsRepositoryContract,
   SaveRequirementDraftRecordInput,
+  SaveRequirementDraftRecordResult,
   SubmitRequirementFolderRecordInput,
   SubmitRequirementFolderRecordResult,
   SubmitRequirementRecordInput,
+  SubmitRequirementRecordResult,
 } from "@core/modules/requirements/application/ports/requirements-repository";
 import type { RequirementsDatabaseReason } from "@core/modules/requirements/application/requirements-errors";
 import {
@@ -630,27 +632,30 @@ const saveDraftTx = async (
     },
   });
 
-  await appendAuditRow(tx, {
-    action: "requirement.draft_save",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      documentId: file.slug,
-      fileName: file.originalFilename,
-      previousStatus,
-      requirementSlug: requirement.slug,
-      versionNo,
+  const auditEvents: AuditInput[] = [
+    {
+      action: "requirement.draft_save",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        documentId: file.slug,
+        fileName: file.originalFilename,
+        previousStatus,
+        requirementSlug: requirement.slug,
+        versionNo,
+      },
+      outcome: "done",
+      targetId: submissionSlug,
+      targetType: "document_submission",
     },
-    outcome: "done",
-    targetId: submissionSlug,
-    targetType: "document_submission",
-  });
+  ];
 
   return {
+    auditEvents,
     fileName: file.originalFilename,
     submissionSlug,
     versionNo,
-  };
+  } satisfies SaveRequirementDraftRecordResult;
 };
 
 const submitRequirementTx = async (
@@ -740,27 +745,30 @@ const submitRequirementTx = async (
     throw requirementsConflictError("requirement_already_submitted");
   }
 
-  await appendAuditRow(tx, {
-    action: "requirement.submit",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      folder: false,
-      previousFeedback: existing.reviewFeedback,
-      previousStatus: existing.status,
-      requirementSlug: requirement.slug,
-      versionNo: latestVersion.versionNo,
+  const auditEvents: AuditInput[] = [
+    {
+      action: "requirement.submit",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        folder: false,
+        previousFeedback: existing.reviewFeedback,
+        previousStatus: existing.status,
+        requirementSlug: requirement.slug,
+        versionNo: latestVersion.versionNo,
+      },
+      outcome: "done",
+      targetId: existing.slug,
+      targetType: "document_submission",
     },
-    outcome: "done",
-    targetId: existing.slug,
-    targetType: "document_submission",
-  });
+  ];
 
   return {
+    auditEvents,
     fileName: latestVersion.file.originalFilename,
     submissionSlug: existing.slug,
     versionNo: latestVersion.versionNo,
-  };
+  } satisfies SubmitRequirementRecordResult;
 };
 
 type LatestSubmissionRecord = NonNullable<
@@ -875,7 +883,7 @@ const submitFolderItem = async (
     throw requirementsConflictError("folder_already_submitted");
   }
 
-  await appendAuditRow(tx, {
+  const auditEvent: AuditInput = {
     action: "requirement.submit",
     actorId: input.actorId,
     actorRole: input.actorRole,
@@ -889,12 +897,15 @@ const submitFolderItem = async (
     outcome: "done",
     targetId: existing.slug,
     targetType: "document_submission",
-  });
+  };
 
   return {
-    label: item.label,
-    requirementSlug: requirement.slug,
-    versionNo: latestVersion.versionNo,
+    auditEvent,
+    entry: {
+      label: item.label,
+      requirementSlug: requirement.slug,
+      versionNo: latestVersion.versionNo,
+    },
   };
 };
 
@@ -909,12 +920,14 @@ const submitFolderTx = async (
     studentId: actorId,
   });
 
-  let chain: Promise<SubmitRequirementFolderRecordResult["submitted"]> =
-    Promise.resolve([]);
+  let chain: Promise<SubmitRequirementFolderRecordResult> = Promise.resolve({
+    auditEvents: [],
+    submitted: [],
+  });
 
   for (const item of input.items) {
-    chain = chain.then(async (entries) => {
-      const entry = await submitFolderItem(
+    chain = chain.then(async (result) => {
+      const { auditEvent, entry } = await submitFolderItem(
         tx,
         input,
         actorId,
@@ -922,13 +935,14 @@ const submitFolderTx = async (
         item
       );
 
-      return [...entries, entry];
+      return {
+        auditEvents: [...result.auditEvents, auditEvent],
+        submitted: [...result.submitted, entry],
+      };
     });
   }
 
-  const submitted = await chain;
-
-  return { submitted };
+  return await chain;
 };
 
 const removeDraftTx = async (
@@ -974,21 +988,25 @@ const removeDraftTx = async (
       where: { submissionId: existing.id },
     });
     await tx.documentSubmission.delete({ where: { id: existing.id } });
-    await appendAuditRow(tx, {
-      action: "requirement.draft_remove",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: {
-        mode: "submission",
-        fileName,
-        requirementSlug: requirement.slug,
+
+    const auditEvents: AuditInput[] = [
+      {
+        action: "requirement.draft_remove",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: "submission",
+          fileName,
+          requirementSlug: requirement.slug,
+        },
+        outcome: "done",
+        targetId: existing.slug,
+        targetType: "document_submission",
       },
-      outcome: "done",
-      targetId: existing.slug,
-      targetType: "document_submission",
-    });
+    ];
 
     return {
+      auditEvents,
       fileName,
       mode: "submission",
       requirementSlug: requirement.slug,
@@ -1024,22 +1042,25 @@ const removeDraftTx = async (
       where: { id: existing.id },
     });
 
-    await appendAuditRow(tx, {
-      action: "requirement.draft_remove",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: {
-        mode: "version",
-        fileName: latestVersion.file.originalFilename,
-        requirementSlug: requirement.slug,
-        versionNo: latestVersion.versionNo,
+    const auditEvents: AuditInput[] = [
+      {
+        action: "requirement.draft_remove",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: "version",
+          fileName: latestVersion.file.originalFilename,
+          requirementSlug: requirement.slug,
+          versionNo: latestVersion.versionNo,
+        },
+        outcome: "done",
+        targetId: existing.slug,
+        targetType: "document_submission",
       },
-      outcome: "done",
-      targetId: existing.slug,
-      targetType: "document_submission",
-    });
+    ];
 
     return {
+      auditEvents,
       fileName: latestVersion.file.originalFilename,
       mode: "version",
       requirementSlug: requirement.slug,
