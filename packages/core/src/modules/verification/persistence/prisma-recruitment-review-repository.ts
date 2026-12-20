@@ -21,10 +21,11 @@ import type { VerificationDatabaseReason } from "@core/modules/verification/appl
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import type { Schema } from "effect";
 
 import { company_managerReviewReads } from "./prisma-auditor-review-reads.js";
 import {
@@ -56,6 +57,9 @@ import {
   slugRowSchema,
 } from "./verification-row-schemas";
 
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
+
 type RecruitmentReviewRepositoryPort =
   typeof RecruitmentReviewRepositoryKey.Service;
 
@@ -77,7 +81,7 @@ const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
     where: { id: reviewerId },
   });
 
-  return reviewer === null ? null : decodeRow(nameRowSchema, reviewer).name;
+  return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
 
 const companyRow = async (client: TxClient, company: CompanyFacts) => {
@@ -90,7 +94,7 @@ const companyRow = async (client: TxClient, company: CompanyFacts) => {
   const latestDoc =
     latestDocRow === null
       ? null
-      : decodeRow(companyDocumentVersionRowSchema, latestDocRow);
+      : decode(companyDocumentVersionRowSchema, latestDocRow);
 
   const reviewerId = await latestReviewerId(client, company.id);
 
@@ -214,7 +218,7 @@ const requireManager = async (client: TxClient, managerId: string) => {
     throw verificationValidationError("choose_an_company_manager");
   }
 
-  return decodeRow(idRowSchema, manager);
+  return decode(idRowSchema, manager);
 };
 
 const isOpenStatus = (status: RecruitmentSubmissionStatus | null) =>
@@ -226,7 +230,7 @@ const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
     where: { slug: { in: [...input.documentIds] } },
   });
 
-  const files = fileRows.map((row) => decodeRow(fileRowSchema, row));
+  const files = fileRows.map((row) => decode(fileRowSchema, row));
 
   if (files.length !== new Set(input.documentIds).size) {
     throw verificationValidationError("choose_the_evidence_files_again");
@@ -269,9 +273,9 @@ const ensureRepresentative = async (
     throw verificationValidationError("the_submitting_account_is_invalid");
   }
 
-  const decodedActor = decodeRow(actorIdentityRowSchema, actor);
+  const decodedActor = decode(actorIdentityRowSchema, actor);
 
-  return decodeRow(
+  return decode(
     representativeCreatedSchema,
     await client.companyRepresentative.create({
       data: {
@@ -308,7 +312,7 @@ const linkEvidence = async (
 
   const slugs = await Promise.all(
     files.map(async (file, index) => {
-      const created = decodeRow(
+      const created = decode(
         slugRowSchema,
         await client.companyDocument.create({
           data: {
@@ -565,9 +569,7 @@ const companyRowsFor = async (
     where,
   });
 
-  const companies = companyRows.map((row) =>
-    decodeRow(companyFactsSchema, row)
-  );
+  const companies = companyRows.map((row) => decode(companyFactsSchema, row));
 
   return await Promise.all(
     companies.map(async (company) => await companyRow(db, company))
@@ -602,7 +604,7 @@ const representativeRowsFor = async (
   });
 
   const representatives = representativeRows.map((row) =>
-    decodeRow(representativeFactsSchema, row)
+    decode(representativeFactsSchema, row)
   );
 
   const rows = await Promise.all(
@@ -615,7 +617,7 @@ const representativeRowsFor = async (
       const company =
         companyRecord === null
           ? null
-          : decodeRow(companyFactsSchema, companyRecord);
+          : decode(companyFactsSchema, companyRecord);
 
       return company === null
         ? []
