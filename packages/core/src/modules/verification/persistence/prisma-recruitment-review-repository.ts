@@ -21,6 +21,7 @@ import type { VerificationDatabaseReason } from "@core/modules/verification/appl
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type {
   DatabaseClient,
   TransactionService,
@@ -46,6 +47,17 @@ import type {
   RecruitmentSubject,
   RepresentativeFacts,
 } from "./prisma-recruitment-review-guards.js";
+import {
+  actorIdentityRowSchema,
+  companyDocumentVersionRowSchema,
+  companyFactsSchema,
+  fileRowSchema,
+  idRowSchema,
+  nameRowSchema,
+  representativeCreatedSchema,
+  representativeFactsSchema,
+  slugRowSchema,
+} from "./verification-row-schemas";
 
 type RecruitmentReviewRepositoryPort =
   typeof RecruitmentReviewRepositoryKey.Service;
@@ -68,15 +80,20 @@ const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
     where: { id: reviewerId },
   });
 
-  return reviewer?.name ?? null;
+  return reviewer === null ? null : decodeRow(nameRowSchema, reviewer).name;
 };
 
 const companyRow = async (client: TxClient, company: CompanyFacts) => {
-  const latestDoc = await client.companyDocument.findFirst({
+  const latestDocRow = await client.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: { createdAt: true, versionNo: true },
     where: { companyId: company.id, documentType: "registration" },
   });
+
+  const latestDoc =
+    latestDocRow === null
+      ? null
+      : decodeRow(companyDocumentVersionRowSchema, latestDocRow);
 
   const reviewerId = await latestReviewerId(client, company.id);
 
@@ -200,17 +217,19 @@ const requireManager = async (client: TxClient, managerId: string) => {
     throw verificationValidationError("choose_an_company_manager");
   }
 
-  return manager;
+  return decodeRow(idRowSchema, manager);
 };
 
 const isOpenStatus = (status: RecruitmentSubmissionStatus | null) =>
   status === "in_review" || status === "returned";
 
 const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
-  const files = await client.file.findMany({
-    select: { id: true, scanStatus: true, slug: true, uploadedById: true },
-    where: { slug: { in: [...input.documentIds] } },
-  });
+  const files = (
+    await client.file.findMany({
+      select: { id: true, scanStatus: true, slug: true, uploadedById: true },
+      where: { slug: { in: [...input.documentIds] } },
+    })
+  ).map((row) => decodeRow(fileRowSchema, row));
 
   if (files.length !== new Set(input.documentIds).size) {
     throw verificationValidationError("choose_the_evidence_files_again");
@@ -253,27 +272,32 @@ const ensureRepresentative = async (
     throw verificationValidationError("the_submitting_account_is_invalid");
   }
 
-  return await client.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: actor.email,
-      fullName: actor.name,
-      slug: randomUUID(),
-      userId: actorId,
-    },
-    select: {
-      companyId: true,
-      createdAt: true,
-      email: true,
-      fullName: true,
-      id: true,
-      isAuthorizedRepresentative: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-      userId: true,
-    },
-  });
+  const decodedActor = decodeRow(actorIdentityRowSchema, actor);
+
+  return decodeRow(
+    representativeCreatedSchema,
+    await client.companyRepresentative.create({
+      data: {
+        companyId: company.id,
+        email: decodedActor.email,
+        fullName: decodedActor.name,
+        slug: randomUUID(),
+        userId: actorId,
+      },
+      select: {
+        companyId: true,
+        createdAt: true,
+        email: true,
+        fullName: true,
+        id: true,
+        isAuthorizedRepresentative: true,
+        slug: true,
+        status: true,
+        updatedAt: true,
+        userId: true,
+      },
+    })
+  );
 };
 
 const linkEvidence = async (
@@ -287,17 +311,20 @@ const linkEvidence = async (
 
   const slugs = await Promise.all(
     files.map(async (file, index) => {
-      const created = await client.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType,
-          fileId: file.id,
-          slug: randomUUID(),
-          status: "submitted",
-          versionNo: versionNo + index,
-        },
-        select: { slug: true },
-      });
+      const created = decodeRow(
+        slugRowSchema,
+        await client.companyDocument.create({
+          data: {
+            companyId: company.id,
+            documentType,
+            fileId: file.id,
+            slug: randomUUID(),
+            status: "submitted",
+            versionNo: versionNo + index,
+          },
+          select: { slug: true },
+        })
+      );
 
       return created.slug;
     })
@@ -535,11 +562,13 @@ const companyRowsFor = async (
     where.slug = companyId;
   }
 
-  const companies = await db.company.findMany({
-    orderBy: { createdAt: "asc" },
-    select: companyFactsSelect,
-    where,
-  });
+  const companies = (
+    await db.company.findMany({
+      orderBy: { createdAt: "asc" },
+      select: companyFactsSelect,
+      where,
+    })
+  ).map((row) => decodeRow(companyFactsSchema, row));
 
   return await Promise.all(
     companies.map(async (company) => await companyRow(db, company))
@@ -556,29 +585,34 @@ const representativeRowsFor = async (
     where.company = { slug: companyId };
   }
 
-  const representatives = await db.companyRepresentative.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      companyId: true,
-      createdAt: true,
-      email: true,
-      fullName: true,
-      id: true,
-      isAuthorizedRepresentative: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-      userId: true,
-    },
-    where,
-  });
+  const representatives = (
+    await db.companyRepresentative.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        companyId: true,
+        createdAt: true,
+        email: true,
+        fullName: true,
+        id: true,
+        isAuthorizedRepresentative: true,
+        slug: true,
+        status: true,
+        updatedAt: true,
+        userId: true,
+      },
+      where,
+    })
+  ).map((row) => decodeRow(representativeFactsSchema, row));
 
   const rows = await Promise.all(
     representatives.map(async (representative) => {
-      const company = await db.company.findUnique({
+      const companyRow = await db.company.findUnique({
         select: companyFactsSelect,
         where: { id: representative.companyId },
       });
+
+      const company =
+        companyRow === null ? null : decodeRow(companyFactsSchema, companyRow);
 
       return company === null
         ? []

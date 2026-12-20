@@ -36,6 +36,7 @@ import type {
   StaffInvitation,
 } from "@core/modules/identity/domain/staff";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { Role, ScopeType } from "@core/shared/roles";
 import { roles } from "@core/shared/roles";
 import type {
@@ -44,6 +45,18 @@ import type {
 } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import {
+  accountSecurityRowSchema,
+  companyScopeRowSchema,
+  idRowSchema,
+  identityUserSchema,
+  invitedUserRowSchema,
+  permissionGrantRowSchema,
+  programScopeRowSchema,
+  sessionSecurityRowSchema,
+  sessionTargetRowSchema,
+} from "./identity-row-schemas";
 
 const roleToDomain: Record<UserRole, Role> = {
   admin: "admin",
@@ -126,8 +139,14 @@ const userSelect = {
 const userWhere = (userId: string) =>
   isNumericId(userId) ? { id: toBigIntId(userId) ?? -1n } : { slug: userId };
 
-const findUser = async (db: DatabaseClient, userId: string) =>
-  await db.user.findFirst({ select: userSelect, where: userWhere(userId) });
+const findUser = async (db: DatabaseClient, userId: string) => {
+  const row = await db.user.findFirst({
+    select: userSelect,
+    where: userWhere(userId),
+  });
+
+  return row === null ? null : decodeRow(identityUserSchema, row);
+};
 
 const isActiveUser = (user: IdentityUser) =>
   !user.banned &&
@@ -152,7 +171,11 @@ const companyScope = async (db: ScopeDb, user: IdentityUser) => {
     where: { archivedAt: null, employerUserId: user.id },
   });
 
-  return { scopeId: company?.slug ?? null, scopeType: "company" as const };
+  return {
+    scopeId:
+      company === null ? null : decodeRow(companyScopeRowSchema, company).slug,
+    scopeType: "company" as const,
+  };
 };
 
 const programScope = async (db: ScopeDb, user: IdentityUser) => {
@@ -163,7 +186,10 @@ const programScope = async (db: ScopeDb, user: IdentityUser) => {
   });
 
   return {
-    scopeId: enrollment?.program.slug ?? null,
+    scopeId:
+      enrollment === null
+        ? null
+        : decodeRow(programScopeRowSchema, enrollment).program.slug,
     scopeType: "program" as const,
   };
 };
@@ -232,7 +258,10 @@ const staffScope: (user: IdentityUser) => UserScope = (user) => {
   };
 };
 
-const toStaffAccount: (user: IdentityUser) => StaffAccount = (user) => {
+const toStaffAccount: (userInput: IdentityUser) => StaffAccount = (
+  userInput
+) => {
+  const user = decodeRow(identityUserSchema, userInput);
   const scope = staffScope(user);
 
   return {
@@ -292,7 +321,9 @@ const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
 const loadGrantRows = async (
   client: Pick<DatabaseClient, "permissionGrant">
 ) => {
-  const stored = await client.permissionGrant.findMany();
+  const stored = (await client.permissionGrant.findMany()).map((row) =>
+    decodeRow(permissionGrantRowSchema, row)
+  );
 
   return mergeGrantRows(
     stored.flatMap((row) =>
@@ -396,20 +427,25 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         catch: (cause) => asIdentityError(cause, "could_not_assign_the_role"),
         try: async () =>
           await (async () => {
-            const user = await db.user.findFirst({
+            const userRow = await db.user.findFirst({
               select: userSelect,
               where: userWhere(input.userId),
             });
 
-            if (user === null) {
+            if (userRow === null) {
               throw identityNotFoundError("user_not_found");
             }
 
-            const updated = await db.user.update({
-              data: { role: roleToDatabase[input.role] },
-              select: userSelect,
-              where: { id: user.id },
-            });
+            const user = decodeRow(identityUserSchema, userRow);
+
+            const updated = decodeRow(
+              identityUserSchema,
+              await db.user.update({
+                data: { role: roleToDatabase[input.role] },
+                select: userSelect,
+                where: { id: user.id },
+              })
+            );
 
             if (input.role === "adviser" || input.role === "company_manager") {
               await db.staffProfile.upsert({
@@ -609,22 +645,25 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             const givenName = parsed?.givenName ?? input.name;
             const surname = parsed?.surname ?? input.name;
 
-            const user = await db.user.create({
-              data: {
-                email: input.email,
-                givenName,
-                invitationTokenExpiresAt: input.expiresAt,
-                invitationTokenHash: input.tokenHash,
-                middleName: parsed?.middleName ?? null,
-                mustChangePassword: true,
-                name: input.name,
-                role: roleToDatabase[input.role],
-                slug: randomUUID(),
-                status: "pending_activation",
-                surname,
-              },
-              select: { email: true, id: true, name: true, role: true },
-            });
+            const user = decodeRow(
+              invitedUserRowSchema,
+              await db.user.create({
+                data: {
+                  email: input.email,
+                  givenName,
+                  invitationTokenExpiresAt: input.expiresAt,
+                  invitationTokenHash: input.tokenHash,
+                  middleName: parsed?.middleName ?? null,
+                  mustChangePassword: true,
+                  name: input.name,
+                  role: roleToDatabase[input.role],
+                  slug: randomUUID(),
+                  status: "pending_activation",
+                  surname,
+                },
+                select: { email: true, id: true, name: true, role: true },
+              })
+            );
 
             if (input.role === "adviser" || input.role === "company_manager") {
               await db.staffProfile.create({
@@ -658,14 +697,16 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           asIdentityError(cause, "could_not_change_the_account"),
         try: async () => {
           await (async () => {
-            const user = await db.user.findFirst({
+            const userRow = await db.user.findFirst({
               select: { id: true },
               where: userWhere(input.userId),
             });
 
-            if (user === null) {
+            if (userRow === null) {
               throw identityNotFoundError("user_not_found");
             }
+
+            const user = decodeRow(idRowSchema, userRow);
 
             await db.user.update({
               data: {
@@ -689,7 +730,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         catch: () =>
           identityDatabaseError("could_not_read_the_account_security"),
         try: async () => {
-          const user = await db.user.findFirst({
+          const userRow = await db.user.findFirst({
             select: {
               email: true,
               emailVerified: true,
@@ -700,15 +741,19 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             where: userWhere(input.userId),
           });
 
-          if (user === null) {
+          if (userRow === null) {
             return null;
           }
 
-          const sessions = await db.session.findMany({
-            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-            select: sessionSelect,
-            where: { expiresAt: { gt: input.now }, userId: user.id },
-          });
+          const user = decodeRow(accountSecurityRowSchema, userRow);
+
+          const sessions = (
+            await db.session.findMany({
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: sessionSelect,
+              where: { expiresAt: { gt: input.now }, userId: user.id },
+            })
+          ).map((row) => decodeRow(sessionSecurityRowSchema, row));
 
           return {
             email: user.email,
@@ -742,7 +787,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
               throw identityValidationError("choose_a_session_to_sign_out");
             }
 
-            const target = await db.session.findFirst({
+            const targetRow = await db.session.findFirst({
               select: {
                 id: true,
                 ipAddress: true,
@@ -756,9 +801,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
               },
             });
 
-            if (target === null) {
+            if (targetRow === null) {
               throw identityNotFoundError("that_session_is_no_longer_active");
             }
+
+            const target = decodeRow(sessionTargetRowSchema, targetRow);
 
             if (target.token === input.currentSessionToken) {
               throw identityValidationError(

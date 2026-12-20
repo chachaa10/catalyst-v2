@@ -14,6 +14,7 @@ import type {
 } from "@core/modules/placements/application/placement-errors";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
@@ -35,6 +36,7 @@ import {
   editableRequestStatuses,
   encodeStudentNotes,
   evidenceTypeLabels,
+  evidenceTypes,
   feedbackEntriesFor,
   isOneOf,
   ongoingPlacementStatuses,
@@ -42,6 +44,35 @@ import {
   withdrawableRequestStatuses,
 } from "../domain/external-registration";
 import { asPlacementError } from "./persistence-errors";
+import {
+  adviserScopeAssignmentSchema,
+  cleanupCompanyRowSchema,
+  competingApplicationRowSchema,
+  convertedApplicationRowSchema,
+  convertedOfferRowSchema,
+  convertedRequestRowSchema,
+  enrollmentHoursRowSchema,
+  externalAdviserRowSchema,
+  externalEnrollmentRowSchema,
+  externalHistoryAuditRowSchema,
+  externalOtherRequestRowSchema,
+  externalPlacementRequestProofRowSchema,
+  externalProofFileWithIdSchema,
+  externalRequestBasicRowSchema,
+  externalRequestDetailRowSchema,
+  externalRequestListRowSchema,
+  ongoingExternalRequestRowSchema,
+  ongoingPlacementRowSchema,
+  pendingOfferRowSchema,
+  proofDownloadFileRowSchema,
+  proofFileRowSchema,
+  proofHistoryAuditRowSchema,
+  proofVersionFileRowSchema,
+  simpleRoleStatusRowSchema,
+  slugRowSchema,
+  userInstitutionRowSchema,
+  verifiedCompanyRowSchema,
+} from "./placements-row-schemas";
 
 type TransactionClient = DatabaseClient;
 
@@ -105,22 +136,17 @@ const allowedProofMimeTypes = new Set([
   "image/png",
 ]);
 
-const auditMetadataOf = (value: unknown): AuditMetadata | null => {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return null;
-  }
-
-  return value as AuditMetadata;
-};
-
 const historyMetadataOf = (value: unknown) => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return null;
   }
 
-  const entries = Object.entries(value).flatMap(([key, item]) => {
+  const result: Record<string, string | number | boolean | string[] | null> =
+    {};
+
+  for (const [key, item] of Object.entries(value)) {
     if (key === "outcome") {
-      return [];
+      continue;
     }
 
     if (
@@ -129,25 +155,24 @@ const historyMetadataOf = (value: unknown) => {
       typeof item === "number" ||
       typeof item === "boolean"
     ) {
-      return [[key, item]];
-    }
-
-    if (
+      result[key] = item;
+    } else if (
       Array.isArray(item) &&
       item.every((entry) => typeof entry === "string")
     ) {
-      return [[key, item]];
+      result[key] = item;
     }
+  }
 
-    return [];
-  });
+  return Object.keys(result).length === 0 ? null : result;
+};
 
-  return entries.length === 0
-    ? null
-    : (Object.fromEntries(entries) as Record<
-        string,
-        string | number | boolean | string[] | null
-      >);
+const evidenceTypeLabelFor = (value: string) => {
+  const type = evidenceTypes.find((candidate) => candidate === value);
+
+  return type === undefined
+    ? evidenceTypeLabels.other
+    : evidenceTypeLabels[type];
 };
 
 const metaString = (value: unknown) =>
@@ -390,7 +415,7 @@ const activeCompanyWhere = {
   suspendedAt: null,
 };
 
-const mapVerifiedCompany = (row: {
+const mapVerifiedCompany = (rowInput: {
   address: string;
   contactEmail: string;
   contactPhone: string;
@@ -399,16 +424,20 @@ const mapVerifiedCompany = (row: {
   registeredName: string;
   slug: string;
   website: string | null;
-}): VerifiedCompanyRecord => ({
-  address: row.address,
-  companyId: row.slug,
-  contactEmail: row.contactEmail,
-  contactPhone: row.contactPhone,
-  description: row.description,
-  industry: row.industry,
-  registeredName: row.registeredName,
-  website: row.website,
-});
+}): VerifiedCompanyRecord => {
+  const row = decodeRow(verifiedCompanyRowSchema, rowInput);
+
+  return {
+    address: row.address,
+    companyId: row.slug,
+    contactEmail: row.contactEmail,
+    contactPhone: row.contactPhone,
+    description: row.description,
+    industry: row.industry,
+    registeredName: row.registeredName,
+    website: row.website,
+  };
+};
 
 const insetAddressParts = (
   address: string,
@@ -437,7 +466,7 @@ const insetAddressParts = (
 };
 
 const mapDetail = async (
-  row: Awaited<ReturnType<typeof loadRequestRow>>,
+  rowInput: NonNullable<Awaited<ReturnType<typeof loadRequestRow>>>,
   history: readonly HistoryRecord[],
   competingApplications: DetailRecord["competingApplications"],
   pendingOffers: DetailRecord["pendingOffers"],
@@ -445,6 +474,7 @@ const mapDetail = async (
   requiredHoursSnapshot: number | null = null,
   proofVersions: readonly ProofVersionRecord[] = []
 ): Promise<DetailRecord> => {
+  const row = decodeRow(externalRequestDetailRowSchema, rowInput);
   const decoded = decodeStudentNotes(row.studentNotes);
   const rep = row.company.companyRepresentatives[0] ?? null;
   const addressParts = insetAddressParts(row.company.address, decoded.metadata);
@@ -543,11 +573,14 @@ const mapDetail = async (
   };
 };
 
-const loadRequestRow = async (client: TransactionClient, slug: string) =>
-  await client.externalPlacementRequest.findUnique({
+const loadRequestRow = async (client: TransactionClient, slug: string) => {
+  const row = await client.externalPlacementRequest.findUnique({
     select: requestSelect,
     where: { slug },
   });
+
+  return row === null ? null : decodeRow(externalRequestDetailRowSchema, row);
+};
 
 const requestBasicSelect = {
   companyId: true,
@@ -624,11 +657,14 @@ const loadOwnedRequestBasicRow = async (
   client: TransactionClient,
   studentId: bigint,
   slug: string
-) =>
-  await client.externalPlacementRequest.findFirst({
+) => {
+  const row = await client.externalPlacementRequest.findFirst({
     select: requestBasicSelect,
     where: { slug, studentId },
   });
+
+  return row === null ? null : decodeRow(externalRequestBasicRowSchema, row);
+};
 
 const requireEditableRequest = async (
   client: TransactionClient,
@@ -729,14 +765,21 @@ const cleanupDraftCompanyIfOrphan = async (
     where: { id: input.companyId },
   });
 
+  if (company === null) {
+    return false;
+  }
+
+  const decodedCompany = decodeRow(cleanupCompanyRowSchema, company);
+
   if (
-    company === null ||
-    company.source !== "student_submitted" ||
-    company.status !== "draft" ||
-    company.submittedById !== input.studentId
+    decodedCompany.source !== "student_submitted" ||
+    decodedCompany.status !== "draft" ||
+    decodedCompany.submittedById !== input.studentId
   ) {
     return false;
   }
+
+  const companyId = decodedCompany.id;
 
   const [
     requests,
@@ -748,14 +791,14 @@ const cleanupDraftCompanyIfOrphan = async (
     changes,
     complaints,
   ] = await Promise.all([
-    tx.externalPlacementRequest.count({ where: { companyId: company.id } }),
-    tx.placement.count({ where: { companyId: company.id } }),
-    tx.posting.count({ where: { companyId: company.id } }),
-    tx.companyDocument.count({ where: { companyId: company.id } }),
-    tx.companyVerificationReview.count({ where: { companyId: company.id } }),
-    tx.employerClaim.count({ where: { companyId: company.id } }),
-    tx.companyChangeRequest.count({ where: { companyId: company.id } }),
-    tx.companyComplaint.count({ where: { companyId: company.id } }),
+    tx.externalPlacementRequest.count({ where: { companyId } }),
+    tx.placement.count({ where: { companyId } }),
+    tx.posting.count({ where: { companyId } }),
+    tx.companyDocument.count({ where: { companyId } }),
+    tx.companyVerificationReview.count({ where: { companyId } }),
+    tx.employerClaim.count({ where: { companyId } }),
+    tx.companyChangeRequest.count({ where: { companyId } }),
+    tx.companyComplaint.count({ where: { companyId } }),
   ]);
 
   if (
@@ -772,7 +815,7 @@ const cleanupDraftCompanyIfOrphan = async (
     return false;
   }
 
-  await tx.company.delete({ where: { id: company.id } });
+  await tx.company.delete({ where: { id: companyId } });
 
   return true;
 };
@@ -803,7 +846,7 @@ const requireProofFile = async (
   client: TransactionClient,
   input: { fileSlug: string; studentId: bigint }
 ) => {
-  const file = await client.file.findUnique({
+  const fileRow = await client.file.findUnique({
     select: {
       id: true,
       mimeType: true,
@@ -817,9 +860,11 @@ const requireProofFile = async (
     where: { slug: input.fileSlug },
   });
 
-  if (file === null) {
+  if (fileRow === null) {
     throw validationError("external_proof_required");
   }
+
+  const file = decodeRow(externalProofFileWithIdSchema, fileRow);
 
   if (file.uploadedById !== input.studentId) {
     throw validationError("external_proof_not_owned");
@@ -863,24 +908,26 @@ const adviserIdForScope = async (
       ? [{ sectionId: null }]
       : [{ sectionId: null }, { sectionId: input.sectionId }];
 
-  const assignments = await client.adviserAssignment.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      adviserId: true,
-      programId: true,
-      sectionId: true,
-      yearLevel: true,
-    },
-    where: {
-      AND: [
-        { OR: sectionMatches },
-        { OR: [{ programId: null }, { programId: input.programId }] },
-        { OR: [{ yearLevel: null }, { yearLevel: input.yearLevel }] },
-      ],
-      status: "active",
-      termId: input.termId,
-    },
-  });
+  const assignments = (
+    await client.adviserAssignment.findMany({
+      orderBy: { createdAt: "desc" },
+      select: {
+        adviserId: true,
+        programId: true,
+        sectionId: true,
+        yearLevel: true,
+      },
+      where: {
+        AND: [
+          { OR: sectionMatches },
+          { OR: [{ programId: null }, { programId: input.programId }] },
+          { OR: [{ yearLevel: null }, { yearLevel: input.yearLevel }] },
+        ],
+        status: "active",
+        termId: input.termId,
+      },
+    })
+  ).map((row) => decodeRow(adviserScopeAssignmentSchema, row));
 
   const ordered = [...assignments].sort(
     (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
@@ -984,19 +1031,21 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
       try: async () => {
         const id = requireBigInt(studentId, "student_record_missing");
 
-        const rows = await db.externalPlacementRequest.findMany({
-          orderBy: { updatedAt: "desc" },
-          select: {
-            company: { select: { registeredName: true } },
-            companyReviewStatus: true,
-            positionTitle: true,
-            slug: true,
-            status: true,
-            submittedAt: true,
-            updatedAt: true,
-          },
-          where: { studentId: id },
-        });
+        const rows = (
+          await db.externalPlacementRequest.findMany({
+            orderBy: { updatedAt: "desc" },
+            select: {
+              company: { select: { registeredName: true } },
+              companyReviewStatus: true,
+              positionTitle: true,
+              slug: true,
+              status: true,
+              submittedAt: true,
+              updatedAt: true,
+            },
+            where: { studentId: id },
+          })
+        ).map((row) => decodeRow(externalRequestListRowSchema, row));
 
         return rows.map(
           (row) =>
@@ -1031,12 +1080,16 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           },
         });
 
-        return row === null
-          ? null
-          : ({
-              companyName: row.company.registeredName,
-              status: row.status,
-            } satisfies OngoingPlacementRecord);
+        if (row === null) {
+          return null;
+        }
+
+        const decoded = decodeRow(ongoingPlacementRowSchema, row);
+
+        return {
+          companyName: decoded.company.registeredName,
+          status: decoded.status,
+        } satisfies OngoingPlacementRecord;
       },
     }),
 
@@ -1061,15 +1114,19 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           },
         });
 
-        return row === null
-          ? null
-          : ({
-              companyName: row.company.registeredName,
-              companyReviewStatus: row.companyReviewStatus,
-              positionTitle: row.positionTitle,
-              slug: row.slug,
-              status: row.status,
-            } satisfies OngoingRequestRecord);
+        if (row === null) {
+          return null;
+        }
+
+        const decoded = decodeRow(ongoingExternalRequestRowSchema, row);
+
+        return {
+          companyName: decoded.company.registeredName,
+          companyReviewStatus: decoded.companyReviewStatus,
+          positionTitle: decoded.positionTitle,
+          slug: decoded.slug,
+          status: decoded.status,
+        } satisfies OngoingRequestRecord;
       },
     }),
 
@@ -1084,7 +1141,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           where: { id },
         });
 
-        return row?.slug ?? null;
+        return row === null ? null : decodeRow(slugRowSchema, row).slug;
       },
     }),
 
@@ -1107,7 +1164,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           where: activeCompanyWhere,
         });
 
-        return rows.map(mapVerifiedCompany);
+        return rows.map((row) => mapVerifiedCompany(row));
       },
     }),
 
@@ -1137,7 +1194,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
     Effect.tryPromise({
       catch: (cause) => asAppError(cause, "read_uploaded_file"),
       try: async () => {
-        const file = await db.file.findUnique({
+        const fileRow = await db.file.findUnique({
           select: {
             mimeType: true,
             originalFilename: true,
@@ -1150,17 +1207,21 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           where: { slug: fileSlug },
         });
 
-        return file === null
-          ? null
-          : ({
-              fileName: file.originalFilename,
-              mimeType: file.mimeType,
-              scanStatus: file.scanStatus,
-              sizeBytes: Number(file.sizeBytes),
-              slug: file.slug,
-              storageKey: file.storageKey,
-              uploadedById: String(file.uploadedById),
-            } satisfies ProofFileRecord);
+        if (fileRow === null) {
+          return null;
+        }
+
+        const file = decodeRow(proofFileRowSchema, fileRow);
+
+        return {
+          fileName: file.originalFilename,
+          mimeType: file.mimeType,
+          scanStatus: file.scanStatus,
+          sizeBytes: Number(file.sizeBytes),
+          slug: file.slug,
+          storageKey: file.storageKey,
+          uploadedById: String(file.uploadedById),
+        } satisfies ProofFileRecord;
       },
     }),
 
@@ -1219,14 +1280,16 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
       try: async () => {
         const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.externalPlacementRequest.findFirst({
+        const rowInput = await db.externalPlacementRequest.findFirst({
           select: requestSelect,
           where: { slug: requestSlug, studentId: id },
         });
 
-        if (row === null) {
+        if (rowInput === null) {
           return null;
         }
+
+        const row = decodeRow(externalRequestDetailRowSchema, rowInput);
 
         const [
           historyRows,
@@ -1306,13 +1369,19 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           }),
         ]);
 
-        const history: HistoryRecord[] = historyRows.map((entry, index) => ({
-          action: entry.action,
-          createdAt: entry.createdAt.toISOString(),
-          key: `${entry.action}:${entry.createdAt.toISOString()}:${index}`,
-          metadata: historyMetadataOf(entry.newValues),
-          reason: entry.reason,
-        }));
+        const history: HistoryRecord[] = historyRows.map(
+          (entryInput, index) => {
+            const entry = decodeRow(externalHistoryAuditRowSchema, entryInput);
+
+            return {
+              action: entry.action,
+              createdAt: entry.createdAt.toISOString(),
+              key: `${entry.action}:${entry.createdAt.toISOString()}:${index}`,
+              metadata: historyMetadataOf(entry.newValues),
+              reason: entry.reason,
+            };
+          }
+        );
 
         const currentProofSlug = row.proofOfAcceptanceFile?.slug ?? null;
 
@@ -1389,7 +1458,9 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
               });
 
         const versionFileBySlug = new Map(
-          versionFiles.map((file) => [file.slug, file])
+          versionFiles
+            .map((file) => decodeRow(proofVersionFileRowSchema, file))
+            .map((file) => [file.slug, file])
         );
 
         const proofVersions: ProofVersionRecord[] = versionSlugs.flatMap(
@@ -1403,10 +1474,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
 
             return [
               {
-                evidenceTypeLabel:
-                  evidenceTypeLabels[
-                    version.evidenceType as keyof typeof evidenceTypeLabels
-                  ] ?? evidenceTypeLabels.other,
+                evidenceTypeLabel: evidenceTypeLabelFor(version.evidenceType),
                 fileName: file.originalFilename,
                 fileSlug: file.slug,
                 mimeType: file.mimeType,
@@ -1421,33 +1489,52 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
         const detail = await mapDetail(
           row,
           history,
-          applicationRows.map((application) => ({
-            companyName: application.posting.company.registeredName,
-            positionTitle: application.posting.positionTitle,
-            slug: application.slug,
-            status: application.status,
-          })),
-          offerRows.map((offer) => ({
-            applicationSlug: offer.application.slug,
-            slug: offer.slug,
-            status: offer.status,
-          })),
-          otherRequestRows.map((other) => ({
-            companyName: other.company.registeredName,
-            slug: other.slug,
-            status: other.status,
-          })),
-          activeEnrollment?.program.requiredHoursDefault ?? null,
+          applicationRows.map((application) => {
+            const decoded = decodeRow(
+              competingApplicationRowSchema,
+              application
+            );
+
+            return {
+              companyName: decoded.posting.company.registeredName,
+              positionTitle: decoded.posting.positionTitle,
+              slug: decoded.slug,
+              status: decoded.status,
+            };
+          }),
+          offerRows.map((offer) => {
+            const decoded = decodeRow(pendingOfferRowSchema, offer);
+
+            return {
+              applicationSlug: decoded.application.slug,
+              slug: decoded.slug,
+              status: decoded.status,
+            };
+          }),
+          otherRequestRows.map((otherInput) => {
+            const other = decodeRow(externalOtherRequestRowSchema, otherInput);
+
+            return {
+              companyName: other.company.registeredName,
+              slug: other.slug,
+              status: other.status,
+            };
+          }),
+          activeEnrollment === null
+            ? null
+            : decodeRow(enrollmentHoursRowSchema, activeEnrollment).program
+                .requiredHoursDefault,
           proofVersions
         );
 
+        const institutionId =
+          userRow === null
+            ? null
+            : decodeRow(userInstitutionRowSchema, userRow).institutionId;
+
         return {
           ...detail,
-          institutionId:
-            userRow?.institutionId === null ||
-            userRow?.institutionId === undefined
-              ? null
-              : String(userRow.institutionId),
+          institutionId: institutionId === null ? null : String(institutionId),
         };
       },
     }),
@@ -1462,7 +1549,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
       try: async () => {
         const id = requireBigInt(studentId, "student_record_missing");
 
-        const row = await db.externalPlacementRequest.findFirst({
+        const rowInput = await db.externalPlacementRequest.findFirst({
           select: {
             proofOfAcceptanceFile: {
               select: {
@@ -1479,11 +1566,13 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           where: { slug: requestSlug, studentId: id },
         });
 
-        if (row === null) {
+        if (rowInput === null) {
           return null;
         }
 
-        const recordOf = (file: {
+        const row = decodeRow(externalPlacementRequestProofRowSchema, rowInput);
+
+        const recordOf = (fileInput: {
           mimeType: string;
           originalFilename: string;
           scanStatus: string;
@@ -1491,15 +1580,19 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           slug: string;
           storageKey: string;
           uploadedById: bigint;
-        }): ProofFileRecord => ({
-          fileName: file.originalFilename,
-          mimeType: file.mimeType,
-          scanStatus: file.scanStatus,
-          sizeBytes: Number(file.sizeBytes),
-          slug: file.slug,
-          storageKey: file.storageKey,
-          uploadedById: String(file.uploadedById),
-        });
+        }): ProofFileRecord => {
+          const file = decodeRow(proofDownloadFileRowSchema, fileInput);
+
+          return {
+            fileName: file.originalFilename,
+            mimeType: file.mimeType,
+            scanStatus: file.scanStatus,
+            sizeBytes: Number(file.sizeBytes),
+            slug: file.slug,
+            storageKey: file.storageKey,
+            uploadedById: String(file.uploadedById),
+          };
+        };
 
         if (fileSlug === null || fileSlug.length === 0) {
           return row.proofOfAcceptanceFile === null
@@ -1522,7 +1615,8 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           allowedSlugs.add(row.proofOfAcceptanceFile.slug);
         }
 
-        for (const entry of auditRows) {
+        for (const entryInput of auditRows) {
+          const entry = decodeRow(proofHistoryAuditRowSchema, entryInput);
           const metadata = historyMetadataOf(entry.newValues);
 
           if (metadata === null) {
@@ -1542,7 +1636,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           return null;
         }
 
-        const file = await db.file.findUnique({
+        const fileRow = await db.file.findUnique({
           select: {
             mimeType: true,
             originalFilename: true,
@@ -1555,8 +1649,13 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
           where: { slug: fileSlug },
         });
 
+        if (fileRow === null) {
+          return null;
+        }
+
+        const file = decodeRow(proofDownloadFileRowSchema, fileRow);
+
         if (
-          file === null ||
           file.uploadedById !== id ||
           !allowedProofMimeTypes.has(file.mimeType)
         ) {
@@ -2332,7 +2431,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
         return await runOnClient(db, async (tx) => {
           await tx.$queryRaw`SELECT id FROM users WHERE id = ${actorId} FOR UPDATE`;
 
-          const user = await tx.user.findUnique({
+          const userRow = await tx.user.findUnique({
             select: {
               archivedAt: true,
               banned: true,
@@ -2342,8 +2441,13 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             where: { id: actorId },
           });
 
+          if (userRow === null) {
+            throw conflictError("external_account_inactive_confirmation");
+          }
+
+          const user = decodeRow(simpleRoleStatusRowSchema, userRow);
+
           if (
-            user === null ||
             user.role !== "student" ||
             user.status !== "active" ||
             user.banned ||
@@ -2426,7 +2530,12 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             throw conflictError("external_not_enrolled_active_term");
           }
 
-          if (enrollment.program.status !== "active") {
+          const decodedEnrollment = decodeRow(
+            externalEnrollmentRowSchema,
+            enrollment
+          );
+
+          if (decodedEnrollment.program.status !== "active") {
             throw conflictError("external_program_inactive_confirmation");
           }
 
@@ -2437,7 +2546,7 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             yearLevel: enrollment.yearLevel,
           });
 
-          const adviser =
+          const adviserRow =
             adviserId === null
               ? null
               : await tx.user.findUnique({
@@ -2445,20 +2554,26 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
                   where: { id: adviserId },
                 });
 
+          const adviser =
+            adviserRow === null
+              ? null
+              : decodeRow(externalAdviserRowSchema, adviserRow);
+
           const confirmedAt = new Date();
 
-          const placement = await tx.placement.create({
+          const placementRow = await tx.placement.create({
             data: {
               adviserId,
               companyId: request.company.id,
               confirmedAt,
-              enrollmentId: enrollment.id,
+              enrollmentId: decodedEnrollment.id,
               externalRequestId: request.id,
               positionTitle: request.positionTitle,
-              programId: enrollment.programId,
-              requiredHoursSnapshot: enrollment.program.requiredHoursDefault,
+              programId: decodedEnrollment.programId,
+              requiredHoursSnapshot:
+                decodedEnrollment.program.requiredHoursDefault,
               schedule: request.schedule,
-              sectionId: enrollment.sectionId,
+              sectionId: decodedEnrollment.sectionId,
               slug: randomUUID(),
               source: "external",
               status: "pending_requirements",
@@ -2471,14 +2586,18 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             select: { slug: true },
           });
 
-          const competingApplications = await tx.application.findMany({
-            orderBy: { appliedAt: "desc" },
-            select: { id: true, slug: true, status: true },
-            where: {
-              status: { in: [...competingApplicationStatuses] },
-              studentId: actorId,
-            },
-          });
+          const placement = decodeRow(slugRowSchema, placementRow);
+
+          const competingApplications = (
+            await tx.application.findMany({
+              orderBy: { appliedAt: "desc" },
+              select: { id: true, slug: true, status: true },
+              where: {
+                status: { in: [...competingApplicationStatuses] },
+                studentId: actorId,
+              },
+            })
+          ).map((row) => decodeRow(convertedApplicationRowSchema, row));
 
           if (competingApplications.length > 0) {
             await tx.application.updateMany({
@@ -2503,19 +2622,21 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             }
           }
 
-          const pendingOffers = await tx.offer.findMany({
-            orderBy: { createdAt: "desc" },
-            select: {
-              application: { select: { slug: true } },
-              id: true,
-              slug: true,
-              status: true,
-            },
-            where: {
-              application: { studentId: actorId },
-              status: "pending",
-            },
-          });
+          const pendingOffers = (
+            await tx.offer.findMany({
+              orderBy: { createdAt: "desc" },
+              select: {
+                application: { select: { slug: true } },
+                id: true,
+                slug: true,
+                status: true,
+              },
+              where: {
+                application: { studentId: actorId },
+                status: "pending",
+              },
+            })
+          ).map((row) => decodeRow(convertedOfferRowSchema, row));
 
           if (pendingOffers.length > 0) {
             await tx.offer.updateMany({
@@ -2541,15 +2662,17 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             }
           }
 
-          const otherRequests = await tx.externalPlacementRequest.findMany({
-            orderBy: { updatedAt: "desc" },
-            select: { id: true, slug: true, status: true },
-            where: {
-              id: { not: request.id },
-              status: { in: [...ongoingRequestStatuses] },
-              studentId: actorId,
-            },
-          });
+          const otherRequests = (
+            await tx.externalPlacementRequest.findMany({
+              orderBy: { updatedAt: "desc" },
+              select: { id: true, slug: true, status: true },
+              where: {
+                id: { not: request.id },
+                status: { in: [...ongoingRequestStatuses] },
+                studentId: actorId,
+              },
+            })
+          ).map((row) => decodeRow(convertedRequestRowSchema, row));
 
           if (otherRequests.length > 0) {
             await tx.externalPlacementRequest.updateMany({
@@ -2596,7 +2719,8 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
               confirmedAt: confirmedAt.toISOString(),
               placementSlug: placement.slug,
               positionTitle: request.positionTitle,
-              requiredHoursSnapshot: enrollment.program.requiredHoursDefault,
+              requiredHoursSnapshot:
+                decodedEnrollment.program.requiredHoursDefault,
               withdrawnOfferCount: pendingOffers.length,
               withdrawnOfferSlugs: pendingOffers.map((row) => row.slug),
             },
@@ -2615,7 +2739,8 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
             confirmedAt: confirmedAt.toISOString(),
             placementSlug: placement.slug,
             positionTitle: request.positionTitle,
-            requiredHoursSnapshot: enrollment.program.requiredHoursDefault,
+            requiredHoursSnapshot:
+              decodedEnrollment.program.requiredHoursDefault,
             withdrawnOfferCount: pendingOffers.length,
             withdrawnOfferSlugs: pendingOffers.map((row) => row.slug),
           } satisfies ConfirmSummaryRecord;

@@ -8,10 +8,18 @@ import type {
   WeeklyReportFact,
 } from "@core/modules/placements/domain/records-placement-view";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  enrollmentMatchRowSchema,
+  recordsPlacementRecordSchema,
+  recordsSchedulePlacementSchema,
+  requirementRecordSchema,
+  weeklyReportSummaryRowSchema,
+} from "./placements-row-schemas";
 
 const ongoingStatuses = [
   "pending_requirements",
@@ -108,7 +116,10 @@ const hoursOf = (record: PlacementRecord) => {
   return { approvedMinutes, pendingMinutes };
 };
 
-const factsOf = (record: PlacementRecord): StudentRecordsPlacementFacts => {
+const factsOf = (
+  recordInput: PlacementRecord
+): StudentRecordsPlacementFacts => {
+  const record = decodeRow(recordsPlacementRecordSchema, recordInput);
   const [submission] = record.documentSubmissions;
   const hours = hoursOf(record);
   const latestVersion = submission?.documentSubmissionVersions[0];
@@ -176,12 +187,16 @@ const findSchedulePlacement = async (db: Database, studentId: bigint) =>
     where: { status: { in: [...terminalStatuses] }, studentId },
   }));
 
-const placementSummaryOf = (record: SchedulePlacementRecord) => ({
-  companyName: record.company.registeredName,
-  officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
-  officialStartDate: nullableDateKeyOf(record.officialStartDate),
-  slug: record.slug,
-});
+const placementSummaryOf = (recordInput: SchedulePlacementRecord) => {
+  const record = decodeRow(recordsSchedulePlacementSchema, recordInput);
+
+  return {
+    companyName: record.company.registeredName,
+    officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
+    officialStartDate: nullableDateKeyOf(record.officialStartDate),
+    slug: record.slug,
+  };
+};
 
 const requirementSelect = {
   deadline: true,
@@ -221,25 +236,29 @@ const requirementDeadlinesFor = async (
   db: Database,
   studentId: bigint
 ): Promise<RequirementDeadlineFact[]> => {
-  const enrollments = await db.enrollment.findMany({
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  const enrollments = (
+    await db.enrollment.findMany({
+      select: {
+        programId: true,
+        sectionId: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { status: "enrolled", studentId },
+    })
+  ).map((row) => decodeRow(enrollmentMatchRowSchema, row));
 
   if (enrollments.length === 0) {
     return [];
   }
 
-  const records = await db.requirement.findMany({
-    orderBy: { deadline: "asc" },
-    select: requirementSelect,
-    where: { deadline: { not: null }, isCurrent: true, status: "active" },
-  });
+  const records = (
+    await db.requirement.findMany({
+      orderBy: { deadline: "asc" },
+      select: requirementSelect,
+      where: { deadline: { not: null }, isCurrent: true, status: "active" },
+    })
+  ).map((row) => decodeRow(requirementRecordSchema, row));
 
   return records.flatMap((record) => {
     if (
@@ -269,16 +288,18 @@ const weeklyReportsFor = async (
   db: Database,
   placementId: bigint
 ): Promise<WeeklyReportFact[]> => {
-  const records = await db.weeklyReport.findMany({
-    orderBy: { weekEndDate: "asc" },
-    select: {
-      slug: true,
-      status: true,
-      weekEndDate: true,
-      weekStartDate: true,
-    },
-    where: { placementId },
-  });
+  const records = (
+    await db.weeklyReport.findMany({
+      orderBy: { weekEndDate: "asc" },
+      select: {
+        slug: true,
+        status: true,
+        weekEndDate: true,
+        weekStartDate: true,
+      },
+      where: { placementId },
+    })
+  ).map((row) => decodeRow(weeklyReportSummaryRowSchema, row));
 
   return records.map((record) => ({
     slug: record.slug,

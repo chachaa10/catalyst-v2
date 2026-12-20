@@ -21,10 +21,19 @@ import {
   utcToDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  idRowSchema,
+  journalDeleteRowSchema,
+  journalEntryRowSchema,
+  journalExistingRowSchema,
+  journalOwnedRowSchema,
+  journalPlacementRecordSchema,
+} from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
 const conflictError = ojtRecordsConflictError;
@@ -76,23 +85,27 @@ interface PlacementRecord {
   studentId: bigint;
 }
 
-const placementViewOf = (row: PlacementRecord): JournalPlacementView => ({
-  adviserName: row.adviser?.name ?? null,
-  companyName: row.company.registeredName,
-  id: String(row.id),
-  officialCompletionDate:
-    row.officialCompletionDate === null
-      ? null
-      : utcToDateOnly(row.officialCompletionDate),
-  officialStartDate:
-    row.officialStartDate === null
-      ? null
-      : utcToDateOnly(row.officialStartDate),
-  positionTitle: row.positionTitle,
-  schedule: row.schedule,
-  slug: row.slug,
-  status: row.status,
-});
+const placementViewOf = (rowInput: PlacementRecord): JournalPlacementView => {
+  const row = decodeRow(journalPlacementRecordSchema, rowInput);
+
+  return {
+    adviserName: row.adviser?.name ?? null,
+    companyName: row.company.registeredName,
+    id: String(row.id),
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : utcToDateOnly(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null
+        ? null
+        : utcToDateOnly(row.officialStartDate),
+    positionTitle: row.positionTitle,
+    schedule: row.schedule,
+    slug: row.slug,
+    status: row.status,
+  };
+};
 
 const placementBlockedReason = (status: string) => {
   if (status === "active") {
@@ -114,19 +127,23 @@ const placementBlockedReason = (status: string) => {
   return "This placement has ended. Past journal entries stay private and are no longer editable.";
 };
 
-const entryRowOf = (row: {
+const entryRowOf = (rowInput: {
   accomplishments: string;
   createdAt: Date;
   journalDate: Date;
   slug: string;
   updatedAt: Date;
-}): JournalEntryRow => ({
-  body: row.accomplishments,
-  createdAt: row.createdAt.toISOString(),
-  entryDate: utcToDateOnly(row.journalDate),
-  id: row.slug,
-  updatedAt: row.updatedAt.toISOString(),
-});
+}): JournalEntryRow => {
+  const row = decodeRow(journalEntryRowSchema, rowInput);
+
+  return {
+    body: row.accomplishments,
+    createdAt: row.createdAt.toISOString(),
+    entryDate: utcToDateOnly(row.journalDate),
+    id: row.slug,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+};
 
 const buildPrismaJournalRepository = (
   db: Database
@@ -141,14 +158,16 @@ const buildPrismaJournalRepository = (
             "student_record_missing"
           );
 
-          const entry = await tx.dailyJournal.findFirst({
+          const entryRow = await tx.dailyJournal.findFirst({
             select: { id: true, journalDate: true, slug: true },
             where: { deletedAt: null, slug: input.entryId, studentId },
           });
 
-          if (entry === null) {
+          if (entryRow === null) {
             throw notFoundError("journal_entry");
           }
+
+          const entry = decodeRow(journalDeleteRowSchema, entryRow);
 
           await tx.dailyJournal.update({
             data: { deletedAt: new Date(), deletedById: studentId },
@@ -179,13 +198,13 @@ const buildPrismaJournalRepository = (
           "student_record_missing"
         );
 
-        const placement = await db.placement.findFirst({
+        const placementRow = await db.placement.findFirst({
           orderBy: { confirmedAt: "desc" },
           select: placementSelect,
           where: { studentId },
         });
 
-        if (placement === null) {
+        if (placementRow === null) {
           return {
             blockedReason:
               "You do not have a placement yet. Journal entries open when your placement is active.",
@@ -194,6 +213,7 @@ const buildPrismaJournalRepository = (
           } satisfies JournalWorkspaceRead;
         }
 
+        const placement = decodeRow(journalPlacementRecordSchema, placementRow);
         const blockedReason = placementBlockedReason(placement.status);
 
         if (blockedReason !== null) {
@@ -234,21 +254,26 @@ const buildPrismaJournalRepository = (
             "student_record_missing"
           );
 
-          const placement = await tx.placement.findFirst({
+          const placementRow = await tx.placement.findFirst({
             orderBy: { confirmedAt: "desc" },
             select: placementSelect,
             where: { status: "active", studentId },
           });
 
-          if (placement === null) {
+          if (placementRow === null) {
             throw conflictError("journal_not_active");
           }
+
+          const placement = decodeRow(
+            journalPlacementRecordSchema,
+            placementRow
+          );
 
           const journalDate = dateOnlyToUtc(input.entryDate);
           const { body } = input;
 
           if (input.entryId !== null) {
-            const owned = await tx.dailyJournal.findFirst({
+            const ownedRow = await tx.dailyJournal.findFirst({
               select: {
                 accomplishments: true,
                 id: true,
@@ -264,12 +289,14 @@ const buildPrismaJournalRepository = (
               },
             });
 
-            if (owned === null) {
+            if (ownedRow === null) {
               throw notFoundError("journal_entry");
             }
 
+            const owned = decodeRow(journalOwnedRowSchema, ownedRow);
+
             if (owned.journalDate.getTime() !== journalDate.getTime()) {
-              const conflict = await tx.dailyJournal.findUnique({
+              const conflictRow = await tx.dailyJournal.findUnique({
                 select: { id: true },
                 where: {
                   placementId_journalDate: {
@@ -279,12 +306,17 @@ const buildPrismaJournalRepository = (
                 },
               });
 
+              const conflict =
+                conflictRow === null
+                  ? null
+                  : decodeRow(idRowSchema, conflictRow);
+
               if (conflict !== null && conflict.id !== owned.id) {
                 throw conflictError("journal_duplicate_date");
               }
             }
 
-            const updated = await tx.dailyJournal.update({
+            const updatedRow = await tx.dailyJournal.update({
               data: {
                 accomplishments: body,
                 journalDate,
@@ -299,6 +331,8 @@ const buildPrismaJournalRepository = (
               },
               where: { id: owned.id },
             });
+
+            const updated = decodeRow(journalEntryRowSchema, updatedRow);
 
             await appendAuditRow(tx, {
               action: "journal.update",
@@ -316,7 +350,7 @@ const buildPrismaJournalRepository = (
             } satisfies JournalSaveResult;
           }
 
-          const existing = await tx.dailyJournal.findUnique({
+          const existingRow = await tx.dailyJournal.findUnique({
             select: {
               accomplishments: true,
               createdAt: true,
@@ -335,6 +369,11 @@ const buildPrismaJournalRepository = (
             },
           });
 
+          const existing =
+            existingRow === null
+              ? null
+              : decodeRow(journalExistingRowSchema, existingRow);
+
           if (existing !== null) {
             if (existing.studentId !== studentId) {
               throw conflictError("journal_duplicate_date");
@@ -342,7 +381,7 @@ const buildPrismaJournalRepository = (
 
             const restored = existing.deletedAt !== null;
 
-            const saved = await tx.dailyJournal.update({
+            const savedRow = await tx.dailyJournal.update({
               data: {
                 accomplishments: body,
                 deletedAt: null,
@@ -358,6 +397,8 @@ const buildPrismaJournalRepository = (
               },
               where: { id: existing.id },
             });
+
+            const saved = decodeRow(journalEntryRowSchema, savedRow);
 
             await appendAuditRow(tx, {
               action: restored ? "journal.create" : "journal.update",
@@ -375,7 +416,7 @@ const buildPrismaJournalRepository = (
             } satisfies JournalSaveResult;
           }
 
-          const created = await tx.dailyJournal.create({
+          const createdRow = await tx.dailyJournal.create({
             data: {
               accomplishments: body,
               journalDate,
@@ -392,6 +433,8 @@ const buildPrismaJournalRepository = (
               updatedAt: true,
             },
           });
+
+          const created = decodeRow(journalEntryRowSchema, createdRow);
 
           await appendAuditRow(tx, {
             action: "journal.create",

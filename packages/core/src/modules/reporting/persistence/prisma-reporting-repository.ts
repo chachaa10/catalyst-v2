@@ -46,12 +46,42 @@ import type {
 import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type {
   DatabaseClient,
   TransactionService,
 } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Predicate, Schema } from "effect";
+
+import {
+  adminEmailRowSchema,
+  adminTermRowSchema,
+  adviserWorkloadPlacementSchema,
+  accreditationCompanySchema,
+  archiveAuditEventSchema,
+  archivedAuditRecordSchema,
+  archivedPlacementItemSchema,
+  archivedPlacementRecordSchema,
+  archivedSectionItemSchema,
+  archivedSectionRecordSchema,
+  archivedTermItemSchema,
+  archivedTermRecordSchema,
+  companyEngagementSchema,
+  companyStatusGroupRowSchema,
+  endDateRowSchema,
+  idRowSchema,
+  ojtPlacementSchema,
+  placementStatusGroupRowSchema,
+  privacyRecordSchema,
+  programGroupRowSchema,
+  programLabelRowSchema,
+  requesterStudentRowSchema,
+  studentProgressPlacementSchema,
+  termPlacementRowSchema,
+  termWindowRowSchema,
+  updatedAtAggregateRowSchema,
+} from "./reporting-row-schemas";
 
 type Db = DatabaseClient;
 
@@ -179,7 +209,7 @@ const resolveProgramId = async (db: Db, value: string | null | undefined) => {
     where: { slug: value },
   });
 
-  return program?.id ?? -1n;
+  return program === null ? -1n : decodeRow(idRowSchema, program).id;
 };
 
 const resolveCompanyId = async (db: Db, value: string | null | undefined) => {
@@ -196,7 +226,7 @@ const resolveCompanyId = async (db: Db, value: string | null | undefined) => {
     where: { slug: value },
   });
 
-  return company?.id ?? -1n;
+  return company === null ? -1n : decodeRow(idRowSchema, company).id;
 };
 
 const resolveTermId = async (db: Db, value: string | null | undefined) => {
@@ -213,7 +243,7 @@ const resolveTermId = async (db: Db, value: string | null | undefined) => {
     where: { slug: value },
   });
 
-  return term?.id ?? -1n;
+  return term === null ? -1n : decodeRow(idRowSchema, term).id;
 };
 
 const resolveSectionId = async (db: Db, value: string | null | undefined) => {
@@ -230,7 +260,7 @@ const resolveSectionId = async (db: Db, value: string | null | undefined) => {
     where: { slug: value },
   });
 
-  return section?.id ?? -1n;
+  return section === null ? -1n : decodeRow(idRowSchema, section).id;
 };
 
 const resolveUserId = async (db: Db, value: string | null | undefined) => {
@@ -249,7 +279,7 @@ const resolveUserId = async (db: Db, value: string | null | undefined) => {
     where: { slug: value },
   });
 
-  return user?.id ?? -1n;
+  return user === null ? -1n : decodeRow(idRowSchema, user).id;
 };
 
 const activeTermId = async (db: Db) => {
@@ -258,7 +288,7 @@ const activeTermId = async (db: Db) => {
     where: { status: "active" },
   });
 
-  return term?.id ?? null;
+  return term === null ? null : decodeRow(idRowSchema, term).id;
 };
 
 const termIdFor = async (
@@ -309,7 +339,9 @@ const termWindowFor = async (db: Db, termId: bigint | null) => {
     return null;
   }
 
-  return { endsAt: term.endDate, startsAt: term.startDate };
+  const decoded = decodeRow(termWindowRowSchema, term);
+
+  return { endsAt: decoded.endDate, startsAt: decoded.startDate };
 };
 
 const overrideWhere = (window: { endsAt: Date; startsAt: Date } | null) => {
@@ -478,28 +510,32 @@ const readOjtAggregateData = async (
     where.status = { in: [...statuses] };
   }
 
-  const placements = await db.placement.findMany({
-    select: {
-      enrollment: {
-        select: {
-          term: { select: { academicYear: true, semester: true, slug: true } },
+  const placements = (
+    await db.placement.findMany({
+      select: {
+        enrollment: {
+          select: {
+            term: {
+              select: { academicYear: true, semester: true, slug: true },
+            },
+          },
+        },
+        program: {
+          select: {
+            abbreviation: true,
+            requiredHoursDefault: true,
+            slug: true,
+          },
+        },
+        status: true,
+        timeRecords: {
+          select: { renderedMinutes: true },
+          where: { status: "approved" },
         },
       },
-      program: {
-        select: {
-          abbreviation: true,
-          requiredHoursDefault: true,
-          slug: true,
-        },
-      },
-      status: true,
-      timeRecords: {
-        select: { renderedMinutes: true },
-        where: { status: "approved" },
-      },
-    },
-    where,
-  });
+      where,
+    })
+  ).map((row) => decodeRow(ojtPlacementSchema, row));
 
   return accumulateOjt(placements);
 };
@@ -653,7 +689,9 @@ const listStudentProgressData = async (db: Db, filter: ReportFilter) => {
     where,
   });
 
-  const rows = placements.map((placement) => toStudentProgressRow(placement));
+  const rows = placements
+    .map((row) => decodeRow(studentProgressPlacementSchema, row))
+    .map((placement) => toStudentProgressRow(placement));
 
   return {
     rowCount: rows.length,
@@ -699,6 +737,7 @@ const listCompanyEngagementData = async (db: Db, filter: ReportFilter) => {
   });
 
   const rows = companies
+    .map((row) => decodeRow(companyEngagementSchema, row))
     .map((company) => {
       const applications = company.postings.flatMap(
         (posting) => posting.applications
@@ -860,8 +899,11 @@ const listAdviserWorkloadData = async (db: Db, filter: ReportFilter) => {
 
   const groups = new Map<string, AdviserGroup>();
 
-  for (const placement of placements) {
-    addAdviserPlacement(groups, placement);
+  for (const placementRow of placements) {
+    addAdviserPlacement(
+      groups,
+      decodeRow(adviserWorkloadPlacementSchema, placementRow)
+    );
   }
 
   const rows = [...groups.values()].map((group) => toAdviserWorkloadRow(group));
@@ -1035,7 +1077,9 @@ const listAccreditationData = async (db: Db, filter: ReportFilter) => {
     where,
   });
 
-  const rows = accreditationRowsFor(companies);
+  const rows = accreditationRowsFor(
+    companies.map((row) => decodeRow(accreditationCompanySchema, row))
+  );
 
   const filtered = hasText(filter.status)
     ? rows.filter((row) => row.caseStatus === filter.status)
@@ -1130,16 +1174,34 @@ const fetchAdminGlobalParts = async (
     where: overrideWhere(window),
   });
 
+  const decodedByProgram = byProgram.map((row) =>
+    decodeRow(programGroupRowSchema, row)
+  );
+
+  const decodedByCompanyStatus = byCompanyStatus.map((row) =>
+    decodeRow(companyStatusGroupRowSchema, row)
+  );
+
+  const decodedByPlacementStatus = byPlacementStatus.map((row) =>
+    decodeRow(placementStatusGroupRowSchema, row)
+  );
+
+  const decodedTermPlacements = termPlacements.map((row) =>
+    decodeRow(termPlacementRowSchema, row)
+  );
+
+  const decodedUpdated = decodeRow(updatedAtAggregateRowSchema, updated);
+
   return {
-    byCompanyStatus,
-    byPlacementStatus,
-    byProgram: byProgram.map((row) => ({
+    byCompanyStatus: decodedByCompanyStatus,
+    byPlacementStatus: decodedByPlacementStatus,
+    byProgram: decodedByProgram.map((row) => ({
       _count: row._count,
       programId: row.programId,
     })),
-    byTerm: countByTerm(termPlacements),
+    byTerm: countByTerm(decodedTermPlacements),
     openOverrides,
-    updatedAt: isoDate(updated._max.updatedAt),
+    updatedAt: isoDate(decodedUpdated._max.updatedAt),
   };
 };
 
@@ -1190,27 +1252,33 @@ const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
   });
 
   const programLabels = new Map(
-    programs.map((program) => [program.id, program.abbreviation.toUpperCase()])
+    programs
+      .map((program) => decodeRow(programLabelRowSchema, program))
+      .map((program) => [program.id, program.abbreviation.toUpperCase()])
   );
 
   return toAdminGlobalReport(parts, programLabels);
 };
 
-const toAdminTerm = (term: {
+const toAdminTerm = (termInput: {
   academicYear: string;
   endDate: Date;
   semester: string;
   slug: string;
   startDate: Date;
   status: string;
-}) => ({
-  code: termCodeFor(term),
-  endsAt: term.endDate.toISOString(),
-  id: term.slug,
-  name: termLabel(term),
-  startsAt: term.startDate.toISOString(),
-  state: term.status,
-});
+}) => {
+  const term = decodeRow(adminTermRowSchema, termInput);
+
+  return {
+    code: termCodeFor(term),
+    endsAt: term.endDate.toISOString(),
+    id: term.slug,
+    name: termLabel(term),
+    startsAt: term.startDate.toISOString(),
+    state: term.status,
+  };
+};
 
 const readAdminQueueData = async (db: Db, input: { now: Date }) => {
   const termRow = await db.academicTerm.findFirst({
@@ -1273,7 +1341,9 @@ const latestClosedTermData = async (db: Db) => {
     where: { status: "closed" },
   });
 
-  return term ? { endsAt: term.endDate.toISOString() } : null;
+  return term
+    ? { endsAt: decodeRow(endDateRowSchema, term).endDate.toISOString() }
+    : null;
 };
 
 const archivePlacementsData = async (
@@ -1396,10 +1466,11 @@ type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
 }>;
 
 const toDataRequestRow: (
-  request: PrivacyRecord,
+  requestInput: PrivacyRecord,
   now: Date,
   actionTaken?: string | null
-) => DataRequestRow = (request, now, actionTaken = null) => {
+) => DataRequestRow = (requestInput, now, actionTaken = null) => {
+  const request = decodeRow(privacyRecordSchema, requestInput);
   const age = schoolDaysBetween(request.createdAt, request.decidedAt ?? now);
 
   const status = domainStatusFor(request.status);
@@ -1477,7 +1548,9 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
     throw reportingNotFoundError("student_record_not_found");
   }
 
-  const request = await db.privacyRequest.create({
+  const decodedRequester = decodeRow(requesterStudentRowSchema, requester);
+
+  const requestRow = await db.privacyRequest.create({
     data: {
       description: input.details,
       requestType: privacyTypeFor(input.type),
@@ -1486,6 +1559,8 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
     },
     select: privacySelect,
   });
+
+  const request = decodeRow(privacyRecordSchema, requestRow);
 
   await appendAuditRow(db, {
     action: "privacy_request.submit",
@@ -1496,10 +1571,12 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
     targetType: "privacy_request",
   });
 
-  const admins = await db.user.findMany({
-    select: { email: true, id: true },
-    where: { role: "admin", status: "active" },
-  });
+  const admins = (
+    await db.user.findMany({
+      select: { email: true, id: true },
+      where: { role: "admin", status: "active" },
+    })
+  ).map((row) => decodeRow(adminEmailRowSchema, row));
 
   await Promise.all(
     admins.map(async (admin) => {
@@ -1509,7 +1586,8 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
         relatedType: "privacy_request",
         template: adminNoticeTemplates.dataRequest,
         variables: {
-          studentId: requester.studentProfile?.studentId ?? String(requesterId),
+          studentId:
+            decodedRequester.studentProfile?.studentId ?? String(requesterId),
         },
       });
 
@@ -1527,20 +1605,22 @@ const decideDataRequestData = async (
   db: Db,
   input: DataRequestDecisionInput
 ) => {
-  const current = await db.privacyRequest.findUnique({
+  const currentRow = await db.privacyRequest.findUnique({
     select: privacySelect,
     where: { slug: input.id },
   });
 
-  if (current === null) {
+  if (currentRow === null) {
     throw reportingNotFoundError("data_request_not_found");
   }
+
+  const current = decodeRow(privacyRecordSchema, currentRow);
 
   if (current.status !== "pending" && current.status !== "under_review") {
     throw reportingConflictError("the_request_already_has_a_decision");
   }
 
-  const request = await db.privacyRequest.update({
+  const requestRow = await db.privacyRequest.update({
     data: {
       decidedAt: input.now,
       decisionReason: input.reason,
@@ -1550,6 +1630,8 @@ const decideDataRequestData = async (
     select: privacySelect,
     where: { slug: input.id },
   });
+
+  const request = decodeRow(privacyRecordSchema, requestRow);
 
   await appendAuditRow(db, {
     action: "privacy_request.decide",
@@ -1588,14 +1670,18 @@ const archiveTermItems = async (db: Db, range: DateRange | undefined) => {
     where: { archivedAt: archivedWhere(range) },
   });
 
-  return terms.map((term) => ({
-    archivedAt: term.archivedAt?.toISOString() ?? "",
-    href: `/admin/terms/${term.slug}`,
-    id: term.slug,
-    subtitle: `${termCodeFor(term)} · ${capitalise(term.status)}`,
-    title: termLabel(term),
-    type: "term" as const,
-  }));
+  return terms.map((termInput) => {
+    const term = decodeRow(archivedTermItemSchema, termInput);
+
+    return {
+      archivedAt: term.archivedAt?.toISOString() ?? "",
+      href: `/admin/terms/${term.slug}`,
+      id: term.slug,
+      subtitle: `${termCodeFor(term)} · ${capitalise(term.status)}`,
+      title: termLabel(term),
+      type: "term" as const,
+    };
+  });
 };
 
 const archiveSectionItems = async (db: Db, range: DateRange | undefined) => {
@@ -1608,14 +1694,18 @@ const archiveSectionItems = async (db: Db, range: DateRange | undefined) => {
     where: { archivedAt: archivedWhere(range) },
   });
 
-  return sections.map((section) => ({
-    archivedAt: section.archivedAt?.toISOString() ?? "",
-    href: `/admin/sections/${section.slug}`,
-    id: section.slug,
-    subtitle: `${section.program.abbreviation.toUpperCase()} · ${termCodeFor(section.term)}`,
-    title: section.generatedName,
-    type: "section" as const,
-  }));
+  return sections.map((sectionInput) => {
+    const section = decodeRow(archivedSectionItemSchema, sectionInput);
+
+    return {
+      archivedAt: section.archivedAt?.toISOString() ?? "",
+      href: `/admin/sections/${section.slug}`,
+      id: section.slug,
+      subtitle: `${section.program.abbreviation.toUpperCase()} · ${termCodeFor(section.term)}`,
+      title: section.generatedName,
+      type: "section" as const,
+    };
+  });
 };
 
 const placementArchiveDate = (placement: {
@@ -1640,6 +1730,7 @@ const archivePlacementItems = async (db: Db, range: DateRange | undefined) => {
   });
 
   return placements
+    .map((row) => decodeRow(archivedPlacementItemSchema, row))
     .filter((placement) => inRange(placementArchiveDate(placement), range))
     .map((placement) => ({
       archivedAt: placementArchiveDate(placement).toISOString(),
@@ -1673,14 +1764,18 @@ const archiveAuditItems = async (db: Db, range: DateRange | undefined) => {
     where,
   });
 
-  return events.map((event) => ({
-    archivedAt: event.createdAt.toISOString(),
-    href: `/admin/audit?targetType=${encodeURIComponent(event.entityType)}&targetId=${encodeURIComponent(event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId)))}`,
-    id: String(event.id),
-    subtitle: `${event.entityType} · ${outcomeFrom(event.newValues)}`,
-    title: event.action,
-    type: "audit" as const,
-  }));
+  return events.map((eventInput) => {
+    const event = decodeRow(archiveAuditEventSchema, eventInput);
+
+    return {
+      archivedAt: event.createdAt.toISOString(),
+      href: `/admin/audit?targetType=${encodeURIComponent(event.entityType)}&targetId=${encodeURIComponent(event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId)))}`,
+      id: String(event.id),
+      subtitle: `${event.entityType} · ${outcomeFrom(event.newValues)}`,
+      title: event.action,
+      type: "audit" as const,
+    };
+  });
 };
 
 const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
@@ -1734,8 +1829,10 @@ interface ArchivedPlacementLike {
 }
 
 const toArchivedPlacementRecord: (
-  placement: ArchivedPlacementLike
-) => ArchiveRecord = (placement) => {
+  placementInput: ArchivedPlacementLike
+) => ArchiveRecord = (placementInput) => {
+  const placement = decodeRow(archivedPlacementRecordSchema, placementInput);
+
   const documents =
     placement.weeklyReports.filter((report) => report.supportingFileId !== null)
       .length +
@@ -1790,7 +1887,7 @@ const readArchivedPlacement: (
   db: Db,
   id: string
 ) => Promise<ArchiveRecord | null> = async (db, id) => {
-  const placement = await db.placement.findUnique({
+  const placementRow = await db.placement.findUnique({
     include: {
       company: { select: { registeredName: true } },
       documentSubmissions: { select: { approvedVersionId: true } },
@@ -1811,9 +1908,11 @@ const readArchivedPlacement: (
     where: { slug: id },
   });
 
-  if (placement === null) {
+  if (placementRow === null) {
     return null;
   }
+
+  const placement = decodeRow(archivedPlacementRecordSchema, placementRow);
 
   if (!isTerminalStatus(placement.status)) {
     return null;
@@ -1826,12 +1925,18 @@ const readArchivedTerm: (
   db: Db,
   id: string
 ) => Promise<ArchiveRecord | null> = async (db, id) => {
-  const term = await db.academicTerm.findUnique({
+  const termRow = await db.academicTerm.findUnique({
     include: { _count: { select: { sections: true } } },
     where: { slug: id },
   });
 
-  if (term === null || term.archivedAt === null) {
+  if (termRow === null) {
+    return null;
+  }
+
+  const term = decodeRow(archivedTermRecordSchema, termRow);
+
+  if (term.archivedAt === null) {
     return null;
   }
 
@@ -1857,7 +1962,7 @@ const readArchivedSection: (
   db: Db,
   id: string
 ) => Promise<ArchiveRecord | null> = async (db, id) => {
-  const section = await db.section.findUnique({
+  const sectionRow = await db.section.findUnique({
     include: {
       _count: { select: { enrollments: true } },
       program: { select: { abbreviation: true } },
@@ -1866,7 +1971,13 @@ const readArchivedSection: (
     where: { slug: id },
   });
 
-  if (section === null || section.archivedAt === null) {
+  if (sectionRow === null) {
+    return null;
+  }
+
+  const section = decodeRow(archivedSectionRecordSchema, sectionRow);
+
+  if (section.archivedAt === null) {
     return null;
   }
 
@@ -1901,9 +2012,11 @@ interface ArchivedAuditLike {
   readonly reason: string | null;
 }
 
-const toArchivedAuditRecord: (event: ArchivedAuditLike) => ArchiveRecord = (
-  event
-) => {
+const toArchivedAuditRecord: (
+  eventInput: ArchivedAuditLike
+) => ArchiveRecord = (eventInput) => {
+  const event = decodeRow(archivedAuditRecordSchema, eventInput);
+
   const target =
     event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId));
 
@@ -1933,13 +2046,15 @@ const readArchivedAudit: (
     return null;
   }
 
-  const event = await db.auditLog.findUnique({ where: { id: numericId } });
+  const eventRow = await db.auditLog.findUnique({
+    where: { id: numericId },
+  });
 
-  if (event === null) {
+  if (eventRow === null) {
     return null;
   }
 
-  return toArchivedAuditRecord(event);
+  return toArchivedAuditRecord(decodeRow(archivedAuditRecordSchema, eventRow));
 };
 
 const readArchiveRecordData: (

@@ -29,10 +29,21 @@ import {
 } from "@core/modules/ojt-records/domain/time-record";
 import { warStatusEditable } from "@core/modules/ojt-records/domain/war-report";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  idRowSchema,
+  ownedPlacementRowSchema,
+  warFileRecordSchema,
+  warHistoryRowSchema,
+  warJournalRowSchema,
+  warPlacementRecordSchema,
+  warReportRecordSchema,
+  warTimeRecordRowSchema,
+} from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
 type TransactionClient = DatabaseClient;
@@ -72,15 +83,20 @@ interface FileRecord {
   slug: string;
 }
 
-const fileRefOf = (row: FileRecord | null | undefined) =>
-  row === null || row === undefined
-    ? null
-    : {
-        checksumSha256: row.checksumSha256,
-        documentId: row.slug,
-        fileName: row.originalFilename,
-        sizeBytes: Number(row.sizeBytes),
-      };
+const fileRefOf = (rowInput: FileRecord | null | undefined) => {
+  if (rowInput === null || rowInput === undefined) {
+    return null;
+  }
+
+  const row = decodeRow(warFileRecordSchema, rowInput);
+
+  return {
+    checksumSha256: row.checksumSha256,
+    documentId: row.slug,
+    fileName: row.originalFilename,
+    sizeBytes: Number(row.sizeBytes),
+  };
+};
 
 const reportSelect = {
   createdAt: true,
@@ -114,21 +130,25 @@ interface ReportRecord {
   weekStartDate: Date;
 }
 
-const reportOf = (row: ReportRecord): WarReportRecord => ({
-  createdAt: row.createdAt.toISOString(),
-  id: String(row.id),
-  reviewFeedback: row.reviewFeedback,
-  reviewedAt: row.reviewedAt?.toISOString() ?? null,
-  reviewedByName: row.reviewedBy?.name ?? null,
-  slug: row.slug,
-  status: row.status,
-  submittedAt: row.submittedAt?.toISOString() ?? null,
-  summary: row.summary,
-  supportingFile: fileRefOf(row.supportingFile),
-  updatedAt: row.updatedAt.toISOString(),
-  weekEnd: utcToDateOnly(row.weekEndDate),
-  weekStart: utcToDateOnly(row.weekStartDate),
-});
+const reportOf = (rowInput: ReportRecord): WarReportRecord => {
+  const row = decodeRow(warReportRecordSchema, rowInput);
+
+  return {
+    createdAt: row.createdAt.toISOString(),
+    id: String(row.id),
+    reviewFeedback: row.reviewFeedback,
+    reviewedAt: row.reviewedAt?.toISOString() ?? null,
+    reviewedByName: row.reviewedBy?.name ?? null,
+    slug: row.slug,
+    status: row.status,
+    submittedAt: row.submittedAt?.toISOString() ?? null,
+    summary: row.summary,
+    supportingFile: fileRefOf(row.supportingFile),
+    updatedAt: row.updatedAt.toISOString(),
+    weekEnd: utcToDateOnly(row.weekEndDate),
+    weekStart: utcToDateOnly(row.weekStartDate),
+  };
+};
 
 const placementSelect = {
   adviser: { select: { name: true } },
@@ -188,7 +208,11 @@ interface PlacementRecord {
   slug: string;
 }
 
-const endedOnFor = (row: PlacementRecord) => {
+const endedOnFor = (row: {
+  completedAt: Date | null;
+  endedAt: Date | null;
+  status: string;
+}) => {
   if (
     row.status !== "completed" &&
     row.status !== "terminated" &&
@@ -202,32 +226,36 @@ const endedOnFor = (row: PlacementRecord) => {
   return ended === null ? null : manilaDateOnly(ended);
 };
 
-const placementOf = (row: PlacementRecord): WarPlacementContext => ({
-  adviserName: row.adviser?.name ?? null,
-  companyName: row.company.registeredName,
-  confirmedAt: row.confirmedAt.toISOString(),
-  endedOn: endedOnFor(row),
-  id: row.slug,
-  institutionName: row.program.institution.name,
-  officialCompletionDate:
-    row.officialCompletionDate === null
-      ? null
-      : utcToDateOnly(row.officialCompletionDate),
-  officialStartDate:
-    row.officialStartDate === null
-      ? null
-      : utcToDateOnly(row.officialStartDate),
-  positionTitle: row.positionTitle,
-  programCode: row.program.abbreviation,
-  programName: row.program.name,
-  schedule: row.schedule,
-  sectionName: row.section?.generatedName ?? "",
-  status: row.status,
-  studentId: String(row.studentId),
-  studentName: row.student.name,
-  studentNumber: row.student.studentProfile?.studentId ?? "",
-  supervisorName: row.supervisorName,
-});
+const placementOf = (rowInput: PlacementRecord): WarPlacementContext => {
+  const row = decodeRow(warPlacementRecordSchema, rowInput);
+
+  return {
+    adviserName: row.adviser?.name ?? null,
+    companyName: row.company.registeredName,
+    confirmedAt: row.confirmedAt.toISOString(),
+    endedOn: endedOnFor(row),
+    id: row.slug,
+    institutionName: row.program.institution.name,
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : utcToDateOnly(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null
+        ? null
+        : utcToDateOnly(row.officialStartDate),
+    positionTitle: row.positionTitle,
+    programCode: row.program.abbreviation,
+    programName: row.program.name,
+    schedule: row.schedule,
+    sectionName: row.section?.generatedName ?? "",
+    status: row.status,
+    studentId: String(row.studentId),
+    studentName: row.student.name,
+    studentNumber: row.student.studentProfile?.studentId ?? "",
+    supervisorName: row.supervisorName,
+  };
+};
 
 const placementIdFor = async (
   client: TransactionClient | Database,
@@ -242,7 +270,7 @@ const placementIdFor = async (
     throw notFoundError("placement");
   }
 
-  return row.id;
+  return decodeRow(idRowSchema, row).id;
 };
 
 const ownedPlacementFor = async (
@@ -268,7 +296,7 @@ const ownedPlacementFor = async (
     throw notFoundError("placement");
   }
 
-  return row;
+  return decodeRow(ownedPlacementRowSchema, row);
 };
 
 const activePlacementFor = async (
@@ -285,7 +313,7 @@ const activePlacementFor = async (
   return placement;
 };
 
-const timeRecordRowOf = (row: {
+const timeRecordRowOf = (rowInput: {
   breakMinutes: number;
   renderedMinutes: number | null;
   slug: string;
@@ -293,15 +321,19 @@ const timeRecordRowOf = (row: {
   timeIn: Date;
   timeOut: Date;
   workDate: Date;
-}): WarTimeRecordRow => ({
-  breakMinutes: row.breakMinutes,
-  renderedMinutes: row.renderedMinutes ?? 0,
-  slug: row.slug,
-  status: row.status,
-  timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
-  timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
-  workDate: utcToDateOnly(row.workDate),
-});
+}): WarTimeRecordRow => {
+  const row = decodeRow(warTimeRecordRowSchema, rowInput);
+
+  return {
+    breakMinutes: row.breakMinutes,
+    renderedMinutes: row.renderedMinutes ?? 0,
+    slug: row.slug,
+    status: row.status,
+    timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+    timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+    workDate: utcToDateOnly(row.workDate),
+  };
+};
 
 const metaObject = (value: Prisma.JsonValue): Record<string, unknown> => {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -331,7 +363,7 @@ const metaDays = (meta: Record<string, unknown>, key: string) => {
     : [];
 };
 
-const historyRowOf = (row: {
+const historyRowOf = (rowInput: {
   action: string;
   actor: { name: string | null } | null;
   actorRole: string | null;
@@ -341,7 +373,8 @@ const historyRowOf = (row: {
   newValues: Prisma.JsonValue;
   reason: string | null;
 }): WarHistoryEntry => {
-  const meta = metaObject(row.newValues);
+  const row = decodeRow(warHistoryRowSchema, rowInput);
+  const meta = metaObject(row.newValues ?? {});
 
   return {
     action: row.action,
@@ -385,12 +418,16 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
           },
         });
 
-        return rows.map((row): WarJournalEntry => ({
-          body: row.accomplishments,
-          entryDate: utcToDateOnly(row.journalDate),
-          id: row.slug,
-          updatedAt: row.updatedAt.toISOString(),
-        }));
+        return rows.map((rowInput): WarJournalEntry => {
+          const row = decodeRow(warJournalRowSchema, rowInput);
+
+          return {
+            body: row.accomplishments,
+            entryDate: utcToDateOnly(row.journalDate),
+            id: row.slug,
+            updatedAt: row.updatedAt.toISOString(),
+          };
+        });
       },
     }),
 
@@ -540,7 +577,7 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
           const weekStartDate = dateOnlyToUtc(input.weekStart);
           const weekEndDate = dateOnlyToUtc(input.weekEnd);
 
-          const existing = await tx.weeklyReport.findUnique({
+          const existingRow = await tx.weeklyReport.findUnique({
             select: reportSelect,
             where: {
               placementId_weekStartDate: {
@@ -550,13 +587,18 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
             },
           });
 
+          const existing =
+            existingRow === null
+              ? null
+              : decodeRow(warReportRecordSchema, existingRow);
+
           if (existing !== null && !warStatusEditable(existing.status)) {
             throw conflictError("war_report_locked", {
               status: existing.status,
             });
           }
 
-          const saved =
+          const savedRow =
             existing === null
               ? await tx.weeklyReport.create({
                   data: {
@@ -575,6 +617,8 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
                   select: reportSelect,
                   where: { id: existing.id },
                 });
+
+          const saved = decodeRow(warReportRecordSchema, savedRow);
 
           await appendAuditRow(tx, {
             action: "weekly_report.draft_save",
@@ -615,7 +659,7 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
           const weekStartDate = dateOnlyToUtc(input.weekStart);
           const weekEndDate = dateOnlyToUtc(input.weekEnd);
 
-          const existing = await tx.weeklyReport.findUnique({
+          const existingRow = await tx.weeklyReport.findUnique({
             select: reportSelect,
             where: {
               placementId_weekStartDate: {
@@ -625,13 +669,18 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
             },
           });
 
+          const existing =
+            existingRow === null
+              ? null
+              : decodeRow(warReportRecordSchema, existingRow);
+
           if (existing !== null && !warStatusEditable(existing.status)) {
             throw conflictError("war_report_locked", {
               status: existing.status,
             });
           }
 
-          const createdFile = await tx.file.create({
+          const createdFileRow = await tx.file.create({
             data: {
               checksumSha256: input.checksumSha256,
               mimeType: input.mimeType,
@@ -645,6 +694,8 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
             },
             select: fileSelect,
           });
+
+          const createdFile = decodeRow(warFileRecordSchema, createdFileRow);
 
           const previousFile = fileRefOf(existing?.supportingFile);
 
@@ -667,7 +718,7 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
 
           const now = new Date();
 
-          const saved =
+          const savedRow =
             existing === null
               ? await tx.weeklyReport.create({
                   data: {
@@ -697,6 +748,8 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
                   select: reportSelect,
                   where: { id: existing.id },
                 });
+
+          const saved = decodeRow(warReportRecordSchema, savedRow);
 
           await appendAuditRow(tx, {
             action: "document.upload",
@@ -729,9 +782,12 @@ const buildPrismaWarRepository = (db: Database): WarRepositoryContract => ({
 
           return {
             created: existing === null,
-            file: fileRefOf(createdFile) as NonNullable<
-              ReturnType<typeof fileRefOf>
-            >,
+            file: {
+              checksumSha256: createdFile.checksumSha256,
+              documentId: createdFile.slug,
+              fileName: createdFile.originalFilename,
+              sizeBytes: Number(createdFile.sizeBytes),
+            },
             previousFile,
             report: reportOf(saved),
             revision,

@@ -13,10 +13,23 @@ import type {
 } from "@core/modules/placements/domain/placement-views";
 import { warWeekStatus } from "@core/modules/placements/domain/placement-views";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  adviserPlacementRowSchema,
+  journalAggregateRowSchema,
+  narrativeRecordSchema,
+  placementMinutesRowSchema,
+  sectionAssignmentRowSchema,
+  sectionContextRowSchema,
+  studentEnrollmentContextRowSchema,
+  studentPlacementRecordSchema,
+  timeRecordAggregateRowSchema,
+  weeklyRecordSchema,
+} from "./placements-row-schemas";
 
 type PlacementReadsRepositoryContract = PlacementReadsRepository["Service"];
 
@@ -153,20 +166,24 @@ const aggregatesFor = async (client: Client, placementIds: bigint[]) => {
     return new Map<bigint, PlacementAggregate>();
   }
 
-  const records = await client.timeRecord.findMany({
-    select: {
-      placementId: true,
-      renderedMinutes: true,
-      status: true,
-      workDate: true,
-    },
-    where: { placementId: { in: placementIds } },
-  });
+  const records = (
+    await client.timeRecord.findMany({
+      select: {
+        placementId: true,
+        renderedMinutes: true,
+        status: true,
+        workDate: true,
+      },
+      where: { placementId: { in: placementIds } },
+    })
+  ).map((row) => decodeRow(timeRecordAggregateRowSchema, row));
 
-  const journals = await client.dailyJournal.findMany({
-    select: { journalDate: true, placementId: true },
-    where: { placementId: { in: placementIds } },
-  });
+  const journals = (
+    await client.dailyJournal.findMany({
+      select: { journalDate: true, placementId: true },
+      where: { placementId: { in: placementIds } },
+    })
+  ).map((row) => decodeRow(journalAggregateRowSchema, row));
 
   const grouped = new Map<bigint, PlacementAggregate>();
 
@@ -240,7 +257,8 @@ type WeeklyRecord = Prisma.WeeklyReportGetPayload<{
   select: typeof weeklySelect;
 }>;
 
-const toWarWeek = (record: WeeklyRecord, aggregate: WeekAggregate) => {
+const toWarWeek = (recordInput: WeeklyRecord, aggregate: WeekAggregate) => {
+  const record = decodeRow(weeklyRecordSchema, recordInput);
   const status = warStatusToDomain(record.status);
 
   const draft =
@@ -283,7 +301,8 @@ const toWarWeek = (record: WeeklyRecord, aggregate: WeekAggregate) => {
   };
 };
 
-const toWarWeeks = async (client: Client, records: WeeklyRecord[]) => {
+const toWarWeeks = async (client: Client, recordsInput: WeeklyRecord[]) => {
+  const records = recordsInput.map((row) => decodeRow(weeklyRecordSchema, row));
   const placementIds = [...new Set(records.map((row) => row.placement.id))];
   const grouped = await aggregatesFor(client, placementIds);
 
@@ -327,7 +346,8 @@ type NarrativeRecord = Prisma.DocumentSubmissionGetPayload<{
   select: typeof narrativeSelect;
 }>;
 
-const toNarrative = (record: NarrativeRecord, recordedMinutes: number) => {
+const toNarrative = (recordInput: NarrativeRecord, recordedMinutes: number) => {
+  const record = decodeRow(narrativeRecordSchema, recordInput);
   const [latest] = record.documentSubmissionVersions;
 
   return {
@@ -348,10 +368,12 @@ const approvedMinutesForPlacement = async (
   placementId: bigint,
   carryOverMinutes: number
 ) => {
-  const rows = await client.timeRecord.findMany({
-    select: { renderedMinutes: true },
-    where: { placementId, status: "approved" },
-  });
+  const rows = (
+    await client.timeRecord.findMany({
+      select: { renderedMinutes: true },
+      where: { placementId, status: "approved" },
+    })
+  ).map((row) => decodeRow(placementMinutesRowSchema, row));
 
   return carryOverMinutes + approvedSum(rows);
 };
@@ -401,23 +423,27 @@ const listAdviserPlacementsFor = async (db: Database, adviserId: string) => {
     where: { adviserId: parsed },
   });
 
-  return rows.map((row) => ({
-    companyName: row.company.registeredName,
-    hours: {
-      recordedMinutes: row.carryOverMinutes + approvedSum(row.timeRecords),
-      targetMinutes: row.requiredHoursSnapshot * 60,
-    },
-    id: row.slug,
-    narrativeStatus: narrativeStatusToDomain(
-      row.documentSubmissions[0]?.status
-    ),
-    programCode: row.program.abbreviation,
-    sectionCourseCode: row.section?.generatedName ?? "",
-    startedAt: (row.officialStartDate ?? row.confirmedAt).toISOString(),
-    status: placementStatusToDomain(row.status),
-    studentName: row.student.name,
-    warInReview: row._count.weeklyReports,
-  }));
+  return rows.map((rowInput) => {
+    const row = decodeRow(adviserPlacementRowSchema, rowInput);
+
+    return {
+      companyName: row.company.registeredName,
+      hours: {
+        recordedMinutes: row.carryOverMinutes + approvedSum(row.timeRecords),
+        targetMinutes: row.requiredHoursSnapshot * 60,
+      },
+      id: row.slug,
+      narrativeStatus: narrativeStatusToDomain(
+        row.documentSubmissions[0]?.status
+      ),
+      programCode: row.program.abbreviation,
+      sectionCourseCode: row.section?.generatedName ?? "",
+      startedAt: (row.officialStartDate ?? row.confirmedAt).toISOString(),
+      status: placementStatusToDomain(row.status),
+      studentName: row.student.name,
+      warInReview: row._count.weeklyReports,
+    };
+  });
 };
 
 const sectionContextSelect = {
@@ -461,8 +487,10 @@ const listAdviserSectionContextsFor = async (db: Database, userId: string) => {
     },
   });
 
-  return rows.flatMap((row) =>
-    row.section === null
+  return rows.flatMap((rowInput) => {
+    const row = decodeRow(sectionContextRowSchema, rowInput);
+
+    return row.section === null
       ? []
       : [
           {
@@ -475,8 +503,8 @@ const listAdviserSectionContextsFor = async (db: Database, userId: string) => {
             studentCount: row.section._count.enrollments,
             termCode: row.section.term.slug,
           },
-        ]
-  );
+        ];
+  });
 };
 
 const assignmentsForSections = async (db: Database, sectionIds: bigint[]) => {
@@ -484,7 +512,7 @@ const assignmentsForSections = async (db: Database, sectionIds: bigint[]) => {
     return [];
   }
 
-  return await db.adviserAssignment.findMany({
+  const rows = await db.adviserAssignment.findMany({
     orderBy: { createdAt: "asc" },
     select: {
       adviser: { select: { name: true } },
@@ -493,6 +521,8 @@ const assignmentsForSections = async (db: Database, sectionIds: bigint[]) => {
     },
     where: { sectionId: { in: sectionIds }, status: "active" },
   });
+
+  return rows.map((row) => decodeRow(sectionAssignmentRowSchema, row));
 };
 
 type SectionAssignment = Awaited<
@@ -555,9 +585,11 @@ type StudentEnrollmentRow = Prisma.EnrollmentGetPayload<{
 }>;
 
 const studentContextRow = (
-  row: StudentEnrollmentRow,
+  rowInput: StudentEnrollmentRow,
   bySection: Map<bigint, { name: string; slug: string }>
 ) => {
+  const row = decodeRow(studentEnrollmentContextRowSchema, rowInput);
+
   if (row.section === null || row.sectionId === null) {
     return [];
   }
@@ -607,7 +639,9 @@ type StudentPlacementRecord = Prisma.PlacementGetPayload<{
   select: typeof studentPlacementSelect;
 }>;
 
-const toStudentPlacementView = (record: StudentPlacementRecord) => {
+const toStudentPlacementView = (recordInput: StudentPlacementRecord) => {
+  const record = decodeRow(studentPlacementRecordSchema, recordInput);
+
   const hours = {
     recordedMinutes: record.carryOverMinutes + approvedSum(record.timeRecords),
     targetMinutes: record.requiredHoursSnapshot * 60,
@@ -734,12 +768,18 @@ const listWarSubmissionsFor = async (
 ) => {
   const placeWhere = placeWhereFor(input.adviserId);
 
-  const record = await db.weeklyReport.findFirst({
+  const recordRow = await db.weeklyReport.findFirst({
     select: weeklySelect,
     where: { placement: placeWhere, slug: input.reportId },
   });
 
-  if (record === null || record.status === "draft") {
+  if (recordRow === null) {
+    return [];
+  }
+
+  const record = decodeRow(weeklyRecordSchema, recordRow);
+
+  if (record.status === "draft") {
     return [];
   }
 
@@ -760,14 +800,16 @@ const listNarrativeHistoryFor = async (
 ) => {
   const placeWhere = placeWhereFor(input.adviserId);
 
-  const records = await db.documentSubmission.findMany({
-    orderBy: { createdAt: "asc" },
-    select: narrativeSelect,
-    where: {
-      ...narrativeWhere,
-      placement: { ...placeWhere, slug: input.placementId },
-    },
-  });
+  const records = (
+    await db.documentSubmission.findMany({
+      orderBy: { createdAt: "asc" },
+      select: narrativeSelect,
+      where: {
+        ...narrativeWhere,
+        placement: { ...placeWhere, slug: input.placementId },
+      },
+    })
+  ).map((row) => decodeRow(narrativeRecordSchema, row));
 
   if (records.length === 0) {
     return [];
@@ -803,15 +845,17 @@ const listAdviserQueueFor = async (db: Database, adviserId: string) => {
     },
   });
 
-  const narrativeRecords = await db.documentSubmission.findMany({
-    orderBy: { submittedAt: "asc" },
-    select: narrativeSelect,
-    where: {
-      ...narrativeWhere,
-      placement: { adviserId: parsed },
-      status: { in: ["submitted", "under_review"] },
-    },
-  });
+  const narrativeRecords = (
+    await db.documentSubmission.findMany({
+      orderBy: { submittedAt: "asc" },
+      select: narrativeSelect,
+      where: {
+        ...narrativeWhere,
+        placement: { adviserId: parsed },
+        status: { in: ["submitted", "under_review"] },
+      },
+    })
+  ).map((row) => decodeRow(narrativeRecordSchema, row));
 
   const war = await toWarWeeks(db, reports);
 
