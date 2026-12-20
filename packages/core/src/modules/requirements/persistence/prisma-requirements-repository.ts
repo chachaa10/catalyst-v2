@@ -4,9 +4,14 @@ import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import { maxFileBytes } from "@core/modules/documents/documents.public";
+import { clearanceEvidenceKinds } from "@core/modules/placements/placements.public";
+import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
 import type {
   DiscardUploadRecordInput,
   DiscardUploadRecordResult,
+  FolderClearanceState,
+  FolderDraftFileRow,
+  FolderDraftRow,
   RemoveRequirementDraftRecordInput,
   RemoveRequirementDraftRecordResult,
   RequirementsRepositoryContract,
@@ -16,7 +21,7 @@ import type {
   SubmitRequirementFolderRecordResult,
   SubmitRequirementRecordInput,
   SubmitRequirementRecordResult,
-} from "@core/modules/placements/application/ports/requirements-repository";
+} from "@core/modules/requirements/application/ports/requirements-repository";
 import {
   requirementFileProblem,
   requirementFormatProfile,
@@ -26,7 +31,8 @@ import {
   type RequirementTemplateFileFact,
   type RequirementUploadFileFact,
   type StudentRequirementsFacts,
-} from "@core/modules/placements/domain/requirements-view";
+} from "@core/modules/requirements/domain/requirements-view";
+import type { Actor } from "@core/shared/actor";
 import {
   AppError,
   conflictError,
@@ -202,10 +208,6 @@ const submissionDetailSelect = {
   status: true,
   submittedAt: true,
 } as const;
-
-type SubmissionDetail = Prisma.DocumentSubmissionGetPayload<{
-  select: typeof submissionDetailSelect;
-}>;
 
 const findLatestEnrollment = async (db: Database, studentId: bigint) =>
   (await db.enrollment.findFirst({
@@ -1100,9 +1102,550 @@ const readUploadFile = async (
   };
 };
 
+const requireBigInt = (value: string, message: string) => {
+  const parsed = toBigIntId(value);
+
+  if (parsed === null) {
+    throw failWith(validationError(message));
+  }
+
+  return parsed;
+};
+
+const folderFileSelect = {
+  id: true,
+  originalFilename: true,
+  scanStatus: true,
+  sizeBytes: true,
+  slug: true,
+  uploadedById: true,
+} as const;
+
+const resolveFolderFile = async (client: TransactionClient, slug: string) => {
+  const file = await client.file.findUnique({
+    select: folderFileSelect,
+    where: { slug },
+  });
+
+  if (file === null) {
+    throw failWith(validationError("Choose the file again."));
+  }
+
+  return file;
+};
+
+const requireOwnedCleanFile = async (
+  client: TransactionClient,
+  input: { slug: string; uploaderId: bigint }
+) => {
+  const file = await resolveFolderFile(client, input.slug);
+
+  if (file.uploadedById !== input.uploaderId) {
+    throw failWith(validationError("Each file must belong to you."));
+  }
+
+  if (file.scanStatus !== "clean") {
+    throw failWith(conflictError("The file is not ready for review."));
+  }
+
+  return file;
+};
+
+const folderPlacementSelect = {
+  enrollment: { select: { termId: true } },
+  id: true,
+  programId: true,
+  sectionId: true,
+  slug: true,
+} as const;
+
+const folderSubmissionSelect = {
+  documentSubmissionVersions: {
+    orderBy: { versionNo: "asc" as const },
+    select: {
+      createdAt: true,
+      file: {
+        select: {
+          originalFilename: true,
+          sizeBytes: true,
+          slug: true,
+        },
+      },
+      id: true,
+      submissionNotes: true,
+      versionNo: true,
+    },
+  },
+  id: true,
+  slug: true,
+  status: true,
+  submittedAt: true,
+  updatedAt: true,
+} as const;
+
+type FolderSubmissionRecord = Prisma.DocumentSubmissionGetPayload<{
+  select: typeof folderSubmissionSelect;
+}>;
+
+type FolderVersionRecord =
+  FolderSubmissionRecord["documentSubmissionVersions"][number];
+
+const paramsOf = (notes: string | null) => new URLSearchParams(notes ?? "");
+
+const revisionOfNotes = (notes: string | null) => {
+  const parsed = Number(paramsOf(notes).get("revision"));
+
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+};
+
+const kindOf = (value: string | null) => {
+  if (value === null) {
+    return null;
+  }
+
+  return clearanceEvidenceKinds.find((kind) => kind === value) ?? null;
+};
+
+const evidenceOf: (versions: FolderVersionRecord[]) => FolderDraftFileRow[] = (
+  versions
+) =>
+  versions.flatMap((version, index) => {
+    const kind: ClearanceEvidenceKind | undefined =
+      kindOf(paramsOf(version.submissionNotes).get("kind")) ??
+      clearanceEvidenceKinds[index];
+
+    if (kind === undefined) {
+      return [];
+    }
+
+    return [
+      {
+        documentId: version.file.slug,
+        fileName: version.file.originalFilename,
+        kind,
+        sizeBytes: Number(version.file.sizeBytes),
+      },
+    ];
+  });
+
+const revisionGroupsOf = (versions: FolderVersionRecord[]) => {
+  const groups = new Map<number, FolderVersionRecord[]>();
+
+  for (const version of versions) {
+    const revision = revisionOfNotes(version.submissionNotes);
+    const group = groups.get(revision) ?? [];
+
+    group.push(version);
+    groups.set(revision, group);
+  }
+
+  return [...groups.entries()]
+    .toSorted((left, right) => left[0] - right[0])
+    .map(([revision, group]) => ({ group, revision }));
+};
+
+const notesFor = (input: {
+  kind?: ClearanceEvidenceKind | undefined;
+  outsideCompanyAddress?: string | null;
+  outsideCompanyName?: string | null;
+  revision: number;
+  route?: string | null;
+}) => {
+  const params = new URLSearchParams();
+
+  if (input.kind !== undefined) {
+    params.set("kind", input.kind);
+  }
+
+  params.set("revision", String(input.revision));
+
+  if (input.route !== undefined && input.route !== null) {
+    params.set("route", input.route);
+  }
+
+  if (
+    input.outsideCompanyName !== undefined &&
+    input.outsideCompanyName !== null
+  ) {
+    params.set("outsideName", input.outsideCompanyName);
+  }
+
+  if (
+    input.outsideCompanyAddress !== undefined &&
+    input.outsideCompanyAddress !== null
+  ) {
+    params.set("outsideAddress", input.outsideCompanyAddress);
+  }
+
+  return params.toString();
+};
+
+const appendVersions = async (
+  client: TransactionClient,
+  input: {
+    files: { fileId: bigint; kind?: ClearanceEvidenceKind }[];
+    notes: Omit<Parameters<typeof notesFor>[0], "kind">;
+    submissionId: bigint;
+    uploadedById: bigint;
+  }
+) => {
+  const latest = await client.documentSubmissionVersion.findFirst({
+    orderBy: { versionNo: "desc" },
+    select: { versionNo: true },
+    where: { submissionId: input.submissionId },
+  });
+
+  await client.documentSubmissionVersion.updateMany({
+    data: { isCurrent: false },
+    where: { submissionId: input.submissionId },
+  });
+
+  const baseVersion = latest?.versionNo ?? 0;
+
+  await Promise.all(
+    input.files.map(
+      async (file, index) =>
+        await client.documentSubmissionVersion.create({
+          data: {
+            fileId: file.fileId,
+            slug: randomUUID(),
+            submissionId: input.submissionId,
+            submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
+            uploadedById: input.uploadedById,
+            versionNo: baseVersion + index + 1,
+          },
+        })
+    )
+  );
+};
+
+const ensureRequirement = async (
+  client: TransactionClient,
+  input: {
+    createdById: bigint;
+    name: string;
+    placement: { programId: bigint; sectionId: bigint | null };
+    slug: string;
+    stage: "completion" | "pre_deployment";
+    termId: bigint | null;
+  }
+) => {
+  const existing = await client.requirement.findUnique({
+    select: { id: true },
+    where: { slug: input.slug },
+  });
+
+  if (existing !== null) {
+    return existing;
+  }
+
+  const scope: Prisma.RequirementCreateInput = {
+    createdBy: { connect: { id: input.createdById } },
+    name: input.name,
+    slug: input.slug,
+    stage: input.stage,
+  };
+
+  if (input.termId !== null) {
+    scope.scopeTerm = { connect: { id: input.termId } };
+  }
+
+  scope.scopeProgram = { connect: { id: input.placement.programId } };
+
+  if (input.placement.sectionId !== null) {
+    scope.scopeSection = { connect: { id: input.placement.sectionId } };
+  }
+
+  return await client.requirement.create({ data: scope, select: { id: true } });
+};
+
+const clearanceRequirementSlug = (placementSlug: string) =>
+  `clearance-folder-${placementSlug}`;
+
+const findFolderSubmissionFor = async (
+  client: TransactionClient,
+  input: { placementId: bigint; requirementSlug: string }
+) =>
+  await client.documentSubmission.findFirst({
+    orderBy: { createdAt: "desc" },
+    select: folderSubmissionSelect,
+    where: {
+      placementId: input.placementId,
+      requirement: { slug: input.requirementSlug },
+    },
+  });
+
+const readFolderSubmission = async (
+  client: TransactionClient,
+  slug: string
+) => {
+  const record = await client.documentSubmission.findUnique({
+    select: folderSubmissionSelect,
+    where: { slug },
+  });
+
+  if (record === null) {
+    throw failWith(notFoundError("Submission not found."));
+  }
+
+  return record;
+};
+
+const folderDraftsFor = async (
+  client: TransactionClient,
+  studentId: bigint
+) => {
+  const placement = await client.placement.findFirst({
+    orderBy: { confirmedAt: "desc" },
+    select: folderPlacementSelect,
+    where: { status: { in: [...ongoingStatuses] }, studentId },
+  });
+
+  if (placement === null) {
+    return null;
+  }
+
+  const submission = await findFolderSubmissionFor(client, {
+    placementId: placement.id,
+    requirementSlug: clearanceRequirementSlug(placement.slug),
+  });
+
+  return { placement, submission };
+};
+
+const draftRowOf = (record: FolderSubmissionRecord) => {
+  const groups = revisionGroupsOf(record.documentSubmissionVersions);
+  const latest = groups.at(-1);
+  const [first] = latest?.group ?? [];
+  const params = paramsOf(first?.submissionNotes ?? null);
+  const routeValue = params.get("route");
+
+  const row: FolderDraftRow = {
+    files: latest === undefined ? [] : evidenceOf(latest.group),
+    outsideCompanyAddress: params.get("outsideAddress"),
+    outsideCompanyName: params.get("outsideName"),
+    route:
+      routeValue === "portal" || routeValue === "outside" ? routeValue : null,
+    savedAt: record.updatedAt.toISOString(),
+  };
+
+  return row;
+};
+
+const isEmptyDraft = (row: FolderDraftRow) =>
+  row.route === null &&
+  row.outsideCompanyName === null &&
+  row.outsideCompanyAddress === null &&
+  row.files.length === 0;
+
+type FolderDraftSaveInput = Parameters<
+  RequirementsRepositoryContract["saveFolderDraft"]
+>[0];
+
+const saveFolderDraftTx = async (
+  tx: TransactionClient,
+  input: FolderDraftSaveInput
+) => {
+  const studentId = requireBigInt(
+    input.actorId,
+    "The student record is missing."
+  );
+
+  const slots = [
+    {
+      fileKey: "companyAcceptance" as const,
+      kind: "company_acceptance" as const,
+    },
+    {
+      fileKey: "memorandum" as const,
+      kind: "memorandum_of_agreement" as const,
+    },
+    {
+      fileKey: "statementOfCoResponsibility" as const,
+      kind: "statement_of_co_responsibility" as const,
+    },
+  ];
+
+  const files = await Promise.all(
+    slots.flatMap((slot) => {
+      const slug = input.files[slot.fileKey];
+
+      if (slug === null) {
+        return [];
+      }
+
+      return [
+        requireOwnedCleanFile(tx, { slug, uploaderId: studentId }).then(
+          (file) => ({ file, kind: slot.kind })
+        ),
+      ];
+    })
+  );
+
+  const found = await folderDraftsFor(tx, studentId);
+
+  if (found === null) {
+    throw failWith(
+      conflictError("The student holds no placement for the folder draft.")
+    );
+  }
+
+  const requirement = await ensureRequirement(tx, {
+    createdById: studentId,
+    name: "Clearance folder",
+    placement: found.placement,
+    slug: clearanceRequirementSlug(found.placement.slug),
+    stage: "pre_deployment",
+    termId: found.placement.enrollment?.termId ?? null,
+  });
+
+  let { submission } = found;
+
+  if (
+    submission !== null &&
+    (submission.status === "approved" ||
+      submission.status === "submitted" ||
+      submission.status === "under_review")
+  ) {
+    throw failWith(conflictError("The folder waits for the adviser check."));
+  }
+
+  submission ??= await tx.documentSubmission.create({
+    data: {
+      placementId: found.placement.id,
+      requirementId: requirement.id,
+      slug: randomUUID(),
+      status: "pending_submission",
+      studentId,
+    },
+    select: folderSubmissionSelect,
+  });
+
+  const groups = revisionGroupsOf(submission.documentSubmissionVersions);
+
+  const maxRevision = groups.at(-1)?.revision ?? 0;
+
+  const isDraftOnly = submission.status === "pending_submission";
+  const revision = isDraftOnly ? Math.max(1, maxRevision) : maxRevision + 1;
+
+  if (isDraftOnly) {
+    const staleIds = submission.documentSubmissionVersions
+      .filter(
+        (version) => revisionOfNotes(version.submissionNotes) === revision
+      )
+      .map((version) => version.id);
+
+    if (staleIds.length > 0) {
+      await tx.documentSubmissionVersion.deleteMany({
+        where: { id: { in: staleIds } },
+      });
+    }
+  }
+
+  await appendVersions(tx, {
+    files: files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
+    notes: {
+      outsideCompanyAddress: input.outsideCompanyAddress,
+      outsideCompanyName: input.outsideCompanyName,
+      revision,
+      route: input.route,
+    },
+    submissionId: submission.id,
+    uploadedById: studentId,
+  });
+
+  return draftRowOf(await readFolderSubmission(tx, submission.slug));
+};
+
+const clearanceDecisionForStatus = (status: string) => {
+  if (status === "approved") {
+    return "cleared";
+  }
+
+  if (status === "needs_revision" || status === "rejected") {
+    return "returned";
+  }
+
+  if (status === "submitted" || status === "under_review") {
+    return "in_review";
+  }
+
+  return null;
+};
+
+const readFolderClearanceStateFor = async (
+  db: Database,
+  input: { actor: Actor }
+) => {
+  const actorId = toBigIntId(input.actor.userId);
+  const placementWhere: Prisma.PlacementWhereInput = {};
+
+  if (input.actor.role === "adviser" && actorId !== null) {
+    placementWhere.adviserId = actorId;
+  } else if (input.actor.role === "student" && actorId !== null) {
+    placementWhere.studentId = actorId;
+  }
+
+  const record = await db.documentSubmission.findFirst({
+    orderBy: { createdAt: "desc" },
+    select: folderSubmissionSelect,
+    where: {
+      placement: placementWhere,
+      requirement: { slug: { startsWith: "clearance-folder" } },
+    },
+  });
+
+  if (record === null) {
+    return null;
+  }
+
+  const groups = revisionGroupsOf(record.documentSubmissionVersions);
+  const latest = groups.at(-1);
+  const status = record.status === "approved" ? "cleared" : "pending";
+
+  const state: FolderClearanceState = {
+    latestDecision: clearanceDecisionForStatus(record.status),
+    status,
+    submittedAt:
+      record.status === "pending_submission"
+        ? null
+        : (record.submittedAt?.toISOString() ??
+          latest?.group[0]?.createdAt.toISOString() ??
+          null),
+  };
+
+  return state;
+};
+
 export const createPrismaRequirementsRepository = (
   db: Database
 ): RequirementsRepositoryContract => ({
+  deleteFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not remove the draft."),
+      try: async () => {
+        const studentId = requireBigInt(
+          input.actorId,
+          "The student record is missing."
+        );
+
+        const found = await folderDraftsFor(db, studentId);
+
+        if (found === null || found.submission === null) {
+          return { removed: false };
+        }
+
+        if (found.submission.status !== "pending_submission") {
+          return { removed: false };
+        }
+
+        await db.documentSubmission.delete({
+          where: { id: found.submission.id },
+        });
+
+        return { removed: true };
+      },
+    }),
   discardUpload: (input) =>
     Effect.tryPromise({
       catch: (cause) =>
@@ -1117,6 +1660,35 @@ export const createPrismaRequirementsRepository = (
       catch: (cause) =>
         asAppError(cause, "Could not read the requirement template."),
       try: async () => await findRequirementTemplateFile(db, input),
+    }),
+  readFolderClearanceState: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the folders."),
+      try: async () => await readFolderClearanceStateFor(db, input),
+    }),
+  readFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not read the draft."),
+      try: async () => {
+        const studentId = requireBigInt(
+          input.actorId,
+          "The student record is missing."
+        );
+
+        const found = await folderDraftsFor(db, studentId);
+
+        if (found === null || found.submission === null) {
+          return null;
+        }
+
+        if (found.submission.status === "approved") {
+          return null;
+        }
+
+        const row = draftRowOf(found.submission);
+
+        return isEmptyDraft(row) ? null : row;
+      },
     }),
   readStudentRequirements: (input) =>
     Effect.tryPromise({
@@ -1143,6 +1715,14 @@ export const createPrismaRequirementsRepository = (
       try: async () =>
         await db.$transaction(
           async (tx) => await saveDraftTx(tx, input)
+        ),
+    }),
+  saveFolderDraft: (input) =>
+    Effect.tryPromise({
+      catch: (cause) => asAppError(cause, "Could not save the draft."),
+      try: async () =>
+        await db.$transaction(
+          async (tx) => await saveFolderDraftTx(tx, input)
         ),
     }),
   submitFolder: (input) =>

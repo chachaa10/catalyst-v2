@@ -11,8 +11,6 @@ import {
 import type {
   ClearanceEvidenceInput,
   ClearanceRow,
-  FolderDraftFileRow,
-  FolderDraftRow,
   PlacementWorkflowRepositoryContract,
 } from "@core/modules/placements/application/ports/placement-workflow-repository";
 import type {
@@ -519,7 +517,7 @@ type SubmissionRecord = Prisma.DocumentSubmissionGetPayload<{
 
 type VersionRecord = SubmissionRecord["documentSubmissionVersions"][number];
 
-const evidenceOf: (versions: VersionRecord[]) => FolderDraftFileRow[] = (
+const evidenceOf: (versions: VersionRecord[]) => ClearanceRow["evidence"] = (
   versions
 ) =>
   versions.flatMap((version, index) => {
@@ -1474,53 +1472,6 @@ const decideClearanceTx = async (
   });
 };
 
-const folderDraftsFor = async (
-  client: TransactionClient,
-  studentId: bigint
-) => {
-  const placement = await client.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementCoreSelect,
-    where: { status: { in: [...ongoingStatuses] }, studentId },
-  });
-
-  if (placement === null) {
-    return null;
-  }
-
-  const submission = await findSubmissionFor(client, {
-    placementId: placement.id,
-    requirementSlug: clearanceRequirementSlug(placement.slug),
-  });
-
-  return { placement, submission };
-};
-
-const draftRowOf = (record: SubmissionRecord) => {
-  const groups = revisionGroupsOf(record.documentSubmissionVersions);
-  const latest = groups.at(-1);
-  const [first] = latest?.group ?? [];
-  const params = paramsOf(first?.submissionNotes ?? null);
-  const routeValue = params.get("route");
-
-  const row: FolderDraftRow = {
-    files: latest === undefined ? [] : evidenceOf(latest.group),
-    outsideCompanyAddress: params.get("outsideAddress"),
-    outsideCompanyName: params.get("outsideName"),
-    route:
-      routeValue === "portal" || routeValue === "outside" ? routeValue : null,
-    savedAt: record.updatedAt.toISOString(),
-  };
-
-  return row;
-};
-
-const isEmptyDraft = (row: FolderDraftRow) =>
-  row.route === null &&
-  row.outsideCompanyName === null &&
-  row.outsideCompanyAddress === null &&
-  row.files.length === 0;
-
 const reassignAdviserTx = async (
   tx: TransactionClient,
   input: {
@@ -1611,119 +1562,6 @@ const reassignAdviserTx = async (
 type WorkflowInput<K extends keyof PlacementWorkflowRepositoryContract> =
   Parameters<PlacementWorkflowRepositoryContract[K]>[0];
 
-const saveFolderDraftTx = async (
-  tx: TransactionClient,
-  input: WorkflowInput<"saveFolderDraft">
-) => {
-  const studentId = requireBigInt(
-    input.actorId,
-    "The student record is missing."
-  );
-
-  const slots = [
-    {
-      fileKey: "companyAcceptance" as const,
-      kind: "company_acceptance" as const,
-    },
-    {
-      fileKey: "memorandum" as const,
-      kind: "memorandum_of_agreement" as const,
-    },
-    {
-      fileKey: "statementOfCoResponsibility" as const,
-      kind: "statement_of_co_responsibility" as const,
-    },
-  ];
-
-  const files = await Promise.all(
-    slots.flatMap((slot) => {
-      const slug = input.files[slot.fileKey];
-
-      if (slug === null) {
-        return [];
-      }
-
-      return [
-        requireOwnedCleanFile(tx, { slug, uploaderId: studentId }).then(
-          (file) => ({ file, kind: slot.kind })
-        ),
-      ];
-    })
-  );
-
-  const found = await folderDraftsFor(tx, studentId);
-
-  if (found === null) {
-    throw conflictError("The student holds no placement for the folder draft.");
-  }
-
-  const requirement = await ensureRequirement(tx, {
-    createdById: studentId,
-    name: "Clearance folder",
-    placement: found.placement,
-    slug: clearanceRequirementSlug(found.placement.slug),
-    stage: "pre_deployment",
-    termId: found.placement.enrollment?.termId ?? null,
-  });
-
-  let { submission } = found;
-
-  if (
-    submission !== null &&
-    (submission.status === "approved" ||
-      submission.status === "submitted" ||
-      submission.status === "under_review")
-  ) {
-    throw conflictError("The folder waits for the adviser check.");
-  }
-
-  submission ??= await tx.documentSubmission.create({
-    data: {
-      placementId: found.placement.id,
-      requirementId: requirement.id,
-      slug: randomUUID(),
-      status: "pending_submission",
-      studentId,
-    },
-    select: submissionSelect,
-  });
-
-  const groups = revisionGroupsOf(submission.documentSubmissionVersions);
-
-  const maxRevision = groups.at(-1)?.revision ?? 0;
-
-  const isDraftOnly = submission.status === "pending_submission";
-  const revision = isDraftOnly ? Math.max(1, maxRevision) : maxRevision + 1;
-
-  if (isDraftOnly) {
-    const staleIds = submission.documentSubmissionVersions
-      .filter(
-        (version) => revisionOfNotes(version.submissionNotes) === revision
-      )
-      .map((version) => version.id);
-
-    if (staleIds.length > 0) {
-      await tx.documentSubmissionVersion.deleteMany({
-        where: { id: { in: staleIds } },
-      });
-    }
-  }
-
-  await appendVersions(tx, {
-    files: files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
-    notes: {
-      outsideCompanyAddress: input.outsideCompanyAddress,
-      outsideCompanyName: input.outsideCompanyName,
-      revision,
-      route: input.route,
-    },
-    submissionId: submission.id,
-    uploadedById: studentId,
-  });
-
-  return draftRowOf(await readSubmission(tx, submission.slug));
-};
-
 const listClearancesFor = async (
   client: TransactionClient,
   input: WorkflowInput<"listClearances">
@@ -1793,67 +1631,6 @@ export const createPrismaPlacementWorkflowRepository = (db: Database) =>
         try: async () =>
           await db.$transaction(
             async (tx) => await requestClearanceTx(tx, input)
-          ),
-      }),
-
-    deleteFolderDraft: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not remove the draft."),
-        try: async () => {
-          const studentId = requireBigInt(
-            input.actorId,
-            "The student record is missing."
-          );
-
-          const found = await folderDraftsFor(db, studentId);
-
-          if (found === null || found.submission === null) {
-            return { removed: false };
-          }
-
-          if (found.submission.status !== "pending_submission") {
-            return { removed: false };
-          }
-
-          await db.documentSubmission.delete({
-            where: { id: found.submission.id },
-          });
-
-          return { removed: true };
-        },
-      }),
-
-    readFolderDraft: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the draft."),
-        try: async () => {
-          const studentId = requireBigInt(
-            input.actorId,
-            "The student record is missing."
-          );
-
-          const found = await folderDraftsFor(db, studentId);
-
-          if (found === null || found.submission === null) {
-            return null;
-          }
-
-          if (found.submission.status === "approved") {
-            return null;
-          }
-
-          const row = draftRowOf(found.submission);
-
-          return isEmptyDraft(row) ? null : row;
-        },
-      }),
-
-    saveFolderDraft: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the draft."),
-        try: async () =>
-          await db.$transaction(
-            async (tx) => await saveFolderDraftTx(tx, input)
           ),
       }),
 

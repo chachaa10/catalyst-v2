@@ -2,7 +2,7 @@ import type { Actor } from "@catalyst-v2/core/identity";
 import {
 	openRequirementTemplate,
 	requirementTemplateParamsSchema,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/requirements";
 import { Option, Schema } from "effect";
 
 import { diagnose } from "#lib/server/error-message.server.ts";

@@ -1,8 +1,10 @@
+import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
 import type {
   RequirementTemplateFileFact,
   RequirementUploadFileFact,
   StudentRequirementsFacts,
-} from "@core/modules/placements/domain/requirements-view";
+} from "@core/modules/requirements/domain/requirements-view";
+import type { Actor } from "@core/shared/actor";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -80,7 +82,41 @@ export interface RemoveRequirementDraftRecordResult {
   requirementSlug: string;
 }
 
+export const folderDraftRoutes = ["portal", "outside"] as const;
+
+export type FolderDraftRoute = (typeof folderDraftRoutes)[number];
+
+export interface FolderDraftFileRow {
+  documentId: string;
+  fileName: string;
+  kind: ClearanceEvidenceKind;
+  sizeBytes: number;
+}
+
+export interface FolderDraftRow {
+  files: FolderDraftFileRow[];
+  outsideCompanyAddress: string | null;
+  outsideCompanyName: string | null;
+  route: FolderDraftRoute | null;
+  savedAt: string;
+}
+
+export interface FolderDraftFiles {
+  companyAcceptance: string | null;
+  memorandum: string | null;
+  statementOfCoResponsibility: string | null;
+}
+
+export interface FolderClearanceState {
+  latestDecision: "cleared" | "in_review" | "returned" | null;
+  status: "pending" | "cleared";
+  submittedAt: string | null;
+}
+
 export interface RequirementsRepositoryContract {
+  readonly deleteFolderDraft: (input: {
+    actorId: string;
+  }) => Effect.Effect<{ removed: boolean }, AppError>;
   readonly discardUpload: (
     input: DiscardUploadRecordInput
   ) => Effect.Effect<DiscardUploadRecordResult, AppError>;
@@ -88,6 +124,12 @@ export interface RequirementsRepositoryContract {
     requirementSlug: string;
     versionNo: number;
   }) => Effect.Effect<RequirementTemplateFileFact | null, AppError>;
+  readonly readFolderClearanceState: (input: {
+    actor: Actor;
+  }) => Effect.Effect<FolderClearanceState | null, AppError>;
+  readonly readFolderDraft: (input: {
+    actorId: string;
+  }) => Effect.Effect<FolderDraftRow | null, AppError>;
   readonly readStudentRequirements: (input: {
     userId: string;
   }) => Effect.Effect<StudentRequirementsFacts, AppError>;
@@ -100,6 +142,13 @@ export interface RequirementsRepositoryContract {
   readonly saveDraft: (
     input: SaveRequirementDraftRecordInput
   ) => Effect.Effect<SaveRequirementDraftRecordResult, AppError>;
+  readonly saveFolderDraft: (input: {
+    actorId: string;
+    files: FolderDraftFiles;
+    outsideCompanyAddress: string | null;
+    outsideCompanyName: string | null;
+    route: FolderDraftRoute | null;
+  }) => Effect.Effect<FolderDraftRow, AppError>;
   readonly submitFolder: (
     input: SubmitRequirementFolderRecordInput
   ) => Effect.Effect<SubmitRequirementFolderRecordResult, AppError>;
@@ -111,4 +160,4 @@ export interface RequirementsRepositoryContract {
 export class StudentRequirementsRepository extends Context.Service<
   StudentRequirementsRepository,
   RequirementsRepositoryContract
->()("catalyst-v2/placements/StudentRequirementsRepository") {}
+>()("catalyst-v2/requirements/StudentRequirementsRepository") {}

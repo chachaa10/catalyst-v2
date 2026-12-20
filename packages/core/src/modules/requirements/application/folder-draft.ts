@@ -8,8 +8,8 @@ import type {
   FolderDraftFiles,
   FolderDraftRoute,
   FolderDraftRow,
-} from "./ports/placement-workflow-repository";
-import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
+} from "./ports/requirements-repository";
+import { StudentRequirementsRepository } from "./ports/requirements-repository";
 
 export type FolderDraftHeldReason = "cleared" | "in_review";
 
@@ -72,13 +72,13 @@ export const readFolderDraft = Effect.fn("placements.readFolderDraft")(
       resource: "clearance_folder",
       targetType: "folder_draft",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* StudentRequirementsRepository;
 
-    const clearances = yield* repository.listClearances({
+    const clearance = yield* repository.readFolderClearanceState({
       actor: input.actor,
     });
 
-    const heldReason = heldReasonOf(clearances[0]);
+    const heldReason = heldReasonOf(clearance ?? undefined);
     const open = heldReason === null;
 
     const draft = yield* repository.readFolderDraft({
@@ -118,7 +118,7 @@ export const saveFolderDraft = Effect.fn("placements.saveFolderDraft")(
       ) satisfies AppError;
     }
 
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* StudentRequirementsRepository;
 
     return yield* repository.saveFolderDraft({
       actorId: input.actor.userId,
@@ -138,7 +138,7 @@ export const deleteFolderDraft = Effect.fn("placements.deleteFolderDraft")(
       resource: "clearance_folder",
       targetType: "folder_draft",
     });
-    const repository = yield* PlacementWorkflowRepository;
+    const repository = yield* StudentRequirementsRepository;
 
     return yield* repository.deleteFolderDraft({
       actorId: input.actor.userId,

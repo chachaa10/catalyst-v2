@@ -7,7 +7,7 @@ import {
   requirementFileProblem,
   requirementStatusLabels,
   type RequirementStatusKey,
-} from "@core/modules/placements/domain/requirements-view";
+} from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
 import {
   conflictError,
@@ -17,7 +17,7 @@ import {
 } from "@core/shared/errors";
 import { DateTime, Effect, Option, Schema } from "effect";
 
-import { discardRequirementUploadSchema } from "@core/modules/placements/requirements.contract";
+import { discardRequirementUploadSchema } from "@core/modules/requirements/requirements.contract";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 
 const studentOnly = (actor: Actor) =>
