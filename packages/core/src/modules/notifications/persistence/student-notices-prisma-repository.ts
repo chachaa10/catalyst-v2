@@ -1,13 +1,11 @@
 import type { Database } from "@catalyst-v2/db";
+import { notificationNotFoundError } from "@core/modules/notifications/application/notification-errors";
 import type { NotificationsRepository } from "@core/modules/notifications/application/ports/notifications-repository";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
-import {
-  AppError,
-  databaseError,
-  notFoundError as appNotFoundError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
+
+import { asNotificationError } from "./persistence-errors";
 
 type NotificationsRepositoryShape = Parameters<
   typeof NotificationsRepository.of
@@ -20,19 +18,6 @@ type StudentNoticesRepositoryContract = Pick<
   | "markStudentNotificationsRead"
   | "resolveNoticeRecordHref"
 >;
-
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
-
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
-
-const asDatabaseError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  return cause instanceof AppError ? cause : databaseError(fallback);
-};
 
 const notificationSelect = {
   body: true,
@@ -77,8 +62,7 @@ const listStudentNotificationsImpl = (
   input: { userId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not read your notifications."),
+    catch: (cause) => asNotificationError(cause, "read_notifications"),
     try: async () => {
       const userId = toBigIntId(input.userId);
 
@@ -102,6 +86,7 @@ const findOwnedNotification = async (
   input: { noticeId: string; userId: bigint }
 ) => {
   const numericId = toBigIntId(input.noticeId);
+
   const where =
     numericId === null
       ? { recipientId: input.userId, slug: input.noticeId }
@@ -121,13 +106,12 @@ const markStudentNotificationReadImpl = (
   input: { noticeId: string; now: Date; userId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not mark the notification as read."),
+    catch: (cause) => asNotificationError(cause, "mark_notification_read"),
     try: async () => {
       const userId = toBigIntId(input.userId);
 
       if (userId === null) {
-        throw notFoundError("Notification not found.");
+        throw notificationNotFoundError("notification");
       }
 
       const current = await findOwnedNotification(db, {
@@ -136,7 +120,7 @@ const markStudentNotificationReadImpl = (
       });
 
       if (current === null) {
-        throw notFoundError("Notification not found.");
+        throw notificationNotFoundError("notification");
       }
 
       if (current.isRead) {
@@ -164,8 +148,7 @@ const markStudentNotificationsReadImpl = (
   input: { noticeIds?: readonly string[]; now: Date; userId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not mark the notifications as read."),
+    catch: (cause) => asNotificationError(cause, "mark_notifications_read"),
     try: async () => {
       const userId = toBigIntId(input.userId);
 
@@ -175,20 +158,20 @@ const markStudentNotificationsReadImpl = (
 
       const noticeIds = input.noticeIds ?? [];
       const slugIds = noticeIds.filter((id) => toBigIntId(id) === null);
+
       const numericIds = noticeIds.flatMap((id) => {
         const parsed = toBigIntId(id);
 
         return parsed === null ? [] : [parsed];
       });
+
       const scope =
         noticeIds.length === 0
           ? {}
           : {
-              OR: [
-                { slug: { in: slugIds } },
-                { id: { in: numericIds } },
-              ],
+              OR: [{ slug: { in: slugIds } }, { id: { in: numericIds } }],
             };
+
       const result = await db.notification.updateMany({
         data: { isRead: true, readAt: input.now },
         where: { ...scope, isRead: false, recipientId: userId },
@@ -207,8 +190,7 @@ const resolveNoticeRecordHrefImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asDatabaseError(cause, "Could not check the notification record."),
+    catch: (cause) => asNotificationError(cause, "check_notification_record"),
     try: async () => {
       const actorId = toBigIntId(input.actorId);
       const subjectSlug = input.subjectSlug?.trim() ?? "";
@@ -389,12 +371,10 @@ const resolveNoticeRecordHrefImpl = (
 export const createPrismaStudentNoticesRepository = (
   db: Database
 ): StudentNoticesRepositoryContract => ({
-  listStudentNotifications: (input) =>
-    listStudentNotificationsImpl(db, input),
+  listStudentNotifications: (input) => listStudentNotificationsImpl(db, input),
   markStudentNotificationRead: (input) =>
     markStudentNotificationReadImpl(db, input),
   markStudentNotificationsRead: (input) =>
     markStudentNotificationsReadImpl(db, input),
-  resolveNoticeRecordHref: (input) =>
-    resolveNoticeRecordHrefImpl(db, input),
+  resolveNoticeRecordHref: (input) => resolveNoticeRecordHrefImpl(db, input),
 });

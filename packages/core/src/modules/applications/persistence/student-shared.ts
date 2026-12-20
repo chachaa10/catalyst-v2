@@ -3,12 +3,16 @@ import type {
   ApplicationStatus as DbApplicationStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
+import type {
+  ApplicationConflictReason,
+  ApplicationDatabaseReason,
+} from "@core/modules/applications/application/application-errors";
 import {
-  AppError,
-  databaseError,
-  validationError,
-} from "@core/shared/errors";
-import type { AppError as AppErrorType } from "@core/shared/errors";
+  applicationConflictError,
+  applicationDatabaseError,
+  applicationValidationError,
+  isApplicationError,
+} from "@core/modules/applications/application/application-errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 
 export type TransactionClient = Parameters<
@@ -65,17 +69,19 @@ export const withdrawableApplicationStatuses: DbApplicationStatus[] = [
   "expired",
 ];
 
-export const asAppError = (
+export const asApplicationError = (
   cause: unknown,
-  fallback: string
-): AppErrorType => {
-  if (cause instanceof AppError) {
+  reason: ApplicationDatabaseReason
+) => {
+  if (isApplicationError(cause)) {
     return cause;
   }
 
-  const detail = cause instanceof Error ? cause.message : "";
+  if (cause instanceof Error && isApplicationError(cause.cause)) {
+    return cause.cause;
+  }
 
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
+  return applicationDatabaseError(reason, cause);
 };
 
 export const slugOrIdWhere = (value: string) => {
@@ -90,7 +96,9 @@ export const philippineDeadlineEndMs = (deadline: Date) =>
   deadline.getTime() + 86_400_000 - 8 * 3_600_000 - 1;
 
 export const dateOnly = (value: Date | null | undefined) =>
-  value === null || value === undefined ? null : value.toISOString().slice(0, 10);
+  value === null || value === undefined
+    ? null
+    : value.toISOString().slice(0, 10);
 
 export const metadataOf = (value: Prisma.JsonValue | null | undefined) => {
   if (value === null || value === undefined || typeof value !== "object") {
@@ -106,13 +114,19 @@ export const metadataOf = (value: Prisma.JsonValue | null | undefined) => {
   ) as Record<string, unknown>;
 };
 
-export const stringField = (record: Record<string, unknown> | null, key: string) => {
+export const stringField = (
+  record: Record<string, unknown> | null,
+  key: string
+) => {
   const value = record?.[key];
 
   return typeof value === "string" ? value : null;
 };
 
-export const numberField = (record: Record<string, unknown> | null, key: string) => {
+export const numberField = (
+  record: Record<string, unknown> | null,
+  key: string
+) => {
   const value = record?.[key];
 
   return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -124,7 +138,12 @@ export const nestedRecord = (
 ) => {
   const value = record?.[key];
 
-  if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value)) {
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
     return null;
   }
 
@@ -391,35 +410,101 @@ export const freeSlotsForPosting = async (
   excludeOfferId?: bigint
 ) => {
   const placements = await ongoingPlacementCountFor(client, posting.id);
-  const offers = await liveOfferCountFor(client, posting.id, now, excludeOfferId);
+
+  const offers = await liveOfferCountFor(
+    client,
+    posting.id,
+    now,
+    excludeOfferId
+  );
 
   return posting.availableSlots - placements - offers;
 };
 
-export const postingOpenProblemsFor = (input: {
+export const firstPostingOpenReasonFor = (input: {
   now: Date;
   posting: StudentPostingRecord;
 }) => {
-  const problems: string[] = [];
   const { posting } = input;
   const { company } = posting;
 
   if (company.archivedAt !== null) {
-    problems.push("The company is no longer available.");
+    return "company_unavailable";
   }
 
   if (company.suspendedAt !== null || company.status === "suspended") {
-    problems.push("The school suspended recruitment for this company.");
-  } else if (company.status !== "verified") {
-    problems.push("The company is not verified for recruitment.");
+    return "company_suspended";
+  }
+
+  if (company.status !== "verified") {
+    return "company_unverified";
   }
 
   if (posting.archivedAt !== null || posting.status !== "published") {
-    problems.push("The posting is not open.");
+    return "posting_not_open";
   }
 
   if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    problems.push("The application deadline passed.");
+    return "application_deadline_passed";
+  }
+
+  return null;
+};
+
+interface EligibilityProblemRecord {
+  readonly message: string;
+  readonly reason: ApplicationConflictReason;
+  readonly requiredYearLevel?: number;
+}
+
+const eligibilityProblemRecordsFor = (input: {
+  enrollment: EnrollmentRecord | null;
+  hasPlacement: boolean;
+  posting: StudentPostingRecord;
+}) => {
+  const { enrollment, posting } = input;
+  const problems: EligibilityProblemRecord[] = [];
+
+  if (input.hasPlacement) {
+    problems.push({
+      message: "You already hold an ongoing placement.",
+      reason: "ongoing_placement_exists",
+    });
+  }
+
+  if (
+    enrollment === null ||
+    enrollment.status !== "enrolled" ||
+    enrollment.term.status !== "active"
+  ) {
+    problems.push({
+      message: "You must be enrolled in the active term.",
+      reason: "enrollment_required",
+    });
+
+    return problems;
+  }
+
+  const matched = posting.postingPrograms.find(
+    (row) => row.programId === enrollment.programId
+  );
+
+  if (!posting.eligibleAllPrograms && matched === undefined) {
+    problems.push({
+      message: "This posting is for another program.",
+      reason: "posting_program_mismatch",
+    });
+  }
+
+  const startYear =
+    matched?.program.ojtStartYear ?? enrollment.program.ojtStartYear;
+
+  if (enrollment.yearLevel < startYear) {
+    problems.push({
+      message: `This posting needs year level ${startYear} or higher.`,
+      reason: "posting_year_level_too_low",
+      requiredYearLevel: startYear,
+    });
   }
 
   return problems;
@@ -429,34 +514,20 @@ export const eligibilityProblemsForEnrollment = (input: {
   enrollment: EnrollmentRecord | null;
   hasPlacement: boolean;
   posting: StudentPostingRecord;
+}) => eligibilityProblemRecordsFor(input).map((problem) => problem.message);
+
+export const firstEligibilityConflictFor = (input: {
+  enrollment: EnrollmentRecord | null;
+  hasPlacement: boolean;
+  posting: StudentPostingRecord;
 }) => {
-  const { enrollment, posting } = input;
-  const problems: string[] = [];
+  const [first] = eligibilityProblemRecordsFor(input);
 
-  if (input.hasPlacement) {
-    problems.push("You already hold an ongoing placement.");
+  if (first === undefined) {
+    return null;
   }
 
-  if (enrollment === null || enrollment.status !== "enrolled" || enrollment.term.status !== "active") {
-    problems.push("You must be enrolled in the active term.");
-    return problems;
-  }
-
-  const matched = posting.postingPrograms.find(
-    (row) => row.programId === enrollment.programId
-  );
-
-  if (!posting.eligibleAllPrograms && matched === undefined) {
-    problems.push("This posting is for another program.");
-  }
-
-  const startYear = matched?.program.ojtStartYear ?? enrollment.program.ojtStartYear;
-
-  if (enrollment.yearLevel < startYear) {
-    problems.push(`This posting needs year level ${startYear} or higher.`);
-  }
-
-  return problems;
+  return applicationConflictError(first.reason, first.requiredYearLevel);
 };
 
 const adviserScopeScore = (assignment: {
@@ -490,10 +561,7 @@ export const resolveAdviserIdFor = async (
         { OR: sectionMatches },
         { OR: [{ programId: null }, { programId: enrollment.programId }] },
         {
-          OR: [
-            { yearLevel: null },
-            { yearLevel: enrollment.yearLevel },
-          ],
+          OR: [{ yearLevel: null }, { yearLevel: enrollment.yearLevel }],
         },
       ],
       status: "active",
@@ -512,7 +580,7 @@ export const requireStudentUserId = (userId: string) => {
   const id = toBigIntId(userId);
 
   if (id === null) {
-    throw validationError("The student record is missing.");
+    throw applicationValidationError("student_record_missing");
   }
 
   return id;

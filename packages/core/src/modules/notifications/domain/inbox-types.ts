@@ -28,8 +28,7 @@ export const inboxAttachmentMimeTypes = [
   "image/png",
 ] as const;
 
-export type InboxAttachmentMimeType =
-  (typeof inboxAttachmentMimeTypes)[number];
+export type InboxAttachmentMimeType = (typeof inboxAttachmentMimeTypes)[number];
 
 export const inboxAttachmentStorageKeyPattern =
   /^files\/\d{4}\/\d{2}\/[0-9a-f-]{36}$/u;
@@ -38,7 +37,9 @@ export const inboxChecksumPattern = /^[0-9a-f]{64}$/iu;
 
 export const inboxNoncePattern = /^[A-Za-z0-9-]{8,100}$/u;
 
-export const isInboxView = (value: string | null | undefined): value is InboxView =>
+export const isInboxView = (
+  value: string | null | undefined
+): value is InboxView =>
   value === "all" || value === "unread" || value === "closed";
 
 export const isInboxCategory = (
@@ -56,19 +57,26 @@ export const inboxCategoryForSubject = (
 ): InboxCategory | null => {
   switch (subjectType) {
     case "internship_application":
-    case "external_placement_request":
+    case "external_placement_request": {
       return "applications";
+    }
+
     case "time_record":
     case "weekly_report":
     case "document_submission":
-    case "placement_request":
+    case "placement_request": {
       return "ojt";
+    }
+
     case "account_correction":
     case "company_complaint":
-    case "announcement":
+    case "announcement": {
       return "support";
-    default:
+    }
+
+    default: {
       return null;
+    }
   }
 };
 
@@ -84,12 +92,28 @@ export const inboxStatusLabel = (status: string) => {
   return "Open";
 };
 
-export const threadClosedReason = (status: string): string | null => {
+export const threadClosedState = (
+  status: string
+): "archived" | "closed" | null => {
   if (status === "archived") {
-    return "This conversation is archived and read-only. Ask your adviser or the school office to reopen it or start a new request.";
+    return "archived";
   }
 
   if (status === "closed") {
+    return "closed";
+  }
+
+  return null;
+};
+
+export const threadClosedReason = (status: string): string | null => {
+  const state = threadClosedState(status);
+
+  if (state === "archived") {
+    return "This conversation is archived and read-only. Ask your adviser or the school office to reopen it or start a new request.";
+  }
+
+  if (state === "closed") {
     return "This conversation is closed and read-only. Ask your adviser or the school office to reopen it or start a new request.";
   }
 

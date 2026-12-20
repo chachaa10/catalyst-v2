@@ -12,9 +12,10 @@ import type {
   NoticeOutboxPayload,
 } from "@core/modules/notifications/domain/notification";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
+
+import type { NotificationError } from "../notification-errors";
 
 export interface NoticeOutboxEvent {
   id: string;
@@ -34,56 +35,58 @@ export interface NotificationsRepositoryContract {
   readonly claimOutboxEvents: (input: {
     limit: number;
     now: Date;
-  }) => Effect.Effect<NoticeOutboxEvent[], AppError>;
-  readonly completeOutboxEvent: (id: string) => Effect.Effect<void, AppError>;
+  }) => Effect.Effect<NoticeOutboxEvent[], NotificationError>;
+  readonly completeOutboxEvent: (
+    id: string
+  ) => Effect.Effect<void, NotificationError>;
   readonly createNotification: (
     input: PendingNotification
-  ) => Effect.Effect<NotificationRow, AppError>;
+  ) => Effect.Effect<NotificationRow, NotificationError>;
   readonly enqueueNotice: (input: {
     availableAt: Date;
     payload: NoticeOutboxPayload;
-  }) => Effect.Effect<{ id: string }, AppError>;
-  readonly failedCount: Effect.Effect<number, AppError>;
+  }) => Effect.Effect<{ id: string }, NotificationError>;
+  readonly failedCount: Effect.Effect<number, NotificationError>;
   readonly listNotifications: (input: {
     limit?: number;
     status?: NotificationStatus | null;
     unreadOnly?: boolean;
     userId?: string | null;
-  }) => Effect.Effect<NotificationRow[], AppError>;
+  }) => Effect.Effect<NotificationRow[], NotificationError>;
   readonly markAllRead: (input: {
     userId: string;
     now: Date;
-  }) => Effect.Effect<number, AppError>;
+  }) => Effect.Effect<number, NotificationError>;
   readonly recordDelivery: (input: {
     error?: string | null;
     id: string;
     now: Date;
     status: Extract<NotificationStatus, "failed" | "sent">;
-  }) => Effect.Effect<NotificationRow, AppError>;
+  }) => Effect.Effect<NotificationRow, NotificationError>;
   readonly retryNotification: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     now: Date;
-  }) => Effect.Effect<NotificationRow, AppError>;
+  }) => Effect.Effect<NotificationRow, NotificationError>;
   readonly unreadCount: (input: {
     userId: string;
-  }) => Effect.Effect<number, AppError>;
+  }) => Effect.Effect<number, NotificationError>;
   readonly listInboxCandidates: (input: {
     userId: string;
-  }) => Effect.Effect<InboxThreadCandidateRecord[], AppError>;
+  }) => Effect.Effect<InboxThreadCandidateRecord[], NotificationError>;
   readonly findInboxThread: (input: {
     threadSlug: string;
     userId: string;
-  }) => Effect.Effect<InboxThreadCandidateRecord | null, AppError>;
+  }) => Effect.Effect<InboxThreadCandidateRecord | null, NotificationError>;
   readonly markInboxThreadRead: (input: {
     now: Date;
     threadId: string;
     userId: string;
-  }) => Effect.Effect<void, AppError>;
+  }) => Effect.Effect<void, NotificationError>;
   readonly listInboxMessages: (input: {
     threadId: string;
-  }) => Effect.Effect<InboxMessageRecord[], AppError>;
+  }) => Effect.Effect<InboxMessageRecord[], NotificationError>;
   readonly resolveInboxSubject: (input: {
     actorId: string;
     now?: Date;
@@ -91,16 +94,19 @@ export interface NotificationsRepositoryContract {
     subjectId: string | null;
     subjectSlug: string | null;
     subjectType: string;
-  }) => Effect.Effect<InboxSubjectResolution, AppError>;
+  }) => Effect.Effect<InboxSubjectResolution, NotificationError>;
   readonly listInboxContextCandidates: (input: {
     actorId: string;
-  }) => Effect.Effect<InboxContextCandidate[], AppError>;
+  }) => Effect.Effect<InboxContextCandidate[], NotificationError>;
   readonly findInboxThreadBySubject: (input: {
     audienceId: string;
     subjectId: string;
     subjectType: string;
     userId: string;
-  }) => Effect.Effect<{ slug: string; status: string } | null, AppError>;
+  }) => Effect.Effect<
+    { slug: string; status: string } | null,
+    NotificationError
+  >;
   readonly createInboxThread: (input: {
     actorId: string;
     audience: InboxAudience;
@@ -109,7 +115,7 @@ export interface NotificationsRepositoryContract {
     subjectSlug: string;
     subjectType: string;
     title: string;
-  }) => Effect.Effect<{ slug: string }, AppError>;
+  }) => Effect.Effect<{ slug: string }, NotificationError>;
   readonly saveAnnouncementInquiry: (input: {
     actorId: string;
     audience: InboxAudience;
@@ -121,7 +127,7 @@ export interface NotificationsRepositoryContract {
     title: string;
   }) => Effect.Effect<
     { created: boolean; message: InboxMessageRecord; slug: string },
-    AppError
+    NotificationError
   >;
   readonly createInboxMessage: (input: {
     actorId: string;
@@ -132,33 +138,36 @@ export interface NotificationsRepositoryContract {
     threadId: string;
   }) => Effect.Effect<
     { duplicate: boolean; message: InboxMessageRecord },
-    AppError
+    NotificationError
   >;
   readonly findInboxAttachment: (input: {
     fileId: string;
     threadId: string;
-  }) => Effect.Effect<{ fileName: string; storageKey: string } | null, AppError>;
+  }) => Effect.Effect<
+    { fileName: string; storageKey: string } | null,
+    NotificationError
+  >;
   readonly listStudentNotifications: (input: {
     userId: string;
-  }) => Effect.Effect<StudentNotificationRecord[], AppError>;
+  }) => Effect.Effect<StudentNotificationRecord[], NotificationError>;
   readonly markStudentNotificationRead: (input: {
     noticeId: string;
     now: Date;
     userId: string;
   }) => Effect.Effect<
     { changed: boolean; notification: StudentNotificationRecord },
-    AppError
+    NotificationError
   >;
   readonly markStudentNotificationsRead: (input: {
     noticeIds?: readonly string[];
     now: Date;
     userId: string;
-  }) => Effect.Effect<number, AppError>;
+  }) => Effect.Effect<number, NotificationError>;
   readonly resolveNoticeRecordHref: (input: {
     actorId: string;
     subjectSlug: string | null;
     subjectType: string | null;
-  }) => Effect.Effect<string | null, AppError>;
+  }) => Effect.Effect<string | null, NotificationError>;
 }
 
 export class NotificationsRepository extends Context.Service<

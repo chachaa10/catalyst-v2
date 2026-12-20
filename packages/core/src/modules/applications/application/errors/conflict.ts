@@ -1,0 +1,52 @@
+import { Data } from "effect";
+
+export type ApplicationConflictReason =
+  | "company_unavailable"
+  | "company_suspended"
+  | "company_unverified"
+  | "posting_not_open"
+  | "posting_archived"
+  | "application_deadline_passed"
+  | "posting_no_free_slot"
+  | "file_not_ready_for_sharing"
+  | "file_not_ready_for_download"
+  | "ongoing_placement_exists"
+  | "enrollment_required"
+  | "posting_program_mismatch"
+  | "posting_year_level_too_low"
+  | "application_already_open"
+  | "reapply_not_allowed"
+  | "application_offer_transition_invalid"
+  | "application_offer_already_open"
+  | "application_interview_transition_invalid"
+  | "application_review_transition_invalid"
+  | "application_not_withdrawable"
+  | "offer_expired"
+  | "offer_not_open"
+  | "offer_no_longer_open"
+  | "application_no_longer_open"
+  | "program_required_hours_missing"
+  | "offer_already_answered"
+  | "application_shortlist_transition_invalid"
+  | "application_not_active"
+  | "interview_not_scheduled"
+  | "interview_attendance_already_confirmed"
+  | "interview_reschedule_already_requested";
+
+export class ApplicationConflictError extends Data.TaggedError(
+  "ApplicationConflictError"
+)<{
+  readonly reason: ApplicationConflictReason;
+  readonly requiredYearLevel?: number | undefined;
+  readonly transient: false;
+}> {}
+
+export const applicationConflictError = (
+  reason: ApplicationConflictReason,
+  requiredYearLevel?: number
+) =>
+  new ApplicationConflictError({
+    reason,
+    requiredYearLevel,
+    transient: false,
+  });

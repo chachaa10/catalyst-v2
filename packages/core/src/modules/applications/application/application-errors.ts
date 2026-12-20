@@ -1,0 +1,67 @@
+import type { AppError } from "@core/shared/errors";
+
+import { ApplicationConflictError } from "./errors/conflict";
+import {
+  ApplicationDatabaseError,
+  applicationDatabaseError,
+} from "./errors/database";
+import {
+  ApplicationForbiddenError,
+  applicationForbiddenError,
+} from "./errors/forbidden";
+import { ApplicationNotFoundError } from "./errors/not-found";
+import { ApplicationValidationError } from "./errors/validation";
+
+export {
+  ApplicationConflictError,
+  applicationConflictError,
+} from "./errors/conflict";
+
+export type { ApplicationConflictReason } from "./errors/conflict";
+
+export {
+  ApplicationDatabaseError,
+  applicationDatabaseError,
+} from "./errors/database";
+
+export type { ApplicationDatabaseReason } from "./errors/database";
+
+export {
+  ApplicationForbiddenError,
+  applicationForbiddenError,
+} from "./errors/forbidden";
+
+export type { ApplicationForbiddenReason } from "./errors/forbidden";
+
+export {
+  ApplicationNotFoundError,
+  applicationNotFoundError,
+} from "./errors/not-found";
+
+export type { ApplicationNotFoundReason } from "./errors/not-found";
+
+export {
+  ApplicationValidationError,
+  applicationValidationError,
+} from "./errors/validation";
+
+export type { ApplicationValidationReason } from "./errors/validation";
+
+export type ApplicationError =
+  | ApplicationValidationError
+  | ApplicationNotFoundError
+  | ApplicationForbiddenError
+  | ApplicationConflictError
+  | ApplicationDatabaseError;
+
+export const isApplicationError = (value: unknown): value is ApplicationError =>
+  value instanceof ApplicationValidationError ||
+  value instanceof ApplicationNotFoundError ||
+  value instanceof ApplicationForbiddenError ||
+  value instanceof ApplicationConflictError ||
+  value instanceof ApplicationDatabaseError;
+
+export const applicationErrorFromIdentity = (cause: AppError) =>
+  cause.code === "DATABASE"
+    ? applicationDatabaseError("authorize", cause)
+    : applicationForbiddenError("action_not_allowed");

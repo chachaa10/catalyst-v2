@@ -7,6 +7,11 @@ import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
+import {
+  applicationConflictError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "@core/modules/applications/application/application-errors";
 import type {
   ApplicationsRepositoryContract,
   ApplicationsQuery,
@@ -36,21 +41,9 @@ import {
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
-import {
-  acceptStudentOffer,
-  declineStudentOffer,
-  expireDueOffers,
-} from "./student-offer-actions";
 import {
   loadOfferComparison,
   loadStudentApplicationDetail,
@@ -66,16 +59,21 @@ import {
   requestStudentInterviewReschedule,
 } from "./student-interview-actions";
 import {
+  acceptStudentOffer,
+  declineStudentOffer,
+  expireDueOffers,
+} from "./student-offer-actions";
+import {
   activeEnrollmentFor as loadActiveEnrollmentFor,
-  eligibilityProblemsForEnrollment,
+  asApplicationError,
+  firstEligibilityConflictFor,
+  firstPostingOpenReasonFor,
   metadataOf,
   ongoingPlacementFor,
-  postingOpenProblemsFor,
   stringField,
   studentPostingSelect,
-  type StudentPostingRecord,
-  type TransactionClient,
 } from "./student-shared";
+import type { StudentPostingRecord, TransactionClient } from "./student-shared";
 
 const ongoingPlacementStatuses: DbPlacementStatus[] = [
   "pending_requirements",
@@ -334,7 +332,7 @@ const readApplication = async (client: TransactionClient, ref: string) => {
   });
 
   if (record === null) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   return record;
@@ -347,7 +345,7 @@ const requireStudentProfile = async (
   const studentId = toBigIntId(userId);
 
   if (studentId === null) {
-    throw validationError("The student record is missing.");
+    throw applicationValidationError("student_record_missing");
   }
 
   const profile = await client.studentProfile.findUnique({
@@ -356,7 +354,7 @@ const requireStudentProfile = async (
   });
 
   if (profile === null) {
-    throw validationError("The student record is missing.");
+    throw applicationValidationError("student_record_missing");
   }
 
   return studentId;
@@ -368,7 +366,7 @@ const resolveCompany = async (client: TransactionClient, actor: Actor) => {
     actor.scopeId === null ||
     actor.scopeId.length === 0
   ) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   const company = await client.company.findFirst({
@@ -377,7 +375,7 @@ const resolveCompany = async (client: TransactionClient, actor: Actor) => {
   });
 
   if (company === null) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   return company;
@@ -422,7 +420,7 @@ const resolvePosting = async (client: TransactionClient, ref: string) => {
   });
 
   if (posting === null) {
-    throw notFoundError("Posting not found.");
+    throw applicationNotFoundError("posting");
   }
 
   return posting;
@@ -467,15 +465,14 @@ const requirePostingOpen = async (
   posting: PostingRecord
 ) => {
   const now = new Date();
-  const problems = postingOpenProblemsFor({ now, posting });
-  const [firstProblem] = problems;
+  const firstProblem = firstPostingOpenReasonFor({ now, posting });
 
-  if (firstProblem !== undefined) {
-    throw conflictError(firstProblem);
+  if (firstProblem !== null) {
+    throw applicationConflictError(firstProblem);
   }
 
   if ((await slotsFreeFor(client, posting, now)) < 1) {
-    throw conflictError("The posting holds no free slot.");
+    throw applicationConflictError("posting_no_free_slot");
   }
 
   return posting;
@@ -517,21 +514,22 @@ const requireLibraryDocument = async (
     },
     where: slugOrIdWhere(input.ref),
   });
-  const missingMessage =
+
+  const missingReason =
     input.type === "resume"
-      ? "Choose a résumé from your library."
-      : "Choose an endorsement letter from your library.";
+      ? "resume_document_missing"
+      : "endorsement_document_missing";
 
   if (file === null) {
-    throw validationError(missingMessage);
+    throw applicationValidationError(missingReason);
   }
 
   if (file.uploadedById !== input.studentId) {
-    throw validationError("Each file must belong to the student.");
+    throw applicationValidationError("document_not_owned");
   }
 
   if (file.scanStatus === "infected") {
-    throw conflictError("The file is not ready for sharing.");
+    throw applicationConflictError("file_not_ready_for_sharing");
   }
 
   if (input.type === "resume") {
@@ -539,17 +537,18 @@ const requireLibraryDocument = async (
       select: { resumeFileId: true },
       where: { userId: input.studentId },
     });
+
     const isProfileResume = profile?.resumeFileId === file.id;
     const uploadType = await fileUploadTypeFor(client, file);
 
     if (!isProfileResume && uploadType !== "resume") {
-      throw validationError(missingMessage);
+      throw applicationValidationError(missingReason);
     }
   } else {
     const uploadType = await fileUploadTypeFor(client, file);
 
     if (uploadType !== "endorsement_letter") {
-      throw validationError(missingMessage);
+      throw applicationValidationError(missingReason);
     }
   }
 
@@ -567,19 +566,19 @@ const requireApplicationEligibility = async (
 ) => {
   const enrollment = await loadActiveEnrollmentFor(client, input.studentId);
   const placement = await ongoingPlacementFor(client, input.studentId);
-  const problems = eligibilityProblemsForEnrollment({
+
+  const firstProblem = firstEligibilityConflictFor({
     enrollment,
     hasPlacement: placement !== null,
     posting,
   });
-  const [firstProblem] = problems;
 
-  if (firstProblem !== undefined) {
-    throw conflictError(firstProblem);
+  if (firstProblem !== null) {
+    throw firstProblem;
   }
 
   if (enrollment === null) {
-    throw conflictError("You must be enrolled in the active term.");
+    throw applicationConflictError("enrollment_required");
   }
 
   const existing = await client.application.findFirst({
@@ -592,7 +591,7 @@ const requireApplicationEligibility = async (
   });
 
   if (existing !== null) {
-    throw conflictError("You already have an ongoing application for this posting.");
+    throw applicationConflictError("application_already_open");
   }
 
   const priorAttempt = await client.application.findFirst({
@@ -606,9 +605,7 @@ const requireApplicationEligibility = async (
   });
 
   if (!posting.allowReapply && priorAttempt !== null) {
-    throw conflictError(
-      "This posting does not accept new applications after a rejected or withdrawn attempt."
-    );
+    throw applicationConflictError("reapply_not_allowed");
   }
 
   const resumeFile = await requireLibraryDocument(client, {
@@ -616,6 +613,7 @@ const requireApplicationEligibility = async (
     studentId: input.studentId,
     type: "resume",
   });
+
   const endorsementFile = await requireLibraryDocument(client, {
     ref: input.endorsementDocumentId,
     studentId: input.studentId,
@@ -652,7 +650,7 @@ const readOffer = async (client: TransactionClient, ref: string) => {
   });
 
   if (offer === null) {
-    throw notFoundError("Offer not found.");
+    throw applicationNotFoundError("offer");
   }
 
   return offer;
@@ -785,11 +783,11 @@ const requireSendable = async (
   companyId: bigint
 ) => {
   if (current.posting.companyId !== companyId) {
-    throw notFoundError("Application not found.");
+    throw applicationNotFoundError("application");
   }
 
   if (!canTransition(applicationStatusToDomain(current.status), "offered")) {
-    throw conflictError("The application does not take an offer.");
+    throw applicationConflictError("application_offer_transition_invalid");
   }
 
   const open = await client.offer.findFirst({
@@ -798,7 +796,7 @@ const requireSendable = async (
   });
 
   if (open !== null) {
-    throw conflictError("The application holds an open offer.");
+    throw applicationConflictError("application_offer_already_open");
   }
 };
 
@@ -806,10 +804,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
   ({
     expireOffers: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not expire the offers."),
+        catch: (cause) => asApplicationError(cause, "expire_offers"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const due = await tx.offer.findMany({
@@ -892,10 +887,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     addInterview: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not record the interview."),
+        catch: (cause) => asApplicationError(cause, "record_interview"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const current = await readApplication(
@@ -906,14 +898,14 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             const company = await resolveCompany(tx, input.actor);
 
             if (current.posting.companyId !== company.id) {
-              throw notFoundError("Application not found.");
+              throw applicationNotFoundError("application");
             }
 
             const domainStatus = applicationStatusToDomain(current.status);
 
             if (!canTransition(domainStatus, "interview")) {
-              throw conflictError(
-                "The application does not take an interview."
+              throw applicationConflictError(
+                "application_interview_transition_invalid"
               );
             }
 
@@ -937,29 +929,26 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     apply: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not submit the application."),
+        catch: (cause) => asApplicationError(cause, "submit_application"),
         try: async () => {
           if (input.sharingAcknowledged !== true) {
-            throw validationError(sharingAcknowledgmentText);
+            throw applicationValidationError("sharing_acknowledgment_required");
           }
 
           const coverNote = input.coverNote?.trim() ?? "";
 
           if (coverNote.length > coverNoteMaxLength) {
-            throw validationError(
-              `Keep the message to ${coverNoteMaxLength} characters or fewer.`
-            );
+            throw applicationValidationError("cover_note_too_long");
           }
 
           return await db.$transaction(async (tx) => {
             const studentId = await requireStudentProfile(tx, input.actorId);
+
             const posting = await requirePostingOpen(
               tx,
               await resolvePosting(tx, input.postingId)
             );
+
             const { endorsementFile, enrollment, priorAttempt, resumeFile } =
               await requireApplicationEligibility(
                 tx,
@@ -970,7 +959,9 @@ export const createPrismaApplicationsRepository = (db: Database) =>
                 },
                 posting
               );
+
             const now = new Date();
+
             const createdRow = await tx.application.create({
               data: {
                 coverNote: coverNote.length === 0 ? null : coverNote,
@@ -983,7 +974,9 @@ export const createPrismaApplicationsRepository = (db: Database) =>
               },
               select: { slug: true },
             });
+
             const created = await readApplication(tx, createdRow.slug);
+
             const documentMeta = (file: {
               createdAt: Date;
               originalFilename: string;
@@ -1039,10 +1032,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     getApplication: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the application."),
+        catch: (cause) => asApplicationError(cause, "read_application"),
         try: async () => {
           const record = await db.application.findFirst({
             select: applicationSelect,
@@ -1059,10 +1049,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     listApplications: (query: ApplicationsQuery) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the applications."),
+        catch: (cause) => asApplicationError(cause, "read_applications"),
         try: async () => {
           const where = await listWhereFor(db, query);
 
@@ -1082,14 +1069,11 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     respondOffer: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not answer the offer."),
+        catch: (cause) => asApplicationError(cause, "answer_offer"),
         try: async () => {
           if (input.response === "accept" && input.acknowledged !== true) {
-            throw validationError(
-              "Acknowledge the effects on your other applications, offers and external requests before accepting."
+            throw applicationValidationError(
+              "offer_acceptance_acknowledgment_required"
             );
           }
 
@@ -1104,6 +1088,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
               offerId: input.offerId,
               reason: trimmedOrNull(input.reason),
             });
+
             const application = await readApplication(
               db,
               outcome.applicationSlug
@@ -1124,6 +1109,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             now,
             offerId: input.offerId,
           });
+
           const application = await readApplication(
             db,
             outcome.applicationSlug
@@ -1142,24 +1128,21 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     reviewApplication: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not save the review."),
+        catch: (cause) => asApplicationError(cause, "save_review"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const current = await readApplication(tx, input.applicationId);
             const company = await resolveCompany(tx, input.actor);
 
             if (current.posting.companyId !== company.id) {
-              throw notFoundError("Application not found.");
+              throw applicationNotFoundError("application");
             }
 
             const domainStatus = applicationStatusToDomain(current.status);
 
             if (!canTransition(domainStatus, input.status)) {
-              throw conflictError(
-                "The application does not move to that state."
+              throw applicationConflictError(
+                "application_review_transition_invalid"
               );
             }
 
@@ -1193,10 +1176,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     sendOffer: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not send the offer."),
+        catch: (cause) => asApplicationError(cause, "send_offer"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const current = await readApplication(tx, input.applicationId);
@@ -1205,13 +1185,13 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             const posting = await resolvePosting(tx, current.posting.slug);
 
             if ((await slotsFreeFor(tx, posting, new Date())) < 1) {
-              throw conflictError("The posting holds no free slot.");
+              throw applicationConflictError("posting_no_free_slot");
             }
 
             const offeredById = toBigIntId(input.actor.userId);
 
             if (offeredById === null) {
-              throw validationError("The employer account is invalid.");
+              throw applicationValidationError("employer_account_invalid");
             }
 
             const offer = await tx.offer.create({
@@ -1259,10 +1239,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     withdrawApplication: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not withdraw the application."),
+        catch: (cause) => asApplicationError(cause, "withdraw_application"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const studentId = await requireStudentProfile(
@@ -1275,7 +1252,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             const current = await readApplication(tx, input.applicationId);
 
             if (current.studentId !== studentId) {
-              throw notFoundError("Application not found.");
+              throw applicationNotFoundError("application");
             }
 
             if (
@@ -1284,19 +1261,22 @@ export const createPrismaApplicationsRepository = (db: Database) =>
                 "withdrawn"
               )
             ) {
-              throw conflictError("The application does not withdraw.");
+              throw applicationConflictError("application_not_withdrawable");
             }
 
             const now = new Date();
+
             const releasedOffers = await tx.offer.findMany({
               orderBy: { createdAt: "asc" },
               select: { id: true, slug: true },
               where: { applicationId: current.id, status: "pending" },
             });
+
             const released = await tx.offer.updateMany({
               data: { respondedAt: now, status: "withdrawn" },
               where: { applicationId: current.id, status: "pending" },
             });
+
             const withdrawn = await tx.application.updateMany({
               data: { status: "withdrawn" },
               where: {
@@ -1306,7 +1286,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             });
 
             if (withdrawn.count !== 1) {
-              throw conflictError("The application does not withdraw.");
+              throw applicationConflictError("application_not_withdrawable");
             }
 
             await appendAuditRow(tx, {
@@ -1339,10 +1319,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     confirmInterview: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not confirm the interview."),
+        catch: (cause) => asApplicationError(cause, "confirm_interview"),
         try: async () => {
           await confirmStudentInterview(db, input);
 
@@ -1356,10 +1333,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     compareStudentOffers: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not compare the offers."),
+        catch: (cause) => asApplicationError(cause, "compare_offers"),
         try: async () => {
           await expireDueOffers(db, new Date());
 
@@ -1369,10 +1343,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     getStudentApplicationDetail: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the application."),
+        catch: (cause) => asApplicationError(cause, "read_application"),
         try: async () => {
           await expireDueOffers(db, new Date());
 
@@ -1386,29 +1357,21 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     getStudentApplicationDocument: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the document."),
-        try: async () => await loadStudentApplicationDocument(db, input.actor, input),
+        catch: (cause) => asApplicationError(cause, "read_document"),
+        try: async () =>
+          await loadStudentApplicationDocument(db, input.actor, input),
       }),
 
     getStudentApplyContext: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not load the application form."),
+        catch: (cause) => asApplicationError(cause, "load_application_form"),
         try: async () =>
           await loadStudentApplyContext(db, input.actor, input.postingId),
       }),
 
     getStudentOfferDetail: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read the offer."),
+        catch: (cause) => asApplicationError(cause, "read_offer"),
         try: async () => {
           await expireDueOffers(db, new Date());
 
@@ -1418,15 +1381,12 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     getStudentPublicKey: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read your account key."),
+        catch: (cause) => asApplicationError(cause, "read_account_key"),
         try: async () => {
           const studentId = toBigIntId(input.actor.userId);
 
           if (studentId === null) {
-            throw notFoundError("Student account not found.");
+            throw applicationNotFoundError("student_account");
           }
 
           const user = await db.user.findUnique({
@@ -1435,7 +1395,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
           });
 
           if (user === null) {
-            throw notFoundError("Student account not found.");
+            throw applicationNotFoundError("student_account");
           }
 
           return user.slug;
@@ -1444,10 +1404,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     listStudentApplications: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read your applications."),
+        catch: (cause) => asApplicationError(cause, "read_your_applications"),
         try: async () => {
           await expireDueOffers(db, new Date());
 
@@ -1457,19 +1414,13 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     listStudentDocuments: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read your documents."),
+        catch: (cause) => asApplicationError(cause, "read_your_documents"),
         try: async () => await loadStudentDocuments(db, input.actor),
       }),
 
     listStudentOffers: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not read your offers."),
+        catch: (cause) => asApplicationError(cause, "read_your_offers"),
         try: async () => {
           await expireDueOffers(db, new Date());
 
@@ -1479,30 +1430,27 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     recordStudentDocumentUpload: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not record the uploaded file."),
+        catch: (cause) => asApplicationError(cause, "record_uploaded_file"),
         try: async () => {
           if (input.actor.role !== "student") {
-            throw notFoundError("This record belongs to the student account.");
+            throw applicationNotFoundError("student_record_scope");
           }
 
           const maxBytes =
             input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
 
           if (input.sizeBytes > maxBytes) {
-            throw validationError(
+            throw applicationValidationError(
               input.type === "resume"
-                ? "The résumé is larger than 5 MB."
-                : "The file is larger than 10 MB."
+                ? "resume_too_large"
+                : "endorsement_too_large"
             );
           }
 
           const actorId = toBigIntId(input.actor.userId);
 
           if (actorId === null) {
-            throw notFoundError("This record belongs to the student account.");
+            throw applicationNotFoundError("student_record_scope");
           }
 
           const profile = await db.studentProfile.findUnique({
@@ -1511,7 +1459,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
           });
 
           if (profile === null) {
-            throw notFoundError("Student profile not found.");
+            throw applicationNotFoundError("student_profile");
           }
 
           return await db.$transaction(async (tx) => {
@@ -1545,10 +1493,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     requestInterviewReschedule: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not request a new interview time."),
+        catch: (cause) => asApplicationError(cause, "request_interview_time"),
         try: async () => {
           await requestStudentInterviewReschedule(db, input);
 
@@ -1562,21 +1507,18 @@ export const createPrismaApplicationsRepository = (db: Database) =>
 
     withdrawOffer: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not withdraw the offer."),
+        catch: (cause) => asApplicationError(cause, "withdraw_offer"),
         try: async () =>
           await db.$transaction(async (tx) => {
             const offer = await readOffer(tx, input.offerId);
             const company = await resolveCompany(tx, input.actor);
 
             if (offer.application.posting.companyId !== company.id) {
-              throw notFoundError("Offer not found.");
+              throw applicationNotFoundError("offer");
             }
 
             if (offer.status !== "pending") {
-              throw conflictError("The offer is not open.");
+              throw applicationConflictError("offer_not_open");
             }
 
             const domainStatus = applicationStatusToDomain(
@@ -1584,8 +1526,8 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             );
 
             if (!canTransition(domainStatus, "shortlisted")) {
-              throw conflictError(
-                "The application does not return to shortlist."
+              throw applicationConflictError(
+                "application_shortlist_transition_invalid"
               );
             }
 

@@ -6,6 +6,7 @@ import { Predicate, Result, Schema } from "effect";
 import type { Effect, SchemaIssue } from "effect";
 
 import { runServerEffect } from "./effect-result.server.js";
+import { mapModuleFailure } from "./module-error-mapping.server.js";
 
 export type FailureCode =
   | "VALIDATION"
@@ -458,6 +459,16 @@ export const humanizeError = (cause: unknown, context?: string) => {
       : "Check the highlighted fields and try again.";
   }
 
+  const moduleFailure = mapModuleFailure(cause);
+
+  if (moduleFailure !== null) {
+    if (moduleFailure.logCause !== undefined) {
+      logUnknown(moduleFailure.logCause);
+    }
+
+    return moduleFailure.message;
+  }
+
   const code = codeOf(cause);
   const message = messageOf(cause);
 
@@ -497,6 +508,27 @@ export const diagnose = (cause: unknown, labels?: Record<string, string>) => {
     };
 
     return failure;
+  }
+
+  const moduleFailure = mapModuleFailure(cause);
+
+  if (moduleFailure !== null) {
+    if (moduleFailure.logCause !== undefined) {
+      logUnknown(moduleFailure.logCause);
+    }
+
+    const failure: Failure = {
+      case: "fail",
+      code: moduleFailure.code,
+      message: moduleFailure.message,
+      status: failureStatus[moduleFailure.code],
+    };
+
+    if (moduleFailure.fieldErrors === undefined) {
+      return failure;
+    }
+
+    return { ...failure, fieldErrors: moduleFailure.fieldErrors };
   }
 
   const code = codeOf(cause);

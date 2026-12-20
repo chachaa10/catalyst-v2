@@ -7,11 +7,17 @@ import type {
   ThreadSubjectType,
 } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
+import {
+  notificationConflictError,
+  notificationNotFoundError,
+  notificationValidationError,
+} from "@core/modules/notifications/application/notification-errors";
+import type { NotificationValidationReason } from "@core/modules/notifications/application/notification-errors";
 import type { NotificationsRepository } from "@core/modules/notifications/application/ports/notifications-repository";
 import {
   formatInboxDate,
   inboxCategoryForSubject,
-  threadClosedReason,
+  threadClosedState,
 } from "@core/modules/notifications/domain/inbox-types";
 import type {
   InboxAttachmentMetaInput,
@@ -21,15 +27,10 @@ import type {
   InboxSubjectResolution,
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
-import {
-  AppError,
-  conflictError as appConflictError,
-  databaseError,
-  notFoundError as appNotFoundError,
-  validationError as appValidationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
+
+import { asNotificationError } from "./persistence-errors";
 
 type NotificationsRepositoryShape = Parameters<
   typeof NotificationsRepository.of
@@ -50,35 +51,11 @@ type InboxRepositoryContract = Pick<
   | "saveAnnouncementInquiry"
 >;
 
-const failWith = (error: AppError) =>
-  new Error(error.message, { cause: error });
-
-const conflictError = (message: string) => failWith(appConflictError(message));
-
-const notFoundError = (message: string) => failWith(appNotFoundError(message));
-
-const validationError = (message: string) =>
-  failWith(appValidationError(message));
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  const detail = cause instanceof Error ? cause.message : "";
-
-  return databaseError(detail.length > 0 ? `${fallback} ${detail}` : fallback);
-};
-
-const requireBigInt = (value: string, message: string) => {
+const requireBigInt = (value: string, reason: NotificationValidationReason) => {
   const parsed = toBigIntId(value);
 
   if (parsed === null) {
-    throw validationError(message);
+    throw notificationValidationError(reason);
   }
 
   return parsed;
@@ -226,16 +203,25 @@ const participantRoleFor = (role: string): ParticipantRole => {
 
 const requestTypeLabel = (value: string) => {
   switch (value) {
-    case "cancellation":
+    case "cancellation": {
       return "Cancellation";
-    case "termination":
+    }
+
+    case "termination": {
       return "Termination";
-    case "transfer":
+    }
+
+    case "transfer": {
       return "Transfer";
-    case "detail_correction":
+    }
+
+    case "detail_correction": {
       return "Detail correction";
-    default:
+    }
+
+    default: {
       return "Placement";
+    }
   }
 };
 
@@ -427,13 +413,9 @@ const unreadCountFor = async (
   return await db.threadMessage.count({ where });
 };
 
-const listInboxCandidatesImpl = (
-  db: Database,
-  input: { userId: string }
-) =>
+const listInboxCandidatesImpl = (db: Database, input: { userId: string }) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not read the conversations."),
+    catch: (cause) => asNotificationError(cause, "read_conversations"),
     try: async () => {
       const userId = toBigIntId(input.userId);
 
@@ -468,8 +450,7 @@ const findInboxThreadImpl = (
   input: { threadSlug: string; userId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not read the conversation."),
+    catch: (cause) => asNotificationError(cause, "read_conversation"),
     try: async () => {
       const userId = toBigIntId(input.userId);
 
@@ -503,8 +484,7 @@ const markInboxThreadReadImpl = (
   input: { now: Date; threadId: string; userId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not mark the conversation as read."),
+    catch: (cause) => asNotificationError(cause, "mark_conversation_read"),
     try: async () => {
       const threadId = toBigIntId(input.threadId);
       const userId = toBigIntId(input.userId);
@@ -520,13 +500,9 @@ const markInboxThreadReadImpl = (
     },
   }).pipe(Effect.asVoid);
 
-const listInboxMessagesImpl = (
-  db: Database,
-  input: { threadId: string }
-) =>
+const listInboxMessagesImpl = (db: Database, input: { threadId: string }) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not read the messages."),
+    catch: (cause) => asNotificationError(cause, "read_messages"),
     try: async () => {
       const threadId = toBigIntId(input.threadId);
 
@@ -556,8 +532,7 @@ const resolveInboxSubjectImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not check the record for this conversation."),
+    catch: (cause) => asNotificationError(cause, "check_conversation_record"),
     try: async () => {
       const actorId = toBigIntId(input.actorId);
 
@@ -602,9 +577,7 @@ const resolveInboxSubjectImpl = (
           const title = application.posting.positionTitle;
 
           return {
-            audience: audienceOf(
-              application.posting.company.employerUser
-            ),
+            audience: audienceOf(application.posting.company.employerUser),
             authorized: true,
             category: "applications",
             contextLabel: `${companyName} · ${title}`,
@@ -745,7 +718,10 @@ const resolveInboxSubjectImpl = (
             },
             where: {
               ...identity,
-              OR: [{ studentId: actorId }, { placement: { studentId: actorId } }],
+              OR: [
+                { studentId: actorId },
+                { placement: { studentId: actorId } },
+              ],
             },
           });
 
@@ -881,6 +857,7 @@ const resolveInboxSubjectImpl = (
 
         case "announcement": {
           const now = input.now ?? new Date();
+
           const announcement = await db.announcement.findFirst({
             select: {
               archivedAt: true,
@@ -906,6 +883,7 @@ const resolveInboxSubjectImpl = (
           const archived =
             announcement.status === "archived" ||
             announcement.archivedAt !== null;
+
           const available =
             announcement.status === "published" ||
             announcement.status === "archived";
@@ -951,8 +929,7 @@ const listInboxContextCandidatesImpl = (
   input: { actorId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not read your records for conversations."),
+    catch: (cause) => asNotificationError(cause, "read_conversation_records"),
     try: async () => {
       const actorId = toBigIntId(input.actorId);
 
@@ -999,10 +976,7 @@ const listInboxContextCandidatesImpl = (
           select: { id: true, slug: true },
           take: 3,
           where: {
-            OR: [
-              { placement: { studentId: actorId } },
-              { studentId: actorId },
-            ],
+            OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
           },
         }),
         db.accountCorrectionRequest.findMany({
@@ -1052,7 +1026,9 @@ const listInboxContextCandidatesImpl = (
           subjectSlug: row.slug,
           subjectType: "company_complaint",
         })),
-      ].filter((candidate) => inboxCategoryForSubject(candidate.subjectType) !== null);
+      ].filter(
+        (candidate) => inboxCategoryForSubject(candidate.subjectType) !== null
+      );
     },
   });
 
@@ -1066,8 +1042,7 @@ const findInboxThreadBySubjectImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not check for an existing conversation."),
+    catch: (cause) => asNotificationError(cause, "check_existing_conversation"),
     try: async () => {
       const subjectId = toBigIntId(input.subjectId);
       const userId = toBigIntId(input.userId);
@@ -1113,22 +1088,18 @@ const createInboxThreadImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not start the conversation."),
+    catch: (cause) => asNotificationError(cause, "start_conversation"),
     try: async () =>
       await db.$transaction(async (tx) => {
-        const actorId = requireBigInt(
-          input.actorId,
-          "The student record is missing."
-        );
+        const actorId = requireBigInt(input.actorId, "student_record_missing");
+
         const audienceId = requireBigInt(
           input.audience.userId,
-          "The staff record is missing."
+          "staff_record_missing"
         );
-        const subjectId = requireBigInt(
-          input.subjectId,
-          "The record is missing."
-        );
+
+        const subjectId = requireBigInt(input.subjectId, "record_missing");
+
         const thread = await tx.communicationThread.create({
           data: {
             createdById: actorId,
@@ -1186,18 +1157,12 @@ const createInboxMessageImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not send the message."),
+    catch: (cause) => asNotificationError(cause, "send_message"),
     try: async () =>
       await db.$transaction(async (tx) => {
-        const actorId = requireBigInt(
-          input.actorId,
-          "The student record is missing."
-        );
-        const threadId = requireBigInt(
-          input.threadId,
-          "The conversation is missing."
-        );
+        const actorId = requireBigInt(input.actorId, "student_record_missing");
+        const threadId = requireBigInt(input.threadId, "conversation_missing");
+
         const thread = await tx.communicationThread.findFirst({
           select: { id: true, status: true },
           where: {
@@ -1207,13 +1172,11 @@ const createInboxMessageImpl = (
         });
 
         if (thread === null) {
-          throw notFoundError("The conversation is not available.");
+          throw notificationNotFoundError("conversation");
         }
 
         if (thread.status !== "open") {
-          throw conflictError(
-            "This conversation is closed and read-only. Ask your adviser or the school office to reopen it or start a new request."
-          );
+          throw notificationConflictError("conversation_closed");
         }
 
         const existing = await tx.threadMessage.findUnique({
@@ -1232,9 +1195,7 @@ const createInboxMessageImpl = (
             };
           }
 
-          throw conflictError(
-            "This message could not be saved. Reload the conversation and try again."
-          );
+          throw notificationConflictError("message_save_conflict");
         }
 
         const fileIds: bigint[] = [];
@@ -1313,22 +1274,21 @@ const saveAnnouncementInquiryImpl = (
   }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not send the question."),
+    catch: (cause) => asNotificationError(cause, "send_question"),
     try: async () =>
       await db.$transaction(async (tx) => {
-        const actorId = requireBigInt(
-          input.actorId,
-          "The student record is missing."
-        );
+        const actorId = requireBigInt(input.actorId, "student_record_missing");
+
         const audienceId = requireBigInt(
           input.audience.userId,
-          "The staff record is missing."
+          "staff_record_missing"
         );
+
         const subjectId = requireBigInt(
           input.subjectId,
-          "The announcement is missing."
+          "announcement_missing"
         );
+
         const lockKey = `announcement-inquiry:${input.subjectId}:${input.actorId}`;
 
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`;
@@ -1342,6 +1302,7 @@ const saveAnnouncementInquiryImpl = (
             threadParticipants: { some: { userId: actorId } },
           },
         });
+
         const existingMessage = await tx.threadMessage.findUnique({
           select: messageCheckSelect,
           where: { slug: input.messageSlug },
@@ -1360,16 +1321,15 @@ const saveAnnouncementInquiryImpl = (
             };
           }
 
-          throw conflictError(
-            "This message could not be saved. Reload the conversation and try again."
-          );
+          throw notificationConflictError("message_save_conflict");
         }
 
         if (existingThread !== null) {
           if (existingThread.status !== "open") {
-            throw conflictError(
-              threadClosedReason(existingThread.status) ??
-                "This conversation is closed and read-only. Ask your adviser or the school office to reopen it or start a new request."
+            throw notificationConflictError(
+              threadClosedState(existingThread.status) === "archived"
+                ? "conversation_archived"
+                : "conversation_closed"
             );
           }
 
@@ -1450,6 +1410,7 @@ const saveAnnouncementInquiryImpl = (
           },
           select: { id: true, slug: true },
         });
+
         const created = await tx.threadMessage.create({
           data: {
             body: input.body,
@@ -1498,8 +1459,7 @@ const findInboxAttachmentImpl = (
   input: { fileId: string; threadId: string }
 ) =>
   Effect.tryPromise({
-    catch: (cause) =>
-      asAppError(cause, "Could not read the attached file."),
+    catch: (cause) => asNotificationError(cause, "read_attachment"),
     try: async () => {
       const threadId = toBigIntId(input.threadId);
 
@@ -1508,10 +1468,12 @@ const findInboxAttachmentImpl = (
       }
 
       const numericFileId = toBigIntId(input.fileId);
+
       const fileWhere =
         numericFileId === null
           ? { slug: input.fileId }
           : { OR: [{ id: numericFileId }, { slug: input.fileId }] };
+
       const link = await db.threadMessageFile.findFirst({
         select: {
           file: {

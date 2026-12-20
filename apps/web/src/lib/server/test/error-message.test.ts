@@ -1,4 +1,9 @@
+import {
+  applicationDatabaseError,
+  applicationValidationError,
+} from "@catalyst-v2/core/applications";
 import type { AppServices } from "@catalyst-v2/core/layers";
+import { notificationValidationError } from "@catalyst-v2/core/notifications";
 import { isHttpError, redirect } from "@sveltejs/kit";
 import { Data, Effect, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -453,6 +458,51 @@ describe(diagnose, () => {
     expect(failure.message).toContain("Enter a start date.");
     expect(failure.message).not.toContain("Expected");
     expect(failure).not.toHaveProperty("cause");
+  });
+
+  it("maps module validation errors to field errors and presentation copy", () => {
+    const application = diagnose(
+      applicationValidationError("offer_compare_limit")
+    );
+
+    const notification = diagnose(
+      notificationValidationError("message_required")
+    );
+
+    expect(application).toStrictEqual({
+      case: "fail",
+      code: "VALIDATION",
+      fieldErrors: { offerIds: "Choose up to 3 offers to compare." },
+      message: "Choose up to 3 offers to compare.",
+      status: 400,
+    });
+    expect(notification).toStrictEqual({
+      case: "fail",
+      code: "VALIDATION",
+      fieldErrors: { body: "Enter a message." },
+      message: "Enter a message.",
+      status: 400,
+    });
+  });
+
+  it("logs a module persistence cause and keeps its plain message", () => {
+    const logged = vi.spyOn(console, "error");
+
+    try {
+      const cause = new Error("raw database detail");
+
+      const failure = diagnose(
+        applicationDatabaseError("read_applications", cause)
+      );
+
+      expect(failure.code).toBe("DATABASE");
+      expect(failure.status).toBe(500);
+      expect(failure.message).toBe("Could not read the applications.");
+      expect(failure.message).not.toContain("raw database detail");
+      expect(logged).toHaveBeenCalledWith("[humanize-error]", cause);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 
