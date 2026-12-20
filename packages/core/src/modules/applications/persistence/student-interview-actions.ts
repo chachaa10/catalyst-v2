@@ -1,4 +1,3 @@
-import type { Database } from "@catalyst-v2/db";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -7,6 +6,7 @@ import {
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import type { DatabaseClient } from "@core/shared/transaction";
 
 import { reasonMaxLength, reasonMinLength } from "../domain/application-policy";
 import {
@@ -16,6 +16,11 @@ import {
   withdrawableApplicationStatuses,
 } from "./student-shared";
 import type { TransactionClient } from "./student-shared";
+
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
 const studentIdOf = (actor: Actor) => {
   if (actor.role !== "student") {
@@ -68,10 +73,10 @@ const requireActiveInterviewApplication = async (
 };
 
 export const confirmStudentInterview = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actor: Actor; applicationId: string }
 ) => {
-  await db.$transaction(async (tx) => {
+  await runWithClient(db, async (tx) => {
     const { application, interview } = await requireActiveInterviewApplication(
       tx,
       input
@@ -110,10 +115,10 @@ export const confirmStudentInterview = async (
 };
 
 export const requestStudentInterviewReschedule = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actor: Actor; applicationId: string; reason: string }
 ) => {
-  await db.$transaction(async (tx) => {
+  await runWithClient(db, async (tx) => {
     const reason = input.reason.trim();
 
     if (reason.length < reasonMinLength) {

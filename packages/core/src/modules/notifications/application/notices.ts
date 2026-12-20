@@ -5,6 +5,7 @@ import { Effect } from "effect";
 
 import { notificationErrorFromIdentity } from "./notification-errors";
 import { NotificationsRepository } from "./ports/notifications-repository";
+import { inNotificationTransaction } from "./transaction";
 
 const guard = (input: {
   action: "read" | "update";
@@ -132,11 +133,14 @@ export const retryNotice = Effect.fn("notifications.retryNotice")(
     });
     const repository = yield* NotificationsRepository;
 
-    return yield* repository.retryNotification({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      now: input.now,
-    });
+    return yield* inNotificationTransaction(
+      "resend_notice",
+      repository.retryNotification({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        now: input.now,
+      })
+    );
   }
 );

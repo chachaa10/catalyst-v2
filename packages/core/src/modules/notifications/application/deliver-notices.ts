@@ -6,6 +6,7 @@ import { Effect } from "effect";
 
 import { NoticeMailer } from "./ports/notice-mailer";
 import { NotificationsRepository } from "./ports/notifications-repository";
+import { inNotificationTransaction } from "./transaction";
 
 export interface NoticeSendResult {
   readonly sent: number;
@@ -35,12 +36,15 @@ export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
 
     for (const row of rows) {
       if (!notificationAddressPattern.test(row.recipientEmail)) {
-        yield* repository.recordDelivery({
-          error: badAddressReason,
-          id: row.id,
-          now: input.now,
-          status: "failed",
-        });
+        yield* inNotificationTransaction(
+          "record_notice_delivery",
+          repository.recordDelivery({
+            error: badAddressReason,
+            id: row.id,
+            now: input.now,
+            status: "failed",
+          })
+        );
         failed += 1;
         continue;
       }
@@ -63,19 +67,25 @@ export const sendQueuedNotices = Effect.fn("notifications.sendQueuedNotices")(
         );
 
       if (outcome.ok) {
-        yield* repository.recordDelivery({
-          id: row.id,
-          now: input.now,
-          status: "sent",
-        });
+        yield* inNotificationTransaction(
+          "record_notice_delivery",
+          repository.recordDelivery({
+            id: row.id,
+            now: input.now,
+            status: "sent",
+          })
+        );
         sent += 1;
       } else {
-        yield* repository.recordDelivery({
-          error: outcome.error,
-          id: row.id,
-          now: input.now,
-          status: "failed",
-        });
+        yield* inNotificationTransaction(
+          "record_notice_delivery",
+          repository.recordDelivery({
+            error: outcome.error,
+            id: row.id,
+            now: input.now,
+            status: "failed",
+          })
+        );
         failed += 1;
       }
     }

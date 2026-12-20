@@ -23,7 +23,8 @@ import {
   renderNoticeSubject,
 } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
-import { TransactionService } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Predicate } from "effect";
 
 import { createPrismaInboxRepository } from "./inbox-prisma-repository.js";
@@ -36,6 +37,11 @@ type NotificationsRepositoryContract = Parameters<
 >[0];
 
 type TxClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
 const notificationSelect = {
   body: true,
@@ -356,13 +362,13 @@ const pageOf = (
 };
 
 const claimOutboxEventsImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { limit: number; now: Date }
 ) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "read_notice_queue"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const jobs = await tx.job.findMany({
           orderBy: { createdAt: "asc" },
           select: { ...jobSelect, subjectId: true },
@@ -401,7 +407,7 @@ const claimOutboxEventsImpl = (
       }),
   });
 
-const completeOutboxEventImpl = (db: Database, id: string) =>
+const completeOutboxEventImpl = (db: DatabaseClient, id: string) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "close_notice_event"),
     try: async () => {
@@ -418,11 +424,14 @@ const completeOutboxEventImpl = (db: Database, id: string) =>
     },
   }).pipe(Effect.asVoid);
 
-const createNotificationImpl = (db: Database, input: PendingNotification) =>
+const createNotificationImpl = (
+  db: DatabaseClient,
+  input: PendingNotification
+) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "create_notice"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const recipientId = toBigIntId(input.userId);
 
         if (recipientId === null) {
@@ -453,24 +462,23 @@ const createNotificationImpl = (db: Database, input: PendingNotification) =>
       }),
   });
 
-const enqueueNoticeImpl = (input: {
-  availableAt: Date;
-  payload: NoticeOutboxPayload;
-}) =>
-  Effect.gen(function* enqueueNoticeEffect() {
-    const { db } = yield* TransactionService;
-
-    return yield* Effect.tryPromise({
-      catch: (cause) => asNotificationError(cause, "queue_notice"),
-      try: async () =>
-        await appendNoticeOutbox(db, {
-          availableAt: input.availableAt,
-          payload: input.payload,
-        }),
-    });
+const enqueueNoticeImpl = (
+  db: DatabaseClient,
+  input: {
+    availableAt: Date;
+    payload: NoticeOutboxPayload;
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, "queue_notice"),
+    try: async () =>
+      await appendNoticeOutbox(db, {
+        availableAt: input.availableAt,
+        payload: input.payload,
+      }),
   });
 
-const failedCountImpl = (db: Database) =>
+const failedCountImpl = (db: DatabaseClient) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "count_failed_notices"),
     try: async () => {
@@ -490,7 +498,7 @@ const failedCountImpl = (db: Database) =>
   });
 
 const listNotificationsImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     limit?: number;
     status?: NotificationRow["status"] | null;
@@ -517,7 +525,10 @@ const listNotificationsImpl = (
     },
   });
 
-const markAllReadImpl = (db: Database, input: { userId: string; now: Date }) =>
+const markAllReadImpl = (
+  db: DatabaseClient,
+  input: { userId: string; now: Date }
+) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "mark_notices_read"),
     try: async () => {
@@ -575,7 +586,7 @@ const updateDeliveryJob = async (
   });
 
 const recordDeliveryImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     error?: string | null;
     id: string;
@@ -586,7 +597,7 @@ const recordDeliveryImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "record_notice_delivery"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const current = await findNotification(tx, input.id);
 
         if (current === null) {
@@ -605,7 +616,7 @@ const recordDeliveryImpl = (
   });
 
 const retryNotificationImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     actorRole: string;
@@ -616,7 +627,7 @@ const retryNotificationImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "resend_notice"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const current = await findNotification(tx, input.id);
 
         if (current === null) {
@@ -665,7 +676,7 @@ const retryNotificationImpl = (
       }),
   });
 
-const unreadCountImpl = (db: Database, input: { userId: string }) =>
+const unreadCountImpl = (db: DatabaseClient, input: { userId: string }) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "count_unread_notices"),
     try: async () => {
@@ -681,18 +692,30 @@ const unreadCountImpl = (db: Database, input: { userId: string }) =>
     },
   });
 
-export const createPrismaNotificationsRepository = (db: Database) =>
-  ({
-    claimOutboxEvents: (input) => claimOutboxEventsImpl(db, input),
-    completeOutboxEvent: (id) => completeOutboxEventImpl(db, id),
-    createNotification: (input) => createNotificationImpl(db, input),
-    enqueueNotice: (input) => enqueueNoticeImpl(input),
-    failedCount: failedCountImpl(db),
-    listNotifications: (input) => listNotificationsImpl(db, input),
-    markAllRead: (input) => markAllReadImpl(db, input),
-    recordDelivery: (input) => recordDeliveryImpl(db, input),
-    retryNotification: (input) => retryNotificationImpl(db, input),
-    unreadCount: (input) => unreadCountImpl(db, input),
-    ...createPrismaInboxRepository(db),
-    ...createPrismaStudentNoticesRepository(db),
-  }) satisfies NotificationsRepositoryContract;
+export const createPrismaNotificationsRepository = () => {
+  const repository: NotificationsRepositoryContract = {
+    claimOutboxEvents: (input) =>
+      withActiveDatabase((db) => claimOutboxEventsImpl(db, input)),
+    completeOutboxEvent: (id) =>
+      withActiveDatabase((db) => completeOutboxEventImpl(db, id)),
+    createNotification: (input) =>
+      withActiveDatabase((db) => createNotificationImpl(db, input)),
+    enqueueNotice: (input) =>
+      withActiveDatabase((db) => enqueueNoticeImpl(db, input)),
+    failedCount: withActiveDatabase((db) => failedCountImpl(db)),
+    listNotifications: (input) =>
+      withActiveDatabase((db) => listNotificationsImpl(db, input)),
+    markAllRead: (input) =>
+      withActiveDatabase((db) => markAllReadImpl(db, input)),
+    recordDelivery: (input) =>
+      withActiveDatabase((db) => recordDeliveryImpl(db, input)),
+    retryNotification: (input) =>
+      withActiveDatabase((db) => retryNotificationImpl(db, input)),
+    unreadCount: (input) =>
+      withActiveDatabase((db) => unreadCountImpl(db, input)),
+    ...createPrismaInboxRepository(),
+    ...createPrismaStudentNoticesRepository(),
+  };
+
+  return repository;
+};

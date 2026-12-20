@@ -39,6 +39,7 @@ import {
   notificationValidationError,
 } from "./notification-errors";
 import { NotificationsRepository } from "./ports/notifications-repository";
+import { inNotificationTransaction } from "./transaction";
 
 const accountGuard = (actor: Actor, action: "read" | "update") =>
   authorize({
@@ -350,14 +351,17 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
       ? `msg-${nonce}`
       : `msg-${randomUUID()}`;
 
-    return yield* repository.createInboxMessage({
-      actorId: input.actor.userId,
-      attachments: input.attachments,
-      body: input.body,
-      now: input.now,
-      slug,
-      threadId: candidate.id,
-    });
+    return yield* inNotificationTransaction(
+      "send_message",
+      repository.createInboxMessage({
+        actorId: input.actor.userId,
+        attachments: input.attachments,
+        body: input.body,
+        now: input.now,
+        slug,
+        threadId: candidate.id,
+      })
+    );
   }
 );
 
@@ -474,15 +478,18 @@ export const startOrResumeInboxThread = Effect.fn(
     } satisfies InboxStartResult;
   }
 
-  const created = yield* repository.createInboxThread({
-    actorId: input.actor.userId,
-    audience: subject.audience,
-    now: input.now,
-    subjectId: subject.subjectId,
-    subjectSlug: subject.subjectSlug,
-    subjectType: input.subjectType,
-    title: subject.threadTitle,
-  });
+  const created = yield* inNotificationTransaction(
+    "start_conversation",
+    repository.createInboxThread({
+      actorId: input.actor.userId,
+      audience: subject.audience,
+      now: input.now,
+      subjectId: subject.subjectId,
+      subjectSlug: subject.subjectSlug,
+      subjectType: input.subjectType,
+      title: subject.threadTitle,
+    })
+  );
 
   return {
     created: true,
@@ -587,16 +594,19 @@ export const startAnnouncementInquiry = Effect.fn(
     ? `msg-${nonce}`
     : `msg-${randomUUID()}`;
 
-  const saved = yield* repository.saveAnnouncementInquiry({
-    actorId: input.actor.userId,
-    audience: subject.audience,
-    body: input.body,
-    messageSlug,
-    now: input.now,
-    subjectId: subject.subjectId,
-    subjectSlug: subject.subjectSlug,
-    title: subject.threadTitle,
-  });
+  const saved = yield* inNotificationTransaction(
+    "send_question",
+    repository.saveAnnouncementInquiry({
+      actorId: input.actor.userId,
+      audience: subject.audience,
+      body: input.body,
+      messageSlug,
+      now: input.now,
+      subjectId: subject.subjectId,
+      subjectSlug: subject.subjectSlug,
+      title: subject.threadTitle,
+    })
+  );
 
   return {
     kind: "thread",

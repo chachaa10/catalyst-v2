@@ -1,4 +1,3 @@
-import { DatabaseService } from "@core/shared/database";
 import { Effect, Layer } from "effect";
 
 import { notificationUnavailableError } from "./application/notification-errors";
@@ -6,13 +5,9 @@ import { NoticeMailer } from "./application/ports/notice-mailer";
 import { NotificationsRepository } from "./application/ports/notifications-repository";
 import { createPrismaNotificationsRepository } from "./persistence/prisma-notifications-repository";
 
-const NotificationsRepositoryLive = Layer.effect(
+const NotificationsRepositoryLive = Layer.succeed(
   NotificationsRepository,
-  Effect.gen(function* NotificationsRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return NotificationsRepository.of(createPrismaNotificationsRepository(db));
-  })
+  NotificationsRepository.of(createPrismaNotificationsRepository())
 );
 
 const NoticeMailerDisabled = Layer.succeed(
