@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { InternshipError } from "@core/modules/internships/application/internship-errors";
 import type {
   BookmarkRecord,
@@ -32,6 +33,11 @@ export interface ProgramOption {
   name: string;
 }
 
+export interface PostingOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly posting: PostingDetail;
+}
+
 export interface PostingsQuery {
   companyId?: string | null;
 
@@ -49,10 +55,10 @@ export interface InternshipsRepositoryContract {
     companyId: string;
     postingId: string;
     reason: string;
-  }) => Effect.Effect<PostingDetail, InternshipError>;
+  }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly createPosting: (
     input: PostingWriteInput
-  ) => Effect.Effect<PostingDetail, InternshipError>;
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
 
   readonly getPostingFacts: (
     id: string
@@ -118,16 +124,16 @@ export interface InternshipsRepositoryContract {
     actorRole: string;
     companyId: string;
     postingId: string;
-  }) => Effect.Effect<PostingDetail, InternshipError>;
+  }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly reopenPosting: (input: {
     actorId: string;
     actorRole: string;
     companyId: string;
     postingId: string;
-  }) => Effect.Effect<PostingDetail, InternshipError>;
+  }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly updatePosting: (
     input: PostingWriteInput & { postingId: string }
-  ) => Effect.Effect<PostingDetail, InternshipError>;
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
 }
 
 export class InternshipsRepository extends Context.Service<

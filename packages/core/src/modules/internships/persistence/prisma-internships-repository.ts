@@ -5,7 +5,7 @@ import type {
   PostingStatus as DbPostingStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   internshipConflictError,
   internshipDatabaseError,
@@ -16,6 +16,7 @@ import {
 import type { InternshipDatabaseReason } from "@core/modules/internships/application/internship-errors";
 import type {
   InternshipsRepositoryContract,
+  PostingOutcome,
   PostingWriteInput,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
@@ -1011,18 +1012,23 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: { id: record.id },
         });
 
-        await appendAuditRow(db, {
-          action: "posting.close",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          metadata: { companyId: record.company.slug },
-          outcome: "done",
-          reason: input.reason,
-          targetId: record.slug,
-          targetType: "posting",
-        });
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.close",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { companyId: record.company.slug },
+            outcome: "done",
+            reason: input.reason,
+            targetId: record.slug,
+            targetType: "posting",
+          },
+        ];
 
-        return toDetail(updated);
+        return Result.map(
+          toDetail(updated),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
       }),
 
     createPosting: (input: PostingWriteInput) =>
@@ -1055,20 +1061,25 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           select: postingSelect,
         });
 
-        await appendAuditRow(db, {
-          action: "posting.create",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          metadata: {
-            programId: input.programId,
-            slots: input.input.slots,
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.create",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              programId: input.programId,
+              slots: input.input.slots,
+            },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "posting",
           },
-          outcome: "done",
-          targetId: created.slug,
-          targetType: "posting",
-        });
+        ];
 
-        return toDetail(created);
+        return Result.map(
+          toDetail(created),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
       }),
 
     getPosting: (id: string) =>
@@ -1456,16 +1467,21 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: { id: current.id },
         });
 
-        await appendAuditRow(db, {
-          action: "posting.publish",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          outcome: "done",
-          targetId: current.slug,
-          targetType: "posting",
-        });
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.publish",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
 
-        return toDetail(updated);
+        return Result.map(
+          toDetail(updated),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
       }),
 
     reopenPosting: (input: PostingTargetInput) =>
@@ -1499,16 +1515,21 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: { id: current.id },
         });
 
-        await appendAuditRow(db, {
-          action: "posting.reopen",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          outcome: "done",
-          targetId: current.slug,
-          targetType: "posting",
-        });
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.reopen",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
 
-        return toDetail(updated);
+        return Result.map(
+          toDetail(updated),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
       }),
 
     updatePosting: (input: PostingWriteInput & { postingId: string }) =>
@@ -1559,17 +1580,22 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: { id: current.id },
         });
 
-        await appendAuditRow(db, {
-          action: "posting.update",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          metadata: { slots: input.input.slots },
-          outcome: "done",
-          targetId: current.slug,
-          targetType: "posting",
-        });
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.update",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { slots: input.input.slots },
+            outcome: "done",
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
 
-        return toDetail(updated);
+        return Result.map(
+          toDetail(updated),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
       }),
   }) satisfies InternshipsRepositoryContract;
 
