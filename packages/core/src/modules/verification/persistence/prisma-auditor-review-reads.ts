@@ -1,4 +1,4 @@
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
@@ -21,6 +21,7 @@ import {
   resolveRecruitmentSubject,
 } from "./prisma-recruitment-review-guards.js";
 import type { RecruitmentSubject } from "./prisma-recruitment-review-guards.js";
+import { audited } from "./verification-audit";
 import {
   companyDocumentVersionRowSchema,
   documentHistoryRowSchema,
@@ -438,7 +439,7 @@ const evidenceFileFor = async (
   const subject = await resolveRecruitmentSubject(db, requestId);
 
   if (subject === null) {
-    return null;
+    return audited(null, []);
   }
 
   const documentType =
@@ -466,30 +467,35 @@ const evidenceFileFor = async (
   });
 
   if (documentRow === null) {
-    return null;
+    return audited(null, []);
   }
 
   const { file } = decode(evidenceFileRowSchema, documentRow);
 
   if (file.scanStatus !== "clean") {
-    return null;
+    return audited(null, []);
   }
 
-  await appendAuditRow(db, {
-    action: "company_document.read",
-    actorId: company_managerId,
-    actorRole: "company_manager",
-    metadata: { reviewRequestId: requestId },
-    outcome: "done",
-    targetId: file.slug,
-    targetType: "file",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "company_document.read",
+      actorId: company_managerId,
+      actorRole: "company_manager",
+      metadata: { reviewRequestId: requestId },
+      outcome: "done",
+      targetId: file.slug,
+      targetType: "file",
+    },
+  ];
 
-  return {
-    contentType: file.mimeType,
-    fileName: file.originalFilename,
-    storageKey: file.storageKey,
-  };
+  return audited(
+    {
+      contentType: file.mimeType,
+      fileName: file.originalFilename,
+      storageKey: file.storageKey,
+    },
+    auditEvents
+  );
 };
 
 export const company_managerReviewReads = (db: DatabaseClient) =>

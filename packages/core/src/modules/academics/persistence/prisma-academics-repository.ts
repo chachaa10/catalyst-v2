@@ -16,6 +16,7 @@ import {
 import type {
   AcademicsRepository,
   AcademicsRepositoryContract,
+  AuditOutcome,
 } from "@core/modules/academics/application/ports/academics-repository";
 import { PROGRAMS } from "@core/modules/academics/catalog";
 import {
@@ -24,7 +25,8 @@ import {
   sectionYearLevel,
   termsOverlap,
 } from "@core/modules/academics/domain/academics";
-import { appendAuditRow, toAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { toAuditRow } from "@core/modules/audit/audit.public";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import {
@@ -77,6 +79,17 @@ type CreateSectionCourseInput = Parameters<Contract["createSectionCourse"]>[0];
 type AssignSectionCourseInput = Parameters<Contract["assignSectionCourse"]>[0];
 
 type ReassignAdviserInput = Parameters<Contract["reassignAdviser"]>[0];
+
+const audited = <T>(value: T, auditEvents: readonly AuditInput[]) =>
+  ({
+    auditEvents,
+    value,
+  }) satisfies AuditOutcome<T>;
+
+const auditedDetail = <A, E, R>(
+  outcome: AuditOutcome<string>,
+  load: Effect.Effect<A, E, R>
+) => load.pipe(Effect.map((value) => audited(value, outcome.auditEvents)));
 
 const INSTITUTION_NAME = "La Concepcion College";
 const COURSE_CODE = "OJT";
@@ -814,16 +827,18 @@ const createTermInTransaction = async (
 
   const created = createdResult.success;
 
-  await appendAuditRow(tx, {
-    action: "term.create",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "academic_term",
-  });
-
-  return Result.succeed(created.slug);
+  return Result.succeed(
+    audited(created.slug, [
+      {
+        action: "term.create",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: created.slug,
+        targetType: "academic_term",
+      },
+    ])
+  );
 };
 
 const findTermBySlugTx = async (tx: Tx, slug: string) => {
@@ -893,17 +908,19 @@ const setTermStateInTransaction = async (
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "term.state",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.note.length > 0 ? input.note : null,
-    targetId: updated.slug,
-    targetType: "academic_term",
-  });
-
-  return Result.succeed(updated.slug);
+  return Result.succeed(
+    audited(updated.slug, [
+      {
+        action: "term.state",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.note.length > 0 ? input.note : null,
+        targetId: updated.slug,
+        targetType: "academic_term",
+      },
+    ])
+  );
 };
 
 const updateTermInTransaction = async (
@@ -985,16 +1002,18 @@ const updateTermInTransaction = async (
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "term.update",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: updated.slug,
-    targetType: "academic_term",
-  });
-
-  return Result.succeed(updated.slug);
+  return Result.succeed(
+    audited(updated.slug, [
+      {
+        action: "term.update",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: updated.slug,
+        targetType: "academic_term",
+      },
+    ])
+  );
 };
 
 const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
@@ -1040,17 +1059,19 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "term.archived",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: updated.slug,
-    targetType: "academic_term",
-  });
-
-  return Result.succeed(updated.slug);
+  return Result.succeed(
+    audited(updated.slug, [
+      {
+        action: "term.archived",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: updated.slug,
+        targetType: "academic_term",
+      },
+    ])
+  );
 };
 
 const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
@@ -1084,17 +1105,19 @@ const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "term.restored",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: updated.slug,
-    targetType: "academic_term",
-  });
-
-  return Result.succeed(updated.slug);
+  return Result.succeed(
+    audited(updated.slug, [
+      {
+        action: "term.restored",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: updated.slug,
+        targetType: "academic_term",
+      },
+    ])
+  );
 };
 
 const createSectionInTransaction = async (
@@ -1178,16 +1201,18 @@ const createSectionInTransaction = async (
 
   const section = sectionResult.success;
 
-  await appendAuditRow(tx, {
-    action: "section.create",
-    actorId: input.actorId,
-    actorRole: "admin",
-    outcome: "done",
-    targetId: section.slug,
-    targetType: "section",
-  });
-
-  return Result.succeed(section.slug);
+  return Result.succeed(
+    audited(section.slug, [
+      {
+        action: "section.create",
+        actorId: input.actorId,
+        actorRole: "admin",
+        outcome: "done",
+        targetId: section.slug,
+        targetType: "section",
+      },
+    ])
+  );
 };
 
 const findSectionBySlugTx = async (tx: Tx, slug: string) => {
@@ -1252,16 +1277,19 @@ const updateSectionInTransaction = async (
     },
     where: { id: section.id },
   });
-  await appendAuditRow(tx, {
-    action: "section.update",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: section.slug,
-    targetType: "section",
-  });
 
-  return Result.succeed(section.slug);
+  return Result.succeed(
+    audited(section.slug, [
+      {
+        action: "section.update",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: section.slug,
+        targetType: "section",
+      },
+    ])
+  );
 };
 
 const archiveSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
@@ -1295,17 +1323,20 @@ const archiveSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
     },
     where: { id: section.id },
   });
-  await appendAuditRow(tx, {
-    action: "section.archived",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: section.slug,
-    targetType: "section",
-  });
 
-  return Result.succeed(section.slug);
+  return Result.succeed(
+    audited(section.slug, [
+      {
+        action: "section.archived",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: section.slug,
+        targetType: "section",
+      },
+    ])
+  );
 };
 
 const restoreSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
@@ -1335,17 +1366,20 @@ const restoreSectionInTransaction = async (tx: Tx, input: ArchiveInput) => {
     },
     where: { id: section.id },
   });
-  await appendAuditRow(tx, {
-    action: "section.restored",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: section.slug,
-    targetType: "section",
-  });
 
-  return Result.succeed(section.slug);
+  return Result.succeed(
+    audited(section.slug, [
+      {
+        action: "section.restored",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: section.slug,
+        targetType: "section",
+      },
+    ])
+  );
 };
 
 const findAssignmentBySlugTx = async (tx: Tx, slug: string) => {
@@ -1418,7 +1452,7 @@ const createSectionCourseInTransaction = async (
 
     return Result.isFailure(existingResult)
       ? Result.fail(existingResult.failure)
-      : Result.succeed(existingResult.success.slug);
+      : Result.succeed(audited(existingResult.success.slug, []));
   }
 
   const createdRow = await tx.adviserAssignment.create({
@@ -1442,17 +1476,19 @@ const createSectionCourseInTransaction = async (
 
   const created = createdResult.success;
 
-  await appendAuditRow(tx, {
-    action: "section_course.created",
-    actorId: input.actorId,
-    actorRole: "admin",
-    metadata: { courseCode: COURSE_CODE, sectionId: section.slug },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "adviser_assignment",
-  });
-
-  return Result.succeed(created.slug);
+  return Result.succeed(
+    audited(created.slug, [
+      {
+        action: "section_course.created",
+        actorId: input.actorId,
+        actorRole: "admin",
+        metadata: { courseCode: COURSE_CODE, sectionId: section.slug },
+        outcome: "done",
+        targetId: created.slug,
+        targetType: "adviser_assignment",
+      },
+    ])
+  );
 };
 
 const reassignAdviserInTransaction = async (
@@ -1484,7 +1520,7 @@ const reassignAdviserInTransaction = async (
   const adviser = adviserResult.success;
 
   if (adviser.id === existing.adviserId) {
-    return Result.succeed(existing.slug);
+    return Result.succeed(audited(existing.slug, []));
   }
 
   await tx.adviserAssignment.update({
@@ -1513,18 +1549,20 @@ const reassignAdviserInTransaction = async (
 
   const created = createdResult.success;
 
-  await appendAuditRow(tx, {
-    action: "section_course.adviser_changed",
-    actorId: input.actorId,
-    actorRole: "admin",
-    metadata: { previousAssignmentId: existing.slug },
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: created.slug,
-    targetType: "adviser_assignment",
-  });
-
-  return Result.succeed(created.slug);
+  return Result.succeed(
+    audited(created.slug, [
+      {
+        action: "section_course.adviser_changed",
+        actorId: input.actorId,
+        actorRole: "admin",
+        metadata: { previousAssignmentId: existing.slug },
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: created.slug,
+        targetType: "adviser_assignment",
+      },
+    ])
+  );
 };
 
 const archiveSectionCourseInTransaction = async (
@@ -1566,17 +1604,20 @@ const archiveSectionCourseInTransaction = async (
     },
     where: { id: existing.id },
   });
-  await appendAuditRow(tx, {
-    action: "section_course.archived",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: existing.slug,
-    targetType: "adviser_assignment",
-  });
 
-  return Result.succeed(existing.slug);
+  return Result.succeed(
+    audited(existing.slug, [
+      {
+        action: "section_course.archived",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: existing.slug,
+        targetType: "adviser_assignment",
+      },
+    ])
+  );
 };
 
 const restoreSectionCourseInTransaction = async (
@@ -1603,17 +1644,20 @@ const restoreSectionCourseInTransaction = async (
     data: { revokeReason: null, revokedAt: null, status: "active" },
     where: { id: existing.id },
   });
-  await appendAuditRow(tx, {
-    action: "section_course.restored",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    reason: input.reason.length > 0 ? input.reason : null,
-    targetId: existing.slug,
-    targetType: "adviser_assignment",
-  });
 
-  return Result.succeed(existing.slug);
+  return Result.succeed(
+    audited(existing.slug, [
+      {
+        action: "section_course.restored",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        reason: input.reason.length > 0 ? input.reason : null,
+        targetId: existing.slug,
+        targetType: "adviser_assignment",
+      },
+    ])
+  );
 };
 
 type TxAssignment = Schema.Schema.Type<typeof txAssignmentSchema>;
@@ -1768,7 +1812,15 @@ const assignSectionCourseInTransaction = async (
     existing.status === "enrolled"
   ) {
     return Result.succeed(
-      enrollmentResultFor(existing.slug, existing.status, student, assignment)
+      audited(
+        enrollmentResultFor(
+          existing.slug,
+          existing.status,
+          student,
+          assignment
+        ),
+        []
+      )
     );
   }
 
@@ -1810,18 +1862,26 @@ const assignSectionCourseInTransaction = async (
 
   const enrollment = enrollmentResult.success;
 
-  await appendAuditRow(tx, {
-    action: "course_enrollment.assigned",
-    actorId: input.actorId,
-    actorRole: "admin",
-    metadata: { sectionCourseId: assignment.slug },
-    outcome: "done",
-    targetId: enrollment.slug,
-    targetType: "enrollment",
-  });
-
   return Result.succeed(
-    enrollmentResultFor(enrollment.slug, enrollment.status, student, assignment)
+    audited(
+      enrollmentResultFor(
+        enrollment.slug,
+        enrollment.status,
+        student,
+        assignment
+      ),
+      [
+        {
+          action: "course_enrollment.assigned",
+          actorId: input.actorId,
+          actorRole: "admin",
+          metadata: { sectionCourseId: assignment.slug },
+          outcome: "done",
+          targetId: enrollment.slug,
+          targetType: "enrollment",
+        },
+      ]
+    )
   );
 };
 
@@ -2027,20 +2087,22 @@ const setProgramHoursTargetInTransaction = async (
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "program.hours_target",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: {
-      fromMinutes: program.requiredHoursDefault * 60,
-      toMinutes: input.minutes,
-    },
-    outcome: "done",
-    targetId: updated.slug,
-    targetType: "program",
-  });
-
-  return toProgramRow(updated);
+  return Result.map(toProgramRow(updated), (value) =>
+    audited(value, [
+      {
+        action: "program.hours_target",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          fromMinutes: program.requiredHoursDefault * 60,
+          toMinutes: input.minutes,
+        },
+        outcome: "done",
+        targetId: updated.slug,
+        targetType: "program",
+      },
+    ])
+  );
 };
 
 const setProgramOjtStartSlugInTransaction = async (
@@ -2083,16 +2145,18 @@ const setProgramOjtStartSlugInTransaction = async (
 
   const updated = updatedResult.success;
 
-  await appendAuditRow(tx, {
-    action: "program.ojt_start_changed",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: updated.slug,
-    targetType: "program",
-  });
-
-  return Result.succeed(updated.slug);
+  return Result.succeed(
+    audited(updated.slug, [
+      {
+        action: "program.ojt_start_changed",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        outcome: "done",
+        targetId: updated.slug,
+        targetType: "program",
+      },
+    ])
+  );
 };
 
 const createAcademicsRepositoryFor = (db: DatabaseClient) =>
@@ -2105,7 +2169,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await archiveSectionInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionDetail(db, outcome.value))
+        )
+      ),
 
     archiveSectionCourse: (input) =>
       dbResultCall(
@@ -2115,7 +2183,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await archiveSectionCourseInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionCourseDetail(db, outcome.value))
+        )
+      ),
 
     archiveTerm: (input) =>
       dbResultCall(
@@ -2125,7 +2197,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await archiveTermInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadTermDetail(db, outcome.value))
+        )
+      ),
 
     assignSectionCourse: (input) =>
       dbResultCall(
@@ -2184,7 +2260,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             async (tx) => await createSectionInTransaction(tx, input)
           ),
         "section_code_exists"
-      ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionDetail(db, outcome.value))
+        )
+      ),
 
     createSectionCourse: (input) =>
       dbResultCall(
@@ -2194,7 +2274,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await createSectionCourseInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionCourseDetail(db, outcome.value))
+        )
+      ),
 
     createTerm: (input) =>
       dbResultCall(
@@ -2205,7 +2289,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             async (tx) => await createTermInTransaction(tx, input)
           ),
         "term_code_exists"
-      ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadTermDetail(db, outcome.value))
+        )
+      ),
 
     findActiveTerm: Effect.flatMap(
       Effect.tryPromise({
@@ -2463,7 +2551,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await reassignAdviserInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionCourseDetail(db, outcome.value))
+        )
+      ),
 
     restoreSection: (input) =>
       dbResultCall(
@@ -2473,7 +2565,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await restoreSectionInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionDetail(db, outcome.value))
+        )
+      ),
 
     restoreSectionCourse: (input) =>
       dbResultCall(
@@ -2483,7 +2579,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await restoreSectionCourseInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionCourseDetail(db, outcome.value))
+        )
+      ),
 
     restoreTerm: (input) =>
       dbResultCall(
@@ -2493,7 +2593,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await restoreTermInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadTermDetail(db, outcome.value))
+        )
+      ),
 
     setProgramHoursTarget: (input) =>
       dbResultCall(
@@ -2507,16 +2611,20 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
     setProgramOjtStart: (input) =>
       dbResultCall("set_program_ojt_start", async () => {
-        const slugResult = await runWithClient(
+        const outcomeResult = await runWithClient(
           db,
           async (tx) => await setProgramOjtStartSlugInTransaction(tx, input)
         );
 
-        if (Result.isFailure(slugResult)) {
-          return Result.fail(slugResult.failure);
+        if (Result.isFailure(outcomeResult)) {
+          return Result.fail(outcomeResult.failure);
         }
 
-        return await readProgramRow(db, slugResult.success);
+        const outcome = outcomeResult.success;
+
+        return Result.map(await readProgramRow(db, outcome.value), (value) =>
+          audited(value, outcome.auditEvents)
+        );
       }),
 
     setTermState: (input) =>
@@ -2527,7 +2635,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await setTermStateInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadTermDetail(db, outcome.value))
+        )
+      ),
 
     updateCourseHours: (input) =>
       dbResultCall("update_course_hours", async () => {
@@ -2572,30 +2684,34 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
 
           const updated = updatedResult.success;
 
-          await appendAuditRow(tx, {
-            action: "course.hours",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: {
-              courseCode: COURSE_CODE,
-              defaultHours: input.hours,
-            },
-            outcome: "done",
-            targetId: updated.slug,
-            targetType: "program",
-          });
-
-          return Result.succeed(updated);
+          return Result.succeed(
+            audited(updated, [
+              {
+                action: "course.hours",
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                metadata: {
+                  courseCode: COURSE_CODE,
+                  defaultHours: input.hours,
+                },
+                outcome: "done",
+                targetId: updated.slug,
+                targetType: "program",
+              },
+            ])
+          );
         });
 
         if (Result.isFailure(programResult)) {
           return Result.fail(programResult.failure);
         }
 
-        const program = programResult.success;
-        const live = await livePlacementCountFor(db, program.id);
+        const outcome = programResult.success;
+        const live = await livePlacementCountFor(db, outcome.value.id);
 
-        return toCourseRow(program, live);
+        return Result.map(toCourseRow(outcome.value, live), (value) =>
+          audited(value, outcome.auditEvents)
+        );
       }),
 
     updateSection: (input) =>
@@ -2606,7 +2722,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await updateSectionInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadSectionDetail(db, outcome.value))
+        )
+      ),
 
     updateTerm: (input) =>
       dbResultCall(
@@ -2616,7 +2736,11 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
             db,
             async (tx) => await updateTermInTransaction(tx, input)
           )
-      ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
+      ).pipe(
+        Effect.flatMap((outcome) =>
+          auditedDetail(outcome, loadTermDetail(db, outcome.value))
+        )
+      ),
   }) satisfies Contract;
 
 const runOnRepository = <A, E>(

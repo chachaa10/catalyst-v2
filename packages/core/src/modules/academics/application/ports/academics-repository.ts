@@ -19,10 +19,16 @@ import type {
   UpdateTermInput,
 } from "@core/modules/academics/domain/academics";
 import type { SchoolCalendar } from "@core/modules/academics/domain/school-days";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 type RepositoryEffect<A> = Effect.Effect<A, AcademicsError>;
+
+export interface AuditOutcome<T> {
+  readonly auditEvents: readonly AuditInput[];
+  readonly value: T;
+}
 
 export interface AcademicsRepositoryContract {
   readonly listTerms: (filter: {
@@ -35,23 +41,27 @@ export interface AcademicsRepositoryContract {
   readonly findActiveTerm: RepositoryEffect<TermDetail | null>;
   readonly createTerm: (
     input: CreateTermInput & { actorId: string; actorRole: string }
-  ) => RepositoryEffect<TermDetail>;
+  ) => RepositoryEffect<AuditOutcome<TermDetail>>;
   readonly setTermState: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     note: string;
     state: string;
-  }) => RepositoryEffect<TermDetail>;
+  }) => RepositoryEffect<AuditOutcome<TermDetail>>;
   readonly updateTerm: (
     input: UpdateTermInput & {
       actorId: string;
       actorRole: string;
       id: string;
     }
-  ) => RepositoryEffect<TermDetail>;
-  readonly archiveTerm: (input: ArchiveInput) => RepositoryEffect<TermDetail>;
-  readonly restoreTerm: (input: ArchiveInput) => RepositoryEffect<TermDetail>;
+  ) => RepositoryEffect<AuditOutcome<TermDetail>>;
+  readonly archiveTerm: (
+    input: ArchiveInput
+  ) => RepositoryEffect<AuditOutcome<TermDetail>>;
+  readonly restoreTerm: (
+    input: ArchiveInput
+  ) => RepositoryEffect<AuditOutcome<TermDetail>>;
   readonly listSections: (filter: {
     archive?: string;
     programCode: string;
@@ -61,19 +71,19 @@ export interface AcademicsRepositoryContract {
   readonly getSection: (id: string) => RepositoryEffect<SectionDetail | null>;
   readonly createSection: (
     input: CreateSectionInput & { actorId: string }
-  ) => RepositoryEffect<SectionDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionDetail>>;
   readonly updateSection: (input: {
     actorId: string;
     actorRole: string;
     code: string;
     id: string;
-  }) => RepositoryEffect<SectionDetail>;
+  }) => RepositoryEffect<AuditOutcome<SectionDetail>>;
   readonly archiveSection: (
     input: ArchiveInput
-  ) => RepositoryEffect<SectionDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionDetail>>;
   readonly restoreSection: (
     input: ArchiveInput
-  ) => RepositoryEffect<SectionDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionDetail>>;
   readonly getSectionCourse: (
     id: string
   ) => RepositoryEffect<SectionCourseDetail | null>;
@@ -82,24 +92,24 @@ export interface AcademicsRepositoryContract {
   }) => RepositoryEffect<SectionCourseListRow[]>;
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
-  ) => RepositoryEffect<SectionCourseDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
   readonly assignSectionCourse: (input: {
     actorId: string;
     profileId: string;
     sectionCourseId: string;
-  }) => RepositoryEffect<StudentEnrollment>;
+  }) => RepositoryEffect<AuditOutcome<StudentEnrollment>>;
   readonly reassignAdviser: (input: {
     actorId: string;
     adviserId: string;
     id: string;
     reason: string;
-  }) => RepositoryEffect<SectionCourseDetail>;
+  }) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
   readonly archiveSectionCourse: (
     input: ArchiveInput
-  ) => RepositoryEffect<SectionCourseDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
   readonly restoreSectionCourse: (
     input: ArchiveInput
-  ) => RepositoryEffect<SectionCourseDetail>;
+  ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
   readonly auditFor: (
     targetType: string,
     targetId: string
@@ -110,20 +120,20 @@ export interface AcademicsRepositoryContract {
     actorRole: string;
     id: string;
     minutes: number;
-  }) => RepositoryEffect<ProgramRow>;
+  }) => RepositoryEffect<AuditOutcome<ProgramRow>>;
   readonly setProgramOjtStart: (input: {
     actorId: string;
     actorRole: string;
     id: string;
     ojtStartYear: number;
-  }) => RepositoryEffect<ProgramRow>;
+  }) => RepositoryEffect<AuditOutcome<ProgramRow>>;
   readonly listCourses: RepositoryEffect<CourseRow[]>;
   readonly updateCourseHours: (input: {
     actorId: string;
     actorRole: string;
     hours: number;
     id: string;
-  }) => RepositoryEffect<CourseRow>;
+  }) => RepositoryEffect<AuditOutcome<CourseRow>>;
   readonly readSchoolCalendar: RepositoryEffect<SchoolCalendar>;
   readonly listAdvisers: RepositoryEffect<AdviserOption[]>;
 }
