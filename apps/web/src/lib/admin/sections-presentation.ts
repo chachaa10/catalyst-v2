@@ -3,6 +3,10 @@ import { sectionCodeFor } from "@catalyst-v2/core/academics-client";
 import type { StatusTone } from "#lib/components/app/types.ts";
 
 import { formatCount, matchCount } from "./format.ts";
+import type {
+  ArchiveConfirmation,
+  BaseTableColumn,
+} from "./presentation-types.ts";
 
 export interface SectionOption {
   label: string;
@@ -49,12 +53,7 @@ export interface SectionDetailFact extends SectionListRow {
   students: SectionStudentRow[];
 }
 
-export interface SectionTableColumn<Row> {
-  align?: "right";
-  id: string;
-  label: string;
-  value: (row: Row) => string | number;
-}
+export type SectionTableColumn<Row> = BaseTableColumn<Row>;
 
 export interface SectionStatusBadge {
   label: string;
@@ -298,7 +297,52 @@ const firstFreeLetterFor = (
   return "";
 };
 
-const nextLetterFor = (input: {
+const sectionsInCombo = (input: {
+  existingSections: readonly ExistingSectionOption[];
+  selectedProgramCode: string;
+  selectedTermCode: string;
+}) =>
+  input.existingSections.filter(
+    (section) =>
+      section.programCode === input.selectedProgramCode &&
+      section.termCode === input.selectedTermCode
+  );
+
+const letterStateFor = (
+  input: {
+    programs: readonly SectionProgramOption[];
+    selectedProgramCode: string;
+  },
+  existingInCombo: readonly ExistingSectionOption[]
+) => {
+  const selectedProgram = input.programs.find(
+    (program) => program.value === input.selectedProgramCode
+  );
+
+  const codesInCombo = new Set(
+    existingInCombo.map((section) => section.code.toUpperCase())
+  );
+
+  const firstFreeLetter =
+    selectedProgram === undefined
+      ? ""
+      : firstFreeLetterFor(selectedProgram, codesInCombo);
+
+  return {
+    codesInCombo,
+    firstFreeLetter,
+    program: selectedProgram,
+  };
+};
+
+export const sectionLetterState = (input: {
+  existingSections: readonly ExistingSectionOption[];
+  programs: readonly SectionProgramOption[];
+  selectedProgramCode: string;
+  selectedTermCode: string;
+}) => letterStateFor(input, sectionsInCombo(input));
+
+export const sectionNextLetter = (input: {
   codesInCombo: ReadonlySet<string>;
   firstFreeLetter: string;
   program: SectionProgramOption | undefined;
@@ -321,63 +365,13 @@ const nextLetterFor = (input: {
   return input.codesInCombo.has(currentCode) ? input.firstFreeLetter : null;
 };
 
-export const sectionLetterState = (input: {
-  existingSections: readonly ExistingSectionOption[];
-  programs: readonly SectionProgramOption[];
-  selectedProgramCode: string;
-  selectedTermCode: string;
-}) => {
-  const selectedProgram = input.programs.find(
-    (program) => program.value === input.selectedProgramCode
-  );
-
-  const existingInCombo = input.existingSections.filter(
-    (section) =>
-      section.programCode === input.selectedProgramCode &&
-      section.termCode === input.selectedTermCode
-  );
-
-  const codesInCombo = new Set(
-    existingInCombo.map((section) => section.code.toUpperCase())
-  );
-
-  const firstFreeLetter =
-    selectedProgram === undefined
-      ? ""
-      : firstFreeLetterFor(selectedProgram, codesInCombo);
-
-  return {
-    codesInCombo,
-    firstFreeLetter,
-    program: selectedProgram,
-  };
-};
-
-export const sectionNextLetter = (input: {
-  codesInCombo: ReadonlySet<string>;
-  firstFreeLetter: string;
-  program: SectionProgramOption | undefined;
-  selectedLetter: string;
-}) =>
-  nextLetterFor({
-    codesInCombo: input.codesInCombo,
-    firstFreeLetter: input.firstFreeLetter,
-    program: input.program,
-    selectedLetter: input.selectedLetter,
-  });
-
 export const sectionCreateModel = (input: SectionCreateModelInput) => {
   const selectedTerm = input.terms.find(
     (term) => term.value === input.selectedTermCode
   );
 
-  const letterState = sectionLetterState(input);
-
-  const existingInCombo = input.existingSections.filter(
-    (section) =>
-      section.programCode === input.selectedProgramCode &&
-      section.termCode === input.selectedTermCode
-  );
+  const existingInCombo = sectionsInCombo(input);
+  const letterState = letterStateFor(input, existingInCombo);
 
   const selectedProgram = letterState.program;
 
@@ -573,16 +567,7 @@ export const sectionDetailStudentCell = (
   }
 };
 
-export interface SectionArchiveConfirmation {
-  action: string;
-  description: string;
-  label: string;
-  reasonLabel: string;
-  reasonRequired: boolean;
-  submitLabel: string;
-  title: string;
-  variant: "default" | "destructive";
-}
+export type SectionArchiveConfirmation = ArchiveConfirmation;
 
 export const sectionArchiveConfirmation = (archived: boolean) =>
   (archived

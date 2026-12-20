@@ -1,4 +1,5 @@
 import { formatDateTime, formatStatus, matchCount } from "./format.ts";
+import type { FilterOption, TableColumn } from "./presentation-types.ts";
 
 export interface AuditRecord {
   action: string;
@@ -13,19 +14,9 @@ export interface AuditRecord {
   targetType: string;
 }
 
-export interface AuditTableColumn<Row> {
-  align?: "right";
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type AuditTableColumn<Row> = TableColumn<Row>;
 
-export interface AuditFilterOption {
-  label: string;
-  value: string;
-}
+export type AuditFilterOption = FilterOption;
 
 export interface AuditFilterValues {
   action: string;

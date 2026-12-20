@@ -1607,11 +1607,9 @@ const readFolderClearanceStateFor = async (
     latestDecision: clearanceDecisionForStatus(record.status),
     status,
     submittedAt:
-      record.status === "pending_submission"
-        ? null
-        : (record.submittedAt?.toISOString() ??
-          latest?.group[0]?.createdAt.toISOString() ??
-          null),
+      record.submittedAt?.toISOString() ??
+      latest?.group[0]?.createdAt.toISOString() ??
+      null,
   };
 
   return state;

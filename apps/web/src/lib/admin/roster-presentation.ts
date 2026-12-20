@@ -1,4 +1,5 @@
 import { formatStatus, matchCount } from "./format.ts";
+import type { TableColumn } from "./presentation-types.ts";
 
 export interface StudentRow {
   accountState: string;
@@ -15,14 +16,7 @@ export interface StudentRow {
   yearLevel: number;
 }
 
-export interface RosterTableColumn<Row> {
-  align?: "right";
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type RosterTableColumn<Row> = TableColumn<Row>;
 
 export interface RosterStudentsPage {
   page: number;

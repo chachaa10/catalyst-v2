@@ -97,7 +97,7 @@ const withExcess = (
 	excessMinutes: Math.max(0, row.renderedMinutes - dailyLimitMinutes),
 });
 
-export const readTimeWorkspace = Effect.fn("placements.readTimeWorkspace")(
+export const readTimeWorkspace = Effect.fn("ojt-records.readTimeWorkspace")(
 	function* readTimeWorkspace(input: {
 		actor: Actor;
 		date: string | null;
@@ -263,7 +263,7 @@ export interface TimeSaveUseCaseInput {
 	workDate: string;
 }
 
-export const saveTimeRecord = Effect.fn("placements.saveTimeRecord")(
+export const saveTimeRecord = Effect.fn("ojt-records.saveTimeRecord")(
 	function* saveTimeRecord(input: TimeSaveUseCaseInput) {
 		const entryId =
 			input.entryId === undefined ||
@@ -349,7 +349,7 @@ export const saveTimeRecord = Effect.fn("placements.saveTimeRecord")(
 	}
 );
 
-export const submitTimeRecord = Effect.fn("placements.submitTimeRecord")(
+export const submitTimeRecord = Effect.fn("ojt-records.submitTimeRecord")(
 	function* submitTimeRecord(input: { actor: Actor; slug: string }) {
 		yield* authorize({
 			action: "update",
@@ -367,7 +367,7 @@ export const submitTimeRecord = Effect.fn("placements.submitTimeRecord")(
 	}
 );
 
-export const voidTimeRecord = Effect.fn("placements.voidTimeRecord")(
+export const voidTimeRecord = Effect.fn("ojt-records.voidTimeRecord")(
 	function* voidTimeRecord(input: { actor: Actor; slug: string }) {
 		yield* authorize({
 			action: "update",

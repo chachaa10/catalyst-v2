@@ -15,7 +15,7 @@ const toJournalDate = (value: string) => {
     : DateTime.toDate(parsed.value);
 };
 
-export const listJournal = Effect.fn("placements.listJournal")(
+export const listJournal = Effect.fn("ojt-records.listJournal")(
   function* listJournal(input: { actor: Actor }) {
     yield* authorize({
       action: "read",
@@ -29,7 +29,7 @@ export const listJournal = Effect.fn("placements.listJournal")(
   }
 );
 
-export const saveJournalEntry = Effect.fn("placements.saveJournalEntry")(
+export const saveJournalEntry = Effect.fn("ojt-records.saveJournalEntry")(
   function* saveJournalEntry(input: {
     actor: Actor;
     body: string;
@@ -70,7 +70,7 @@ export const saveJournalEntry = Effect.fn("placements.saveJournalEntry")(
   }
 );
 
-export const deleteJournalEntry = Effect.fn("placements.deleteJournalEntry")(
+export const deleteJournalEntry = Effect.fn("ojt-records.deleteJournalEntry")(
   function* deleteJournalEntry(input: { actor: Actor; entryId: string }) {
     yield* authorize({
       action: "delete",

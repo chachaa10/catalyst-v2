@@ -1,4 +1,5 @@
 import { formatDateTime, formatStatus, matchCount } from "./format.ts";
+import type { FilterOption, TableColumn } from "./presentation-types.ts";
 
 export interface ArchiveRow {
   archivedAt: string;
@@ -23,19 +24,9 @@ export interface ArchiveRecordData {
   type: string;
 }
 
-export interface ArchiveTableColumn<Row> {
-  align?: "right";
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type ArchiveTableColumn<Row> = TableColumn<Row>;
 
-export interface ArchiveFilterOption {
-  label: string;
-  value: string;
-}
+export type ArchiveFilterOption = FilterOption;
 
 export interface ArchiveFilterValues {
   from: string;

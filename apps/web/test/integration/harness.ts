@@ -169,3 +169,16 @@ export const seedAdmin = async (db: Database) => {
 
   return { actor, institutionId: String(institution.id) };
 };
+
+export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
+  A,
+  E extends { code: string; message: string },
+  R,
+>(effect: Effect.Effect<A, E, R>) {
+  return yield* effect.pipe(
+    Effect.match({
+      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onSuccess: () => ({ code: "ok", message: "" }),
+    })
+  );
+});

@@ -1,15 +1,9 @@
 import { formatStatus } from "./format.ts";
+import type { TableColumn } from "./presentation-types.ts";
 import { rosterChecks } from "./roster-checks.ts";
 import type { RosterCheckRow } from "./roster-checks.ts";
 
-export interface ImportTableColumn<Row> {
-  align?: "right";
-  fixed?: boolean;
-  id: string;
-  label: string;
-  sortable?: boolean;
-  value: (row: Row) => string | number;
-}
+export type ImportTableColumn<Row> = TableColumn<Row>;
 
 export interface StudentImportForm {
   error?: string | undefined;
