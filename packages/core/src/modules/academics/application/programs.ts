@@ -1,14 +1,15 @@
 import type { ProgramRow } from "@core/modules/academics/domain/academics";
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { academicsValidationError } from "./academics-errors";
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
+import { inAcademicsTransaction } from "./transaction";
 
 export const listPrograms = Effect.fn("academics.listPrograms")(
   function* listPrograms(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "program_hours_target",
@@ -29,7 +30,7 @@ export const setProgramHoursTarget = Effect.fn(
   id: string;
   minutes: number;
 }) {
-  yield* authorize({
+  yield* authorizeAcademics({
     action: "update",
     actor: input.actor,
     resource: "program_hours_target",
@@ -38,17 +39,20 @@ export const setProgramHoursTarget = Effect.fn(
   });
 
   if (!Number.isInteger(input.minutes) || input.minutes <= 0) {
-    return yield* validationError("Enter the target in whole minutes.");
+    return yield* academicsValidationError("minutes_invalid");
   }
 
   const repository = yield* AcademicsRepository;
 
-  return yield* repository.setProgramHoursTarget({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    id: input.id,
-    minutes: input.minutes,
-  });
+  return yield* inAcademicsTransaction(
+    "set_program_hours_target",
+    repository.setProgramHoursTarget({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      id: input.id,
+      minutes: input.minutes,
+    })
+  );
 });
 
 export const setProgramOjtStart = Effect.fn("academics.setProgramOjtStart")(
@@ -57,7 +61,7 @@ export const setProgramOjtStart = Effect.fn("academics.setProgramOjtStart")(
     id: string;
     ojtStartYear: number;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "course",
@@ -66,11 +70,14 @@ export const setProgramOjtStart = Effect.fn("academics.setProgramOjtStart")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.setProgramOjtStart({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      ojtStartYear: input.ojtStartYear,
-    });
+    return yield* inAcademicsTransaction(
+      "set_program_ojt_start",
+      repository.setProgramOjtStart({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        ojtStartYear: input.ojtStartYear,
+      })
+    );
   }
 );

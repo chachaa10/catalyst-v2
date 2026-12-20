@@ -3,18 +3,15 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
+import { canWithdrawApplicationStatus } from "@core/modules/applications/domain/application-rules";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { DatabaseClient } from "@core/shared/transaction";
 
 import { reasonMaxLength, reasonMinLength } from "../domain/application-policy";
-import {
-  metadataOf,
-  slugOrIdWhere,
-  stringField,
-  withdrawableApplicationStatuses,
-} from "./student-shared";
+import { metadataOf, stringField } from "./application-values";
+import { slugOrIdWhere } from "./student-shared";
 import type { TransactionClient } from "./student-shared";
 
 const runWithClient = async <A>(
@@ -51,7 +48,7 @@ const requireActiveInterviewApplication = async (
     throw applicationNotFoundError("application");
   }
 
-  if (!withdrawableApplicationStatuses.includes(application.status)) {
+  if (!canWithdrawApplicationStatus(application.status)) {
     throw applicationConflictError("application_not_active");
   }
 

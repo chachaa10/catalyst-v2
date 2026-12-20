@@ -3,16 +3,14 @@ import type {
   ApplicationStatus as DbApplicationStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import type {
-  ApplicationConflictReason,
-  ApplicationDatabaseReason,
-} from "@core/modules/applications/application/application-errors";
+import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
   applicationDatabaseError,
   applicationValidationError,
   isApplicationError,
 } from "@core/modules/applications/application/application-errors";
+import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 
 export type TransactionClient = Parameters<
@@ -92,62 +90,16 @@ export const slugOrIdWhere = (value: string) => {
   return { slug: value };
 };
 
-export const philippineDeadlineEndMs = (deadline: Date) =>
-  deadline.getTime() + 86_400_000 - 8 * 3_600_000 - 1;
+export const firstEligibilityConflictFor = (input: {
+  enrollment: EnrollmentRecord | null;
+  hasPlacement: boolean;
+  posting: StudentPostingRecord;
+}) => {
+  const first = firstEligibilityProblemFor(input);
 
-export const dateOnly = (value: Date | null | undefined) =>
-  value === null || value === undefined
+  return first === null
     ? null
-    : value.toISOString().slice(0, 10);
-
-export const metadataOf = (value: Prisma.JsonValue | null | undefined) => {
-  if (value === null || value === undefined || typeof value !== "object") {
-    return null;
-  }
-
-  if (Array.isArray(value)) {
-    return null;
-  }
-
-  return Object.fromEntries(
-    Object.entries(value).filter(([key]) => key !== "outcome")
-  ) as Record<string, unknown>;
-};
-
-export const stringField = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
-  const value = record?.[key];
-
-  return typeof value === "string" ? value : null;
-};
-
-export const numberField = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
-  const value = record?.[key];
-
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-};
-
-export const nestedRecord = (
-  record: Record<string, unknown> | null,
-  key: string
-) => {
-  const value = record?.[key];
-
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value !== "object" ||
-    Array.isArray(value)
-  ) {
-    return null;
-  }
-
-  return value as Record<string, unknown>;
+    : applicationConflictError(first.reason, first.requiredYearLevel);
 };
 
 export const postingProgramSelect = {
@@ -419,115 +371,6 @@ export const freeSlotsForPosting = async (
   );
 
   return posting.availableSlots - placements - offers;
-};
-
-export const firstPostingOpenReasonFor = (input: {
-  now: Date;
-  posting: StudentPostingRecord;
-}) => {
-  const { posting } = input;
-  const { company } = posting;
-
-  if (company.archivedAt !== null) {
-    return "company_unavailable";
-  }
-
-  if (company.suspendedAt !== null || company.status === "suspended") {
-    return "company_suspended";
-  }
-
-  if (company.status !== "verified") {
-    return "company_unverified";
-  }
-
-  if (posting.archivedAt !== null || posting.status !== "published") {
-    return "posting_not_open";
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return "application_deadline_passed";
-  }
-
-  return null;
-};
-
-interface EligibilityProblemRecord {
-  readonly message: string;
-  readonly reason: ApplicationConflictReason;
-  readonly requiredYearLevel?: number;
-}
-
-const eligibilityProblemRecordsFor = (input: {
-  enrollment: EnrollmentRecord | null;
-  hasPlacement: boolean;
-  posting: StudentPostingRecord;
-}) => {
-  const { enrollment, posting } = input;
-  const problems: EligibilityProblemRecord[] = [];
-
-  if (input.hasPlacement) {
-    problems.push({
-      message: "You already hold an ongoing placement.",
-      reason: "ongoing_placement_exists",
-    });
-  }
-
-  if (
-    enrollment === null ||
-    enrollment.status !== "enrolled" ||
-    enrollment.term.status !== "active"
-  ) {
-    problems.push({
-      message: "You must be enrolled in the active term.",
-      reason: "enrollment_required",
-    });
-
-    return problems;
-  }
-
-  const matched = posting.postingPrograms.find(
-    (row) => row.programId === enrollment.programId
-  );
-
-  if (!posting.eligibleAllPrograms && matched === undefined) {
-    problems.push({
-      message: "This posting is for another program.",
-      reason: "posting_program_mismatch",
-    });
-  }
-
-  const startYear =
-    matched?.program.ojtStartYear ?? enrollment.program.ojtStartYear;
-
-  if (enrollment.yearLevel < startYear) {
-    problems.push({
-      message: `This posting needs year level ${startYear} or higher.`,
-      reason: "posting_year_level_too_low",
-      requiredYearLevel: startYear,
-    });
-  }
-
-  return problems;
-};
-
-export const eligibilityProblemsForEnrollment = (input: {
-  enrollment: EnrollmentRecord | null;
-  hasPlacement: boolean;
-  posting: StudentPostingRecord;
-}) => eligibilityProblemRecordsFor(input).map((problem) => problem.message);
-
-export const firstEligibilityConflictFor = (input: {
-  enrollment: EnrollmentRecord | null;
-  hasPlacement: boolean;
-  posting: StudentPostingRecord;
-}) => {
-  const [first] = eligibilityProblemRecordsFor(input);
-
-  if (first === undefined) {
-    return null;
-  }
-
-  return applicationConflictError(first.reason, first.requiredYearLevel);
 };
 
 const adviserScopeScore = (assignment: {

@@ -1,7 +1,5 @@
-import type {
-  ApplicationsRepositoryContract,
-  ExpiredOfferRecord,
-} from "@core/modules/applications/application/ports/applications-repository";
+import type { ExpiredOfferRecord } from "@core/modules/applications/application/ports/applications-ports";
+import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { TransactionService } from "@core/shared/transaction";
 import { Effect } from "effect";
@@ -72,4 +70,4 @@ export const prismaOfferExpiryRepository = {
           await expireOffersInTransaction(db, { now: input.now }),
       });
     }),
-} satisfies Pick<ApplicationsRepositoryContract, "expireOffers">;
+} satisfies Pick<OfferManagementPortContract, "expireOffers">;

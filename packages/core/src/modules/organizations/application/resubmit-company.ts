@@ -1,9 +1,10 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
 import type { CompanyProfileInput } from "./ports/organizations-repository";
 import { OrganizationsRepository } from "./ports/organizations-repository";
+import { inOrganizationsTransaction } from "./transaction";
 
 export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
   function* resubmitCompany(input: {
@@ -11,7 +12,7 @@ export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
     company: CompanyProfileInput;
     companyId: string;
   }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "update",
       actor: input.actor,
       resource: "company",
@@ -21,15 +22,18 @@ export const resubmitCompany = Effect.fn("organizations.resubmitCompany")(
     });
     const repository = yield* OrganizationsRepository;
 
-    return yield* repository.resubmitCompany({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      company: {
-        ...input.company,
-        address: input.company.address.trim(),
-        name: input.company.name.trim(),
-      },
-      companyId: input.companyId,
-    });
+    return yield* inOrganizationsTransaction(
+      "resubmit_company",
+      repository.resubmitCompany({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        company: {
+          ...input.company,
+          address: input.company.address.trim(),
+          name: input.company.name.trim(),
+        },
+        companyId: input.companyId,
+      })
+    );
   }
 );

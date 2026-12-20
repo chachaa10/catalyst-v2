@@ -1,8 +1,8 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { CompanyStatus } from "@core/modules/organizations/domain/company-policy";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const listCompanies = Effect.fn("organizations.listCompanies")(
@@ -16,7 +16,7 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
         ? (input.actor.scopeId ?? undefined)
         : undefined;
 
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "read",
       actor: input.actor,
       resource: "company",
