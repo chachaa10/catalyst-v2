@@ -45,6 +45,7 @@ const componentResolve = {
 const roots = [
   "apps/web/src",
   "apps/web/test",
+  "oxlint",
   "packages/auth/src",
   "packages/core/src",
   "packages/core/test",
