@@ -35,10 +35,11 @@ import {
 import type { RequirementFacts } from "@core/modules/requirements/domain/requirements-view";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import type { Schema } from "effect";
 
 import {
   aggregateMinutesRowSchema,
@@ -60,6 +61,9 @@ import {
   uploadFileRowSchema,
   versionNoRowSchema,
 } from "./requirements-row-schemas";
+
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
 
 type TransactionClient = DatabaseClient;
 
@@ -237,7 +241,7 @@ const findLatestEnrollment = async (db: DatabaseClient, studentId: bigint) => {
       where: { studentId },
     }));
 
-  return row === null ? null : decodeRow(enrollmentRecordSchema, row);
+  return row === null ? null : decode(enrollmentRecordSchema, row);
 };
 
 const findCurrentPlacement = async (db: DatabaseClient, studentId: bigint) => {
@@ -253,7 +257,7 @@ const findCurrentPlacement = async (db: DatabaseClient, studentId: bigint) => {
       where: { status: { in: [...terminalStatuses] }, studentId },
     }));
 
-  return row === null ? null : decodeRow(placementRecordSchema, row);
+  return row === null ? null : decode(placementRecordSchema, row);
 };
 
 const requirementsWhereFor = (enrollment: {
@@ -354,7 +358,7 @@ const readStudentRequirements = async (
   const approvedMinutes =
     placement === null
       ? 0
-      : (decodeRow(
+      : (decode(
           aggregateMinutesRowSchema,
           await db.timeRecord.aggregate({
             _sum: { renderedMinutes: true },
@@ -392,7 +396,7 @@ const readStudentRequirements = async (
   });
 
   const requirements: RequirementFacts[] = records.map((recordInput) => {
-    const record = decodeRow(requirementRecordSchema, recordInput);
+    const record = decode(requirementRecordSchema, recordInput);
 
     const hasScope =
       record.scopeTermId !== null ||
@@ -469,7 +473,7 @@ const resolvePlacement = async (
     throw requirementsNotFoundError("placement");
   }
 
-  return decodeRow(placementLookupRowSchema, placement);
+  return decode(placementLookupRowSchema, placement);
 };
 
 const resolveRequirement = async (
@@ -490,7 +494,7 @@ const resolveRequirement = async (
     throw requirementsNotFoundError("requirement");
   }
 
-  return decodeRow(requirementLookupRowSchema, requirement);
+  return decode(requirementLookupRowSchema, requirement);
 };
 
 const findLatestSubmission = async (
@@ -503,7 +507,7 @@ const findLatestSubmission = async (
     where: input,
   });
 
-  return row === null ? null : decodeRow(submissionDetailRowSchema, row);
+  return row === null ? null : decode(submissionDetailRowSchema, row);
 };
 
 const saveDraftTx = async (
@@ -534,7 +538,7 @@ const saveDraftTx = async (
     throw requirementsValidationError("choose_your_uploaded_file_again");
   }
 
-  const file = decodeRow(draftFileRowSchema, fileRow);
+  const file = decode(draftFileRowSchema, fileRow);
 
   if (file.uploadedById !== actorId) {
     throw requirementsValidationError("choose_your_uploaded_file_again");
@@ -556,7 +560,7 @@ const saveDraftTx = async (
   let versionNo: number;
 
   if (existing === null) {
-    const created = decodeRow(
+    const created = decode(
       idSlugRowSchema,
       await tx.documentSubmission.create({
         data: {
@@ -1060,7 +1064,7 @@ const discardUploadTx = async (
     return { removed: false };
   }
 
-  const file = decodeRow(discardFileRowSchema, fileRow);
+  const file = decode(discardFileRowSchema, fileRow);
 
   if (file.uploadedById !== actorId) {
     throw requirementsForbiddenError("discard_file_not_owned");
@@ -1102,7 +1106,7 @@ const findRequirementTemplateFile = async (
     return null;
   }
 
-  const requirement = decodeRow(templateRequirementRowSchema, requirementRow);
+  const requirement = decode(templateRequirementRowSchema, requirementRow);
 
   const templateRow = await db.requirementTemplate.findFirst({
     select: {
@@ -1122,7 +1126,7 @@ const findRequirementTemplateFile = async (
     return null;
   }
 
-  const template = decodeRow(templateFileRowSchema, templateRow);
+  const template = decode(templateFileRowSchema, templateRow);
 
   return {
     fileName: template.file.originalFilename,
@@ -1155,7 +1159,7 @@ const readUploadFile = async (
     return null;
   }
 
-  const file = decodeRow(uploadFileRowSchema, fileRow);
+  const file = decode(uploadFileRowSchema, fileRow);
 
   return {
     fileName: file.originalFilename,
@@ -1197,7 +1201,7 @@ const resolveFolderFile = async (client: TransactionClient, slug: string) => {
     throw requirementsValidationError("folder_file_choose_again");
   }
 
-  return decodeRow(folderFileRowSchema, file);
+  return decode(folderFileRowSchema, file);
 };
 
 const requireOwnedCleanFile = async (
@@ -1367,7 +1371,7 @@ const appendVersions = async (
   });
 
   const baseVersion =
-    latest === null ? 0 : decodeRow(versionNoRowSchema, latest).versionNo;
+    latest === null ? 0 : decode(versionNoRowSchema, latest).versionNo;
 
   await Promise.all(
     input.files.map(
@@ -1403,7 +1407,7 @@ const ensureRequirement = async (
   });
 
   if (existing !== null) {
-    return decodeRow(idRowSchema, existing);
+    return decode(idRowSchema, existing);
   }
 
   const scope: Prisma.RequirementCreateInput = {
@@ -1428,7 +1432,7 @@ const ensureRequirement = async (
     select: { id: true },
   });
 
-  return decodeRow(idRowSchema, created);
+  return decode(idRowSchema, created);
 };
 
 const clearanceRequirementSlug = (placementSlug: string) =>
@@ -1447,7 +1451,7 @@ const findFolderSubmissionFor = async (
     },
   });
 
-  return record === null ? null : decodeRow(folderSubmissionRowSchema, record);
+  return record === null ? null : decode(folderSubmissionRowSchema, record);
 };
 
 const readFolderSubmission = async (
@@ -1463,7 +1467,7 @@ const readFolderSubmission = async (
     throw requirementsNotFoundError("submission");
   }
 
-  return decodeRow(folderSubmissionRowSchema, record);
+  return decode(folderSubmissionRowSchema, record);
 };
 
 const folderDraftsFor = async (
@@ -1480,7 +1484,7 @@ const folderDraftsFor = async (
     return null;
   }
 
-  const placement = decodeRow(folderPlacementRowSchema, placementRow);
+  const placement = decode(folderPlacementRowSchema, placementRow);
 
   const submission = await findFolderSubmissionFor(client, {
     placementId: placement.id,
@@ -1490,25 +1494,30 @@ const folderDraftsFor = async (
   return { placement, submission };
 };
 
-const draftRowOf = (recordInput: FolderSubmissionRecord) => {
-  const record = decodeRow(folderSubmissionRowSchema, recordInput);
-  const groups = revisionGroupsOf(record.documentSubmissionVersions);
-  const latest = groups.at(-1);
-  const [first] = latest?.group ?? [];
-  const params = paramsOf(first?.submissionNotes ?? null);
-  const routeValue = params.get("route");
+const draftRowOf = (recordInput: FolderSubmissionRecord) =>
+  Result.map(
+    decodeRowResult(folderSubmissionRowSchema, recordInput),
+    (record) => {
+      const groups = revisionGroupsOf(record.documentSubmissionVersions);
+      const latest = groups.at(-1);
+      const [first] = latest?.group ?? [];
+      const params = paramsOf(first?.submissionNotes ?? null);
+      const routeValue = params.get("route");
 
-  const row: FolderDraftRow = {
-    files: latest === undefined ? [] : evidenceOf(latest.group),
-    outsideCompanyAddress: params.get("outsideAddress"),
-    outsideCompanyName: params.get("outsideName"),
-    route:
-      routeValue === "portal" || routeValue === "outside" ? routeValue : null,
-    savedAt: record.updatedAt.toISOString(),
-  };
+      const row: FolderDraftRow = {
+        files: latest === undefined ? [] : evidenceOf(latest.group),
+        outsideCompanyAddress: params.get("outsideAddress"),
+        outsideCompanyName: params.get("outsideName"),
+        route:
+          routeValue === "portal" || routeValue === "outside"
+            ? routeValue
+            : null,
+        savedAt: record.updatedAt.toISOString(),
+      };
 
-  return row;
-};
+      return row;
+    }
+  );
 
 const isEmptyDraft = (row: FolderDraftRow) =>
   row.route === null &&
@@ -1583,7 +1592,7 @@ const saveFolderDraftTx = async (
     throw requirementsConflictError("folder_awaiting_check");
   }
 
-  submission ??= decodeRow(
+  submission ??= decode(
     folderSubmissionRowSchema,
     await tx.documentSubmission.create({
       data: {
@@ -1630,7 +1639,9 @@ const saveFolderDraftTx = async (
     uploadedById: studentId,
   });
 
-  return draftRowOf(await readFolderSubmission(tx, submission.slug));
+  return Result.getOrThrow(
+    draftRowOf(await readFolderSubmission(tx, submission.slug))
+  );
 };
 
 const clearanceDecisionForStatus = (status: string) => {
@@ -1675,7 +1686,7 @@ const readFolderClearanceStateFor = async (
     return null;
   }
 
-  const record = decodeRow(folderSubmissionRowSchema, recordRow);
+  const record = decode(folderSubmissionRowSchema, recordRow);
 
   const groups = revisionGroupsOf(record.documentSubmissionVersions);
   const latest = groups.at(-1);
@@ -1758,7 +1769,7 @@ const createRequirementsRepositoryFor = (db: DatabaseClient) =>
             return null;
           }
 
-          const row = draftRowOf(found.submission);
+          const row = Result.getOrThrow(draftRowOf(found.submission));
 
           return isEmptyDraft(row) ? null : row;
         },

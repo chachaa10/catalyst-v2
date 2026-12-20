@@ -1,7 +1,9 @@
 import type { Database } from "@catalyst-v2/db";
 import type { CompanyDocumentType } from "@catalyst-v2/db/generated";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
+import type { Schema } from "effect";
 
 import {
   companyDocumentRowSchema,
@@ -11,6 +13,9 @@ import {
   representativeFactsSchema,
   slugRowSchema,
 } from "./verification-row-schemas";
+
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
 
 export type ReviewClient = Pick<
   Database,
@@ -188,7 +193,7 @@ export const findCompanyBySlug = async (client: ReviewClient, slug: string) => {
     where: { slug },
   });
 
-  return row === null ? null : decodeRow(companyFactsSchema, row);
+  return row === null ? null : decode(companyFactsSchema, row);
 };
 
 export const findRepresentativeBySlug = async (
@@ -200,7 +205,7 @@ export const findRepresentativeBySlug = async (
     where: { slug },
   });
 
-  return row === null ? null : decodeRow(representativeFactsSchema, row);
+  return row === null ? null : decode(representativeFactsSchema, row);
 };
 
 export const resolveRecruitmentSubject = async (
@@ -216,7 +221,7 @@ export const resolveRecruitmentSubject = async (
     });
 
     if (companyRow !== null) {
-      const company = decodeRow(companyFactsSchema, companyRow);
+      const company = decode(companyFactsSchema, companyRow);
 
       return {
         company,
@@ -258,7 +263,7 @@ export const latestCompanyDocument = async (
     where: { companyId, documentType },
   });
 
-  return row === null ? null : decodeRow(companyDocumentRowSchema, row);
+  return row === null ? null : decode(companyDocumentRowSchema, row);
 };
 
 export const latestProofStatus = async (
@@ -314,7 +319,7 @@ export const membershipFor = async (
       representative:
         representativeRow === null
           ? null
-          : decodeRow(representativeFactsSchema, representativeRow),
+          : decode(representativeFactsSchema, representativeRow),
     };
   }
 
@@ -328,7 +333,7 @@ export const membershipFor = async (
     return {
       active: true,
       claimSlug: null,
-      representative: decodeRow(representativeFactsSchema, representativeRow),
+      representative: decode(representativeFactsSchema, representativeRow),
     };
   }
 
@@ -340,7 +345,7 @@ export const membershipFor = async (
 
   return {
     active: claim !== null,
-    claimSlug: claim === null ? null : decodeRow(slugRowSchema, claim).slug,
+    claimSlug: claim === null ? null : decode(slugRowSchema, claim).slug,
     representative: null,
   };
 };
@@ -358,7 +363,7 @@ export const reviewerNameFor = async (
     where: { id: reviewerId },
   });
 
-  return reviewer === null ? null : decodeRow(nameRowSchema, reviewer).name;
+  return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
 
 export const latestReviewerId = async (
@@ -373,5 +378,5 @@ export const latestReviewerId = async (
 
   return review === null
     ? null
-    : decodeRow(latestReviewerIdRowSchema, review).reviewerId;
+    : decode(latestReviewerIdRowSchema, review).reviewerId;
 };
