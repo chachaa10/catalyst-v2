@@ -4,7 +4,10 @@ import {
   createTerm,
   listAdvisers,
 } from "@catalyst-v2/core/academics";
+import type { AppServices } from "@catalyst-v2/core/layers";
 import {
+  StudentConflictError,
+  StudentValidationError,
   createStudentAccounts,
   csvColumns,
   getStudent,
@@ -14,6 +17,7 @@ import {
   previewStudentImport,
   saveStudent,
 } from "@catalyst-v2/core/students";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -145,6 +149,18 @@ const baseStudent = {
   studentId: "20270001",
   surname: "Reyes",
 };
+
+const failureOf = async <A, E>(
+  run: (
+    effect: Effect.Effect<E | null, never, AppServices>
+  ) => Promise<E | null>,
+  effect: Effect.Effect<A, E, AppServices>
+) =>
+  await run(
+    effect.pipe(
+      Effect.match({ onFailure: (error) => error, onSuccess: () => null })
+    )
+  );
 
 describe("students through the students facade", () => {
   afterAll(async () => {
@@ -719,6 +735,66 @@ describe("students through the students facade", () => {
       const rows = await suite.run(listStudents({ actor: setup.actor }));
 
       expect(rows.map((row) => row.studentId)).toStrictEqual(["20270003"]);
+    });
+  });
+
+  it("returns typed student validation and duplicate-id errors", async () => {
+    await withTestDatabase(async (suite) => {
+      const setup = await setupPrerequisites(suite);
+
+      const invalid = await failureOf(
+        suite.run,
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          email: "not-an-email",
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      await suite.run(
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      const duplicate = await failureOf(
+        suite.run,
+        saveStudent({
+          actor: setup.actor,
+          ...baseStudent,
+          email: "juan.other@test.local",
+          id: null,
+          programId: setup.bsceProgram.id,
+          sectionCourseId: setup.bsceSectionCourse.id,
+          yearLevel: 3,
+        })
+      );
+
+      expect({
+        duplicate:
+          duplicate instanceof StudentConflictError
+            ? { reason: duplicate.reason, transient: duplicate.transient }
+            : null,
+        invalid:
+          invalid instanceof StudentValidationError
+            ? { reason: invalid.reason, transient: invalid.transient }
+            : null,
+      }).toStrictEqual({
+        duplicate: {
+          reason: "this_student_id_already_exists",
+          transient: false,
+        },
+        invalid: { reason: "enter_a_valid_email", transient: false },
+      });
     });
   });
 });

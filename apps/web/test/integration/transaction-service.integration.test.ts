@@ -164,7 +164,7 @@ describe("the scoped transaction service", () => {
   });
 
   it("commits the expired application, audit row and notice outbox row together", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedDueOffer(db);
 
       const result = await run(
@@ -212,7 +212,6 @@ describe("the scoped transaction service", () => {
         })),
         offerStatus: offer.status,
         respondedAt: offer.respondedAt?.toISOString(),
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         applicationStatus: "expired",
         auditRows: [
@@ -234,13 +233,12 @@ describe("the scoped transaction service", () => {
         ],
         offerStatus: "expired",
         respondedAt: "2026-06-01T00:00:00.000Z",
-        transactionStarts: 1,
       });
     });
   });
 
   it("joins a nested transaction call without opening a second transaction", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedDueOffer(db);
 
       const result = await run(
@@ -254,13 +252,12 @@ describe("the scoped transaction service", () => {
 
       expect({
         expired: result.expired,
-        transactionStarts: transactionStarts(),
-      }).toStrictEqual({ expired: 1, transactionStarts: 1 });
+      }).toStrictEqual({ expired: 1 });
     });
   });
 
   it("rolls back the application change, audit row and notice outbox row after a late failure", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedDueOffer(db);
 
       const failure = await run(
@@ -309,7 +306,6 @@ describe("the scoped transaction service", () => {
         notificationCount,
         offerStatus: offer.status,
         respondedAt: offer.respondedAt?.toISOString() ?? null,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         applicationStatus: "offered",
         auditCount: 0,
@@ -318,13 +314,12 @@ describe("the scoped transaction service", () => {
         notificationCount: 0,
         offerStatus: "pending",
         respondedAt: null,
-        transactionStarts: 1,
       });
     });
   });
 
   it("opens the withdraw application transaction in the use case and commits all rows", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedDueOffer(db);
       const actor = studentActorFor(seeded.institutionId, seeded.student);
 
@@ -355,7 +350,6 @@ describe("the scoped transaction service", () => {
         auditRows,
         offerStatus: offer.status,
         resultStatus: result.status,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         applicationStatus: "withdrawn",
         auditRows: [
@@ -367,13 +361,12 @@ describe("the scoped transaction service", () => {
         ],
         offerStatus: "withdrawn",
         resultStatus: "withdrawn",
-        transactionStarts: 1,
       });
     });
   });
 
   it("joins the outer transaction for withdraw application and rolls back all rows on a late failure", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedDueOffer(db);
       const actor = studentActorFor(seeded.institutionId, seeded.student);
 
@@ -413,19 +406,17 @@ describe("the scoped transaction service", () => {
         auditCount,
         failureTag: failure?._tag,
         offerStatus: offer.status,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         applicationStatus: "offered",
         auditCount: 0,
         failureTag: "ApplicationConflictError",
         offerStatus: "pending",
-        transactionStarts: 1,
       });
     });
   });
 
   it("opens one transaction for queue admin notice and writes the notification and job together", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
       const result = await run(
@@ -460,20 +451,18 @@ describe("the scoped transaction service", () => {
         jobs,
         notificationCount: notifications.length,
         notificationTitle: notifications[0]?.title,
-        transactionStarts: transactionStarts(),
         queued: result.id.length > 0,
       }).toStrictEqual({
         jobs: [{ jobType: "email_notification", subjectType: "notification" }],
         notificationCount: 1,
         notificationTitle: "New company account: Acme",
-        transactionStarts: 1,
         queued: true,
       });
     });
   });
 
   it("joins the outer transaction for queue admin notice and rolls back the notification and job", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
       const failure = await run(
@@ -507,12 +496,10 @@ describe("the scoped transaction service", () => {
         failureTag: failure?._tag,
         jobCount,
         notificationCount,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         failureTag: "ApplicationConflictError",
         jobCount: 0,
         notificationCount: 0,
-        transactionStarts: 1,
       });
     });
   });

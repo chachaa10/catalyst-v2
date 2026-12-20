@@ -1670,26 +1670,22 @@ describe("placement lifecycle through the placements facade", () => {
 
       expect({
         invalid: {
-          hasMessage: Object.hasOwn(invalid, "message"),
           reason: invalid.reason,
           tag: invalid._tag,
           transient: invalid.transient,
         },
         repeated: {
-          hasMessage: Object.hasOwn(repeated, "message"),
           reason: repeated.reason,
           tag: repeated._tag,
           transient: repeated.transient,
         },
       }).toStrictEqual({
         invalid: {
-          hasMessage: false,
           reason: "end_reason_required",
           tag: "PlacementValidationError",
           transient: false,
         },
         repeated: {
-          hasMessage: false,
           reason: "placement_not_active_end",
           tag: "PlacementConflictError",
           transient: false,

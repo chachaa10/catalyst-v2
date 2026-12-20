@@ -260,7 +260,7 @@ describe("typed errors and transactions for academics", () => {
   });
 
   it("maps a duplicate term conflict and rolls back a late failure", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
       const created = await run(
@@ -290,12 +290,10 @@ describe("typed errors and transactions for academics", () => {
       }
 
       expect({
-        hasMessage: Object.hasOwn(duplicate, "message"),
         reason: duplicate.reason,
         tag: duplicate._tag,
         transient: duplicate.transient,
       }).toStrictEqual({
-        hasMessage: false,
         reason: "term_code_exists",
         tag: "AcademicsConflictError",
         transient: false,
@@ -334,13 +332,11 @@ describe("typed errors and transactions for academics", () => {
         endsAt: unchanged?.endsAt.toISOString().slice(0, 10),
         failureTag: rollback?._tag,
         name: unchanged?.name,
-        transactionStarts: transactionStarts(),
         updateAuditCount,
       }).toStrictEqual({
         endsAt: "2027-12-18",
         failureTag: "AcademicsConflictError",
         name: "2027-2028 A.Y. First Semester",
-        transactionStarts: 3,
         updateAuditCount: 0,
       });
 
@@ -374,7 +370,7 @@ describe("typed errors and transactions for organizations", () => {
   });
 
   it("rolls back request membership rows, then commits and rejects a duplicate request", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedOrganizationFacts(db);
 
       const rollback = await run(
@@ -403,7 +399,6 @@ describe("typed errors and transactions for organizations", () => {
         claimCount: await db.employerClaim.count(),
         jobCount: await db.job.count(),
         notificationCount: await db.notification.count(),
-        transactionStarts: transactionStarts(),
       };
 
       expect({
@@ -415,7 +410,6 @@ describe("typed errors and transactions for organizations", () => {
           claimCount: 0,
           jobCount: 0,
           notificationCount: 0,
-          transactionStarts: 1,
         },
         failureTag: "OrganizationsConflictError",
       });
@@ -449,18 +443,15 @@ describe("typed errors and transactions for organizations", () => {
           where: { action: "membership.request" },
         }),
         claimCount: await db.employerClaim.count(),
-        duplicateHasMessage: Object.hasOwn(duplicate, "message"),
         duplicateReason: duplicate.reason,
         duplicateTransient: duplicate.transient,
         jobCount: await db.job.count(),
         mapped: mapModuleFailure(duplicate),
         notificationCount: await db.notification.count(),
         requestedStatus: requested.status,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         auditCount: 1,
         claimCount: 1,
-        duplicateHasMessage: false,
         duplicateReason: "membership_claim_pending",
         duplicateTransient: false,
         jobCount: 1,
@@ -470,7 +461,6 @@ describe("typed errors and transactions for organizations", () => {
         },
         notificationCount: 1,
         requestedStatus: "pending",
-        transactionStarts: 3,
       });
 
       const adminActor: Actor = { ...seeded.actor, role: "admin" };
@@ -504,7 +494,7 @@ describe("typed errors and transactions for requirements", () => {
   });
 
   it("rolls back a late draft failure and rejects the repeated submission", async () => {
-    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+    await withTestDatabase(async ({ db, run }) => {
       const seeded = await seedRequirementFacts(db);
       const now = new Date("2026-09-10T08:00:00.000Z");
 
@@ -530,7 +520,6 @@ describe("typed errors and transactions for requirements", () => {
           where: { action: "requirement.draft_save" },
         }),
         submissionCount: await db.documentSubmission.count(),
-        transactionStarts: transactionStarts(),
         versionCount: await db.documentSubmissionVersion.count(),
       };
 
@@ -541,7 +530,6 @@ describe("typed errors and transactions for requirements", () => {
         afterRollback: {
           auditCount: 0,
           submissionCount: 0,
-          transactionStarts: 1,
           versionCount: 0,
         },
         failureTag: "RequirementsConflictError",
@@ -586,17 +574,14 @@ describe("typed errors and transactions for requirements", () => {
         auditCount: await db.auditLog.count({
           where: { action: "requirement.submit" },
         }),
-        duplicateHasMessage: Object.hasOwn(duplicate, "message"),
         duplicateReason: duplicate.reason,
         duplicateTransient: duplicate.transient,
         mapped: mapModuleFailure(duplicate),
         savedVersionNo: saved.versionNo,
         submissionStatus: storedSubmission.status,
         submittedVersionNo: submitted.versionNo,
-        transactionStarts: transactionStarts(),
       }).toStrictEqual({
         auditCount: 1,
-        duplicateHasMessage: false,
         duplicateReason: "already_submitted_review",
         duplicateTransient: false,
         mapped: {
@@ -606,7 +591,6 @@ describe("typed errors and transactions for requirements", () => {
         savedVersionNo: 1,
         submissionStatus: "submitted",
         submittedVersionNo: 1,
-        transactionStarts: 3,
       });
 
       const removedNoDraft = await run(

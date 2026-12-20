@@ -14,7 +14,7 @@ const specLabels: Record<RoleKey, string[]> = {
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
   company_manager: ["Home", "Reviews"],
   employer: ["Home", "Company", "Openings", "Applications", "Hosted students"],
-  student: ["Home", "Find a company", "My OJT", "Forms"],
+  student: ["Home", "Internships", "My OJT", "Resources"],
 };
 
 const roles: readonly RoleKey[] = roleKeys;

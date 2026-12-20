@@ -39,6 +39,15 @@ const componentResolve = {
         new URL("apps/web/test/component/mocks/app-paths.ts", import.meta.url)
       ),
     },
+    {
+      find: /^\$app\/navigation$/u,
+      replacement: fileURLToPath(
+        new URL(
+          "apps/web/test/component/mocks/app-navigation.ts",
+          import.meta.url
+        )
+      ),
+    },
   ],
 };
 
@@ -91,7 +100,7 @@ export default defineConfig({
           svelte({ configFile: false, preprocess: vitePreprocess() }),
           svelteTesting(),
         ],
-        resolve: componentResolve,
+        resolve: { ...componentResolve, conditions: ["node", "import"] },
         ssr: { noExternal: ["bits-ui"] },
         test: {
           environment: "jsdom",

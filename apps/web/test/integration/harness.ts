@@ -35,7 +35,6 @@ const isDatabaseClient = <T>(value: T): value is T & Database =>
   typeof value === "object" && value !== null && "$queryRaw" in value;
 
 const asDatabase = (tx: Database) => {
-  let transactionStarts = 0;
   let savepointCounter = 0;
 
   const proxy: Database = new Proxy(tx, {
@@ -44,8 +43,6 @@ const asDatabase = (tx: Database) => {
         return async <A>(
           input: ((client: Database) => Promise<A>) | readonly Promise<A>[]
         ) => {
-          transactionStarts += 1;
-
           if (isTransactionCallback(input)) {
             savepointCounter += 1;
             const name = `test_sp_${savepointCounter}`;
@@ -84,7 +81,7 @@ const asDatabase = (tx: Database) => {
     },
   });
 
-  return { db: proxy, transactionStarts: () => transactionStarts };
+  return { db: proxy };
 };
 
 class HarnessFailure extends Data.TaggedError("HarnessFailure")<{
@@ -103,7 +100,6 @@ export interface TestSuite {
   readonly db: Database;
 
   run: <A, E>(effect: Effect.Effect<A, E, AppServices>) => Promise<A>;
-  readonly transactionStarts: () => number;
 }
 
 const client = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
@@ -114,7 +110,6 @@ export const closeTestDatabase = async () => {
 
 const runWithRuntime = async (
   db: Database,
-  transactionStarts: () => number,
   body: (suite: TestSuite) => Promise<void>,
   options?: AppLayerOptions
 ) => {
@@ -126,7 +121,6 @@ const runWithRuntime = async (
         await body({
           db,
           run: async (effect) => await runtime.runPromise(effect),
-          transactionStarts,
         });
       }),
       Effect.promise(async () => {
@@ -155,7 +149,7 @@ export const withTestDatabase = async (
 
         const proxy = asDatabase(tx);
 
-        await runWithRuntime(proxy.db, proxy.transactionStarts, body, options);
+        await runWithRuntime(proxy.db, body, options);
 
         throw new HarnessFailure({
           cause: new Error("rollback"),

@@ -5,9 +5,12 @@ import {
   confirmInterviewSchema,
   uploadApplyDocumentSchema,
 } from "@catalyst-v2/core/applications";
+import { fileStorageError } from "@catalyst-v2/core/documents";
+import { identityValidationError } from "@catalyst-v2/core/identity";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import {
   inboxSendSchema,
+  notificationUnavailableError,
   notificationValidationError,
 } from "@catalyst-v2/core/notifications";
 import {
@@ -514,6 +517,80 @@ describe(diagnose, () => {
     } finally {
       logged.mockRestore();
     }
+  });
+});
+
+describe("module failure presentation copy", () => {
+  it("maps file storage failures to unavailable without raw provider detail", () => {
+    const logged = vi.spyOn(console, "error");
+
+    try {
+      const cause = new Error("s3 raw provider detail");
+
+      const failure = diagnose(
+        fileStorageError({
+          cause,
+          detail: "raw storage detail",
+          reason: "storage_failed",
+          transient: true,
+        })
+      );
+
+      expect(failure).toStrictEqual({
+        case: "fail",
+        code: "UNAVAILABLE",
+        message: "Could not save or retrieve the file. Try again later.",
+        status: 503,
+      });
+      expect(failure.message).not.toContain("s3");
+      expect(logged).toHaveBeenCalledWith("[humanize-error]", cause);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("maps an unavailable mailer without exposing provider or env details", () => {
+    const logged = vi.spyOn(console, "error");
+
+    try {
+      const cause = new Error("SMTP_USER and SMTP_PASSWORD are not set.");
+
+      const failure = diagnose(
+        notificationUnavailableError({
+          cause,
+          detail: cause.message,
+          reason: "mail_delivery_failed",
+          transient: true,
+        })
+      );
+
+      expect(failure).toStrictEqual({
+        case: "fail",
+        code: "UNAVAILABLE",
+        message: "The email was not sent. Try again later.",
+        status: 503,
+      });
+      expect(failure.message).not.toContain("SMTP");
+      expect(logged).toHaveBeenCalledWith("[humanize-error]", cause);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("maps identity validation reasons to plain copy without raw literals", () => {
+    const failure = diagnose(
+      identityValidationError("unknown_resource", {
+        detail: "secret-internal-resource",
+      })
+    );
+
+    expect(failure).toStrictEqual({
+      case: "fail",
+      code: "VALIDATION",
+      message: "Unknown resource.",
+      status: 400,
+    });
+    expect(failure.message).not.toContain("secret");
   });
 });
 
