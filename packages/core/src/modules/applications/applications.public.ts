@@ -53,6 +53,7 @@ export type {
   ApplicationsQuery,
   ApplicationsRepositoryContract,
   ApplyInput,
+  ExpiredOfferRecord,
   ExpiredOfferResult,
   InterviewInput,
   OfferResponseValue,

@@ -35,6 +35,8 @@ export { sendQueuedNotices } from "./application/deliver-notices";
 
 export type { NoticeSendResult } from "./application/deliver-notices";
 
+export { queueStudentNotice } from "./application/notice-outbox";
+
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
 export type { NoticeMessage } from "./application/ports/notice-mailer";

@@ -12,6 +12,7 @@ import type {
   NoticeOutboxPayload,
 } from "@core/modules/notifications/domain/notification";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -45,7 +46,7 @@ export interface NotificationsRepositoryContract {
   readonly enqueueNotice: (input: {
     availableAt: Date;
     payload: NoticeOutboxPayload;
-  }) => Effect.Effect<{ id: string }, NotificationError>;
+  }) => Effect.Effect<{ id: string }, NotificationError, TransactionService>;
   readonly failedCount: Effect.Effect<number, NotificationError>;
   readonly listNotifications: (input: {
     limit?: number;

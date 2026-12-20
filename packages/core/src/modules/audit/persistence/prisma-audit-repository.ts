@@ -12,6 +12,7 @@ import type {
 import { trimReason } from "@core/modules/audit/domain/audit";
 import { databaseError } from "@core/shared/errors";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { TransactionService } from "@core/shared/transaction";
 import { Effect, Predicate, Schema } from "effect";
 
 export type AuditClient = Pick<Database, "auditLog">;
@@ -297,13 +298,19 @@ const listAuditRows = async (
 export const createPrismaAuditRepository = (db: Database) =>
   ({
     append: (input) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not write the audit row."),
-        try: async () => {
-          const row = await db.auditLog.create({ data: auditDataFor(input) });
+      Effect.gen(function* appendAudit() {
+        const { db: activeDb } = yield* TransactionService;
 
-          return toAuditRow(row, await actorNameFor(db, row.actorId));
-        },
+        return yield* Effect.tryPromise({
+          catch: () => databaseError("Could not write the audit row."),
+          try: async () => {
+            const row = await activeDb.auditLog.create({
+              data: auditDataFor(input),
+            });
+
+            return toAuditRow(row, await actorNameFor(activeDb, row.actorId));
+          },
+        });
       }),
 
     archiveBefore: (cutoff) =>

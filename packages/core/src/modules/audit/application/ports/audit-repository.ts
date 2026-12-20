@@ -5,11 +5,14 @@ import type {
   AuditRow,
 } from "@core/modules/audit/domain/audit";
 import type { AppError } from "@core/shared/errors";
+import type { TransactionService } from "@core/shared/transaction";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface AuditRepositoryContract {
-  readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AppError>;
+  readonly append: (
+    input: AuditInput
+  ) => Effect.Effect<AuditRow, AppError, TransactionService>;
   readonly list: (
     filter: AuditFilter & { limit: number; page: number }
   ) => Effect.Effect<AuditPage, AppError>;

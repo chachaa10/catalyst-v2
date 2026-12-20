@@ -29,6 +29,7 @@
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
     "./shared/keys": "./src/shared/keys.ts",
+    "./transaction": "./src/shared/transaction.ts",
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {

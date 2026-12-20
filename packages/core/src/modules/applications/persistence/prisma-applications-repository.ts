@@ -35,15 +35,11 @@ import {
   sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { Effect } from "effect";
 
+import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
   loadOfferComparison,
   loadStudentApplicationDetail,
@@ -802,88 +798,7 @@ const requireSendable = async (
 
 export const createPrismaApplicationsRepository = (db: Database) =>
   ({
-    expireOffers: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asApplicationError(cause, "expire_offers"),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const due = await tx.offer.findMany({
-              orderBy: { expiresAt: "asc" },
-              select: {
-                application: {
-                  select: {
-                    slug: true,
-                    status: true,
-                    student: { select: { email: true, id: true } },
-                  },
-                },
-                expiresAt: true,
-                slug: true,
-              },
-              where: {
-                application: { status: "offered" },
-                expiresAt: { lt: input.now },
-                status: "pending",
-              },
-            });
-
-            if (due.length === 0) {
-              return [];
-            }
-
-            const nextStatus: ApplicationStatus = "shortlisted";
-            await tx.offer.updateMany({
-              data: { respondedAt: input.now, status: "expired" },
-              where: {
-                application: { status: "offered" },
-                expiresAt: { lt: input.now },
-                status: "pending",
-              },
-            });
-            await tx.application.updateMany({
-              data: { status: "expired" },
-              where: {
-                slug: { in: due.map((row) => row.application.slug) },
-                status: "offered",
-              },
-            });
-            await Promise.all(
-              due.map(async (row) => {
-                const event = studentNoticeEvent({
-                  recipient: {
-                    email: row.application.student.email,
-                    userId: String(row.application.student.id),
-                  },
-                  relatedId: row.slug,
-                  relatedType: "offer",
-                  template: studentNoticeTemplates.offerExpired,
-                  variables: { status: "expired" },
-                });
-
-                await appendNoticeOutbox(tx, { payload: event.payload });
-                await appendAuditRow(tx, {
-                  action: "offer.expire",
-                  actorId: input.actorId,
-                  actorRole: input.actorRole,
-                  metadata: {
-                    applicationId: row.application.slug,
-                    responseDeadline: row.expiresAt?.toISOString() ?? "",
-                  },
-                  outcome: "done",
-                  targetId: row.slug,
-                  targetType: "offer",
-                });
-              })
-            );
-
-            return due.map((row) => ({
-              applicationId: row.application.slug,
-              applicationStatus: nextStatus,
-              offerId: row.slug,
-              responseDeadline: row.expiresAt?.toISOString() ?? "",
-            }));
-          }),
-      }),
+    ...prismaOfferExpiryRepository,
 
     addInterview: (input) =>
       Effect.tryPromise({
