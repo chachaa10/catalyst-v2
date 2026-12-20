@@ -1,5 +1,5 @@
 import type { Database } from "@catalyst-v2/db";
-import type { Cause} from "effect";
+import type { Cause } from "effect";
 import { Context, Data, Effect, Exit } from "effect";
 
 import { DatabaseService } from "./database";
@@ -23,6 +23,15 @@ export class TransactionError extends Data.TaggedError("TransactionError")<{
   readonly reason: "transaction_failed";
   readonly transient: true;
 }> {}
+
+export const withActiveDatabase = <A, E, R>(
+  use: (db: DatabaseClient) => Effect.Effect<A, E, R>
+) =>
+  Effect.gen(function* withActiveDatabaseEffect() {
+    const { db } = yield* TransactionService;
+
+    return yield* use(db);
+  });
 
 class RollbackSignal extends Error {}
 

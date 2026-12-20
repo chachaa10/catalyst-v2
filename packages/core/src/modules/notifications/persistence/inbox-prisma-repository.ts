@@ -28,6 +28,8 @@ import type {
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
 import { toBigIntId } from "@core/shared/keys";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asNotificationError } from "./persistence-errors";
@@ -50,6 +52,11 @@ type InboxRepositoryContract = Pick<
   | "resolveInboxSubject"
   | "saveAnnouncementInquiry"
 >;
+
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
 const requireBigInt = (value: string, reason: NotificationValidationReason) => {
   const parsed = toBigIntId(value);
@@ -112,7 +119,7 @@ interface EnrollmentFacts {
   yearLevel: number;
 }
 
-const enrollmentFactsFor = async (db: Database, studentId: bigint) =>
+const enrollmentFactsFor = async (db: DatabaseClient, studentId: bigint) =>
   await db.enrollment.findMany({
     select: {
       programId: true,
@@ -162,7 +169,7 @@ const announcementMatchesEnrollment = (
 };
 
 const announcementVisibleToStudent = async (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: bigint;
     announcement: {
@@ -413,7 +420,10 @@ const unreadCountFor = async (
   return await db.threadMessage.count({ where });
 };
 
-const listInboxCandidatesImpl = (db: Database, input: { userId: string }) =>
+const listInboxCandidatesImpl = (
+  db: DatabaseClient,
+  input: { userId: string }
+) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "read_conversations"),
     try: async () => {
@@ -446,7 +456,7 @@ const listInboxCandidatesImpl = (db: Database, input: { userId: string }) =>
   });
 
 const findInboxThreadImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { threadSlug: string; userId: string }
 ) =>
   Effect.tryPromise({
@@ -480,7 +490,7 @@ const findInboxThreadImpl = (
   });
 
 const markInboxThreadReadImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { now: Date; threadId: string; userId: string }
 ) =>
   Effect.tryPromise({
@@ -500,7 +510,10 @@ const markInboxThreadReadImpl = (
     },
   }).pipe(Effect.asVoid);
 
-const listInboxMessagesImpl = (db: Database, input: { threadId: string }) =>
+const listInboxMessagesImpl = (
+  db: DatabaseClient,
+  input: { threadId: string }
+) =>
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "read_messages"),
     try: async () => {
@@ -521,7 +534,7 @@ const listInboxMessagesImpl = (db: Database, input: { threadId: string }) =>
   });
 
 const resolveInboxSubjectImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     now?: Date;
@@ -925,7 +938,7 @@ const resolveInboxSubjectImpl = (
   });
 
 const listInboxContextCandidatesImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { actorId: string }
 ) =>
   Effect.tryPromise({
@@ -1033,7 +1046,7 @@ const listInboxContextCandidatesImpl = (
   });
 
 const findInboxThreadBySubjectImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     audienceId: string;
     subjectId: string;
@@ -1076,7 +1089,7 @@ const findInboxThreadBySubjectImpl = (
   });
 
 const createInboxThreadImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     audience: InboxAudience;
@@ -1090,7 +1103,7 @@ const createInboxThreadImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "start_conversation"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const actorId = requireBigInt(input.actorId, "student_record_missing");
 
         const audienceId = requireBigInt(
@@ -1146,7 +1159,7 @@ const createInboxThreadImpl = (
   });
 
 const createInboxMessageImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     attachments: InboxAttachmentMetaInput[];
@@ -1159,7 +1172,7 @@ const createInboxMessageImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "send_message"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const actorId = requireBigInt(input.actorId, "student_record_missing");
         const threadId = requireBigInt(input.threadId, "conversation_missing");
 
@@ -1261,7 +1274,7 @@ const createInboxMessageImpl = (
   });
 
 const saveAnnouncementInquiryImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     audience: InboxAudience;
@@ -1276,7 +1289,7 @@ const saveAnnouncementInquiryImpl = (
   Effect.tryPromise({
     catch: (cause) => asNotificationError(cause, "send_question"),
     try: async () =>
-      await db.$transaction(async (tx) => {
+      await runWithClient(db, async (tx) => {
         const actorId = requireBigInt(input.actorId, "student_record_missing");
 
         const audienceId = requireBigInt(
@@ -1455,7 +1468,7 @@ const saveAnnouncementInquiryImpl = (
   });
 
 const findInboxAttachmentImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { fileId: string; threadId: string }
 ) =>
   Effect.tryPromise({
@@ -1501,19 +1514,27 @@ const findInboxAttachmentImpl = (
     },
   });
 
-export const createPrismaInboxRepository = (
-  db: Database
-): InboxRepositoryContract => ({
-  createInboxMessage: (input) => createInboxMessageImpl(db, input),
-  createInboxThread: (input) => createInboxThreadImpl(db, input),
-  findInboxAttachment: (input) => findInboxAttachmentImpl(db, input),
-  findInboxThread: (input) => findInboxThreadImpl(db, input),
-  findInboxThreadBySubject: (input) => findInboxThreadBySubjectImpl(db, input),
-  listInboxCandidates: (input) => listInboxCandidatesImpl(db, input),
+export const createPrismaInboxRepository = (): InboxRepositoryContract => ({
+  createInboxMessage: (input) =>
+    withActiveDatabase((db) => createInboxMessageImpl(db, input)),
+  createInboxThread: (input) =>
+    withActiveDatabase((db) => createInboxThreadImpl(db, input)),
+  findInboxAttachment: (input) =>
+    withActiveDatabase((db) => findInboxAttachmentImpl(db, input)),
+  findInboxThread: (input) =>
+    withActiveDatabase((db) => findInboxThreadImpl(db, input)),
+  findInboxThreadBySubject: (input) =>
+    withActiveDatabase((db) => findInboxThreadBySubjectImpl(db, input)),
+  listInboxCandidates: (input) =>
+    withActiveDatabase((db) => listInboxCandidatesImpl(db, input)),
   listInboxContextCandidates: (input) =>
-    listInboxContextCandidatesImpl(db, input),
-  listInboxMessages: (input) => listInboxMessagesImpl(db, input),
-  markInboxThreadRead: (input) => markInboxThreadReadImpl(db, input),
-  resolveInboxSubject: (input) => resolveInboxSubjectImpl(db, input),
-  saveAnnouncementInquiry: (input) => saveAnnouncementInquiryImpl(db, input),
+    withActiveDatabase((db) => listInboxContextCandidatesImpl(db, input)),
+  listInboxMessages: (input) =>
+    withActiveDatabase((db) => listInboxMessagesImpl(db, input)),
+  markInboxThreadRead: (input) =>
+    withActiveDatabase((db) => markInboxThreadReadImpl(db, input)),
+  resolveInboxSubject: (input) =>
+    withActiveDatabase((db) => resolveInboxSubjectImpl(db, input)),
+  saveAnnouncementInquiry: (input) =>
+    withActiveDatabase((db) => saveAnnouncementInquiryImpl(db, input)),
 });

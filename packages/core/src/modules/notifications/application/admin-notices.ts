@@ -6,16 +6,21 @@ import { adminNoticeEvent } from "@core/modules/notifications/domain/notificatio
 import { DateTime, Effect } from "effect";
 
 import { NotificationsRepository } from "./ports/notifications-repository";
+import { inNotificationTransaction } from "./transaction";
 
 export const queueAdminNotice = Effect.fn("notifications.queueAdminNotice")(
   function* queueAdminNotice(input: AdminNoticeInput & { availableAt?: Date }) {
     const repository = yield* NotificationsRepository;
     const event = adminNoticeEvent(input);
 
-    return yield* repository.enqueueNotice({
-      availableAt: input.availableAt ?? DateTime.toDateUtc(yield* DateTime.now),
-      payload: event.payload,
-    });
+    return yield* inNotificationTransaction(
+      "queue_notice",
+      repository.enqueueNotice({
+        availableAt:
+          input.availableAt ?? DateTime.toDateUtc(yield* DateTime.now),
+        payload: event.payload,
+      })
+    );
   }
 );
 
@@ -24,24 +29,35 @@ export const deliverNoticeOutbox = Effect.fn(
 )(function* deliverNoticeOutbox(input: { limit?: number; now: Date }) {
   const repository = yield* NotificationsRepository;
 
-  const events = yield* repository.claimOutboxEvents({
-    limit: Math.min(Math.max(input.limit ?? 50, 1), 50),
-    now: input.now,
-  });
+  const events = yield* inNotificationTransaction(
+    "read_notice_queue",
+    repository.claimOutboxEvents({
+      limit: Math.min(Math.max(input.limit ?? 50, 1), 50),
+      now: input.now,
+    })
+  );
 
   const created: NotificationRow[] = [];
 
   for (const event of events) {
-    const row = yield* repository.createNotification({
-      recipientEmail: event.payload.recipientEmail,
-      relatedId: event.payload.relatedId,
-      relatedType: event.payload.relatedType,
-      template: event.payload.template,
-      userId: event.payload.recipientUserId,
-      variables: event.payload.variables,
-    });
+    const row = yield* inNotificationTransaction(
+      "create_notice",
+      Effect.gen(function* deliverNoticeEvent() {
+        const createdRow = yield* repository.createNotification({
+          recipientEmail: event.payload.recipientEmail,
+          relatedId: event.payload.relatedId,
+          relatedType: event.payload.relatedType,
+          template: event.payload.template,
+          userId: event.payload.recipientUserId,
+          variables: event.payload.variables,
+        });
 
-    yield* repository.completeOutboxEvent(event.id);
+        yield* repository.completeOutboxEvent(event.id);
+
+        return createdRow;
+      })
+    );
+
     created.push(row);
   }
 
@@ -58,5 +74,8 @@ export const recordNoticeDelivery = Effect.fn(
 }) {
   const repository = yield* NotificationsRepository;
 
-  return yield* repository.recordDelivery(input);
+  return yield* inNotificationTransaction(
+    "record_notice_delivery",
+    repository.recordDelivery(input)
+  );
 });

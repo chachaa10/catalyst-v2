@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type {
   ApplicationStatus as DbApplicationStatus,
   OfferStatus as DbOfferStatus,
@@ -37,6 +36,8 @@ import {
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import type { TransactionService } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
@@ -70,6 +71,11 @@ import {
   studentPostingSelect,
 } from "./student-shared";
 import type { StudentPostingRecord, TransactionClient } from "./student-shared";
+
+const runWithClient = async <A>(
+  client: TransactionClient,
+  run: (tx: TransactionClient) => Promise<A>
+) => await run(client);
 
 const ongoingPlacementStatuses: DbPlacementStatus[] = [
   "pending_requirements",
@@ -637,8 +643,6 @@ const offerSelect = {
   status: true,
 } as const;
 
-type OfferRecord = Prisma.OfferGetPayload<{ select: typeof offerSelect }>;
-
 const readOffer = async (client: TransactionClient, ref: string) => {
   const offer = await client.offer.findFirst({
     select: offerSelect,
@@ -796,7 +800,7 @@ const requireSendable = async (
   }
 };
 
-export const createPrismaApplicationsRepository = (db: Database) =>
+const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
     ...prismaOfferExpiryRepository,
 
@@ -804,7 +808,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "record_interview"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const current = await readApplication(
               tx,
               input.interview.applicationId
@@ -856,7 +860,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             throw applicationValidationError("cover_note_too_long");
           }
 
-          return await db.$transaction(async (tx) => {
+          return await runWithClient(db, async (tx) => {
             const studentId = await requireStudentProfile(tx, input.actorId);
 
             const posting = await requirePostingOpen(
@@ -1045,7 +1049,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "save_review"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const current = await readApplication(tx, input.applicationId);
             const company = await resolveCompany(tx, input.actor);
 
@@ -1093,7 +1097,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "send_offer"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const current = await readApplication(tx, input.applicationId);
             const company = await resolveCompany(tx, input.actor);
             await requireSendable(tx, current, company.id);
@@ -1156,7 +1160,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "withdraw_application"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const studentId = await requireStudentProfile(
               tx,
               input.actor.userId
@@ -1377,7 +1381,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
             throw applicationNotFoundError("student_profile");
           }
 
-          return await db.$transaction(async (tx) => {
+          return await runWithClient(db, async (tx) => {
             const created = await tx.file.create({
               data: {
                 mimeType: input.mimeType,
@@ -1424,7 +1428,7 @@ export const createPrismaApplicationsRepository = (db: Database) =>
       Effect.tryPromise({
         catch: (cause) => asApplicationError(cause, "withdraw_offer"),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await runWithClient(db, async (tx) => {
             const offer = await readOffer(tx, input.offerId);
             const company = await resolveCompany(tx, input.actor);
 
@@ -1479,3 +1483,58 @@ export const createPrismaApplicationsRepository = (db: Database) =>
           }),
       }),
   }) satisfies ApplicationsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: ApplicationsRepositoryContract
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createApplicationsRepositoryFor(db)));
+
+export const createPrismaApplicationsRepository = () => {
+  const repository: ApplicationsRepositoryContract = {
+    expireOffers: (input) =>
+      runOnRepository((repo) => repo.expireOffers(input)),
+    addInterview: (input) =>
+      runOnRepository((repo) => repo.addInterview(input)),
+    apply: (input) => runOnRepository((repo) => repo.apply(input)),
+    getApplication: (input) =>
+      runOnRepository((repo) => repo.getApplication(input)),
+    listApplications: (query) =>
+      runOnRepository((repo) => repo.listApplications(query)),
+    respondOffer: (input) =>
+      runOnRepository((repo) => repo.respondOffer(input)),
+    reviewApplication: (input) =>
+      runOnRepository((repo) => repo.reviewApplication(input)),
+    sendOffer: (input) => runOnRepository((repo) => repo.sendOffer(input)),
+    withdrawApplication: (input) =>
+      runOnRepository((repo) => repo.withdrawApplication(input)),
+    withdrawOffer: (input) =>
+      runOnRepository((repo) => repo.withdrawOffer(input)),
+    listStudentApplications: (input) =>
+      runOnRepository((repo) => repo.listStudentApplications(input)),
+    getStudentPublicKey: (input) =>
+      runOnRepository((repo) => repo.getStudentPublicKey(input)),
+    getStudentApplicationDetail: (input) =>
+      runOnRepository((repo) => repo.getStudentApplicationDetail(input)),
+    getStudentApplyContext: (input) =>
+      runOnRepository((repo) => repo.getStudentApplyContext(input)),
+    listStudentDocuments: (input) =>
+      runOnRepository((repo) => repo.listStudentDocuments(input)),
+    recordStudentDocumentUpload: (input) =>
+      runOnRepository((repo) => repo.recordStudentDocumentUpload(input)),
+    confirmInterview: (input) =>
+      runOnRepository((repo) => repo.confirmInterview(input)),
+    requestInterviewReschedule: (input) =>
+      runOnRepository((repo) => repo.requestInterviewReschedule(input)),
+    listStudentOffers: (input) =>
+      runOnRepository((repo) => repo.listStudentOffers(input)),
+    getStudentOfferDetail: (input) =>
+      runOnRepository((repo) => repo.getStudentOfferDetail(input)),
+    compareStudentOffers: (input) =>
+      runOnRepository((repo) => repo.compareStudentOffers(input)),
+    getStudentApplicationDocument: (input) =>
+      runOnRepository((repo) => repo.getStudentApplicationDocument(input)),
+  };
+
+  return repository;
+};

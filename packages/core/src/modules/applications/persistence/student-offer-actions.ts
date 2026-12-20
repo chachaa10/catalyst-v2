@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/generated";
 import {
   applicationConflictError,
@@ -14,6 +13,7 @@ import {
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import type { DatabaseClient } from "@core/shared/transaction";
 
 import type {
   OfferAcceptanceConfirmation,
@@ -33,6 +33,11 @@ import {
 } from "./student-shared";
 import type { StudentOfferRecord, TransactionClient } from "./student-shared";
 
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
+
 export interface OfferMutationOutcome {
   applicationSlug: string;
   confirmation: OfferAcceptanceConfirmation | null;
@@ -44,8 +49,8 @@ export interface OfferMutationOutcome {
   };
 }
 
-export const expireDueOffers = async (db: Database, now: Date) =>
-  await db.$transaction(async (tx) => {
+export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
+  await runWithClient(db, async (tx) => {
     const due = await tx.offer.findMany({
       orderBy: { expiresAt: "asc" },
       select: {
@@ -293,7 +298,7 @@ export const buildOfferPreview = async (
 };
 
 export const acceptStudentOffer = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actor: Actor; now: Date; offerId: string }
 ): Promise<OfferMutationOutcome> => {
   const studentId = toBigIntId(input.actor.userId);
@@ -302,7 +307,7 @@ export const acceptStudentOffer = async (
     throw applicationNotFoundError("offer");
   }
 
-  return await db.$transaction(async (tx) => {
+  return await runWithClient(db, async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
     const initial = await tx.offer.findFirst({
@@ -673,7 +678,7 @@ export const acceptStudentOffer = async (
 };
 
 export const declineStudentOffer = async (
-  db: Database,
+  db: DatabaseClient,
   input: { actor: Actor; now: Date; offerId: string; reason: string | null }
 ): Promise<OfferMutationOutcome> => {
   const studentId = toBigIntId(input.actor.userId);
@@ -682,7 +687,7 @@ export const declineStudentOffer = async (
     throw applicationNotFoundError("offer");
   }
 
-  return await db.$transaction(async (tx) => {
+  return await runWithClient(db, async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
     const offer = await readOfferForStudent(tx, input.offerId, studentId);

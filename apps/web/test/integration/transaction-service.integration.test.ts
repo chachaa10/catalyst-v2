@@ -1,7 +1,10 @@
 import {
   applicationConflictError,
   expireOffers,
+  withdrawApplication,
 } from "@catalyst-v2/core/applications";
+import type { Actor } from "@catalyst-v2/core/identity";
+import { queueAdminNotice } from "@catalyst-v2/core/notifications";
 import { withTransaction } from "@catalyst-v2/core/transaction";
 import type { Database } from "@catalyst-v2/db";
 import { Effect } from "effect";
@@ -140,8 +143,20 @@ const seedDueOffer = async (db: Database) => {
     },
   });
 
-  return { actor, application, offer, student };
+  return { actor, application, institutionId, offer, student };
 };
+
+const studentActorFor = (
+  institutionId: string,
+  student: { id: bigint; slug: string }
+) =>
+  ({
+    assignmentId: student.slug,
+    role: "student",
+    scopeId: institutionId,
+    scopeType: "institution",
+    userId: String(student.id),
+  }) satisfies Actor;
 
 describe("the scoped transaction service", () => {
   afterAll(async () => {
@@ -305,6 +320,200 @@ describe("the scoped transaction service", () => {
         notificationCount: 0,
         offerStatus: "pending",
         respondedAt: null,
+        transactionStarts: 1,
+      });
+    });
+  });
+
+  it("opens the withdraw application transaction in the use case and commits all rows", async () => {
+    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+      const seeded = await seedDueOffer(db);
+      const actor = studentActorFor(seeded.institutionId, seeded.student);
+
+      const result = await run(
+        withdrawApplication({
+          actor,
+          applicationId: seeded.application.slug,
+          reason: "Found another placement",
+        })
+      );
+
+      const application = await db.application.findUniqueOrThrow({
+        where: { slug: seeded.application.slug },
+      });
+
+      const offer = await db.offer.findUniqueOrThrow({
+        where: { slug: seeded.offer.slug },
+      });
+
+      const auditRows = await db.auditLog.findMany({
+        orderBy: { action: "asc" },
+        select: { action: true, entitySlug: true },
+        where: { action: { in: ["application.withdraw", "offer.withdraw"] } },
+      });
+
+      expect({
+        applicationStatus: application.status,
+        auditRows,
+        offerStatus: offer.status,
+        resultStatus: result.status,
+        transactionStarts: transactionStarts(),
+      }).toStrictEqual({
+        applicationStatus: "withdrawn",
+        auditRows: [
+          {
+            action: "application.withdraw",
+            entitySlug: seeded.application.slug,
+          },
+          { action: "offer.withdraw", entitySlug: seeded.offer.slug },
+        ],
+        offerStatus: "withdrawn",
+        resultStatus: "withdrawn",
+        transactionStarts: 1,
+      });
+    });
+  });
+
+  it("joins the outer transaction for withdraw application and rolls back all rows on a late failure", async () => {
+    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+      const seeded = await seedDueOffer(db);
+      const actor = studentActorFor(seeded.institutionId, seeded.student);
+
+      const failure = await run(
+        withTransaction(
+          Effect.gen(function* lateWithdrawFailure() {
+            yield* withdrawApplication({
+              actor,
+              applicationId: seeded.application.slug,
+              reason: "Found another placement",
+            });
+
+            return yield* applicationConflictError("offer_expired");
+          })
+        ).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      const application = await db.application.findUniqueOrThrow({
+        where: { slug: seeded.application.slug },
+      });
+
+      const offer = await db.offer.findUniqueOrThrow({
+        where: { slug: seeded.offer.slug },
+      });
+
+      const auditCount = await db.auditLog.count({
+        where: { action: "application.withdraw" },
+      });
+
+      expect({
+        applicationStatus: application.status,
+        auditCount,
+        failureTag: failure?._tag,
+        offerStatus: offer.status,
+        transactionStarts: transactionStarts(),
+      }).toStrictEqual({
+        applicationStatus: "offered",
+        auditCount: 0,
+        failureTag: "ApplicationConflictError",
+        offerStatus: "pending",
+        transactionStarts: 1,
+      });
+    });
+  });
+
+  it("opens one transaction for queue admin notice and writes the notification and job together", async () => {
+    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+      const { actor } = await seedAdmin(db);
+
+      const result = await run(
+        queueAdminNotice({
+          recipient: {
+            email: "ada-admin@test.local",
+            userId: actor.userId,
+          },
+          relatedId: null,
+          relatedType: null,
+          template: "admin_company_submission",
+          variables: { company: "Acme" },
+        })
+      );
+
+      const notifications = await db.notification.findMany({
+        select: {
+          notificationType: true,
+          recipientId: true,
+          subjectType: true,
+          title: true,
+        },
+        where: { recipientId: BigInt(actor.userId) },
+      });
+
+      const jobs = await db.job.findMany({
+        select: { jobType: true, subjectType: true },
+        where: { subjectType: "notification" },
+      });
+
+      expect({
+        jobs,
+        notificationCount: notifications.length,
+        notificationTitle: notifications[0]?.title,
+        transactionStarts: transactionStarts(),
+        queued: result.id.length > 0,
+      }).toStrictEqual({
+        jobs: [{ jobType: "email_notification", subjectType: "notification" }],
+        notificationCount: 1,
+        notificationTitle: "New company account: Acme",
+        transactionStarts: 1,
+        queued: true,
+      });
+    });
+  });
+
+  it("joins the outer transaction for queue admin notice and rolls back the notification and job", async () => {
+    await withTestDatabase(async ({ db, run, transactionStarts }) => {
+      const { actor } = await seedAdmin(db);
+
+      const failure = await run(
+        withTransaction(
+          Effect.gen(function* lateQueueFailure() {
+            yield* queueAdminNotice({
+              recipient: {
+                email: "ada-admin@test.local",
+                userId: actor.userId,
+              },
+              relatedId: null,
+              relatedType: null,
+              template: "admin_company_submission",
+              variables: { company: "Acme" },
+            });
+
+            return yield* applicationConflictError("offer_expired");
+          })
+        ).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => null,
+          })
+        )
+      );
+
+      const notificationCount = await db.notification.count();
+      const jobCount = await db.job.count();
+
+      expect({
+        failureTag: failure?._tag,
+        jobCount,
+        notificationCount,
+        transactionStarts: transactionStarts(),
+      }).toStrictEqual({
+        failureTag: "ApplicationConflictError",
+        jobCount: 0,
+        notificationCount: 0,
         transactionStarts: 1,
       });
     });

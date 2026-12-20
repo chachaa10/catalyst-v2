@@ -1,8 +1,9 @@
-import type { Database } from "@catalyst-v2/db";
 import { notificationNotFoundError } from "@core/modules/notifications/application/notification-errors";
 import type { NotificationsRepository } from "@core/modules/notifications/application/ports/notifications-repository";
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
 import { toBigIntId } from "@core/shared/keys";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asNotificationError } from "./persistence-errors";
@@ -58,7 +59,7 @@ const toRecord = (row: NotificationRecordLike): StudentNotificationRecord => ({
 });
 
 const listStudentNotificationsImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { userId: string }
 ) =>
   Effect.tryPromise({
@@ -82,7 +83,7 @@ const listStudentNotificationsImpl = (
   });
 
 const findOwnedNotification = async (
-  db: Database,
+  db: DatabaseClient,
   input: { noticeId: string; userId: bigint }
 ) => {
   const numericId = toBigIntId(input.noticeId);
@@ -102,7 +103,7 @@ const findOwnedNotification = async (
 };
 
 const markStudentNotificationReadImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { noticeId: string; now: Date; userId: string }
 ) =>
   Effect.tryPromise({
@@ -144,7 +145,7 @@ const markStudentNotificationReadImpl = (
   });
 
 const markStudentNotificationsReadImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: { noticeIds?: readonly string[]; now: Date; userId: string }
 ) =>
   Effect.tryPromise({
@@ -182,7 +183,7 @@ const markStudentNotificationsReadImpl = (
   });
 
 const resolveNoticeRecordHrefImpl = (
-  db: Database,
+  db: DatabaseClient,
   input: {
     actorId: string;
     subjectSlug: string | null;
@@ -368,13 +369,17 @@ const resolveNoticeRecordHrefImpl = (
     },
   });
 
-export const createPrismaStudentNoticesRepository = (
-  db: Database
-): StudentNoticesRepositoryContract => ({
-  listStudentNotifications: (input) => listStudentNotificationsImpl(db, input),
-  markStudentNotificationRead: (input) =>
-    markStudentNotificationReadImpl(db, input),
-  markStudentNotificationsRead: (input) =>
-    markStudentNotificationsReadImpl(db, input),
-  resolveNoticeRecordHref: (input) => resolveNoticeRecordHrefImpl(db, input),
-});
+export const createPrismaStudentNoticesRepository = () => {
+  const repository: StudentNoticesRepositoryContract = {
+    listStudentNotifications: (input) =>
+      withActiveDatabase((db) => listStudentNotificationsImpl(db, input)),
+    markStudentNotificationRead: (input) =>
+      withActiveDatabase((db) => markStudentNotificationReadImpl(db, input)),
+    markStudentNotificationsRead: (input) =>
+      withActiveDatabase((db) => markStudentNotificationsReadImpl(db, input)),
+    resolveNoticeRecordHref: (input) =>
+      withActiveDatabase((db) => resolveNoticeRecordHrefImpl(db, input)),
+  };
+
+  return repository;
+};

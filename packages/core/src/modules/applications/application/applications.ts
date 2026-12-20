@@ -22,6 +22,10 @@ import type { Actor } from "@core/shared/actor";
 import { TransactionError, withTransaction } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
 
+import type {
+  ApplicationDatabaseReason,
+  ApplicationError,
+} from "./application-errors";
 import {
   applicationDatabaseError,
   applicationErrorFromIdentity,
@@ -33,6 +37,18 @@ import { ApplicationsRepository } from "./ports/applications-repository";
 
 const authorizeApplication = (input: AuthorizeInput) =>
   authorize(input).pipe(Effect.mapError(applicationErrorFromIdentity));
+
+const inApplicationTransaction = <A, R>(
+  reason: ApplicationDatabaseReason,
+  effect: Effect.Effect<A, ApplicationError, R>
+) =>
+  withTransaction(effect).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof TransactionError
+        ? applicationDatabaseError(reason, cause)
+        : cause
+    )
+  );
 
 const companyScope = (actor: Actor) =>
   actor.scopeType === "company" &&
@@ -94,15 +110,18 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.apply({
-      actorId: input.actor.userId,
-      consent: true,
-      coverNote: coverNote.length === 0 ? null : coverNote,
-      endorsementDocumentId: input.endorsementDocumentId.trim(),
-      postingId: input.postingId.trim(),
-      resumeDocumentId: input.resumeDocumentId.trim(),
-      sharingAcknowledged: true,
-    });
+    return yield* inApplicationTransaction(
+      "submit_application",
+      repository.apply({
+        actorId: input.actor.userId,
+        consent: true,
+        coverNote: coverNote.length === 0 ? null : coverNote,
+        endorsementDocumentId: input.endorsementDocumentId.trim(),
+        postingId: input.postingId.trim(),
+        resumeDocumentId: input.resumeDocumentId.trim(),
+        sharingAcknowledged: true,
+      })
+    );
   }
 );
 
@@ -122,11 +141,14 @@ export const withdrawApplication = Effect.fn(
   });
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.withdrawApplication({
-    actor: input.actor,
-    applicationId: input.applicationId,
-    reason: trimmedOrNull(input.reason),
-  });
+  return yield* inApplicationTransaction(
+    "withdraw_application",
+    repository.withdrawApplication({
+      actor: input.actor,
+      applicationId: input.applicationId,
+      reason: trimmedOrNull(input.reason),
+    })
+  );
 });
 
 export const reviewApplication = Effect.fn("applications.reviewApplication")(
@@ -156,12 +178,15 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.reviewApplication({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      note: trimmedOrNull(input.note),
-      status: input.status,
-    });
+    return yield* inApplicationTransaction(
+      "save_review",
+      repository.reviewApplication({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        note: trimmedOrNull(input.note),
+        status: input.status,
+      })
+    );
   }
 );
 
@@ -197,15 +222,18 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.addInterview({
-      actor: input.actor,
-      interview: {
-        applicationId: input.applicationId,
-        mode: input.mode,
-        notes: trimmedOrNull(input.notes),
-        scheduledAt,
-      },
-    });
+    return yield* inApplicationTransaction(
+      "record_interview",
+      repository.addInterview({
+        actor: input.actor,
+        interview: {
+          applicationId: input.applicationId,
+          mode: input.mode,
+          notes: trimmedOrNull(input.notes),
+          scheduledAt,
+        },
+      })
+    );
   }
 );
 
@@ -244,11 +272,14 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.sendOffer({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      responseDeadline,
-    });
+    return yield* inApplicationTransaction(
+      "send_offer",
+      repository.sendOffer({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        responseDeadline,
+      })
+    );
   }
 );
 
@@ -279,11 +310,14 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.withdrawOffer({
-      actor: input.actor,
-      offerId: input.offerId,
-      reason: reason.slice(0, reasonMaxLength),
-    });
+    return yield* inApplicationTransaction(
+      "withdraw_offer",
+      repository.withdrawOffer({
+        actor: input.actor,
+        offerId: input.offerId,
+        reason: reason.slice(0, reasonMaxLength),
+      })
+    );
   }
 );
 
@@ -317,13 +351,16 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
 
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.respondOffer({
-      acknowledged: input.acknowledged,
-      actor: input.actor,
-      offerId: input.offerId,
-      reason: reason.length === 0 ? null : reason,
-      response: input.response,
-    });
+    return yield* inApplicationTransaction(
+      "answer_offer",
+      repository.respondOffer({
+        acknowledged: input.acknowledged === true,
+        actor: input.actor,
+        offerId: input.offerId,
+        reason: reason.length === 0 ? null : reason,
+        response: input.response,
+      })
+    );
   }
 );
 
@@ -351,7 +388,8 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
 
     const cutoff = DateTime.toDate(now.value);
 
-    const expired = yield* withTransaction(
+    const expired = yield* inApplicationTransaction(
+      "expire_offers",
       Effect.gen(function* expireOffersTransaction() {
         const repository = yield* ApplicationsRepository;
 
@@ -397,12 +435,6 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
 
         return records;
       })
-    ).pipe(
-      Effect.mapError((cause) =>
-        cause instanceof TransactionError
-          ? applicationDatabaseError("expire_offers", cause)
-          : cause
-      )
     );
 
     const offers = expired.map((record) => ({
@@ -484,7 +516,10 @@ export const listStudentApplications = Effect.fn(
   });
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.listStudentApplications({ actor: input.actor });
+  return yield* inApplicationTransaction(
+    "read_your_applications",
+    repository.listStudentApplications({ actor: input.actor })
+  );
 });
 
 export const getStudentPublicKey = Effect.fn(
@@ -518,10 +553,13 @@ export const getStudentApplicationDetail = Effect.fn(
   });
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.getStudentApplicationDetail({
-    actor: input.actor,
-    applicationId: input.applicationId,
-  });
+  return yield* inApplicationTransaction(
+    "read_application",
+    repository.getStudentApplicationDetail({
+      actor: input.actor,
+      applicationId: input.applicationId,
+    })
+  );
 });
 
 export const getStudentApplyContext = Effect.fn(
@@ -574,10 +612,13 @@ export const confirmInterviewAttendance = Effect.fn(
   });
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.confirmInterview({
-    actor: input.actor,
-    applicationId: input.applicationId,
-  });
+  return yield* inApplicationTransaction(
+    "confirm_interview",
+    repository.confirmInterview({
+      actor: input.actor,
+      applicationId: input.applicationId,
+    })
+  );
 });
 
 export const requestInterviewReschedule = Effect.fn(
@@ -607,11 +648,14 @@ export const requestInterviewReschedule = Effect.fn(
 
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.requestInterviewReschedule({
-    actor: input.actor,
-    applicationId: input.applicationId,
-    reason,
-  });
+  return yield* inApplicationTransaction(
+    "request_interview_time",
+    repository.requestInterviewReschedule({
+      actor: input.actor,
+      applicationId: input.applicationId,
+      reason,
+    })
+  );
 });
 
 export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
@@ -625,7 +669,10 @@ export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
     });
     const repository = yield* ApplicationsRepository;
 
-    return yield* repository.listStudentOffers({ actor: input.actor });
+    return yield* inApplicationTransaction(
+      "read_your_offers",
+      repository.listStudentOffers({ actor: input.actor })
+    );
   }
 );
 
@@ -642,10 +689,13 @@ export const getStudentOfferDetail = Effect.fn(
   });
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.getStudentOfferDetail({
-    actor: input.actor,
-    offerId: input.offerId,
-  });
+  return yield* inApplicationTransaction(
+    "read_offer",
+    repository.getStudentOfferDetail({
+      actor: input.actor,
+      offerId: input.offerId,
+    })
+  );
 });
 
 export const compareStudentOffers = Effect.fn(
@@ -665,10 +715,13 @@ export const compareStudentOffers = Effect.fn(
 
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.compareStudentOffers({
-    actor: input.actor,
-    offerIds: input.offerIds,
-  });
+  return yield* inApplicationTransaction(
+    "compare_offers",
+    repository.compareStudentOffers({
+      actor: input.actor,
+      offerIds: input.offerIds,
+    })
+  );
 });
 
 export const getStudentApplicationDocument = Effect.fn(
@@ -737,5 +790,8 @@ export const recordStudentDocumentUpload = Effect.fn(
 
   const repository = yield* ApplicationsRepository;
 
-  return yield* repository.recordStudentDocumentUpload(input);
+  return yield* inApplicationTransaction(
+    "record_uploaded_file",
+    repository.recordStudentDocumentUpload(input)
+  );
 });
