@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
   notificationNotFoundError,
@@ -426,8 +426,9 @@ const retryNotificationImpl = (
     );
 
     yield* createJobFor(db, copied, noticeInput);
-    yield* dbCall("resend_notice", async () => {
-      await appendAuditRow(db, {
+
+    const auditEvents: AuditInput[] = [
+      {
         action: "notice.resend",
         actorId: input.actorId,
         actorRole: input.actorRole,
@@ -435,18 +436,20 @@ const retryNotificationImpl = (
         outcome: "done",
         targetId: String(current.recipientId),
         targetType: "user",
-      });
-    });
+      },
+    ];
 
     const refreshed = yield* dbCall(
       "resend_notice",
       async () => await jobsByNotification(db, [copied.id])
     );
 
-    return yield* decode(
+    const notice = yield* decode(
       "resend_notice",
       notificationRowOf(copied, refreshed.get(String(copied.id)) ?? null)
     );
+
+    return { auditEvents, notice };
   });
 
 export const createPrismaNoticeOutboxRepository = () =>

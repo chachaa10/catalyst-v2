@@ -42,6 +42,7 @@ import {
   notificationNotFoundError,
   notificationValidationError,
 } from "./notification-errors";
+import { recordNotificationAudits } from "./notification-event-recording";
 import { InboxReadsRepository } from "./ports/inbox-reads-repository";
 import { InboxWritesRepository } from "./ports/inbox-writes-repository";
 import { inNotificationTransaction } from "./transaction";
@@ -422,13 +423,19 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
 
     return yield* inNotificationTransaction(
       "send_message",
-      writes.createInboxMessage({
-        actorId: input.actor.userId,
-        attachments: input.attachments,
-        body: input.body,
-        now: input.now,
-        slug,
-        threadId: candidate.id,
+      Effect.gen(function* sendInboxMessageTransaction() {
+        const outcome = yield* writes.createInboxMessage({
+          actorId: input.actor.userId,
+          attachments: input.attachments,
+          body: input.body,
+          now: input.now,
+          slug,
+          threadId: candidate.id,
+        });
+
+        yield* recordNotificationAudits(outcome.auditEvents, "send_message");
+
+        return { duplicate: outcome.duplicate, message: outcome.message };
       })
     );
   }
@@ -548,16 +555,27 @@ export const startOrResumeInboxThread = Effect.fn(
     } satisfies InboxStartResult;
   }
 
+  const { audience } = subject;
+
   const created = yield* inNotificationTransaction(
     "start_conversation",
-    writes.createInboxThread({
-      actorId: input.actor.userId,
-      audience: subject.audience,
-      now: input.now,
-      subjectId: subject.subjectId,
-      subjectSlug: subject.subjectSlug,
-      subjectType: input.subjectType,
-      title: subject.threadTitle,
+    Effect.gen(function* startOrResumeInboxThreadTransaction() {
+      const outcome = yield* writes.createInboxThread({
+        actorId: input.actor.userId,
+        audience,
+        now: input.now,
+        subjectId: subject.subjectId,
+        subjectSlug: subject.subjectSlug,
+        subjectType: input.subjectType,
+        title: subject.threadTitle,
+      });
+
+      yield* recordNotificationAudits(
+        outcome.auditEvents,
+        "start_conversation"
+      );
+
+      return { slug: outcome.slug };
     })
   );
 
@@ -665,17 +683,29 @@ export const startAnnouncementInquiry = Effect.fn(
     ? `msg-${nonce}`
     : `msg-${randomUUID()}`;
 
+  const { audience } = subject;
+
   const saved = yield* inNotificationTransaction(
     "send_question",
-    writes.saveAnnouncementInquiry({
-      actorId: input.actor.userId,
-      audience: subject.audience,
-      body: input.body,
-      messageSlug,
-      now: input.now,
-      subjectId: subject.subjectId,
-      subjectSlug: subject.subjectSlug,
-      title: subject.threadTitle,
+    Effect.gen(function* startAnnouncementInquiryTransaction() {
+      const outcome = yield* writes.saveAnnouncementInquiry({
+        actorId: input.actor.userId,
+        audience,
+        body: input.body,
+        messageSlug,
+        now: input.now,
+        subjectId: subject.subjectId,
+        subjectSlug: subject.subjectSlug,
+        title: subject.threadTitle,
+      });
+
+      yield* recordNotificationAudits(outcome.auditEvents, "send_question");
+
+      return {
+        created: outcome.created,
+        message: outcome.message,
+        slug: outcome.slug,
+      };
     })
   );
 
