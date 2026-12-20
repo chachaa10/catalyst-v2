@@ -1,6 +1,7 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   addDaysToDateOnly,
+  decideWar,
   deleteJournalEntry,
   deleteJournalNote,
   deleteWarDraft,
@@ -21,13 +22,33 @@ import {
   saveTimeRecord,
   saveWarDraft,
   startOfWeekDateOnly,
+  submitSignedWar,
   submitTimeRecord,
   voidTimeRecord,
 } from "@catalyst-v2/core/ojt-records";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
+
+const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
+  A,
+  E extends { code: string; message: string },
+  R,
+>(effect: Effect.Effect<A, E, R>) {
+  return yield* effect.pipe(
+    Effect.match({
+      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onSuccess: () => ({ code: "ok", message: "" }),
+    })
+  );
+});
+
+const forbidden = {
+  code: "FORBIDDEN",
+  message: "You do not have permission for this action.",
+};
 
 interface BaseSeed {
   readonly adviser: Actor;
@@ -135,29 +156,40 @@ const seedBase = async (db: Database) => {
   } satisfies BaseSeed;
 };
 
-const makeStudent = async (db: Database, base: BaseSeed) => {
+interface StudentSeedOptions {
+  readonly email?: string;
+  readonly enrollmentSlug?: string;
+  readonly slug?: string;
+  readonly studentCode?: string;
+}
+
+const makeStudent = async (
+  db: Database,
+  base: BaseSeed,
+  options: StudentSeedOptions = {}
+) => {
   const user = await db.user.create({
     data: {
-      email: "student-records@test.local",
+      email: options.email ?? "student-records@test.local",
       givenName: "Mika",
       institutionId: base.institutionId,
       name: "Mika Records",
       role: "student",
-      slug: "student-records",
+      slug: options.slug ?? "student-records",
       status: "active",
       surname: "Records",
     },
   });
 
   await db.studentProfile.create({
-    data: { studentId: "20260089", userId: user.id },
+    data: { studentId: options.studentCode ?? "20260089", userId: user.id },
   });
 
   const enrollment = await db.enrollment.create({
     data: {
       programId: base.programId,
       sectionId: base.sectionId,
-      slug: "enrollment-records",
+      slug: options.enrollmentSlug ?? "enrollment-records",
       studentId: user.id,
       termId: base.termId,
       yearLevel: 3,
@@ -177,8 +209,7 @@ const makeStudent = async (db: Database, base: BaseSeed) => {
   };
 };
 
-const currentWeekStart = () =>
-  startOfWeekDateOnly(manilaDateOnly(new Date()));
+const currentWeekStart = () => startOfWeekDateOnly(manilaDateOnly(new Date()));
 
 const makePlacement = async (
   db: Database,
@@ -209,6 +240,26 @@ const makePlacement = async (
     },
   });
 };
+
+const makeCleanFile = async (
+  db: Database,
+  input: {
+    fileName: string;
+    slug: string;
+    uploaderId: bigint;
+  }
+) =>
+  await db.file.create({
+    data: {
+      mimeType: "application/pdf",
+      originalFilename: input.fileName,
+      scanStatus: "clean",
+      sizeBytes: 2048n,
+      slug: input.slug,
+      storageKey: `test/${input.slug}.pdf`,
+      uploadedById: input.uploaderId,
+    },
+  });
 
 describe("OJT records through the ojt-records facade", () => {
   afterAll(async () => {
@@ -317,7 +368,9 @@ describe("OJT records through the ojt-records facade", () => {
         })
       );
 
-      const records = await run(readStudentOjtRecords({ actor: student.actor }));
+      const records = await run(
+        readStudentOjtRecords({ actor: student.actor })
+      );
 
       const detail = await run(
         readStudentOjtRecordDetail({
@@ -419,9 +472,7 @@ describe("OJT records through the ojt-records facade", () => {
         })
       );
 
-      const narratives = await run(
-        listNarrativeQueue({ actor: base.adviser })
-      );
+      const narratives = await run(listNarrativeQueue({ actor: base.adviser }));
 
       const warQueue = await run(listWarQueue({ actor: base.adviser }));
 
@@ -429,9 +480,7 @@ describe("OJT records through the ojt-records facade", () => {
         deleteWarDraft({ actor: student.actor, weekStart })
       );
 
-      const afterDelete = await run(
-        listWarReports({ actor: student.actor })
-      );
+      const afterDelete = await run(listWarReports({ actor: student.actor }));
 
       expect({
         deleted,
@@ -503,6 +552,820 @@ describe("OJT records through the ojt-records facade", () => {
           status: "draft",
           totalMinutes: 120,
           workedDays: 1,
+        },
+      });
+    });
+  });
+
+  it("creates, edits, and deletes journal notes with ownership and role denials", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const otherStudent = await makeStudent(db, base, {
+        email: "student-records-other@test.local",
+        enrollmentSlug: "enrollment-records-other",
+        slug: "student-records-other",
+        studentCode: "20260090",
+      });
+
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const officialStart = addDaysToDateOnly(weekStart, -14);
+
+      await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-journal",
+      });
+      await makePlacement(db, base, otherStudent, {
+        officialStartDate: officialStart,
+        slug: "placement-journal-other",
+      });
+
+      const created = await run(
+        saveJournalNote({
+          actor: student.actor,
+          body: "Reviewed the onboarding checklist.",
+          entryDate: weekStart,
+        })
+      );
+
+      const edited = await run(
+        saveJournalNote({
+          actor: student.actor,
+          body: "Reviewed the onboarding checklist and shadowed support tickets.",
+          entryDate: weekStart,
+          entryId: created.entry.id,
+        })
+      );
+
+      const workspace = await run(
+        readJournalWorkspace({
+          actor: student.actor,
+          date: weekStart,
+          search: null,
+        })
+      );
+
+      const otherUpdate = await run(
+        outcomeOf(
+          saveJournalNote({
+            actor: otherStudent.actor,
+            body: "Take over the note",
+            entryDate: weekStart,
+            entryId: created.entry.id,
+          })
+        )
+      );
+
+      const otherDelete = await run(
+        outcomeOf(
+          deleteJournalNote({
+            actor: otherStudent.actor,
+            entryId: created.entry.id,
+          })
+        )
+      );
+
+      const otherWorkspace = await run(
+        readJournalWorkspace({
+          actor: otherStudent.actor,
+          date: weekStart,
+          search: null,
+        })
+      );
+
+      const roleDenials = {
+        delete: await run(
+          outcomeOf(
+            deleteJournalNote({
+              actor: base.adviser,
+              entryId: created.entry.id,
+            })
+          )
+        ),
+        read: await run(
+          outcomeOf(
+            readJournalWorkspace({
+              actor: base.adviser,
+              date: weekStart,
+              search: null,
+            })
+          )
+        ),
+        save: await run(
+          outcomeOf(
+            saveJournalNote({
+              actor: base.adviser,
+              body: "Adviser note attempt",
+              entryDate: weekStart,
+            })
+          )
+        ),
+      };
+
+      const deleted = await run(
+        deleteJournalNote({
+          actor: student.actor,
+          entryId: created.entry.id,
+        })
+      );
+
+      const workspaceAfterDelete = await run(
+        readJournalWorkspace({
+          actor: student.actor,
+          date: weekStart,
+          search: null,
+        })
+      );
+
+      expect({
+        created: {
+          body: created.entry.body,
+          created: created.created,
+          entryDate: created.entry.entryDate,
+          previousBody: created.previousBody,
+        },
+        deleted,
+        edited: {
+          body: edited.entry.body,
+          created: edited.created,
+          previousBody: edited.previousBody,
+          sameId: edited.entry.id === created.entry.id,
+        },
+        otherDelete,
+        otherUpdate,
+        otherWorkspace:
+          otherWorkspace.kind === "ready"
+            ? otherWorkspace.entries
+            : otherWorkspace.kind,
+        roleDenials,
+        workspace:
+          workspace.kind === "ready"
+            ? workspace.entries.map((entry) => ({
+                body: entry.body,
+                entryDate: entry.entryDate,
+              }))
+            : workspace.kind,
+        workspaceAfterDelete:
+          workspaceAfterDelete.kind === "ready"
+            ? workspaceAfterDelete.entries
+            : workspaceAfterDelete.kind,
+      }).toStrictEqual({
+        created: {
+          body: "Reviewed the onboarding checklist.",
+          created: true,
+          entryDate: weekStart,
+          previousBody: null,
+        },
+        deleted: { entryDate: weekStart, id: created.entry.id },
+        edited: {
+          body: "Reviewed the onboarding checklist and shadowed support tickets.",
+          created: false,
+          previousBody: "Reviewed the onboarding checklist.",
+          sameId: true,
+        },
+        otherDelete: { code: "NOT_FOUND", message: "Journal entry not found." },
+        otherUpdate: { code: "NOT_FOUND", message: "Journal entry not found." },
+        otherWorkspace: [],
+        roleDenials: {
+          delete: forbidden,
+          read: forbidden,
+          save: forbidden,
+        },
+        workspace: [
+          {
+            body: "Reviewed the onboarding checklist and shadowed support tickets.",
+            entryDate: weekStart,
+          },
+        ],
+        workspaceAfterDelete: [],
+      });
+    });
+  });
+
+  it("saves and corrects time records, rejecting duplicate, locked, overlapping and wrong-role entries", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const otherStudent = await makeStudent(db, base, {
+        email: "student-time-other@test.local",
+        enrollmentSlug: "enrollment-time-other",
+        slug: "student-time-other",
+        studentCode: "20260091",
+      });
+
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const tuesday = addDaysToDateOnly(weekStart, 1);
+      const wednesday = addDaysToDateOnly(weekStart, 2);
+      const officialStart = addDaysToDateOnly(weekStart, -14);
+
+      await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-time",
+      });
+      await makePlacement(db, base, otherStudent, {
+        officialStartDate: officialStart,
+        slug: "placement-time-other",
+      });
+
+      const mondaySaved = await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: 0,
+          endTime: "11:00",
+          entryId: null,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: weekStart,
+        })
+      );
+
+      const mondaySlug = mondaySaved.records[0]?.slug ?? "";
+
+      const tuesdaySaved = await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: 0,
+          endTime: "11:00",
+          entryId: null,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: tuesday,
+        })
+      );
+
+      const tuesdaySlug = tuesdaySaved.records[0]?.slug ?? "";
+
+      const duplicateDate = await run(
+        outcomeOf(
+          saveTimeRecord({
+            actor: student.actor,
+            breakMinutes: 0,
+            endTime: "11:00",
+            entryId: null,
+            excessExplanation: null,
+            intervals: [],
+            mode: "simple",
+            offScheduleExplanation: null,
+            startTime: "09:00",
+            workDate: tuesday,
+          })
+        )
+      );
+
+      const corrected = await run(
+        saveTimeRecord({
+          actor: student.actor,
+          breakMinutes: 30,
+          endTime: "12:00",
+          entryId: mondaySlug,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: weekStart,
+        })
+      );
+
+      const moveConflict = await run(
+        outcomeOf(
+          saveTimeRecord({
+            actor: student.actor,
+            breakMinutes: 0,
+            endTime: "14:00",
+            entryId: mondaySlug,
+            excessExplanation: null,
+            intervals: [],
+            mode: "simple",
+            offScheduleExplanation: null,
+            startTime: "13:00",
+            workDate: tuesday,
+          })
+        )
+      );
+
+      const overlap = await run(
+        outcomeOf(
+          saveTimeRecord({
+            actor: student.actor,
+            breakMinutes: null,
+            endTime: null,
+            entryId: null,
+            excessExplanation: null,
+            intervals: [
+              { end: "11:00", start: "09:00" },
+              { end: "12:00", start: "10:00" },
+            ],
+            mode: "intervals",
+            offScheduleExplanation: null,
+            startTime: null,
+            workDate: wednesday,
+          })
+        )
+      );
+
+      const submitted = await run(
+        submitTimeRecord({
+          actor: student.actor,
+          slug: tuesdaySlug,
+        })
+      );
+
+      const lockedCorrection = await run(
+        outcomeOf(
+          saveTimeRecord({
+            actor: student.actor,
+            breakMinutes: 0,
+            endTime: "10:00",
+            entryId: tuesdaySlug,
+            excessExplanation: null,
+            intervals: [],
+            mode: "simple",
+            offScheduleExplanation: null,
+            startTime: "09:00",
+            workDate: tuesday,
+          })
+        )
+      );
+
+      const ownershipDenials = {
+        correct: await run(
+          outcomeOf(
+            saveTimeRecord({
+              actor: otherStudent.actor,
+              breakMinutes: 0,
+              endTime: "10:00",
+              entryId: mondaySlug,
+              excessExplanation: null,
+              intervals: [],
+              mode: "simple",
+              offScheduleExplanation: null,
+              startTime: "09:00",
+              workDate: weekStart,
+            })
+          )
+        ),
+        submit: await run(
+          outcomeOf(
+            submitTimeRecord({
+              actor: otherStudent.actor,
+              slug: mondaySlug,
+            })
+          )
+        ),
+        void: await run(
+          outcomeOf(
+            voidTimeRecord({
+              actor: otherStudent.actor,
+              slug: mondaySlug,
+            })
+          )
+        ),
+      };
+
+      const roleDenials = {
+        save: await run(
+          outcomeOf(
+            saveTimeRecord({
+              actor: base.adviser,
+              breakMinutes: 0,
+              endTime: "10:00",
+              entryId: null,
+              excessExplanation: null,
+              intervals: [],
+              mode: "simple",
+              offScheduleExplanation: null,
+              startTime: "09:00",
+              workDate: wednesday,
+            })
+          )
+        ),
+        submit: await run(
+          outcomeOf(
+            submitTimeRecord({
+              actor: base.adviser,
+              slug: mondaySlug,
+            })
+          )
+        ),
+      };
+
+      const workspace = await run(
+        readTimeWorkspace({
+          actor: student.actor,
+          date: weekStart,
+          week: weekStart,
+        })
+      );
+
+      expect({
+        corrected: {
+          created: corrected.created,
+          previous: corrected.previous,
+          record: corrected.records[0],
+        },
+        duplicateDate,
+        lockedCorrection,
+        mondaySaved: {
+          created: mondaySaved.created,
+          record: mondaySaved.records[0],
+        },
+        moveConflict,
+        overlap,
+        ownershipDenials,
+        roleDenials,
+        submitted: {
+          status: submitted.status,
+          workDate: submitted.workDate,
+        },
+        workspace:
+          workspace.kind === "ready"
+            ? {
+                kind: workspace.kind,
+                selectedRecord:
+                  workspace.selectedRecord === null
+                    ? null
+                    : {
+                        breakMinutes: workspace.selectedRecord.breakMinutes,
+                        renderedMinutes:
+                          workspace.selectedRecord.renderedMinutes,
+                        status: workspace.selectedRecord.status,
+                        timeIn: workspace.selectedRecord.timeIn,
+                        timeOut: workspace.selectedRecord.timeOut,
+                        workDate: workspace.selectedRecord.workDate,
+                      },
+              }
+            : { kind: workspace.kind },
+      }).toStrictEqual({
+        corrected: {
+          created: false,
+          previous: {
+            breakMinutes: 0,
+            renderedMinutes: 120,
+            status: "draft",
+            timeIn: "09:00",
+            timeOut: "11:00",
+          },
+          record: {
+            breakMinutes: 30,
+            excessMinutes: 0,
+            offSchedule: false,
+            renderedMinutes: 150,
+            slug: mondaySlug,
+            status: "draft",
+            timeIn: "09:00",
+            timeOut: "12:00",
+            workDate: weekStart,
+          },
+        },
+        duplicateDate: {
+          code: "CONFLICT",
+          message:
+            "This date already has a time record. Edit the existing record instead.",
+        },
+        lockedCorrection: {
+          code: "CONFLICT",
+          message:
+            "This record is waiting for adviser review. It is locked while your adviser reviews it.",
+        },
+        mondaySaved: {
+          created: true,
+          record: {
+            breakMinutes: 0,
+            excessMinutes: 0,
+            offSchedule: false,
+            renderedMinutes: 120,
+            slug: mondaySlug,
+            status: "draft",
+            timeIn: "09:00",
+            timeOut: "11:00",
+            workDate: weekStart,
+          },
+        },
+        moveConflict: {
+          code: "CONFLICT",
+          message:
+            "This date already has a time record. Edit the existing record instead.",
+        },
+        overlap: {
+          code: "VALIDATION",
+          message: "Work intervals must not overlap. Check interval 2.",
+        },
+        ownershipDenials: {
+          correct: { code: "NOT_FOUND", message: "Time record not found." },
+          submit: { code: "NOT_FOUND", message: "Time record not found." },
+          void: { code: "NOT_FOUND", message: "Time record not found." },
+        },
+        roleDenials: {
+          save: forbidden,
+          submit: forbidden,
+        },
+        submitted: { status: "submitted", workDate: tuesday },
+        workspace: {
+          kind: "ready",
+          selectedRecord: {
+            breakMinutes: 30,
+            renderedMinutes: 150,
+            status: "draft",
+            timeIn: "09:00",
+            timeOut: "12:00",
+            workDate: weekStart,
+          },
+        },
+      });
+    });
+  });
+
+  it("runs weekly report draft, submit, return and record decisions with role denials", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const officialStart = addDaysToDateOnly(weekStart, -21);
+
+      await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-war-lifecycle",
+      });
+
+      const firstFile = await makeCleanFile(db, {
+        fileName: "signed-week-1.pdf",
+        slug: "war-file-1",
+        uploaderId: student.id,
+      });
+
+      const secondFile = await makeCleanFile(db, {
+        fileName: "signed-week-1-revised.pdf",
+        slug: "war-file-2",
+        uploaderId: student.id,
+      });
+
+      const firstHash = "a".repeat(64);
+      const secondHash = "b".repeat(64);
+
+      const draft = await run(
+        saveWarDraft({
+          actor: student.actor,
+          days: [
+            {
+              accomplishments: "Built the onboarding flow.",
+              netMinutes: 120,
+              ranges: [{ endMinute: 660, startMinute: 540 }],
+              workDate: weekStart,
+            },
+          ],
+          department: "IT",
+          supervisorContact: "supervisor@records.test",
+          supervisorName: "Sam Supervisor",
+          weekStart,
+        })
+      );
+
+      const submitted = await run(
+        submitSignedWar({
+          actor: student.actor,
+          contentSha256: firstHash,
+          documentId: firstFile.slug,
+          weekStart,
+        })
+      );
+
+      const { reportId } = submitted;
+
+      const queueAfterSubmit = await run(listWarQueue({ actor: base.adviser }));
+
+      const roleDenials = {
+        adviserSaveDraft: await run(
+          outcomeOf(
+            saveWarDraft({
+              actor: base.adviser,
+              days: [
+                {
+                  accomplishments: "Adviser draft attempt",
+                  netMinutes: 120,
+                  ranges: [{ endMinute: 660, startMinute: 540 }],
+                  workDate: weekStart,
+                },
+              ],
+              department: "IT",
+              supervisorContact: "supervisor@records.test",
+              supervisorName: "Sam Supervisor",
+              weekStart,
+            })
+          )
+        ),
+        adviserSubmit: await run(
+          outcomeOf(
+            submitSignedWar({
+              actor: base.adviser,
+              contentSha256: firstHash,
+              documentId: firstFile.slug,
+              weekStart,
+            })
+          )
+        ),
+        studentDecide: await run(
+          outcomeOf(
+            decideWar({
+              actor: student.actor,
+              decision: "record",
+              recordedMinutes: 120,
+              submissionId: reportId,
+            })
+          )
+        ),
+      };
+
+      const returned = await run(
+        decideWar({
+          actor: base.adviser,
+          decision: "return",
+          reason: "Add more detail on the testing work.",
+          submissionId: reportId,
+        })
+      );
+
+      const queueAfterReturn = await run(listWarQueue({ actor: base.adviser }));
+
+      const weekAfterReturn = await run(
+        readStudentWarWeek({
+          actor: student.actor,
+          copyJournalSlug: null,
+          week: weekStart,
+        })
+      );
+
+      const revisedDraft = await run(
+        saveWarDraft({
+          actor: student.actor,
+          days: [
+            {
+              accomplishments: "Built and tested the onboarding flow.",
+              netMinutes: 120,
+              ranges: [{ endMinute: 660, startMinute: 540 }],
+              workDate: weekStart,
+            },
+          ],
+          department: "IT",
+          supervisorContact: "supervisor@records.test",
+          supervisorName: "Sam Supervisor",
+          weekStart,
+        })
+      );
+
+      const resubmitted = await run(
+        submitSignedWar({
+          actor: student.actor,
+          contentSha256: secondHash,
+          documentId: secondFile.slug,
+          weekStart,
+        })
+      );
+
+      const recorded = await run(
+        decideWar({
+          actor: base.adviser,
+          decision: "record",
+          recordedMinutes: 120,
+          submissionId: reportId,
+        })
+      );
+
+      const queueAfterRecord = await run(listWarQueue({ actor: base.adviser }));
+
+      const weekAfterRecord = await run(
+        readStudentWarWeek({
+          actor: student.actor,
+          copyJournalSlug: null,
+          week: weekStart,
+        })
+      );
+
+      expect({
+        draft: {
+          days: draft.days.length,
+          weekStart: draft.weekStart,
+          weeklyMinutes: draft.weeklyMinutes,
+        },
+        queueAfterRecord: queueAfterRecord.length,
+        queueAfterReturn: queueAfterReturn.length,
+        queueAfterSubmit: queueAfterSubmit.map((row) => ({
+          reportId: row.reportId,
+          status: row.status,
+          studentName: row.studentName,
+        })),
+        recorded: {
+          recordedMinutes: recorded.recordedMinutes,
+          reportId: recorded.reportId,
+          returnReason: recorded.returnReason,
+          status: recorded.status,
+        },
+        resubmitted: {
+          contentSha256: resubmitted.contentSha256,
+          documentId: resubmitted.documentId,
+          reportId: resubmitted.reportId,
+          status: resubmitted.status,
+        },
+        returned: {
+          recordedMinutes: returned.recordedMinutes,
+          reportId: returned.reportId,
+          returnReason: returned.returnReason,
+          status: returned.status,
+        },
+        revisedDraft: {
+          days: revisedDraft.days.length,
+          weeklyMinutes: revisedDraft.weeklyMinutes,
+        },
+        roleDenials,
+        submitted: {
+          contentSha256: submitted.contentSha256,
+          documentId: submitted.documentId,
+          reportId: submitted.reportId,
+          status: submitted.status,
+          studentName: submitted.studentName,
+        },
+        weekAfterRecord:
+          weekAfterRecord.kind === "ready"
+            ? {
+                editable: weekAfterRecord.editable,
+                kind: weekAfterRecord.kind,
+                status: weekAfterRecord.status,
+              }
+            : { kind: weekAfterRecord.kind },
+        weekAfterReturn:
+          weekAfterReturn.kind === "ready"
+            ? {
+                editable: weekAfterReturn.editable,
+                kind: weekAfterReturn.kind,
+                status: weekAfterReturn.status,
+              }
+            : { kind: weekAfterReturn.kind },
+      }).toStrictEqual({
+        draft: {
+          days: 1,
+          weekStart: new Date(weekStart).toISOString(),
+          weeklyMinutes: 120,
+        },
+        queueAfterRecord: 0,
+        queueAfterReturn: 0,
+        queueAfterSubmit: [
+          {
+            reportId,
+            status: "in_review",
+            studentName: "Mika Records",
+          },
+        ],
+        recorded: {
+          recordedMinutes: 120,
+          reportId,
+          returnReason: null,
+          status: "recorded",
+        },
+        resubmitted: {
+          contentSha256: secondHash,
+          documentId: secondFile.slug,
+          reportId,
+          status: "in_review",
+        },
+        returned: {
+          recordedMinutes: null,
+          reportId,
+          returnReason: "Add more detail on the testing work.",
+          status: "returned",
+        },
+        revisedDraft: {
+          days: 1,
+          weeklyMinutes: 120,
+        },
+        roleDenials: {
+          adviserSaveDraft: forbidden,
+          adviserSubmit: forbidden,
+          studentDecide: forbidden,
+        },
+        submitted: {
+          contentSha256: firstHash,
+          documentId: firstFile.slug,
+          reportId,
+          status: "in_review",
+          studentName: "Mika Records",
+        },
+        weekAfterRecord: {
+          editable: false,
+          kind: "ready",
+          status: "approved",
+        },
+        weekAfterReturn: {
+          editable: true,
+          kind: "ready",
+          status: "needs_revision",
         },
       });
     });
