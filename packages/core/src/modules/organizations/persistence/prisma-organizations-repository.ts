@@ -314,6 +314,44 @@ const asOrganizationsError = (
   return organizationsDatabaseError(reason, cause);
 };
 
+const employerActorIdFor = (actorId: string) => {
+  const parsed = toBigIntId(actorId);
+
+  if (parsed === null) {
+    throw organizationsValidationError("employer_account_invalid");
+  }
+
+  return parsed;
+};
+
+const employerInstitutionFor = async (
+  tx: DatabaseClient,
+  accountRow: { institutionId: bigint | null } | null
+) => {
+  const account =
+    accountRow === null
+      ? null
+      : decodeRow(accountInstitutionRowSchema, accountRow);
+
+  const fallbackInstitutionRow = await tx.institution.findFirst({
+    select: { id: true },
+    orderBy: { id: "asc" },
+  });
+
+  const fallbackInstitution =
+    fallbackInstitutionRow === null
+      ? null
+      : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
+
+  const institution = account?.institutionId ?? fallbackInstitution?.id;
+
+  if (institution === undefined || institution === null) {
+    throw organizationsDatabaseError("institution_missing");
+  }
+
+  return institution;
+};
+
 const runWithClient = async <A>(
   client: DatabaseClient,
   run: (tx: DatabaseClient) => Promise<A>
@@ -476,12 +514,12 @@ const notifyMembershipAdmins = async (
     now: Date;
   }
 ) => {
-  const admins = (
-    await tx.user.findMany({
-      select: { email: true, id: true },
-      where: { role: "admin", status: "active" },
-    })
-  ).map((row) => decodeRow(adminEmailRowSchema, row));
+  const adminRows = await tx.user.findMany({
+    select: { email: true, id: true },
+    where: { role: "admin", status: "active" },
+  });
+
+  const admins = adminRows.map((row) => decodeRow(adminEmailRowSchema, row));
 
   await Promise.all(
     admins.map(async (admin) => {
@@ -571,15 +609,17 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_companies"),
         try: async () => {
-          const rows = (
-            await db.company.findMany({
-              select: { address: true, registeredName: true, slug: true },
-              where: {
-                address: { contains: input.address, mode: "insensitive" },
-                archivedAt: null,
-              },
-            })
-          ).map((row) => decodeRow(addressCompanyRowSchema, row));
+          const rawRows = await db.company.findMany({
+            select: { address: true, registeredName: true, slug: true },
+            where: {
+              address: { contains: input.address, mode: "insensitive" },
+              archivedAt: null,
+            },
+          });
+
+          const rows = rawRows.map((row) =>
+            decodeRow(addressCompanyRowSchema, row)
+          );
 
           return rows.map((row) => ({
             address: row.address,
@@ -593,18 +633,20 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_placements"),
         try: async () => {
-          const rows = (
-            await db.placement.findMany({
-              include: {
-                company: { select: { registeredName: true } },
-                enrollment: { select: { yearLevel: true } },
-                program: { select: { abbreviation: true } },
-                student: { select: { name: true } },
-              },
-              orderBy: { confirmedAt: "desc" },
-              where: { company: { slug: input.companyId } },
-            })
-          ).map((row) => decodeRow(companyPlacementRowSchema, row));
+          const rawRows = await db.placement.findMany({
+            include: {
+              company: { select: { registeredName: true } },
+              enrollment: { select: { yearLevel: true } },
+              program: { select: { abbreviation: true } },
+              student: { select: { name: true } },
+            },
+            orderBy: { confirmedAt: "desc" },
+            where: { company: { slug: input.companyId } },
+          });
+
+          const rows = rawRows.map((row) =>
+            decodeRow(companyPlacementRowSchema, row)
+          );
 
           const search = input.search.trim().toLocaleLowerCase("en-PH");
 
@@ -1001,38 +1043,14 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         catch: (cause) => asOrganizationsError(cause, "create_company"),
         try: async () =>
           await runWithClient(db, async (tx) => {
-            const actorId = toBigIntId(input.actorId);
-
-            if (actorId === null) {
-              throw organizationsValidationError("employer_account_invalid");
-            }
+            const actorId = employerActorIdFor(input.actorId);
 
             const accountRow = await tx.user.findUnique({
               select: { institutionId: true },
               where: { id: actorId },
             });
 
-            const account =
-              accountRow === null
-                ? null
-                : decodeRow(accountInstitutionRowSchema, accountRow);
-
-            const fallbackInstitutionRow = await tx.institution.findFirst({
-              select: { id: true },
-              orderBy: { id: "asc" },
-            });
-
-            const fallbackInstitution =
-              fallbackInstitutionRow === null
-                ? null
-                : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
-
-            const institution =
-              account?.institutionId ?? fallbackInstitution?.id;
-
-            if (institution === undefined || institution === null) {
-              throw organizationsDatabaseError("institution_missing");
-            }
+            const institution = await employerInstitutionFor(tx, accountRow);
 
             const company = decodeRow(
               idSlugRowSchema,
@@ -1083,11 +1101,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         catch: (cause) => asOrganizationsError(cause, "create_company"),
         try: async () =>
           await runWithClient(db, async (tx) => {
-            const actorId = toBigIntId(input.actorId);
-
-            if (actorId === null) {
-              throw organizationsValidationError("employer_account_invalid");
-            }
+            const actorId = employerActorIdFor(input.actorId);
 
             const accountRow = await tx.user.findUnique({
               select: { institutionId: true },
@@ -1098,24 +1112,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsValidationError("employer_account_invalid");
             }
 
-            const account = decodeRow(accountInstitutionRowSchema, accountRow);
-
-            const fallbackInstitutionRow = await tx.institution.findFirst({
-              select: { id: true },
-              orderBy: { id: "asc" },
-            });
-
-            const fallbackInstitution =
-              fallbackInstitutionRow === null
-                ? null
-                : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
-
-            const institution =
-              account.institutionId ?? fallbackInstitution?.id;
-
-            if (institution === undefined || institution === null) {
-              throw organizationsDatabaseError("institution_missing");
-            }
+            const institution = await employerInstitutionFor(tx, accountRow);
 
             const company = decodeRow(
               idSlugRowSchema,

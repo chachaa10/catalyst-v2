@@ -318,7 +318,9 @@ const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
 const loadGrantRows = async (
   client: Pick<DatabaseClient, "permissionGrant">
 ) => {
-  const stored = (await client.permissionGrant.findMany()).map((row) =>
+  const storedRows = await client.permissionGrant.findMany();
+
+  const stored = storedRows.map((row) =>
     decodeRow(permissionGrantRowSchema, row)
   );
 
@@ -740,13 +742,15 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
 
           const user = decodeRow(accountSecurityRowSchema, userRow);
 
-          const sessions = (
-            await db.session.findMany({
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-              select: sessionSelect,
-              where: { expiresAt: { gt: input.now }, userId: user.id },
-            })
-          ).map((row) => decodeRow(sessionSecurityRowSchema, row));
+          const sessionRows = await db.session.findMany({
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: sessionSelect,
+            where: { expiresAt: { gt: input.now }, userId: user.id },
+          });
+
+          const sessions = sessionRows.map((row) =>
+            decodeRow(sessionSecurityRowSchema, row)
+          );
 
           return {
             email: user.email,

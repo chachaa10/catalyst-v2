@@ -22,10 +22,7 @@ import type { RecruitmentSubmissionStatus } from "@core/modules/verification/dom
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -224,12 +221,12 @@ const isOpenStatus = (status: RecruitmentSubmissionStatus | null) =>
   status === "in_review" || status === "returned";
 
 const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
-  const files = (
-    await client.file.findMany({
-      select: { id: true, scanStatus: true, slug: true, uploadedById: true },
-      where: { slug: { in: [...input.documentIds] } },
-    })
-  ).map((row) => decodeRow(fileRowSchema, row));
+  const fileRows = await client.file.findMany({
+    select: { id: true, scanStatus: true, slug: true, uploadedById: true },
+    where: { slug: { in: [...input.documentIds] } },
+  });
+
+  const files = fileRows.map((row) => decodeRow(fileRowSchema, row));
 
   if (files.length !== new Set(input.documentIds).size) {
     throw verificationValidationError("choose_the_evidence_files_again");
@@ -562,13 +559,15 @@ const companyRowsFor = async (
     where.slug = companyId;
   }
 
-  const companies = (
-    await db.company.findMany({
-      orderBy: { createdAt: "asc" },
-      select: companyFactsSelect,
-      where,
-    })
-  ).map((row) => decodeRow(companyFactsSchema, row));
+  const companyRows = await db.company.findMany({
+    orderBy: { createdAt: "asc" },
+    select: companyFactsSelect,
+    where,
+  });
+
+  const companies = companyRows.map((row) =>
+    decodeRow(companyFactsSchema, row)
+  );
 
   return await Promise.all(
     companies.map(async (company) => await companyRow(db, company))
@@ -585,34 +584,38 @@ const representativeRowsFor = async (
     where.company = { slug: companyId };
   }
 
-  const representatives = (
-    await db.companyRepresentative.findMany({
-      orderBy: { createdAt: "asc" },
-      select: {
-        companyId: true,
-        createdAt: true,
-        email: true,
-        fullName: true,
-        id: true,
-        isAuthorizedRepresentative: true,
-        slug: true,
-        status: true,
-        updatedAt: true,
-        userId: true,
-      },
-      where,
-    })
-  ).map((row) => decodeRow(representativeFactsSchema, row));
+  const representativeRows = await db.companyRepresentative.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      companyId: true,
+      createdAt: true,
+      email: true,
+      fullName: true,
+      id: true,
+      isAuthorizedRepresentative: true,
+      slug: true,
+      status: true,
+      updatedAt: true,
+      userId: true,
+    },
+    where,
+  });
+
+  const representatives = representativeRows.map((row) =>
+    decodeRow(representativeFactsSchema, row)
+  );
 
   const rows = await Promise.all(
     representatives.map(async (representative) => {
-      const companyRow = await db.company.findUnique({
+      const companyRecord = await db.company.findUnique({
         select: companyFactsSelect,
         where: { id: representative.companyId },
       });
 
       const company =
-        companyRow === null ? null : decodeRow(companyFactsSchema, companyRow);
+        companyRecord === null
+          ? null
+          : decodeRow(companyFactsSchema, companyRecord);
 
       return company === null
         ? []
@@ -866,9 +869,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
   }) satisfies RecruitmentReviewRepositoryPort;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: RecruitmentReviewRepositoryPort
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: RecruitmentReviewRepositoryPort) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createRecruitmentReviewRepositoryFor(db)));
 
 export const createPrismaRecruitmentReviewRepository = () => {

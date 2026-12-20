@@ -3,15 +3,11 @@ import { appendAuditRow } from "@core/modules/audit/audit.public";
 import { identityDatabaseError } from "@core/modules/identity/application/identity-errors";
 import type {
   TermsAcceptanceInput,
-  TermsRepository,
-  TermsSnapshot,
+  TermsRepositoryContract,
 } from "@core/modules/identity/application/ports/terms-repository";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -27,8 +23,6 @@ type AcceptClient = Pick<
   DatabaseClient,
   "auditLog" | "policyAcceptance" | "policyDocument" | "user"
 >;
-
-type TermsRepositoryContract = TermsRepository["Service"];
 
 const policySelect = {
   contentUrl: true,
@@ -69,7 +63,7 @@ const toPublished = (rowInput: PolicyRow) => {
   };
 };
 
-const toEffective = (row: PublishedPolicy | null): TermsSnapshot["effective"] =>
+const toEffective = (row: PublishedPolicy | null) =>
   row === null
     ? null
     : {
@@ -79,7 +73,7 @@ const toEffective = (row: PublishedPolicy | null): TermsSnapshot["effective"] =>
         version: row.version,
       };
 
-const toAccepted = (row: PublishedPolicy | null): TermsSnapshot["accepted"] =>
+const toAccepted = (row: PublishedPolicy | null) =>
   row === null
     ? null
     : {
@@ -115,10 +109,7 @@ const latestAccepted = async (client: TermsClient, userId: bigint) => {
     : toPublished(decodeRow(acceptedPolicyRowSchema, acceptance).termsPolicy);
 };
 
-const loadSnapshot = async (
-  client: TermsClient,
-  userId: string | null
-): Promise<TermsSnapshot> => {
+const loadSnapshot = async (client: TermsClient, userId: string | null) => {
   const currentRow = await currentPolicy(client, "terms_and_conditions");
   const current = currentRow === null ? null : toPublished(currentRow);
 
@@ -235,12 +226,14 @@ const createTermsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies TermsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: TermsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: TermsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createTermsRepositoryFor(db)));
 
-export const createPrismaTermsRepository = (): TermsRepositoryContract => ({
-  accept: (input) => runOnRepository((repo) => repo.accept(input)),
-  load: (userId) => runOnRepository((repo) => repo.load(userId)),
-});
+export const createPrismaTermsRepository = () => {
+  const repository: TermsRepositoryContract = {
+    accept: (input) => runOnRepository((repo) => repo.accept(input)),
+    load: (userId) => runOnRepository((repo) => repo.load(userId)),
+  };
+
+  return repository;
+};

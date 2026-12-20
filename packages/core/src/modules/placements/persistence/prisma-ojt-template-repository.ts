@@ -549,16 +549,18 @@ const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
     ),
   ];
 
-  const assignments =
+  const assignmentRows =
     sectionIds.length === 0
       ? []
-      : (
-          await db.adviserAssignment.findMany({
-            orderBy: { createdAt: "asc" },
-            select: { sectionId: true, slug: true },
-            where: { sectionId: { in: sectionIds }, status: "active" },
-          })
-        ).map((row) => decodeRow(assignmentSectionSlugRowSchema, row));
+      : await db.adviserAssignment.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { sectionId: true, slug: true },
+          where: { sectionId: { in: sectionIds }, status: "active" },
+        });
+
+  const assignments = assignmentRows.map((row) =>
+    decodeRow(assignmentSectionSlugRowSchema, row)
+  );
 
   const bySection = firstSlugBySection(assignments);
 

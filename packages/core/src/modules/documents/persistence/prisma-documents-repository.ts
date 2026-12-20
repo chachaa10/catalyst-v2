@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   documentDatabaseError,
@@ -26,10 +27,7 @@ import type {
 } from "@core/modules/documents/domain/library-policy";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  TransactionService,
-  DatabaseClient,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -427,8 +425,17 @@ const notFoundError = (reason: "student_record") =>
 const asDocumentError = (cause: unknown, reason: DocumentDatabaseReason) =>
   isDocumentError(cause) ? cause : documentDatabaseError(reason, cause);
 
-const libraryScanStatus = (status: string): ScanStatus =>
-  status === "clean" || status === "infected" ? status : "pending";
+const libraryScanStatus = (status: string) => {
+  if (status === "clean") {
+    return "clean";
+  }
+
+  if (status === "infected") {
+    return "infected";
+  }
+
+  return "pending";
+};
 
 const toLibraryFile = (
   rowInput: {
@@ -440,7 +447,7 @@ const toLibraryFile = (
     slug: string;
   },
   kind: LibraryFileKind
-): LibraryFileRow => {
+) => {
   const row = decodeRow(libraryFileRowSchema, rowInput);
 
   return {
@@ -451,7 +458,7 @@ const toLibraryFile = (
     mimeType: row.mimeType,
     scanStatus: libraryScanStatus(row.scanStatus),
     sizeBytes: Number(row.sizeBytes),
-  };
+  } satisfies LibraryFileRow;
 };
 
 const libraryFileSelect = {
@@ -463,8 +470,151 @@ const libraryFileSelect = {
   slug: true,
 } as const;
 
-const libraryDocumentTypes = (kind: LibraryFileKind): DocumentType =>
+const libraryDocumentTypes = (kind: LibraryFileKind) =>
   kind === "supporting" || kind === "previous_resume" ? "other" : "resume";
+
+const emptyLibrary = () =>
+  ({
+    currentResume: null,
+    previousResumes: [],
+    supporting: [],
+  }) satisfies LibraryWorkspaceData;
+
+const auditEntitySlugs = async (
+  db: DatabaseClient,
+  userId: bigint,
+  action: NonNullable<Prisma.AuditLogWhereInput["action"]>
+) => {
+  const rows = await db.auditLog.findMany({
+    select: { entitySlug: true },
+    where: { action, actorId: userId, entityType: "file" },
+  });
+
+  return rows.map((row) => decodeRow(entitySlugRowSchema, row));
+};
+
+const libraryPreviousFiles = async (
+  db: DatabaseClient,
+  userId: bigint,
+  previousSlugs: ReadonlySet<string>,
+  photoSlugs: ReadonlySet<string>
+) => {
+  if (previousSlugs.size === 0) {
+    return [];
+  }
+
+  const where: Prisma.FileWhereInput = {
+    uploadedById: userId,
+    visibility: "private",
+    slug: { in: [...previousSlugs] },
+  };
+
+  if (photoSlugs.size > 0) {
+    where.slug = { in: [...previousSlugs], notIn: [...photoSlugs] };
+  }
+
+  const rows = await db.file.findMany({
+    orderBy: { createdAt: "desc" },
+    select: libraryFileSelect,
+    where,
+  });
+
+  return rows.map((row) => decodeRow(libraryFileRowSchema, row));
+};
+
+const librarySupportingFiles = async (
+  db: DatabaseClient,
+  userId: bigint,
+  excludedSlugs: readonly string[]
+) => {
+  const where: Prisma.FileWhereInput = {
+    accountCorrectionRequests: { none: {} },
+    announcementFiles: { none: {} },
+    applications: { none: {} },
+    companies: { none: {} },
+    companyChangeRequests: { none: {} },
+    companyDocuments: { none: {} },
+    documentSubmissionVersions: { none: {} },
+    employerClaims: { none: {} },
+    externalPlacementRequests: { none: {} },
+    requirementTemplates: { none: {} },
+    studentProfiles: { none: {} },
+    threadMessageFiles: { none: {} },
+    timeRecords: { none: {} },
+    uploadedById: userId,
+    visibility: "private",
+    weeklyReports: { none: {} },
+  };
+
+  if (excludedSlugs.length > 0) {
+    where.slug = { notIn: [...excludedSlugs] };
+  }
+
+  const rows = await db.file.findMany({
+    orderBy: { createdAt: "desc" },
+    select: libraryFileSelect,
+    where,
+  });
+
+  return rows.map((row) => decodeRow(libraryFileRowSchema, row));
+};
+
+const libraryStudentFor = async (db: DatabaseClient, actorId: string) => {
+  const userId = toBigIntId(actorId);
+
+  if (userId === null) {
+    throw notFoundError("student_record");
+  }
+
+  const user = await db.user.findFirst({
+    select: { id: true },
+    where: {
+      archivedAt: null,
+      id: userId,
+      role: "student",
+    },
+  });
+
+  if (user === null) {
+    throw notFoundError("student_record");
+  }
+
+  return decodeRow(idRowSchema, user);
+};
+
+const libraryResumeState = async (
+  db: DatabaseClient,
+  input: CreateLibraryFileInput,
+  userId: bigint
+) => {
+  if (input.kind !== "resume") {
+    return { profile: null, replacedResume: null };
+  }
+
+  const profileRow = await db.studentProfile.findUnique({
+    select: {
+      id: true,
+      resumeFile: { select: libraryFileSelect },
+    },
+    where: { userId },
+  });
+
+  const profile =
+    profileRow === null
+      ? null
+      : decodeRow(profileResumeIdRowSchema, profileRow);
+
+  if (profile === null) {
+    throw notFoundError("student_record");
+  }
+
+  const replacedResume =
+    profile.resumeFile === null
+      ? null
+      : toLibraryFile(profile.resumeFile, "previous_resume");
+
+  return { profile, replacedResume };
+};
 
 const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
@@ -577,11 +727,7 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
           const userId = toBigIntId(actorId);
 
           if (userId === null) {
-            return {
-              currentResume: null,
-              previousResumes: [],
-              supporting: [],
-            } satisfies LibraryWorkspaceData;
+            return emptyLibrary();
           }
 
           const profileRow = await db.studentProfile.findUnique({
@@ -592,27 +738,14 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
           });
 
           if (profileRow === null) {
-            return {
-              currentResume: null,
-              previousResumes: [],
-              supporting: [],
-            } satisfies LibraryWorkspaceData;
+            return emptyLibrary();
           }
 
           const profile = decodeRow(profileResumeRowSchema, profileRow);
 
-          const photoLogs = (
-            await db.auditLog.findMany({
-              select: { entitySlug: true },
-              where: {
-                action: {
-                  in: ["profile.photo.update", "profile.photo.remove"],
-                },
-                actorId: userId,
-                entityType: "file",
-              },
-            })
-          ).map((row) => decodeRow(entitySlugRowSchema, row));
+          const photoLogs = await auditEntitySlugs(db, userId, {
+            in: ["profile.photo.update", "profile.photo.remove"],
+          });
 
           const photoSlugs = new Set(
             photoLogs.flatMap((row) =>
@@ -620,16 +753,11 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
             )
           );
 
-          const replacements = (
-            await db.auditLog.findMany({
-              select: { entitySlug: true },
-              where: {
-                action: "document.library_replace",
-                actorId: userId,
-                entityType: "file",
-              },
-            })
-          ).map((row) => decodeRow(entitySlugRowSchema, row));
+          const replacements = await auditEntitySlugs(
+            db,
+            userId,
+            "document.library_replace"
+          );
 
           const previousSlugs = new Set(
             replacements.flatMap((row) =>
@@ -639,53 +767,18 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
 
           const excludedSlugs = [...new Set([...photoSlugs, ...previousSlugs])];
 
-          const previousFiles =
-            previousSlugs.size === 0
-              ? []
-              : (
-                  await db.file.findMany({
-                    orderBy: { createdAt: "desc" },
-                    select: libraryFileSelect,
-                    where: {
-                      uploadedById: userId,
-                      visibility: "private",
-                      slug: {
-                        in: [...previousSlugs],
-                        ...(photoSlugs.size > 0
-                          ? { notIn: [...photoSlugs] }
-                          : {}),
-                      },
-                    },
-                  })
-                ).map((row) => decodeRow(libraryFileRowSchema, row));
+          const previousFiles = await libraryPreviousFiles(
+            db,
+            userId,
+            previousSlugs,
+            photoSlugs
+          );
 
-          const supportingFiles = (
-            await db.file.findMany({
-              orderBy: { createdAt: "desc" },
-              select: libraryFileSelect,
-              where: {
-                accountCorrectionRequests: { none: {} },
-                announcementFiles: { none: {} },
-                applications: { none: {} },
-                companies: { none: {} },
-                companyChangeRequests: { none: {} },
-                companyDocuments: { none: {} },
-                documentSubmissionVersions: { none: {} },
-                employerClaims: { none: {} },
-                externalPlacementRequests: { none: {} },
-                requirementTemplates: { none: {} },
-                studentProfiles: { none: {} },
-                threadMessageFiles: { none: {} },
-                timeRecords: { none: {} },
-                uploadedById: userId,
-                visibility: "private",
-                weeklyReports: { none: {} },
-                ...(excludedSlugs.length > 0
-                  ? { slug: { notIn: excludedSlugs } }
-                  : {}),
-              },
-            })
-          ).map((row) => decodeRow(libraryFileRowSchema, row));
+          const supportingFiles = await librarySupportingFiles(
+            db,
+            userId,
+            excludedSlugs
+          );
 
           const previousResumes = previousFiles.map((file) =>
             toLibraryFile(file, "previous_resume")
@@ -710,57 +803,13 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asDocumentError(cause, "save_library_file"),
         try: async () => {
-          const userId = toBigIntId(input.actorId);
+          const decodedUser = await libraryStudentFor(db, input.actorId);
 
-          if (userId === null) {
-            throw notFoundError("student_record");
-          }
-
-          const user = await db.user.findFirst({
-            select: { id: true },
-            where: {
-              archivedAt: null,
-              id: userId,
-              role: "student",
-            },
-          });
-
-          if (user === null) {
-            throw notFoundError("student_record");
-          }
-
-          const decodedUser = decodeRow(idRowSchema, user);
-
-          let replacedResume: LibraryFileRow | null = null;
-
-          const profileRow =
-            input.kind === "resume"
-              ? await db.studentProfile.findUnique({
-                  select: {
-                    id: true,
-                    resumeFile: { select: libraryFileSelect },
-                  },
-                  where: { userId: decodedUser.id },
-                })
-              : null;
-
-          const profile =
-            profileRow === null
-              ? null
-              : decodeRow(profileResumeIdRowSchema, profileRow);
-
-          if (input.kind === "resume") {
-            if (profile === null) {
-              throw notFoundError("student_record");
-            }
-
-            if (profile.resumeFile !== null) {
-              replacedResume = toLibraryFile(
-                profile.resumeFile,
-                "previous_resume"
-              );
-            }
-          }
+          const { profile, replacedResume } = await libraryResumeState(
+            db,
+            input,
+            decodedUser.id
+          );
 
           const created = decodeRow(
             libraryCreatedFileRowSchema,
@@ -824,9 +873,7 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies DocumentsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: DocumentsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: DocumentsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createDocumentsRepositoryFor(db)));
 
 export const createPrismaDocumentsRepository = () => {

@@ -116,9 +116,7 @@ const hoursOf = (record: PlacementRecord) => {
   return { approvedMinutes, pendingMinutes };
 };
 
-const factsOf = (
-  recordInput: PlacementRecord
-): StudentRecordsPlacementFacts => {
+const factsOf = (recordInput: PlacementRecord) => {
   const record = decodeRow(recordsPlacementRecordSchema, recordInput);
   const [submission] = record.documentSubmissions;
   const hours = hoursOf(record);
@@ -160,7 +158,7 @@ const factsOf = (
     supervisorName: record.supervisorName,
     workArrangement: record.workArrangement ?? null,
     workLocation: record.workLocation,
-  };
+  } satisfies StudentRecordsPlacementFacts;
 };
 
 const schedulePlacementSelect = {
@@ -232,33 +230,34 @@ const matchesRequirementScope = (
 
 const internalRequirementPrefixes = ["clearance-folder-", "narrative-report-"];
 
-const requirementDeadlinesFor = async (
-  db: Database,
-  studentId: bigint
-): Promise<RequirementDeadlineFact[]> => {
-  const enrollments = (
-    await db.enrollment.findMany({
-      select: {
-        programId: true,
-        sectionId: true,
-        termId: true,
-        yearLevel: true,
-      },
-      where: { status: "enrolled", studentId },
-    })
-  ).map((row) => decodeRow(enrollmentMatchRowSchema, row));
+const requirementDeadlinesFor = async (db: Database, studentId: bigint) => {
+  const enrollmentRows = await db.enrollment.findMany({
+    select: {
+      programId: true,
+      sectionId: true,
+      termId: true,
+      yearLevel: true,
+    },
+    where: { status: "enrolled", studentId },
+  });
+
+  const enrollments = enrollmentRows.map((row) =>
+    decodeRow(enrollmentMatchRowSchema, row)
+  );
 
   if (enrollments.length === 0) {
     return [];
   }
 
-  const records = (
-    await db.requirement.findMany({
-      orderBy: { deadline: "asc" },
-      select: requirementSelect,
-      where: { deadline: { not: null }, isCurrent: true, status: "active" },
-    })
-  ).map((row) => decodeRow(requirementRecordSchema, row));
+  const requirementRows = await db.requirement.findMany({
+    orderBy: { deadline: "asc" },
+    select: requirementSelect,
+    where: { deadline: { not: null }, isCurrent: true, status: "active" },
+  });
+
+  const records = requirementRows.map((row) =>
+    decodeRow(requirementRecordSchema, row)
+  );
 
   return records.flatMap((record) => {
     if (
@@ -281,32 +280,31 @@ const requirementDeadlinesFor = async (
         stage: record.stage,
       },
     ];
-  });
+  }) satisfies RequirementDeadlineFact[];
 };
 
-const weeklyReportsFor = async (
-  db: Database,
-  placementId: bigint
-): Promise<WeeklyReportFact[]> => {
-  const records = (
-    await db.weeklyReport.findMany({
-      orderBy: { weekEndDate: "asc" },
-      select: {
-        slug: true,
-        status: true,
-        weekEndDate: true,
-        weekStartDate: true,
-      },
-      where: { placementId },
-    })
-  ).map((row) => decodeRow(weeklyReportSummaryRowSchema, row));
+const weeklyReportsFor = async (db: Database, placementId: bigint) => {
+  const reportRows = await db.weeklyReport.findMany({
+    orderBy: { weekEndDate: "asc" },
+    select: {
+      slug: true,
+      status: true,
+      weekEndDate: true,
+      weekStartDate: true,
+    },
+    where: { placementId },
+  });
+
+  const records = reportRows.map((row) =>
+    decodeRow(weeklyReportSummaryRowSchema, row)
+  );
 
   return records.map((record) => ({
     slug: record.slug,
     status: record.status,
     weekEndDate: dateKeyOf(record.weekEndDate),
     weekStartDate: dateKeyOf(record.weekStartDate),
-  }));
+  })) satisfies WeeklyReportFact[];
 };
 
 const buildPrismaRecordsPlacementRepository = (db: Database) =>
@@ -329,7 +327,7 @@ const buildPrismaRecordsPlacementRepository = (db: Database) =>
     readStudentSchedule: (input) =>
       Effect.tryPromise({
         catch: (cause) => asPlacementError(cause, "read_schedule"),
-        try: async (): Promise<StudentScheduleFacts> => {
+        try: async () => {
           const studentId = toBigIntId(input.userId);
 
           if (studentId === null) {
@@ -357,7 +355,7 @@ const buildPrismaRecordsPlacementRepository = (db: Database) =>
                 : placementSummaryOf(placementRecord),
             requirementDeadlines,
             weeklyReports,
-          };
+          } satisfies StudentScheduleFacts;
         },
       }),
   }) satisfies Parameters<typeof RecordsPlacementRepository.of>[0];

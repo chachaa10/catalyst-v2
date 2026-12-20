@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { ThreadSubjectType } from "@catalyst-v2/db/generated";
+import type { Prisma, ThreadSubjectType } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   CreateAccountCorrectionInput,
@@ -55,12 +55,9 @@ import type {
 } from "@core/modules/requests/domain/requests";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 import {
   adminUserRowSchema,
@@ -124,15 +121,16 @@ const requireBigInt = (value: string, reason: RequestValidationReason) => {
 
 const iso = (value: Date) => value.toISOString();
 
+const storedJsonOf = (value: Prisma.JsonValue) =>
+  Schema.is(Schema.Json)(value) ? value : undefined;
+
 const isoOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString();
 
 const dateOnlyOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString().slice(0, 10);
 
-const staffParticipantRole = (
-  role: string
-): "admin" | "adviser" | "company_manager" | "employer" | "reviewer" => {
+const staffParticipantRole = (role: string) => {
   if (role === "adviser") {
     return "adviser";
   }
@@ -159,7 +157,7 @@ const findThreadLink = async (
     subjectId: bigint;
     subjectType: ThreadSubjectType;
   }
-): Promise<RequestThreadLink | null> => {
+) => {
   const thread = await client.communicationThread.findFirst({
     orderBy: { createdAt: "asc" },
     select: { slug: true, status: true },
@@ -293,7 +291,7 @@ const prefillOfUser = (userInput: {
   middleName: string | null;
   studentProfile: { studentId: string } | null;
   surname: string;
-}): CorrectionPrefill | null => {
+}) => {
   const user = decodeRow(prefillUserRowSchema, userInput);
 
   if (user.studentProfile === null) {
@@ -309,7 +307,7 @@ const prefillOfUser = (userInput: {
     middleName: user.middleName ?? "",
     studentId: user.studentProfile.studentId,
     surname: user.surname,
-  };
+  } satisfies CorrectionPrefill;
 };
 
 const readUrgentContacts = async (db: DatabaseClient) => {
@@ -324,7 +322,9 @@ const readUrgentContacts = async (db: DatabaseClient) => {
   for (const settingInput of settings) {
     const setting = decodeRow(settingValueRowSchema, settingInput);
 
-    for (const contact of concernContactsFromSetting(setting.settingValue)) {
+    for (const contact of concernContactsFromSetting(
+      storedJsonOf(setting.settingValue)
+    )) {
       const key = `${contact.label}|${contact.contact}`;
 
       if (seen.has(key)) {
@@ -339,10 +339,7 @@ const readUrgentContacts = async (db: DatabaseClient) => {
   return contacts.slice(0, 6);
 };
 
-const listOwnRequestRows = async (
-  db: DatabaseClient,
-  actorId: string
-): Promise<RequestListRow[]> => {
+const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
   const actorBig = toBigIntId(actorId);
 
   if (actorBig === null) {
@@ -472,11 +469,11 @@ const listOwnRequestRows = async (
 
   for (const row of correctionRows) {
     const statusGroup = requestStatusGroupOf("account_correction", row.status);
-    const previous = stringRecordOf(row.previousValues);
-    const proposed = stringRecordOf(row.proposedChanges) ?? {};
+    const previous = stringRecordOf(storedJsonOf(row.previousValues));
+    const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
     const changes = correctionChangesOf(previous, proposed);
     const labels = changes.map((change) => change.label);
-    const first = changes[0];
+    const [first] = changes;
 
     rows.push({
       contextLabel:
@@ -554,7 +551,7 @@ const listOwnRequestRows = async (
 const readDetailImpl = async (
   db: DatabaseClient,
   input: { actorId: string; slug: string }
-): Promise<RequestDetailResolution | null> => {
+) => {
   const actorBig = toBigIntId(input.actorId);
 
   if (actorBig === null) {
@@ -643,8 +640,12 @@ const readDetailImpl = async (
         schedule: placementRequest.placement.schedule,
         status: placementRequest.placement.status,
       },
-      previous: placementPreviousSnapshotOf(placementRequest.previousValues),
-      proposed: placementProposedChangesOf(placementRequest.proposedChanges),
+      previous: placementPreviousSnapshotOf(
+        storedJsonOf(placementRequest.previousValues)
+      ),
+      proposed: placementProposedChangesOf(
+        storedJsonOf(placementRequest.proposedChanges)
+      ),
       reason: placementRequest.reason,
       requestType,
       reviewReason: placementRequest.reviewReason,
@@ -659,7 +660,7 @@ const readDetailImpl = async (
       typeLabel: placementChangeTypeLabelOf(requestType),
     };
 
-    return { kind: "detail", value: detail };
+    return { kind: "detail", value: detail } satisfies RequestDetailResolution;
   }
 
   const correctionRow = await db.accountCorrectionRequest.findFirst({
@@ -699,8 +700,10 @@ const readDetailImpl = async (
       correction.status
     );
 
-    const previous = stringRecordOf(correction.previousValues);
-    const proposed = stringRecordOf(correction.proposedChanges) ?? {};
+    const previous = stringRecordOf(storedJsonOf(correction.previousValues));
+
+    const proposed =
+      stringRecordOf(storedJsonOf(correction.proposedChanges)) ?? {};
 
     const thread = await findThreadLink(db, {
       actorId: actorBig,
@@ -737,7 +740,7 @@ const readDetailImpl = async (
       typeLabel: "Account correction",
     };
 
-    return { kind: "detail", value: detail };
+    return { kind: "detail", value: detail } satisfies RequestDetailResolution;
   }
 
   const privacy = await db.privacyRequest.findFirst({
@@ -749,7 +752,7 @@ const readDetailImpl = async (
     return {
       kind: "privacy",
       slug: decodeRow(slugRowSchema, privacy).slug,
-    };
+    } satisfies RequestDetailResolution;
   }
 
   const complaint = await db.companyComplaint.findFirst({
@@ -761,7 +764,7 @@ const readDetailImpl = async (
     return {
       kind: "concern",
       slug: decodeRow(slugRowSchema, complaint).slug,
-    };
+    } satisfies RequestDetailResolution;
   }
 
   return null;
@@ -770,7 +773,7 @@ const readDetailImpl = async (
 const readConcernDetailImpl = async (
   db: DatabaseClient,
   input: { actorId: string; slug: string }
-): Promise<ConcernDetail | null> => {
+) => {
   const actorBig = toBigIntId(input.actorId);
 
   if (actorBig === null) {
@@ -826,13 +829,13 @@ const readConcernDetailImpl = async (
     subject: complaint.subject,
     thread,
     urgentContacts,
-  };
+  } satisfies ConcernDetail;
 };
 
 const readCorrectionPrefillImpl = async (
   db: DatabaseClient,
   actorId: string
-): Promise<CorrectionPrefill | null> => {
+) => {
   const actorBig = toBigIntId(actorId);
 
   if (actorBig === null) {
@@ -859,7 +862,7 @@ const readCorrectionPrefillImpl = async (
 const readNewRequestOptionsImpl = async (
   db: DatabaseClient,
   actorId: string
-): Promise<NewRequestOptions> => {
+) => {
   const actorBig = toBigIntId(actorId);
 
   if (actorBig === null) {
@@ -870,7 +873,7 @@ const readNewRequestOptionsImpl = async (
       correction: null,
       placement: null,
       urgentContacts: [],
-    };
+    } satisfies NewRequestOptions;
   }
 
   const [placementRowInput, user, companyRowInputs, urgentContacts] =
@@ -967,13 +970,13 @@ const readNewRequestOptionsImpl = async (
     correction: user === null ? null : prefillOfUser(user),
     placement,
     urgentContacts,
-  };
+  } satisfies NewRequestOptions;
 };
 
 const readPlacementContextImpl = async (
   db: DatabaseClient,
   actorId: string
-): Promise<PlacementContextRecord | null> => {
+) => {
   const actorBig = toBigIntId(actorId);
 
   if (actorBig === null) {
@@ -995,13 +998,112 @@ const readPlacementContextImpl = async (
 
   const placement = decodeRow(placementContextRowSchema, placementRow);
 
-  return { placementId: String(placement.id), status: placement.status };
+  return {
+    placementId: String(placement.id),
+    status: placement.status,
+  } satisfies PlacementContextRecord;
+};
+
+const assertPlacementRequestEligible = (
+  status: string,
+  requestType: string
+) => {
+  if (
+    !placementEligibleTypesForStatus(status).some(
+      (candidate) => candidate === requestType
+    )
+  ) {
+    throw requestConflictError(
+      "that_request_type_is_not_available_for_your_placement_now"
+    );
+  }
+};
+
+const assertNoPendingPlacementRequest = async (
+  db: DatabaseClient,
+  placementId: bigint,
+  draft: { readonly reason: string; readonly requestType: string }
+) => {
+  const pendingForPlacementRows = await db.placementChangeRequest.findMany({
+    select: { reason: true, requestType: true },
+    where: {
+      placementId,
+      status: { in: ["pending", "under_review"] },
+    },
+  });
+
+  const pendingForPlacement = pendingForPlacementRows.map((row) =>
+    decodeRow(pendingPlacementRequestRowSchema, row)
+  );
+
+  if (
+    pendingForPlacement.some(
+      (existing) =>
+        existing.requestType === draft.requestType &&
+        existing.reason.trim() === draft.reason
+    )
+  ) {
+    throw requestConflictError(
+      "you_already_have_a_pending_request_of_this_type_with_the_same_explanation"
+    );
+  }
+};
+
+const previousPlacementValuesOf = (placement: {
+  readonly company: { readonly registeredName: string };
+  readonly officialCompletionDate: Date | null;
+  readonly officialStartDate: Date | null;
+  readonly positionTitle: string;
+  readonly schedule: string | null;
+  readonly status: string;
+}) => {
+  const entries: [string, string][] = [
+    ["companyName", placement.company.registeredName],
+    ["positionTitle", placement.positionTitle],
+    ["status", placement.status],
+  ];
+
+  if (placement.schedule !== null && placement.schedule.trim().length > 0) {
+    entries.push(["schedule", placement.schedule]);
+  }
+
+  const startDate = dateOnlyOrNull(placement.officialStartDate);
+
+  if (startDate !== null) {
+    entries.push(["officialStartDate", startDate]);
+  }
+
+  const completionDate = dateOnlyOrNull(placement.officialCompletionDate);
+
+  if (completionDate !== null) {
+    entries.push(["officialCompletionDate", completionDate]);
+  }
+
+  return Object.fromEntries(entries);
+};
+
+const proposedPlacementChangesOf = (draft: {
+  readonly category: string;
+  readonly effectiveDate: string | null;
+  readonly replacementReadiness: string | null;
+}) => {
+  const entries: [string, string][] = [["category", draft.category]];
+
+  if (draft.effectiveDate !== null) {
+    entries.push(["effectiveDate", draft.effectiveDate]);
+  }
+
+  if (draft.replacementReadiness !== null) {
+    entries.push(["replacementReadiness", draft.replacementReadiness]);
+  }
+
+  return Object.fromEntries(entries);
 };
 
 const createPlacementRequestImpl = async (
   db: DatabaseClient,
   input: CreatePlacementRequestInput
-): Promise<CreatePlacementRequestResult> =>
+) =>
   await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
@@ -1037,70 +1139,11 @@ const createPlacementRequestImpl = async (
 
     const placement = decodeRow(placementForRequestRowSchema, placementRow);
 
-    const eligible = placementEligibleTypesForStatus(placement.status);
+    assertPlacementRequestEligible(placement.status, input.draft.requestType);
+    await assertNoPendingPlacementRequest(db, placement.id, input.draft);
 
-    if (!eligible.some((candidate) => candidate === input.draft.requestType)) {
-      throw requestConflictError(
-        "that_request_type_is_not_available_for_your_placement_now"
-      );
-    }
-
-    const pendingForPlacement = (
-      await db.placementChangeRequest.findMany({
-        select: { reason: true, requestType: true },
-        where: {
-          placementId: placement.id,
-          status: { in: ["pending", "under_review"] },
-        },
-      })
-    ).map((row) => decodeRow(pendingPlacementRequestRowSchema, row));
-
-    if (
-      pendingForPlacement.some(
-        (existing) =>
-          existing.requestType === input.draft.requestType &&
-          existing.reason.trim() === input.draft.reason
-      )
-    ) {
-      throw requestConflictError(
-        "you_already_have_a_pending_request_of_this_type_with_the_same_explanation"
-      );
-    }
-
-    const previousValues: Record<string, string> = {
-      companyName: placement.company.registeredName,
-      positionTitle: placement.positionTitle,
-      status: placement.status,
-    };
-
-    if (placement.schedule !== null && placement.schedule.trim().length > 0) {
-      previousValues["schedule"] = placement.schedule;
-    }
-
-    const startDate = dateOnlyOrNull(placement.officialStartDate);
-
-    if (startDate !== null) {
-      previousValues["officialStartDate"] = startDate;
-    }
-
-    const completionDate = dateOnlyOrNull(placement.officialCompletionDate);
-
-    if (completionDate !== null) {
-      previousValues["officialCompletionDate"] = completionDate;
-    }
-
-    const proposedChanges: Record<string, string> = {
-      category: input.draft.category,
-    };
-
-    if (input.draft.effectiveDate !== null) {
-      proposedChanges["effectiveDate"] = input.draft.effectiveDate;
-    }
-
-    if (input.draft.replacementReadiness !== null) {
-      proposedChanges["replacementReadiness"] =
-        input.draft.replacementReadiness;
-    }
+    const previousValues = previousPlacementValuesOf(placement);
+    const proposedChanges = proposedPlacementChangesOf(input.draft);
 
     const request = decodeRow(
       idSlugRowSchema,
@@ -1150,13 +1193,13 @@ const createPlacementRequestImpl = async (
       companyName: placement.company.registeredName,
       slug: request.slug,
       typeLabel: placementChangeTypeLabelOf(input.draft.requestType),
-    };
+    } satisfies CreatePlacementRequestResult;
   })();
 
 const createAccountCorrectionImpl = async (
   db: DatabaseClient,
   input: CreateAccountCorrectionInput
-): Promise<CreateAccountCorrectionResult> =>
+) =>
   await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
@@ -1227,13 +1270,13 @@ const createAccountCorrectionImpl = async (
       });
     }
 
-    return { slug: request.slug };
+    return { slug: request.slug } satisfies CreateAccountCorrectionResult;
   })();
 
 const createConcernImpl = async (
   db: DatabaseClient,
   input: CreateConcernInput
-): Promise<CreateConcernResult> =>
+) =>
   await (async () => {
     const actorBig = requireBigInt(
       input.actorId,
@@ -1292,17 +1335,17 @@ const createConcernImpl = async (
       companyName: complaint.company.registeredName,
       slug: complaint.slug,
       subject: complaint.subject,
-    };
+    } satisfies CreateConcernResult;
   })();
 
 const withdrawRequestImpl = async (
   db: DatabaseClient,
   input: { actorId: string; actorRole: string; slug: string }
-): Promise<WithdrawRepositoryResult> => {
+) => {
   const actorBig = toBigIntId(input.actorId);
 
   if (actorBig === null) {
-    return { kind: "not_found" };
+    return { kind: "not_found" } satisfies WithdrawRepositoryResult;
   }
 
   const placementRequestRow = await db.placementChangeRequest.findFirst({
@@ -1327,10 +1370,10 @@ const withdrawRequestImpl = async (
         kind: "not_withdrawable",
         requestKind: "placement_change",
         status: placementRequest.status,
-      };
+      } satisfies WithdrawRepositoryResult;
     }
 
-    const outcome = await (async (): Promise<WithdrawRepositoryResult> => {
+    const outcome = await (async () => {
       const updated = await db.placementChangeRequest.updateMany({
         data: { status: "cancelled" },
         where: {
@@ -1344,7 +1387,7 @@ const withdrawRequestImpl = async (
           kind: "not_withdrawable",
           requestKind: "placement_change",
           status: placementRequest.status,
-        };
+        } satisfies WithdrawRepositoryResult;
       }
 
       await appendAuditRow(db, {
@@ -1361,10 +1404,10 @@ const withdrawRequestImpl = async (
         requestKind: "placement_change",
         slug: placementRequest.slug,
         subjectLabel: `${placementChangeTypeLabelOf(placementRequest.requestType).toLowerCase()} request for ${placementRequest.placement.company.registeredName}`,
-      };
+      } satisfies WithdrawRepositoryResult;
     })();
 
-    return outcome;
+    return outcome satisfies WithdrawRepositoryResult;
   }
 
   const correctionRow = await db.accountCorrectionRequest.findFirst({
@@ -1386,10 +1429,10 @@ const withdrawRequestImpl = async (
         kind: "not_withdrawable",
         requestKind: "account_correction",
         status: correction.status,
-      };
+      } satisfies WithdrawRepositoryResult;
     }
 
-    const outcome = await (async (): Promise<WithdrawRepositoryResult> => {
+    const outcome = await (async () => {
       const updated = await db.accountCorrectionRequest.updateMany({
         data: { status: "cancelled" },
         where: {
@@ -1403,7 +1446,7 @@ const withdrawRequestImpl = async (
           kind: "not_withdrawable",
           requestKind: "account_correction",
           status: correction.status,
-        };
+        } satisfies WithdrawRepositoryResult;
       }
 
       await appendAuditRow(db, {
@@ -1420,10 +1463,10 @@ const withdrawRequestImpl = async (
         requestKind: "account_correction",
         slug: correction.slug,
         subjectLabel: "account correction request",
-      };
+      } satisfies WithdrawRepositoryResult;
     })();
 
-    return outcome;
+    return outcome satisfies WithdrawRepositoryResult;
   }
 
   const privacy = await db.privacyRequest.findFirst({
@@ -1436,7 +1479,7 @@ const withdrawRequestImpl = async (
       kind: "not_withdrawable",
       requestKind: "privacy",
       status: decodeRow(withdrawPrivacyRowSchema, privacy).status,
-    };
+    } satisfies WithdrawRepositoryResult;
   }
 
   const complaint = await db.companyComplaint.findFirst({
@@ -1449,10 +1492,10 @@ const withdrawRequestImpl = async (
       kind: "not_withdrawable",
       requestKind: "concern",
       status: decodeRow(withdrawComplaintRowSchema, complaint).status,
-    };
+    } satisfies WithdrawRepositoryResult;
   }
 
-  return { kind: "not_found" };
+  return { kind: "not_found" } satisfies WithdrawRepositoryResult;
 };
 
 const createRequestsRepositoryFor = (db: DatabaseClient) =>
@@ -1516,9 +1559,7 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
   }) satisfies RequestsRepositoryContract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: RequestsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: RequestsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createRequestsRepositoryFor(db)));
 
 export const createPrismaRequestsRepository = () => {

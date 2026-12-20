@@ -176,24 +176,26 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
       ? "proof_of_authority"
       : "registration";
 
-  const documents = (
-    await db.companyDocument.findMany({
-      orderBy: { versionNo: "asc" },
-      select: {
-        file: {
-          select: {
-            originalFilename: true,
-            sizeBytes: true,
-            slug: true,
-            uploadedById: true,
-          },
+  const documentRows = await db.companyDocument.findMany({
+    orderBy: { versionNo: "asc" },
+    select: {
+      file: {
+        select: {
+          originalFilename: true,
+          sizeBytes: true,
+          slug: true,
+          uploadedById: true,
         },
-        status: true,
-        versionNo: true,
       },
-      where: { companyId: subject.company.id, documentType },
-    })
-  ).map((row) => decodeRow(representativeDocumentRowSchema, row));
+      status: true,
+      versionNo: true,
+    },
+    where: { companyId: subject.company.id, documentType },
+  });
+
+  const documents = documentRows.map((row) =>
+    decodeRow(representativeDocumentRowSchema, row)
+  );
 
   return documents
     .filter((document) => {
@@ -232,20 +234,22 @@ const documentHistory = async (
       ? "proof_of_authority"
       : "registration";
 
-  const documents = (
-    await db.companyDocument.findMany({
-      orderBy: { createdAt: "asc" },
-      select: {
-        createdAt: true,
-        file: { select: { uploadedById: true } },
-        reviewFeedback: true,
-        slug: true,
-        status: true,
-        updatedAt: true,
-      },
-      where: { companyId: subject.company.id, documentType },
-    })
-  ).map((row) => decodeRow(documentHistoryRowSchema, row));
+  const documentRows = await db.companyDocument.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      createdAt: true,
+      file: { select: { uploadedById: true } },
+      reviewFeedback: true,
+      slug: true,
+      status: true,
+      updatedAt: true,
+    },
+    where: { companyId: subject.company.id, documentType },
+  });
+
+  const documents = documentRows.map((row) =>
+    decodeRow(documentHistoryRowSchema, row)
+  );
 
   for (const document of documents) {
     history.push({
@@ -282,19 +286,21 @@ const companyReviewHistory = async (
     return [];
   }
 
-  const reviews = (
-    await db.companyVerificationReview.findMany({
-      orderBy: { createdAt: "asc" },
-      select: {
-        createdAt: true,
-        decision: true,
-        reason: true,
-        reviewerId: true,
-        slug: true,
-      },
-      where: { companyId: subject.company.id },
-    })
-  ).map((row) => decodeRow(reviewHistoryRowSchema, row));
+  const reviewRows = await db.companyVerificationReview.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      createdAt: true,
+      decision: true,
+      reason: true,
+      reviewerId: true,
+      slug: true,
+    },
+    where: { companyId: subject.company.id },
+  });
+
+  const reviews = reviewRows.map((row) =>
+    decodeRow(reviewHistoryRowSchema, row)
+  );
 
   return reviews.map((review) => ({
     action: historyActionForReview(review.decision),
@@ -421,6 +427,69 @@ const requestDetail = async (db: DatabaseClient, requestId: string) => {
   } satisfies CompanyManagerReviewDetail;
 };
 
+const evidenceFileFor = async (
+  db: DatabaseClient,
+  company_managerId: string,
+  documentId: string,
+  requestId: string
+) => {
+  const subject = await resolveRecruitmentSubject(db, requestId);
+
+  if (subject === null) {
+    return null;
+  }
+
+  const documentType =
+    subject.kind === "representative_authority"
+      ? "proof_of_authority"
+      : "registration";
+
+  const documentRow = await db.companyDocument.findFirst({
+    select: {
+      file: {
+        select: {
+          mimeType: true,
+          originalFilename: true,
+          scanStatus: true,
+          slug: true,
+          storageKey: true,
+        },
+      },
+    },
+    where: {
+      companyId: subject.company.id,
+      documentType,
+      file: { slug: documentId },
+    },
+  });
+
+  if (documentRow === null) {
+    return null;
+  }
+
+  const { file } = decodeRow(evidenceFileRowSchema, documentRow);
+
+  if (file.scanStatus !== "clean") {
+    return null;
+  }
+
+  await appendAuditRow(db, {
+    action: "company_document.read",
+    actorId: company_managerId,
+    actorRole: "company_manager",
+    metadata: { reviewRequestId: requestId },
+    outcome: "done",
+    targetId: file.slug,
+    targetType: "file",
+  });
+
+  return {
+    contentType: file.mimeType,
+    fileName: file.originalFilename,
+    storageKey: file.storageKey,
+  };
+};
+
 export const company_managerReviewReads = (db: DatabaseClient) =>
   ({
     readCompanyManagerDetail: ({
@@ -447,63 +516,7 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
         catch: () =>
           verificationDatabaseError("could_not_read_the_evidence_file"),
         try: async () =>
-          await (async () => {
-            const subject = await resolveRecruitmentSubject(db, requestId);
-
-            if (subject === null) {
-              return null;
-            }
-
-            const documentType =
-              subject.kind === "representative_authority"
-                ? "proof_of_authority"
-                : "registration";
-
-            const documentRow = await db.companyDocument.findFirst({
-              select: {
-                file: {
-                  select: {
-                    mimeType: true,
-                    originalFilename: true,
-                    scanStatus: true,
-                    slug: true,
-                    storageKey: true,
-                  },
-                },
-              },
-              where: {
-                companyId: subject.company.id,
-                documentType,
-                file: { slug: documentId },
-              },
-            });
-
-            if (documentRow === null) {
-              return null;
-            }
-
-            const { file } = decodeRow(evidenceFileRowSchema, documentRow);
-
-            if (file.scanStatus !== "clean") {
-              return null;
-            }
-
-            await appendAuditRow(db, {
-              action: "company_document.read",
-              actorId: company_managerId,
-              actorRole: "company_manager",
-              metadata: { reviewRequestId: requestId },
-              outcome: "done",
-              targetId: file.slug,
-              targetType: "file",
-            });
-
-            return {
-              contentType: file.mimeType,
-              fileName: file.originalFilename,
-              storageKey: file.storageKey,
-            };
-          })(),
+          await evidenceFileFor(db, company_managerId, documentId, requestId),
       }),
   }) satisfies Pick<
     RecruitmentReviewRepositoryPort,

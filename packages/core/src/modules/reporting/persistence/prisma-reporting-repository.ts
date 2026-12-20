@@ -47,10 +47,7 @@ import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Predicate, Schema } from "effect";
 
@@ -510,32 +507,34 @@ const readOjtAggregateData = async (
     where.status = { in: [...statuses] };
   }
 
-  const placements = (
-    await db.placement.findMany({
-      select: {
-        enrollment: {
-          select: {
-            term: {
-              select: { academicYear: true, semester: true, slug: true },
-            },
+  const placementRows = await db.placement.findMany({
+    select: {
+      enrollment: {
+        select: {
+          term: {
+            select: { academicYear: true, semester: true, slug: true },
           },
-        },
-        program: {
-          select: {
-            abbreviation: true,
-            requiredHoursDefault: true,
-            slug: true,
-          },
-        },
-        status: true,
-        timeRecords: {
-          select: { renderedMinutes: true },
-          where: { status: "approved" },
         },
       },
-      where,
-    })
-  ).map((row) => decodeRow(ojtPlacementSchema, row));
+      program: {
+        select: {
+          abbreviation: true,
+          requiredHoursDefault: true,
+          slug: true,
+        },
+      },
+      status: true,
+      timeRecords: {
+        select: { renderedMinutes: true },
+        where: { status: "approved" },
+      },
+    },
+    where,
+  });
+
+  const placements = placementRows.map((row) =>
+    decodeRow(ojtPlacementSchema, row)
+  );
 
   return accumulateOjt(placements);
 };
@@ -1571,12 +1570,12 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
     targetType: "privacy_request",
   });
 
-  const admins = (
-    await db.user.findMany({
-      select: { email: true, id: true },
-      where: { role: "admin", status: "active" },
-    })
-  ).map((row) => decodeRow(adminEmailRowSchema, row));
+  const adminRows = await db.user.findMany({
+    select: { email: true, id: true },
+    where: { role: "admin", status: "active" },
+  });
+
+  const admins = adminRows.map((row) => decodeRow(adminEmailRowSchema, row));
 
   await Promise.all(
     admins.map(async (admin) => {
@@ -2180,9 +2179,7 @@ const createReportingRepositoryFor = (db: Db) => {
 };
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: ReportingRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: ReportingRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createReportingRepositoryFor(db)));
 
 export const createPrismaReportingRepository = () => {

@@ -213,12 +213,12 @@ const approvedMinutesFor = async (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
-  const rows = (
-    await client.timeRecord.findMany({
-      select: { renderedMinutes: true },
-      where: { placementId: placement.id, status: "approved" },
-    })
-  ).map((row) => decodeRow(hoursRowSchema, row));
+  const rawRows = await client.timeRecord.findMany({
+    select: { renderedMinutes: true },
+    where: { placementId: placement.id, status: "approved" },
+  });
+
+  const rows = rawRows.map((row) => decodeRow(hoursRowSchema, row));
 
   return (
     placement.carryOverMinutes +
@@ -614,21 +614,21 @@ const weekMinutesIn = async (
   client: TransactionClient,
   input: { placementId: bigint; weekEnd: Date; weekStart: Date }
 ) => {
-  const rows = (
-    await client.timeRecord.findMany({
-      select: {
-        breakMinutes: true,
-        renderedMinutes: true,
-        timeIn: true,
-        timeOut: true,
-      },
-      where: {
-        placementId: input.placementId,
-        status: "approved",
-        workDate: { gte: input.weekStart, lte: input.weekEnd },
-      },
-    })
-  ).map((row) => decodeRow(draftTimeRowSchema, row));
+  const rawRows = await client.timeRecord.findMany({
+    select: {
+      breakMinutes: true,
+      renderedMinutes: true,
+      timeIn: true,
+      timeOut: true,
+    },
+    where: {
+      placementId: input.placementId,
+      status: "approved",
+      workDate: { gte: input.weekStart, lte: input.weekEnd },
+    },
+  });
+
+  const rows = rawRows.map((row) => decodeRow(draftTimeRowSchema, row));
 
   return rows.reduce((total, row) => total + netOf(row), 0);
 };
@@ -1401,17 +1401,17 @@ const getProgressFor = async (
     return null;
   }
 
-  const drafts = (
-    await client.timeRecord.findMany({
-      select: {
-        breakMinutes: true,
-        renderedMinutes: true,
-        timeIn: true,
-        timeOut: true,
-      },
-      where: { placementId: placement.id, status: "draft" },
-    })
-  ).map((row) => decodeRow(draftTimeRowSchema, row));
+  const rawDrafts = await client.timeRecord.findMany({
+    select: {
+      breakMinutes: true,
+      renderedMinutes: true,
+      timeIn: true,
+      timeOut: true,
+    },
+    where: { placementId: placement.id, status: "draft" },
+  });
+
+  const drafts = rawDrafts.map((row) => decodeRow(draftTimeRowSchema, row));
 
   const progress: PlacementProgress = {
     completionStatus: placement.status === "completed" ? "completed" : null,
@@ -1452,17 +1452,19 @@ const listNarrativesFor = async (
     placementWhere.studentId = actorId;
   }
 
-  const records = (
-    await client.documentSubmission.findMany({
-      orderBy: { submittedAt: "asc" },
-      select: submissionSelect,
-      where: {
-        placement: placementWhere,
-        requirement: { slug: { startsWith: "narrative-report" } },
-        status: { in: statuses },
-      },
-    })
-  ).map((row) => decodeRow(workflowSubmissionRecordSchema, row));
+  const rawRecords = await client.documentSubmission.findMany({
+    orderBy: { submittedAt: "asc" },
+    select: submissionSelect,
+    where: {
+      placement: placementWhere,
+      requirement: { slug: { startsWith: "narrative-report" } },
+      status: { in: statuses },
+    },
+  });
+
+  const records = rawRecords.map((row) =>
+    decodeRow(workflowSubmissionRecordSchema, row)
+  );
 
   const placementById = new Map(
     records.map((record) => [record.placement.id, record.placement] as const)
@@ -1495,13 +1497,15 @@ const listWarQueueFor = async (
     placementWhere.studentId = actorId;
   }
 
-  const records = (
-    await client.weeklyReport.findMany({
-      orderBy: { submittedAt: "asc" },
-      select: weeklySelect,
-      where: { placement: placementWhere, status: "submitted" },
-    })
-  ).map((row) => decodeRow(workflowWeeklyRecordSchema, row));
+  const rawRecords = await client.weeklyReport.findMany({
+    orderBy: { submittedAt: "asc" },
+    select: weeklySelect,
+    where: { placement: placementWhere, status: "submitted" },
+  });
+
+  const records = rawRecords.map((row) =>
+    decodeRow(workflowWeeklyRecordSchema, row)
+  );
 
   return records.map((record) => ({
     ...warRowOf({
@@ -1521,44 +1525,50 @@ const listWarReportsFor = async (
 
   const placement = await activePlacementFor(client, studentId);
 
-  const records = (
-    await client.weeklyReport.findMany({
-      orderBy: { weekStartDate: "asc" },
-      select: {
-        slug: true,
-        status: true,
-        updatedAt: true,
-        weekEndDate: true,
-        weekStartDate: true,
-      },
-      where: { placementId: placement.id },
-    })
-  ).map((row) => decodeRow(warReportListRowSchema, row));
+  const rawRecords = await client.weeklyReport.findMany({
+    orderBy: { weekStartDate: "asc" },
+    select: {
+      slug: true,
+      status: true,
+      updatedAt: true,
+      weekEndDate: true,
+      weekStartDate: true,
+    },
+    where: { placementId: placement.id },
+  });
 
-  const timeRows = (
-    await client.timeRecord.findMany({
-      orderBy: { workDate: "asc" },
-      select: {
-        breakMinutes: true,
-        renderedMinutes: true,
-        slug: true,
-        timeIn: true,
-        timeOut: true,
-        workDate: true,
-      },
-      where: {
-        placementId: placement.id,
-        status: { not: "voided" },
-      },
-    })
-  ).map((row) => decodeRow(warReportTimeRowSchema, row));
+  const records = rawRecords.map((row) =>
+    decodeRow(warReportListRowSchema, row)
+  );
 
-  const journals = (
-    await client.dailyJournal.findMany({
-      select: { accomplishments: true, journalDate: true },
-      where: { deletedAt: null, placementId: placement.id },
-    })
-  ).map((row) => decodeRow(warReportJournalRowSchema, row));
+  const rawTimeRows = await client.timeRecord.findMany({
+    orderBy: { workDate: "asc" },
+    select: {
+      breakMinutes: true,
+      renderedMinutes: true,
+      slug: true,
+      timeIn: true,
+      timeOut: true,
+      workDate: true,
+    },
+    where: {
+      placementId: placement.id,
+      status: { not: "voided" },
+    },
+  });
+
+  const timeRows = rawTimeRows.map((row) =>
+    decodeRow(warReportTimeRowSchema, row)
+  );
+
+  const rawJournals = await client.dailyJournal.findMany({
+    select: { accomplishments: true, journalDate: true },
+    where: { deletedAt: null, placementId: placement.id },
+  });
+
+  const journals = rawJournals.map((row) =>
+    decodeRow(warReportJournalRowSchema, row)
+  );
 
   const journalByDate = new Map(
     journals.map((row) => [
@@ -1671,18 +1681,20 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
             "student_record_missing"
           );
 
-          const entries = (
-            await db.dailyJournal.findMany({
-              orderBy: [{ journalDate: "desc" }, { createdAt: "desc" }],
-              select: {
-                accomplishments: true,
-                journalDate: true,
-                slug: true,
-                updatedAt: true,
-              },
-              where: { deletedAt: null, studentId },
-            })
-          ).map((row) => decodeRow(warJournalRowSchema, row));
+          const rawEntries = await db.dailyJournal.findMany({
+            orderBy: [{ journalDate: "desc" }, { createdAt: "desc" }],
+            select: {
+              accomplishments: true,
+              journalDate: true,
+              slug: true,
+              updatedAt: true,
+            },
+            where: { deletedAt: null, studentId },
+          });
+
+          const entries = rawEntries.map((row) =>
+            decodeRow(warJournalRowSchema, row)
+          );
 
           return entries.map((entry) => ({
             body: entry.accomplishments,

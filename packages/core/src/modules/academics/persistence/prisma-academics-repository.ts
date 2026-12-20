@@ -28,10 +28,7 @@ import { appendAuditRow, toAuditRow } from "@core/modules/audit/audit.public";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import { decodeRow } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type {
-  DatabaseClient,
-  TransactionService,
-} from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import {
@@ -1732,35 +1729,43 @@ const readSectionCourseList = async (db: DatabaseClient, rawSearch: string) => {
 const createAcademicsRepositoryFor = (db: DatabaseClient) =>
   ({
     archiveSection: (input) =>
-      dbCall("archive_section", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await archiveSectionInTransaction(tx, input)
-        )
+      dbCall(
+        "archive_section",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await archiveSectionInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     archiveSectionCourse: (input) =>
-      dbCall("archive_section_course", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await archiveSectionCourseInTransaction(tx, input)
-        )
+      dbCall(
+        "archive_section_course",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await archiveSectionCourseInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     archiveTerm: (input) =>
-      dbCall("archive_term", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await archiveTermInTransaction(tx, input)
-        )
+      dbCall(
+        "archive_term",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await archiveTermInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     assignSectionCourse: (input) =>
-      dbCall("assign_section_course", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await assignSectionCourseInTransaction(tx, input)
-        )
+      dbCall(
+        "assign_section_course",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await assignSectionCourseInTransaction(tx, input)
+          )
       ),
 
     auditFor: (targetType, targetId) =>
@@ -1808,11 +1813,13 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     createSectionCourse: (input) =>
-      dbCall("create_section_course", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await createSectionCourseInTransaction(tx, input)
-        )
+      dbCall(
+        "create_section_course",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await createSectionCourseInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     createTerm: (input) =>
@@ -2041,94 +2048,104 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
     }),
 
     reassignAdviser: (input) =>
-      dbCall("reassign_adviser", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await reassignAdviserInTransaction(tx, input)
-        )
+      dbCall(
+        "reassign_adviser",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await reassignAdviserInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreSection: (input) =>
-      dbCall("restore_section", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await restoreSectionInTransaction(tx, input)
-        )
+      dbCall(
+        "restore_section",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await restoreSectionInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     restoreSectionCourse: (input) =>
-      dbCall("restore_section_course", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await restoreSectionCourseInTransaction(tx, input)
-        )
+      dbCall(
+        "restore_section_course",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await restoreSectionCourseInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionCourseDetail(db, slug))),
 
     restoreTerm: (input) =>
-      dbCall("restore_term", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await restoreTermInTransaction(tx, input)
-        )
+      dbCall(
+        "restore_term",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await restoreTermInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     setProgramHoursTarget: (input) =>
-      dbCall("set_program_hours_target", async () =>
-        await runWithClient(db, async (tx) => {
-          const programRow = await tx.program.findFirst({
-            select: programSelect,
-            where: { slug: input.id },
-          });
+      dbCall(
+        "set_program_hours_target",
+        async () =>
+          await runWithClient(db, async (tx) => {
+            const programRow = await tx.program.findFirst({
+              select: programSelect,
+              where: { slug: input.id },
+            });
 
-          if (programRow === null) {
-            throw academicsNotFoundError("program");
-          }
+            if (programRow === null) {
+              throw academicsNotFoundError("program");
+            }
 
-          const program = decodeRow(programRecordSchema, programRow);
+            const program = decodeRow(programRecordSchema, programRow);
 
-          const actorId = toBigIntId(input.actorId) ?? -1n;
+            const actorId = toBigIntId(input.actorId) ?? -1n;
 
-          const assigned = await tx.adviserAssignment.findFirst({
-            where: {
-              adviserId: actorId,
-              OR: [
-                { programId: program.id },
-                { section: { programId: program.id } },
-              ],
-              status: "active",
-            },
-          });
+            const assigned = await tx.adviserAssignment.findFirst({
+              where: {
+                adviserId: actorId,
+                OR: [
+                  { programId: program.id },
+                  { section: { programId: program.id } },
+                ],
+                status: "active",
+              },
+            });
 
-          if (assigned === null) {
-            throw academicsForbiddenError("program_target_adviser_only");
-          }
+            if (assigned === null) {
+              throw academicsForbiddenError("program_target_adviser_only");
+            }
 
-          const updatedRow = await tx.program.update({
-            data: {
-              requiredHoursDefault: Math.round(input.minutes / 60),
-              updatedById: toBigIntId(input.actorId),
-            },
-            select: programSelect,
-            where: { id: program.id },
-          });
+            const updatedRow = await tx.program.update({
+              data: {
+                requiredHoursDefault: Math.round(input.minutes / 60),
+                updatedById: toBigIntId(input.actorId),
+              },
+              select: programSelect,
+              where: { id: program.id },
+            });
 
-          const updated = decodeRow(programRecordSchema, updatedRow);
+            const updated = decodeRow(programRecordSchema, updatedRow);
 
-          await appendAuditRow(tx, {
-            action: "program.hours_target",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: {
-              fromMinutes: program.requiredHoursDefault * 60,
-              toMinutes: input.minutes,
-            },
-            outcome: "done",
-            targetId: updated.slug,
-            targetType: "program",
-          });
+            await appendAuditRow(tx, {
+              action: "program.hours_target",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: {
+                fromMinutes: program.requiredHoursDefault * 60,
+                toMinutes: input.minutes,
+              },
+              outcome: "done",
+              targetId: updated.slug,
+              targetType: "program",
+            });
 
-          return toProgramRow(updated);
-        })
+            return toProgramRow(updated);
+          })
       ),
 
     setProgramOjtStart: (input) =>
@@ -2174,11 +2191,13 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     setTermState: (input) =>
-      dbCall("set_term_state", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await setTermStateInTransaction(tx, input)
-        )
+      dbCall(
+        "set_term_state",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await setTermStateInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
 
     updateCourseHours: (input) =>
@@ -2231,26 +2250,28 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     updateSection: (input) =>
-      dbCall("update_section", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await updateSectionInTransaction(tx, input)
-        )
+      dbCall(
+        "update_section",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await updateSectionInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadSectionDetail(db, slug))),
 
     updateTerm: (input) =>
-      dbCall("update_term", async () =>
-        await runWithClient(
-          db,
-          async (tx) => await updateTermInTransaction(tx, input)
-        )
+      dbCall(
+        "update_term",
+        async () =>
+          await runWithClient(
+            db,
+            async (tx) => await updateTermInTransaction(tx, input)
+          )
       ).pipe(Effect.flatMap((slug) => loadTermDetail(db, slug))),
   }) satisfies Contract;
 
 const runOnRepository = <A, E>(
-  use: (
-    repository: AcademicsRepositoryContract
-  ) => Effect.Effect<A, E, TransactionService>
+  use: (repository: AcademicsRepositoryContract) => Effect.Effect<A, E>
 ) => withActiveDatabase((db) => use(createAcademicsRepositoryFor(db)));
 
 export const createPrismaAcademicsRepository = () => {
