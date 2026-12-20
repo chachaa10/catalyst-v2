@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   InboxAttachmentMetaInput,
   InboxAudience,
@@ -7,6 +8,24 @@ import { Context } from "effect";
 
 import type { RepositoryEffect } from "./repository-effect";
 
+export interface InboxMessageWriteOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly duplicate: boolean;
+  readonly message: InboxMessageRecord;
+}
+
+export interface InboxThreadWriteOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly slug: string;
+}
+
+export interface AnnouncementInquiryWriteOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly created: boolean;
+  readonly message: InboxMessageRecord;
+  readonly slug: string;
+}
+
 export interface InboxWritesRepositoryContract {
   readonly createInboxMessage: (input: {
     actorId: string;
@@ -15,10 +34,7 @@ export interface InboxWritesRepositoryContract {
     now: Date;
     slug: string;
     threadId: string;
-  }) => RepositoryEffect<{
-    duplicate: boolean;
-    message: InboxMessageRecord;
-  }>;
+  }) => RepositoryEffect<InboxMessageWriteOutcome>;
   readonly createInboxThread: (input: {
     actorId: string;
     audience: InboxAudience;
@@ -27,7 +43,7 @@ export interface InboxWritesRepositoryContract {
     subjectSlug: string;
     subjectType: string;
     title: string;
-  }) => RepositoryEffect<{ slug: string }>;
+  }) => RepositoryEffect<InboxThreadWriteOutcome>;
   readonly markInboxThreadRead: (input: {
     now: Date;
     threadId: string;
@@ -42,11 +58,7 @@ export interface InboxWritesRepositoryContract {
     subjectId: string;
     subjectSlug: string;
     title: string;
-  }) => RepositoryEffect<{
-    created: boolean;
-    message: InboxMessageRecord;
-    slug: string;
-  }>;
+  }) => RepositoryEffect<AnnouncementInquiryWriteOutcome>;
 }
 
 export class InboxWritesRepository extends Context.Service<

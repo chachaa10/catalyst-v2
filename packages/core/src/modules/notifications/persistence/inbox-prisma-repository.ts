@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
   notificationNotFoundError,
@@ -964,21 +964,23 @@ const createInboxThreadImpl = (
           select: { slug: true },
         });
 
-        await appendAuditRow(tx, {
-          action: "inbox.thread.start",
-          actorId: input.actorId,
-          actorRole: "student",
-          metadata: {
-            audienceId: input.audience.userId,
-            subjectSlug: input.subjectSlug,
-            subjectType: input.subjectType,
+        const auditEvents: AuditInput[] = [
+          {
+            action: "inbox.thread.start",
+            actorId: input.actorId,
+            actorRole: "student",
+            metadata: {
+              audienceId: input.audience.userId,
+              subjectSlug: input.subjectSlug,
+              subjectType: input.subjectType,
+            },
+            outcome: "done",
+            targetId: thread.slug,
+            targetType: "communication_thread",
           },
-          outcome: "done",
-          targetId: thread.slug,
-          targetType: "communication_thread",
-        });
+        ];
 
-        return { slug: thread.slug };
+        return { auditEvents, slug: thread.slug };
       }),
   });
 
@@ -1074,6 +1076,7 @@ const createInboxMessageInTransaction = async (
   if (existing !== null) {
     if (existing.threadId === thread.id && existing.senderId === actorId) {
       return {
+        auditEvents: [],
         duplicate: true,
         message: inboxMessageRecordOf(existing),
       };
@@ -1102,17 +1105,20 @@ const createInboxMessageInTransaction = async (
     where: { id: thread.id },
   });
 
-  await appendAuditRow(tx, {
-    action: "inbox.message.send",
-    actorId: input.actorId,
-    actorRole: "student",
-    metadata: { attachmentCount: input.attachments.length },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "thread_message",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "inbox.message.send",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: { attachmentCount: input.attachments.length },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "thread_message",
+    },
+  ];
 
   return {
+    auditEvents,
     duplicate: false,
     message: inboxMessageRecordOf(created),
   };
@@ -1139,13 +1145,13 @@ const createInboxMessageImpl = (
         )
     );
 
-    const { duplicate, message } = result;
+    const { auditEvents, duplicate, message } = result;
 
     return yield* decode(
       "send_message",
       pipe(
         message,
-        Result.map((value) => ({ duplicate, message: value }))
+        Result.map((value) => ({ auditEvents, duplicate, message: value }))
       )
     );
   });
@@ -1182,6 +1188,7 @@ const resolveExistingInquiryMessage = (input: {
     input.message.senderId === input.actorId
   ) {
     return {
+      auditEvents: [],
       created: false,
       message: inboxMessageRecordOf(input.message),
       slug: input.existingThread.slug,
@@ -1242,17 +1249,20 @@ const appendInquiryMessage = async (input: {
     where: { id: existingThread.id },
   });
 
-  await appendAuditRow(tx, {
-    action: "inbox.message.send",
-    actorId: inquiry.actorId,
-    actorRole: "student",
-    metadata: { attachmentCount: 0 },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "thread_message",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "inbox.message.send",
+      actorId: inquiry.actorId,
+      actorRole: "student",
+      metadata: { attachmentCount: 0 },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "thread_message",
+    },
+  ];
 
   return {
+    auditEvents,
     created: false,
     message: inboxMessageRecordOf(created),
     slug: existingThread.slug,
@@ -1306,31 +1316,33 @@ const createInquiryThreadWithMessage = async (input: {
     select: messageSelect,
   });
 
-  await appendAuditRow(tx, {
-    action: "inbox.thread.start",
-    actorId: inquiry.actorId,
-    actorRole: "student",
-    metadata: {
-      audienceId: inquiry.audience.userId,
-      subjectSlug: inquiry.subjectSlug,
-      subjectType: "announcement",
+  const auditEvents: AuditInput[] = [
+    {
+      action: "inbox.thread.start",
+      actorId: inquiry.actorId,
+      actorRole: "student",
+      metadata: {
+        audienceId: inquiry.audience.userId,
+        subjectSlug: inquiry.subjectSlug,
+        subjectType: "announcement",
+      },
+      outcome: "done",
+      targetId: thread.slug,
+      targetType: "communication_thread",
     },
-    outcome: "done",
-    targetId: thread.slug,
-    targetType: "communication_thread",
-  });
-
-  await appendAuditRow(tx, {
-    action: "inbox.message.send",
-    actorId: inquiry.actorId,
-    actorRole: "student",
-    metadata: { attachmentCount: 0 },
-    outcome: "done",
-    targetId: created.slug,
-    targetType: "thread_message",
-  });
+    {
+      action: "inbox.message.send",
+      actorId: inquiry.actorId,
+      actorRole: "student",
+      metadata: { attachmentCount: 0 },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "thread_message",
+    },
+  ];
 
   return {
+    auditEvents,
     created: true,
     message: inboxMessageRecordOf(created),
     slug: thread.slug,
@@ -1408,13 +1420,13 @@ const saveAnnouncementInquiryImpl = (
         })
     );
 
-    const { created, message, slug } = result;
+    const { auditEvents, created, message, slug } = result;
 
     return yield* decode(
       "send_question",
       pipe(
         message,
-        Result.map((value) => ({ created, message: value, slug }))
+        Result.map((value) => ({ auditEvents, created, message: value, slug }))
       )
     );
   });
