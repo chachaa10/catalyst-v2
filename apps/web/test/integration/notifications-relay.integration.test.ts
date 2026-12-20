@@ -1,3 +1,4 @@
+import type { ResiliencePolicy } from "@catalyst-v2/core/layers";
 import {
   NoticeMailer,
   badAddressReason,
@@ -13,6 +14,12 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const leaseMs = 5 * 60_000;
+
+const relayPolicy = {
+  baseDelay: "1 millis",
+  retries: 0,
+  timeout: "100 millis",
+} as const satisfies ResiliencePolicy;
 
 const seedNoticeJob = async (
   db: Database,
@@ -157,7 +164,7 @@ describe("notice outbox relay", () => {
           sent: ["due@test.local"],
         });
       },
-      { noticeMailer: recordingMailer(sent) }
+      { noticeMailer: recordingMailer(sent), noticeMailerPolicy: relayPolicy }
     );
   });
 
@@ -253,7 +260,7 @@ describe("notice outbox relay", () => {
           secondResult: { failed: 1, sent: 0 },
         });
       },
-      { noticeMailer: mailer }
+      { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
     );
   });
 
@@ -337,7 +344,7 @@ describe("notice outbox relay", () => {
           second: { failed: 0, sent: 0 },
         });
       },
-      { noticeMailer: mailer }
+      { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
     );
   });
 
@@ -382,7 +389,10 @@ describe("notice outbox relay", () => {
           sent: [],
         });
       },
-      { noticeMailer: recordingMailer(sent) }
+      {
+        noticeMailer: recordingMailer(sent),
+        noticeMailerPolicy: relayPolicy,
+      }
     );
   });
 
@@ -451,12 +461,16 @@ describe("notice outbox relay", () => {
           sent: ["student@test.local"],
         });
       },
-      { noticeMailer: recordingMailer(sent) }
+      {
+        noticeMailer: recordingMailer(sent),
+        noticeMailerPolicy: relayPolicy,
+      }
     );
   });
 
   it("resumes after a crash following the mailer call without a duplicate or lost notice", async () => {
     const deliveredKeys = new Set<string>();
+    const receivedKeys: string[] = [];
     const sentTo: string[] = [];
     let calls = 0;
 
@@ -467,6 +481,7 @@ describe("notice outbox relay", () => {
           Effect.sync(() => {
             calls += 1;
             sentTo.push(message.to);
+            receivedKeys.push(options?.idempotencyKey ?? "");
             deliveredKeys.add(options?.idempotencyKey ?? "");
 
             if (calls === 1) {
@@ -520,6 +535,7 @@ describe("notice outbox relay", () => {
           },
           delivered: deliveredKeys.size,
           firstFailed: Exit.isFailure(first),
+          receivedKeys,
           resumed,
           resumedJob: {
             attempts: resumedJob.attempts,
@@ -544,6 +560,7 @@ describe("notice outbox relay", () => {
           },
           delivered: 1,
           firstFailed: true,
+          receivedKeys: ["notification:crash", "notification:crash"],
           resumed: { failed: 0, sent: 1 },
           resumedJob: {
             attempts: 2,
@@ -555,7 +572,7 @@ describe("notice outbox relay", () => {
           sent: [{ attempts: 2, id: "relay-crash", status: "sent" }],
         });
       },
-      { noticeMailer: mailer }
+      { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
     );
   });
 });
