@@ -33,7 +33,12 @@ import {
   applicationNotFoundError,
   applicationValidationError,
 } from "./application-errors";
-import { ApplicationsRepository } from "./ports/applications-repository";
+import { ApplicationReviewPort } from "./ports/application-review-port";
+import { ApplicationSubmissionPort } from "./ports/application-submission-port";
+import { OfferManagementPort } from "./ports/offer-management-port";
+import { StudentApplicationPort } from "./ports/student-application-port";
+import { StudentDocumentPort } from "./ports/student-document-port";
+import { StudentOfferPort } from "./ports/student-offer-port";
 
 const authorizeApplication = (input: AuthorizeInput) =>
   authorize(input).pipe(Effect.mapError(applicationErrorFromIdentity));
@@ -108,7 +113,7 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
       return yield* applicationValidationError("cover_note_too_long");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationSubmissionPort;
 
     return yield* inApplicationTransaction(
       "submit_application",
@@ -139,7 +144,7 @@ export const withdrawApplication = Effect.fn(
     targetId: input.applicationId,
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* ApplicationSubmissionPort;
 
   return yield* inApplicationTransaction(
     "withdraw_application",
@@ -176,7 +181,7 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
       return yield* applicationValidationError("review_status_invalid");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     return yield* inApplicationTransaction(
       "save_review",
@@ -220,7 +225,7 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
 
     const scheduledAt = DateTime.toDate(parsedScheduledAt.value);
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     return yield* inApplicationTransaction(
       "record_interview",
@@ -270,7 +275,7 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
 
     const responseDeadline = DateTime.toDate(parsedDeadline.value);
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* OfferManagementPort;
 
     return yield* inApplicationTransaction(
       "send_offer",
@@ -308,7 +313,7 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
       return yield* applicationValidationError("reason_too_short");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* OfferManagementPort;
 
     return yield* inApplicationTransaction(
       "withdraw_offer",
@@ -349,7 +354,7 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
       return yield* applicationValidationError("reason_too_long");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* OfferManagementPort;
 
     return yield* inApplicationTransaction(
       "answer_offer",
@@ -391,7 +396,7 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
     const expired = yield* inApplicationTransaction(
       "expire_offers",
       Effect.gen(function* expireOffersTransaction() {
-        const repository = yield* ApplicationsRepository;
+        const repository = yield* OfferManagementPort;
 
         const records = yield* repository.expireOffers({
           actorId: input.actor.userId,
@@ -460,7 +465,7 @@ export const listApplications = Effect.fn("applications.listApplications")(
       resource: "application",
       targetType: "application",
     });
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     const query: Parameters<typeof repository.listApplications>[0] = {
       actor: input.actor,
@@ -484,7 +489,7 @@ export const getApplication = Effect.fn("applications.getApplication")(
       targetId: input.applicationId,
       targetType: "application",
     });
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     const application = yield* repository.getApplication({
       actor: input.actor,
@@ -514,7 +519,7 @@ export const listStudentApplications = Effect.fn(
     resource: "application",
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentApplicationPort;
 
   return yield* inApplicationTransaction(
     "read_your_applications",
@@ -532,7 +537,7 @@ export const getStudentPublicKey = Effect.fn(
     resource: "application",
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentApplicationPort;
 
   return yield* repository.getStudentPublicKey({ actor: input.actor });
 });
@@ -551,7 +556,7 @@ export const getStudentApplicationDetail = Effect.fn(
     targetId: input.applicationId,
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentApplicationPort;
 
   return yield* inApplicationTransaction(
     "read_application",
@@ -573,7 +578,7 @@ export const getStudentApplyContext = Effect.fn(
     targetId: input.postingId,
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* ApplicationSubmissionPort;
 
   return yield* repository.getStudentApplyContext({
     actor: input.actor,
@@ -591,7 +596,7 @@ export const listStudentDocuments = Effect.fn(
     resource: "document",
     targetType: "document",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentDocumentPort;
 
   return yield* repository.listStudentDocuments({ actor: input.actor });
 });
@@ -610,7 +615,7 @@ export const confirmInterviewAttendance = Effect.fn(
     targetId: input.applicationId,
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentApplicationPort;
 
   return yield* inApplicationTransaction(
     "confirm_interview",
@@ -646,7 +651,7 @@ export const requestInterviewReschedule = Effect.fn(
     return yield* applicationValidationError("reason_too_long");
   }
 
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentApplicationPort;
 
   return yield* inApplicationTransaction(
     "request_interview_time",
@@ -667,7 +672,7 @@ export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
       resource: "offer",
       targetType: "offer",
     });
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* StudentOfferPort;
 
     return yield* inApplicationTransaction(
       "read_your_offers",
@@ -687,7 +692,7 @@ export const getStudentOfferDetail = Effect.fn(
     targetId: input.offerId,
     targetType: "offer",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentOfferPort;
 
   return yield* inApplicationTransaction(
     "read_offer",
@@ -713,7 +718,7 @@ export const compareStudentOffers = Effect.fn(
     return yield* applicationValidationError("offer_compare_limit");
   }
 
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentOfferPort;
 
   return yield* inApplicationTransaction(
     "compare_offers",
@@ -739,7 +744,7 @@ export const getStudentApplicationDocument = Effect.fn(
     targetId: input.documentId,
     targetType: "document",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentDocumentPort;
 
   return yield* repository.getStudentApplicationDocument({
     actor: input.actor,
@@ -788,7 +793,7 @@ export const recordStudentDocumentUpload = Effect.fn(
     );
   }
 
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* StudentDocumentPort;
 
   return yield* inApplicationTransaction(
     "record_uploaded_file",
