@@ -5,17 +5,16 @@ import type {
   Prisma,
   PrivacyRequestStatus as DbPrivacyRequestStatus,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  adminNoticeEvent,
-  adminNoticeTemplates,
-  appendNoticeOutbox,
-} from "@core/modules/notifications/notifications.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type {
   AdminQueueSnapshot,
   DataRequestDecisionInput,
   DataRequestInput,
+  DecideDataRequestOutcome,
+  ReportingNoticeEvent,
   ReportingRepository as ReportingRepositoryService,
+  SubmitDataRequestOutcome,
 } from "@core/modules/reporting/application/ports/reporting-repository";
 import type { ReportingDatabaseReason } from "@core/modules/reporting/application/reporting-errors";
 import {
@@ -1748,14 +1747,16 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
 
   const request = decodedRequest.success;
 
-  await appendAuditRow(db, {
-    action: "privacy_request.submit",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: "done",
-    targetId: request.slug,
-    targetType: "privacy_request",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "privacy_request.submit",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      outcome: "done",
+      targetId: request.slug,
+      targetType: "privacy_request",
+    },
+  ];
 
   const adminRows = await db.user.findMany({
     select: { email: true, id: true },
@@ -1770,9 +1771,10 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
     return Result.fail(admins.failure);
   }
 
-  await Promise.all(
-    admins.success.map(async (admin) => {
-      const event = adminNoticeEvent({
+  const noticeEvents: ReportingNoticeEvent[] = admins.success.map(
+    (admin) =>
+      ({
+        availableAt: input.now,
         recipient: { email: admin.email, userId: String(admin.id) },
         relatedId: request.slug,
         relatedType: "privacy_request",
@@ -1782,16 +1784,18 @@ const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
             decodedRequester.success.studentProfile?.studentId ??
             String(requesterId),
         },
-      });
-
-      return await appendNoticeOutbox(db, {
-        availableAt: input.now,
-        payload: event.payload,
-      });
-    })
+      }) satisfies ReportingNoticeEvent
   );
 
-  return toDataRequestRow(request, input.now);
+  return Result.map(
+    toDataRequestRow(request, input.now),
+    (dataRequest) =>
+      ({
+        auditEvents,
+        dataRequest,
+        noticeEvents,
+      }) satisfies SubmitDataRequestOutcome
+  );
 };
 
 const decideDataRequestData = async (
@@ -1838,18 +1842,24 @@ const decideDataRequestData = async (
 
   const request = decodedRequest.success;
 
-  await appendAuditRow(db, {
-    action: "privacy_request.decide",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    metadata: { actionTaken: input.actionTaken, decision: input.decision },
-    outcome: "done",
-    reason: input.reason,
-    targetId: request.slug,
-    targetType: "privacy_request",
-  });
+  const auditEvents: AuditInput[] = [
+    {
+      action: "privacy_request.decide",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { actionTaken: input.actionTaken, decision: input.decision },
+      outcome: "done",
+      reason: input.reason,
+      targetId: request.slug,
+      targetType: "privacy_request",
+    },
+  ];
 
-  return toDataRequestRow(request, input.now, input.actionTaken);
+  return Result.map(
+    toDataRequestRow(request, input.now, input.actionTaken),
+    (dataRequest) =>
+      ({ auditEvents, dataRequest }) satisfies DecideDataRequestOutcome
+  );
 };
 
 const outcomeFrom = (value: Prisma.JsonValue) => {

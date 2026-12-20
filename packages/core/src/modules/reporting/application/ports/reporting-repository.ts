@@ -1,3 +1,5 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { AdminNoticeInput } from "@core/modules/notifications/notifications.public";
 import type { ReportingError } from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
@@ -113,6 +115,21 @@ export interface DataRequestDecisionInput {
   reason: string;
 }
 
+export type ReportingNoticeEvent = AdminNoticeInput & {
+  readonly availableAt: Date;
+};
+
+export interface SubmitDataRequestOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly dataRequest: DataRequestRow;
+  readonly noticeEvents: readonly ReportingNoticeEvent[];
+}
+
+export interface DecideDataRequestOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly dataRequest: DataRequestRow;
+}
+
 export interface ArchivePlacementResult {
   documents: number;
   placements: number;
@@ -130,7 +147,7 @@ export interface ReportingRepositoryContract {
   }) => Effect.Effect<ArchivePlacementResult, ReportingError>;
   readonly decideDataRequest: (
     input: DataRequestDecisionInput
-  ) => Effect.Effect<DataRequestRow, ReportingError>;
+  ) => Effect.Effect<DecideDataRequestOutcome, ReportingError>;
   readonly latestClosedTerm: Effect.Effect<
     { endsAt: string } | null,
     ReportingError
@@ -170,7 +187,7 @@ export interface ReportingRepositoryContract {
   }) => Effect.Effect<ArchiveRecord | null, ReportingError>;
   readonly submitDataRequest: (
     input: DataRequestInput
-  ) => Effect.Effect<DataRequestRow, ReportingError>;
+  ) => Effect.Effect<SubmitDataRequestOutcome, ReportingError>;
 }
 
 export class ReportingRepository extends Context.Service<
