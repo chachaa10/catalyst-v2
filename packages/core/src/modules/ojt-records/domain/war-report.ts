@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { Effect, Option } from "effect";
 
-import { weekNumberFor } from "./lcc-workflow";
+import { weekNumberFor } from "./records-workflow";
 import {
 	addDaysToDateOnly,
 	dateOnlyToUtc,

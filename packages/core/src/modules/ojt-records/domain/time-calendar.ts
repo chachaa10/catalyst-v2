@@ -73,14 +73,14 @@ export const endOfWeekDateOnly = (weekStart: string) =>
 export const manilaDateOnly = (now: Date) => {
 	const record = partsToRecord(manilaDateFormat.formatToParts(now));
 
-	return `${record.year ?? "1970"}-${record.month ?? "01"}-${record.day ?? "01"}`;
+	return `${record["year"] ?? "1970"}-${record["month"] ?? "01"}-${record["day"] ?? "01"}`;
 };
 
 export const manilaDateTimeParts = (now: Date) => {
 	const date = manilaDateOnly(now);
 	const record = partsToRecord(manilaTimeFormat.formatToParts(now));
-	const hour = Number(record.hour ?? "0");
-	const minute = Number(record.minute ?? "0");
+	const hour = Number(record["hour"] ?? "0");
+	const minute = Number(record["minute"] ?? "0");
 
 	return { date, minuteOfDay: hour * 60 + minute };
 };

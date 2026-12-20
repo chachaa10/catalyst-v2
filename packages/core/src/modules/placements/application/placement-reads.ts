@@ -1,5 +1,5 @@
 import { authorize } from "@core/modules/identity/identity.public";
-import { hoursGate } from "@core/modules/placements/domain/lcc-workflow";
+import { hoursGate } from "@core/modules/ojt-records/ojt-records.public";
 import {
   redactDraftText,
   redactWarWeeks,

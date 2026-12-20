@@ -1,4 +1,4 @@
-import type { DayComputation } from "@core/modules/placements/domain/time-record";
+import type { DayComputation } from "@core/modules/ojt-records/domain/time-record";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -111,4 +111,4 @@ export interface TimeRecordRepositoryContract {
 export class TimeRecordRepository extends Context.Service<
 	TimeRecordRepository,
 	TimeRecordRepositoryContract
->()("catalyst-v2/placements/TimeRecordRepository") {}
+>()("catalyst-v2/ojt-records/TimeRecordRepository") {}

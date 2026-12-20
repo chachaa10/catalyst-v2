@@ -531,11 +531,11 @@ export const validateTimeEntry = (
 	}
 
 	const parsed = parseIntervals({
-		breakMinutes: input.breakMinutes,
-		endTime: input.endTime,
+		breakMinutes: input.breakMinutes ?? null,
+		endTime: input.endTime ?? null,
 		intervals: input.intervals,
 		mode: input.mode,
-		startTime: input.startTime,
+		startTime: input.startTime ?? null,
 	});
 
 	problems.push(...parsed.problems);

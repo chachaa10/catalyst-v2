@@ -3,12 +3,6 @@ import type {
   ClearanceEvidenceKind,
   ClearanceStatus,
   ClearanceSubmissionDecision,
-  HoursProgress,
-  NarrativeDecision,
-  NarrativeStatus,
-  WarDayInput,
-  WarDecision,
-  WarSubmissionStatus,
 } from "@core/modules/placements/domain/lcc-workflow";
 import type { PlacementOverview } from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
@@ -93,121 +87,27 @@ export interface ClearanceDetail extends ClearanceRow {
   studentName: string;
 }
 
-export interface JournalRow {
-  body: string;
-  entryDate: string;
-  id: string;
-  updatedAt: string;
-}
-
-export interface WarDayRow extends WarDayInput {
-  id: string;
-}
-
-export interface WarReportRow {
-  days: WarDayRow[];
-  draftUpdatedAt: string | null;
-  weekEnd: string;
-  weekNumber: number;
-  weekStart: string;
-  weeklyMinutes: number;
-}
-
-export interface WarSubmissionRow {
-  contentSha256: string;
-  decidedAt: string | null;
-  documentId: string;
-  id: string;
-  recordedMinutes: number | null;
-  reportId: string;
-  returnReason: string | null;
-  revision: number;
-  status: WarSubmissionStatus;
-  studentName: string;
-  submittedAt: string;
-  weekStart: string;
-}
-
-export interface WarQueueRow extends WarSubmissionRow {
-  placementId: string;
-}
-
-export interface NarrativeRow {
-  decidedAt: string | null;
-  documentId: string;
-  id: string;
-  recordedMinutes: number | null;
-  returnReason: string | null;
-  revision: number;
-  status: NarrativeStatus;
-  submittedAt: string;
-  targetMinutes: number | null;
-}
-
-export interface PlacementProgress {
-  completionStatus: string | null;
-  hours: HoursProgress;
-  placementId: string;
-  studentName: string;
-  weeklyMinutes: number;
-}
-
 export interface PlacementWorkflowRepositoryContract {
-  readonly decideNarrative: (input: {
+  readonly decideClearance: (input: {
     actor: Actor;
-    decision: NarrativeDecision;
+    clearanceId: string;
+    decision: ClearanceDecision;
+    endsAt: string | null;
+    expectedRevision: number;
     reason: string;
-    submissionId: string;
-  }) => Effect.Effect<NarrativeRow, AppError>;
+    startsAt: string | null;
+    supervisorName: string;
+  }) => Effect.Effect<ClearanceDetail, AppError>;
   readonly deleteFolderDraft: (input: {
     actorId: string;
   }) => Effect.Effect<{ removed: boolean }, AppError>;
-  readonly readFolderDraft: (input: {
-    actorId: string;
-  }) => Effect.Effect<FolderDraftRow | null, AppError>;
-  readonly saveFolderDraft: (input: {
-    actorId: string;
-    files: FolderDraftFiles;
-    outsideCompanyAddress: string | null;
-    outsideCompanyName: string | null;
-    route: FolderDraftRoute | null;
-  }) => Effect.Effect<FolderDraftRow, AppError>;
-  readonly decideWar: (input: {
-    actor: Actor;
-    decision: WarDecision;
-    reason: string;
-    recordedMinutes: number | null;
-    submissionId: string;
-  }) => Effect.Effect<WarSubmissionRow, AppError>;
-  readonly deleteJournalEntry: (input: {
-    actorId: string;
-    entryId: string;
-  }) => Effect.Effect<{ id: string }, AppError>;
-  readonly deleteWarDraft: (input: {
-    actorId: string;
-    weekStart: string;
-  }) => Effect.Effect<{ placementId: string }, AppError>;
-  readonly getProgress: (input: {
-    actor: Actor;
-    placementId: string;
-  }) => Effect.Effect<PlacementProgress | null, AppError>;
   readonly listClearances: (input: {
     actor: Actor;
     status?: ClearanceStatus;
   }) => Effect.Effect<ClearanceRow[], AppError>;
-  readonly listJournal: (input: {
+  readonly readFolderDraft: (input: {
     actorId: string;
-  }) => Effect.Effect<JournalRow[], AppError>;
-  readonly listNarratives: (input: {
-    actor: Actor;
-  }) => Effect.Effect<NarrativeRow[], AppError>;
-  readonly listWarQueue: (input: {
-    actor: Actor;
-  }) => Effect.Effect<WarQueueRow[], AppError>;
-  readonly listWarReports: (input: {
-    actorId: string;
-  }) => Effect.Effect<WarReportRow[], AppError>;
-
+  }) => Effect.Effect<FolderDraftRow | null, AppError>;
   readonly reassignAdviser: (input: {
     actorId: string;
     actorRole: string;
@@ -221,41 +121,13 @@ export interface PlacementWorkflowRepositoryContract {
     evidence: readonly ClearanceEvidenceInput[];
     outsideHost: OutsideHostInput | null;
   }) => Effect.Effect<ClearanceDetail, AppError>;
-  readonly saveJournalEntry: (input: {
+  readonly saveFolderDraft: (input: {
     actorId: string;
-    body: string;
-    entryDate: string;
-    entryId: string | null;
-  }) => Effect.Effect<JournalRow, AppError>;
-  readonly saveWarDraft: (input: {
-    actorId: string;
-    days: readonly WarDayInput[];
-    department: string | null;
-    supervisorContact: string | null;
-    supervisorName: string | null;
-    weekStart: string;
-  }) => Effect.Effect<WarReportRow, AppError>;
-  readonly submitNarrative: (input: {
-    actorId: string;
-    documentId: string;
-    placementId: string;
-  }) => Effect.Effect<NarrativeRow, AppError>;
-  readonly submitSignedWar: (input: {
-    actorId: string;
-    contentSha256: string;
-    documentId: string;
-    weekStart: string;
-  }) => Effect.Effect<WarSubmissionRow, AppError>;
-  readonly decideClearance: (input: {
-    actor: Actor;
-    clearanceId: string;
-    decision: ClearanceDecision;
-    endsAt: string | null;
-    expectedRevision: number;
-    reason: string;
-    startsAt: string | null;
-    supervisorName: string;
-  }) => Effect.Effect<ClearanceDetail, AppError>;
+    files: FolderDraftFiles;
+    outsideCompanyAddress: string | null;
+    outsideCompanyName: string | null;
+    route: FolderDraftRoute | null;
+  }) => Effect.Effect<FolderDraftRow, AppError>;
 }
 
 export class PlacementWorkflowRepository extends Context.Service<

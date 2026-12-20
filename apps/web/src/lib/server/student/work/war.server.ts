@@ -13,13 +13,13 @@ import {
 	submitStudentWarReport,
 	warDraftFormSchema,
 	warSubmitFormSchema,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 import type {
 	StudentWarOverviewView,
 	StudentWarSaveResult,
 	StudentWarSubmitResult,
 	StudentWarWeekView,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { Effect, Schema } from "effect";
 

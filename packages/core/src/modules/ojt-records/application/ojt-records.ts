@@ -4,10 +4,10 @@ import {
   deriveOjtRecordsListView,
   type OjtRecordsDetailView,
   type OjtRecordsListView,
-} from "@core/modules/placements/domain/ojt-records-view";
+} from "@core/modules/ojt-records/domain/ojt-records-view";
 import type { Actor } from "@core/shared/actor";
 import { forbiddenError, notFoundError, validationError } from "@core/shared/errors";
-import { DateTime, Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { OjtRecordsRepository } from "./ports/ojt-records-repository";
 

@@ -1,7 +1,26 @@
-import { journalBodyMaxLength } from "@core/modules/placements/domain/lcc-workflow";
 import { Data } from "effect";
 
 import { isValidDateOnly } from "./time-calendar";
+
+export const journalBodyMaxLength = 4000;
+
+export const journalProblems = (input: { body: string; entryDate: Date }) => {
+  const problems: string[] = [];
+
+  if (input.body.trim().length === 0) {
+    problems.push("Write the note.");
+  }
+
+  if (input.body.length > journalBodyMaxLength) {
+    problems.push(`Keep the note to ${journalBodyMaxLength} characters.`);
+  }
+
+  if (Number.isNaN(input.entryDate.getTime())) {
+    problems.push("Enter the note date.");
+  }
+
+  return problems;
+};
 
 export interface JournalFieldProblem {
 	field: "body" | "entryDate";

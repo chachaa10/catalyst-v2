@@ -11,17 +11,17 @@ import type {
 	WarRepositoryContract,
 	WarSubmitResult,
 	WarTimeRecordRow,
-} from "@core/modules/placements/application/ports/war-repository";
+} from "@core/modules/ojt-records/application/ports/war-repository";
 import {
 	dateOnlyToUtc,
 	manilaDateOnly,
 	utcToDateOnly,
-} from "@core/modules/placements/domain/time-calendar";
+} from "@core/modules/ojt-records/domain/time-calendar";
 import {
 	formatClockTime,
 	minutesOfUtcDate,
-} from "@core/modules/placements/domain/time-record";
-import { warNotEditableReason } from "@core/modules/placements/domain/war-report";
+} from "@core/modules/ojt-records/domain/time-record";
+import { warNotEditableReason } from "@core/modules/ojt-records/domain/war-report";
 import {
 	AppError,
 	conflictError as appConflictError,

@@ -7,7 +7,7 @@ import type {
 	StudentWarWeekView,
 	WarJournalEntry,
 	WarReportRecord,
-} from "@catalyst-v2/core/placements";
+} from "@catalyst-v2/core/ojt-records";
 
 export type {
 	StudentWarDay,

@@ -3,7 +3,7 @@ import { authorize } from "@core/modules/identity/identity.public";
 import {
   hoursGate,
   minutesLabel,
-} from "@core/modules/placements/domain/lcc-workflow";
+} from "@core/modules/ojt-records/ojt-records.public";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import {
   ojtTemplateLabels,

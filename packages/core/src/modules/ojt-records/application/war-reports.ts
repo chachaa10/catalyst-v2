@@ -878,7 +878,6 @@ export const submitStudentWarReport = Effect.fn(
 
 	const decoded = decodeWarSummary(report?.summary);
 	const derivedDays = deriveWarDays(weekStart, records);
-	const workedDays = derivedDays.filter((day) => day.worked);
 	const fieldErrors: Record<string, string> = {};
 
 	if (records.length === 0) {

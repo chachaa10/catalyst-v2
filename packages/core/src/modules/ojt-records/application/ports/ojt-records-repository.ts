@@ -1,7 +1,7 @@
 import type {
   OjtRecordsDetailFacts,
   OjtRecordsOverviewFacts,
-} from "@core/modules/placements/domain/ojt-records-view";
+} from "@core/modules/ojt-records/domain/ojt-records-view";
 import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -19,4 +19,4 @@ export interface OjtRecordsRepositoryContract {
 export class OjtRecordsRepository extends Context.Service<
   OjtRecordsRepository,
   OjtRecordsRepositoryContract
->()("catalyst-v2/placements/OjtRecordsRepository") {}
+>()("catalyst-v2/ojt-records/OjtRecordsRepository") {}

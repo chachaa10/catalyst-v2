@@ -3,11 +3,11 @@ import {
 	JournalValidationError,
 	journalEntryProblems,
 	journalMatchesSearch,
-} from "@core/modules/placements/domain/journal-entry";
+} from "@core/modules/ojt-records/domain/journal-entry";
 import {
 	isValidDateOnly,
 	manilaDateOnly,
-} from "@core/modules/placements/domain/time-calendar";
+} from "@core/modules/ojt-records/domain/time-calendar";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 

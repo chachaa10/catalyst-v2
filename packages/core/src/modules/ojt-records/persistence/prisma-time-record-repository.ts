@@ -11,19 +11,19 @@ import type {
 	TimeRecordRowView,
 	TimeSaveInput,
 	TimeSaveResult,
-} from "@core/modules/placements/application/ports/time-record-repository";
+} from "@core/modules/ojt-records/application/ports/time-record-repository";
 import {
 	dateOnlyToUtc,
 	utcToDateOnly,
-} from "@core/modules/placements/domain/time-calendar";
+} from "@core/modules/ojt-records/domain/time-calendar";
 import {
 	formatClockTime,
 	isEditableTimeRecordStatus,
 	minutesOfUtcDate,
 	parseDailyLimitValue,
 	timeRecordLockedMessage,
-} from "@core/modules/placements/domain/time-record";
-import type { DayComputation } from "@core/modules/placements/domain/time-record";
+} from "@core/modules/ojt-records/domain/time-record";
+import type { DayComputation } from "@core/modules/ojt-records/domain/time-record";
 import {
 	AppError,
 	conflictError as appConflictError,
@@ -373,7 +373,7 @@ export const createPrismaTimeRecordRepository = (
 						workDate: true,
 					},
 					where: {
-						placementId: placement?.id,
+						...(placement === null ? {} : { placementId: placement.id }),
 						status: { not: "voided" },
 						studentId,
 					},
