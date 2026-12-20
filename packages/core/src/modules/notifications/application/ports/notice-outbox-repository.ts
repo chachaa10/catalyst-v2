@@ -1,3 +1,4 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   NotificationRow,
   NotificationStatus,
@@ -19,6 +20,11 @@ export interface PendingNotification {
   template: string;
   userId: string;
   variables: Record<string, string>;
+}
+
+export interface RetryNoticeOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly notice: NotificationRow;
 }
 
 export interface NoticeOutboxRepositoryContract {
@@ -45,7 +51,7 @@ export interface NoticeOutboxRepositoryContract {
     actorRole: string;
     id: string;
     now: Date;
-  }) => RepositoryEffect<NotificationRow>;
+  }) => RepositoryEffect<RetryNoticeOutcome>;
 }
 
 export class NoticeOutboxRepository extends Context.Service<

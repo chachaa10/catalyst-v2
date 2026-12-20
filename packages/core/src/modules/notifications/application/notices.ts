@@ -4,6 +4,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { notificationErrorFromIdentity } from "./notification-errors";
+import { recordNotificationAudits } from "./notification-event-recording";
 import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
 import { NoticeReadsRepository } from "./ports/notice-reads-repository";
 import { inNotificationTransaction } from "./transaction";
@@ -136,11 +137,17 @@ export const retryNotice = Effect.fn("notifications.retryNotice")(
 
     return yield* inNotificationTransaction(
       "resend_notice",
-      repository.retryNotification({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        id: input.id,
-        now: input.now,
+      Effect.gen(function* retryNoticeTransaction() {
+        const outcome = yield* repository.retryNotification({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          id: input.id,
+          now: input.now,
+        });
+
+        yield* recordNotificationAudits(outcome.auditEvents, "resend_notice");
+
+        return outcome.notice;
       })
     );
   }
