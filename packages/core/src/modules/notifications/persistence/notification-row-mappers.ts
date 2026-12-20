@@ -3,7 +3,14 @@ import type { NoticeOutboxEvent } from "@core/modules/notifications/application/
 import type { NoticeDeliveryJob } from "@core/modules/notifications/application/ports/notice-relay-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { notificationStatusForJob } from "@core/modules/notifications/domain/notification";
-import { Predicate } from "effect";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import {
+  jobPayloadSchema,
+  jobRowRecordSchema,
+  jobRowWithSubjectSchema,
+  notificationRowRecordSchema,
+} from "./notification-row-schemas";
 
 export interface NotificationRowRecord {
   body: string | null;
@@ -37,39 +44,35 @@ export interface JobRowWithSubject extends JobRowRecord {
 
 type JsonInput = Prisma.JsonValue | undefined;
 
-const asRecord: (value: JsonInput) => Prisma.JsonObject = (value) =>
-  Predicate.isObject(value) ? value : {};
-
-const readString = (value: JsonInput) =>
-  Predicate.isString(value) ? value : "";
-
 export const variablesOfJobPayload = (payload: JsonInput) => {
-  const variables = asRecord(asRecord(payload)["variables"]);
-  const result: Record<string, string> = {};
+  const decoded = decodeRow(jobPayloadSchema, payload);
 
-  for (const [key, value] of Object.entries(variables)) {
-    if (Predicate.isString(value)) {
-      result[key] = value;
-    }
-  }
-
-  return result;
+  return { ...decoded.variables };
 };
 
-export const templateOfJob = (job: JobRowRecord | null, fallback: string) => {
-  if (job === null) {
+export const templateOfJob = (
+  jobInput: JobRowRecord | null,
+  fallback: string
+) => {
+  if (jobInput === null) {
     return fallback;
   }
 
-  const template = readString(asRecord(job.payload)["template"]);
+  const job = decodeRow(jobRowRecordSchema, jobInput);
+  const { template } = job.payload;
 
   return template.length > 0 ? template : fallback;
 };
 
 export const notificationRowOf = (
-  row: NotificationRowRecord,
-  job: JobRowRecord | null
+  rowInput: NotificationRowRecord,
+  jobInput: JobRowRecord | null
 ) => {
+  const row = decodeRow(notificationRowRecordSchema, rowInput);
+
+  const job =
+    jobInput === null ? null : decodeRow(jobRowRecordSchema, jobInput);
+
   const status = job === null ? "queued" : notificationStatusForJob(job.status);
 
   return {
@@ -100,15 +103,21 @@ export const notificationRowsOf = (
   );
 
 export const outboxEventOf = (
-  job: JobRowWithSubject,
-  notification: NotificationRowRecord | undefined
+  jobInput: JobRowWithSubject,
+  notificationInput: NotificationRowRecord | undefined
 ) => {
-  if (notification === undefined) {
+  if (notificationInput === undefined) {
     return null;
   }
 
-  const payload = asRecord(job.payload);
-  const recipientEmail = readString(payload["recipientEmail"]);
+  const job = decodeRow(jobRowWithSubjectSchema, jobInput);
+
+  const notification = decodeRow(
+    notificationRowRecordSchema,
+    notificationInput
+  );
+
+  const recipientEmail = job.payload.recipientEmail ?? "";
 
   return {
     id: String(job.id),
@@ -127,15 +136,25 @@ export const outboxEventOf = (
 };
 
 export const deliveryJobOf = (
-  job: JobRowWithSubject,
-  notification: NotificationRowRecord | undefined
+  jobInput: JobRowWithSubject,
+  notificationInput: NotificationRowRecord | undefined
 ) => {
-  if (notification === undefined || job.leaseExpiresAt === null) {
+  if (notificationInput === undefined) {
     return null;
   }
 
-  const payload = asRecord(job.payload);
-  const recipientEmail = readString(payload["recipientEmail"]);
+  const job = decodeRow(jobRowWithSubjectSchema, jobInput);
+
+  const notification = decodeRow(
+    notificationRowRecordSchema,
+    notificationInput
+  );
+
+  if (job.leaseExpiresAt === null) {
+    return null;
+  }
+
+  const recipientEmail = job.payload.recipientEmail ?? "";
 
   return {
     attempts: job.attempts,

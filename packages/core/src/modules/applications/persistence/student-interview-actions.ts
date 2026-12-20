@@ -7,9 +7,14 @@ import { canWithdrawApplicationStatus } from "@core/modules/applications/domain/
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 
 import { reasonMaxLength, reasonMinLength } from "../domain/application-policy";
+import {
+  interviewApplicationRowSchema,
+  interviewAuditRowSchema,
+} from "./application-row-schemas";
 import { metadataOf, stringField } from "./application-values";
 import { slugOrIdWhere } from "./student-shared";
 import type { TransactionClient } from "./student-shared";
@@ -39,20 +44,25 @@ const requireActiveInterviewApplication = async (
 ) => {
   const studentId = studentIdOf(input.actor);
 
-  const application = await client.application.findFirst({
+  const applicationInput = await client.application.findFirst({
     select: { id: true, slug: true, status: true, studentId: true },
     where: { ...slugOrIdWhere(input.applicationId), studentId },
   });
 
-  if (application === null) {
+  if (applicationInput === null) {
     throw applicationNotFoundError("application");
   }
+
+  const application = decodeRow(
+    interviewApplicationRowSchema,
+    applicationInput
+  );
 
   if (!canWithdrawApplicationStatus(application.status)) {
     throw applicationConflictError("application_not_active");
   }
 
-  const interview = await client.auditLog.findFirst({
+  const interviewInput = await client.auditLog.findFirst({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { createdAt: true, id: true, newValues: true },
     where: {
@@ -62,9 +72,11 @@ const requireActiveInterviewApplication = async (
     },
   });
 
-  if (interview === null) {
+  if (interviewInput === null) {
     throw applicationConflictError("interview_not_scheduled");
   }
+
+  const interview = decodeRow(interviewAuditRowSchema, interviewInput);
 
   return { application, interview, studentId };
 };

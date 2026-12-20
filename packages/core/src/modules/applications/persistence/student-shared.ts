@@ -12,6 +12,13 @@ import {
 } from "@core/modules/applications/application/application-errors";
 import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import {
+  adviserAssignmentScopeSchema,
+  enrollmentRecordSchema,
+  placementSummarySchema,
+} from "./application-row-schemas";
 
 export type TransactionClient = Parameters<
   Parameters<Database["$transaction"]>[0]
@@ -306,31 +313,40 @@ export type EnrollmentRecord = Prisma.EnrollmentGetPayload<{
 export const activeEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint
-) =>
-  await client.enrollment.findFirst({
+) => {
+  const record = await client.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: enrollmentDisplaySelect,
     where: { status: "enrolled", studentId, term: { status: "active" } },
   });
 
+  return record === null ? null : decodeRow(enrollmentRecordSchema, record);
+};
+
 export const latestEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint
-) =>
-  await client.enrollment.findFirst({
+) => {
+  const record = await client.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: enrollmentDisplaySelect,
     where: { studentId },
   });
 
+  return record === null ? null : decodeRow(enrollmentRecordSchema, record);
+};
+
 export const ongoingPlacementFor = async (
   client: TransactionClient,
   studentId: bigint
-) =>
-  await client.placement.findFirst({
+) => {
+  const record = await client.placement.findFirst({
     select: { id: true, slug: true, status: true },
     where: { status: { in: [...ongoingPlacementStatuses] }, studentId },
   });
+
+  return record === null ? null : decodeRow(placementSummarySchema, record);
+};
 
 export const ongoingPlacementCountFor = async (
   client: TransactionClient,
@@ -391,7 +407,7 @@ export const resolveAdviserIdFor = async (
       ? [{ sectionId: null }]
       : [{ sectionId: null }, { sectionId: enrollment.sectionId }];
 
-  const assignments = await client.adviserAssignment.findMany({
+  const assignmentRows = await client.adviserAssignment.findMany({
     orderBy: [{ createdAt: "desc" }],
     select: {
       adviserId: true,
@@ -411,6 +427,10 @@ export const resolveAdviserIdFor = async (
       termId: enrollment.termId,
     },
   });
+
+  const assignments = assignmentRows.map((row) =>
+    decodeRow(adviserAssignmentScopeSchema, row)
+  );
 
   const ordered = [...assignments].sort(
     (left, right) => adviserScopeScore(right) - adviserScopeScore(left)

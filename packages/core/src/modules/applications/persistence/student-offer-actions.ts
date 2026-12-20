@@ -18,12 +18,24 @@ import {
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 
 import type {
   OfferAcceptanceConfirmation,
   OfferAcceptancePreview,
 } from "../domain/application";
+import {
+  adviserNameRowSchema,
+  competingApplicationRowSchema,
+  competingOfferRowSchema,
+  expiredOfferRowSchema,
+  externalRequestSummaryRowSchema,
+  offerStudentInitialRowSchema,
+  outstandingExternalRequestRowSchema,
+  pendingCompetingOfferRowSchema,
+  studentOfferRecordSchema,
+} from "./application-row-schemas";
 import {
   activeEnrollmentFor,
   freeSlotsForPosting,
@@ -54,7 +66,7 @@ export interface OfferMutationOutcome {
 
 export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
   await runWithClient(db, async (tx) => {
-    const due = await tx.offer.findMany({
+    const dueInputs = await tx.offer.findMany({
       orderBy: { expiresAt: "asc" },
       select: {
         application: {
@@ -75,9 +87,11 @@ export const expireDueOffers = async (db: DatabaseClient, now: Date) =>
       },
     });
 
-    if (due.length === 0) {
+    if (dueInputs.length === 0) {
       return 0;
     }
+
+    const due = dueInputs.map((row) => decodeRow(expiredOfferRowSchema, row));
 
     let expiredCount = 0;
 
@@ -131,12 +145,18 @@ const readOfferForStudent = async (
   ref: string,
   studentId: bigint
 ) => {
-  const offer = await client.offer.findFirst({
+  const offerInput = await client.offer.findFirst({
     select: studentOfferWithPostingSelect,
     where: slugOrIdWhere(ref),
   });
 
-  if (offer === null || offer.application.studentId !== studentId) {
+  if (offerInput === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  const offer = decodeRow(studentOfferRecordSchema, offerInput);
+
+  if (offer.application.studentId !== studentId) {
     throw applicationNotFoundError("offer");
   }
 
@@ -165,7 +185,7 @@ export const buildOfferPreview = async (
     posting,
   });
 
-  const competingApplications = await client.application.findMany({
+  const competingApplicationInputs = await client.application.findMany({
     orderBy: { appliedAt: "desc" },
     select: {
       id: true,
@@ -185,9 +205,13 @@ export const buildOfferPreview = async (
     },
   });
 
+  const competingApplications = competingApplicationInputs.map((row) =>
+    decodeRow(competingApplicationRowSchema, row)
+  );
+
   const competingIds = competingApplications.map((row) => row.id);
 
-  const competingOffers =
+  const competingOfferInputs =
     competingIds.length === 0
       ? []
       : await client.offer.findMany({
@@ -213,7 +237,11 @@ export const buildOfferPreview = async (
           },
         });
 
-  const externalRequests = await client.externalPlacementRequest.findMany({
+  const competingOffers = competingOfferInputs.map((row) =>
+    decodeRow(competingOfferRowSchema, row)
+  );
+
+  const externalRequestInputs = await client.externalPlacementRequest.findMany({
     orderBy: { createdAt: "desc" },
     select: {
       company: { select: { registeredName: true } },
@@ -226,6 +254,10 @@ export const buildOfferPreview = async (
       studentId,
     },
   });
+
+  const externalRequests = externalRequestInputs.map((row) =>
+    decodeRow(externalRequestSummaryRowSchema, row)
+  );
 
   return {
     blockedReasons,
@@ -265,7 +297,7 @@ export const acceptStudentOffer = async (
   return await runWithClient(db, async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
 
-    const initial = await tx.offer.findFirst({
+    const initialInput = await tx.offer.findFirst({
       select: {
         application: { select: { postingId: true, studentId: true } },
         id: true,
@@ -273,7 +305,13 @@ export const acceptStudentOffer = async (
       where: slugOrIdWhere(input.offerId),
     });
 
-    if (initial === null || initial.application.studentId !== studentId) {
+    if (initialInput === null) {
+      throw applicationNotFoundError("offer");
+    }
+
+    const initial = decodeRow(offerStudentInitialRowSchema, initialInput);
+
+    if (initial.application.studentId !== studentId) {
       throw applicationNotFoundError("offer");
     }
 
@@ -331,13 +369,18 @@ export const acceptStudentOffer = async (
 
     const adviserId = await resolveAdviserIdFor(tx, enrollment);
 
-    const adviser =
+    const adviserInput =
       adviserId === null
         ? null
         : await tx.user.findUnique({
             select: { name: true },
             where: { id: adviserId },
           });
+
+    const adviser =
+      adviserInput === null
+        ? null
+        : decodeRow(adviserNameRowSchema, adviserInput);
 
     const adviserName = adviser?.name ?? null;
 
@@ -363,7 +406,7 @@ export const acceptStudentOffer = async (
     const companyName = posting.company.registeredName;
     const role = posting.positionTitle;
 
-    const competingApplications = await tx.application.findMany({
+    const competingApplicationInputs = await tx.application.findMany({
       orderBy: { appliedAt: "desc" },
       select: {
         id: true,
@@ -383,9 +426,13 @@ export const acceptStudentOffer = async (
       },
     });
 
+    const competingApplications = competingApplicationInputs.map((row) =>
+      decodeRow(competingApplicationRowSchema, row)
+    );
+
     const competingIds = competingApplications.map((row) => row.id);
 
-    const pendingCompetingOffers =
+    const pendingCompetingOfferInputs =
       competingIds.length === 0
         ? []
         : await tx.offer.findMany({
@@ -409,6 +456,10 @@ export const acceptStudentOffer = async (
               status: "pending",
             },
           });
+
+    const pendingCompetingOffers = pendingCompetingOfferInputs.map((row) =>
+      decodeRow(pendingCompetingOfferRowSchema, row)
+    );
 
     if (pendingCompetingOffers.length > 0) {
       await tx.offer.updateMany({
@@ -463,20 +514,26 @@ export const acceptStudentOffer = async (
       }
     }
 
-    const outstandingRequests = await tx.externalPlacementRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        company: { select: { registeredName: true } },
-        id: true,
-        positionTitle: true,
-        slug: true,
-        status: true,
-      },
-      where: {
-        status: { in: [...outstandingExternalRequestStatuses] },
-        studentId,
-      },
-    });
+    const outstandingRequestInputs = await tx.externalPlacementRequest.findMany(
+      {
+        orderBy: { createdAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          id: true,
+          positionTitle: true,
+          slug: true,
+          status: true,
+        },
+        where: {
+          status: { in: [...outstandingExternalRequestStatuses] },
+          studentId,
+        },
+      }
+    );
+
+    const outstandingRequests = outstandingRequestInputs.map((row) =>
+      decodeRow(outstandingExternalRequestRowSchema, row)
+    );
 
     if (outstandingRequests.length > 0) {
       await tx.externalPlacementRequest.updateMany({

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma, ThreadSubjectType } from "@catalyst-v2/db/generated";
+import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
@@ -38,13 +38,14 @@ import type {
 import { toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import {
   inboxAudienceOf,
   inboxMessageRecordOf,
   inboxThreadCandidateOf,
 } from "./inbox-row-mappers";
+import { threadSubjectTypeSchema } from "./notification-row-schemas";
 import { asNotificationError } from "./persistence-errors";
 
 type InboxRepositoryContract = InboxReadsRepositoryContract &
@@ -811,6 +812,14 @@ const findInboxThreadBySubjectImpl = (
         return null;
       }
 
+      const subjectType = Schema.decodeUnknownOption(threadSubjectTypeSchema)(
+        input.subjectType
+      );
+
+      if (Option.isNone(subjectType)) {
+        return null;
+      }
+
       const thread = await db.communicationThread.findFirst({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { slug: true, status: true },
@@ -818,7 +827,7 @@ const findInboxThreadBySubjectImpl = (
           AND: [
             {
               subjectId,
-              subjectType: input.subjectType as ThreadSubjectType,
+              subjectType: subjectType.value,
             },
             { threadParticipants: { some: { userId } } },
             ...(input.subjectType === "announcement"
@@ -859,6 +868,14 @@ const createInboxThreadImpl = (
 
         const subjectId = requireBigInt(input.subjectId, "record_missing");
 
+        const subjectType = Schema.decodeUnknownOption(threadSubjectTypeSchema)(
+          input.subjectType
+        );
+
+        if (Option.isNone(subjectType)) {
+          throw notificationValidationError("record_missing");
+        }
+
         const thread = await tx.communicationThread.create({
           data: {
             createdById: actorId,
@@ -866,7 +883,7 @@ const createInboxThreadImpl = (
             status: "open",
             subjectId,
             subjectSlug: input.subjectSlug,
-            subjectType: input.subjectType as ThreadSubjectType,
+            subjectType: subjectType.value,
             threadParticipants: {
               create: [
                 {
