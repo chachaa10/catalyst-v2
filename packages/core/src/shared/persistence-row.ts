@@ -17,19 +17,6 @@ export const jsonObjectRowSchema = Schema.declareConstructor<
       : Effect.fail(new SchemaIssue.InvalidType(ast, value, options))
 );
 
-export const decodeRow = <A, E>(
-  schema: Schema.Codec<A, E>,
-  row: E | Prisma.JsonValue
-) => {
-  const decoded = decodeRowResult(schema, row);
-
-  if (Result.isFailure(decoded)) {
-    throw decoded.failure;
-  }
-
-  return decoded.success;
-};
-
 export const decodeRowResult = <A, E>(
   schema: Schema.Codec<A, E>,
   row: E | Prisma.JsonValue
