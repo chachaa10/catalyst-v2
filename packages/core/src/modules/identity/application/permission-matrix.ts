@@ -9,13 +9,13 @@ import {
   permissionResources,
 } from "@core/modules/identity/domain/permissions";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { roles } from "@core/shared/roles";
 import { Effect } from "effect";
 
 import { authorize } from "./authorize";
+import { identityValidationError } from "./identity-errors";
 import { IdentityRepository } from "./ports/identity-repository";
+import { inIdentityTransaction } from "./transaction";
 
 export const listPermissionMatrix = Effect.fn("identity.listPermissionMatrix")(
   function* listPermissionMatrix(input: { actor: Actor }) {
@@ -76,35 +76,34 @@ export const savePermissionMatrix = Effect.fn("identity.savePermissionMatrix")(
       const action: string = row.action;
 
       if (!isPermissionResource(resource)) {
-        const failure: AppError = validationError(
-          `Unknown resource ${resource}.`
-        );
-
-        return yield* failure;
+        return yield* identityValidationError("unknown_resource", {
+          detail: resource,
+        });
       }
 
       if (!isPermissionAction(action)) {
-        const failure: AppError = validationError(`Unknown action ${action}.`);
-
-        return yield* failure;
+        return yield* identityValidationError("unknown_action", {
+          detail: action,
+        });
       }
     }
 
     if (blocksAdminLockout(input.rows)) {
-      const failure: AppError = validationError(
-        "The save would lock out every admin."
+      return yield* identityValidationError(
+        "the_save_would_lock_out_every_admin"
       );
-
-      return yield* failure;
     }
 
     const repository = yield* IdentityRepository;
 
-    return yield* repository.saveGrants({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      rows: input.rows,
-    });
+    return yield* inIdentityTransaction(
+      "could_not_save_the_permissions",
+      repository.saveGrants({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        rows: input.rows,
+      })
+    );
   }
 );
 
@@ -128,34 +127,33 @@ export const savePermissionGroup = Effect.fn("identity.savePermissionGroup")(
       const action: string = row.action;
 
       if (!isPermissionResource(resource)) {
-        const failure: AppError = validationError(
-          `Unknown resource ${resource}.`
-        );
-
-        return yield* failure;
+        return yield* identityValidationError("unknown_resource", {
+          detail: resource,
+        });
       }
 
       if (!isPermissionAction(action)) {
-        const failure: AppError = validationError(`Unknown action ${action}.`);
-
-        return yield* failure;
+        return yield* identityValidationError("unknown_action", {
+          detail: action,
+        });
       }
     }
 
     const repository = yield* IdentityRepository;
 
-    const result = yield* repository.publishGrants({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      rows: input.rows,
-    });
+    const result = yield* inIdentityTransaction(
+      "could_not_publish_the_permissions",
+      repository.publishGrants({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        rows: input.rows,
+      })
+    );
 
     if (result.status === "lockout") {
-      const failure: AppError = validationError(
-        "The save would lock out every admin."
+      return yield* identityValidationError(
+        "the_save_would_lock_out_every_admin"
       );
-
-      return yield* failure;
     }
 
     return { rows: result.rows, status: result.status };

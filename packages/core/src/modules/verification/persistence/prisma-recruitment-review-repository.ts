@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
@@ -11,16 +10,22 @@ import type {
   SubmitEvidenceInput,
   SubmitEvidenceResult,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
+import {
+  isVerificationError,
+  verificationConflictError,
+  verificationDatabaseError,
+  verificationNotFoundError,
+  verificationValidationError,
+} from "@core/modules/verification/application/verification-errors";
+import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { company_managerReviewReads } from "./prisma-auditor-review-reads.js";
@@ -45,15 +50,15 @@ import type {
 type RecruitmentReviewRepositoryPort =
   typeof RecruitmentReviewRepositoryKey.Service;
 
-type TxClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
+type TxClient = DatabaseClient;
 
-const asAppError = (cause: unknown, fallback: string) =>
-  cause instanceof AppError ? cause : databaseError(fallback);
+const asVerificationError = (
+  cause: unknown,
+  reason: VerificationDatabaseReason
+) =>
+  isVerificationError(cause) ? cause : verificationDatabaseError(reason, cause);
 
-const reviewerName = async (
-  client: TxClient | Database,
-  reviewerId: bigint | null
-) => {
+const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
   if (reviewerId === null) {
     return null;
   }
@@ -66,10 +71,7 @@ const reviewerName = async (
   return reviewer?.name ?? null;
 };
 
-const companyRow = async (
-  client: TxClient | Database,
-  company: CompanyFacts
-) => {
+const companyRow = async (client: TxClient, company: CompanyFacts) => {
   const latestDoc = await client.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: { createdAt: true, versionNo: true },
@@ -98,7 +100,7 @@ const companyRow = async (
 };
 
 const representativeRow = async (
-  client: TxClient | Database,
+  client: TxClient,
   representative: RepresentativeFacts,
   company: CompanyFacts
 ) => {
@@ -135,7 +137,7 @@ const representativeRow = async (
 };
 
 const rowForSubject = async (
-  client: TxClient | Database,
+  client: TxClient,
   subject: RecruitmentSubject,
   managerOverride: string | null = null
 ) => {
@@ -162,17 +164,17 @@ const requireSubject = async (client: TxClient, requestId: string) => {
   const subject = await resolveRecruitmentSubject(client, requestId);
 
   if (subject === null) {
-    throw notFoundError("Review request not found.");
+    throw verificationNotFoundError("review_request_not_found");
   }
 
   return subject;
 };
 
-const requireCompany = async (client: TxClient | Database, slug: string) => {
+const requireCompany = async (client: TxClient, slug: string) => {
   const company = await findCompanyBySlug(client, slug);
 
   if (company === null) {
-    throw notFoundError("Company not found.");
+    throw verificationNotFoundError("company_not_found");
   }
 
   return company;
@@ -195,7 +197,7 @@ const requireManager = async (client: TxClient, managerId: string) => {
         });
 
   if (manager === null) {
-    throw validationError("Choose an company_manager.");
+    throw verificationValidationError("choose_an_company_manager");
   }
 
   return manager;
@@ -211,16 +213,16 @@ const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
   });
 
   if (files.length !== new Set(input.documentIds).size) {
-    throw validationError("Choose the evidence files again.");
+    throw verificationValidationError("choose_the_evidence_files_again");
   }
 
   for (const file of files) {
     if (file.scanStatus !== "clean") {
-      throw validationError("Choose the evidence files again.");
+      throw verificationValidationError("choose_the_evidence_files_again");
     }
 
     if (file.uploadedById !== toBigIntId(input.actorId)) {
-      throw validationError("Attach only your own evidence files.");
+      throw verificationValidationError("attach_only_your_own_evidence_files");
     }
   }
 
@@ -248,7 +250,7 @@ const ensureRepresentative = async (
         });
 
   if (actor === null || actorId === null) {
-    throw validationError("The submitting account is invalid.");
+    throw verificationValidationError("the_submitting_account_is_invalid");
   }
 
   return await client.companyRepresentative.create({
@@ -326,8 +328,8 @@ const openSubject = async (client: TxClient, subject: RecruitmentSubject) => {
   const row = await rowForSubject(client, subject);
 
   if (!isOpenStatus(row.latestStatus)) {
-    throw conflictError(
-      "This request holds a decision. Reload the request to read the check."
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
     );
   }
 
@@ -380,12 +382,12 @@ const decideCompany = async (
   const managerId = toBigIntId(input.company_managerId);
 
   if (managerId === null) {
-    throw validationError("The reviewer account is invalid.");
+    throw verificationValidationError("the_reviewer_account_is_invalid");
   }
 
   if (company.status !== "pending_verification") {
-    throw conflictError(
-      "This request holds a decision. Reload the request to read the check."
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
     );
   }
 
@@ -436,8 +438,8 @@ const decideRepresentative = async (
   );
 
   if (representative.status !== "active") {
-    throw conflictError(
-      "This request holds a decision. Reload the request to read the check."
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
     );
   }
 
@@ -466,8 +468,8 @@ const assertCanSubmit = (
   membership: Awaited<ReturnType<typeof membershipFor>>
 ) => {
   if (!membership.active) {
-    throw conflictError(
-      "An active company membership is needed to act for the company."
+    throw verificationConflictError(
+      "an_active_company_membership_is_needed_to_act_for_the_company"
     );
   }
 
@@ -477,7 +479,9 @@ const assertCanSubmit = (
     membership.representative !== null &&
     input.membershipId !== membership.representative.slug
   ) {
-    throw conflictError("The request covers another representative.");
+    throw verificationConflictError(
+      "the_request_covers_another_representative"
+    );
   }
 };
 
@@ -522,7 +526,7 @@ const applySubmission = async (
 };
 
 const companyRowsFor = async (
-  db: Database,
+  db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
   const where: Prisma.CompanyWhereInput = { archivedAt: null };
@@ -543,7 +547,7 @@ const companyRowsFor = async (
 };
 
 const representativeRowsFor = async (
-  db: Database,
+  db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
   const where: Prisma.CompanyRepresentativeWhereInput = {};
@@ -585,7 +589,7 @@ const representativeRowsFor = async (
   return rows.flat();
 };
 
-export const createPrismaRecruitmentReviewRepository = (db: Database) =>
+const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
   ({
     ...company_managerReviewReads(db),
 
@@ -596,13 +600,14 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
       requestId: string;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not assign the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_assign_the_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const subject = await requireSubject(tx, input.requestId);
-            await openSubject(tx, subject);
-            await requireManager(tx, input.company_managerId);
-            await appendAuditRow(tx, {
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            await openSubject(db, subject);
+            await requireManager(db, input.company_managerId);
+            await appendAuditRow(db, {
               action: "recruitment.assign",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -615,18 +620,19 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
               targetType: "company",
             });
 
-            return await rowForSubject(tx, subject, input.company_managerId);
-          }),
+            return await rowForSubject(db, subject, input.company_managerId);
+          })(),
       }),
 
     claimRequest: (input: { company_managerId: string; requestId: string }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not claim the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_claim_the_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const subject = await requireSubject(tx, input.requestId);
-            await openSubject(tx, subject);
-            await appendAuditRow(tx, {
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            await openSubject(db, subject);
+            await appendAuditRow(db, {
               action: "recruitment.claim",
               actorId: input.company_managerId,
               actorRole: "company_manager",
@@ -636,31 +642,32 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
               targetType: "company",
             });
 
-            return await rowForSubject(tx, subject, input.company_managerId);
-          }),
+            return await rowForSubject(db, subject, input.company_managerId);
+          })(),
       }),
 
     decideRequest: (input: DecideRequestInput) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not decide the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_decide_the_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const subject = await requireSubject(tx, input.requestId);
-            const row = await openSubject(tx, subject);
-            const revision = await revisionFor(tx, subject);
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            const row = await openSubject(db, subject);
+            const revision = await revisionFor(db, subject);
 
             if (revision !== input.expectedRevision) {
-              throw conflictError(
-                "The request holds another copy. Reload the request before you decide."
+              throw verificationConflictError(
+                "the_request_holds_another_copy_reload_the_request_before_you_decide"
               );
             }
 
             const status =
               subject.kind === "company_registration"
-                ? await decideCompany(tx, subject, input)
-                : await decideRepresentative(tx, subject, input);
+                ? await decideCompany(db, subject, input)
+                : await decideRepresentative(db, subject, input);
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "recruitment.decide",
               actorId: input.company_managerId,
               actorRole: input.actorRole,
@@ -677,8 +684,8 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
               targetType: "company",
             });
 
-            return await rowForSubject(tx, subject);
-          }),
+            return await rowForSubject(db, subject);
+          })(),
       }),
 
     declareConflict: (input: {
@@ -686,11 +693,12 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
       requestId: string;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not declare the conflict."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_declare_the_conflict"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const subject = await requireSubject(tx, input.requestId);
-            await appendAuditRow(tx, {
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            await appendAuditRow(db, {
               action: "recruitment.conflict",
               actorId: input.company_managerId,
               actorRole: "company_manager",
@@ -700,13 +708,14 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
               targetType: "company",
             });
 
-            return await rowForSubject(tx, subject);
-          }),
+            return await rowForSubject(db, subject);
+          })(),
       }),
 
     getRequest: (id: string) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_request"),
         try: async () => {
           const subject = await resolveRecruitmentSubject(db, id);
 
@@ -725,7 +734,8 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
       openOnly: boolean;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the requests."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_requests"),
         try: async () => {
           const companyRows = await companyRowsFor(db, query.companyId);
 
@@ -746,7 +756,8 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
 
     readClearance: (input: { companyId: string; userId: string | null }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the clearance."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_clearance"),
         try: async () => {
           const company = await requireCompany(db, input.companyId);
           const membership = await membershipFor(db, company, input.userId);
@@ -771,31 +782,32 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
 
     submitEvidence: (input: SubmitEvidenceInput) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not submit the evidence."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_submit_the_evidence"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const company = await requireCompany(tx, input.companyId);
-            const membership = await membershipFor(tx, company, input.actorId);
+          await (async () => {
+            const company = await requireCompany(db, input.companyId);
+            const membership = await membershipFor(db, company, input.actorId);
 
             assertCanSubmit(input, membership);
 
-            const files = await resolveFiles(tx, input);
+            const files = await resolveFiles(db, input);
 
             const documentType =
               input.kind === "representative_authority"
                 ? "proof_of_authority"
                 : "registration";
 
-            const linked = await linkEvidence(tx, company, documentType, files);
+            const linked = await linkEvidence(db, company, documentType, files);
 
             const requestId = await applySubmission(
-              tx,
+              db,
               company,
               input,
               membership
             );
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "recruitment.submit",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -815,6 +827,38 @@ export const createPrismaRecruitmentReviewRepository = (db: Database) =>
               status: "in_review",
               submissionId: linked.lastSlug,
             } satisfies SubmitEvidenceResult;
-          }),
+          })(),
       }),
   }) satisfies RecruitmentReviewRepositoryPort;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: RecruitmentReviewRepositoryPort
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createRecruitmentReviewRepositoryFor(db)));
+
+export const createPrismaRecruitmentReviewRepository = () => {
+  const repository: RecruitmentReviewRepositoryPort = {
+    assignRequest: (input) =>
+      runOnRepository((repo) => repo.assignRequest(input)),
+    claimRequest: (input) =>
+      runOnRepository((repo) => repo.claimRequest(input)),
+    decideRequest: (input) =>
+      runOnRepository((repo) => repo.decideRequest(input)),
+    declareConflict: (input) =>
+      runOnRepository((repo) => repo.declareConflict(input)),
+    getRequest: (id) => runOnRepository((repo) => repo.getRequest(id)),
+    listRequests: (query) =>
+      runOnRepository((repo) => repo.listRequests(query)),
+    readClearance: (input) =>
+      runOnRepository((repo) => repo.readClearance(input)),
+    submitEvidence: (input) =>
+      runOnRepository((repo) => repo.submitEvidence(input)),
+    readCompanyManagerDetail: (input) =>
+      runOnRepository((repo) => repo.readCompanyManagerDetail(input)),
+    readCompanyManagerEvidence: (input) =>
+      runOnRepository((repo) => repo.readCompanyManagerEvidence(input)),
+  };
+
+  return repository;
+};

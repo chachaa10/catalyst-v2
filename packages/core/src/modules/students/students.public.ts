@@ -23,6 +23,34 @@ export { saveStudentSkills } from "./application/profile-skills";
 
 export type { Actor } from "@core/shared/actor";
 
+export { ProfileValidationError } from "./domain/profile";
+
+export {
+  StudentConflictError,
+  StudentDatabaseError,
+  StudentForbiddenError,
+  StudentNotFoundError,
+  StudentValidationError,
+  isStudentError,
+  studentConflictError,
+  studentDatabaseError,
+  studentErrorFromIdentity,
+  studentForbiddenError,
+  studentNotFoundError,
+  studentValidationError,
+} from "./application/student-errors";
+
+export type {
+  StudentConflictReason,
+  StudentDatabaseReason,
+  StudentError,
+  StudentForbiddenReason,
+  StudentNotFoundReason,
+  StudentValidationReason,
+} from "./application/student-errors";
+
+export type { ProfileFieldErrorReason } from "./domain/profile";
+
 export type {
   AccountCorrectionRow,
   CorrectionCurrentValues,

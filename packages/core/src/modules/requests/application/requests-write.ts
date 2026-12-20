@@ -1,35 +1,40 @@
-import { buildCorrectionRequest } from '@core/modules/students/students.public';
-import type { CorrectionDraftValues } from '@core/modules/students/students.public';
-import type { Actor } from "@core/shared/actor";
 import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
+  correctionFieldLabelOf,
+  manilaDateOnly,
+  validateConcernDraft,
+  validatePlacementRequestDraft,
+  RequestValidationError,
+} from "@core/modules/requests/domain/requests";
+import type {
+  ConcernDraftInput,
+  PlacementRequestDraftInput,
+} from "@core/modules/requests/domain/requests";
+import { buildCorrectionRequest } from "@core/modules/students/students.public";
+import type { CorrectionDraftValues } from "@core/modules/students/students.public";
+import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
-import { correctionFieldLabelOf, manilaDateOnly, requestStatusLabelOf, validateConcernDraft, validatePlacementRequestDraft, RequestValidationError } from '@core/modules/requests/domain/requests';
-import type { ConcernDraftInput, PlacementRequestDraftInput } from '@core/modules/requests/domain/requests';
-
 import { RequestsRepository } from "./ports/requests-repository";
+import {
+  requestConflictError,
+  requestForbiddenError,
+  requestNotFoundError,
+  requestValidationError,
+} from "./request-errors";
+import { inRequestTransaction } from "./transaction";
 
 const ensureStudent = (actor: Actor) =>
   actor.role === "student"
     ? Effect.void
-    : Effect.fail(forbiddenError("This area belongs to the student account."));
+    : Effect.fail(
+        requestForbiddenError("this_area_belongs_to_the_student_account")
+      );
 
-const validationFailure = (fieldErrors: Record<string, string>) => {
-  const message =
-    Object.values(fieldErrors)[0] ??
-    "Check the request and try again.";
-
-  return new RequestValidationError({
-    code: "VALIDATION",
+const validationFailure = (fieldErrors: Record<string, string>) =>
+  new RequestValidationError({
     fieldErrors,
-    message,
+    transient: false,
   });
-};
 
 export const createPlacementRequest = Effect.fn(
   "requests.createPlacementRequest"
@@ -45,8 +50,8 @@ export const createPlacementRequest = Effect.fn(
   });
 
   if (context === null) {
-    return yield* validationError(
-      "You do not have a current placement to change. Contact your adviser or the OJT office."
+    return yield* requestValidationError(
+      "you_do_not_have_a_current_placement_to_change_contact_your_adviser_or_the_ojt_of"
     );
   }
 
@@ -58,16 +63,19 @@ export const createPlacementRequest = Effect.fn(
   });
 
   if (validated.value === null) {
-    return yield* Effect.fail(validationFailure(validated.fieldErrors));
+    return yield* validationFailure(validated.fieldErrors);
   }
 
-  const created = yield* repository.createPlacementRequest({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    draft: validated.value,
-    now,
-    placementId: context.placementId,
-  });
+  const created = yield* inRequestTransaction(
+    "could_not_submit_the_placement_request",
+    repository.createPlacementRequest({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      draft: validated.value,
+      now,
+      placementId: context.placementId,
+    })
+  );
 
   return created;
 });
@@ -86,25 +94,28 @@ export const createAccountCorrection = Effect.fn(
   });
 
   if (current === null) {
-    return yield* notFoundError("Student record not found.");
+    return yield* requestNotFoundError("student_record_not_found");
   }
 
   const built = buildCorrectionRequest(current, input.draft);
 
   if (Object.keys(built.fieldErrors).length > 0) {
-    return yield* Effect.fail(validationFailure(built.fieldErrors));
+    return yield* validationFailure(built.fieldErrors);
   }
 
   const now = yield* DateTime.nowAsDate;
 
-  const created = yield* repository.createAccountCorrection({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    now,
-    previousValues: built.previousValues,
-    proposedChanges: built.proposedChanges,
-    reason: (input.draft.reason ?? "").trim(),
-  });
+  const created = yield* inRequestTransaction(
+    "could_not_submit_the_correction_request",
+    repository.createAccountCorrection({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      now,
+      previousValues: built.previousValues,
+      proposedChanges: built.proposedChanges,
+      reason: (input.draft.reason ?? "").trim(),
+    })
+  );
 
   return {
     fieldLabels: Object.keys(built.proposedChanges).map((field) =>
@@ -117,10 +128,7 @@ export const createAccountCorrection = Effect.fn(
 });
 
 export const createConcern = Effect.fn("requests.createConcern")(
-  function* createConcern(input: {
-    actor: Actor;
-    draft: ConcernDraftInput;
-  }) {
+  function* createConcern(input: { actor: Actor; draft: ConcernDraftInput }) {
     yield* ensureStudent(input.actor);
     const repository = yield* RequestsRepository;
 
@@ -131,25 +139,27 @@ export const createConcern = Effect.fn("requests.createConcern")(
     const allowedIds = options.concernCompanies.map((company) => company.id);
 
     if (allowedIds.length === 0) {
-      return yield* validationError(
-        options.concernBlockedReason ??
-          "A concern can be submitted when you have a placement company on record. Contact the OJT office."
+      return yield* requestValidationError(
+        "a_concern_can_be_submitted_when_you_have_a_placement_company_on_record_contact_the_ojt_office"
       );
     }
 
     const validated = validateConcernDraft(input.draft, allowedIds);
 
     if (validated.value === null) {
-      return yield* Effect.fail(validationFailure(validated.fieldErrors));
+      return yield* validationFailure(validated.fieldErrors);
     }
 
-    return yield* repository.createConcern({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: validated.value.companyId,
-      details: validated.value.details,
-      subject: validated.value.subject,
-    });
+    return yield* inRequestTransaction(
+      "could_not_submit_the_concern",
+      repository.createConcern({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        companyId: validated.value.companyId,
+        details: validated.value.details,
+        subject: validated.value.subject,
+      })
+    );
   }
 );
 
@@ -159,42 +169,38 @@ export const withdrawRequest = Effect.fn("requests.withdrawRequest")(
     const slug = input.slug.trim();
 
     if (slug.length === 0) {
-      return yield* notFoundError("The request is not available.");
+      return yield* requestNotFoundError("the_request_is_not_available");
     }
 
     const repository = yield* RequestsRepository;
 
-    const result = yield* repository.withdrawRequest({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      slug,
-    });
+    const result = yield* inRequestTransaction(
+      "could_not_withdraw_the_request",
+      repository.withdrawRequest({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        slug,
+      })
+    );
 
     if (result.kind === "not_found") {
-      return yield* notFoundError("The request is not available.");
+      return yield* requestNotFoundError("the_request_is_not_available");
     }
 
     if (result.kind === "not_withdrawable") {
       if (result.requestKind === "privacy") {
-        return yield* conflictError(
-          "Privacy requests cannot be withdrawn here. Contact the Data Protection office."
+        return yield* requestConflictError(
+          "privacy_requests_cannot_be_withdrawn_here_contact_the_data_protection_office"
         );
       }
 
       if (result.requestKind === "concern") {
-        return yield* conflictError(
-          "Concerns cannot be withdrawn in this portal yet. Contact the OJT office or your adviser."
+        return yield* requestConflictError(
+          "concerns_cannot_be_withdrawn_in_this_portal_yet_contact_the_ojt_office_or_your_a"
         );
       }
 
-      const label =
-        result.requestKind === "placement_change"
-          ? "placement change"
-          : "account correction";
-
-      return yield* conflictError(
-        `This ${label} request is already ${requestStatusLabelOf(result.requestKind, result.status).toLowerCase()}. A final decision cannot be withdrawn.`
-      );
+      return yield* requestConflictError("request_already_final");
     }
 
     return result;

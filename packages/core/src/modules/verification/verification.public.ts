@@ -1,3 +1,27 @@
+export {
+  VerificationConflictError,
+  VerificationDatabaseError,
+  VerificationForbiddenError,
+  VerificationNotFoundError,
+  VerificationValidationError,
+  isVerificationError,
+  verificationConflictError,
+  verificationDatabaseError,
+  verificationErrorFromIdentity,
+  verificationForbiddenError,
+  verificationNotFoundError,
+  verificationValidationError,
+} from "./application/verification-errors";
+
+export type {
+  VerificationConflictReason,
+  VerificationDatabaseReason,
+  VerificationError,
+  VerificationForbiddenReason,
+  VerificationNotFoundReason,
+  VerificationValidationReason,
+} from "./application/verification-errors";
+
 export { assignCase } from "./application/assign-case";
 
 export {

@@ -3,7 +3,9 @@ import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Data, Effect, ManagedRuntime, Predicate } from "effect";
+import { Data, Effect, ManagedRuntime, Predicate, Schema } from "effect";
+
+import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import { testDatabaseUrl } from "./env";
 
@@ -196,14 +198,36 @@ export const seedAdmin = async (db: Database) => {
   return { actor, institutionId: String(institution.id) };
 };
 
+export const failureSummary = (
+  error: Parameters<typeof mapModuleFailure>[0]
+) => {
+  const mapped = mapModuleFailure(error);
+
+  if (mapped !== null) {
+    return { code: mapped.code, message: mapped.message };
+  }
+
+  if (
+    Predicate.isObject(error) &&
+    "code" in error &&
+    "message" in error &&
+    Schema.is(Schema.String)(error["code"]) &&
+    Schema.is(Schema.String)(error["message"])
+  ) {
+    return { code: error["code"], message: error["message"] };
+  }
+
+  return { code: "INTERNAL", message: "" };
+};
+
 export const outcomeOf = Effect.fn("test.outcomeOf")(function* outcomeOf<
   A,
-  E extends { code: string; message: string },
+  E,
   R,
 >(effect: Effect.Effect<A, E, R>) {
   return yield* effect.pipe(
     Effect.match({
-      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onFailure: failureSummary,
       onSuccess: () => ({ code: "ok", message: "" }),
     })
   );

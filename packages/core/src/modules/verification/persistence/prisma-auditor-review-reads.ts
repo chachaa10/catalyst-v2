@@ -1,11 +1,11 @@
-import type { Database } from "@catalyst-v2/db";
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
   RecruitmentReviewRow,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
-import { databaseError } from "@core/shared/errors";
+import { verificationDatabaseError } from "@core/modules/verification/application/verification-errors";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import {
@@ -40,7 +40,7 @@ const historyActionForReview = (decision: string) => {
   return "rejected" as const;
 };
 
-const namesFor = async (db: Database, ids: readonly bigint[]) => {
+const namesFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
   const unique = [...new Set(ids)];
 
   if (unique.length === 0) {
@@ -66,7 +66,7 @@ type CompanySubject = Extract<
 >;
 
 const buildRepresentativeRow = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RepresentativeSubject
 ) => {
   const { company, representative } = subject;
@@ -101,7 +101,7 @@ const buildRepresentativeRow = async (
 };
 
 const buildCompanyRow = async (
-  db: Database,
+  db: DatabaseClient,
   subject: CompanySubject,
   names: ReadonlyMap<string, string>
 ) => {
@@ -136,7 +136,7 @@ const buildCompanyRow = async (
 };
 
 const buildRow = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RecruitmentSubject,
   names: ReadonlyMap<string, string>
 ) =>
@@ -144,7 +144,7 @@ const buildRow = async (
     ? await buildRepresentativeRow(db, subject)
     : await buildCompanyRow(db, subject, names);
 
-const evidenceFor = async (db: Database, subject: RecruitmentSubject) => {
+const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
   const documentType =
     subject.kind === "representative_authority"
       ? "proof_of_authority"
@@ -193,7 +193,7 @@ const evidenceFor = async (db: Database, subject: RecruitmentSubject) => {
 };
 
 const documentHistory = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RecruitmentSubject,
   names: ReadonlyMap<string, string>
 ) => {
@@ -244,7 +244,7 @@ const documentHistory = async (
 };
 
 const companyReviewHistory = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RecruitmentSubject,
   names: ReadonlyMap<string, string>
 ) => {
@@ -274,7 +274,7 @@ const companyReviewHistory = async (
 };
 
 const historyFor = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RecruitmentSubject,
   names: ReadonlyMap<string, string>
 ) => {
@@ -286,7 +286,7 @@ const historyFor = async (
   );
 };
 
-const ownerIdentity = async (db: Database, subject: CompanySubject) => {
+const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
   const ownerId =
     subject.company.employerUserId ?? subject.company.submittedById;
 
@@ -305,7 +305,7 @@ const ownerIdentity = async (db: Database, subject: CompanySubject) => {
   };
 };
 
-const companyIdentity = async (db: Database, subject: CompanySubject) => {
+const companyIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
   const representative = await db.companyRepresentative.findFirst({
     orderBy: { createdAt: "asc" },
     select: representativeFactsSelect,
@@ -323,7 +323,7 @@ const companyIdentity = async (db: Database, subject: CompanySubject) => {
 };
 
 const representativeIdentity = async (
-  db: Database,
+  db: DatabaseClient,
   subject: RecruitmentSubject
 ) => {
   if (subject.kind === "representative_authority") {
@@ -336,7 +336,7 @@ const representativeIdentity = async (
   return await companyIdentity(db, subject);
 };
 
-const requestDetail = async (db: Database, requestId: string) => {
+const requestDetail = async (db: DatabaseClient, requestId: string) => {
   const subject = await resolveRecruitmentSubject(db, requestId);
 
   if (subject === null) {
@@ -381,7 +381,7 @@ const requestDetail = async (db: Database, requestId: string) => {
   } satisfies CompanyManagerReviewDetail;
 };
 
-export const company_managerReviewReads = (db: Database) =>
+export const company_managerReviewReads = (db: DatabaseClient) =>
   ({
     readCompanyManagerDetail: ({
       requestId,
@@ -390,7 +390,8 @@ export const company_managerReviewReads = (db: Database) =>
       requestId: string;
     }) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the review request."),
+        catch: () =>
+          verificationDatabaseError("could_not_read_the_review_request"),
         try: async () => await requestDetail(db, requestId),
       }),
     readCompanyManagerEvidence: ({
@@ -403,10 +404,11 @@ export const company_managerReviewReads = (db: Database) =>
       requestId: string;
     }) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the evidence file."),
+        catch: () =>
+          verificationDatabaseError("could_not_read_the_evidence_file"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const subject = await resolveRecruitmentSubject(tx, requestId);
+          await (async () => {
+            const subject = await resolveRecruitmentSubject(db, requestId);
 
             if (subject === null) {
               return null;
@@ -417,7 +419,7 @@ export const company_managerReviewReads = (db: Database) =>
                 ? "proof_of_authority"
                 : "registration";
 
-            const document = await tx.companyDocument.findFirst({
+            const document = await db.companyDocument.findFirst({
               select: {
                 file: {
                   select: {
@@ -442,7 +444,7 @@ export const company_managerReviewReads = (db: Database) =>
               return null;
             }
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "company_document.read",
               actorId: company_managerId,
               actorRole: "company_manager",
@@ -457,7 +459,7 @@ export const company_managerReviewReads = (db: Database) =>
               fileName: file.originalFilename,
               storageKey: file.storageKey,
             };
-          }),
+          })(),
       }),
   }) satisfies Pick<
     RecruitmentReviewRepositoryPort,

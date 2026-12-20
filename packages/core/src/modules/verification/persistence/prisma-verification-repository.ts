@@ -1,4 +1,3 @@
-import type { Database } from "@catalyst-v2/db";
 import type {
   CompanyStatus as DbCompanyStatus,
   Prisma,
@@ -10,20 +9,26 @@ import type {
   VerificationCaseRow,
   VerificationRepository as VerificationRepositoryKey,
 } from "@core/modules/verification/application/ports/verification-repository";
+import {
+  isVerificationError,
+  verificationConflictError,
+  verificationDatabaseError,
+  verificationNotFoundError,
+  verificationValidationError,
+} from "@core/modules/verification/application/verification-errors";
+import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
 import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
 import {
   canAssignCase,
   canReopenCase,
   caseAgeDays,
 } from "@core/modules/verification/domain/case-policy";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { toBigIntId } from "@core/shared/keys";
+import type {
+  DatabaseClient,
+  TransactionService,
+} from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
 import {
@@ -38,8 +43,11 @@ import type {
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
-const asAppError = (cause: unknown, fallback: string) =>
-  cause instanceof AppError ? cause : databaseError(fallback);
+const asVerificationError = (
+  cause: unknown,
+  reason: VerificationDatabaseReason
+) =>
+  isVerificationError(cause) ? cause : verificationDatabaseError(reason, cause);
 
 const statusOf = (company: CompanyFacts) => {
   if (company.status === "verified") {
@@ -205,7 +213,7 @@ const requireCompany = async (db: ReviewClient, slug: string) => {
   const company = await findCompanyBySlug(db, slug);
 
   if (company === null) {
-    throw notFoundError("Case not found.");
+    throw verificationNotFoundError("case_not_found");
   }
 
   return company;
@@ -215,14 +223,14 @@ const assignedManagerIdOf = (managerId: string) => {
   const assignedManagerId = toBigIntId(managerId);
 
   if (assignedManagerId === null) {
-    throw validationError("Choose an company_manager account.");
+    throw verificationValidationError("choose_an_company_manager_account");
   }
 
   return assignedManagerId;
 };
 
 const managerNameFor = async (
-  db: Pick<Database, "user">,
+  db: Pick<DatabaseClient, "user">,
   managerId: string
 ) => {
   const numericId = toBigIntId(managerId);
@@ -319,7 +327,7 @@ const visibleCaseRows = (
     visibleToManager(entry, managerId) ? [toRow(entry, now)] : []
   );
 
-export const createPrismaVerificationRepository = (db: Database) =>
+const createVerificationRepositoryFor = (db: DatabaseClient) =>
   ({
     assignCase: (input: {
       actorId: string;
@@ -328,26 +336,27 @@ export const createPrismaVerificationRepository = (db: Database) =>
       caseId: string;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not assign the case."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_assign_the_case"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const company = await requireCompany(tx, input.caseId);
+          await (async () => {
+            const company = await requireCompany(db, input.caseId);
 
             if (!canAssignCase(statusOf(company))) {
-              throw conflictError("The case is not submitted.");
+              throw verificationConflictError("the_case_is_not_submitted");
             }
 
             const assignedManagerId = assignedManagerIdOf(
               input.company_managerId
             );
 
-            const updated = await tx.company.update({
+            const updated = await db.company.update({
               data: { assignedManagerId },
               select: companyFactsSelect,
               where: { id: company.id },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "case.assign",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -358,20 +367,20 @@ export const createPrismaVerificationRepository = (db: Database) =>
             });
 
             return await transientDetail(
-              tx,
+              db,
               updated,
               input.company_managerId,
               new Date()
             );
-          }),
+          })(),
       }),
 
     closeCasesForTerm: () =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not close the cases."),
+        catch: () => verificationDatabaseError("could_not_close_the_cases"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const companies = await tx.company.findMany({
+          await (async () => {
+            const companies = await db.company.findMany({
               orderBy: { createdAt: "asc" },
               select: companyFactsSelect,
               where: {
@@ -384,7 +393,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
 
             await Promise.all(
               companies.map(async (company) => {
-                await appendAuditRow(tx, {
+                await appendAuditRow(db, {
                   action: "case.close",
                   actorId: null,
                   actorRole: null,
@@ -397,7 +406,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
             );
 
             return companies.length;
-          }),
+          })(),
       }),
 
     getCase: (input: { company_managerId?: string }, id: string) =>
@@ -405,7 +414,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
         const now = yield* DateTime.nowAsDate;
 
         return yield* Effect.tryPromise({
-          catch: () => databaseError("Could not read the case."),
+          catch: () => verificationDatabaseError("could_not_read_the_case"),
           try: async () => {
             const company = await findCompanyBySlug(db, id);
 
@@ -431,7 +440,9 @@ export const createPrismaVerificationRepository = (db: Database) =>
 
     listCompanyManagers: Effect.tryPromise({
       catch: () =>
-        databaseError("Could not read the company_manager accounts."),
+        verificationDatabaseError(
+          "could_not_read_the_company_manager_accounts"
+        ),
       try: async () => {
         const rows = await db.user.findMany({
           orderBy: { name: "asc" },
@@ -459,7 +470,7 @@ export const createPrismaVerificationRepository = (db: Database) =>
         const now = yield* DateTime.nowAsDate;
 
         return yield* Effect.tryPromise({
-          catch: () => databaseError("Could not read cases."),
+          catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
             const companies = await db.company.findMany({
               orderBy: { createdAt: "desc" },
@@ -489,22 +500,23 @@ export const createPrismaVerificationRepository = (db: Database) =>
       reason: string;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not reassign the case."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_reassign_the_case"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const company = await requireCompany(tx, input.caseId);
-            const reviewerId = await effectiveReviewerId(tx, company);
+          await (async () => {
+            const company = await requireCompany(db, input.caseId);
+            const reviewerId = await effectiveReviewerId(db, company);
 
             if (!canAssignCase(statusOf(company))) {
-              throw conflictError("The case is not submitted.");
+              throw verificationConflictError("the_case_is_not_submitted");
             }
 
             if (
               reviewerId !== null &&
               String(reviewerId) === input.company_managerId
             ) {
-              throw validationError(
-                "The case already holds this company_manager."
+              throw verificationValidationError(
+                "the_case_already_holds_this_company_manager"
               );
             }
 
@@ -512,13 +524,13 @@ export const createPrismaVerificationRepository = (db: Database) =>
               input.company_managerId
             );
 
-            const updated = await tx.company.update({
+            const updated = await db.company.update({
               data: { assignedManagerId },
               select: companyFactsSelect,
               where: { id: company.id },
             });
 
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "case.reassign",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -534,12 +546,12 @@ export const createPrismaVerificationRepository = (db: Database) =>
             });
 
             return await transientDetail(
-              tx,
+              db,
               updated,
               input.company_managerId,
               new Date()
             );
-          }),
+          })(),
       }),
 
     reopenCase: (input: {
@@ -549,23 +561,24 @@ export const createPrismaVerificationRepository = (db: Database) =>
       reason: string;
     }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not reopen the case."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_reopen_the_case"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const company = await requireCompany(tx, input.caseId);
+          await (async () => {
+            const company = await requireCompany(db, input.caseId);
 
             if (!canReopenCase(statusOf(company))) {
-              throw conflictError("The case is not rejected.");
+              throw verificationConflictError("the_case_is_not_rejected");
             }
 
-            const updated = await tx.company.update({
+            const updated = await db.company.update({
               data: { status: "pending_verification", statusReason: null },
               select: companyFactsSelect,
               where: { id: company.id },
             });
 
             const now = new Date();
-            await appendAuditRow(tx, {
+            await appendAuditRow(db, {
               action: "case.reopen",
               actorId: input.actorId,
               actorRole: input.actorRole,
@@ -575,10 +588,32 @@ export const createPrismaVerificationRepository = (db: Database) =>
               targetType: "company",
             });
 
-            return await transientDetail(tx, updated, null, now, {
+            return await transientDetail(db, updated, null, now, {
               reopenedAt: now.toISOString(),
               reopenedById: input.actorId,
             });
-          }),
+          })(),
       }),
   }) satisfies VerificationRepositoryPort;
+
+const runOnRepository = <A, E>(
+  use: (
+    repository: VerificationRepositoryPort
+  ) => Effect.Effect<A, E, TransactionService>
+) => withActiveDatabase((db) => use(createVerificationRepositoryFor(db)));
+
+export const createPrismaVerificationRepository = () => {
+  const repository: VerificationRepositoryPort = {
+    assignCase: (input) => runOnRepository((repo) => repo.assignCase(input)),
+    closeCasesForTerm: (termId) =>
+      runOnRepository((repo) => repo.closeCasesForTerm(termId)),
+    getCase: (input, id) => runOnRepository((repo) => repo.getCase(input, id)),
+    listCompanyManagers: runOnRepository((repo) => repo.listCompanyManagers),
+    listCases: (query) => runOnRepository((repo) => repo.listCases(query)),
+    reassignCase: (input) =>
+      runOnRepository((repo) => repo.reassignCase(input)),
+    reopenCase: (input) => runOnRepository((repo) => repo.reopenCase(input)),
+  };
+
+  return repository;
+};

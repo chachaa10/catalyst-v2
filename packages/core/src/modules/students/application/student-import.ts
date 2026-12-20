@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   CsvRecord,
   ImportPreview,
@@ -13,17 +12,14 @@ import {
   splitSectionCourse,
 } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
-import { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { studentValidationError } from "./student-errors";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 import { validateProgramYear, validateStudentFields } from "./validation";
 
 type StudentsRepositoryContract = Parameters<typeof StudentsRepository.of>[0];
-
-const csvFailure: (message: string) => Effect.Effect<never, AppError> = (
-  message
-) => Effect.fail(new AppError({ code: "VALIDATION", message }));
 
 const cell = (record: CsvRecord, index: number) =>
   record.cells[index]?.trim() ?? "";
@@ -253,7 +249,7 @@ const countStatus = (results: ImportRowResult[], status: string) =>
 
 export const previewStudentImport = Effect.fn("students.previewStudentImport")(
   function* previewStudentImport(input: { actor: Actor; csv: string }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "import",
       actor: input.actor,
       resource: "student",
@@ -262,7 +258,7 @@ export const previewStudentImport = Effect.fn("students.previewStudentImport")(
     const parsed = parseStudentCsv(input.csv);
 
     if (!parsed.ok) {
-      return yield* csvFailure(parsed.error);
+      return yield* studentValidationError(parsed.reason);
     }
 
     const repository = yield* StudentsRepository;
@@ -281,7 +277,7 @@ export const previewStudentImport = Effect.fn("students.previewStudentImport")(
 
 export const importStudents = Effect.fn("students.importStudents")(
   function* importStudents(input: { actor: Actor; csv: string }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "import",
       actor: input.actor,
       resource: "student",
@@ -290,18 +286,21 @@ export const importStudents = Effect.fn("students.importStudents")(
     const parsed = parseStudentCsv(input.csv);
 
     if (!parsed.ok) {
-      return yield* csvFailure(parsed.error);
+      return yield* studentValidationError(parsed.reason);
     }
 
     const repository = yield* StudentsRepository;
     const { results, rows } = yield* resolveRows(repository, parsed.records);
 
     if (rows.length > 0) {
-      yield* repository.saveImportRows({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        rows,
-      });
+      yield* inStudentTransaction(
+        "could_not_save_the_import_rows",
+        repository.saveImportRows({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          rows,
+        })
+      );
     }
 
     return {

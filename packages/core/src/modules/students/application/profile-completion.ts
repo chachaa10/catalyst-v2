@@ -1,20 +1,18 @@
-import type { Actor } from "@core/shared/actor";
-import { authorize } from "@core/modules/identity/identity.public";
 import {
   onboardingSummaryOf,
   ProfileValidationError,
 } from "@core/modules/students/domain/profile";
-import { notFoundError } from "@core/shared/errors";
+import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { studentNotFoundError } from "./student-errors";
+import { authorizeStudent } from "./transaction";
 
 export const completeStudentOnboarding = Effect.fn(
   "students.completeStudentOnboarding"
-)(function* completeStudentOnboarding(input: {
-  actor: Actor;
-}) {
-  yield* authorize({
+)(function* completeStudentOnboarding(input: { actor: Actor }) {
+  yield* authorizeStudent({
     action: "update",
     actor: input.actor,
     resource: "account",
@@ -24,18 +22,17 @@ export const completeStudentOnboarding = Effect.fn(
   const snapshot = yield* repository.readProfileSnapshot(input.actor.userId);
 
   if (snapshot === null) {
-    return yield* notFoundError("Student record not found.");
+    return yield* studentNotFoundError("student_record_not_found");
   }
 
   const summary = onboardingSummaryOf(snapshot);
 
   if (summary.phoneNumber.length === 0) {
     return yield* new ProfileValidationError({
-      code: "VALIDATION",
       fieldErrors: {
-        phoneNumber: "Enter your phone number before finishing onboarding.",
+        phoneNumber: "phone_number_required_onboarding",
       },
-      message: "Enter your phone number before finishing onboarding.",
+      transient: false,
     });
   }
 

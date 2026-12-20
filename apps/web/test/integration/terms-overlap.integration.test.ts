@@ -7,16 +7,21 @@ import {
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
+import {
+  closeTestDatabase,
+  failureSummary,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
 
 const outcomeOf = Effect.fn("test.termOverlapOutcomeOf")(function* outcomeOf<
   A,
-  E extends { code: string; message: string },
+  E,
   R,
 >(effect: Effect.Effect<A, E, R>) {
   return yield* effect.pipe(
     Effect.match({
-      onFailure: (error) => ({ code: error.code, message: error.message }),
+      onFailure: failureSummary,
       onSuccess: () => ({ code: "ok", message: "" }),
     })
   );

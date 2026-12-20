@@ -27,9 +27,17 @@ export interface CsvRecord {
   line: number;
 }
 
+export type CsvParseFailureReason =
+  | "the_file_holds_no_row"
+  | "the_header_does_not_match_the_template";
+
 export type CsvParseResult =
   | { readonly ok: true; readonly records: CsvRecord[] }
-  | { readonly ok: false; readonly error: string };
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly reason: CsvParseFailureReason;
+    };
 
 const BOM = /^\uFEFF/u;
 
@@ -77,6 +85,7 @@ export const parseStudentCsv = (text: string) => {
     return {
       error: "The file holds no row.",
       ok: false,
+      reason: "the_file_holds_no_row",
     } satisfies CsvParseResult;
   }
 
@@ -90,6 +99,7 @@ export const parseStudentCsv = (text: string) => {
     return {
       error: "The header does not match the template.",
       ok: false,
+      reason: "the_header_does_not_match_the_template",
     } satisfies CsvParseResult;
   }
 
@@ -97,6 +107,7 @@ export const parseStudentCsv = (text: string) => {
     return {
       error: "The file holds no row.",
       ok: false,
+      reason: "the_file_holds_no_row",
     } satisfies CsvParseResult;
   }
 

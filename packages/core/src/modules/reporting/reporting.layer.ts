@@ -1,14 +1,9 @@
-import { DatabaseService } from "@core/shared/database";
-import { Effect, Layer } from "effect";
+import { Layer } from "effect";
 
 import { ReportingRepository } from "./application/ports/reporting-repository";
 import { createPrismaReportingRepository } from "./persistence/prisma-reporting-repository";
 
-export const ReportingLayer = Layer.effect(
+export const ReportingLayer = Layer.succeed(
   ReportingRepository,
-  Effect.gen(function* buildRepository() {
-    const { db } = yield* DatabaseService;
-
-    return ReportingRepository.of(createPrismaReportingRepository(db));
-  })
+  ReportingRepository.of(createPrismaReportingRepository())
 );

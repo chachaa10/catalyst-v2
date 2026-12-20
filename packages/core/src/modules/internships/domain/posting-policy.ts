@@ -128,38 +128,63 @@ export const slotsStayWithinLimit = (facts: PostingFacts) =>
 
 const textLength = (value: string) => value.trim().length;
 
-export const postingFieldErrors = (input: PostingFields) => {
-  const errors: string[] = [];
+export const postingFieldProblemCodes = [
+  "the_title_needs_3_characters_or_more",
+  "the_description_needs_20_characters_or_more",
+  "enter_the_work_location",
+  "enter_one_slot_or_more",
+  "enter_500_slots_or_fewer",
+  "the_end_date_must_follow_the_start_date",
+  "the_deadline_must_fall_before_the_start_date",
+] as const;
+
+export type PostingFieldProblemCode = (typeof postingFieldProblemCodes)[number];
+
+const postingFieldProblemCopy: Record<PostingFieldProblemCode, string> = {
+  enter_500_slots_or_fewer: `Enter ${postingSlotLimit} slots or fewer.`,
+  enter_one_slot_or_more: "Enter one slot or more.",
+  enter_the_work_location: "Enter the work location.",
+  the_deadline_must_fall_before_the_start_date:
+    "The deadline must fall before the start date.",
+  the_description_needs_20_characters_or_more: `The description needs ${postingDescriptionMinLength} characters or more.`,
+  the_end_date_must_follow_the_start_date:
+    "The end date must follow the start date.",
+  the_title_needs_3_characters_or_more: `The title needs ${postingTitleMinLength} characters or more.`,
+};
+
+export const postingFieldProblems = (input: PostingFields) => {
+  const errors: PostingFieldProblemCode[] = [];
 
   if (textLength(input.title) < postingTitleMinLength) {
-    errors.push(`The title needs ${postingTitleMinLength} characters or more.`);
+    errors.push("the_title_needs_3_characters_or_more");
   }
 
   if (textLength(input.description) < postingDescriptionMinLength) {
-    errors.push(
-      `The description needs ${postingDescriptionMinLength} characters or more.`
-    );
+    errors.push("the_description_needs_20_characters_or_more");
   }
 
   if (textLength(input.location) === 0) {
-    errors.push("Enter the work location.");
+    errors.push("enter_the_work_location");
   }
 
   if (!Number.isInteger(input.slots) || input.slots < 1) {
-    errors.push("Enter one slot or more.");
+    errors.push("enter_one_slot_or_more");
   }
 
   if (input.slots > postingSlotLimit) {
-    errors.push(`Enter ${postingSlotLimit} slots or fewer.`);
+    errors.push("enter_500_slots_or_fewer");
   }
 
   if (input.endsAt.getTime() <= input.startsAt.getTime()) {
-    errors.push("The end date must follow the start date.");
+    errors.push("the_end_date_must_follow_the_start_date");
   }
 
   if (input.applicationDeadline.getTime() > input.startsAt.getTime()) {
-    errors.push("The deadline must fall before the start date.");
+    errors.push("the_deadline_must_fall_before_the_start_date");
   }
 
-  return errors satisfies string[];
+  return errors;
 };
+
+export const postingFieldErrors = (input: PostingFields) =>
+  postingFieldProblems(input).map((code) => postingFieldProblemCopy[code]);

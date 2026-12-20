@@ -1,5 +1,40 @@
 import { Data } from "effect";
 
+export type ProfileFieldErrorReason =
+  | "bytes_mismatch"
+  | "file_empty"
+  | "choose_50_skills_or_fewer"
+  | "choose_jpeg_or_png"
+  | "choose_skills_from_catalog"
+  | "email_required"
+  | "enter_8_digits_student_id"
+  | "enter_email_address"
+  | "enter_given_name"
+  | "enter_phone_number"
+  | "enter_surname"
+  | "enter_valid_birthday"
+  | "enter_valid_email_address"
+  | "enter_valid_phone_number"
+  | "given_name_required"
+  | "image_too_large"
+  | "keep_address_short"
+  | "keep_bio_short"
+  | "keep_extension_name_short"
+  | "keep_gender_short"
+  | "keep_given_name_short"
+  | "keep_middle_name_short"
+  | "keep_postal_code_short"
+  | "keep_preferred_locations_short"
+  | "keep_reason_to_1000_characters_or_fewer"
+  | "keep_surname_short"
+  | "no_change_with_reason"
+  | "phone_number_required_onboarding"
+  | "reason_too_short"
+  | "student_id_required"
+  | "surname_required"
+  | "upload_key_invalid"
+  | "upload_jpeg_or_png";
+
 export const correctionStatuses = [
   "pending",
   "under_review",
@@ -40,9 +75,9 @@ export const profilePhotoTypes = ["image/jpeg", "image/png"] as const;
 export class ProfileValidationError extends Data.TaggedError(
   "ProfileValidationError"
 )<{
-  readonly code: "VALIDATION";
-  readonly fieldErrors: Record<string, string>;
-  readonly message: string;
+  readonly fieldErrors: Record<string, ProfileFieldErrorReason>;
+  readonly photoMaxBytes?: number | undefined;
+  readonly transient: false;
 }> {}
 
 export interface ProfileSkillOption {
@@ -174,7 +209,7 @@ export interface StudentProfileView {
 }
 
 export interface PersonalValidationResult {
-  fieldErrors: Record<string, string>;
+  fieldErrors: Record<string, ProfileFieldErrorReason>;
   value: {
     address: string | null;
     bio: string | null | undefined;
@@ -184,7 +219,7 @@ export interface PersonalValidationResult {
 }
 
 export interface SkillsValidationResult {
-  fieldErrors: Record<string, string>;
+  fieldErrors: Record<string, ProfileFieldErrorReason>;
   preferredLocations: string | null | undefined;
   skillSlugs: string[];
 }
@@ -213,7 +248,7 @@ export interface CorrectionDraftValues {
 }
 
 export interface CorrectionBuildResult {
-  fieldErrors: Record<string, string>;
+  fieldErrors: Record<string, ProfileFieldErrorReason>;
   previousValues: Record<string, string>;
   proposedChanges: Record<string, string>;
 }
@@ -233,7 +268,7 @@ export interface ProfilePhotoCandidate {
 }
 
 export interface ProfilePhotoCandidateResult {
-  fieldErrors: Record<string, string>;
+  fieldErrors: Record<string, ProfileFieldErrorReason>;
   value: ProfilePhotoCandidate | null;
 }
 
@@ -277,7 +312,8 @@ export const isValidDateOnly = (value: string) => {
   );
 };
 
-export const profilePhotoPath = (slug: string) => `${profilePhotoPrefix}${slug}`;
+export const profilePhotoPath = (slug: string) =>
+  `${profilePhotoPrefix}${slug}`;
 
 export const profilePhotoSlugFromImage = (image: string | null) => {
   if (image === null || !image.startsWith(profilePhotoPrefix)) {
@@ -295,11 +331,11 @@ export const validatePersonalInput = (input: {
   phoneNumber?: string | undefined;
   postalCode?: string | undefined;
 }): PersonalValidationResult => {
-  const fieldErrors: Record<string, string> = {};
+  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
   const phoneNumber = trimText(input.phoneNumber);
 
   if (phoneNumber.length === 0) {
-    fieldErrors["phoneNumber"] = "Enter your phone number.";
+    fieldErrors["phoneNumber"] = "enter_phone_number";
   } else {
     const digits = phoneNumber.replaceAll(/\D/gu, "");
 
@@ -308,22 +344,20 @@ export const validatePersonalInput = (input: {
       digits.length < 7 ||
       digits.length > 15
     ) {
-      fieldErrors["phoneNumber"] =
-        "Enter a valid phone number. Use 7 to 15 digits.";
+      fieldErrors["phoneNumber"] = "enter_valid_phone_number";
     }
   }
 
   const address = emptyToNull(input.address);
 
   if (address !== null && address.length > 400) {
-    fieldErrors["address"] = "Keep the address to 400 characters or fewer.";
+    fieldErrors["address"] = "keep_address_short";
   }
 
   const postalCode = emptyToNull(input.postalCode);
 
   if (postalCode !== null && postalCode.length > 10) {
-    fieldErrors["postalCode"] =
-      "Keep the postal code to 10 characters or fewer.";
+    fieldErrors["postalCode"] = "keep_postal_code_short";
   }
 
   let bio: string | null | undefined;
@@ -332,7 +366,7 @@ export const validatePersonalInput = (input: {
     const trimmed = input.bio.trim();
 
     if (trimmed.length > 500) {
-      fieldErrors["bio"] = "Keep the bio to 500 characters or fewer.";
+      fieldErrors["bio"] = "keep_bio_short";
     }
 
     bio = trimmed.length === 0 ? null : trimmed;
@@ -344,7 +378,8 @@ export const validatePersonalInput = (input: {
       address: address !== null && address.length > 400 ? null : address,
       bio,
       phoneNumber,
-      postalCode: postalCode !== null && postalCode.length > 10 ? null : postalCode,
+      postalCode:
+        postalCode !== null && postalCode.length > 10 ? null : postalCode,
     },
   };
 };
@@ -353,17 +388,16 @@ export const validateSkillsInput = (input: {
   preferredLocations?: string | undefined;
   skills: readonly string[];
 }): SkillsValidationResult => {
-  const fieldErrors: Record<string, string> = {};
+  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
+
   const unique = [
     ...new Set(
-      input.skills
-        .map((slug) => slug.trim())
-        .filter((slug) => slug.length > 0)
+      input.skills.map((slug) => slug.trim()).filter((slug) => slug.length > 0)
     ),
   ];
 
   if (unique.length > 50) {
-    fieldErrors["skills"] = "Choose 50 skills or fewer.";
+    fieldErrors["skills"] = "choose_50_skills_or_fewer";
   }
 
   let preferredLocations: string | null | undefined;
@@ -372,8 +406,7 @@ export const validateSkillsInput = (input: {
     const trimmed = input.preferredLocations.trim();
 
     if (trimmed.length > 300) {
-      fieldErrors["preferredLocations"] =
-        "Keep preferred locations to 300 characters or fewer.";
+      fieldErrors["preferredLocations"] = "keep_preferred_locations_short";
     }
 
     preferredLocations = trimmed.length === 0 ? null : trimmed;
@@ -389,61 +422,56 @@ export const validateSkillsInput = (input: {
 const verifyProtectedValue = (
   field: ProfileProtectedField,
   raw: string
-): string | null => {
+): ProfileFieldErrorReason | null => {
   switch (field) {
-    case "studentId":
-      return studentIdPattern.test(raw)
-        ? null
-        : "Enter 8 digits for the student ID.";
-    case "givenName":
+    case "studentId": {
+      return studentIdPattern.test(raw) ? null : "enter_8_digits_student_id";
+    }
+
+    case "givenName": {
       return raw.length === 0
-        ? "Enter the given name."
+        ? "enter_given_name"
         : raw.length > 100
-          ? "Keep the given name to 100 characters or fewer."
+          ? "keep_given_name_short"
           : null;
-    case "surname":
+    }
+
+    case "surname": {
       return raw.length === 0
-        ? "Enter the surname."
+        ? "enter_surname"
         : raw.length > 100
-          ? "Keep the surname to 100 characters or fewer."
+          ? "keep_surname_short"
           : null;
-    case "middleName":
-      return raw.length > 100
-        ? "Keep the middle name to 100 characters or fewer."
-        : null;
-    case "extensionName":
-      return raw.length > 30
-        ? "Keep the extension name to 30 characters or fewer."
-        : null;
-    case "birthday":
-      return isValidDateOnly(raw)
-        ? null
-        : "Enter a valid birthday in YYYY-MM-DD format.";
-    case "gender":
-      return raw.length > 50
-        ? "Keep the gender to 50 characters or fewer."
-        : null;
+    }
+
+    case "middleName": {
+      return raw.length > 100 ? "keep_middle_name_short" : null;
+    }
+
+    case "extensionName": {
+      return raw.length > 30 ? "keep_extension_name_short" : null;
+    }
+
+    case "birthday": {
+      return isValidDateOnly(raw) ? null : "enter_valid_birthday";
+    }
+
+    case "gender": {
+      return raw.length > 50 ? "keep_gender_short" : null;
+    }
+
     case "email": {
       if (raw.length === 0) {
-        return "Enter an email address.";
+        return "enter_email_address";
       }
 
-      return emailPattern.test(raw) ? null : "Enter a valid email address.";
+      return emailPattern.test(raw) ? null : "enter_valid_email_address";
     }
-    default:
-      return null;
-  }
-};
 
-const protectedFieldLabels: Record<ProfileProtectedField, string> = {
-  birthday: "Birthday",
-  email: "Email",
-  extensionName: "Extension name",
-  gender: "Gender",
-  givenName: "Given name",
-  middleName: "Middle name",
-  studentId: "Student ID",
-  surname: "Surname",
+    default: {
+      return null;
+    }
+  }
 };
 
 const requiredProtected = new Set<ProfileProtectedField>([
@@ -451,6 +479,16 @@ const requiredProtected = new Set<ProfileProtectedField>([
   "givenName",
   "surname",
   "email",
+]);
+
+const requiredFieldReasons = new Map<
+  ProfileProtectedField,
+  ProfileFieldErrorReason
+>([
+  ["email", "email_required"],
+  ["givenName", "given_name_required"],
+  ["studentId", "student_id_required"],
+  ["surname", "surname_required"],
 ]);
 
 const correctionValueFor = (
@@ -472,7 +510,7 @@ export const buildCorrectionRequest = (
   current: CorrectionCurrentValues,
   input: CorrectionDraftValues
 ): CorrectionBuildResult => {
-  const fieldErrors: Record<string, string> = {};
+  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
   const proposedChanges: Record<string, string> = {};
   const previousValues: Record<string, string> = {};
 
@@ -485,10 +523,10 @@ export const buildCorrectionRequest = (
     }
 
     if (raw.length === 0 && required) {
-      const message = verifyProtectedValue(field, raw);
+      const problem = verifyProtectedValue(field, raw);
 
-      if (message !== null) {
-        fieldErrors[field] = `${protectedFieldLabels[field]}. ${message}`;
+      if (problem !== null) {
+        fieldErrors[field] = requiredFieldReasons.get(field) ?? problem;
       }
 
       continue;
@@ -516,17 +554,16 @@ export const buildCorrectionRequest = (
   const reason = trimText(input.reason);
 
   if (reason.length < 10) {
-    fieldErrors["reason"] = "Give at least 10 characters for the reason.";
+    fieldErrors["reason"] = "reason_too_short";
   } else if (reason.length > 1000) {
-    fieldErrors["reason"] = "Keep the reason to 1000 characters or fewer.";
+    fieldErrors["reason"] = "keep_reason_to_1000_characters_or_fewer";
   }
 
   if (
     Object.keys(fieldErrors).length === 0 &&
     Object.keys(proposedChanges).length === 0
   ) {
-    fieldErrors["reason"] =
-      "Change at least one protected field and give a reason.";
+    fieldErrors["reason"] = "no_change_with_reason";
   }
 
   return {
@@ -537,11 +574,7 @@ export const buildCorrectionRequest = (
 };
 
 export const detectProfilePhotoType = (bytes: Uint8Array) => {
-  if (
-    bytes[0] === 0xff &&
-    bytes[1] === 0xd8 &&
-    bytes[2] === 0xff
-  ) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
 
@@ -567,12 +600,6 @@ const safeProfilePhotoName = (value: string) => {
   return base.replaceAll(unsafeName, "").trim().slice(0, 200);
 };
 
-const megabyteLabel = (bytes: number) => {
-  const value = Math.round((bytes / (1024 * 1024)) * 10) / 10;
-
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-};
-
 export const validateProfilePhotoCandidate = (
   input: ProfilePhotoCandidateInput
 ): ProfilePhotoCandidateResult => {
@@ -581,30 +608,28 @@ export const validateProfilePhotoCandidate = (
 
   if (fileName.length === 0) {
     return {
-      fieldErrors: { photo: "Choose a JPEG or PNG image." },
+      fieldErrors: { photo: "choose_jpeg_or_png" },
       value: null,
     };
   }
 
   if (!profilePhotoTypes.some((type) => type === declaredType)) {
     return {
-      fieldErrors: { photo: "Upload a JPEG or PNG image." },
+      fieldErrors: { photo: "upload_jpeg_or_png" },
       value: null,
     };
   }
 
   if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
     return {
-      fieldErrors: { photo: "The file is empty." },
+      fieldErrors: { photo: "file_empty" },
       value: null,
     };
   }
 
   if (input.sizeBytes > input.maxBytes) {
     return {
-      fieldErrors: {
-        photo: `The image is larger than ${megabyteLabel(input.maxBytes)} MB.`,
-      },
+      fieldErrors: { photo: "image_too_large" },
       value: null,
     };
   }
@@ -615,7 +640,7 @@ export const validateProfilePhotoCandidate = (
   ) {
     return {
       fieldErrors: {
-        photo: "The file bytes do not match the declared type or size.",
+        photo: "bytes_mismatch",
       },
       value: null,
     };
@@ -636,7 +661,8 @@ const skillNames = (skills: readonly ProfileSkillOption[]) =>
 
 const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
   const phone = emptyToNull(snapshot.account.phoneNumber);
-  const enrollment = snapshot.enrollment;
+  const { enrollment } = snapshot;
+
   const schoolComplete =
     enrollment !== null &&
     enrollment.programName.trim().length > 0 &&
@@ -675,7 +701,9 @@ const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
       key: "address",
       label: "Address",
       state:
-        emptyToNull(snapshot.account.address) === null ? "optional" : "complete",
+        emptyToNull(snapshot.account.address) === null
+          ? "optional"
+          : "complete",
     },
     {
       detail:
@@ -750,9 +778,8 @@ const readinessOf = (snapshot: StudentProfileSnapshot): ProfileReadiness => {
     missingPrerequisites: prerequisites.filter(
       (item) => item.state === "missing"
     ).length,
-    optionalComplete: optionalItems.filter(
-      (item) => item.state === "complete"
-    ).length,
+    optionalComplete: optionalItems.filter((item) => item.state === "complete")
+      .length,
     optionalItems,
     optionalTotal: optionalItems.length,
     prerequisites,
@@ -764,6 +791,7 @@ export const buildProfileView = (
   photoMaxBytes: number = maxProfilePhotoDefaultBytes
 ): StudentProfileView => {
   const { account, enrollment, placement } = snapshot;
+
   const legalName = [
     account.givenName,
     account.middleName ?? "",
@@ -773,13 +801,15 @@ export const buildProfileView = (
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
     .join(" ");
+
   const photoFileSlug = profilePhotoSlugFromImage(account.image);
+
   const officialMinutes =
     placement !== null && placement.requiredHoursSnapshot > 0
       ? placement.requiredHoursSnapshot * 60
-      : enrollment !== null
-        ? enrollment.requiredHoursDefault * 60
-        : null;
+      : enrollment === null
+        ? null
+        : enrollment.requiredHoursDefault * 60;
 
   return {
     accountEmail: account.email,
@@ -801,8 +831,7 @@ export const buildProfileView = (
     phoneNumber: emptyToNull(account.phoneNumber),
     photoFileSlug,
     photoMaxBytes,
-    photoUrl:
-      photoFileSlug === null ? null : profilePhotoPath(photoFileSlug),
+    photoUrl: photoFileSlug === null ? null : profilePhotoPath(photoFileSlug),
     placementStatus: placement?.status ?? null,
     postalCode: emptyToNull(account.postalCode),
     preferredLocations: emptyToNull(snapshot.profile.preferredLocations),

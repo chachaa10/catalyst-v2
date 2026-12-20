@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   RecruitmentDecision,
   RecruitmentGate,
@@ -7,15 +6,22 @@ import {
   evaluateRecruitmentGate,
   recruitmentEvidenceLimit,
   recruitmentGateCodes,
-  recruitmentGateMessage,
   recruitmentReasonMaxLength,
   recruitmentReasonMinLength,
 } from "@core/modules/verification/domain/recruitment-review";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError, validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { RecruitmentReviewRepository } from "./ports/recruitment-review-repository";
+import {
+  authorizeVerification,
+  inVerificationTransaction,
+} from "./transaction";
+import {
+  verificationForbiddenError,
+  verificationValidationError,
+} from "./verification-errors";
+import type { VerificationValidationReason } from "./verification-errors";
 
 const companyScopeOf = (actor: Actor) => {
   if (
@@ -32,7 +38,7 @@ const companyScopeOf = (actor: Actor) => {
 
 type DocumentIdCheck =
   | { readonly documentIds: string[]; readonly ok: true }
-  | { readonly error: string; readonly ok: false };
+  | { readonly error: VerificationValidationReason; readonly ok: false };
 
 const cleanDocumentIds = (documentIds: readonly string[]) => {
   const unique = [...new Set(documentIds.map((id) => id.trim()))].filter(
@@ -41,14 +47,14 @@ const cleanDocumentIds = (documentIds: readonly string[]) => {
 
   if (unique.length === 0) {
     return {
-      error: "Attach at least one evidence file.",
+      error: "attach_at_least_one_evidence_file",
       ok: false,
     } satisfies DocumentIdCheck;
   }
 
   if (unique.length > recruitmentEvidenceLimit) {
     return {
-      error: `Attach ${recruitmentEvidenceLimit} files or fewer.`,
+      error: "attach_too_many_evidence_files",
       ok: false,
     } satisfies DocumentIdCheck;
   }
@@ -102,10 +108,12 @@ export const submitCompanyRegistrationEvidence = Effect.fn(
   const scope = companyScopeOf(input.actor);
 
   if (!scope) {
-    return yield* validationError("The account holds no company scope.");
+    return yield* verificationValidationError(
+      "the_account_holds_no_company_scope"
+    );
   }
 
-  yield* authorize({
+  yield* authorizeVerification({
     action: "create",
     actor: input.actor,
     resource: "case",
@@ -116,21 +124,24 @@ export const submitCompanyRegistrationEvidence = Effect.fn(
   const documentIds = cleanDocumentIds(input.documentIds);
 
   if (!documentIds.ok) {
-    return yield* validationError(documentIds.error);
+    return yield* verificationValidationError(documentIds.error);
   }
 
   const repository = yield* RecruitmentReviewRepository;
 
-  return yield* repository.submitEvidence({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    companyId: scope.id,
-    companyName: trimmedOrNull(input.companyName),
-    documentIds: documentIds.documentIds,
-    kind: "company_registration",
-    membershipId: null,
-    registrationNumber: trimmedOrNull(input.registrationNumber),
-  });
+  return yield* inVerificationTransaction(
+    "could_not_submit_the_evidence",
+    repository.submitEvidence({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      companyId: scope.id,
+      companyName: trimmedOrNull(input.companyName),
+      documentIds: documentIds.documentIds,
+      kind: "company_registration",
+      membershipId: null,
+      registrationNumber: trimmedOrNull(input.registrationNumber),
+    })
+  );
 });
 
 export const submitRepresentativeEvidence = Effect.fn(
@@ -142,10 +153,12 @@ export const submitRepresentativeEvidence = Effect.fn(
   const scope = companyScopeOf(input.actor);
 
   if (!scope) {
-    return yield* validationError("The account holds no company scope.");
+    return yield* verificationValidationError(
+      "the_account_holds_no_company_scope"
+    );
   }
 
-  yield* authorize({
+  yield* authorizeVerification({
     action: "create",
     actor: input.actor,
     resource: "case",
@@ -156,32 +169,35 @@ export const submitRepresentativeEvidence = Effect.fn(
   const documentIds = cleanDocumentIds(input.documentIds);
 
   if (!documentIds.ok) {
-    return yield* validationError(documentIds.error);
+    return yield* verificationValidationError(documentIds.error);
   }
 
   const repository = yield* RecruitmentReviewRepository;
 
-  return yield* repository.submitEvidence({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    companyId: scope.id,
-    companyName: null,
-    documentIds: documentIds.documentIds,
-    kind: "representative_authority",
-    membershipId: null,
-    registrationNumber: null,
-  });
+  return yield* inVerificationTransaction(
+    "could_not_submit_the_evidence",
+    repository.submitEvidence({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      companyId: scope.id,
+      companyName: null,
+      documentIds: documentIds.documentIds,
+      kind: "representative_authority",
+      membershipId: null,
+      registrationNumber: null,
+    })
+  );
 });
 
 export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
   function* claimReviewRequest(input: { actor: Actor; requestId: string }) {
     if (input.actor.role !== "company_manager") {
-      return yield* forbiddenError(
-        "Only a Company Manager can claim a request."
+      return yield* verificationForbiddenError(
+        "only_a_company_manager_can_claim_a_request"
       );
     }
 
-    yield* authorize({
+    yield* authorizeVerification({
       action: "assign",
       actor: input.actor,
       resource: "case",
@@ -190,10 +206,13 @@ export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
     });
     const repository = yield* RecruitmentReviewRepository;
 
-    return yield* repository.claimRequest({
-      company_managerId: input.actor.userId,
-      requestId: input.requestId,
-    });
+    return yield* inVerificationTransaction(
+      "could_not_claim_the_request",
+      repository.claimRequest({
+        company_managerId: input.actor.userId,
+        requestId: input.requestId,
+      })
+    );
   }
 );
 
@@ -205,10 +224,12 @@ export const assignReviewRequest = Effect.fn(
   requestId: string;
 }) {
   if (input.actor.role !== "admin") {
-    return yield* forbiddenError("Only an Admin can assign a request.");
+    return yield* verificationForbiddenError(
+      "only_an_admin_can_assign_a_request"
+    );
   }
 
-  yield* authorize({
+  yield* authorizeVerification({
     action: "assign",
     actor: input.actor,
     resource: "case",
@@ -217,12 +238,15 @@ export const assignReviewRequest = Effect.fn(
   });
   const repository = yield* RecruitmentReviewRepository;
 
-  return yield* repository.assignRequest({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    company_managerId: input.company_managerId,
-    requestId: input.requestId,
-  });
+  return yield* inVerificationTransaction(
+    "could_not_assign_the_request",
+    repository.assignRequest({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      company_managerId: input.company_managerId,
+      requestId: input.requestId,
+    })
+  );
 });
 
 const isRevision = (revision: number) =>
@@ -243,12 +267,12 @@ export const decideReviewRequest = Effect.fn(
   requestId: string;
 }) {
   if (input.actor.role !== "company_manager") {
-    return yield* forbiddenError(
-      "Only a Company Manager can decide a request."
+    return yield* verificationForbiddenError(
+      "only_a_company_manager_can_decide_a_request"
     );
   }
 
-  yield* authorize({
+  yield* authorizeVerification({
     action: "decide",
     actor: input.actor,
     resource: "case",
@@ -257,7 +281,7 @@ export const decideReviewRequest = Effect.fn(
   });
 
   if (!isRevision(input.expectedRevision)) {
-    return yield* validationError(missingRevisionMessage);
+    return yield* verificationValidationError("missing_revision");
   }
 
   const reason = cleanReason(input.reason);
@@ -266,8 +290,8 @@ export const decideReviewRequest = Effect.fn(
     input.decision !== "approve" || input.reason.trim() !== "";
 
   if (needsReason && reason === null) {
-    return yield* validationError(
-      `Write a reason with ${recruitmentReasonMinLength} characters or more.`
+    return yield* verificationValidationError(
+      "write_a_reason_with_5_characters_or_more"
     );
   }
 
@@ -284,28 +308,31 @@ export const decideReviewRequest = Effect.fn(
 
   const decisionItem = cleanDecisionItem(decisionItemInput);
 
-  return yield* repository.decideRequest({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    company_managerId: input.actor.userId,
-    decision: input.decision,
-    decisionItem,
-    expectedRevision: input.expectedRevision,
-    reason,
-    requestId: input.requestId,
-  });
+  return yield* inVerificationTransaction(
+    "could_not_decide_the_request",
+    repository.decideRequest({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      company_managerId: input.actor.userId,
+      decision: input.decision,
+      decisionItem,
+      expectedRevision: input.expectedRevision,
+      reason,
+      requestId: input.requestId,
+    })
+  );
 });
 
 export const declareReviewConflict = Effect.fn(
   "verification.declareReviewConflict"
 )(function* declareReviewConflict(input: { actor: Actor; requestId: string }) {
   if (input.actor.role !== "company_manager") {
-    return yield* forbiddenError(
-      "Only a Company Manager can declare a conflict."
+    return yield* verificationForbiddenError(
+      "only_a_company_manager_can_declare_a_conflict"
     );
   }
 
-  yield* authorize({
+  yield* authorizeVerification({
     action: "assign",
     actor: input.actor,
     resource: "case",
@@ -314,10 +341,13 @@ export const declareReviewConflict = Effect.fn(
   });
   const repository = yield* RecruitmentReviewRepository;
 
-  return yield* repository.declareConflict({
-    company_managerId: input.actor.userId,
-    requestId: input.requestId,
-  });
+  return yield* inVerificationTransaction(
+    "could_not_declare_the_conflict",
+    repository.declareConflict({
+      company_managerId: input.actor.userId,
+      requestId: input.requestId,
+    })
+  );
 });
 
 export const listReviewRequests = Effect.fn("verification.listReviewRequests")(
@@ -326,7 +356,7 @@ export const listReviewRequests = Effect.fn("verification.listReviewRequests")(
     companyId?: string | null;
     openOnly?: boolean;
   }) {
-    yield* authorize({
+    yield* authorizeVerification({
       action: "read",
       actor: input.actor,
       resource: "case",
@@ -374,13 +404,13 @@ export const checkRecruitmentGate = Effect.fn(
   );
 
   if (code === undefined) {
-    return yield* forbiddenError("Recruitment is not allowed.");
+    return yield* verificationForbiddenError("recruitment_is_not_allowed");
   }
 
   const gate = { allowed: evaluated.allowed, code } satisfies RecruitmentGate;
 
-  if (!gate.allowed) {
-    return yield* forbiddenError(recruitmentGateMessage(gate.code));
+  if (!gate.allowed && gate.code !== "allowed") {
+    return yield* verificationForbiddenError(gate.code);
   }
 
   return gate;

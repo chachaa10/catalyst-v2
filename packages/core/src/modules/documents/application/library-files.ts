@@ -1,22 +1,43 @@
-import { authorize } from "@core/modules/identity/identity.public";
-import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
-import { Effect } from "effect";
-
 import {
   checkUpload,
   detectFileType,
   maxFileBytes,
-} from "../domain/file-policy";
+} from "@core/modules/documents/domain/file-policy";
 import {
   libraryAcceptedResumeTypes,
   libraryAcceptedSupportingTypes,
-} from "../domain/library-policy";
+} from "@core/modules/documents/domain/library-policy";
 import type {
   LibraryKind,
   LibraryWorkspaceView,
-} from "../domain/library-policy";
+} from "@core/modules/documents/domain/library-policy";
+import { authorize } from "@core/modules/identity/identity.public";
+import type { Actor } from "@core/shared/actor";
+import { TransactionError, withTransaction } from "@core/shared/transaction";
+import { Effect } from "effect";
+
+import {
+  documentDatabaseError,
+  documentErrorFromIdentity,
+  documentValidationError,
+} from "./document-errors";
+import type { DocumentDatabaseReason, DocumentError } from "./document-errors";
 import { DocumentsRepository } from "./ports/documents-repository";
+
+const authorizeDocument = (input: Parameters<typeof authorize>[0]) =>
+  authorize(input).pipe(Effect.mapError(documentErrorFromIdentity));
+
+const inDocumentTransaction = <A, R>(
+  reason: DocumentDatabaseReason,
+  effect: Effect.Effect<A, DocumentError, R>
+) =>
+  withTransaction(effect).pipe(
+    Effect.mapError((cause) =>
+      cause instanceof TransactionError
+        ? documentDatabaseError(reason, cause)
+        : cause
+    )
+  );
 
 const pathSeparator = /[/\\]/u;
 const unsafeName = /[\p{Cc}\p{Cf}]/gu;
@@ -41,7 +62,7 @@ export const validateLibraryUpload = Effect.fn(
   kind: LibraryKind;
   sizeBytes: number;
 }) {
-  yield* authorize({
+  yield* authorizeDocument({
     action: "upload",
     actor: input.actor,
     resource: "document",
@@ -56,10 +77,10 @@ export const validateLibraryUpload = Effect.fn(
     type,
   });
 
-  const [problem] = check.problems;
+  const [problem] = check.codes;
 
-  if (problem !== undefined && problem.length > 0) {
-    return yield* validationError(problem);
+  if (problem !== undefined) {
+    return yield* documentValidationError(problem);
   }
 
   const detected = detectFileType(input.bytes);
@@ -69,15 +90,13 @@ export const validateLibraryUpload = Effect.fn(
     detected !== declaredType ||
     input.bytes.byteLength !== input.sizeBytes
   ) {
-    return yield* validationError(
-      "The file bytes do not match the declared type or size."
-    );
+    return yield* documentValidationError("bytes_mismatch");
   }
 
   const fileName = libraryFileName(input.fileName);
 
   if (fileName.length === 0) {
-    return yield* validationError("The upload does not hold a file name.");
+    return yield* documentValidationError("upload_name_missing");
   }
 
   return {
@@ -100,28 +119,29 @@ export const recordLibraryUpload = Effect.fn("documents.recordLibraryUpload")(
     const checked = yield* validateLibraryUpload(input);
 
     if (!storedFileKey.test(input.storageKey)) {
-      return yield* validationError(
-        "The upload does not hold a valid file key."
-      );
+      return yield* documentValidationError("upload_key_invalid");
     }
 
     const repository = yield* DocumentsRepository;
 
-    return yield* repository.createLibraryFile({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      fileName: checked.fileName,
-      kind: input.kind,
-      mimeType: checked.declaredType,
-      sizeBytes: checked.sizeBytes,
-      storageKey: input.storageKey,
-    });
+    return yield* inDocumentTransaction(
+      "save_library_file",
+      repository.createLibraryFile({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        fileName: checked.fileName,
+        kind: input.kind,
+        mimeType: checked.declaredType,
+        sizeBytes: checked.sizeBytes,
+        storageKey: input.storageKey,
+      })
+    );
   }
 );
 
 export const readDocumentLibrary = Effect.fn("documents.readDocumentLibrary")(
   function* readDocumentLibrary(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeDocument({
       action: "read",
       actor: input.actor,
       resource: "document",

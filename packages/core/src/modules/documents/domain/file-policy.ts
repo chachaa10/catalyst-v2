@@ -51,32 +51,53 @@ export interface UploadFacts {
   type: DocumentType;
 }
 
+export const uploadProblemCodes = [
+  "file_type_pdf",
+  "file_type_scan",
+  "file_empty",
+  "file_too_large",
+] as const;
+
+export type UploadProblemCode = (typeof uploadProblemCodes)[number];
+
 export interface UploadCheck {
   allowed: boolean;
+  codes: UploadProblemCode[];
   problems: string[];
 }
 
+const uploadProblemCopy: Record<UploadProblemCode, string> = {
+  file_empty: "The file is empty.",
+  file_too_large: "The file is larger than 10 MB.",
+  file_type_pdf: "Upload a PDF file.",
+  file_type_scan: "Upload a PDF, JPG, or PNG file.",
+};
+
 export const checkUpload = (facts: UploadFacts) => {
-  const problems: string[] = [];
+  const codes: UploadProblemCode[] = [];
   const types = fileTypesFor[facts.type];
 
   if (!types.includes(facts.declaredType.toLowerCase())) {
-    problems.push(
+    codes.push(
       types.length === 1 && types[0] === "application/pdf"
-        ? "Upload a PDF file."
-        : "Upload a PDF, JPG, or PNG file."
+        ? "file_type_pdf"
+        : "file_type_scan"
     );
   }
 
   if (!Number.isInteger(facts.sizeBytes) || facts.sizeBytes <= 0) {
-    problems.push("The file is empty.");
+    codes.push("file_empty");
   }
 
   if (facts.sizeBytes > maxFileBytes) {
-    problems.push("The file is larger than 10 MB.");
+    codes.push("file_too_large");
   }
 
-  return { allowed: problems.length === 0, problems };
+  return {
+    allowed: codes.length === 0,
+    codes,
+    problems: codes.map((code) => uploadProblemCopy[code]),
+  };
 };
 
 const fileHeaders = [
