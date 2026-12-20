@@ -1,16 +1,18 @@
 import type { ExpiredOfferRecord } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { TransactionService } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import { expiredOfferDueRowSchema } from "./application-row-schemas";
 import { asApplicationError } from "./student-shared";
 
 const expireOffersInTransaction = async (
   client: DatabaseClient,
   input: { now: Date }
 ): Promise<ExpiredOfferRecord[]> => {
-  const due = await client.offer.findMany({
+  const dueInputs = await client.offer.findMany({
     orderBy: { expiresAt: "asc" },
     select: {
       application: {
@@ -29,9 +31,11 @@ const expireOffersInTransaction = async (
     },
   });
 
-  if (due.length === 0) {
+  if (dueInputs.length === 0) {
     return [];
   }
+
+  const due = dueInputs.map((row) => decodeRow(expiredOfferDueRowSchema, row));
 
   await client.offer.updateMany({
     data: { respondedAt: input.now, status: "expired" },

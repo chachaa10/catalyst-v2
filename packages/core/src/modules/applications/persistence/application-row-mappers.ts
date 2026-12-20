@@ -32,8 +32,19 @@ import {
   nextActorFor,
   philippineDeadlineEndMs,
 } from "@core/modules/applications/domain/application-rules";
+import { decodeRow } from "@core/shared/persistence-row";
 import { Predicate } from "effect";
 
+import {
+  applicationRecordSchema,
+  auditWithActorSchema,
+  enrollmentRecordSchema,
+  offerRowSourceSchema,
+  placementSummarySchema,
+  studentApplicationRecordSchema,
+  studentOfferRecordSchema,
+  studentPostingRecordSchema,
+} from "./application-row-schemas";
 import {
   dateOnly,
   metadataOf,
@@ -187,7 +198,8 @@ const nextStepFor = (record: ApplicationRecord) => {
   };
 };
 
-export const toRow = (record: ApplicationRecord) => {
+export const toRow = (recordInput: ApplicationRecord) => {
+  const record = decodeRow(applicationRecordSchema, recordInput);
   const [offer] = record.offers;
   const nextStep = nextStepFor(record);
 
@@ -208,7 +220,8 @@ export const toRow = (record: ApplicationRecord) => {
   } satisfies ApplicationRow;
 };
 
-export const toDetail = (record: ApplicationRecord) => {
+export const toDetail = (recordInput: ApplicationRecord) => {
+  const record = decodeRow(applicationRecordSchema, recordInput);
   const [offer] = record.offers;
 
   return {
@@ -230,13 +243,16 @@ interface OfferRowSource {
   status: DbOfferStatus;
 }
 
-export const toOffer = (offer: OfferRowSource) =>
-  ({
+export const toOffer = (offerInput: OfferRowSource) => {
+  const offer = decodeRow(offerRowSourceSchema, offerInput);
+
+  return {
     applicationId: offer.applicationSlug,
     id: offer.slug,
     responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
     status: offerStatusToDomain(offer.status),
-  }) satisfies OfferRow;
+  } satisfies OfferRow;
+};
 
 export interface AuditWithActor {
   action: string;
@@ -275,7 +291,8 @@ const interviewRowsFor = (rows: AuditWithActor[]) =>
     )
     .toSorted(compareAuditOrder);
 
-export const buildInterviewSummary = (rows: AuditWithActor[]) => {
+export const buildInterviewSummary = (rowInputs: AuditWithActor[]) => {
+  const rows = rowInputs.map((row) => decodeRow(auditWithActorSchema, row));
   const ordered = interviewRowsFor(rows);
   let latestInterviewIndex = -1;
 
@@ -352,7 +369,8 @@ export const toStudentApplicationListItem = (input: {
   reapply: StudentReapplyState;
   record: StudentApplicationRecord;
 }) => {
-  const { interview, record } = input;
+  const { interview } = input;
+  const record = decodeRow(studentApplicationRecordSchema, input.record);
 
   const pendingOffer = record.offers.find(
     (offer) => offer.status === "pending"
@@ -499,9 +517,10 @@ const philippineDateTimeLabel = (value: Date | string | null | undefined) => {
 };
 
 export const timelineEventFor = (
-  row: AuditWithActor,
+  rowInput: AuditWithActor,
   offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>
 ): StudentApplicationEvent | null => {
+  const row = decodeRow(auditWithActorSchema, rowInput);
   const metadata = metadataOf(row.newValues);
 
   const base = {
@@ -701,9 +720,15 @@ const stringArrayField = (record: Prisma.JsonObject | null, key: string) => {
 };
 
 export const placementConfirmationFor = (
-  record: StudentApplicationRecord,
-  offerAudits: AuditWithActor[]
+  recordInput: StudentApplicationRecord,
+  offerAuditInputs: AuditWithActor[]
 ) => {
+  const record = decodeRow(studentApplicationRecordSchema, recordInput);
+
+  const offerAudits = offerAuditInputs.map((row) =>
+    decodeRow(auditWithActorSchema, row)
+  );
+
   if (record.placement === null) {
     return null;
   }
@@ -774,7 +799,8 @@ export const blockedProblemOf = (input: {
     nextStep: input.nextStep,
   }) satisfies StudentDocumentBlocker;
 
-export const toOfferRow = (offer: StudentOfferRecord) => {
+export const toOfferRow = (offerInput: StudentOfferRecord) => {
+  const offer = decodeRow(studentOfferRecordSchema, offerInput);
   const { posting } = offer.application;
 
   return {
@@ -839,7 +865,17 @@ export const studentApplicationDetailFor = (input: {
   postingVisible: boolean;
   record: StudentApplicationRecord;
 }) => {
-  const { applicationAudits, base, interview, offerAudits, record } = input;
+  const { base, interview } = input;
+  const record = decodeRow(studentApplicationRecordSchema, input.record);
+
+  const applicationAudits = input.applicationAudits.map((row) =>
+    decodeRow(auditWithActorSchema, row)
+  );
+
+  const offerAudits = input.offerAudits.map((row) =>
+    decodeRow(auditWithActorSchema, row)
+  );
+
   const [latestOffer] = record.offers;
 
   const pendingOffer = record.offers.find(
@@ -972,8 +1008,18 @@ export const toStudentApplyContext = (input: {
     phoneNumber: string | null;
   } | null;
 }) => {
-  const { posting } = input;
-  const enrollment = input.activeEnrollment ?? input.latestEnrollment;
+  const posting = decodeRow(studentPostingRecordSchema, input.posting);
+  const enrollmentInput = input.activeEnrollment ?? input.latestEnrollment;
+
+  const enrollment =
+    enrollmentInput === null
+      ? null
+      : decodeRow(enrollmentRecordSchema, enrollmentInput);
+
+  const placement =
+    input.placement === null
+      ? null
+      : decodeRow(placementSummarySchema, input.placement);
 
   const postingSkillSlugs = new Set(
     posting.postingSkills.map((row) => row.skill.slug)
@@ -1048,7 +1094,7 @@ export const toStudentApplyContext = (input: {
     );
   }
 
-  if (input.placement !== null) {
+  if (placement !== null) {
     blocked.push(
       blockedProblemOf({
         code: "ongoing_placement",
@@ -1164,9 +1210,10 @@ export const toStudentApplyContext = (input: {
 };
 
 export const toStudentOfferDetail = (
-  offer: StudentOfferRecord,
+  offerInput: StudentOfferRecord,
   preview: StudentOfferDetail["preview"]
 ) => {
+  const offer = decodeRow(studentOfferRecordSchema, offerInput);
   const { posting } = offer.application;
   const responsibilities = posting.responsibilities?.trim();
 

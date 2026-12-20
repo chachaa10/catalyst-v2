@@ -1,4 +1,7 @@
 import type { StudentNotificationRecord } from "@core/modules/notifications/domain/student-notices-types";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import { studentNotificationRowRecordSchema } from "./notification-row-schemas";
 
 export interface StudentNotificationRowRecord {
   body: string | null;
@@ -14,9 +17,11 @@ export interface StudentNotificationRowRecord {
 }
 
 export const studentNotificationRecordOf = (
-  row: StudentNotificationRowRecord
-) =>
-  ({
+  rowInput: StudentNotificationRowRecord
+) => {
+  const row = decodeRow(studentNotificationRowRecordSchema, rowInput);
+
+  return {
     body: row.body ?? "",
     createdAt: row.createdAt.toISOString(),
     id: row.slug,
@@ -26,7 +31,8 @@ export const studentNotificationRecordOf = (
     subjectSlug: row.subjectSlug,
     subjectType: row.subjectType,
     title: row.title,
-  }) satisfies StudentNotificationRecord;
+  } satisfies StudentNotificationRecord;
+};
 
 export const studentNotificationRecordsOf = (
   rows: readonly StudentNotificationRowRecord[]

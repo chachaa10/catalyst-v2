@@ -35,6 +35,7 @@ import {
 import { appendAuditRow } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { TransactionService } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
@@ -48,6 +49,12 @@ import {
   toRow,
 } from "./application-row-mappers";
 import type { ApplicationRecord } from "./application-row-mappers";
+import {
+  applicationRecordSchema,
+  auditNewValuesRowSchema,
+  offerRecordSchema,
+  studentPostingRecordSchema,
+} from "./application-row-schemas";
 import { metadataOf, stringField } from "./application-values";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
@@ -140,7 +147,7 @@ const readApplication = async (client: TransactionClient, ref: string) => {
     throw applicationNotFoundError("application");
   }
 
-  return record;
+  return decodeRow(applicationRecordSchema, record);
 };
 
 const requireStudentProfile = async (
@@ -228,7 +235,7 @@ const resolvePosting = async (client: TransactionClient, ref: string) => {
     throw applicationNotFoundError("posting");
   }
 
-  return posting;
+  return decodeRow(studentPostingRecordSchema, posting);
 };
 
 type PostingRecord = StudentPostingRecord;
@@ -287,7 +294,7 @@ const fileUploadTypeFor = async (
   client: TransactionClient,
   file: { id: bigint; slug: string }
 ) => {
-  const audit = await client.auditLog.findFirst({
+  const auditInput = await client.auditLog.findFirst({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { newValues: true },
     where: {
@@ -296,6 +303,9 @@ const fileUploadTypeFor = async (
       OR: [{ entityId: file.id }, { entitySlug: file.slug }],
     },
   });
+
+  const audit =
+    auditInput === null ? null : decodeRow(auditNewValuesRowSchema, auditInput);
 
   return stringField(metadataOf(audit?.newValues), "type");
 };
@@ -461,7 +471,7 @@ const readOffer = async (client: TransactionClient, ref: string) => {
     throw applicationNotFoundError("offer");
   }
 
-  return offer;
+  return decodeRow(offerRecordSchema, offer);
 };
 
 const visibleDetailFor = async (
@@ -771,7 +781,11 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
             return null;
           }
 
-          return await visibleDetailFor(db, input.actor, record);
+          return await visibleDetailFor(
+            db,
+            input.actor,
+            decodeRow(applicationRecordSchema, record)
+          );
         },
       }),
 
@@ -791,7 +805,9 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
             where,
           });
 
-          return records.map(toRow);
+          return records
+            .map((record) => decodeRow(applicationRecordSchema, record))
+            .map(toRow);
         },
       }),
 

@@ -3,6 +3,13 @@ import type {
   InboxMessageRecord,
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
+import { decodeRow } from "@core/shared/persistence-row";
+
+import {
+  inboxAudienceUserRowSchema,
+  inboxMessageRowRecordSchema,
+  inboxThreadRowRecordSchema,
+} from "./notification-row-schemas";
 
 const iso = (value: Date) => value.toISOString();
 
@@ -15,14 +22,19 @@ export interface InboxAudienceUserRow {
   role: string;
 }
 
-export const inboxAudienceOf = (user: InboxAudienceUserRow | null) =>
-  user === null
-    ? null
-    : ({
-        name: user.name ?? "Staff member",
-        role: user.role,
-        userId: String(user.id),
-      } satisfies InboxAudience);
+export const inboxAudienceOf = (userInput: InboxAudienceUserRow | null) => {
+  if (userInput === null) {
+    return null;
+  }
+
+  const user = decodeRow(inboxAudienceUserRowSchema, userInput);
+
+  return {
+    name: user.name ?? "Staff member",
+    role: user.role,
+    userId: String(user.id),
+  } satisfies InboxAudience;
+};
 
 export interface InboxThreadRowRecord {
   createdAt: Date;
@@ -48,10 +60,11 @@ export interface InboxThreadRowRecord {
 }
 
 export const inboxThreadCandidateOf = (
-  thread: InboxThreadRowRecord,
+  threadInput: InboxThreadRowRecord,
   lastReadAt: Date | null,
   unreadCount: number
 ) => {
+  const thread = decodeRow(inboxThreadRowRecordSchema, threadInput);
   const [lastMessage] = thread.threadMessages;
 
   return {
@@ -102,8 +115,10 @@ export interface InboxMessageRowRecord {
   }[];
 }
 
-export const inboxMessageRecordOf = (row: InboxMessageRowRecord) =>
-  ({
+export const inboxMessageRecordOf = (rowInput: InboxMessageRowRecord) => {
+  const row = decodeRow(inboxMessageRowRecordSchema, rowInput);
+
+  return {
     attachments: row.threadMessageFiles.map((link) => ({
       fileName: link.file.originalFilename,
       id: link.file.slug,
@@ -117,4 +132,5 @@ export const inboxMessageRecordOf = (row: InboxMessageRowRecord) =>
     senderName: row.sender.name,
     senderRole: row.sender.role,
     slug: row.slug,
-  }) satisfies InboxMessageRecord;
+  } satisfies InboxMessageRecord;
+};
