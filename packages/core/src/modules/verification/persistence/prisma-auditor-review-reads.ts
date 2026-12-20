@@ -5,6 +5,7 @@ import type {
   RecruitmentReviewRow,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { verificationDatabaseError } from "@core/modules/verification/application/verification-errors";
+import { decodeRow } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -19,6 +20,17 @@ import {
   resolveRecruitmentSubject,
 } from "./prisma-recruitment-review-guards.js";
 import type { RecruitmentSubject } from "./prisma-recruitment-review-guards.js";
+import {
+  companyDocumentVersionRowSchema,
+  documentHistoryRowSchema,
+  evidenceFileRowSchema,
+  latestCompanyDocumentSchema,
+  ownerIdentityRowSchema,
+  representativeDocumentRowSchema,
+  representativeFactsSchema,
+  reviewHistoryRowSchema,
+  userIdNameRowSchema,
+} from "./verification-row-schemas";
 
 export {
   companyFactsSelect,
@@ -52,7 +64,11 @@ const namesFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
     where: { id: { in: unique } },
   });
 
-  return new Map(rows.map((row) => [String(row.id), row.name]));
+  return new Map(
+    rows
+      .map((row) => decodeRow(userIdNameRowSchema, row))
+      .map((row) => [String(row.id), row.name])
+  );
 };
 
 type RepresentativeSubject = Extract<
@@ -72,11 +88,16 @@ const buildRepresentativeRow = async (
   const { company, representative } = subject;
   const proofStatus = await latestProofStatus(db, company.id);
 
-  const latestProof = await db.companyDocument.findFirst({
+  const latestProofRow = await db.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: { createdAt: true, reviewFeedback: true, versionNo: true },
     where: { companyId: company.id, documentType: "proof_of_authority" },
   });
+
+  const latestProof =
+    latestProofRow === null
+      ? null
+      : decodeRow(latestCompanyDocumentSchema, latestProofRow);
 
   const status = representativeSubmissionStatus(representative, proofStatus);
   const closed = status === "approved" || status === "rejected";
@@ -107,11 +128,16 @@ const buildCompanyRow = async (
 ) => {
   const { company } = subject;
 
-  const latestDoc = await db.companyDocument.findFirst({
+  const latestDocRow = await db.companyDocument.findFirst({
     orderBy: { versionNo: "desc" },
     select: { createdAt: true, versionNo: true },
     where: { companyId: company.id, documentType: "registration" },
   });
+
+  const latestDoc =
+    latestDocRow === null
+      ? null
+      : decodeRow(companyDocumentVersionRowSchema, latestDocRow);
 
   const reviewerId = await latestReviewerId(db, company.id);
 
@@ -150,22 +176,24 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
       ? "proof_of_authority"
       : "registration";
 
-  const documents = await db.companyDocument.findMany({
-    orderBy: { versionNo: "asc" },
-    select: {
-      file: {
-        select: {
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-          uploadedById: true,
+  const documents = (
+    await db.companyDocument.findMany({
+      orderBy: { versionNo: "asc" },
+      select: {
+        file: {
+          select: {
+            originalFilename: true,
+            sizeBytes: true,
+            slug: true,
+            uploadedById: true,
+          },
         },
+        status: true,
+        versionNo: true,
       },
-      status: true,
-      versionNo: true,
-    },
-    where: { companyId: subject.company.id, documentType },
-  });
+      where: { companyId: subject.company.id, documentType },
+    })
+  ).map((row) => decodeRow(representativeDocumentRowSchema, row));
 
   return documents
     .filter((document) => {
@@ -204,18 +232,20 @@ const documentHistory = async (
       ? "proof_of_authority"
       : "registration";
 
-  const documents = await db.companyDocument.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      createdAt: true,
-      file: { select: { uploadedById: true } },
-      reviewFeedback: true,
-      slug: true,
-      status: true,
-      updatedAt: true,
-    },
-    where: { companyId: subject.company.id, documentType },
-  });
+  const documents = (
+    await db.companyDocument.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        createdAt: true,
+        file: { select: { uploadedById: true } },
+        reviewFeedback: true,
+        slug: true,
+        status: true,
+        updatedAt: true,
+      },
+      where: { companyId: subject.company.id, documentType },
+    })
+  ).map((row) => decodeRow(documentHistoryRowSchema, row));
 
   for (const document of documents) {
     history.push({
@@ -252,17 +282,19 @@ const companyReviewHistory = async (
     return [];
   }
 
-  const reviews = await db.companyVerificationReview.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      createdAt: true,
-      decision: true,
-      reason: true,
-      reviewerId: true,
-      slug: true,
-    },
-    where: { companyId: subject.company.id },
-  });
+  const reviews = (
+    await db.companyVerificationReview.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        createdAt: true,
+        decision: true,
+        reason: true,
+        reviewerId: true,
+        slug: true,
+      },
+      where: { companyId: subject.company.id },
+    })
+  ).map((row) => decodeRow(reviewHistoryRowSchema, row));
 
   return reviews.map((review) => ({
     action: historyActionForReview(review.decision),
@@ -294,10 +326,13 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
     return { representativeEmail: null, representativeName: null };
   }
 
-  const owner = await db.user.findUnique({
+  const ownerRow = await db.user.findUnique({
     select: { email: true, name: true },
     where: { id: ownerId },
   });
+
+  const owner =
+    ownerRow === null ? null : decodeRow(ownerIdentityRowSchema, ownerRow);
 
   return {
     representativeEmail: owner?.email ?? null,
@@ -306,11 +341,16 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
 };
 
 const companyIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
-  const representative = await db.companyRepresentative.findFirst({
+  const representativeRow = await db.companyRepresentative.findFirst({
     orderBy: { createdAt: "asc" },
     select: representativeFactsSelect,
     where: { companyId: subject.company.id, status: "active" },
   });
+
+  const representative =
+    representativeRow === null
+      ? null
+      : decodeRow(representativeFactsSchema, representativeRow);
 
   if (representative !== null) {
     return {
@@ -419,7 +459,7 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
                 ? "proof_of_authority"
                 : "registration";
 
-            const document = await db.companyDocument.findFirst({
+            const documentRow = await db.companyDocument.findFirst({
               select: {
                 file: {
                   select: {
@@ -438,9 +478,13 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
               },
             });
 
-            const file = document?.file;
+            if (documentRow === null) {
+              return null;
+            }
 
-            if (file === undefined || file.scanStatus !== "clean") {
+            const { file } = decodeRow(evidenceFileRowSchema, documentRow);
+
+            if (file.scanStatus !== "clean") {
               return null;
             }
 

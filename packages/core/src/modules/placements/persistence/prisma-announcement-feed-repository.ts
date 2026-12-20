@@ -7,10 +7,20 @@ import type {
   AnnouncementFeedRecord,
 } from "@core/modules/placements/domain/announcement-feed-view";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  announcementAttachmentRowSchema,
+  announcementFeedRecordSchema,
+  announcementReceiptRowSchema,
+  announcementReceiptWithIdRowSchema,
+  assignmentScopeRowSchema,
+  enrollmentMatchRowSchema,
+  placementAdviserIdRowSchema,
+} from "./placements-row-schemas";
 
 const announcementSelect = {
   announcementFiles: {
@@ -59,15 +69,17 @@ interface EnrollmentFacts {
 }
 
 const enrollmentsFor = async (db: Database, studentId: bigint) =>
-  await db.enrollment.findMany({
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  (
+    await db.enrollment.findMany({
+      select: {
+        programId: true,
+        sectionId: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { status: "enrolled", studentId },
+    })
+  ).map((row) => decodeRow(enrollmentMatchRowSchema, row));
 
 const matchesEnrollment = (
   record: {
@@ -127,36 +139,45 @@ interface ReceiptRecord {
 }
 
 const feedRecordOf = (
-  record: AnnouncementRecord,
-  receipt: ReceiptRecord | null = null
-): AnnouncementFeedRecord => ({
-  acknowledgedAt: isoOf(receipt?.acknowledgedAt),
-  archiveReason: record.archiveReason,
-  archivedAt: isoOf(record.archivedAt),
-  authorId: String(record.authorId),
-  authorName: record.author.name,
-  authorRole: record.author.role,
-  body: record.body,
-  expiresAt: isoOf(record.expiresAt),
-  files: record.announcementFiles.map((link) => ({
-    fileName: link.file.originalFilename,
-    fileSlug: link.file.slug,
-    sizeBytes: Number(link.file.sizeBytes),
-  })),
-  programAbbreviation: record.program?.abbreviation ?? null,
-  programName: record.program?.name ?? null,
-  publishAt: record.publishAt.toISOString(),
-  readAt: isoOf(receipt?.readAt),
-  requiresAcknowledgment: record.requiresAcknowledgment,
-  scopeType: record.scopeType,
-  sectionName: record.section?.generatedName ?? null,
-  slug: record.slug,
-  status: record.status,
-  termCode: record.term?.code ?? null,
-  termName: record.term?.name ?? null,
-  title: record.title,
-  yearLevel: record.yearLevel,
-});
+  recordInput: AnnouncementRecord,
+  receiptInput: ReceiptRecord | null = null
+): AnnouncementFeedRecord => {
+  const record = decodeRow(announcementFeedRecordSchema, recordInput);
+
+  const receipt =
+    receiptInput === null
+      ? null
+      : decodeRow(announcementReceiptRowSchema, receiptInput);
+
+  return {
+    acknowledgedAt: isoOf(receipt?.acknowledgedAt),
+    archiveReason: record.archiveReason,
+    archivedAt: isoOf(record.archivedAt),
+    authorId: String(record.authorId),
+    authorName: record.author.name,
+    authorRole: record.author.role,
+    body: record.body,
+    expiresAt: isoOf(record.expiresAt),
+    files: record.announcementFiles.map((link) => ({
+      fileName: link.file.originalFilename,
+      fileSlug: link.file.slug,
+      sizeBytes: Number(link.file.sizeBytes),
+    })),
+    programAbbreviation: record.program?.abbreviation ?? null,
+    programName: record.program?.name ?? null,
+    publishAt: record.publishAt.toISOString(),
+    readAt: isoOf(receipt?.readAt),
+    requiresAcknowledgment: record.requiresAcknowledgment,
+    scopeType: record.scopeType,
+    sectionName: record.section?.generatedName ?? null,
+    slug: record.slug,
+    status: record.status,
+    termCode: record.term?.code ?? null,
+    termName: record.term?.name ?? null,
+    title: record.title,
+    yearLevel: record.yearLevel,
+  };
+};
 
 const visibleStatuses = ["published", "archived"] as const;
 
@@ -175,19 +196,24 @@ const assignedAdviserIdFor = async (
   studentId: bigint,
   enrollments: readonly EnrollmentFacts[]
 ): Promise<string | null> => {
-  const ongoingPlacement = await db.placement.findFirst({
+  const ongoingPlacementRow = await db.placement.findFirst({
     orderBy: { confirmedAt: "desc" },
     select: { adviserId: true },
     where: { status: { in: [...ongoingStatuses] }, studentId },
   });
 
-  const currentPlacement =
-    ongoingPlacement ??
+  const currentPlacementRow =
+    ongoingPlacementRow ??
     (await db.placement.findFirst({
       orderBy: { confirmedAt: "desc" },
       select: { adviserId: true },
       where: { status: { in: [...terminalStatuses] }, studentId },
     }));
+
+  const currentPlacement =
+    currentPlacementRow === null
+      ? null
+      : decodeRow(placementAdviserIdRowSchema, currentPlacementRow);
 
   const placementAdviserId = currentPlacement?.adviserId ?? null;
 
@@ -203,17 +229,19 @@ const assignedAdviserIdFor = async (
     ...new Set(enrollments.map((enrollment) => enrollment.termId)),
   ];
 
-  const assignments = await db.adviserAssignment.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      adviserId: true,
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "active", termId: { in: termIds } },
-  });
+  const assignments = (
+    await db.adviserAssignment.findMany({
+      orderBy: { createdAt: "desc" },
+      select: {
+        adviserId: true,
+        programId: true,
+        sectionId: true,
+        termId: true,
+        yearLevel: true,
+      },
+      where: { status: "active", termId: { in: termIds } },
+    })
+  ).map((row) => decodeRow(assignmentScopeRowSchema, row));
 
   const matching = assignments.find((assignment) =>
     enrollments.some((enrollment) => {
@@ -280,7 +308,7 @@ const visibleStudentRecord = async (
     return null;
   }
 
-  const record = await db.announcement.findFirst({
+  const recordRow = await db.announcement.findFirst({
     select: announcementSelect,
     where: {
       ...visibleAnnouncementWhere(input.now),
@@ -288,7 +316,13 @@ const visibleStudentRecord = async (
     },
   });
 
-  if (record === null || !visibleTo(record, enrollments)) {
+  if (recordRow === null) {
+    return null;
+  }
+
+  const record = decodeRow(announcementFeedRecordSchema, recordRow);
+
+  if (!visibleTo(record, enrollments)) {
     return null;
   }
 
@@ -299,13 +333,18 @@ const receiptFor = async (
   db: Database,
   announcementId: bigint,
   userId: bigint
-) =>
-  await db.announcementReceipt.findUnique({
+) => {
+  const receipt = await db.announcementReceipt.findUnique({
     select: { acknowledgedAt: true, readAt: true },
     where: {
       announcementId_userId: { announcementId, userId },
     },
   });
+
+  return receipt === null
+    ? null
+    : decodeRow(announcementReceiptRowSchema, receipt);
+};
 
 const detailOf = async (
   db: Database,
@@ -344,11 +383,13 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
             return { assignedAdviserId: null, records: [] };
           }
 
-          const records = await db.announcement.findMany({
-            orderBy: { publishAt: "desc" },
-            select: announcementSelect,
-            where: visibleAnnouncementWhere(input.now),
-          });
+          const records = (
+            await db.announcement.findMany({
+              orderBy: { publishAt: "desc" },
+              select: announcementSelect,
+              where: visibleAnnouncementWhere(input.now),
+            })
+          ).map((row) => decodeRow(announcementFeedRecordSchema, row));
 
           const visible = records.filter((record) =>
             visibleTo(record, enrollments)
@@ -372,7 +413,11 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
                 });
 
           const receiptsById = new Map(
-            receipts.map((receipt) => [String(receipt.announcementId), receipt])
+            receipts
+              .map((receipt) =>
+                decodeRow(announcementReceiptWithIdRowSchema, receipt)
+              )
+              .map((receipt) => [String(receipt.announcementId), receipt])
           );
 
           const assignedAdviserId = await assignedAdviserIdFor(
@@ -468,7 +513,7 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
             return { kind: "not_found" };
           }
 
-          const record = await db.announcement.findFirst({
+          const recordRow = await db.announcement.findFirst({
             select: {
               ...attachmentSelect,
               announcementFiles: {
@@ -492,7 +537,13 @@ const buildPrismaAnnouncementFeedRepository = (db: Database) =>
             },
           });
 
-          if (record === null || !visibleTo(record, enrollments)) {
+          if (recordRow === null) {
+            return { kind: "not_found" };
+          }
+
+          const record = decodeRow(announcementAttachmentRowSchema, recordRow);
+
+          if (!visibleTo(record, enrollments)) {
             return { kind: "not_found" };
           }
 

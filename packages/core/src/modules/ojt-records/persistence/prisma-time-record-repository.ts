@@ -30,10 +30,23 @@ import {
 } from "@core/modules/ojt-records/domain/time-record";
 import type { DayComputation } from "@core/modules/ojt-records/domain/time-record";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  latestTimeRecordRowSchema,
+  ownedTimeRecordRowSchema,
+  savedTimeRecordRowSchema,
+  slugRowSchema,
+  timeActionRowSchema,
+  timeOwnedActionRowSchema,
+  timePlacementRecordSchema,
+  timeRecordRowSchema,
+  timeVoidedRowSchema,
+  workDateRowSchema,
+} from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
 type TransactionClient = DatabaseClient;
@@ -100,28 +113,32 @@ interface PlacementRecord {
   studentId: bigint;
 }
 
-const placementViewOf = (row: PlacementRecord): TimePlacementView => ({
-  adviserName: row.adviser?.name ?? null,
-  companyName: row.company.registeredName,
-  id: String(row.id),
-  officialCompletionDate:
-    row.officialCompletionDate === null
-      ? null
-      : utcToDateOnly(row.officialCompletionDate),
-  officialStartDate:
-    row.officialStartDate === null
-      ? null
-      : utcToDateOnly(row.officialStartDate),
-  positionTitle: row.positionTitle,
-  schedule: row.schedule,
-  slug: row.slug,
-  status: row.status,
-});
+const placementViewOf = (rowInput: PlacementRecord): TimePlacementView => {
+  const row = decodeRow(timePlacementRecordSchema, rowInput);
+
+  return {
+    adviserName: row.adviser?.name ?? null,
+    companyName: row.company.registeredName,
+    id: String(row.id),
+    officialCompletionDate:
+      row.officialCompletionDate === null
+        ? null
+        : utcToDateOnly(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null
+        ? null
+        : utcToDateOnly(row.officialStartDate),
+    positionTitle: row.positionTitle,
+    schedule: row.schedule,
+    slug: row.slug,
+    status: row.status,
+  };
+};
 
 const dateTimeFor = (date: string, minute: number) =>
   new Date(dateOnlyToUtc(date).getTime() + minute * 60_000);
 
-const recordRowOf = (row: {
+const recordRowOf = (rowInput: {
   breakMinutes: number;
   renderedMinutes: number | null;
   reviewReason: string | null;
@@ -133,23 +150,28 @@ const recordRowOf = (row: {
   timeOut: Date;
   updatedAt: Date;
   workDate: Date;
-}): TimeRecordRowView => ({
-  breakMinutes: row.breakMinutes,
-  excessMinutes: 0,
-  renderedMinutes: row.renderedMinutes ?? 0,
-  reviewReason: row.reviewReason,
-  reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
-  slug: row.slug,
-  status: row.status,
-  submittedAt: row.submittedAt === null ? null : row.submittedAt.toISOString(),
-  timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
-  timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
-  updatedAt: row.updatedAt.toISOString(),
-  workDate: utcToDateOnly(row.workDate),
-});
+}): TimeRecordRowView => {
+  const row = decodeRow(timeRecordRowSchema, rowInput);
+
+  return {
+    breakMinutes: row.breakMinutes,
+    excessMinutes: 0,
+    renderedMinutes: row.renderedMinutes ?? 0,
+    reviewReason: row.reviewReason,
+    reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
+    slug: row.slug,
+    status: row.status,
+    submittedAt:
+      row.submittedAt === null ? null : row.submittedAt.toISOString(),
+    timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+    timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+    updatedAt: row.updatedAt.toISOString(),
+    workDate: utcToDateOnly(row.workDate),
+  };
+};
 
 const savedViewOf = (
-  row: {
+  rowInput: {
     breakMinutes: number;
     renderedMinutes: number | null;
     slug: string;
@@ -159,17 +181,21 @@ const savedViewOf = (
     workDate: Date;
   },
   day: DayComputation
-): SavedTimeRecordView => ({
-  breakMinutes: row.breakMinutes,
-  excessMinutes: day.excessMinutes,
-  offSchedule: day.offSchedule,
-  renderedMinutes: row.renderedMinutes ?? day.renderedMinutes,
-  slug: row.slug,
-  status: row.status,
-  timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
-  timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
-  workDate: utcToDateOnly(row.workDate),
-});
+): SavedTimeRecordView => {
+  const row = decodeRow(savedTimeRecordRowSchema, rowInput);
+
+  return {
+    breakMinutes: row.breakMinutes,
+    excessMinutes: day.excessMinutes,
+    offSchedule: day.offSchedule,
+    renderedMinutes: row.renderedMinutes ?? day.renderedMinutes,
+    slug: row.slug,
+    status: row.status,
+    timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
+    timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
+    workDate: utcToDateOnly(row.workDate),
+  };
+};
 
 const dailyLimitFor = async (
   client: TransactionClient | Database
@@ -238,7 +264,7 @@ const writeCreatedDays = async (
   for (const day of input.days) {
     const workDate = dateOnlyToUtc(day.date);
 
-    const existing = await tx.timeRecord.findFirst({
+    const existingRow = await tx.timeRecord.findFirst({
       select: { workDate: true },
       where: {
         placementId,
@@ -248,13 +274,17 @@ const writeCreatedDays = async (
       },
     });
 
-    if (existing !== null) {
+    if (
+      existingRow !== null &&
+      decodeRow(workDateRowSchema, existingRow).workDate.getTime() ===
+        workDate.getTime()
+    ) {
       throw conflictError("time_date_taken");
     }
   }
 
   for (const day of input.days) {
-    const row = await tx.timeRecord.create({
+    const rowInput = await tx.timeRecord.create({
       data: {
         breakMinutes: day.breakMinutes,
         placementId,
@@ -276,6 +306,8 @@ const writeCreatedDays = async (
         workDate: true,
       },
     });
+
+    const row = decodeRow(savedTimeRecordRowSchema, rowInput);
 
     await appendAuditRow(tx, {
       action: "time_record.create",
@@ -360,15 +392,20 @@ const buildPrismaTimeRecordRepository = (
           "student_record_missing"
         );
 
-        const placement = await db.placement.findFirst({
+        const placementRow = await db.placement.findFirst({
           orderBy: { confirmedAt: "desc" },
           select: placementSelect,
           where: { studentId },
         });
 
+        const placement =
+          placementRow === null
+            ? null
+            : decodeRow(timePlacementRecordSchema, placementRow);
+
         const dailyLimitMinutes = await dailyLimitFor(db);
 
-        const latest = await db.timeRecord.findFirst({
+        const latestRow = await db.timeRecord.findFirst({
           orderBy: [{ workDate: "desc" }, { timeIn: "desc" }],
           select: {
             breakMinutes: true,
@@ -382,6 +419,11 @@ const buildPrismaTimeRecordRepository = (
             studentId,
           },
         });
+
+        const latest =
+          latestRow === null
+            ? null
+            : decodeRow(latestTimeRecordRowSchema, latestRow);
 
         const context: TimeContextRead = {
           dailyLimitMinutes,
@@ -416,14 +458,16 @@ const buildPrismaTimeRecordRepository = (
             "placement_record_missing"
           );
 
-          const placement = await tx.placement.findFirst({
+          const placementRow = await tx.placement.findFirst({
             select: placementSelect,
             where: { id: placementId, status: "active", studentId },
           });
 
-          if (placement === null) {
+          if (placementRow === null) {
             throw conflictError("time_placement_inactive");
           }
+
+          const placement = decodeRow(timePlacementRecordSchema, placementRow);
 
           if (input.days.length === 0) {
             throw validationError("time_intervals_required");
@@ -446,7 +490,7 @@ const buildPrismaTimeRecordRepository = (
             return result;
           }
 
-          const owned = await tx.timeRecord.findFirst({
+          const ownedRow = await tx.timeRecord.findFirst({
             select: {
               breakMinutes: true,
               id: true,
@@ -465,9 +509,11 @@ const buildPrismaTimeRecordRepository = (
             },
           });
 
-          if (owned === null) {
+          if (ownedRow === null) {
             throw notFoundError("time_record");
           }
+
+          const owned = decodeRow(ownedTimeRecordRowSchema, ownedRow);
 
           if (!isEditableTimeRecordStatus(owned.status)) {
             throw timeRecordLocked(owned.status);
@@ -495,10 +541,11 @@ const buildPrismaTimeRecordRepository = (
           });
 
           if (duplicate !== null) {
+            decodeRow(slugRowSchema, duplicate);
             throw conflictError("time_date_taken");
           }
 
-          const updated = await tx.timeRecord.update({
+          const updatedRow = await tx.timeRecord.update({
             data: {
               breakMinutes: day.breakMinutes,
               renderedMinutes: day.renderedMinutes,
@@ -517,6 +564,8 @@ const buildPrismaTimeRecordRepository = (
             },
             where: { id: owned.id },
           });
+
+          const updated = decodeRow(savedTimeRecordRowSchema, updatedRow);
 
           await appendAuditRow(tx, {
             action: "time_record.update",
@@ -566,7 +615,7 @@ const buildPrismaTimeRecordRepository = (
             "student_record_missing"
           );
 
-          const owned = await tx.timeRecord.findFirst({
+          const ownedRow = await tx.timeRecord.findFirst({
             select: {
               id: true,
               slug: true,
@@ -580,9 +629,11 @@ const buildPrismaTimeRecordRepository = (
             },
           });
 
-          if (owned === null) {
+          if (ownedRow === null) {
             throw notFoundError("time_record");
           }
+
+          const owned = decodeRow(timeOwnedActionRowSchema, ownedRow);
 
           if (!isEditableTimeRecordStatus(owned.status)) {
             if (owned.status === "submitted") {
@@ -594,7 +645,7 @@ const buildPrismaTimeRecordRepository = (
 
           const submittedAt = new Date();
 
-          const updated = await tx.timeRecord.update({
+          const updatedRow = await tx.timeRecord.update({
             data: { status: "submitted", submittedAt },
             select: {
               slug: true,
@@ -604,6 +655,8 @@ const buildPrismaTimeRecordRepository = (
             },
             where: { id: owned.id },
           });
+
+          const updated = decodeRow(timeActionRowSchema, updatedRow);
 
           await appendAuditRow(tx, {
             action: "time_record.submit",
@@ -639,7 +692,7 @@ const buildPrismaTimeRecordRepository = (
             "student_record_missing"
           );
 
-          const owned = await tx.timeRecord.findFirst({
+          const ownedRow = await tx.timeRecord.findFirst({
             select: {
               id: true,
               slug: true,
@@ -653,19 +706,23 @@ const buildPrismaTimeRecordRepository = (
             },
           });
 
-          if (owned === null) {
+          if (ownedRow === null) {
             throw notFoundError("time_record");
           }
+
+          const owned = decodeRow(timeOwnedActionRowSchema, ownedRow);
 
           if (!isEditableTimeRecordStatus(owned.status)) {
             throw timeRecordLocked(owned.status);
           }
 
-          const updated = await tx.timeRecord.update({
+          const updatedRow = await tx.timeRecord.update({
             data: { status: "voided" },
             select: { slug: true, status: true, workDate: true },
             where: { id: owned.id },
           });
+
+          const updated = decodeRow(timeVoidedRowSchema, updatedRow);
 
           await appendAuditRow(tx, {
             action: "time_record.void",

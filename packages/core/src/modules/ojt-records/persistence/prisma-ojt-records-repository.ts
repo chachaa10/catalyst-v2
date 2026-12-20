@@ -11,9 +11,19 @@ import type {
   OjtWeeklyReportFacts,
 } from "@core/modules/ojt-records/domain/ojt-records-view";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import {
+  changeRequestRecordSchema,
+  detailPlacementRecordSchema,
+  groupedMinutesRowSchema,
+  hoursRowSchema,
+  linkedPlacementRecordSchema,
+  nameRowSchema,
+  overviewPlacementRecordSchema,
+} from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 
 const isoOf = (value: Date | null | undefined) =>
@@ -57,35 +67,40 @@ interface HoursTotals {
 }
 
 const overviewFactOf = (
-  record: OverviewPlacementRecord,
+  recordInput: OverviewPlacementRecord,
   hours: HoursTotals
-): OjtPlacementOverviewFacts => ({
-  adviserName: record.adviser?.name ?? "",
-  approvedMinutes: hours.approvedMinutes,
-  carryOverMinutes: record.carryOverMinutes,
-  companyName: record.company.registeredName,
-  completedAt: isoOf(record.completedAt),
-  confirmedAt: record.confirmedAt.toISOString(),
-  deployedAt: isoOf(record.deployedAt),
-  endReason: record.endReason,
-  endedAt: isoOf(record.endedAt),
-  id: record.id.toString(),
-  officialCompletionDate: dateKeyOf(record.officialCompletionDate),
-  officialStartDate: dateKeyOf(record.officialStartDate),
-  pendingMinutes: hours.pendingMinutes,
-  positionTitle: record.positionTitle,
-  programCode: record.program.abbreviation,
-  programName: record.program.name,
-  requiredHoursSnapshot: record.requiredHoursSnapshot,
-  sectionName: record.section?.generatedName ?? null,
-  slug: record.slug,
-  source: record.source === "external" ? "external" : "portal",
-  status: record.status,
-});
+): OjtPlacementOverviewFacts => {
+  const record = decodeRow(overviewPlacementRecordSchema, recordInput);
+
+  return {
+    adviserName: record.adviser?.name ?? "",
+    approvedMinutes: hours.approvedMinutes,
+    carryOverMinutes: record.carryOverMinutes,
+    companyName: record.company.registeredName,
+    completedAt: isoOf(record.completedAt),
+    confirmedAt: record.confirmedAt.toISOString(),
+    deployedAt: isoOf(record.deployedAt),
+    endReason: record.endReason,
+    endedAt: isoOf(record.endedAt),
+    id: record.id.toString(),
+    officialCompletionDate: dateKeyOf(record.officialCompletionDate),
+    officialStartDate: dateKeyOf(record.officialStartDate),
+    pendingMinutes: hours.pendingMinutes,
+    positionTitle: record.positionTitle,
+    programCode: record.program.abbreviation,
+    programName: record.program.name,
+    requiredHoursSnapshot: record.requiredHoursSnapshot,
+    sectionName: record.section?.generatedName ?? null,
+    slug: record.slug,
+    source: record.source === "external" ? "external" : "portal",
+    status: record.status,
+  };
+};
 
 const hoursFromRows = (
-  rows: readonly { renderedMinutes: number | null; status: string }[]
+  rowsInput: readonly { renderedMinutes: number | null; status: string }[]
 ): HoursTotals => {
+  const rows = rowsInput.map((row) => decodeRow(hoursRowSchema, row));
   let approvedMinutes = 0;
   let pendingMinutes = 0;
 
@@ -103,12 +118,13 @@ const hoursFromRows = (
 };
 
 const hoursFromGrouped = (
-  rows: readonly {
+  rowsInput: readonly {
     _sum: { renderedMinutes: number | null };
     placementId: bigint;
     status: string;
   }[]
 ) => {
+  const rows = rowsInput.map((row) => decodeRow(groupedMinutesRowSchema, row));
   const totals = new Map<bigint, HoursTotals>();
 
   for (const row of rows) {
@@ -145,15 +161,19 @@ type LinkedPlacementRecord = Prisma.PlacementGetPayload<{
 }>;
 
 const linkedPlacementFactOf = (
-  record: LinkedPlacementRecord
-): OjtLinkedPlacementFacts => ({
-  companyName: record.company.registeredName,
-  officialCompletionDate: dateKeyOf(record.officialCompletionDate),
-  officialStartDate: dateKeyOf(record.officialStartDate),
-  positionTitle: record.positionTitle,
-  slug: record.slug,
-  status: record.status,
-});
+  recordInput: LinkedPlacementRecord
+): OjtLinkedPlacementFacts => {
+  const record = decodeRow(linkedPlacementRecordSchema, recordInput);
+
+  return {
+    companyName: record.company.registeredName,
+    officialCompletionDate: dateKeyOf(record.officialCompletionDate),
+    officialStartDate: dateKeyOf(record.officialStartDate),
+    positionTitle: record.positionTitle,
+    slug: record.slug,
+    status: record.status,
+  };
+};
 
 const changeRequestSelect = {
   carryOverMinutesApproved: true,
@@ -175,24 +195,28 @@ type ChangeRequestRecord = Prisma.PlacementChangeRequestGetPayload<{
 }>;
 
 const changeRequestFactOf = (
-  record: ChangeRequestRecord
-): OjtPlacementChangeFacts => ({
-  carryOverMinutesApproved: record.carryOverMinutesApproved,
-  createdAt: record.createdAt.toISOString(),
-  decidedAt: isoOf(record.decidedAt),
-  id: record.id.toString(),
-  placement: linkedPlacementFactOf(record.placement),
-  reason: record.reason,
-  requestedByName: record.requestedBy?.name ?? null,
-  requestType: record.requestType,
-  resultingPlacement:
-    record.resultingPlacement === null
-      ? null
-      : linkedPlacementFactOf(record.resultingPlacement),
-  reviewerName: record.reviewer?.name ?? null,
-  slug: record.slug,
-  status: record.status,
-});
+  recordInput: ChangeRequestRecord
+): OjtPlacementChangeFacts => {
+  const record = decodeRow(changeRequestRecordSchema, recordInput);
+
+  return {
+    carryOverMinutesApproved: record.carryOverMinutesApproved,
+    createdAt: record.createdAt.toISOString(),
+    decidedAt: isoOf(record.decidedAt),
+    id: record.id.toString(),
+    placement: linkedPlacementFactOf(record.placement),
+    reason: record.reason,
+    requestedByName: record.requestedBy?.name ?? null,
+    requestType: record.requestType,
+    resultingPlacement:
+      record.resultingPlacement === null
+        ? null
+        : linkedPlacementFactOf(record.resultingPlacement),
+    reviewerName: record.reviewer?.name ?? null,
+    slug: record.slug,
+    status: record.status,
+  };
+};
 
 const detailTimeRecordOrderBy: Prisma.TimeRecordOrderByWithRelationInput[] = [
   { workDate: "asc" },
@@ -390,7 +414,7 @@ const detailFactOf = (input: {
   priorHours: Map<bigint, HoursTotals>;
   priorRecords: OverviewPlacementRecord[];
 }): OjtRecordsDetailFacts => {
-  const { record } = input;
+  const record = decodeRow(detailPlacementRecordSchema, input.record);
   const hours = hoursFromRows(record.timeRecords);
 
   const priorPlacements = input.priorRecords.map((prior) =>
@@ -454,7 +478,7 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
             return null;
           }
 
-          const [changeRequests, priorRecords] = await Promise.all([
+          const [changeRequestRows, priorRecordRows] = await Promise.all([
             db.placementChangeRequest.findMany({
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               select: changeRequestSelect,
@@ -471,6 +495,14 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
               where: { id: { not: record.id }, studentId },
             }),
           ]);
+
+          const changeRequests = changeRequestRows.map((row) =>
+            decodeRow(changeRequestRecordSchema, row)
+          );
+
+          const priorRecords = priorRecordRows.map((row) =>
+            decodeRow(overviewPlacementRecordSchema, row)
+          );
 
           const priorIds = priorRecords.map((prior) => prior.id);
 
@@ -522,11 +554,14 @@ const buildPrismaOjtRecordsRepository = (db: Database) =>
 
           const hours = hoursFromGrouped(grouped);
 
+          const studentRow =
+            student === null ? null : decodeRow(nameRowSchema, student);
+
           return {
             placements: records.map((record) =>
               overviewFactOf(record, hours.get(record.id) ?? emptyHours)
             ),
-            studentName: student?.name ?? "",
+            studentName: studentRow?.name ?? "",
           };
         },
       }),

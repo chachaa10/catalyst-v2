@@ -30,11 +30,26 @@ import {
 import type { PlacementStatusView } from "@core/modules/placements/domain/placement-views";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  applicationForPlacementSchema,
+  adviserAssignmentAdviserIdRowSchema,
+  idRowSchema,
+  placementCoreRecordSchema,
+  placementMinutesRowSchema,
+  programHoursRowSchema,
+  slugRowSchema,
+  submissionRecordSchema,
+  versionNoRowSchema,
+  workflowAdviserRowSchema,
+  workflowEnrollmentRowSchema,
+  workflowFileRowSchema,
+} from "./placements-row-schemas";
 
 type TransactionClient = DatabaseClient;
 
@@ -122,7 +137,7 @@ const resolveFile = async (client: TransactionClient, slug: string) => {
     throw validationError("evidence_file_invalid");
   }
 
-  return file;
+  return decodeRow(workflowFileRowSchema, file);
 };
 
 const requireOwnedCleanFile = async (
@@ -198,17 +213,19 @@ const readPlacementBySlug = async (client: TransactionClient, slug: string) => {
     throw notFoundError("placement");
   }
 
-  return placement;
+  return decodeRow(placementCoreRecordSchema, placement);
 };
 
 const approvedMinutesFor = async (
   client: TransactionClient,
   placement: PlacementRecord
 ) => {
-  const rows = await client.timeRecord.findMany({
-    select: { renderedMinutes: true },
-    where: { placementId: placement.id, status: "approved" },
-  });
+  const rows = (
+    await client.timeRecord.findMany({
+      select: { renderedMinutes: true },
+      where: { placementId: placement.id, status: "approved" },
+    })
+  ).map((row) => decodeRow(placementMinutesRowSchema, row));
 
   return (
     placement.carryOverMinutes +
@@ -242,7 +259,7 @@ const latestEnrollmentFor = async (
     throw conflictError("student_no_active_enrollment");
   }
 
-  return enrollment;
+  return decodeRow(workflowEnrollmentRowSchema, enrollment);
 };
 
 const adviserIdForScope = async (
@@ -277,7 +294,9 @@ const adviserIdForScope = async (
     where: { OR: ors, status: "active" },
   });
 
-  return assignment?.adviserId ?? null;
+  return assignment === null
+    ? null
+    : decodeRow(adviserAssignmentAdviserIdRowSchema, assignment).adviserId;
 };
 
 const adviserHasScopeAssignment = async (
@@ -397,7 +416,7 @@ const ensureRequirement = async (
   });
 
   if (existing !== null) {
-    return existing;
+    return decodeRow(idRowSchema, existing);
   }
 
   const scope: Prisma.RequirementCreateInput = {
@@ -417,7 +436,12 @@ const ensureRequirement = async (
     scope.scopeSection = { connect: { id: input.placement.sectionId } };
   }
 
-  return await client.requirement.create({ data: scope, select: { id: true } });
+  const created = await client.requirement.create({
+    data: scope,
+    select: { id: true },
+  });
+
+  return decodeRow(idRowSchema, created);
 };
 
 const clearanceRequirementSlug = (placementSlug: string) =>
@@ -443,7 +467,8 @@ const appendVersions = async (
     where: { submissionId: input.submissionId },
   });
 
-  const baseVersion = latest?.versionNo ?? 0;
+  const baseVersion =
+    latest === null ? 0 : decodeRow(versionNoRowSchema, latest).versionNo;
 
   await Promise.all(
     input.files.map(
@@ -594,7 +619,8 @@ const clearanceSubmittedAtOf = (
   latest?.group[0]?.createdAt.toISOString() ??
   null;
 
-const toClearanceRow = (record: SubmissionRecord) => {
+const toClearanceRow = (recordInput: SubmissionRecord) => {
+  const record = decodeRow(submissionRecordSchema, recordInput);
   const groups = revisionGroupsOf(record.documentSubmissionVersions);
   const latest = groups.at(-1);
 
@@ -629,7 +655,8 @@ const toClearanceRow = (record: SubmissionRecord) => {
   };
 };
 
-const outsideOf = (record: SubmissionRecord) => {
+const outsideOf = (recordInput: SubmissionRecord) => {
+  const record = decodeRow(submissionRecordSchema, recordInput);
   const groups = revisionGroupsOf(record.documentSubmissionVersions);
   const latest = groups.at(-1);
   const [first] = latest?.group ?? [];
@@ -661,14 +688,14 @@ const readSubmission = async (client: TransactionClient, slug: string) => {
     throw notFoundError("submission");
   }
 
-  return record;
+  return decodeRow(submissionRecordSchema, record);
 };
 
 const findSubmissionFor = async (
   client: TransactionClient,
   input: { placementId: bigint; requirementSlug: string }
-) =>
-  await client.documentSubmission.findFirst({
+) => {
+  const record = await client.documentSubmission.findFirst({
     orderBy: { createdAt: "desc" },
     select: submissionSelect,
     where: {
@@ -676,6 +703,9 @@ const findSubmissionFor = async (
       requirement: { slug: input.requirementSlug },
     },
   });
+
+  return record === null ? null : decodeRow(submissionRecordSchema, record);
+};
 
 const validateEvidence = async (
   client: TransactionClient,
@@ -746,6 +776,8 @@ const createPortalPlacement = async (
     throw validationError("student_record_missing");
   }
 
+  const decodedEnrollment = decodeRow(workflowEnrollmentRowSchema, enrollment);
+
   const programId =
     enrollment.programId ??
     input.application.posting.postingPrograms[0]?.programId;
@@ -754,22 +786,24 @@ const createPortalPlacement = async (
     throw validationError("student_record_missing");
   }
 
-  const program = await client.program.findUnique({
+  const programRow = await client.program.findUnique({
     select: { requiredHoursDefault: true },
     where: { id: programId },
   });
 
-  if (program === null) {
+  if (programRow === null) {
     throw validationError("student_record_missing");
   }
 
+  const program = decodeRow(programHoursRowSchema, programRow);
+
   const adviserId = await adviserIdForScope(client, {
     programId,
-    sectionId: enrollment.sectionId,
-    termId: enrollment.termId,
+    sectionId: decodedEnrollment.sectionId,
+    termId: decodedEnrollment.termId,
   });
 
-  const created = await client.placement.create({
+  const createdRow = await client.placement.create({
     data: {
       adviserId,
       applicationId: input.application.id,
@@ -789,6 +823,8 @@ const createPortalPlacement = async (
     },
     select: { slug: true },
   });
+
+  const created = decodeRow(slugRowSchema, createdRow);
 
   return await readPlacementBySlug(client, created.slug);
 };
@@ -818,25 +854,34 @@ const placementForApplication = async (
     where: { slug: input.applicationSlug },
   });
 
-  if (application === null || application.studentId !== input.studentId) {
+  if (application === null) {
     throw notFoundError("application");
   }
 
-  if (application.status !== "offer_accepted") {
+  const decodedApplication = decodeRow(
+    applicationForPlacementSchema,
+    application
+  );
+
+  if (decodedApplication.studentId !== input.studentId) {
+    throw notFoundError("application");
+  }
+
+  if (decodedApplication.status !== "offer_accepted") {
     throw conflictError("placement_offer_not_accepted");
   }
 
-  const existing = await client.placement.findUnique({
+  const existingRow = await client.placement.findUnique({
     select: placementCoreSelect,
-    where: { applicationId: application.id },
+    where: { applicationId: decodedApplication.id },
   });
 
-  if (existing !== null) {
-    return existing;
+  if (existingRow !== null) {
+    return decodeRow(placementCoreRecordSchema, existingRow);
   }
 
   return await createPortalPlacement(client, {
-    application,
+    application: decodedApplication,
     studentId: input.studentId,
   });
 };
@@ -849,7 +894,7 @@ const placementForOutside = async (
     studentId: bigint;
   }
 ) => {
-  const existing = await client.placement.findFirst({
+  const existingRow = await client.placement.findFirst({
     orderBy: { confirmedAt: "desc" },
     select: placementCoreSelect,
     where: {
@@ -859,13 +904,13 @@ const placementForOutside = async (
     },
   });
 
-  if (existing !== null) {
-    return existing;
+  if (existingRow !== null) {
+    return decodeRow(placementCoreRecordSchema, existingRow);
   }
 
   const enrollment = await latestEnrollmentFor(client, input.studentId);
 
-  const company = await client.company.create({
+  const companyRow = await client.company.create({
     data: {
       address: input.outsideHost.address,
       contactEmail: enrollment.student.email,
@@ -881,7 +926,9 @@ const placementForOutside = async (
     select: { id: true },
   });
 
-  const external = await client.externalPlacementRequest.create({
+  const company = decodeRow(idRowSchema, companyRow);
+
+  const externalRow = await client.externalPlacementRequest.create({
     data: {
       companyId: company.id,
       companyReviewStatus: "not_required",
@@ -897,13 +944,15 @@ const placementForOutside = async (
     select: { id: true },
   });
 
+  const external = decodeRow(idRowSchema, externalRow);
+
   const adviserId = await adviserIdForScope(client, {
     programId: enrollment.programId,
     sectionId: enrollment.sectionId,
     termId: enrollment.termId,
   });
 
-  const created = await client.placement.create({
+  const createdRow = await client.placement.create({
     data: {
       adviserId,
       companyId: company.id,
@@ -921,6 +970,8 @@ const placementForOutside = async (
     },
     select: { slug: true },
   });
+
+  const created = decodeRow(slugRowSchema, createdRow);
 
   return await readPlacementBySlug(client, created.slug);
 };
@@ -1033,7 +1084,7 @@ const submitNewClearance = async (
     studentId: bigint;
   }
 ) => {
-  const created = await tx.documentSubmission.create({
+  const createdRow = await tx.documentSubmission.create({
     data: {
       placementId: input.placement.id,
       requirementId: input.requirementId,
@@ -1044,6 +1095,8 @@ const submitNewClearance = async (
     },
     select: submissionSelect,
   });
+
+  const created = decodeRow(submissionRecordSchema, createdRow);
 
   await appendVersions(tx, {
     files: input.files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
@@ -1471,10 +1524,15 @@ const reassignAdviserTx = async (
     throw conflictError("placement_adviser_unchanged");
   }
 
-  const adviser = await tx.user.findUnique({
+  const adviserRow = await tx.user.findUnique({
     select: { id: true, name: true, role: true, status: true },
     where: { id: adviserId },
   });
+
+  const adviser =
+    adviserRow === null
+      ? null
+      : decodeRow(workflowAdviserRowSchema, adviserRow);
 
   const hasScopeAssignment = await adviserHasScopeAssignment(tx, {
     adviserId,

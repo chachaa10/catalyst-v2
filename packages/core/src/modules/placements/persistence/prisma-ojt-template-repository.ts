@@ -16,11 +16,23 @@ import {
   ojtTemplateKinds,
 } from "@core/modules/placements/domain/ojt-template";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  assignmentResolvedSectionLookupSchema,
+  assignmentSectionSlugRowSchema,
+  enrollmentSectionRowSchema,
+  resolvedSectionSchema,
+  slugRowSchema,
+  templateFileRowSchema,
+  templateRecordSchema,
+  templateRequirementRowSchema,
+  versionNoRowSchema,
+} from "./placements-row-schemas";
 
 type OjtTemplateRepositoryContract = Parameters<
   typeof OjtTemplateRepositoryService.of
@@ -125,13 +137,20 @@ const resolveSection = async (
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
-    return assignment.section;
+    const decoded = decodeRow(
+      assignmentResolvedSectionLookupSchema,
+      assignment
+    );
+
+    return decoded.section;
   }
 
-  return await client.section.findFirst({
+  const section = await client.section.findFirst({
     select: sectionSelect,
     where: { slug: sectionCourseId },
   });
+
+  return section === null ? null : decodeRow(resolvedSectionSchema, section);
 };
 
 const resolveSectionIds = async (
@@ -173,27 +192,39 @@ type TemplateRecord = Prisma.RequirementTemplateGetPayload<{
   select: typeof templateSelect;
 }>;
 
-const toRow = (record: TemplateRecord, kind: OjtTemplateKind) => ({
-  document: {
+const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) => {
+  const record = decodeRow(templateRecordSchema, recordInput);
+
+  return {
+    document: {
+      documentId: record.file.slug,
+      fileName: record.file.originalFilename,
+      sizeBytes: Number(record.file.sizeBytes),
+    },
+    instructions: record.requirement.instructions ?? "",
+    kind,
+    publishedAt: record.createdAt.toISOString(),
+    version: record.versionNo,
+  };
+};
+
+const toFile = (recordInput: TemplateRecord, kind: OjtTemplateKind) => {
+  const record = decodeRow(templateRecordSchema, recordInput);
+
+  return {
+    ...toRow(record, kind),
+    declaredType: record.file.mimeType,
     documentId: record.file.slug,
-    fileName: record.file.originalFilename,
-    sizeBytes: Number(record.file.sizeBytes),
-  },
-  instructions: record.requirement.instructions ?? "",
-  kind,
-  publishedAt: record.createdAt.toISOString(),
-  version: record.versionNo,
-});
+    scanStatus: scanStatusToDomain(record.file.scanStatus),
+    storageKey: record.file.storageKey,
+  };
+};
 
-const toFile = (record: TemplateRecord, kind: OjtTemplateKind) => ({
-  ...toRow(record, kind),
-  declaredType: record.file.mimeType,
-  documentId: record.file.slug,
-  scanStatus: scanStatusToDomain(record.file.scanStatus),
-  storageKey: record.file.storageKey,
-});
+const latestTemplates = (recordsInput: TemplateRecord[]) => {
+  const records = recordsInput.map((row) =>
+    decodeRow(templateRecordSchema, row)
+  );
 
-const latestTemplates = (records: TemplateRecord[]) => {
   const latest = new Map<bigint, TemplateRecord>();
 
   for (const record of records) {
@@ -247,21 +278,28 @@ const requirePublishable = async (
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
-    if (assignment.adviserId !== actorId || assignment.section === null) {
+    const decoded = decodeRow(
+      assignmentResolvedSectionLookupSchema,
+      assignment
+    );
+
+    if (decoded.adviserId !== actorId || decoded.section === null) {
       throw failWith(notFoundError("section_course"));
     }
 
-    return assignment.section;
+    return decoded.section;
   }
 
-  const section = await client.section.findFirst({
+  const sectionRow = await client.section.findFirst({
     select: sectionSelect,
     where: { slug: input.sectionCourseId },
   });
 
-  if (section === null) {
+  if (sectionRow === null) {
     throw failWith(notFoundError("section_course"));
   }
+
+  const section = decodeRow(resolvedSectionSchema, sectionRow);
 
   const owned = await client.adviserAssignment.findFirst({
     select: { id: true },
@@ -295,15 +333,17 @@ const requirementFor = async (
   });
 
   if (existing !== null) {
+    const decoded = decodeRow(templateRequirementRowSchema, existing);
+
     await tx.requirement.update({
       data: { instructions: input.instructions },
-      where: { id: existing.id },
+      where: { id: decoded.id },
     });
 
-    return existing;
+    return decoded;
   }
 
-  return await tx.requirement.create({
+  const created = await tx.requirement.create({
     data: {
       createdById: actorId,
       instructions: input.instructions,
@@ -318,6 +358,8 @@ const requirementFor = async (
     },
     select: { id: true, slug: true, versionNo: true },
   });
+
+  return decodeRow(templateRequirementRowSchema, created);
 };
 
 const findCurrentTemplateFor = async (
@@ -389,14 +431,16 @@ const publishTemplateTx = async (
     throw failWith(notFoundError("section_course"));
   }
 
-  const file = await tx.file.findFirst({
+  const fileRow = await tx.file.findFirst({
     select: { id: true, scanStatus: true },
     where: { slug: input.documentId },
   });
 
-  if (file === null) {
+  if (fileRow === null) {
     throw failWith(validationError("template_file_choose_again"));
   }
+
+  const file = decodeRow(templateFileRowSchema, fileRow);
 
   if (file.scanStatus !== "clean") {
     throw failWith(validationError("template_file_not_ready"));
@@ -408,13 +452,16 @@ const publishTemplateTx = async (
 
   const requirement = await requirementFor(tx, input, section, actorId);
 
-  const current = await tx.requirementTemplate.findFirst({
+  const currentRow = await tx.requirementTemplate.findFirst({
     orderBy: { versionNo: "desc" },
     select: { versionNo: true },
     where: { requirementId: requirement.id },
   });
 
-  const created = await tx.requirementTemplate.create({
+  const current =
+    currentRow === null ? null : decodeRow(versionNoRowSchema, currentRow);
+
+  const createdRow = await tx.requirementTemplate.create({
     data: {
       fileId: file.id,
       requirementId: requirement.id,
@@ -424,6 +471,8 @@ const publishTemplateTx = async (
     },
     select: templateSelect,
   });
+
+  const created = decodeRow(templateRecordSchema, createdRow);
 
   await appendAuditRow(tx, {
     action: "ojt_template.publish",
@@ -450,7 +499,7 @@ const adviserSectionCourseIdsFor = async (db: Database, userId: bigint) => {
     where: { adviserId: userId, sectionId: { not: null }, status: "active" },
   });
 
-  return rows.map((row) => row.slug);
+  return rows.map((row) => decodeRow(slugRowSchema, row).slug);
 };
 
 interface SectionAssignmentSlug {
@@ -471,9 +520,14 @@ const firstSlugBySection = (assignments: SectionAssignmentSlug[]) => {
 };
 
 const enrollmentCourseId = (
-  row: { section: { slug: string } | null; sectionId: bigint | null },
+  rowInput: {
+    section: { slug: string } | null;
+    sectionId: bigint | null;
+  },
   bySection: Map<bigint, string>
 ) => {
+  const row = decodeRow(enrollmentSectionRowSchema, rowInput);
+
   if (row.sectionId === null) {
     return "";
   }
@@ -498,11 +552,13 @@ const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
   const assignments =
     sectionIds.length === 0
       ? []
-      : await db.adviserAssignment.findMany({
-          orderBy: { createdAt: "asc" },
-          select: { sectionId: true, slug: true },
-          where: { sectionId: { in: sectionIds }, status: "active" },
-        });
+      : (
+          await db.adviserAssignment.findMany({
+            orderBy: { createdAt: "asc" },
+            select: { sectionId: true, slug: true },
+            where: { sectionId: { in: sectionIds }, status: "active" },
+          })
+        ).map((row) => decodeRow(assignmentSectionSlugRowSchema, row));
 
   const bySection = firstSlugBySection(assignments);
 

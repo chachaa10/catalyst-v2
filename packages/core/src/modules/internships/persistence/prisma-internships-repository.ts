@@ -42,12 +42,31 @@ import {
   canReopenPosting,
 } from "@core/modules/internships/domain/posting-policy";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type {
   DatabaseClient,
   TransactionService,
 } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
+
+import {
+  bookmarkPayloadSchema,
+  companyRefRowSchema,
+  discoveryApplicationRowSchema,
+  discoveryBookmarkRowSchema,
+  discoveryPostingPayloadSchema,
+  discoveryStudentProfileRowSchema,
+  enrollmentDiscoveryRowSchema,
+  idRowSchema,
+  postingRecordSchema,
+  programIdRowSchema,
+  programOptionRowSchema,
+  publicCompanyPayloadSchema,
+  jsonObjectSchema,
+  savedSearchRowSchema,
+  studentSkillRowSchema,
+} from "./internships-row-schemas";
 
 const ongoingPlacementStatuses: DbPlacementStatus[] = [
   "pending_requirements",
@@ -198,7 +217,8 @@ const contactNameOf = (record: PostingRecord) =>
 
 const programOf = (record: PostingRecord) => record.postingPrograms[0]?.program;
 
-const toRow = (record: PostingRecord) => {
+const toRow = (recordInput: PostingRecord) => {
+  const record = decodeRow(postingRecordSchema, recordInput);
   const program = programOf(record);
   const startsAt = startDateOf(record);
 
@@ -238,7 +258,8 @@ const toRow = (record: PostingRecord) => {
   return row;
 };
 
-const toDetail = (record: PostingRecord) => {
+const toDetail = (recordInput: PostingRecord) => {
+  const record = decodeRow(postingRecordSchema, recordInput);
   const program = programOf(record);
 
   const detail: PostingDetail = {
@@ -252,7 +273,9 @@ const toDetail = (record: PostingRecord) => {
   return detail;
 };
 
-const factsOf = (record: PostingRecord) => {
+const factsOf = (recordInput: PostingRecord) => {
+  const record = decodeRow(postingRecordSchema, recordInput);
+
   const facts: PostingFacts = {
     applicationCount: record._count.applications,
     applicationDeadline: record.deadline,
@@ -276,7 +299,7 @@ const resolveProgramId = async (client: TransactionClient, ref: string) => {
     throw internshipValidationError("choose_the_program_for_the_posting");
   }
 
-  return program.id;
+  return decodeRow(idRowSchema, program).id;
 };
 
 const resolveCompany = async (client: TransactionClient, ref: string) => {
@@ -289,7 +312,7 @@ const resolveCompany = async (client: TransactionClient, ref: string) => {
     throw internshipValidationError("choose_the_company_for_the_posting");
   }
 
-  return company;
+  return decodeRow(companyRefRowSchema, company);
 };
 
 const readPosting = async (
@@ -302,15 +325,20 @@ const readPosting = async (
     where: { archivedAt: null, ...slugOrIdWhere(postingId) },
   });
 
+  if (record === null) {
+    throw internshipNotFoundError("posting_not_found");
+  }
+
+  const decoded = decodeRow(postingRecordSchema, record);
+
   if (
-    record === null ||
-    (record.company.slug !== companyId &&
-      String(record.companyId) !== companyId)
+    decoded.company.slug !== companyId &&
+    String(decoded.companyId) !== companyId
   ) {
     throw internshipNotFoundError("posting_not_found");
   }
 
-  return record;
+  return decoded;
 };
 
 const toDate = (date: string) => new Date(date);
@@ -375,15 +403,17 @@ const findStudentPostings = async (
     return [];
   }
 
-  const enrollment = await client.enrollment.findFirst({
+  const enrollmentRow = await client.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: { programId: true },
     where: { status: "enrolled", studentId },
   });
 
-  if (enrollment === null) {
+  if (enrollmentRow === null) {
     return [];
   }
+
+  const enrollment = decodeRow(programIdRowSchema, enrollmentRow);
 
   const studentWhere: Prisma.PostingWhereInput = {
     ...where,
@@ -568,47 +598,53 @@ const liveOffersIn = (
   );
 
 const toDiscoveryPostingRecord = (
-  record: DiscoveryPostingPayload
-): DiscoveryPostingRecord => ({
-  allowanceCentavos:
-    record.allowanceCentavos === null ? null : Number(record.allowanceCentavos),
-  allowReapply: record.allowReapply,
-  capacity: record.availableSlots,
-  company: {
-    address: record.company.address,
-    description: record.company.description,
-    industry: record.company.industry,
-    name: record.company.registeredName,
-    slug: record.company.slug,
-    verified: record.company.status === "verified",
-    website: record.company.website,
-  },
-  deadline: record.deadline.toISOString().slice(0, 10),
-  description: record.description,
-  eligibleAllPrograms: record.eligibleAllPrograms,
-  expectedStartDate:
-    record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
-  location: record.location,
-  preferredSkills: record.postingSkills
-    .filter((row) => row.skillType === "preferred")
-    .map((row) => row.skill),
-  programs: record.postingPrograms.map((row) => row.program),
-  publishedAt: record.publishedAt?.toISOString() ?? null,
-  qualifications: record.qualifications,
-  remainingSlots: remainingAfterReservations(
-    record.availableSlots,
-    record._count.placements,
-    liveOffersIn(record.applications)
-  ),
-  requiredSkills: record.postingSkills
-    .filter((row) => row.skillType === "required")
-    .map((row) => row.skill),
-  responsibilities: record.responsibilities,
-  schedule: record.schedule,
-  slug: record.slug,
-  title: record.positionTitle,
-  workArrangement: record.workArrangement,
-});
+  recordInput: DiscoveryPostingPayload
+): DiscoveryPostingRecord => {
+  const record = decodeRow(discoveryPostingPayloadSchema, recordInput);
+
+  return {
+    allowanceCentavos:
+      record.allowanceCentavos === null
+        ? null
+        : Number(record.allowanceCentavos),
+    allowReapply: record.allowReapply,
+    capacity: record.availableSlots,
+    company: {
+      address: record.company.address,
+      description: record.company.description,
+      industry: record.company.industry,
+      name: record.company.registeredName,
+      slug: record.company.slug,
+      verified: record.company.status === "verified",
+      website: record.company.website,
+    },
+    deadline: record.deadline.toISOString().slice(0, 10),
+    description: record.description,
+    eligibleAllPrograms: record.eligibleAllPrograms,
+    expectedStartDate:
+      record.expectedStartDate?.toISOString().slice(0, 10) ?? null,
+    location: record.location,
+    preferredSkills: record.postingSkills
+      .filter((row) => row.skillType === "preferred")
+      .map((row) => row.skill),
+    programs: record.postingPrograms.map((row) => row.program),
+    publishedAt: record.publishedAt?.toISOString() ?? null,
+    qualifications: record.qualifications,
+    remainingSlots: remainingAfterReservations(
+      record.availableSlots,
+      record._count.placements,
+      liveOffersIn(record.applications)
+    ),
+    requiredSkills: record.postingSkills
+      .filter((row) => row.skillType === "required")
+      .map((row) => row.skill),
+    responsibilities: record.responsibilities,
+    schedule: record.schedule,
+    slug: record.slug,
+    title: record.positionTitle,
+    workArrangement: record.workArrangement,
+  };
+};
 
 const publicCompanySelect = {
   address: true,
@@ -623,15 +659,21 @@ type PublicCompanyPayload = Prisma.CompanyGetPayload<{
   select: typeof publicCompanySelect;
 }>;
 
-const toPublicCompany = (record: PublicCompanyPayload): CompanyPublicInfo => ({
-  address: record.address,
-  description: record.description,
-  industry: record.industry,
-  name: record.registeredName,
-  slug: record.slug,
-  verified: true,
-  website: record.website,
-});
+const toPublicCompany = (
+  recordInput: PublicCompanyPayload
+): CompanyPublicInfo => {
+  const record = decodeRow(publicCompanyPayloadSchema, recordInput);
+
+  return {
+    address: record.address,
+    description: record.description,
+    industry: record.industry,
+    name: record.registeredName,
+    slug: record.slug,
+    verified: true,
+    website: record.website,
+  };
+};
 
 const emptyDiscoveryProfile: DiscoveryProfile = {
   activeEnrolled: false,
@@ -667,7 +709,7 @@ const readDiscoveryProfileFromDb = async (
     return emptyDiscoveryProfile;
   }
 
-  const activeEnrollment = await db.enrollment.findFirst({
+  const activeEnrollmentRow = await db.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: enrollmentDiscoverySelect,
     where: {
@@ -677,42 +719,77 @@ const readDiscoveryProfileFromDb = async (
     },
   });
 
-  const latestEnrollment =
-    activeEnrollment ??
+  const activeEnrollment =
+    activeEnrollmentRow === null
+      ? null
+      : decodeRow(enrollmentDiscoveryRowSchema, activeEnrollmentRow);
+
+  const latestEnrollmentRow =
+    activeEnrollmentRow ??
     (await db.enrollment.findFirst({
       orderBy: { enrolledAt: "desc" },
       select: enrollmentDiscoverySelect,
       where: { studentId },
     }));
 
-  const [skillRows, profile, placement, applicationRows, bookmarkRows] =
-    await Promise.all([
-      db.studentSkill.findMany({
-        select: { skill: { select: { name: true, slug: true } } },
-        where: { skill: { archivedAt: null }, studentId },
-      }),
-      db.studentProfile.findUnique({
-        select: { preferredLocations: true, resumeFileId: true },
-        where: { userId: studentId },
-      }),
-      db.placement.findFirst({
-        select: { id: true },
-        where: { status: { in: ongoingPlacementStatuses }, studentId },
-      }),
-      db.application.findMany({
-        orderBy: { appliedAt: "desc" },
-        select: {
-          posting: { select: { slug: true } },
-          slug: true,
-          status: true,
-        },
-        where: { studentId },
-      }),
-      db.studentBookmark.findMany({
-        select: { posting: { select: { slug: true } } },
-        where: { studentId },
-      }),
-    ]);
+  const latestEnrollment =
+    latestEnrollmentRow === null
+      ? null
+      : decodeRow(enrollmentDiscoveryRowSchema, latestEnrollmentRow);
+
+  const [
+    skillRowInputs,
+    profileRow,
+    placementRow,
+    applicationRowInputs,
+    bookmarkRowInputs,
+  ] = await Promise.all([
+    db.studentSkill.findMany({
+      select: { skill: { select: { name: true, slug: true } } },
+      where: { skill: { archivedAt: null }, studentId },
+    }),
+    db.studentProfile.findUnique({
+      select: { preferredLocations: true, resumeFileId: true },
+      where: { userId: studentId },
+    }),
+    db.placement.findFirst({
+      select: { id: true },
+      where: { status: { in: ongoingPlacementStatuses }, studentId },
+    }),
+    db.application.findMany({
+      orderBy: { appliedAt: "desc" },
+      select: {
+        posting: { select: { slug: true } },
+        slug: true,
+        status: true,
+      },
+      where: { studentId },
+    }),
+    db.studentBookmark.findMany({
+      select: { posting: { select: { slug: true } } },
+      where: { studentId },
+    }),
+  ]);
+
+  const skillRows = skillRowInputs.map((row) =>
+    decodeRow(studentSkillRowSchema, row)
+  );
+
+  const profile =
+    profileRow === null
+      ? null
+      : decodeRow(discoveryStudentProfileRowSchema, profileRow);
+
+  const placement =
+    placementRow === null ? null : decodeRow(idRowSchema, placementRow);
+
+  const applicationRows = applicationRowInputs.map((row) =>
+    decodeRow(discoveryApplicationRowSchema, row)
+  );
+
+  const bookmarkRows = bookmarkRowInputs.map((row) =>
+    decodeRow(discoveryBookmarkRowSchema, row)
+  );
 
   const skills = skillRows
     .map((row) => row.skill)
@@ -770,7 +847,8 @@ type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
   select: ReturnType<typeof bookmarkRecordSelect>;
 }>;
 
-const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
+const toBookmarkRecord = (recordInput: BookmarkPayload): BookmarkRecord => {
+  const record = decodeRow(bookmarkPayloadSchema, recordInput);
   const { posting } = record;
 
   return {
@@ -795,19 +873,23 @@ const toBookmarkRecord = (record: BookmarkPayload): BookmarkRecord => {
 const savedSearchKeyOf = (id: bigint) =>
   createHash("sha256").update(`saved-search:${id}`).digest("hex").slice(0, 24);
 
-const toSavedSearchRecord = (record: {
+const toSavedSearchRecord = (recordInput: {
   createdAt: Date;
   filters: unknown;
   id: bigint;
   name: string | null;
   updatedAt: Date;
-}): SavedSearchRecord => ({
-  createdAt: record.createdAt.toISOString(),
-  filters: record.filters,
-  key: savedSearchKeyOf(record.id),
-  name: record.name ?? "Untitled search",
-  updatedAt: record.updatedAt.toISOString(),
-});
+}): SavedSearchRecord => {
+  const record = decodeRow(savedSearchRowSchema, recordInput);
+
+  return {
+    createdAt: record.createdAt.toISOString(),
+    filters: record.filters,
+    key: savedSearchKeyOf(record.id),
+    name: record.name ?? "Untitled search",
+    updatedAt: record.updatedAt.toISOString(),
+  };
+};
 
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
@@ -923,11 +1005,13 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     listProgramOptions: Effect.tryPromise({
       catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
       try: async () => {
-        const records = await db.program.findMany({
-          orderBy: { abbreviation: "asc" },
-          select: { abbreviation: true, name: true, slug: true },
-          where: { archivedAt: null },
-        });
+        const records = (
+          await db.program.findMany({
+            orderBy: { abbreviation: "asc" },
+            select: { abbreviation: true, name: true, slug: true },
+            where: { archivedAt: null },
+          })
+        ).map((row) => decodeRow(programOptionRowSchema, row));
 
         return records.map((record) => ({
           code: record.abbreviation,
@@ -974,11 +1058,13 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     listDiscoveryPrograms: Effect.tryPromise({
       catch: (cause) => asInternshipError(cause, "could_not_read_the_programs"),
       try: async () => {
-        const records = await db.program.findMany({
-          orderBy: { abbreviation: "asc" },
-          select: { abbreviation: true, name: true, slug: true },
-          where: { archivedAt: null, status: "active" },
-        });
+        const records = (
+          await db.program.findMany({
+            orderBy: { abbreviation: "asc" },
+            select: { abbreviation: true, name: true, slug: true },
+            where: { archivedAt: null, status: "active" },
+          })
+        ).map((row) => decodeRow(programOptionRowSchema, row));
 
         return records.map((record) => ({
           label: `${record.abbreviation} — ${record.name}`,
@@ -1047,14 +1133,16 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             throw internshipValidationError("sign_in_to_save_bookmarks");
           }
 
-          const posting = await db.posting.findFirst({
+          const postingRow = await db.posting.findFirst({
             select: { id: true },
             where: { archivedAt: null, slug: input.postingId },
           });
 
-          if (posting === null) {
+          if (postingRow === null) {
             throw internshipNotFoundError("posting_not_found");
           }
+
+          const posting = decodeRow(idRowSchema, postingRow);
 
           await db.studentBookmark.upsert({
             create: { postingId: posting.id, studentId },
@@ -1124,7 +1212,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
           const record = await db.studentSavedSearch.create({
             data: {
-              filters: input.filters as Prisma.InputJsonValue,
+              filters: decodeRow(jsonObjectSchema, input.filters),
               name: input.name,
               studentId,
             },
@@ -1152,10 +1240,12 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             throw internshipValidationError("sign_in_to_update_searches");
           }
 
-          const records = await db.studentSavedSearch.findMany({
-            select: { id: true },
-            where: { studentId },
-          });
+          const records = (
+            await db.studentSavedSearch.findMany({
+              select: { id: true },
+              where: { studentId },
+            })
+          ).map((row) => decodeRow(idRowSchema, row));
 
           const match = records.find(
             (record) => savedSearchKeyOf(record.id) === input.key
@@ -1167,7 +1257,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
           const record = await db.studentSavedSearch.update({
             data: {
-              filters: input.filters as Prisma.InputJsonValue,
+              filters: decodeRow(jsonObjectSchema, input.filters),
               name: input.name,
             },
             select: {
@@ -1195,10 +1285,12 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             return false;
           }
 
-          const records = await db.studentSavedSearch.findMany({
-            select: { id: true },
-            where: { studentId },
-          });
+          const records = (
+            await db.studentSavedSearch.findMany({
+              select: { id: true },
+              where: { studentId },
+            })
+          ).map((row) => decodeRow(idRowSchema, row));
 
           const match = records.find(
             (record) => savedSearchKeyOf(record.id) === input.key

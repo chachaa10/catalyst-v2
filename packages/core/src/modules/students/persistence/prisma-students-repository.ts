@@ -51,6 +51,7 @@ import type {
   StudentRow,
 } from "@core/modules/students/domain/students";
 import { toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import type {
   DatabaseClient,
   TransactionService,
@@ -59,6 +60,33 @@ import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { hashPassword } from "./password-hash.js";
+import {
+  accountCandidateRowSchema,
+  activeStudentRowSchema,
+  correctionRowSchema,
+  createdCorrectionRowSchema,
+  existingStudentRowSchema,
+  idRowSchema,
+  idSlugRowSchema,
+  institutionSlugRowSchema,
+  originalFilenameRowSchema,
+  personalUserRowSchema,
+  privacyRecordSchema,
+  profilePhotoFileRowSchema,
+  profileSnapshotRowSchema,
+  programOptionRowSchema,
+  programRefRowSchema,
+  resumeFileRowSchema,
+  sectionCourseOptionRowSchema,
+  settingValueRowSchema,
+  skillOptionRowSchema,
+  skillRowSchema,
+  skillsUserRowSchema,
+  slugRowSchema,
+  studentRecordSchema,
+  userImageRowSchema,
+  userImageSlugRowSchema,
+} from "./students-row-schemas";
 
 type StudentsRepositoryContract = typeof StudentsRepository.Service;
 
@@ -162,7 +190,8 @@ const studentSelect = {
 
 type StudentRecord = Prisma.UserGetPayload<{ select: typeof studentSelect }>;
 
-const toStudent: (row: StudentRecord) => StudentRow = (row) => {
+const toStudent: (rowInput: StudentRecord) => StudentRow = (rowInput) => {
+  const row = decodeRow(studentRecordSchema, rowInput);
   const [enrollment] = row.enrollments;
   const [placement] = row.placementsStudent;
 
@@ -182,7 +211,8 @@ const toStudent: (row: StudentRecord) => StudentRow = (row) => {
   };
 };
 
-const toDetail: (row: StudentRecord) => StudentDetail = (row) => {
+const toDetail: (rowInput: StudentRecord) => StudentDetail = (rowInput) => {
+  const row = decodeRow(studentRecordSchema, rowInput);
   const [enrollment] = row.enrollments;
 
   return {
@@ -267,32 +297,40 @@ const baseWhere: (viewer: StudentViewer) => Prisma.UserWhereInput = (
   studentProfile: { isNot: null },
 });
 
-const toProgramOption = (row: {
+const toProgramOption = (rowInput: {
   abbreviation: string;
   name: string;
   ojtStartYear: number;
   slug: string;
-}) => ({
-  code: row.abbreviation.toUpperCase(),
-  id: row.slug,
-  name: row.name,
-  ojtStartYear: row.ojtStartYear,
-});
+}) => {
+  const row = decodeRow(programOptionRowSchema, rowInput);
 
-const toSectionCourseOption = (row: {
+  return {
+    code: row.abbreviation.toUpperCase(),
+    id: row.slug,
+    name: row.name,
+    ojtStartYear: row.ojtStartYear,
+  };
+};
+
+const toSectionCourseOption = (rowInput: {
   generatedName: string;
   program: { slug: string };
   slug: string;
   term: { slug: string };
   yearLevel: number;
-}) => ({
-  courseCode: "",
-  id: row.slug,
-  programId: row.program.slug,
-  sectionCode: row.generatedName,
-  termId: row.term.slug,
-  yearLevel: row.yearLevel,
-});
+}) => {
+  const row = decodeRow(sectionCourseOptionRowSchema, rowInput);
+
+  return {
+    courseCode: "",
+    id: row.slug,
+    programId: row.program.slug,
+    sectionCode: row.generatedName,
+    termId: row.term.slug,
+    yearLevel: row.yearLevel,
+  };
+};
 
 const sectionCourseFrom = (
   row: {
@@ -340,11 +378,15 @@ const resolveEnrollmentRefs = async (
     throw new Error("Enrollment reference not found.");
   }
 
+  const decodedProgram = decodeRow(programRefRowSchema, program);
+  const decodedSection = decodeRow(idRowSchema, section);
+  const decodedTerm = decodeRow(idRowSchema, term);
+
   return {
-    institutionId: program.institutionId,
-    programId: program.id,
-    sectionId: section.id,
-    termId: term.id,
+    institutionId: decodedProgram.institutionId,
+    programId: decodedProgram.id,
+    sectionId: decodedSection.id,
+    termId: decodedTerm.id,
   };
 };
 
@@ -441,7 +483,8 @@ const saveStudentRecord = async (
       throw new Error("Student not found.");
     }
 
-    ({ id: userId, slug } = existing);
+    const decodedExisting = decodeRow(existingStudentRowSchema, existing);
+    ({ id: userId, slug } = decodedExisting);
     await tx.user.update({
       data: {
         email: trimmedEmail.length > 0 ? trimmedEmail : existing.email,
@@ -480,7 +523,8 @@ const saveStudentRecord = async (
       select: { id: true, slug: true },
     });
 
-    ({ id: userId, slug } = created);
+    const decodedCreated = decodeRow(idSlugRowSchema, created);
+    ({ id: userId, slug } = decodedCreated);
     await tx.studentProfile.create({
       data: { studentId: fields.studentId, userId },
     });
@@ -548,20 +592,26 @@ type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
   select: typeof privacySelect;
 }>;
 
-const toDataRequest: (row: PrivacyRecord) => DataRequestRow = (row) => ({
-  actionTaken: row.decisionReason,
-  createdAt: row.createdAt,
-  decision:
-    row.status === "approved" ||
-    row.status === "fulfilled" ||
-    row.status === "rejected"
-      ? row.status
-      : null,
-  details: row.description,
-  id: row.slug,
-  status: requestStatusToDomain(row.status),
-  type: requestTypeToDomain(row.requestType),
-});
+const toDataRequest: (rowInput: PrivacyRecord) => DataRequestRow = (
+  rowInput
+) => {
+  const row = decodeRow(privacyRecordSchema, rowInput);
+
+  return {
+    actionTaken: row.decisionReason,
+    createdAt: row.createdAt,
+    decision:
+      row.status === "approved" ||
+      row.status === "fulfilled" ||
+      row.status === "rejected"
+        ? row.status
+        : null,
+    details: row.description,
+    id: row.slug,
+    status: requestStatusToDomain(row.status),
+    type: requestTypeToDomain(row.requestType),
+  };
+};
 
 const resolveStudentUserId = async (
   db: Pick<DatabaseClient, "user">,
@@ -572,7 +622,7 @@ const resolveStudentUserId = async (
     where: { archivedAt: null, role: "student", slug },
   });
 
-  return user?.id ?? null;
+  return user === null ? null : decodeRow(idRowSchema, user).id;
 };
 
 const createAccount = async (
@@ -590,6 +640,8 @@ const createAccount = async (
     throw new Error("Student not found.");
   }
 
+  const decodedUser = decodeRow(idSlugRowSchema, user);
+
   const password = await hashPassword(account.password);
   await tx.user.update({
     data: {
@@ -600,19 +652,19 @@ const createAccount = async (
       name: account.name,
       status: "active",
     },
-    where: { id: user.id },
+    where: { id: decodedUser.id },
   });
   await tx.account.upsert({
     create: {
-      accountId: String(user.id),
+      accountId: String(decodedUser.id),
       password,
       providerId: "credential",
-      userId: user.id,
+      userId: decodedUser.id,
     },
     update: { password },
     where: {
       providerId_accountId: {
-        accountId: String(user.id),
+        accountId: String(decodedUser.id),
         providerId: "credential",
       },
     },
@@ -623,11 +675,11 @@ const createAccount = async (
     actorRole,
     metadata: { studentId: account.studentId },
     outcome: "done",
-    targetId: user.slug,
+    targetId: decodedUser.slug,
     targetType: "user",
   });
 
-  return String(user.id);
+  return String(decodedUser.id);
 };
 
 const asStudentError = (cause: unknown, reason: StudentDatabaseReason) =>
@@ -642,7 +694,7 @@ const jsonTextRecord = (value: Prisma.JsonValue | null) => {
 
   const entries: [string, string | null][] = [];
 
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+  for (const [key, raw] of Object.entries(value)) {
     if (raw === null) {
       entries.push([key, null]);
     } else if (typeof raw === "string") {
@@ -656,7 +708,7 @@ const jsonTextRecord = (value: Prisma.JsonValue | null) => {
 const statusOfCorrection = (status: string): CorrectionStatus =>
   correctionStatuses.find((candidate) => candidate === status) ?? "pending";
 
-const toCorrectionRow = (row: {
+const toCorrectionRow = (rowInput: {
   createdAt: Date;
   previousValues: Prisma.JsonValue | null;
   proposedChanges: Prisma.JsonValue;
@@ -665,28 +717,36 @@ const toCorrectionRow = (row: {
   reviewedAt: Date | null;
   slug: string;
   status: string;
-}): AccountCorrectionRow => ({
-  createdAt: row.createdAt.toISOString(),
-  id: row.slug,
-  previousValues: jsonTextRecord(row.previousValues),
-  proposedChanges: jsonTextRecord(row.proposedChanges) ?? {},
-  reason: row.reason,
-  reviewReason: row.reviewReason,
-  reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
-  status: statusOfCorrection(row.status),
-});
+}): AccountCorrectionRow => {
+  const row = decodeRow(correctionRowSchema, rowInput);
 
-const toResumeLink = (file: {
+  return {
+    createdAt: row.createdAt.toISOString(),
+    id: row.slug,
+    previousValues: jsonTextRecord(row.previousValues),
+    proposedChanges: jsonTextRecord(row.proposedChanges) ?? {},
+    reason: row.reason,
+    reviewReason: row.reviewReason,
+    reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
+    status: statusOfCorrection(row.status),
+  };
+};
+
+const toResumeLink = (fileInput: {
   createdAt: Date;
   originalFilename: string;
   sizeBytes: bigint;
   slug: string;
-}): ProfileResumeLink => ({
-  fileName: file.originalFilename,
-  sizeBytes: Number(file.sizeBytes),
-  slug: file.slug,
-  uploadedAt: file.createdAt.toISOString(),
-});
+}): ProfileResumeLink => {
+  const file = decodeRow(resumeFileRowSchema, fileInput);
+
+  return {
+    fileName: file.originalFilename,
+    sizeBytes: Number(file.sizeBytes),
+    slug: file.slug,
+    uploadedAt: file.createdAt.toISOString(),
+  };
+};
 
 const parseImageMaxBytes = (value: Prisma.JsonValue | null | undefined) => {
   if (typeof value === "number" && Number.isInteger(value) && value > 0) {
@@ -783,9 +843,11 @@ type ProfileSnapshotRecord = Prisma.UserGetPayload<{
 }>;
 
 const snapshotOf = (
-  user: ProfileSnapshotRecord,
+  userInput: ProfileSnapshotRecord,
   catalog: ProfileSkillOption[]
 ): StudentProfileSnapshot | null => {
+  const user = decodeRow(profileSnapshotRowSchema, userInput);
+
   if (user.studentProfile === null) {
     return null;
   }
@@ -916,7 +978,10 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         ]);
 
         return {
-          institutionId: institutionRow?.slug ?? "",
+          institutionId:
+            institutionRow === null
+              ? ""
+              : decodeRow(institutionSlugRowSchema, institutionRow).slug,
           programs: programRows.map(toProgramOption),
           sectionCourses: sectionRows.map(toSectionCourseOption),
         } satisfies StudentOptions;
@@ -1004,9 +1069,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          return row === null
-            ? null
-            : { id: row.user.slug, userId: String(row.user.id) };
+          if (row === null) {
+            return null;
+          }
+
+          const decoded = decodeRow(activeStudentRowSchema, row);
+
+          return { id: decoded.user.slug, userId: String(decoded.user.id) };
         },
       }),
 
@@ -1021,7 +1090,9 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          return row === null ? null : { id: row.slug };
+          return row === null
+            ? null
+            : { id: decodeRow(slugRowSchema, row).slug };
         },
       }),
 
@@ -1110,17 +1181,18 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          return rows.map(
-            (row) =>
-              ({
-                email: isPlaceholderEmail(row.email) ? null : row.email,
-                hasAccount: row.accounts.length > 0,
-                name: fullName(row),
-                profileId: row.slug,
-                programId: row.enrollments[0]?.program.slug ?? "",
-                studentId: row.studentProfile?.studentId ?? "",
-              }) satisfies StudentAccountCandidate
-          );
+          return rows.map((rowInput) => {
+            const row = decodeRow(accountCandidateRowSchema, rowInput);
+
+            return {
+              email: isPlaceholderEmail(row.email) ? null : row.email,
+              hasAccount: row.accounts.length > 0,
+              name: fullName(row),
+              profileId: row.slug,
+              programId: row.enrollments[0]?.program.slug ?? "",
+              studentId: row.studentProfile?.studentId ?? "",
+            } satisfies StudentAccountCandidate;
+          });
         },
       }),
 
@@ -1161,7 +1233,9 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          return row === null ? null : { id: row.slug };
+          return row === null
+            ? null
+            : { id: decodeRow(slugRowSchema, row).slug };
         },
       }),
 
@@ -1243,13 +1317,15 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             return null;
           }
 
-          const catalog = await db.skill.findMany({
-            orderBy: { name: "asc" },
-            select: { name: true, slug: true },
-            where: { archivedAt: null },
-          });
+          const catalog = (
+            await db.skill.findMany({
+              orderBy: { name: "asc" },
+              select: { name: true, slug: true },
+              where: { archivedAt: null },
+            })
+          ).map((row) => decodeRow(skillOptionRowSchema, row));
 
-          return snapshotOf(user, catalog);
+          return snapshotOf(decodeRow(profileSnapshotRowSchema, user), catalog);
         },
       }),
 
@@ -1261,7 +1337,11 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           where: { settingKey: "files.max_size_bytes.image" },
         });
 
-        return parseImageMaxBytes(setting?.settingValue ?? null);
+        return parseImageMaxBytes(
+          setting === null
+            ? null
+            : decodeRow(settingValueRowSchema, setting).settingValue
+        );
       },
     }),
 
@@ -1293,7 +1373,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               },
             });
 
-            if (user === null || user.studentProfile === null) {
+            if (user === null) {
+              throw studentNotFoundError("student_record_not_found");
+            }
+
+            const decodedUser = decodeRow(personalUserRowSchema, user);
+
+            if (decodedUser.studentProfile === null) {
               throw studentNotFoundError("student_record_not_found");
             }
 
@@ -1315,12 +1401,12 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               }
             };
 
-            compare("Phone number", user.phoneNumber, input.phoneNumber);
-            compare("Address", user.address, input.address);
-            compare("Postal code", user.postalCode, input.postalCode);
+            compare("Phone number", decodedUser.phoneNumber, input.phoneNumber);
+            compare("Address", decodedUser.address, input.address);
+            compare("Postal code", decodedUser.postalCode, input.postalCode);
 
             if (input.bio !== undefined) {
-              compare("Bio", user.studentProfile.bio, input.bio);
+              compare("Bio", decodedUser.studentProfile.bio, input.bio);
             }
 
             if (changes.length > 0) {
@@ -1330,13 +1416,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                   phoneNumber: input.phoneNumber,
                   postalCode: input.postalCode,
                 },
-                where: { id: user.id },
+                where: { id: decodedUser.id },
               });
 
               if (input.bio !== undefined) {
                 await db.studentProfile.update({
                   data: { bio: input.bio },
-                  where: { id: user.studentProfile.id },
+                  where: { id: decodedUser.studentProfile.id },
                 });
               }
 
@@ -1348,7 +1434,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                   fields: changes.map((change) => change.label),
                 },
                 outcome: "done",
-                targetId: user.slug,
+                targetId: decodedUser.slug,
                 targetType: "user",
               });
             }
@@ -1392,24 +1478,32 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               },
             });
 
-            if (user === null || user.studentProfile === null) {
+            if (user === null) {
               throw studentNotFoundError("student_record_not_found");
             }
 
-            const desired = await db.skill.findMany({
-              select: { id: true, name: true, slug: true },
-              where: {
-                archivedAt: null,
-                slug: { in: input.skillSlugs },
-              },
-            });
+            const decodedUser = decodeRow(skillsUserRowSchema, user);
+
+            if (decodedUser.studentProfile === null) {
+              throw studentNotFoundError("student_record_not_found");
+            }
+
+            const desired = (
+              await db.skill.findMany({
+                select: { id: true, name: true, slug: true },
+                where: {
+                  archivedAt: null,
+                  slug: { in: input.skillSlugs },
+                },
+              })
+            ).map((row) => decodeRow(skillRowSchema, row));
 
             if (desired.length !== input.skillSlugs.length) {
               throw studentValidationError("choose_skills_from_the_catalog");
             }
 
             const existingSlugs = new Set(
-              user.studentSkills.map((row) => row.skill.slug)
+              decodedUser.studentSkills.map((row) => row.skill.slug)
             );
 
             const desiredSlugs = new Set(desired.map((skill) => skill.slug));
@@ -1418,7 +1512,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               .filter((skill) => !existingSlugs.has(skill.slug))
               .toSorted((left, right) => left.name.localeCompare(right.name));
 
-            const removed = user.studentSkills
+            const removed = decodedUser.studentSkills
               .filter((row) => !desiredSlugs.has(row.skill.slug))
               .map((row) => row.skill.name)
               .toSorted((left, right) => left.localeCompare(right));
@@ -1427,7 +1521,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               .map((skill) => skill.name)
               .toSorted((left, right) => left.localeCompare(right));
 
-            const existingNames = user.studentSkills
+            const existingNames = decodedUser.studentSkills
               .map((row) => row.skill.name)
               .toSorted((left, right) => left.localeCompare(right));
 
@@ -1445,19 +1539,19 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
 
             const preferredChanged =
               input.preferredLocations !== undefined &&
-              (user.studentProfile.preferredLocations ?? null) !==
+              (decodedUser.studentProfile.preferredLocations ?? null) !==
                 (input.preferredLocations ?? null);
 
             if (preferredChanged) {
               changes.push({
                 after: input.preferredLocations ?? null,
-                before: user.studentProfile.preferredLocations ?? null,
+                before: decodedUser.studentProfile.preferredLocations ?? null,
                 label: "Preferred locations",
               });
             }
 
             if (changes.length > 0) {
-              const removeIds = user.studentSkills
+              const removeIds = decodedUser.studentSkills
                 .filter((row) => !desiredSlugs.has(row.skill.slug))
                 .map((row) => row.id);
 
@@ -1468,7 +1562,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               }
 
               const existingIds = new Set(
-                user.studentSkills.map((row) => row.skillId)
+                decodedUser.studentSkills.map((row) => row.skillId)
               );
 
               const createRows = desired
@@ -1487,7 +1581,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                   data: {
                     preferredLocations: input.preferredLocations ?? null,
                   },
-                  where: { id: user.studentProfile.id },
+                  where: { id: decodedUser.studentProfile.id },
                 });
               }
 
@@ -1501,7 +1595,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                   removed,
                 },
                 outcome: "done",
-                targetId: user.slug,
+                targetId: decodedUser.slug,
                 targetType: "user",
               });
             }
@@ -1511,7 +1605,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               changes,
               preferredLocations:
                 input.preferredLocations === undefined
-                  ? user.studentProfile.preferredLocations
+                  ? decodedUser.studentProfile.preferredLocations
                   : input.preferredLocations,
               removed,
               selectedCount: desired.length,
@@ -1544,29 +1638,34 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               throw studentNotFoundError("student_record_not_found");
             }
 
-            const row = await db.accountCorrectionRequest.create({
-              data: {
-                previousValues: input.previousValues,
-                proposedChanges: input.proposedChanges,
-                reason: input.reason,
-                recordVersion: input.recordVersion,
-                requesterId: user.id,
-                slug: `account-correction-${randomUUID()}`,
-                status: "pending",
-                targetUserId: user.id,
-              },
-              select: {
-                createdAt: true,
-                id: true,
-                previousValues: true,
-                proposedChanges: true,
-                reason: true,
-                reviewReason: true,
-                reviewedAt: true,
-                slug: true,
-                status: true,
-              },
-            });
+            const decodedUser = decodeRow(idRowSchema, user);
+
+            const createdRow = decodeRow(
+              createdCorrectionRowSchema,
+              await db.accountCorrectionRequest.create({
+                data: {
+                  previousValues: input.previousValues,
+                  proposedChanges: input.proposedChanges,
+                  reason: input.reason,
+                  recordVersion: input.recordVersion,
+                  requesterId: decodedUser.id,
+                  slug: `account-correction-${randomUUID()}`,
+                  status: "pending",
+                  targetUserId: decodedUser.id,
+                },
+                select: {
+                  createdAt: true,
+                  id: true,
+                  previousValues: true,
+                  proposedChanges: true,
+                  reason: true,
+                  reviewReason: true,
+                  reviewedAt: true,
+                  slug: true,
+                  status: true,
+                },
+              })
+            );
 
             await appendAuditRow(db, {
               action: "account_correction_request.create",
@@ -1576,50 +1675,56 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                 fields: Object.keys(input.proposedChanges),
               },
               outcome: "done",
-              targetId: row.slug,
+              targetId: createdRow.slug,
               targetType: "account_correction_request",
             });
 
-            const admin = await db.user.findFirst({
+            const adminRow = await db.user.findFirst({
               orderBy: { id: "asc" },
               select: { id: true },
               where: { archivedAt: null, role: "admin", status: "active" },
             });
 
+            const admin =
+              adminRow === null ? null : decodeRow(idRowSchema, adminRow);
+
             if (admin !== null) {
-              const thread = await db.communicationThread.create({
-                data: {
-                  createdById: user.id,
-                  slug: `inbox-${randomUUID()}`,
-                  status: "open",
-                  subjectId: row.id,
-                  subjectSlug: row.slug,
-                  subjectType: "account_correction",
-                  threadParticipants: {
-                    create: [
-                      {
-                        lastReadAt: row.createdAt,
-                        participantRole: "student",
-                        userId: user.id,
-                      },
-                      {
-                        lastReadAt: null,
-                        participantRole: "admin",
-                        userId: admin.id,
-                      },
-                    ],
+              const thread = decodeRow(
+                slugRowSchema,
+                await db.communicationThread.create({
+                  data: {
+                    createdById: decodedUser.id,
+                    slug: `inbox-${randomUUID()}`,
+                    status: "open",
+                    subjectId: createdRow.id,
+                    subjectSlug: createdRow.slug,
+                    subjectType: "account_correction",
+                    threadParticipants: {
+                      create: [
+                        {
+                          lastReadAt: createdRow.createdAt,
+                          participantRole: "student",
+                          userId: decodedUser.id,
+                        },
+                        {
+                          lastReadAt: null,
+                          participantRole: "admin",
+                          userId: admin.id,
+                        },
+                      ],
+                    },
+                    title: "Account correction",
                   },
-                  title: "Account correction",
-                },
-                select: { slug: true },
-              });
+                  select: { slug: true },
+                })
+              );
 
               await appendAuditRow(db, {
                 action: "inbox.thread.start",
                 actorId: input.actorId,
                 actorRole: input.actorRole,
                 metadata: {
-                  subjectSlug: row.slug,
+                  subjectSlug: createdRow.slug,
                   subjectType: "account_correction",
                 },
                 outcome: "done",
@@ -1628,7 +1733,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               });
             }
 
-            return toCorrectionRow(row);
+            return toCorrectionRow(createdRow);
           })(),
       }),
 
@@ -1657,9 +1762,10 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               throw studentNotFoundError("student_record_not_found");
             }
 
-            const previousSlug = profilePhotoSlugFromImage(user.image);
+            const decodedUser = decodeRow(userImageRowSchema, user);
+            const previousSlug = profilePhotoSlugFromImage(decodedUser.image);
 
-            const previousFile =
+            const previousFileRow =
               previousSlug === null
                 ? null
                 : await db.file.findUnique({
@@ -1667,23 +1773,31 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                     where: { slug: previousSlug },
                   });
 
-            const created = await db.file.create({
-              data: {
-                mimeType: input.mimeType,
-                originalFilename: input.fileName,
-                scanStatus: "pending",
-                sizeBytes: BigInt(input.sizeBytes),
-                slug: randomUUID(),
-                storageKey: input.storageKey,
-                uploadedById: user.id,
-                visibility: "private",
-              },
-              select: { slug: true },
-            });
+            const previousFile =
+              previousFileRow === null
+                ? null
+                : decodeRow(originalFilenameRowSchema, previousFileRow);
+
+            const created = decodeRow(
+              slugRowSchema,
+              await db.file.create({
+                data: {
+                  mimeType: input.mimeType,
+                  originalFilename: input.fileName,
+                  scanStatus: "pending",
+                  sizeBytes: BigInt(input.sizeBytes),
+                  slug: randomUUID(),
+                  storageKey: input.storageKey,
+                  uploadedById: decodedUser.id,
+                  visibility: "private",
+                },
+                select: { slug: true },
+              })
+            );
 
             await db.user.update({
               data: { image: profilePhotoPath(created.slug) },
-              where: { id: user.id },
+              where: { id: decodedUser.id },
             });
 
             await appendAuditRow(db, {
@@ -1732,16 +1846,18 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               throw studentNotFoundError("student_record_not_found");
             }
 
-            if (user.image === null || user.image.length === 0) {
+            const decodedUser = decodeRow(userImageSlugRowSchema, user);
+
+            if (decodedUser.image === null || decodedUser.image.length === 0) {
               return {
                 hadPhoto: false,
                 previousFileName: null,
               } satisfies RemoveProfilePhotoResult;
             }
 
-            const previousSlug = profilePhotoSlugFromImage(user.image);
+            const previousSlug = profilePhotoSlugFromImage(decodedUser.image);
 
-            const previousFile =
+            const previousFileRow =
               previousSlug === null
                 ? null
                 : await db.file.findUnique({
@@ -1749,9 +1865,14 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                     where: { slug: previousSlug },
                   });
 
+            const previousFile =
+              previousFileRow === null
+                ? null
+                : decodeRow(originalFilenameRowSchema, previousFileRow);
+
             await db.user.update({
               data: { image: null },
-              where: { id: user.id },
+              where: { id: decodedUser.id },
             });
 
             await appendAuditRow(db, {
@@ -1762,7 +1883,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                 fileName: previousFile?.originalFilename ?? null,
               },
               outcome: "done",
-              targetId: previousSlug ?? user.slug,
+              targetId: previousSlug ?? decodedUser.slug,
               targetType: previousSlug === null ? "user" : "file",
             });
 
@@ -1796,11 +1917,17 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          if (file === null || file.scanStatus === "infected") {
+          if (file === null) {
             return null;
           }
 
-          const owner = await db.user.findFirst({
+          const decodedFile = decodeRow(profilePhotoFileRowSchema, file);
+
+          if (decodedFile.scanStatus === "infected") {
+            return null;
+          }
+
+          const ownerRow = await db.user.findFirst({
             select: { id: true },
             where: {
               id: userId,
@@ -1808,14 +1935,16 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             },
           });
 
-          if (owner === null) {
+          if (ownerRow === null) {
             return null;
           }
 
+          decodeRow(idRowSchema, ownerRow);
+
           return {
-            fileName: file.originalFilename,
-            mimeType: file.mimeType,
-            storageKey: file.storageKey,
+            fileName: decodedFile.originalFilename,
+            mimeType: decodedFile.mimeType,
+            storageKey: decodedFile.storageKey,
           };
         },
       }),

@@ -39,12 +39,29 @@ import {
   resubmitTransition,
 } from "@core/modules/organizations/domain/company-policy";
 import { slugify, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type {
   DatabaseClient,
   TransactionService,
 } from "@core/shared/transaction";
 import { Effect, Predicate } from "effect";
+
+import {
+  accountInstitutionRowSchema,
+  addressCompanyRowSchema,
+  adminEmailRowSchema,
+  claimCompanyRowSchema,
+  claimRecordSchema,
+  claimWithCompanyIdSchema,
+  companyPlacementRowSchema,
+  companyRecordSchema,
+  employerUserIdRowSchema,
+  idRowSchema,
+  idSlugRowSchema,
+  institutionIdRowSchema,
+  pendingClaimRowSchema,
+} from "./organizations-row-schemas";
 
 const companyStatusToDomain: (status: string) => CompanyStatus = (status) => {
   if (status === "verified") {
@@ -162,38 +179,51 @@ const accreditationFor: (status: string) => CompanyAccreditation | null = (
   return null;
 };
 
-const toCompanyRow: (record: CompanyRecord) => CompanyRow = (record) => ({
-  accreditation: accreditationFor(record.status),
-  activePlacements: record._count.placements,
-  id: record.slug,
-  industry: record.industry,
-  members:
-    record.companyRepresentatives.length +
-    (record.employerUserId === null ? 0 : 1),
-  name: record.registeredName,
-  postings: record._count.postings,
-  status: companyStatusToDomain(record.status),
-});
+const toCompanyRow: (recordInput: CompanyRecord) => CompanyRow = (
+  recordInput
+) => {
+  const record = decodeRow(companyRecordSchema, recordInput);
 
-const contactNameFor = (record: CompanyRecord) =>
-  record.companyRepresentatives[0]?.fullName ?? "";
+  return {
+    accreditation: accreditationFor(record.status),
+    activePlacements: record._count.placements,
+    id: record.slug,
+    industry: record.industry,
+    members:
+      record.companyRepresentatives.length +
+      (record.employerUserId === null ? 0 : 1),
+    name: record.registeredName,
+    postings: record._count.postings,
+    status: companyStatusToDomain(record.status),
+  };
+};
 
-const toCompanyDetail: (record: CompanyRecord) => CompanyDetail = (record) => ({
-  ...toCompanyRow(record),
-  address: record.address,
-  contactEmail: record.contactEmail,
-  contactName: contactNameFor(record),
-  description: record.description,
-  rejectionReason:
-    companyStatusToDomain(record.status) === "rejected"
-      ? record.statusReason
-      : null,
-  suspensionReason:
-    companyStatusToDomain(record.status) === "suspended"
-      ? record.statusReason
-      : null,
-  website: record.website,
-});
+const contactNameFor = (record: {
+  companyRepresentatives: readonly { fullName: string }[];
+}) => record.companyRepresentatives[0]?.fullName ?? "";
+
+const toCompanyDetail: (recordInput: CompanyRecord) => CompanyDetail = (
+  recordInput
+) => {
+  const record = decodeRow(companyRecordSchema, recordInput);
+
+  return {
+    ...toCompanyRow(record),
+    address: record.address,
+    contactEmail: record.contactEmail,
+    contactName: contactNameFor(record),
+    description: record.description,
+    rejectionReason:
+      companyStatusToDomain(record.status) === "rejected"
+        ? record.statusReason
+        : null,
+    suspensionReason:
+      companyStatusToDomain(record.status) === "suspended"
+        ? record.statusReason
+        : null,
+    website: record.website,
+  };
+};
 
 const companyWhereFor: (viewer: {
   role: string;
@@ -241,16 +271,22 @@ type ClaimRecord = Prisma.EmployerClaimGetPayload<{
   select: typeof claimSelect;
 }>;
 
-const toMembershipRow: (record: ClaimRecord) => MembershipRow = (record) => ({
-  companyName: record.company.registeredName,
-  decidedAt: record.decidedAt?.toISOString() ?? null,
-  id: record.slug,
-  reason: record.reviewReason,
-  requestedAt: record.createdAt.toISOString(),
-  status: membershipStatusToDomain(record.status),
-  userId: String(record.claimant.id),
-  userName: record.claimant.name,
-});
+const toMembershipRow: (recordInput: ClaimRecord) => MembershipRow = (
+  recordInput
+) => {
+  const record = decodeRow(claimRecordSchema, recordInput);
+
+  return {
+    companyName: record.company.registeredName,
+    decidedAt: record.decidedAt?.toISOString() ?? null,
+    id: record.slug,
+    reason: record.reviewReason,
+    requestedAt: record.createdAt.toISOString(),
+    status: membershipStatusToDomain(record.status),
+    userId: String(record.claimant.id),
+    userName: record.claimant.name,
+  };
+};
 
 const claimSelect = {
   claimant: { select: { id: true, name: true } },
@@ -309,7 +345,7 @@ const loadClaimCompany = async (tx: DatabaseClient, companyId: string) => {
     throw organizationsNotFoundError("company");
   }
 
-  return company;
+  return decodeRow(claimCompanyRowSchema, company);
 };
 
 const loadCompanyForDecision = async (
@@ -325,7 +361,7 @@ const loadCompanyForDecision = async (
     throw organizationsNotFoundError("company");
   }
 
-  return company;
+  return decodeRow(companyRecordSchema, company);
 };
 
 const databaseStatusForDecision: (
@@ -412,6 +448,7 @@ const applyMembershipCompanyEffect = async (
       });
 
       if (holder !== null) {
+        decodeRow(idRowSchema, holder);
         throw organizationsConflictError("employer_holds_another_company");
       }
     }
@@ -442,10 +479,12 @@ const notifyMembershipAdmins = async (
     now: Date;
   }
 ) => {
-  const admins = await tx.user.findMany({
-    select: { email: true, id: true },
-    where: { role: "admin", status: "active" },
-  });
+  const admins = (
+    await tx.user.findMany({
+      select: { email: true, id: true },
+      where: { role: "admin", status: "active" },
+    })
+  ).map((row) => decodeRow(adminEmailRowSchema, row));
 
   await Promise.all(
     admins.map(async (admin) => {
@@ -535,13 +574,15 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_companies"),
         try: async () => {
-          const rows = await db.company.findMany({
-            select: { address: true, registeredName: true, slug: true },
-            where: {
-              address: { contains: input.address, mode: "insensitive" },
-              archivedAt: null,
-            },
-          });
+          const rows = (
+            await db.company.findMany({
+              select: { address: true, registeredName: true, slug: true },
+              where: {
+                address: { contains: input.address, mode: "insensitive" },
+                archivedAt: null,
+              },
+            })
+          ).map((row) => decodeRow(addressCompanyRowSchema, row));
 
           return rows.map((row) => ({
             address: row.address,
@@ -555,16 +596,18 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_placements"),
         try: async () => {
-          const rows = await db.placement.findMany({
-            include: {
-              company: { select: { registeredName: true } },
-              enrollment: { select: { yearLevel: true } },
-              program: { select: { abbreviation: true } },
-              student: { select: { name: true } },
-            },
-            orderBy: { confirmedAt: "desc" },
-            where: { company: { slug: input.companyId } },
-          });
+          const rows = (
+            await db.placement.findMany({
+              include: {
+                company: { select: { registeredName: true } },
+                enrollment: { select: { yearLevel: true } },
+                program: { select: { abbreviation: true } },
+                student: { select: { name: true } },
+              },
+              orderBy: { confirmedAt: "desc" },
+              where: { company: { slug: input.companyId } },
+            })
+          ).map((row) => decodeRow(companyPlacementRowSchema, row));
 
           const search = input.search.trim().toLocaleLowerCase("en-PH");
 
@@ -611,7 +654,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             where: { claimantId: userId },
           });
 
-          return rows.map(toMembershipRow);
+          return rows.map((row) => toMembershipRow(row));
         },
       }),
 
@@ -630,7 +673,11 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             where: { slug: input.companyId },
           });
 
-          if (company?.employerUserId === userId) {
+          if (
+            company !== null &&
+            decodeRow(employerUserIdRowSchema, company).employerUserId ===
+              userId
+          ) {
             return true;
           }
 
@@ -656,14 +703,16 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
             const claimantId = toBigIntId(input.actorId);
 
-            const proof = await tx.file.findUnique({
+            const proofRow = await tx.file.findUnique({
               select: { id: true },
               where: { slug: input.proofFileId },
             });
 
-            if (claimantId === null || proof === null) {
+            if (claimantId === null || proofRow === null) {
               throw organizationsValidationError("proof_file_missing");
             }
+
+            const proof = decodeRow(idRowSchema, proofRow);
 
             const existing = await tx.employerClaim.findFirst({
               select: { id: true, slug: true, status: true },
@@ -675,6 +724,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             });
 
             if (existing !== null) {
+              decodeRow(pendingClaimRowSchema, existing);
               throw organizationsConflictError("membership_claim_pending");
             }
 
@@ -687,16 +737,19 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               return toMembershipRow(active);
             }
 
-            const claim = await tx.employerClaim.create({
-              data: {
-                claimantId,
-                companyId: company.id,
-                proofFileId: proof.id,
-                slug: randomUUID(),
-                status: "pending",
-              },
-              select: claimSelect,
-            });
+            const claim = decodeRow(
+              claimRecordSchema,
+              await tx.employerClaim.create({
+                data: {
+                  claimantId,
+                  companyId: company.id,
+                  proofFileId: proof.id,
+                  slug: randomUUID(),
+                  status: "pending",
+                },
+                select: claimSelect,
+              })
+            );
 
             await appendAuditRow(tx, {
               action: "membership.request",
@@ -746,11 +799,14 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               reviewerId
             );
 
-            const updated = await tx.company.update({
-              data: companyData,
-              select: companySelect,
-              where: { id: company.id },
-            });
+            const updated = decodeRow(
+              companyRecordSchema,
+              await tx.company.update({
+                data: companyData,
+                select: companySelect,
+                where: { id: company.id },
+              })
+            );
 
             await tx.companyVerificationReview.create({
               data: {
@@ -791,7 +847,9 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsNotFoundError("membership");
             }
 
-            const from = membershipStatusToDomain(claim.status);
+            const decodedClaim = decodeRow(claimWithCompanyIdSchema, claim);
+
+            const from = membershipStatusToDomain(decodedClaim.status);
             const to = membershipTransition(from, input.decision);
 
             if (to === null) {
@@ -808,17 +866,20 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                 reviewerId: actorId,
                 status,
               },
-              where: { id: claim.id },
+              where: { id: decodedClaim.id },
             });
 
-            const updated = await tx.employerClaim.findFirstOrThrow({
-              select: claimSelect,
-              where: { id: claim.id },
-            });
+            const updated = decodeRow(
+              claimRecordSchema,
+              await tx.employerClaim.findFirstOrThrow({
+                select: claimSelect,
+                where: { id: decodedClaim.id },
+              })
+            );
 
             await applyMembershipCompanyEffect(tx, {
-              claimantId: claim.claimant.id,
-              companyId: claim.companyId,
+              claimantId: decodedClaim.claimant.id,
+              companyId: decodedClaim.companyId,
               status,
             });
 
@@ -828,7 +889,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               actorRole: input.actorRole,
               metadata: { reason: input.reason },
               outcome: "done",
-              targetId: claim.slug,
+              targetId: decodedClaim.slug,
               targetType: "employer_claim",
             });
 
@@ -859,7 +920,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             where: companiesWhere(query),
           });
 
-          return rows.map(toCompanyRow);
+          return rows.map((row) => toCompanyRow(row));
         },
       }),
 
@@ -876,7 +937,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           const search = query.search.trim().toLocaleLowerCase("en-PH");
 
           return rows
-            .map(toMembershipRow)
+            .map((row) => toMembershipRow(row))
             .filter(
               (row) =>
                 search.length === 0 ||
@@ -900,8 +961,12 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsNotFoundError("company");
             }
 
+            const decodedCompany = decodeRow(companyRecordSchema, company);
+
             if (
-              resubmitTransition(companyStatusToDomain(company.status)) === null
+              resubmitTransition(
+                companyStatusToDomain(decodedCompany.status)
+              ) === null
             ) {
               throw organizationsConflictError("company_not_rejected");
             }
@@ -918,7 +983,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                 website: input.company.website,
               },
               select: companySelect,
-              where: { id: company.id },
+              where: { id: decodedCompany.id },
             });
 
             await appendAuditRow(tx, {
@@ -926,7 +991,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               actorId: input.actorId,
               actorRole: input.actorRole,
               outcome: "done",
-              targetId: company.slug,
+              targetId: decodedCompany.slug,
               targetType: "company",
             });
 
@@ -945,15 +1010,25 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsValidationError("employer_account_invalid");
             }
 
-            const account = await tx.user.findUnique({
+            const accountRow = await tx.user.findUnique({
               select: { institutionId: true },
               where: { id: actorId },
             });
 
-            const fallbackInstitution = await tx.institution.findFirst({
+            const account =
+              accountRow === null
+                ? null
+                : decodeRow(accountInstitutionRowSchema, accountRow);
+
+            const fallbackInstitutionRow = await tx.institution.findFirst({
               select: { id: true },
               orderBy: { id: "asc" },
             });
+
+            const fallbackInstitution =
+              fallbackInstitutionRow === null
+                ? null
+                : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
 
             const institution =
               account?.institutionId ?? fallbackInstitution?.id;
@@ -962,24 +1037,27 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsDatabaseError("institution_missing");
             }
 
-            const company = await tx.company.create({
-              data: {
-                address: input.company.address,
-                contactEmail: input.company.contactEmail,
-                contactPhone: "",
-                description: input.company.description,
-                employerUserId: actorId,
-                industry: input.company.industry,
-                institutionId: institution,
-                registeredName: input.company.name,
-                slug: companySlug(input.company.name),
-                source: "employer_registered",
-                status: "draft",
-                submittedById: actorId,
-                website: input.company.website,
-              },
-              select: { id: true, slug: true },
-            });
+            const company = decodeRow(
+              idSlugRowSchema,
+              await tx.company.create({
+                data: {
+                  address: input.company.address,
+                  contactEmail: input.company.contactEmail,
+                  contactPhone: "",
+                  description: input.company.description,
+                  employerUserId: actorId,
+                  industry: input.company.industry,
+                  institutionId: institution,
+                  registeredName: input.company.name,
+                  slug: companySlug(input.company.name),
+                  source: "employer_registered",
+                  status: "draft",
+                  submittedById: actorId,
+                  website: input.company.website,
+                },
+                select: { id: true, slug: true },
+              })
+            );
 
             await tx.companyRepresentative.create({
               data: {
@@ -1014,19 +1092,26 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsValidationError("employer_account_invalid");
             }
 
-            const account = await tx.user.findUnique({
+            const accountRow = await tx.user.findUnique({
               select: { institutionId: true },
               where: { id: actorId },
             });
 
-            if (account === null) {
+            if (accountRow === null) {
               throw organizationsValidationError("employer_account_invalid");
             }
 
-            const fallbackInstitution = await tx.institution.findFirst({
+            const account = decodeRow(accountInstitutionRowSchema, accountRow);
+
+            const fallbackInstitutionRow = await tx.institution.findFirst({
               select: { id: true },
               orderBy: { id: "asc" },
             });
+
+            const fallbackInstitution =
+              fallbackInstitutionRow === null
+                ? null
+                : decodeRow(institutionIdRowSchema, fallbackInstitutionRow);
 
             const institution =
               account.institutionId ?? fallbackInstitution?.id;
@@ -1035,24 +1120,27 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsDatabaseError("institution_missing");
             }
 
-            const company = await tx.company.create({
-              data: {
-                address: input.company.address,
-                contactEmail: input.company.contactEmail,
-                contactPhone: "",
-                description: input.company.description,
-                employerUserId: actorId,
-                industry: input.company.industry,
-                institutionId: institution,
-                registeredName: input.company.name,
-                slug: companySlug(input.company.name),
-                source: "employer_registered",
-                status: "draft",
-                submittedById: actorId,
-                website: input.company.website,
-              },
-              select: { id: true, slug: true },
-            });
+            const company = decodeRow(
+              idSlugRowSchema,
+              await tx.company.create({
+                data: {
+                  address: input.company.address,
+                  contactEmail: input.company.contactEmail,
+                  contactPhone: "",
+                  description: input.company.description,
+                  employerUserId: actorId,
+                  industry: input.company.industry,
+                  institutionId: institution,
+                  registeredName: input.company.name,
+                  slug: companySlug(input.company.name),
+                  source: "employer_registered",
+                  status: "draft",
+                  submittedById: actorId,
+                  website: input.company.website,
+                },
+                select: { id: true, slug: true },
+              })
+            );
 
             await tx.companyRepresentative.create({
               data: {
@@ -1090,36 +1178,36 @@ const runOnRepository = <A, E>(
 ) => withActiveDatabase((db) => use(createOrganizationsRepositoryFor(db)));
 
 export const createPrismaOrganizationsRepository = () => {
-    const repository: OrganizationsRepositoryPort = {
-      actorIsActiveEmployer: (input) =>
-        runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
-      decideCompany: (input) =>
-        runOnRepository((repo) => repo.decideCompany(input)),
-      decideMembership: (input) =>
-        runOnRepository((repo) => repo.decideMembership(input)),
-      findCompaniesByAddress: (input) =>
-        runOnRepository((repo) => repo.findCompaniesByAddress(input)),
-      getCompany: (id, viewer) =>
-        runOnRepository((repo) => repo.getCompany(id, viewer)),
-      listCompanies: (query) =>
-        runOnRepository((repo) => repo.listCompanies(query)),
-      listCompanyPlacements: (input) =>
-        runOnRepository((repo) => repo.listCompanyPlacements(input)),
-      listMemberships: (query) =>
-        runOnRepository((repo) => repo.listMemberships(query)),
-      listOwnMemberships: (input) =>
-        runOnRepository((repo) => repo.listOwnMemberships(input)),
-      membershipIsActive: (input) =>
-        runOnRepository((repo) => repo.membershipIsActive(input)),
-      registerEmployer: (input) =>
-        runOnRepository((repo) => repo.registerEmployer(input)),
-      requestMembership: (input) =>
-        runOnRepository((repo) => repo.requestMembership(input)),
-      resubmitCompany: (input) =>
-        runOnRepository((repo) => repo.resubmitCompany(input)),
-      signupEmployer: (input) =>
-        runOnRepository((repo) => repo.signupEmployer(input)),
-    };
-
-    return repository;
+  const repository: OrganizationsRepositoryPort = {
+    actorIsActiveEmployer: (input) =>
+      runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
+    decideCompany: (input) =>
+      runOnRepository((repo) => repo.decideCompany(input)),
+    decideMembership: (input) =>
+      runOnRepository((repo) => repo.decideMembership(input)),
+    findCompaniesByAddress: (input) =>
+      runOnRepository((repo) => repo.findCompaniesByAddress(input)),
+    getCompany: (id, viewer) =>
+      runOnRepository((repo) => repo.getCompany(id, viewer)),
+    listCompanies: (query) =>
+      runOnRepository((repo) => repo.listCompanies(query)),
+    listCompanyPlacements: (input) =>
+      runOnRepository((repo) => repo.listCompanyPlacements(input)),
+    listMemberships: (query) =>
+      runOnRepository((repo) => repo.listMemberships(query)),
+    listOwnMemberships: (input) =>
+      runOnRepository((repo) => repo.listOwnMemberships(input)),
+    membershipIsActive: (input) =>
+      runOnRepository((repo) => repo.membershipIsActive(input)),
+    registerEmployer: (input) =>
+      runOnRepository((repo) => repo.registerEmployer(input)),
+    requestMembership: (input) =>
+      runOnRepository((repo) => repo.requestMembership(input)),
+    resubmitCompany: (input) =>
+      runOnRepository((repo) => repo.resubmitCompany(input)),
+    signupEmployer: (input) =>
+      runOnRepository((repo) => repo.signupEmployer(input)),
   };
+
+  return repository;
+};

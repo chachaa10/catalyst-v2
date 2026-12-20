@@ -17,11 +17,22 @@ import type { PlacementError } from "@core/modules/placements/application/placem
 import type { AnnouncementRepository } from "@core/modules/placements/application/ports/announcement-repository";
 import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import { slugify, toBigIntId } from "@core/shared/keys";
+import { decodeRow } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import {
+  announcementAssignmentRowSchema,
+  announcementRecordSchema,
+  announcementSectionSchema,
+  assignmentSectionLookupSchema,
+  enrollmentMatchRowSchema,
+  ownedAnnouncementRowSchema,
+  slugRowSchema,
+  studentEnrollmentEmailRowSchema,
+} from "./placements-row-schemas";
 
 type TransactionClient = DatabaseClient;
 
@@ -93,15 +104,19 @@ const sectionCourseIdsFor = async (
     where: { sectionId: { in: sectionIds }, status: "active" },
   });
 
+  const decoded = assignments.map((row) =>
+    decodeRow(announcementAssignmentRowSchema, row)
+  );
+
   const bySection = new Map<bigint, string>();
 
-  for (const assignment of assignments) {
+  for (const assignment of decoded) {
     if (assignment.sectionId !== null && !bySection.has(assignment.sectionId)) {
       bySection.set(assignment.sectionId, assignment.slug);
     }
   }
 
-  for (const assignment of assignments) {
+  for (const assignment of decoded) {
     if (assignment.sectionId === null) {
       continue;
     }
@@ -123,19 +138,23 @@ const sectionCourseIdsFor = async (
 const toRow: (
   record: AnnouncementRecord,
   sectionCourseId: string
-) => AnnouncementRow = (record, sectionCourseId) => ({
-  adviserName: record.author.name,
-  body: record.body,
-  endsAt: record.expiresAt?.toISOString() ?? null,
-  id: record.slug,
-  postedAt: record.publishAt.toISOString(),
-  removedAt: record.archivedAt?.toISOString() ?? null,
-  requiresAcknowledgment: record.requiresAcknowledgment,
-  sectionCourseCode: record.section?.generatedName ?? "",
-  sectionCourseId,
-  status: statusToDomain(record.status),
-  title: record.title,
-});
+) => AnnouncementRow = (recordInput, sectionCourseId) => {
+  const record = decodeRow(announcementRecordSchema, recordInput);
+
+  return {
+    adviserName: record.author.name,
+    body: record.body,
+    endsAt: record.expiresAt?.toISOString() ?? null,
+    id: record.slug,
+    postedAt: record.publishAt.toISOString(),
+    removedAt: record.archivedAt?.toISOString() ?? null,
+    requiresAcknowledgment: record.requiresAcknowledgment,
+    sectionCourseCode: record.section?.generatedName ?? "",
+    sectionCourseId,
+    status: statusToDomain(record.status),
+    title: record.title,
+  };
+};
 
 const toRows = async (client: Client, records: AnnouncementRecord[]) => {
   const sectionCourseIds = await sectionCourseIdsFor(client, records);
@@ -174,21 +193,25 @@ const resolveAdviserSection = async (
   });
 
   if (assignment !== null && assignment.sectionId !== null) {
-    if (assignment.adviserId !== actorId || assignment.section === null) {
+    const decoded = decodeRow(assignmentSectionLookupSchema, assignment);
+
+    if (decoded.adviserId !== actorId || decoded.section === null) {
       throw failWith(notFoundError("section_course"));
     }
 
-    return assignment.section;
+    return decoded.section;
   }
 
-  const section = await client.section.findFirst({
+  const sectionRow = await client.section.findFirst({
     select: sectionSelect,
     where: { slug: sectionCourseId },
   });
 
-  if (section === null) {
+  if (sectionRow === null) {
     throw failWith(notFoundError("section_course"));
   }
+
+  const section = decodeRow(announcementSectionSchema, sectionRow);
 
   const owned = await client.adviserAssignment.findFirst({
     select: { id: true },
@@ -259,11 +282,17 @@ const ownedAnnouncementFor = async (
     where: { slug: announcementId },
   });
 
-  if (current === null || current.authorId !== actorId) {
+  if (current === null) {
     throw failWith(notFoundError("notice"));
   }
 
-  return current;
+  const decoded = decodeRow(ownedAnnouncementRowSchema, current);
+
+  if (decoded.authorId !== actorId) {
+    throw failWith(notFoundError("notice"));
+  }
+
+  return decoded;
 };
 
 const requirePublished = (current: OwnedAnnouncement) => {
@@ -304,7 +333,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             },
           });
 
-          return rows.map((row) => row.slug);
+          return rows.map((row) => decodeRow(slugRowSchema, row).slug);
         },
       }),
 
@@ -338,15 +367,17 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             return [];
           }
 
-          const enrollments = await db.enrollment.findMany({
-            select: {
-              programId: true,
-              sectionId: true,
-              termId: true,
-              yearLevel: true,
-            },
-            where: { status: "enrolled", studentId },
-          });
+          const enrollments = (
+            await db.enrollment.findMany({
+              select: {
+                programId: true,
+                sectionId: true,
+                termId: true,
+                yearLevel: true,
+              },
+              where: { status: "enrolled", studentId },
+            })
+          ).map((row) => decodeRow(enrollmentMatchRowSchema, row));
 
           if (enrollments.length === 0) {
             return [];
@@ -389,7 +420,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             actorId
           );
 
-          const created = await db.announcement.create({
+          const createdRow = await db.announcement.create({
             data: {
               authorId: actorId,
               body: input.body,
@@ -406,6 +437,8 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             },
             select: rowSelect,
           });
+
+          const created = decodeRow(announcementRecordSchema, createdRow);
 
           await appendAuditRow(db, {
             action: "announcement.post",
@@ -428,7 +461,12 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           });
 
           await Promise.all(
-            students.map(async (enrollment) => {
+            students.map(async (enrollmentRow) => {
+              const enrollment = decodeRow(
+                studentEnrollmentEmailRowSchema,
+                enrollmentRow
+              );
+
               const event = studentNoticeEvent({
                 recipient: {
                   email: enrollment.student.email,
@@ -490,7 +528,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           requirePublished(current);
 
-          const updated = await db.announcement.update({
+          const updatedRow = await db.announcement.update({
             data: {
               body: input.body,
               expiresAt: input.endsAt,
@@ -502,6 +540,8 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             select: rowSelect,
             where: { slug: current.slug },
           });
+
+          const updated = decodeRow(announcementRecordSchema, updatedRow);
 
           await appendAuditRow(db, {
             action: "announcement.update",
@@ -534,7 +574,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
 
           requirePublished(current);
 
-          const removed = await db.announcement.update({
+          const removedRow = await db.announcement.update({
             data: {
               archiveReason: input.reason,
               archivedAt: new Date(),
@@ -544,6 +584,8 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             select: rowSelect,
             where: { slug: current.slug },
           });
+
+          const removed = decodeRow(announcementRecordSchema, removedRow);
 
           const row = await rowOf(db, removed);
 
