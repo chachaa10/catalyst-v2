@@ -2,7 +2,9 @@ import type { Database } from "@catalyst-v2/db";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRow } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { Result } from "effect";
 
 import { profileUserIdRowSchema, slugRowSchema } from "./documents-row-schemas";
 
@@ -14,7 +16,7 @@ type OwnerClient = Pick<
 type OwnerLookup = (
   db: OwnerClient,
   input: DocumentOwnerQuery
-) => Promise<string | null>;
+) => Promise<Result.Result<string | null, RowDecodeError>>;
 
 interface StudentProfileWhere {
   slug?: string;
@@ -34,7 +36,7 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
   const userId = toBigIntId(input.actor.userId);
 
   if (userId === null) {
-    return null;
+    return Result.succeed(null);
   }
 
   const where: StudentProfileWhere = { userId };
@@ -49,9 +51,14 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
     where,
   });
 
-  return profile === null
-    ? null
-    : String(decodeRow(profileUserIdRowSchema, profile).userId);
+  if (profile === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(
+    decodeRowResult(profileUserIdRowSchema, profile),
+    (decoded) => String(decoded.userId)
+  );
 };
 
 const studentPlacementFile: OwnerLookup = async (db, input) => {
@@ -60,7 +67,7 @@ const studentPlacementFile: OwnerLookup = async (db, input) => {
   const ownerSlug = input.ownerId;
 
   if (userId === null || !hasText(ownerSlug)) {
-    return null;
+    return Result.succeed(null);
   }
 
   const placement = await db.placement.findFirst({
@@ -72,7 +79,14 @@ const studentPlacementFile: OwnerLookup = async (db, input) => {
     },
   });
 
-  return placement === null ? null : decodeRow(slugRowSchema, placement).slug;
+  if (placement === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(
+    decodeRowResult(slugRowSchema, placement),
+    (row) => row.slug
+  );
 };
 
 const adviserTemplateFile: OwnerLookup = async (db, input) => {
@@ -81,7 +95,7 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
   const ownerSlug = input.ownerId;
 
   if (userId === null || !hasText(ownerSlug)) {
-    return null;
+    return Result.succeed(null);
   }
 
   const template = await db.requirementTemplate.findFirst({
@@ -89,14 +103,21 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
     where: { slug: ownerSlug, uploadedById: userId },
   });
 
-  return template === null ? null : decodeRow(slugRowSchema, template).slug;
+  if (template === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(
+    decodeRowResult(slugRowSchema, template),
+    (row) => row.slug
+  );
 };
 
 const employerCompanyFile: OwnerLookup = async (db, input) => {
   const userId = toBigIntId(input.actor.userId);
 
   if (userId === null) {
-    return null;
+    return Result.succeed(null);
   }
 
   const ownerSlug = input.ownerId;
@@ -115,7 +136,11 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
     where,
   });
 
-  return company === null ? null : decodeRow(slugRowSchema, company).slug;
+  if (company === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(decodeRowResult(slugRowSchema, company), (row) => row.slug);
 };
 
 const profileFiles = new Set<DocumentType>([
@@ -170,5 +195,9 @@ export const getUploadOwner = async (
 ) => {
   const lookup = lookupFor(input);
 
-  return lookup ? await lookup(db, input) : null;
+  if (lookup === null) {
+    return Result.succeed(null);
+  }
+
+  return await lookup(db, input);
 };
