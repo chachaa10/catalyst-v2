@@ -1,27 +1,31 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
+	import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
+	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+	import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
+
 	import { Button } from "#lib/components/ui/button/index.js";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import FilterBar from "#lib/admin/components/filter-bar.svelte";
 	import FilterSelect from "#lib/admin/components/filter-select.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import { formatCount, formatDateTime } from "#lib/admin/format.ts";
-	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
-	import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
-	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
-	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
-	import CircleCheckIcon from "@hugeicons/core-free-icons/CircleCheckIcon";
-	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
-	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
-	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
-	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
-	import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
-	import { HugeiconsIcon } from '@hugeicons/svelte';
-import type { IconSvgElement } from '@hugeicons/svelte';
-	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
-	import { untrack } from "svelte";
+	import {
+		ojtProgramCell,
+		ojtProgramColumns,
+		ojtTermCell,
+		ojtTermColumns,
+		reportFilterValues,
+		reportListView,
+		syncReportFilterValues,
+	} from "#lib/admin/reports-presentation.ts";
 
 	import type { PageData } from "./$types";
 
@@ -35,161 +39,16 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 
 	type TermRow = Extract<PageData["aggregate"], { ok: true }>["value"]["byTerm"][number];
 
-	const programColumns = [
-		{ id: "program", label: "Program", value: (row: ProgramRow) => row.programCode },
-		{ id: "placements", label: "Placements", align: "right" as const, value: (row: ProgramRow) => row.placements },
-		{ id: "active", label: "Active", align: "right" as const, value: (row: ProgramRow) => row.active },
-		{ id: "completed", label: "Completed", align: "right" as const, value: (row: ProgramRow) => row.completed },
-		{ id: "ended", label: "Ended", align: "right" as const, value: (row: ProgramRow) => row.ended },
-		{
-			id: "recordedMinutes",
-			label: "Recorded minutes",
-			align: "right" as const,
-			value: (row: ProgramRow) => row.recordedMinutes,
-		},
-		{
-			id: "targetMinutes",
-			label: "Target minutes",
-			align: "right" as const,
-			value: (row: ProgramRow) => row.targetMinutes ?? "Not set",
-		},
-	] as const;
+	const view = $derived(reportListView(data));
 
-	const termColumns = [
-		{ id: "term", label: "Term", value: (row: TermRow) => row.termCode },
-		{ id: "placements", label: "Placements", align: "right" as const, value: (row: TermRow) => row.placements },
-		{ id: "active", label: "Active", align: "right" as const, value: (row: TermRow) => row.active },
-		{ id: "completed", label: "Completed", align: "right" as const, value: (row: TermRow) => row.completed },
-		{ id: "ended", label: "Ended", align: "right" as const, value: (row: TermRow) => row.ended },
-		{
-			id: "recordedMinutes",
-			label: "Recorded minutes",
-			align: "right" as const,
-			value: (row: TermRow) => row.recordedMinutes,
-		},
-	] as const;
-
-	let selectedTerm = $state(untrack(() => data.term));
-	let selectedProgram = $state(untrack(() => data.program));
-	let selectedStatus = $state(untrack(() => data.status));
+	let selectedFilters = $state(untrack(() => reportFilterValues(data)));
 
 	$effect(() => {
-		const { term } = data;
+		const next = reportFilterValues(data);
 		untrack(() => {
-			if (selectedTerm !== term) {
-				selectedTerm = term;
-			}
+			selectedFilters = syncReportFilterValues(selectedFilters, next);
 		});
 	});
-
-	$effect(() => {
-		const { program } = data;
-		untrack(() => {
-			if (selectedProgram !== program) {
-				selectedProgram = program;
-			}
-		});
-	});
-
-	$effect(() => {
-		const { status } = data;
-		untrack(() => {
-			if (selectedStatus !== status) {
-				selectedStatus = status;
-			}
-		});
-	});
-
-	const statusOptions = [
-		{ label: "All statuses", value: "" },
-		{ label: "Active", value: "active" },
-		{ label: "Completed", value: "completed" },
-		{ label: "Ended", value: "ended" },
-	];
-
-	const termOptions = $derived([
-		{ label: "All terms", value: "" },
-		...data.terms,
-	]);
-
-	const programOptions = $derived([
-		{ label: "All programs", value: "" },
-		...data.programs,
-	]);
-
-	const exportHref = $derived.by(() => {
-		const params = new URLSearchParams();
-
-		if (data.term) {
-			params.set("term", data.term);
-		}
-
-		if (data.program) {
-			params.set("program", data.program);
-		}
-
-		if (data.status) {
-			params.set("status", data.status);
-		}
-
-		const query = params.toString();
-
-		return query ? `/admin/reports/export?${query}` : "/admin/reports/export";
-	});
-
-	const summaryHref = (slug: string) => {
-		const params = new URLSearchParams();
-
-		if (data.term) {
-			params.set("term", data.term);
-		}
-
-		if (data.program) {
-			params.set("program", data.program);
-		}
-
-		if (data.status) {
-			params.set("status", data.status);
-		}
-
-		const query = params.toString();
-
-		return query ? `/admin/reports/${slug}?${query}` : `/admin/reports/${slug}`;
-	};
-
-	interface SummaryCard {
-		key: "placements" | "active" | "completed" | "ended";
-		label: string;
-		icon: IconSvgElement;
-		chip: string;
-	}
-
-	const summaryCards: readonly SummaryCard[] = [
-		{
-			key: "placements",
-			label: "Placements",
-			icon: Briefcase01Icon,
-			chip: "border-primary/25 bg-primary/10 text-primary",
-		},
-		{
-			key: "active",
-			label: "Active",
-			icon: Activity01Icon,
-			chip: "border-state-info-ink/30 bg-state-info-soft text-state-info-ink",
-		},
-		{
-			key: "completed",
-			label: "Completed",
-			icon: CircleCheckIcon,
-			chip: "border-state-success-ink/30 bg-state-success-soft text-state-success-ink",
-		},
-		{
-			key: "ended",
-			label: "Ended",
-			icon: Flag01Icon,
-			chip: "border-state-neutral-ink/30 bg-state-neutral-soft text-state-neutral-ink",
-		},
-	];
 </script>
 
 <svelte:head>
@@ -201,44 +60,44 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 		title="Reports"
 		description="OJT totals by term and program, with the standard report summaries below."
 	>
-		<Button variant="outline" href={exportHref} download="">
+		<Button variant="outline" href={view.exportHref} download="">
 			<HugeiconsIcon icon={Download01Icon} class="size-4" aria-hidden="true" />
 			Export OJT totals CSV
 		</Button>
 	</PageHeader>
 
 	<FilterBar
-		hasActiveFilters={Boolean(data.term) || Boolean(data.program) || Boolean(data.status)}
+		hasActiveFilters={view.hasActiveFilters}
 	>
 		<FilterSelect
 			name="term"
 			label="Term"
 			icon={Calendar01Icon}
-			options={termOptions}
-			bind:value={selectedTerm}
+			options={view.options.termOptions}
+			bind:value={selectedFilters.term}
 			triggerId="term"
 		/>
 		<FilterSelect
 			name="program"
 			label="Program"
 			icon={GraduationCapIcon}
-			options={programOptions}
-			bind:value={selectedProgram}
+			options={view.options.programOptions}
+			bind:value={selectedFilters.program}
 			triggerId="program"
 		/>
 		<FilterSelect
 			name="status"
 			label="Status"
 			icon={Tag01Icon}
-			options={statusOptions}
-			bind:value={selectedStatus}
+			options={view.options.statusOptions}
+			bind:value={selectedFilters.status}
 			triggerId="status"
 		/>
 	</FilterBar>
 
 	{#if data.aggregate.ok}
 		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="OJT totals">
-			{#each summaryCards as card (card.key)}
+			{#each view.overviewCards as card (card.key)}
 				<div class="rounded-xl border border-border bg-card p-5 shadow-sm">
 					<div class="flex items-start justify-between gap-3">
 						<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{card.label}</p>
@@ -246,7 +105,7 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 							<HugeiconsIcon icon={card.icon} class="size-4" />
 						</span>
 					</div>
-					<p class="mt-2 text-2xl font-semibold tabular-nums">{data.aggregate.value.totals[card.key]}</p>
+					<p class="mt-2 text-2xl font-semibold tabular-nums">{card.value}</p>
 				</div>
 			{/each}
 			<div class="flex items-center gap-2.5 rounded-xl border border-border bg-card px-5 py-4 shadow-sm sm:col-span-2 lg:col-span-4">
@@ -254,7 +113,7 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 					<HugeiconsIcon icon={Clock01Icon} class="size-4" />
 				</span>
 				<p class="text-sm text-muted-foreground tabular-nums">
-					{formatCount(data.aggregate.value.totals.recordedMinutes, "minute")} recorded across the selected scope.
+					{view.recordedSummary}
 				</p>
 			</div>
 		</section>
@@ -271,27 +130,14 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 				</div>
 			{:else}
 				{#snippet programCell(row: ProgramRow, columnId: string)}
-					{#if columnId === "program"}
-						<span class="font-medium">{row.programCode}</span>
-					{:else if columnId === "placements"}
-						<span class="tabular-nums">{row.placements}</span>
-					{:else if columnId === "active"}
-						<span class="tabular-nums">{row.active}</span>
-					{:else if columnId === "completed"}
-						<span class="tabular-nums">{row.completed}</span>
-					{:else if columnId === "ended"}
-						<span class="tabular-nums">{row.ended}</span>
-					{:else if columnId === "recordedMinutes"}
-						<span class="tabular-nums">{row.recordedMinutes}</span>
-					{:else if columnId === "targetMinutes"}
-						<span class="tabular-nums">{row.targetMinutes ?? "Not set"}</span>
-					{/if}
+					{@const cell = ojtProgramCell(row, columnId)}
+					<span class={cell.className}>{cell.text}</span>
 				{/snippet}
 
 				<div class="mt-3">
 					<FlexibleTable
 						rows={data.aggregate.value.byProgram}
-						columns={programColumns}
+						columns={ojtProgramColumns}
 						rowKey={(row: ProgramRow) => row.programId}
 						cell={programCell}
 						label="By program"
@@ -313,25 +159,14 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 				</div>
 			{:else}
 				{#snippet termCell(row: TermRow, columnId: string)}
-					{#if columnId === "term"}
-						<span class="font-medium">{row.termCode}</span>
-					{:else if columnId === "placements"}
-						<span class="tabular-nums">{row.placements}</span>
-					{:else if columnId === "active"}
-						<span class="tabular-nums">{row.active}</span>
-					{:else if columnId === "completed"}
-						<span class="tabular-nums">{row.completed}</span>
-					{:else if columnId === "ended"}
-						<span class="tabular-nums">{row.ended}</span>
-					{:else if columnId === "recordedMinutes"}
-						<span class="tabular-nums">{row.recordedMinutes}</span>
-					{/if}
+					{@const cell = ojtTermCell(row, columnId)}
+					<span class={cell.className}>{cell.text}</span>
 				{/snippet}
 
 				<div class="mt-3">
 					<FlexibleTable
 						rows={data.aggregate.value.byTerm}
-						columns={termColumns}
+						columns={ojtTermColumns}
 						rowKey={(row: TermRow) => row.termId}
 						cell={termCell}
 						label="By term"
@@ -354,18 +189,18 @@ import type { IconSvgElement } from '@hugeicons/svelte';
 		<h2 id="report-summaries-title" class="text-base font-semibold">Report summaries</h2>
 		{#if data.summaries.ok}
 			<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-				{#each data.summaries.value as summary (summary.slug)}
+				{#each view.summaryCards as summary (summary.slug)}
 					<div class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 shadow-sm hover:border-primary/40 motion-safe:transition-[border-color,transform] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5">
 						<a
 							class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-							href={resolve(toAppPath(summaryHref(summary.slug)))}
+							href={resolve(toAppPath(summary.href))}
 						>
 							{summary.title}
 							<HugeiconsIcon icon={ArrowUpRight01Icon} class="ms-1 inline size-4 align-[-0.125rem]" aria-hidden="true" />
 						</a>
-						<p class="text-sm text-muted-foreground tabular-nums">{formatCount(summary.rowCount, "row")}</p>
+						<p class="text-sm text-muted-foreground tabular-nums">{summary.rowCountLabel}</p>
 						<p class="text-sm text-muted-foreground tabular-nums">
-							Updated {summary.updatedAt ? formatDateTime(summary.updatedAt) : "not recorded"}
+							Updated {summary.updatedLabel}
 						</p>
 					</div>
 				{/each}
