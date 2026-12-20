@@ -1,3 +1,5 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { recordAuditEvent } from "@core/modules/audit/audit.public";
 import {
   checkUpload,
   detectFileType,
@@ -33,6 +35,19 @@ const inDocumentTransaction = <A, R>(
 ) =>
   mapTransactionFailure(effect, (cause) =>
     documentDatabaseError(reason, cause)
+  );
+
+const recordDocumentAudits = (
+  events: readonly AuditInput[],
+  reason: DocumentDatabaseReason
+) =>
+  Effect.forEach(
+    events,
+    (event) =>
+      recordAuditEvent(event).pipe(
+        Effect.mapError((cause) => documentDatabaseError(reason, cause))
+      ),
+    { discard: true }
   );
 
 const pathSeparator = /[/\\]/u;
@@ -122,14 +137,23 @@ export const recordLibraryUpload = Effect.fn("documents.recordLibraryUpload")(
 
     return yield* inDocumentTransaction(
       "save_library_file",
-      repository.createLibraryFile({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        fileName: checked.fileName,
-        kind: input.kind,
-        mimeType: checked.declaredType,
-        sizeBytes: checked.sizeBytes,
-        storageKey: input.storageKey,
+      Effect.gen(function* recordLibraryUploadEffect() {
+        const outcome = yield* repository.createLibraryFile({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          fileName: checked.fileName,
+          kind: input.kind,
+          mimeType: checked.declaredType,
+          sizeBytes: checked.sizeBytes,
+          storageKey: input.storageKey,
+        });
+
+        yield* recordDocumentAudits(outcome.auditEvents, "save_library_file");
+
+        return {
+          file: outcome.file,
+          replacedResume: outcome.replacedResume,
+        };
       })
     );
   }
