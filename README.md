@@ -38,6 +38,10 @@ Verify env injection and connectivity separately on any preview deployment.
 
 ## Documentation
 
+- Start with [shared portal workflows](docs/plans/cross-portal-workflows.md) and [superseded requirements](docs/plans/superseded-requirements.md). The portal transport decision lives in [ADR 0002](docs/adr/0002-six-layer-slices.md).
+- [Current domain glossary](GLOSSARY.md) and [student portal](docs/plans/student-portal.md).
+- [Company Representative decisions](docs/plans/employer-portal.md), [work breakdown](docs/plans/employer-portal-wbs.md) and [implementation gaps](docs/plans/employer-portal-open-gaps.md).
+
 - [ADR 0001](docs/adr/0001-incremental-schema-sync.md), [ADR 0002](docs/adr/0002-six-layer-slices.md), and [ADR 0003](docs/adr/0003-design-system.md) - architecture decisions.
 - [Local sign-in](docs/agents/dev-login.md) - seed accounts for a local browser check.
 - [Issue tracker](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md) - agent process notes.

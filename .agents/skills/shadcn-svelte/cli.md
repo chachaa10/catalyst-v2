@@ -2,7 +2,7 @@
 
 Configuration is read from `components.json`. See [components.json](https://shadcn-svelte.com/docs/components-json) on the docs site for the full schema.
 
-> **IMPORTANT:** Always run commands using the project's package runner: `npx shadcn-svelte@latest`, `pnpm dlx shadcn-svelte@latest`, or `bunx --bun shadcn-svelte@latest`. Check `packageManager` from the project (or lockfile) to choose the right one. Examples below use `npx shadcn-svelte@latest` but substitute the correct runner for the project.
+> **IMPORTANT:** Always run commands with bun: `bunx --bun shadcn-svelte@latest`.
 
 > **IMPORTANT:** Only use the flags documented below. Do not invent or guess flags — if a flag isn't listed here, it doesn't exist. The CLI auto-detects the package manager; there is no `--package-manager` flag.
 
@@ -19,7 +19,7 @@ Configuration is read from `components.json`. See [components.json](https://shad
 ### `init` — Initialize an existing project
 
 ```bash
-npx shadcn-svelte@latest init [options]
+bunx --bun shadcn-svelte@latest init [options]
 ```
 
 Installs dependencies, adds the `cn` util, creates `components.json`, and sets up CSS variables. Run `init` from the root of your project.
@@ -47,7 +47,7 @@ Installs dependencies, adds the `cn` util, creates `components.json`, and sets u
 ### `add` — Add components
 
 ```bash
-npx shadcn-svelte@latest add [options] [components...]
+bunx --bun shadcn-svelte@latest add [options] [components...]
 ```
 
 Adds components from the configured registry. Arguments are component names from the registry index, or a **URL** to a registry JSON item. With **no** component names, the CLI prompts you to pick components interactively.
@@ -68,7 +68,7 @@ Adds components from the configured registry. Arguments are component names from
 ### `apply` — Apply a preset to an existing project
 
 ```bash
-npx shadcn-svelte@latest apply [options]
+bunx --bun shadcn-svelte@latest apply [options]
 ```
 
 Applies a design-system preset to a project that has already been initialized. Updates `components.json` with the preset settings, reinstalls existing components (except `utils`) with the new styles, and installs any required dependencies.
@@ -95,7 +95,7 @@ Requires an existing `components.json`. Run `init` first if the project is not y
 ### `update` — Update installed components
 
 ```bash
-npx shadcn-svelte@latest update [options] [components...]
+bunx --bun shadcn-svelte@latest update [options] [components...]
 ```
 
 Re-fetches and applies registry content for components **already present** in the project. Run `shadcn-svelte update --help` for options.
@@ -117,7 +117,7 @@ Commit your work before updating; overwrites are destructive.
 ### `registry build` — Build a custom registry
 
 ```bash
-npx shadcn-svelte@latest registry build [options] [registry]
+bunx --bun shadcn-svelte@latest registry build [options] [registry]
 ```
 
 Reads a `registry.json` and writes registry JSON files for distribution. Default input: `./registry.json`, default output: `./static/r`.
@@ -137,7 +137,7 @@ Reads a `registry.json` and writes registry JSON files for distribution. Default
 The CLI can fetch the registry through a proxy. If `HTTP_PROXY` or `http_proxy` is set, requests respect it. You can also pass `--proxy` on `init`, `add`, `apply`, or `update`.
 
 ```bash
-HTTP_PROXY="<proxy-url>" npx shadcn-svelte@latest init
+HTTP_PROXY="<proxy-url>" bunx --bun shadcn-svelte@latest init
 ```
 
 ---

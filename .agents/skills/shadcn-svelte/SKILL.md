@@ -2,14 +2,14 @@
 name: shadcn-svelte
 description: Manages shadcn-svelte components and projects — adding, updating, fixing, debugging, styling, and composing UI. Provides project context, component docs, and usage examples. Applies when working with shadcn-svelte, the CLI, design-system presets, or any project with a components.json file. Also triggers for "shadcn-svelte init", "add component", registry URLs, building a design system, or applying a DESIGN.md or brand spec to shadcn-svelte.
 user-invocable: false
-allowed-tools: Bash(npx shadcn-svelte@latest *), Bash(pnpm dlx shadcn-svelte@latest *), Bash(bunx --bun shadcn-svelte@latest *)
+allowed-tools: Bash(bunx --bun shadcn-svelte@latest *)
 ---
 
 # shadcn-svelte
 
 A framework for building UI, components, and design systems for Svelte. Components are added as source to the user's project via the CLI.
 
-> **IMPORTANT:** Run all CLI commands using the project's package runner: `npx shadcn-svelte@latest`, `pnpm dlx shadcn-svelte@latest`, or `bunx --bun shadcn-svelte@latest` — based on the project's package manager. Examples below use `npx shadcn-svelte@latest` but substitute the correct runner for the project.
+> **IMPORTANT:** Always run CLI commands with bun: `bunx --bun shadcn-svelte@latest`.
 
 ## Current Project Context
 
@@ -32,7 +32,7 @@ Use the real aliases from `components.json` (often `$lib/components/ui/...`), no
 
 ## Principles
 
-1. **Use existing components first.** Run `npx shadcn-svelte@latest add` with no arguments to browse available components, or check [Components](https://shadcn-svelte.com/docs/components) before writing custom UI.
+1. **Use existing components first.** Run `bunx --bun shadcn-svelte@latest add` with no arguments to browse available components, or check [Components](https://shadcn-svelte.com/docs/components) before writing custom UI.
 2. **Compose, don't reinvent.** Settings page = Tabs + Card + form controls. Dashboard = Sidebar + Card + Chart + Table.
 3. **Use built-in variants before custom styles.** `variant="outline"`, `size="sm"`, etc.
 4. **Use semantic colors.** `bg-primary`, `text-muted-foreground` — never raw values like `bg-blue-500`.
@@ -88,7 +88,7 @@ These rules are **always enforced**. Each links to a file with Incorrect/Correct
 
 ### CLI
 
-- **Presets** — copy the encoded string from the design-system builder on [shadcn-svelte.com](https://shadcn-svelte.com) and pass it to `npx shadcn-svelte@latest init --preset <code>`.
+- **Presets** — copy the encoded string from the design-system builder on [shadcn-svelte.com](https://shadcn-svelte.com) and pass it to `bunx --bun shadcn-svelte@latest init --preset <code>`.
 
 ## Key Patterns
 
@@ -177,8 +177,8 @@ Open `https://shadcn-svelte.com/docs/components/<name>.md` for docs and examples
 
 1. **Get project context** — read `components.json` and list the UI components directory when needed.
 2. **Check installed components first** — before running `add`, list files under the resolved `ui` path. Don't import components that haven't been added, and don't re-add ones already present unless updating.
-3. **Discover components** — `npx shadcn-svelte@latest add` with no arguments (interactive list), or the docs site.
-4. **Install or update** — `npx shadcn-svelte@latest add <name>` or a registry **URL**. To refresh existing files from the registry, use `npx shadcn-svelte@latest update` (see [cli.md](./cli.md)).
+3. **Discover components** — `bunx --bun shadcn-svelte@latest add` with no arguments (interactive list), or the docs site.
+4. **Install or update** — `bunx --bun shadcn-svelte@latest add <name>` or a registry **URL**. To refresh existing files from the registry, use `bunx --bun shadcn-svelte@latest update` (see [cli.md](./cli.md)).
 5. **Fix imports in third-party / URL-added items** — After adding from a custom registry URL, check for hardcoded paths that don't match the project's `aliases`. Rewrite imports to use the project's `ui` / `lib` aliases from `components.json`.
 6. **Review added components** — After adding, **read the added files** and verify composition (groups, titles, validation attrs). Align icon imports with `iconLibrary`.
 7. **Remote registry items** — Adding by URL is explicit; if the user wants a component from an unknown source, confirm the registry URL or item before running `add`.
@@ -187,7 +187,7 @@ Open `https://shadcn-svelte.com/docs/components/<name>.md` for docs and examples
 
 When the user asks for a design system from a `DESIGN.md` (or a brand spec), with or without a preset, follow [design-system.md](./design-system.md) end to end:
 
-1. For a new app, scaffold SvelteKit with `npx sv create <app>` (or Svelte + Vite when requested), then initialize with `npx shadcn-svelte@latest init --preset <code>`. Without a code, pick a style that fits the DESIGN.md and pass its name, e.g. `init --preset luma`; React preset codes and scaffolding flags do not apply. In an existing app, preserve local customizations.
+1. For a new app, scaffold SvelteKit with `bunx sv create <app>` (or Svelte + Vite when requested), then initialize with `bunx --bun shadcn-svelte@latest init --preset <code>`. Without a code, pick a style that fits the DESIGN.md and pass its name, e.g. `init --preset luma`; React preset codes and scaffolding flags do not apply. In an existing app, preserve local customizations.
 2. Install every component with `add --all --yes` in a new app; add only missing components in an existing one.
 3. Read the DESIGN.md frontmatter, Do's and Don'ts, and Known Gaps before editing.
 4. Map its tokens onto the variables in `components.json`'s `tailwind.css`. Pin the radius scale, shadows, fonts and `type-*` utilities.
@@ -200,7 +200,7 @@ When the user asks for a design system from a `DESIGN.md` (or a brand spec), wit
 Use the **`update`** command to pull the latest registry versions of components already in the project. Review changes with `git diff` after `update`.
 
 1. Commit or stash local work.
-2. Run `npx shadcn-svelte@latest update [component]` or `--all`.
+2. Run `bunx --bun shadcn-svelte@latest update [component]` or `--all`.
 3. Resolve merge conflicts if you had customized files.
 4. **Never use `--overwrite` on `add` without the user's explicit approval** when it would destroy intentional edits.
 
@@ -208,28 +208,28 @@ Use the **`update`** command to pull the latest registry versions of components 
 
 ```bash
 # Initialize shadcn-svelte in your project.
-npx shadcn-svelte@latest init
+bunx --bun shadcn-svelte@latest init
 
 # Initialize with a preset string from the docs site builder.
-npx shadcn-svelte@latest init --preset <code>
+bunx --bun shadcn-svelte@latest init --preset <code>
 
 # Build a design system (scaffold an app first; follow design-system.md).
-npx sv create my-ds
+bunx sv create my-ds
 cd my-ds
-npx shadcn-svelte@latest init --preset <code>
-npx shadcn-svelte@latest add --all --yes
+bunx --bun shadcn-svelte@latest init --preset <code>
+bunx --bun shadcn-svelte@latest add --all --yes
 
 # Add components (interactive when run with no names).
-npx shadcn-svelte@latest add
-npx shadcn-svelte@latest add button card dialog
-npx shadcn-svelte@latest add --all
+bunx --bun shadcn-svelte@latest add
+bunx --bun shadcn-svelte@latest add button card dialog
+bunx --bun shadcn-svelte@latest add --all
 
 # Update components already installed.
-npx shadcn-svelte@latest update button
-npx shadcn-svelte@latest update --all --yes
+bunx --bun shadcn-svelte@latest update button
+bunx --bun shadcn-svelte@latest update --all --yes
 
 # Build a custom registry (registry authors).
-npx shadcn-svelte@latest registry build
+bunx --bun shadcn-svelte@latest registry build
 ```
 
 **Registry:** default `https://shadcn-svelte.com/registry` — override in `components.json` if needed.  

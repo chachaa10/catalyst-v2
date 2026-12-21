@@ -2,7 +2,7 @@
 
 ## Reading the role map
 
-Role navigation lives in `apps/web/src/lib/navigation/work-nav.ts`. The map defines five roles with labels Admin, OJT Adviser, Company Manager, Employer and Student.
+Role navigation lives in `apps/web/src/lib/navigation/work-nav.ts`. The planned labels for the five roles are Admin, OJT Adviser, Company Auditor, Company Representative and Student.
 
 Admin pages exist under `apps/web/src/routes/(admin)/admin/`. Confirm route files before treating a nav entry as a live screen. The role guard in `apps/web/src/lib/server/role-guard.ts` maps each role to a home route and enforces the actor role on the server.
 
@@ -10,8 +10,8 @@ Design each role screen around the decision that role owns in the navigation map
 
 - Admin owns school setup, people, companies, placements, audit and reports. The primary decisions are configuring the school and clearing queues.
 - OJT Adviser owns a review queue, section courses, school forms, announcements and program hours targets. The primary decision is reviewing student submissions for assigned sections.
-- Company Manager owns a review request queue. The primary decision is clearing incoming requests for a company.
-- Employer owns the company record, openings, applications and hosted students. The primary decision is managing openings and applicant flow.
+- Company Auditor owns a review request queue. The primary decision is clearing incoming requests for a company.
+- Company Representative owns the company record, internship postings, applications and interns. The primary decision is managing internship postings and applicant flow.
 - Student owns open postings, personal applications, the initial folder, weekly reports, journal and OJT records. The primary decision is progressing the personal placement folder.
 
 ## Pair A courses as one entity

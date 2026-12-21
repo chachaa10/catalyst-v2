@@ -2,7 +2,7 @@
 
 ## Browser setup
 
-Drive checks with the `npx playwright-cli` tooling named in `AGENTS.md`. Sign in with seed accounts from `docs/agents/dev-login.md` where a screen needs a role.
+Drive checks with the `bunx playwright-cli` tooling named in `AGENTS.md`. Sign in with seed accounts from `docs/agents/dev-login.md` where a screen needs a role.
 
 Run the dev server through the repository commands in `AGENTS.md`. The catalog route at `/design-system` serves the dev server only. Production builds return 404 for the catalog.
 

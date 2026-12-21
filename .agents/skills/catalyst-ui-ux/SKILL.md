@@ -1,6 +1,6 @@
 ---
 name: catalyst-ui-ux
-description: Design, revise and audit Catalyst interfaces for admin, adviser, company manager, employer and student roles. Use for the professional job-site style across the student portal, layout, tables, forms, workflows, responsive behaviour, accessibility and motion in this SvelteKit app.
+description: Design, revise and audit Catalyst interfaces for admin, adviser, Company Auditor, Company Representative and student roles. Use for the professional job-site style across the student portal, layout, tables, forms, workflows, responsive behaviour, accessibility and motion in this SvelteKit app.
 ---
 
 # Catalyst UI and UX

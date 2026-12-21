@@ -1,7 +1,6 @@
 # ADR 0002: Six layers inside vertical slices, Effect throughout
 
-- **Status:** Accepted (architecture grilling, 2026-12-11; transport
-  amended 2026-12-20)
+- **Status:** Accepted (architecture grilling, 2026-12-11); amended 2026-12-20 for portal transport and presentation model shape
 - **Status note:** `refs/effect.md`, `docs/architecture.md`, the `routes/api`
   endpoints, the in-memory test harness, and the Playwright e2e suite named
   below have since been removed from this branch. The decisions stand. Read
@@ -28,28 +27,28 @@ per-feature Passive View and Presentation Model folders. From outside in:
    focus, in-progress typing) may live in the component; anything derived,
    shared, fetched, or business-meaningful lives in the Presentation Model.
    A component needing logic beyond display is a smell — the logic moves out.
-2. **Presentation Model** — per-feature reactive state and interaction logic:
-   Svelte runes classes (`.svelte.ts`) under `lib/features/<name>/`, alongside
-   `components/` (Passive View) and optional `providers.ts`. Routes stay thin
-   composition only. State management is runes classes — no external store
-   library. Every transport call is consumed as a Result (`settle`'s
+2. **Presentation Model** — per-feature reactive state and interaction logic
+   under `lib/features/<name>/`. The default shape is thin view components
+   beside plain helper modules for derived values, filters and display
+   mapping, as the student workspace does. A runes class (`.svelte.ts`) is
+   allowed when one page must coordinate state across three or more sibling
+   components and the callback props stop being readable. Routes stay thin
+   composition only. No external store library. Every transport call is consumed as a Result (`settle`'s
    `Settled<T>`): the model branches on ok/error, maps errors into display
    state, and never lets a throw cross into the view. Root providers (Effect runtime/Layers, session actor, feature
    flags) are composed once at the app root via Svelte context; a feature may
    add its own provider only when it owns scoped services.
-3. **Transport Boundary** — Server loads are the portal read transport. Named
-   SvelteKit form actions are the portal submission transport. These transports
-   cover the existing routes and keep progressive enhancement. `+server.ts`
+3. **Transport Boundary** — SvelteKit server loads serve portal reads and
+   named form actions serve interactive portal submissions. `+server.ts`
    endpoints survive only for external/machine consumers (webhooks, Neon
-   functions, health). Two remote function modules remain as exceptions:
-   `apps/web/src/lib/features/design-system/catalog.remote.ts` and
-   `apps/web/src/routes/terms-and-conditions/terms-acknowledgement.remote.ts`.
-   No new remote function module is added while the feature is experimental.
-   Transport does exactly three things: resolve the session actor, decode input
-   against the slice contract (Effect Schema), call the use case, and map the
-   result. It makes no access decisions and holds no policy. Authorization
-   (role + record scope, via domain policy) happens in the use case — a use
-   case never trusts that its caller checked.
+   functions, health). Remote functions stay limited to the two existing
+   modules (`design-system/catalog.remote.ts` and
+   `routes/terms-and-conditions/terms-acknowledgement.remote.ts`); no new
+   remote function module is added while the feature is experimental. Transport does exactly three things: resolve the
+   session actor, decode input against the slice contract (Effect Schema),
+   call the use case, and map the result. It makes no access decisions and
+   holds no policy. Authorization (role + record scope, via domain policy)
+   happens in the use case — a use case never trusts that its caller checked.
 4. **Application Use Cases** — per-slice `application/` layers orchestrate
    commands and queries through ports, compose services in
    `packages/core/src/layers.ts`, and **own the transaction boundary**: a
@@ -88,11 +87,12 @@ defines `Encoded` (wire) and `Type` (decoded); transport decodes, use cases
 consume the decoded type, and Presentation Models share only contract types —
 never domain entities or persistence rows.
 
-The browser seam: Presentation Models call the portal transport with plain
-async/await through the existing `settle` bridge and treat every outcome as
-a `Settled<T>` Result — typed errors become display state, never exceptions
-in browser code. Effect programs execute server-side only; browser code may carry
-Effect *types* as plain data but never imports the server runtime.
+The browser seam: Presentation Models and helper modules call the transport
+with plain async/await through the existing `settle` bridge and treat every
+outcome as a `Settled<T>` Result — typed errors become display state, never
+exceptions in browser code. Effect programs execute server-side only; browser
+code may carry Effect *types* as plain data but never imports the server
+runtime.
 
 Enforcement is mechanical, not review-only: package export maps
 (`*.public.ts` facades) plus oxlint import restrictions per layer (Domain →
@@ -102,9 +102,9 @@ added only where stock config cannot express a boundary.
 
 Testing is integration-first. Integration tests (use cases against fake
 ports via the existing in-memory harness, persistence adapters against a
-test database) and e2e tests through the real transport (server loads and
-named form actions, HTTP endpoints) are a must for slice behaviour. Unit
-tests are the exception, written only when necessary: pure domain logic whose cases are
+test database) and e2e tests through the real transport (server loads,
+named form actions, routes) are a must for slice behaviour. Unit tests are the
+exception, written only when necessary: pure domain logic whose cases are
 impractical to reach through integration, or a regression pin for a subtle
 invariant. Presentation Models are covered through e2e flows, with a fake
 transport only where a flow cannot run e2e. A Passive View needing a logic
@@ -134,8 +134,9 @@ here were removed after acceptance. A minimal boilerplate now exists in
   a must because the risk lives at the seams (ports, transactions,
   transport). Unit tests remain available by exception, not by default.
 - **Remote functions as canonical transport** — rejected: the feature is
-  experimental. Server loads and named form actions already work and keep
-  progressive enhancement.
+  experimental with no stabilization date. Server loads and named form
+  actions already run in the portal routes, and they cover progressive
+  enhancement. Remote functions stay limited to the two existing modules.
 
 ## Consequences
 

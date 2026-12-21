@@ -8,19 +8,19 @@ The scenario seed and the development admin use the local seed password `Qwert12
 
 - Admin: `catalyst.jobportal@gmail.com`. The seed creates a credential only in development. Production gets a credential only when the operator supplies `SEED_ADMIN_PASSWORD_HASH`. See `seedGovernance` in [seed-governance.ts](../../packages/db/prisma/seed-parts/seed-governance.ts).
 - Scenario adviser: `adviser.scenario@catalyst.seed`.
-- Scenario employer: `employer.scenario@catalyst.seed`.
+- Scenario company representative: `employer.scenario@catalyst.seed`.
 - Scenario students: `student.scenario@catalyst.seed` and `student2.scenario@catalyst.seed`.
 
 The system adviser (`adviser@catalyst.seed`) has no credential. Do not try to sign in with that account.
 
 ## Browser check
 
-Sign in at `/login` with a seed account from the list above. Employer registration lives at `/sign-up/employer`. Password recovery lives at `/forgot-password` and `/reset-password`.
+Sign in at `/login` with a seed account from the list above. Company Representative registration currently lives at `/sign-up/employer`. Password recovery lives at `/forgot-password` and `/reset-password`.
 
 Use the [local setup](../../README.md#getting-started) to start and seed the app. Read the active port from the dev server output or `.pi/logs/dev.log`. `bun run dev` starts the full stack and writes that log. Use `bun run dev:web:logged` for a web-only server with logs at `.pi/logs/dev-web.log`.
 
 ```sh
-npx playwright-cli open "$LOCAL_URL/<requested-path>"
+bunx playwright-cli open "$LOCAL_URL/<requested-path>"
 ```
 
 Set `LOCAL_URL` to the dev server URL without a trailing slash. Run one browser command at a time per checkout.

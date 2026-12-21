@@ -36,19 +36,19 @@ For an existing app, work in its root and read `components.json` before changing
 For a new app, scaffold **separately** from shadcn-svelte initialization:
 
 ```bash
-npx sv create <app>
+bunx sv create <app>
 cd <app>
 ```
 
-Choose TypeScript and add Tailwind CSS through `sv` or follow the [SvelteKit installation guide](https://shadcn-svelte.com/docs/installation/sveltekit). For Svelte + Vite, use `npm create vite@latest <app> -- --template svelte-ts` and follow the [Vite installation guide](https://shadcn-svelte.com/docs/installation/vite).
+Choose TypeScript and add Tailwind CSS through `sv` or follow the [SvelteKit installation guide](https://shadcn-svelte.com/docs/installation/sveltekit). For Svelte + Vite, use `bunx create-vite@latest <app> --template svelte-ts` and follow the [Vite installation guide](https://shadcn-svelte.com/docs/installation/vite).
 
 Then initialize with the user's shadcn-svelte preset:
 
 ```bash
-npx shadcn-svelte@latest init --preset <code>
+bunx --bun shadcn-svelte@latest init --preset <code>
 ```
 
-Without a preset code, select a style based on the DESIGN.md (see "Picking a style" below) and pass its name: `npx shadcn-svelte@latest init --preset luma`. Style names are exact and lowercase. Do not invent a preset code; a value that is neither a style name nor a builder code makes `init` fail. `init` still prompts for the global CSS path and import aliases unless `--css` and the `--*-alias` flags are passed.
+Without a preset code, select a style based on the DESIGN.md (see "Picking a style" below) and pass its name: `bunx --bun shadcn-svelte@latest init --preset luma`. Style names are exact and lowercase. Do not invent a preset code; a value that is neither a style name nor a builder code makes `init` fail. `init` still prompts for the global CSS path and import aliases unless `--css` and the `--*-alias` flags are passed.
 
 The shadcn-svelte CLI initializes an existing project; it has no React `--template`, `--name`, `--base`, `--no-monorepo`, or `init -y` flags, and no `info` command. Read `style`, `iconLibrary`, `tailwind.css` and `aliases` from `components.json` instead. Use the project's package runner for every command (see [cli.md](./cli.md)).
 
@@ -74,7 +74,7 @@ State the choice and the reason in one line ("Picked maia: 40px controls, 12–1
 In a new app:
 
 ```bash
-npx shadcn-svelte@latest add --all --yes
+bunx --bun shadcn-svelte@latest add --all --yes
 ```
 
 Count installed component **directories with an `index.ts` barrel** under the resolved `aliases.ui` path, not individual `.svelte` files. Never quote a count from memory. In an existing app, add only the missing components to preserve local work.
@@ -100,7 +100,7 @@ Wire up the providers in `src/routes/+layout.svelte` (SvelteKit) or the root com
 
 Call `toast()` from `svelte-sonner` for notifications. Use `mode-watcher` for the theme toggle (see [customization.md](./customization.md#dark-mode)). Adapt aliases to `components.json`; do not assume `$lib` in a Vite app.
 
-Run the app's check script (usually `npm run check`, `pnpm check` or `bun run check`). It should run `svelte-check`, not just `tsc`, so `.svelte` templates are checked too. In SvelteKit, run `svelte-kit sync` first if generated types are missing. Fix type errors before moving on.
+Run the app's check script (`bun run check`). It should run `svelte-check`, not just `tsc`, so `.svelte` templates are checked too. In SvelteKit, run `svelte-kit sync` first if generated types are missing. Fix type errors before moving on.
 
 ---
 
@@ -218,7 +218,7 @@ Override Tailwind's shadow scale in `@theme`, not `@theme inline`. Copy multi-la
 Brand fonts are usually licensed. Use the substitutes the DESIGN.md names, installed from Fontsource with the project's package manager, and import every face you reference at the top of the CSS file:
 
 ```bash
-npm install @fontsource-variable/inter @fontsource-variable/cormorant-garamond @fontsource-variable/jetbrains-mono
+bun add @fontsource-variable/inter @fontsource-variable/cormorant-garamond @fontsource-variable/jetbrains-mono
 ```
 
 ```css

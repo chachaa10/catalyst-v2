@@ -17,7 +17,7 @@ The app uses a modular monolith with vertical slices. Each module has a domain l
 Always use Effect TS. Do not write plain TypeScript when Effect can do the job.
 
 - Use Effect services, Layers, and `Effect.gen` for business logic.
-- Use Effect Schema for validation and decoding. Do not add Zod.
+- Use Effect Schema for validation and decoding.
 - Use `Effect`, `Result`, and `Option` for fallible or absent values. Do not throw.
 - Use Effect for concurrency, retries, scheduling, and resource handling.
 - Use plain TypeScript only for small pure helpers or framework signatures where Effect adds no value.
@@ -44,6 +44,8 @@ These rules are settled behavior. Apply them without asking again.
 - Client Svelte code must not value-import a core server facade. Use the pure `*.client` entry point for browser helpers. Type-only facade imports are fine.
 
 ## Commands
+
+Use bun for every command.
 
 - `bun run dev` - start the app. It starts the local database first.
 - `bun run check` - the one check command. It auto-formats and auto-fixes lint with `effect-tsgo vp check --fix`, then runs the native element check, the ui-barrel check, the color check, and `bun run typecheck`. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
@@ -83,7 +85,7 @@ Prefer integration tests for use case behaviour and the real transport for brows
 
 ## Browser checks
 
-Drive the app with `npx playwright-cli` when you check the app yourself.
+Drive the app with `bunx playwright-cli` when you check the app yourself.
 
 The committed Playwright suite is the smoke spec in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
@@ -117,7 +119,7 @@ The repo uses the default five-label vocabulary. See `docs/agents/triage-labels.
 
 ### Domain docs
 
-Domain terms live in `docs/requirements/GLOSSARY.md`. Treat source code as the source of truth when the glossary and the code differ.
+Use the root `GLOSSARY.md` for current domain terms and `docs/plans/cross-portal-workflows.md` for planned handoffs. The glossary in `docs/requirements/` is historical. Check source code for implemented behavior.
 
 ### Comments
 

@@ -1,6 +1,8 @@
 # Student portal open gaps
 
-Status as of 2026-12-19 17:45 UTC.
+See the [final decisions](cross-portal-workflows.md#final-decision-round) and [school policy items](cross-portal-workflows.md#school-policy-follow-up). Documentation does not establish implementation.
+
+Student integration baseline as of 2026-12-19 17:45 UTC.
 
 This file tracks residual gaps after all three office branches (`student/placement`, `student/work-account`, and `student/recruitment`) merged into `student/portal` at `086d1215`, and the student-scope follow-up work merged at `f64abb16` and `38151b14`.
 
@@ -20,6 +22,15 @@ The following residuals were found after the m2 review pass and fixed in `db6f5f
 - `postAnnouncement` and `updateAnnouncement` in the adviser server bridge accept and forward `requiresAcknowledgment`.
 - The announcement detail page renders `readError` when the background read action fails.
 - Placement-change rows show `Reviewer: Not recorded` when no reviewer exists.
+
+## Shared recruitment changes after the integration baseline
+
+The [representative delivery plan](employer-portal-wbs.md) tracks these changes across both roles. Earlier smoke results do not verify these decisions.
+
+- Align search, bookmarks, application drafts and submissions with location selection, allowance labels and actual closing dates. Remove monetary sorts and posting schedule filters.
+- Replace reservation and hard capacity checks with branch targets and seven-day intake grace. Preserve one confirmed placement per student and independent offer expiry.
+- Preserve previous attempts, optional attendance replies, changed-branch consent and generic competing closures. Never disclose the selected company.
+- Keep external placement access restricted after a company claim. Test denial of all representative access, student document submission, confidential evaluation channels and separate deployment clearance.
 
 ## Open gaps
 

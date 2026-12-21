@@ -4,9 +4,9 @@
 
 The main thread owns product decisions, screen design, dependencies, dispatch and acceptance. Only Pi workers implement or change code, fixtures, tests and migrations. They do not invent layouts, wording, interactions or business rules. A worker reports a missing decision to the main thread and continues independent work. Do not launch nested workers.
 
-## Starting point
+## Original prototype baseline
 
-The first milestone is a reviewable desktop journey using synthetic data. The existing Home route shows a placement summary. The approved inventory covers 39 student routes, including 14 sidebar destinations. A route in the inventory does not imply a working screen.
+The first milestone is a reviewable desktop journey using synthetic data. At the prototype baseline, Home showed a placement summary. See [current gaps](student-portal-open-gaps.md) for later integration evidence. The approved inventory covers 39 student routes, including 14 sidebar destinations. A route in the inventory does not imply a working screen.
 
 | Package | Pi assignment | State | Evidence or exit condition |
 | --- | --- | --- | --- |
@@ -56,14 +56,14 @@ Each ID has one writer at a time. IDs separated by commas in the dependency colu
 | 1.3 | Private files, reusable versions, upload and download checks | 1.1 | Replacing a résumé preserves a submitted copy. Cross-account access fails. |
 | 1.4 | Scoped Inbox, notices, announcements and durable email delivery | 1.1 | Reassignment revokes access. Retried sends do not duplicate messages. |
 | 1.5 | Production shell, Home, profile, settings, support and header integration | 1.2–1.4 | Role and ownership checks, recovery, restricted states, no dead links |
-| 2.1 | Discovery, company profiles, matching, bookmarks and saved searches | 1.5 | Enrollment-independent browsing, live searches, transparent matching and eligibility |
-| 2.2 | Application drafts, interview actions, employer decisions and offers | 2.1 | Preserve attempt history, prevent duplicate submissions and enforce expiry |
-| 2.3 | Shared confirmation transaction and placement snapshots | 1.5 | One placement, accurate reservations, competitor closures, audit and outbox |
+| 2.1 | Discovery, company profiles, matching, bookmarks and saved searches | 1.5 | Branch intake during seven-day grace, target slots, allowance labels and transparent matching |
+| 2.2 | Application drafts, interview actions, Company Representative decisions and offers | 2.1 | One ongoing attempt across locations, optional RSVP, explicit branch consent and independent offer expiry |
+| 2.3 | Shared confirmation transaction and placement snapshots | 1.5 | One placement, no slot reservations, private competitor closures, audit and outbox |
 | 3.1 | External draft, company proposal, duplicate review and evidence | 1.5 | Incomplete drafts persist. Existing verification can be reused. |
-| 3.2 | Company Manager verification, adviser review and revisions | 3.1 | Stale approvals fail. Reviews alone create no placement. |
-| 3.3 | Join internal and external confirmation paths | 2.2, 2.3, 3.2 | Race both confirmations. One placement wins and neither path grants deployment. |
+| 3.2 | Company Auditor verification, adviser review and revisions | 3.1 | Stale approvals fail. Reviews alone create no placement. |
+| 3.3 | Join internal and external confirmation paths | 2.2, 2.3, 3.2 | Race both confirmations. One placement wins and neither path grants deployment. If external confirmation wins, verify that a later company claim exposes no placement or documents to the representative. |
 | 4.1 | Scoped requirements, templates, revisions and adviser decisions | 3.3 | Retain approved files and assigned templates. Test late submissions and waivers. |
-| 4.2 | Complaint routing, independent reviewer, suspension and urgent escalation | 1.5 | Implicated accounts cannot read case metadata, attachments or notices |
+| 4.2 | Company suspension and adviser review | 1.5 | Notify affected parties and preserve active placements for individual review. |
 | 4.3 | Clearance, holds, changes, overrides and official date rules | 4.1, 4.2 | Future clearance blocks attendance. Revise Admin authority and test interrupted placements. |
 | 5.1 | Private journal and attendance intervals | 4.3 | Split shifts survive reload. Overnight, off-schedule and held dates are checked. |
 | 5.2 | WAR generation, signed evidence, weekly decisions and Ledger | 5.1 | Private notes remain untouched. Returned weeks receive no credit until approved. |
@@ -94,3 +94,9 @@ The main thread supplies the ID, prerequisites, exact file allowlist, exclusions
 - For production code, prepare fresh worktrees as documented. Verify use cases against real disposable databases, pure invariants with focused tests and changed browser flows against the guarded test environment. Use the repository check command in isolation and inspect its autofixes. No Playwright against the development database.
 - Verify keyboard order, focus return, long content, errors, pending states, narrow screens, light and dark modes and reduced motion. Record the affected route, state and width with each defect and retest.
 - No live student rollout until cross-role handoffs, file protection, institutional authority, verification evidence, emergency contacts, retention, privacy, signing and evaluation policy are confirmed. Preserve historical data. Do not infer approvals or missing signatures.
+
+## Company Representative integration
+
+Use the [shared acceptance checks](employer-portal-wbs.md#shared-acceptance-checks) for paired evidence. Read the [lifecycle](recruitment-lifecycle.md), [handoffs](cross-portal-workflows.md), [visibility rules](permissions-and-visibility.md) and [notifications](notification-matrix.md) before changing either side. Existing prototype evidence covers the earlier design only. Verify student-entered schedules and supervisor details before clearance. Recheck immediate representative file denial after rejection or withdrawal, draft autosave, the school document minimum, branch selection, independent deadlines and generic competing closures.
+
+For transfers, test approval with a future end date. The student can still browse but cannot submit a new application or external registration until that date takes effect. Verify that prior closed applications stay closed.
