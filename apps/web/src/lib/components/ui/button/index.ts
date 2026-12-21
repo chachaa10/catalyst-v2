@@ -1,10 +1,18 @@
-export { default as Root, default as Button } from "./button.svelte";
+import {
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+  buttonVariants,
+} from "./button-variants.js";
+import Root from "./button.svelte";
 
-export { buttonVariants } from "./variants.js";
-
-export type {
-  ButtonProps,
-  ButtonProps as Props,
-  ButtonSize,
-  ButtonVariant,
-} from "./variants.js";
+export {
+  Root,
+  type ButtonProps as Props,
+  //
+  Root as Button,
+  buttonVariants,
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+};

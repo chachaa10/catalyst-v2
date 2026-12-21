@@ -1,29 +1,34 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { PostingInput } from "@core/modules/internships/domain/posting";
 import type { PostingFacts } from "@core/modules/internships/domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
   canReopenPosting,
-  postingFieldErrors,
+  postingFieldProblems,
   publishBlockOf,
 } from "@core/modules/internships/domain/posting-policy";
-import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
-import type { Actor } from "@core/shared/actor";
 import {
-  conflictError,
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
+  checkRecruitmentGate,
+  isVerificationError,
+} from "@core/modules/verification/verification.public";
+import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
+import {
+  internshipConflictError,
+  internshipDatabaseError,
+  internshipForbiddenError,
+  internshipNotFoundError,
+  internshipValidationError,
+} from "./internship-errors";
+import { recordInternshipAudits } from "./internship-events";
 import { InternshipsRepository } from "./ports/internships-repository";
+import { authorizeInternship, inInternshipTransaction } from "./transaction";
 
 export const listPostingPrograms = Effect.fn("internships.listPostingPrograms")(
   function* listPostingPrograms(input: { actor: Actor }) {
     return yield* Effect.gen(function* listPrograms() {
-      yield* authorize({
+      yield* authorizeInternship({
         action: "create",
         actor: input.actor,
         resource: "posting",
@@ -51,7 +56,7 @@ const authorizeCompanyPosting = Effect.fn(
   postingId?: string;
 }) {
   const scope = companyScopeOf(input.actor);
-  yield* authorize({
+  yield* authorizeInternship({
     action: input.action,
     actor: input.actor,
     resource: "posting",
@@ -61,7 +66,9 @@ const authorizeCompanyPosting = Effect.fn(
   });
 
   if (!scope) {
-    return yield* validationError("The account holds no company scope.");
+    return yield* internshipValidationError(
+      "the_account_holds_no_company_scope"
+    );
   }
 
   return scope;
@@ -94,13 +101,51 @@ const toFields = (input: PostingInput) => {
   };
 };
 
+const requireRecruitmentGate = (input: {
+  companyId: string;
+  userId: string | null;
+}) =>
+  checkRecruitmentGate(input).pipe(
+    Effect.mapError((cause) => {
+      if (!isVerificationError(cause)) {
+        return internshipDatabaseError("read_clearance", cause);
+      }
+
+      if (cause._tag === "VerificationDatabaseError") {
+        return internshipDatabaseError("read_clearance", cause);
+      }
+
+      if (cause._tag === "VerificationForbiddenError") {
+        const { reason } = cause;
+
+        if (
+          reason === "company_suspended" ||
+          reason === "membership_inactive" ||
+          reason === "company_review_missing" ||
+          reason === "company_review_open" ||
+          reason === "company_review_returned" ||
+          reason === "company_review_rejected" ||
+          reason === "representative_review_missing" ||
+          reason === "representative_review_open" ||
+          reason === "representative_review_returned" ||
+          reason === "representative_review_rejected" ||
+          reason === "recruitment_not_allowed"
+        ) {
+          return internshipForbiddenError(reason);
+        }
+      }
+
+      return internshipForbiddenError("recruitment_not_allowed");
+    })
+  );
+
 const ownedFacts = Effect.fn("internships.ownedFacts")(
   function* ownedFacts(input: { actor: Actor; postingId: string }) {
     const repository = yield* InternshipsRepository;
     const facts = yield* repository.getPostingFacts(input.postingId);
 
     if (!facts || facts.companyId !== input.actor.scopeId) {
-      return yield* notFoundError("Posting not found.");
+      return yield* internshipNotFoundError("posting_not_found");
     }
 
     return facts;
@@ -117,24 +162,36 @@ export const createPosting = Effect.fn("internships.createPosting")(
     const fields = toFields(input.input);
 
     if (!fields) {
-      return yield* validationError("Enter a valid date.");
+      return yield* internshipValidationError("enter_a_valid_date");
     }
 
-    const [firstError] = postingFieldErrors(fields);
+    const [firstError] = postingFieldProblems(fields);
 
     if (firstError !== undefined) {
-      return yield* validationError(firstError);
+      return yield* internshipValidationError(firstError);
     }
 
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.createPosting({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: scope.id,
-      input: input.input,
-      programId: fields.programId,
-    });
+    return yield* inInternshipTransaction(
+      "could_not_create_the_posting",
+      Effect.gen(function* createPostingTransaction() {
+        const outcome = yield* repository.createPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: scope.id,
+          input: input.input,
+          programId: fields.programId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_create_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
   }
 );
 
@@ -156,35 +213,47 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
     });
 
     if (!canEditPosting(facts)) {
-      return yield* conflictError(
+      return yield* internshipConflictError(
         facts.applicationCount > 0
-          ? "Close the posting and open a new one after the first application."
-          : "A closed posting does not change."
+          ? "close_the_posting_and_open_a_new_one_after_the_first_application"
+          : "a_closed_posting_does_not_change"
       );
     }
 
     const fields = toFields(input.input);
 
     if (!fields) {
-      return yield* validationError("Enter a valid date.");
+      return yield* internshipValidationError("enter_a_valid_date");
     }
 
-    const [firstError] = postingFieldErrors(fields);
+    const [firstError] = postingFieldProblems(fields);
 
     if (firstError !== undefined) {
-      return yield* validationError(firstError);
+      return yield* internshipValidationError(firstError);
     }
 
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.updatePosting({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: scope.id,
-      input: input.input,
-      postingId: input.postingId,
-      programId: fields.programId,
-    });
+    return yield* inInternshipTransaction(
+      "could_not_save_the_posting",
+      Effect.gen(function* updatePostingTransaction() {
+        const outcome = yield* repository.updatePosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: scope.id,
+          input: input.input,
+          postingId: input.postingId,
+          programId: fields.programId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_save_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
   }
 );
 
@@ -206,21 +275,33 @@ export const publishPosting = Effect.fn("internships.publishPosting")(
     const block = publishBlockOf(facts, DateTime.toDateUtc(now));
 
     if (block) {
-      return yield* conflictError(block.message);
+      return yield* internshipConflictError(block.code);
     }
 
-    yield* checkRecruitmentGate({
+    yield* requireRecruitmentGate({
       companyId: facts.companyId,
       userId: input.actor.userId,
     });
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.publishPosting({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: facts.companyId,
-      postingId: input.postingId,
-    });
+    return yield* inInternshipTransaction(
+      "could_not_publish_the_posting",
+      Effect.gen(function* publishPostingTransaction() {
+        const outcome = yield* repository.publishPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_publish_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
   }
 );
 
@@ -238,8 +319,8 @@ export const closePosting = Effect.fn("internships.closePosting")(
     const reason = input.reason.trim();
 
     if (reason.length < 5) {
-      return yield* validationError(
-        "Write a reason with 5 characters or more."
+      return yield* internshipValidationError(
+        "write_a_reason_with_5_characters_or_more"
       );
     }
 
@@ -249,18 +330,30 @@ export const closePosting = Effect.fn("internships.closePosting")(
     });
 
     if (!canClosePosting(facts)) {
-      return yield* conflictError("Only a published posting closes.");
+      return yield* internshipConflictError("only_a_published_posting_closes");
     }
 
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.closePosting({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: facts.companyId,
-      postingId: input.postingId,
-      reason: reason.slice(0, 500),
-    });
+    return yield* inInternshipTransaction(
+      "could_not_close_the_posting",
+      Effect.gen(function* closePostingTransaction() {
+        const outcome = yield* repository.closePosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+          reason: reason.slice(0, 500),
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_close_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
   }
 );
 
@@ -280,8 +373,8 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
     const now = yield* DateTime.now;
 
     if (!canReopenPosting(facts, DateTime.toDateUtc(now))) {
-      return yield* conflictError(
-        "A posting reopens before its deadline while the term is active."
+      return yield* internshipConflictError(
+        "a_posting_reopens_before_its_deadline_while_the_term_is_active"
       );
     }
 
@@ -291,12 +384,24 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
     });
     const repository = yield* InternshipsRepository;
 
-    return yield* repository.reopenPosting({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      companyId: facts.companyId,
-      postingId: input.postingId,
-    });
+    return yield* inInternshipTransaction(
+      "could_not_reopen_the_posting",
+      Effect.gen(function* reopenPostingTransaction() {
+        const outcome = yield* repository.reopenPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          postingId: input.postingId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_reopen_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
   }
 );
 
@@ -307,7 +412,7 @@ export const listPostings = Effect.fn("internships.listPostings")(
     search: string;
     status?: PostingFacts["status"];
   }) {
-    yield* authorize({
+    yield* authorizeInternship({
       action: "read",
       actor: input.actor,
       resource: "posting",
@@ -333,7 +438,7 @@ export const listPostings = Effect.fn("internships.listPostings")(
 
 export const getPosting = Effect.fn("internships.getPosting")(
   function* getPosting(input: { actor: Actor; postingId: string }) {
-    yield* authorize({
+    yield* authorizeInternship({
       action: "read",
       actor: input.actor,
       resource: "posting",
@@ -344,14 +449,16 @@ export const getPosting = Effect.fn("internships.getPosting")(
     const posting = yield* repository.getPosting(input.postingId);
 
     if (!posting) {
-      return yield* notFoundError("Posting not found.");
+      return yield* internshipNotFoundError("posting_not_found");
     }
 
     if (
       input.actor.role === "employer" &&
       posting.companyId !== input.actor.scopeId
     ) {
-      return yield* forbiddenError("The posting belongs to another company.");
+      return yield* internshipForbiddenError(
+        "the_posting_belongs_to_another_company"
+      );
     }
 
     if (input.actor.role === "student") {
@@ -364,7 +471,7 @@ export const getPosting = Effect.fn("internships.getPosting")(
       });
 
       if (!visible.some((row) => row.id === input.postingId)) {
-        return yield* notFoundError("Posting not found.");
+        return yield* internshipNotFoundError("posting_not_found");
       }
     }
 

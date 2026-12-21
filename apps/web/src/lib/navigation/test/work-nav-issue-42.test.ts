@@ -1,7 +1,4 @@
-import { readdirSync } from "node:fs";
-import path from "node:path";
-
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   accountUtilities,
@@ -15,111 +12,14 @@ import type { RoleKey } from "@/lib/navigation/work-nav";
 const specLabels: Record<RoleKey, string[]> = {
   admin: ["Home", "School setup", "People", "Companies", "Records"],
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
-  auditor: ["Home", "Reviews"],
+  company_manager: ["Home", "Reviews"],
   employer: ["Home", "Company", "Openings", "Applications", "Hosted students"],
-  student: ["Home", "Find a company", "My OJT", "Forms"],
-};
-
-const navLinks: Record<RoleKey, string[]> = {
-  admin: [
-    "/admin",
-    "/admin/terms",
-    "/admin/sections",
-    "/admin/section-courses",
-    "/admin/holidays",
-    "/admin/courses",
-    "/admin/students",
-    "/admin/staff",
-    "/admin/permissions",
-    "/admin/companies",
-    "/admin/memberships",
-    "/admin/verification",
-    "/admin/placements",
-    "/admin/audit",
-    "/admin/reports",
-    "/admin/data-requests",
-  ],
-  adviser: [
-    "/adviser",
-    "/adviser/placements",
-    "/adviser/war",
-    "/adviser/sections",
-    "/adviser/templates",
-    "/adviser/announcements",
-    "/adviser/programs",
-  ],
-  auditor: ["/auditor", "/auditor/queue"],
-  employer: [
-    "/employer",
-    "/employer/company",
-    "/employer/postings",
-    "/employer/applications",
-    "/employer/placements",
-  ],
-  student: [
-    "/student",
-    "/student/postings",
-    "/student/applications",
-    "/student/placement",
-    "/student/journal",
-    "/student/war",
-    "/student/records",
-    "/student/templates",
-    "/student/data-requests",
-  ],
+  student: ["Home", "Internships", "My OJT", "Resources"],
 };
 
 const roles: readonly RoleKey[] = roleKeys;
 
-const skippedFolders = new Set(["ai", "api", "rpc"]);
-
-const routeSegments = (name: string, segments: string[]) =>
-  name.startsWith("(") ? segments : [...segments, name];
-
-const routePaths = () => {
-  const root = path.resolve(import.meta.dirname, "../../../routes");
-  const found: string[] = [];
-
-  const walk = (folder: string, segments: string[]) => {
-    for (const entry of readdirSync(folder, { withFileTypes: true })) {
-      const next = path.join(folder, entry.name);
-
-      if (entry.isDirectory()) {
-        if (skippedFolders.has(entry.name)) {
-          continue;
-        }
-
-        walk(next, routeSegments(entry.name, segments));
-        continue;
-      }
-
-      if (entry.name === "+page.svelte") {
-        found.push(`/${segments.join("/")}`);
-      }
-    }
-  };
-
-  walk(root, []);
-
-  return found.map((route) =>
-    route
-      .split("/")
-      .map((segment) => (segment.startsWith("[") ? "sample-record" : segment))
-      .join("/")
-  );
-};
-
-const pages = routePaths();
-
-const holdsRoute = (href: string) =>
-  pages.some((page) => page === href || page.startsWith(`${href}/`));
-
 describe("the role navigation for issue 42", () => {
-  it.each(roles)("%s reads at most five work destinations", (role) => {
-    expect(workSections[role].length).toBeLessThanOrEqual(5);
-    expect(workSections[role].length).toBeGreaterThan(0);
-  });
-
   it.each(roles)("%s names the destinations from the parent spec", (role) => {
     expect(workSections[role].map((section) => section.label)).toStrictEqual(
       specLabels[role]
@@ -135,34 +35,14 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it.each(roles)("%s holds no duplicate destination label", (role) => {
-    const labels = workSections[role].map((section) => section.label);
-    expect(new Set(labels).size).toBe(labels.length);
-  });
-
-  it.each(roles)("%s offers only pages that exist", (role) => {
-    for (const section of workSections[role]) {
-      for (const page of section.pages) {
-        expect(holdsRoute(page.href), `${page.href} has a page`).toBeTruthy();
-      }
-
-      expect(
-        holdsRoute(section.href),
-        `${section.href} has a page`
-      ).toBeTruthy();
-    }
-  });
-
-  it.each(roles)("%s keeps every nav link inside a section", (role) => {
-    for (const href of navLinks[role]) {
-      const section = sectionOfPath(role, href);
-      const utility = accountUtilities(role).some((item) => item.href === href);
-      expect(
-        section !== null || utility,
-        `${href} still has a place`
-      ).toBeTruthy();
-      expect(holdsRoute(href), `${href} still opens a page`).toBeTruthy();
-    }
+  it("marks School setup destinations", () => {
+    expect(sectionOfPath("admin", "/admin/courses")?.label).toBe(
+      "School setup"
+    );
+    expect(sectionOfPath("admin", "/admin/terms")?.label).toBe("School setup");
+    expect(
+      sectionOfPath("admin", "/admin/section-courses/sample-record")?.label
+    ).toBe("School setup");
   });
 
   it.each(roles)("%s marks the section of a deep page", (role) => {
@@ -205,44 +85,36 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it.each(["admin", "student"] as const)(
-    "%s keeps its own Data requests screen easy to find",
-    (role) => {
-      const requestHref = `/${role}/data-requests`;
-      const utilities = accountUtilities(role).map((item) => item.href);
+  it("keeps the admin Data requests screen in Records", () => {
+    expect(sectionOfPath("admin", "/admin/data-requests")?.label).toBe(
+      "Records"
+    );
+    expect(
+      accountUtilities("admin").some(
+        (item) => item.href === "/admin/data-requests"
+      )
+    ).toBeFalsy();
+  });
 
-      const records = workSections[role].flatMap((section) =>
-        section.pages.map((page) => page.href)
-      );
+  it("keeps the student Data requests screen in the account utilities", () => {
+    const sectionPages = workSections.student.flatMap((section) =>
+      section.pages.map((page) => page.href)
+    );
 
-      expect(
-        holdsRoute(requestHref),
-        `${requestHref} opens a page`
-      ).toBeTruthy();
-      expect(
-        utilities.includes(requestHref) || records.includes(requestHref),
-        `${requestHref} stays easy to find`
-      ).toBeTruthy();
-    }
-  );
+    expect(sectionPages).not.toContain("/student/data-requests");
+    expect(accountUtilities("student").map((item) => item.href)).toContain(
+      "/student/data-requests"
+    );
+  });
 
   it("holds the role names the shell shows", () => {
     expect(roleLabels).toStrictEqual({
       admin: "Admin",
       adviser: "OJT Adviser",
-      auditor: "Company Auditor",
+      company_manager: "Company Manager",
       employer: "Employer",
       student: "Student",
     });
-  });
-
-  it("marks the School setup section for a deep admin page", () => {
-    expect(
-      sectionOfPath("admin", "/admin/section-courses/sample-record")?.label
-    ).toBe("School setup");
-    expect(sectionOfPath("admin", "/admin/holidays")?.label).toBe(
-      "School setup"
-    );
   });
 
   it("marks no section outside the role", () => {

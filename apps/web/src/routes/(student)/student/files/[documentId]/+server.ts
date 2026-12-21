@@ -1,20 +1,25 @@
+import { openPrivateFile } from "@catalyst-v2/core/documents";
 import { error } from "@sveltejs/kit";
 
-import { actorForRequest } from "#lib/server/ojt/actor.server.js";
-import { privateDownload } from "#lib/server/ojt/private-download.server.js";
-import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
-import { readOwnFile } from "#lib/server/ojt/student.server.js";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
+import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ locals, params }) => {
-  const actor = await actorForRequest(locals.session, "student");
+  const actor = await requireStudent(locals);
 
-  const grant = await readOwnFile({ actor, documentId: params.documentId });
+  const result = await runServerEffect(
+    openPrivateFile({ actor, documentId: params.documentId })
+  );
 
-  if ("failure" in grant) {
-    error(ojtFailureStatus(grant.failure), grant.failure.message);
+  if (!result.ok) {
+    error(404, "The file is not available.");
   }
 
-  return await privateDownload(grant.value);
+  return await privateDownload({
+    fileName: result.value.fileName,
+    storageKey: result.value.storageKey,
+  });
 };

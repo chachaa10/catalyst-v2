@@ -84,19 +84,19 @@ export const eligibilityProblems = (facts: EligibilityFacts) => {
   const problems: string[] = [];
 
   if (facts.profileProgramId !== facts.postingProgramId) {
-    problems.push("The posting is for another program.");
+    problems.push("posting_program_mismatch");
   }
 
   if (facts.yearLevel < facts.ojtStartYear) {
-    problems.push("The posting needs a higher year level.");
+    problems.push("posting_year_level_too_low");
   }
 
   if (!facts.enrolledInTerm) {
-    problems.push("The student is not enrolled in the active term.");
+    problems.push("enrollment_required");
   }
 
   if (facts.activePlacement) {
-    problems.push("The student already holds an active placement.");
+    problems.push("ongoing_placement_exists");
   }
 
   return problems;
@@ -104,6 +104,17 @@ export const eligibilityProblems = (facts: EligibilityFacts) => {
 
 export const consentText =
   "I agree that the company may read my resume and endorsement letter.";
+
+export const sharingAcknowledgmentText =
+  "I agree to share my resume, endorsement letter and application details with this employer for this application.";
+
+export const applicationAcknowledgmentVersion = "1";
+
+export const resumeMaxBytes = 5 * 1024 * 1024;
+
+export const endorsementMaxBytes = 10 * 1024 * 1024;
+
+export const coverNoteMaxLength = 1000;
 
 export const offerDeadlineIsValid = (deadline: Date, now: Date = new Date()) =>
   deadline.getTime() > now.getTime();

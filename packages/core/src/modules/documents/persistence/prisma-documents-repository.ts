@@ -1,364 +1,1120 @@
-import type { Database } from "@catalyst-v2/db";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import { randomUUID } from "node:crypto";
+
+import type { Prisma } from "@catalyst-v2/db/generated";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import {
+  documentDatabaseError,
+  documentForbiddenError,
+  documentNotFoundError,
+  isDocumentError,
+} from "@core/modules/documents/application/document-errors";
+import type { DocumentDatabaseReason } from "@core/modules/documents/application/document-errors";
 import type {
+  CreateLibraryFileInput,
+  CreateLibraryFileResult,
   DocumentUploadInput,
   DocumentsRepository,
-  FileAccess,
   PrivateFile,
 } from "@core/modules/documents/application/ports/documents-repository";
-import {
-  documentTypes,
-  scanStatuses,
+import type {
+  DocumentType,
+  ScanStatus,
 } from "@core/modules/documents/domain/file-policy";
-import type { ErrorCode } from "@core/shared/errors";
-import { AppError, databaseError } from "@core/shared/errors";
-import { Effect } from "effect";
+import type {
+  LibraryFileKind,
+  LibraryFileRow,
+  LibraryWorkspaceData,
+} from "@core/modules/documents/domain/library-policy";
+import { toBigIntId } from "@core/shared/keys";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import type { DatabaseClient } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { Effect, pipe, Result } from "effect";
 
-import { getUploadOwner } from "./prisma-upload-owner";
-
-const fileSelect = {
-  declaredType: true,
-  fileName: true,
-  id: true,
-  ownerId: true,
-  ownerType: true,
-  scanStatus: true,
-  sizeBytes: true,
-  storageKey: true,
-  type: true,
-} as const;
+import {
+  companyDocumentOwnerRowSchema,
+  createdFileRowSchema,
+  entitySlugRowSchema,
+  fileRecordSchema,
+  idRowSchema,
+  libraryCreatedFileRowSchema,
+  libraryFileRowSchema,
+  placementSlugRowSchema,
+  profileResumeIdRowSchema,
+  profileResumeRowSchema,
+  profileUserIdRowSchema,
+  slugRowSchema,
+  submissionVersionOwnerRowSchema,
+} from "./documents-row-schemas";
+import { getUploadOwner } from "./prisma-upload-owner.js";
 
 type DocumentsRepositoryContract = typeof DocumentsRepository.Service;
 
-class RepositoryFailureError extends Error {
-  readonly code: ErrorCode;
-
-  constructor(code: ErrorCode, message: string) {
-    super(message);
-    this.code = code;
-    this.name = "RepositoryFailureError";
-  }
-}
+const fileSelect = {
+  id: true,
+  mimeType: true,
+  originalFilename: true,
+  scanStatus: true,
+  sizeBytes: true,
+  slug: true,
+  storageKey: true,
+  uploadedById: true,
+} as const;
 
 interface FileRecord {
-  declaredType: string;
-  fileName: string;
-  id: string;
+  id: bigint;
+  mimeType: string;
+  originalFilename: string;
+  scanStatus: string;
+  sizeBytes: bigint;
+  slug: string;
+  storageKey: string;
+  uploadedById: bigint;
+}
+
+const companyDocumentTypes = {
+  business_permit: "business_license",
+  other: "other",
+  proof_of_authority: "representative_authority",
+  registration: "registration",
+  tax_id: "other",
+} as const satisfies Record<string, DocumentType>;
+
+interface DerivedOwner {
   ownerId: string;
   ownerType: string;
-  scanStatus: string;
-  sizeBytes: number;
-  storageKey: string;
-  type: string;
+  type: DocumentType;
 }
 
-const isOneOf = <T extends string>(
-  values: readonly T[],
-  value: string
-): value is T => values.some((candidate) => candidate === value);
+type OwnerDerivation = (
+  db: DatabaseClient,
+  fileId: bigint
+) => Promise<Result.Result<DerivedOwner | null, RowDecodeError>>;
 
-const requireOneOf = <T extends string>(
-  values: readonly T[],
-  value: string,
-  label: string
-) => {
-  if (!isOneOf(values, value)) {
-    throw new RepositoryFailureError(
-      "DATABASE",
-      `The stored ${label} is unknown.`
-    );
-  }
-
-  return value;
-};
-
-const toFile = (record: FileRecord) => ({
-  declaredType: record.declaredType,
-  fileName: record.fileName,
-  id: record.id,
-  ownerId: record.ownerId,
-  ownerType: record.ownerType,
-  scanStatus: requireOneOf(scanStatuses, record.scanStatus, "scan status"),
-  sizeBytes: record.sizeBytes,
-  storageKey: record.storageKey,
-  type: requireOneOf(documentTypes, record.type, "document type"),
-});
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof RepositoryFailureError) {
-    return new AppError({ code: cause.code, message: cause.message });
-  }
-
-  return cause instanceof AppError ? cause : databaseError(fallback);
-};
-
-const activeMembership = async (
-  db: Database,
-  input: { companyId: string; userId: string }
-) =>
-  await db.companyMembership.findFirst({
-    select: { id: true },
-    where: {
-      companyId: input.companyId,
-      status: "active",
-      userId: input.userId,
-    },
+const fromStudentProfile: OwnerDerivation = async (db, fileId) => {
+  const profileRow = await db.studentProfile.findFirst({
+    select: { userId: true },
+    where: { resumeFileId: fileId },
   });
 
-interface AccessInput {
-  actorId: string;
+  if (profileRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(profileUserIdRowSchema, profileRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: String(decoded.success.userId),
+    ownerType: "student_profile",
+    type: "resume",
+  } satisfies DerivedOwner);
+};
+
+const fromApplication: OwnerDerivation = async (db, fileId) => {
+  const applicationRow = await db.application.findFirst({
+    select: { slug: true },
+    where: { resumeFileId: fileId },
+  });
+
+  if (applicationRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(slugRowSchema, applicationRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.slug,
+    ownerType: "application",
+    type: "resume",
+  } satisfies DerivedOwner);
+};
+
+const fromCompanyDocument: OwnerDerivation = async (db, fileId) => {
+  const documentRow = await db.companyDocument.findFirst({
+    select: { company: { select: { slug: true } }, documentType: true },
+    where: { fileId },
+  });
+
+  if (documentRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(companyDocumentOwnerRowSchema, documentRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const document = decoded.success;
+
+  return Result.succeed({
+    ownerId: document.company.slug,
+    ownerType: "company",
+    type:
+      Object.entries(companyDocumentTypes).find(
+        ([key]) => key === document.documentType
+      )?.[1] ?? "other",
+  } satisfies DerivedOwner);
+};
+
+const fromCompanyLogo: OwnerDerivation = async (db, fileId) => {
+  const companyRow = await db.company.findFirst({
+    select: { slug: true },
+    where: { logoFileId: fileId },
+  });
+
+  if (companyRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(slugRowSchema, companyRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.slug,
+    ownerType: "company",
+    type: "other",
+  } satisfies DerivedOwner);
+};
+
+const fromSubmissionVersion: OwnerDerivation = async (db, fileId) => {
+  const versionRow = await db.documentSubmissionVersion.findFirst({
+    select: {
+      submission: { select: { placement: { select: { slug: true } } } },
+    },
+    where: { fileId },
+  });
+
+  if (versionRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(submissionVersionOwnerRowSchema, versionRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.submission.placement.slug,
+    ownerType: "placement",
+    type: "other",
+  } satisfies DerivedOwner);
+};
+
+const fromRequirementTemplate: OwnerDerivation = async (db, fileId) => {
+  const templateRow = await db.requirementTemplate.findFirst({
+    select: { slug: true },
+    where: { fileId },
+  });
+
+  if (templateRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(slugRowSchema, templateRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.slug,
+    ownerType: "requirement_template",
+    type: "ojt_template",
+  } satisfies DerivedOwner);
+};
+
+const fromWeeklyReport: OwnerDerivation = async (db, fileId) => {
+  const reportRow = await db.weeklyReport.findFirst({
+    select: { placement: { select: { slug: true } } },
+    where: { supportingFileId: fileId },
+  });
+
+  if (reportRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(placementSlugRowSchema, reportRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.placement.slug,
+    ownerType: "placement",
+    type: "weekly_report",
+  } satisfies DerivedOwner);
+};
+
+const fromTimeRecord: OwnerDerivation = async (db, fileId) => {
+  const recordRow = await db.timeRecord.findFirst({
+    select: { placement: { select: { slug: true } } },
+    where: { supportingEvidenceFileId: fileId },
+  });
+
+  if (recordRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(placementSlugRowSchema, recordRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    ownerId: decoded.success.placement.slug,
+    ownerType: "placement",
+    type: "other",
+  } satisfies DerivedOwner);
+};
+
+const derivations: readonly OwnerDerivation[] = [
+  fromStudentProfile,
+  fromApplication,
+  fromCompanyDocument,
+  fromCompanyLogo,
+  fromSubmissionVersion,
+  fromRequirementTemplate,
+  fromWeeklyReport,
+  fromTimeRecord,
+];
+
+type OwnerDerivationAt = (
+  db: DatabaseClient,
+  fileId: bigint,
+  index: number
+) => Promise<Result.Result<DerivedOwner | null, RowDecodeError>>;
+
+const deriveOwnerAt: OwnerDerivationAt = async (db, fileId, index) => {
+  const derive = derivations[index];
+
+  if (derive === undefined) {
+    return Result.succeed(null);
+  }
+
+  const ownerResult = await derive(db, fileId);
+
+  if (Result.isFailure(ownerResult)) {
+    return Result.fail(ownerResult.failure);
+  }
+
+  if (ownerResult.success !== null) {
+    return Result.succeed(ownerResult.success);
+  }
+
+  return await deriveOwnerAt(db, fileId, index + 1);
+};
+
+const deriveOwner = async (db: DatabaseClient, file: FileRecord) => {
+  const owner = await deriveOwnerAt(db, file.id, 0);
+
+  return pipe(
+    owner,
+    Result.map(
+      (value) =>
+        value ??
+        ({
+          ownerId: String(file.uploadedById),
+          ownerType: "unowned",
+          type: "other",
+        } satisfies DerivedOwner)
+    )
+  );
+};
+
+const toPrivateFile = (recordInput: FileRecord, owner: DerivedOwner) =>
+  Result.map(decodeRowResult(fileRecordSchema, recordInput), (record) => {
+    const scanStatus: ScanStatus =
+      record.scanStatus === "clean" || record.scanStatus === "infected"
+        ? record.scanStatus
+        : "pending";
+
+    return {
+      declaredType: record.mimeType,
+      fileName: record.originalFilename,
+      id: record.slug,
+      ownerId: owner.ownerId,
+      ownerType: owner.ownerType,
+      scanStatus,
+      sizeBytes: Number(record.sizeBytes),
+      storageKey: record.storageKey,
+      type: owner.type,
+    } satisfies PrivateFile;
+  });
+
+interface ActorLike {
   role: string;
-  scopeId: string | null;
+  userId: string;
 }
 
-const accessForStudent = async (
-  db: Database,
-  input: AccessInput,
-  file: PrivateFile,
-  scope: string,
-  denied: FileAccess
+const studentAllows = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  owner: DerivedOwner
 ) => {
-  const profile = await db.studentProfile.findUnique({
-    select: { id: true },
-    where: { userId: input.actorId },
-  });
-
-  if (!profile) {
-    return denied;
+  if (owner.ownerType === "student_profile") {
+    return owner.ownerId === String(actorId);
   }
 
-  if (file.ownerType === "student_profile") {
-    return { allowed: file.ownerId === profile.id, file, scope };
-  }
-
-  if (file.ownerType === "placement") {
+  if (owner.ownerType === "placement") {
     const placement = await db.placement.findFirst({
       select: { id: true },
-      where: { id: file.ownerId, profileId: profile.id },
+      where: { slug: owner.ownerId, studentId: actorId },
     });
 
-    return { allowed: placement !== null, file, scope };
+    return placement !== null;
   }
 
-  return denied;
+  if (owner.ownerType === "unowned") {
+    return owner.ownerId === String(actorId);
+  }
+
+  return false;
 };
 
-const accessForAdviser = async (
-  db: Database,
-  input: AccessInput,
-  file: PrivateFile,
-  scope: string,
-  denied: FileAccess
+const adviserAllows = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  owner: DerivedOwner
 ) => {
-  if (file.ownerType === "placement") {
+  if (owner.ownerType === "placement") {
     const placement = await db.placement.findFirst({
       select: { id: true },
-      where: { adviserId: input.actorId, id: file.ownerId },
+      where: { adviserId: actorId, slug: owner.ownerId },
     });
 
-    return { allowed: placement !== null, file, scope };
+    return placement !== null;
   }
 
-  if (file.ownerType === "section_course") {
-    const sectionCourse = await db.sectionCourse.findFirst({
+  if (owner.ownerType === "requirement_template") {
+    const template = await db.requirementTemplate.findFirst({
       select: { id: true },
-      where: { adviserId: input.actorId, id: file.ownerId },
+      where: { slug: owner.ownerId, uploadedById: actorId },
     });
 
-    return { allowed: sectionCourse !== null, file, scope };
+    return template !== null;
   }
 
-  return denied;
+  return false;
 };
 
-const accessForEmployer = async (
-  db: Database,
-  input: AccessInput,
-  file: PrivateFile,
-  documentId: string,
-  scope: string,
-  denied: FileAccess
+const employerAllows = async (
+  db: DatabaseClient,
+  actorId: bigint,
+  owner: DerivedOwner
 ) => {
-  if (input.scopeId === null || input.scopeId.length === 0) {
-    return denied;
+  if (owner.ownerType === "company") {
+    const company = await db.company.findFirst({
+      select: { id: true },
+      where: { employerUserId: actorId, slug: owner.ownerId },
+    });
+
+    return company !== null;
   }
 
-  const membership = await activeMembership(db, {
-    companyId: input.scopeId,
-    userId: input.actorId,
-  });
-
-  if (!membership) {
-    return denied;
-  }
-
-  if (file.ownerType === "company") {
-    return { allowed: file.ownerId === input.scopeId, file, scope };
-  }
-
-  const application = await db.application.findFirst({
-    select: { id: true },
-    where: {
-      consentWithdrawnAt: null,
-      OR: [
-        { endorsementDocumentId: documentId },
-        { resumeDocumentId: documentId },
-      ],
-      posting: { companyId: input.scopeId },
-    },
-  });
-
-  return { allowed: application !== null, file, scope };
-};
-
-const accessForAuditor = async (
-  db: Database,
-  input: AccessInput,
-  file: PrivateFile,
-  documentId: string,
-  scope: string
-) => {
-  const evidence = await db.recruitmentEvidence.findFirst({
-    select: { documentId: true },
-    where: {
-      documentId,
-      submission: {
-        request: {
-          conflicts: { none: { auditorId: input.actorId } },
-          OR: [
-            { auditorId: input.actorId },
-            { auditorId: null, closedAt: null },
-          ],
-        },
+  if (owner.ownerType === "application") {
+    const application = await db.application.findFirst({
+      select: { id: true },
+      where: {
+        posting: { company: { employerUserId: actorId } },
+        slug: owner.ownerId,
       },
+    });
+
+    return application !== null;
+  }
+
+  return false;
+};
+
+const isAllowed = async (
+  db: DatabaseClient,
+  actor: ActorLike,
+  owner: DerivedOwner
+) => {
+  const actorId = toBigIntId(actor.userId);
+
+  if (actorId === null) {
+    return false;
+  }
+
+  if (actor.role === "company_manager") {
+    return owner.ownerType === "company";
+  }
+
+  if (actor.role === "student") {
+    return await studentAllows(db, actorId, owner);
+  }
+
+  if (actor.role === "adviser") {
+    return await adviserAllows(db, actorId, owner);
+  }
+
+  if (actor.role === "employer") {
+    return await employerAllows(db, actorId, owner);
+  }
+
+  return false;
+};
+
+const notFoundError = (reason: "student_record") =>
+  documentNotFoundError(reason);
+
+const asDocumentError = (cause: unknown, reason: DocumentDatabaseReason) =>
+  isDocumentError(cause) ? cause : documentDatabaseError(reason, cause);
+
+const decode = <A>(
+  reason: DocumentDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asDocumentError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: DocumentDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asDocumentError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
+const libraryScanStatus = (status: string) => {
+  if (status === "clean") {
+    return "clean";
+  }
+
+  if (status === "infected") {
+    return "infected";
+  }
+
+  return "pending";
+};
+
+const toLibraryFile = (
+  rowInput: {
+    createdAt: Date;
+    mimeType: string;
+    originalFilename: string;
+    scanStatus: string;
+    sizeBytes: bigint;
+    slug: string;
+  },
+  kind: LibraryFileKind
+) =>
+  Result.map(
+    decodeRowResult(libraryFileRowSchema, rowInput),
+    (row) =>
+      ({
+        createdAt: row.createdAt.toISOString(),
+        fileName: row.originalFilename,
+        id: row.slug,
+        kind,
+        mimeType: row.mimeType,
+        scanStatus: libraryScanStatus(row.scanStatus),
+        sizeBytes: Number(row.sizeBytes),
+      }) satisfies LibraryFileRow
+  );
+
+const libraryFileSelect = {
+  createdAt: true,
+  mimeType: true,
+  originalFilename: true,
+  scanStatus: true,
+  sizeBytes: true,
+  slug: true,
+} as const;
+
+const libraryDocumentTypes = (kind: LibraryFileKind) =>
+  kind === "supporting" || kind === "previous_resume" ? "other" : "resume";
+
+const emptyLibrary = () =>
+  ({
+    currentResume: null,
+    previousResumes: [],
+    supporting: [],
+  }) satisfies LibraryWorkspaceData;
+
+const auditEntitySlugs = async (
+  db: DatabaseClient,
+  userId: bigint,
+  action: NonNullable<Prisma.AuditLogWhereInput["action"]>
+) => {
+  const rows = await db.auditLog.findMany({
+    select: { entitySlug: true },
+    where: { action, actorId: userId, entityType: "file" },
+  });
+
+  return Result.all(
+    rows.map((row) => decodeRowResult(entitySlugRowSchema, row))
+  );
+};
+
+const libraryPreviousFiles = async (
+  db: DatabaseClient,
+  userId: bigint,
+  previousSlugs: ReadonlySet<string>,
+  photoSlugs: ReadonlySet<string>
+) => {
+  if (previousSlugs.size === 0) {
+    return Result.succeed([]);
+  }
+
+  const where: Prisma.FileWhereInput = {
+    uploadedById: userId,
+    visibility: "private",
+    slug: { in: [...previousSlugs] },
+  };
+
+  if (photoSlugs.size > 0) {
+    where.slug = { in: [...previousSlugs], notIn: [...photoSlugs] };
+  }
+
+  const rows = await db.file.findMany({
+    orderBy: { createdAt: "desc" },
+    select: libraryFileSelect,
+    where,
+  });
+
+  return Result.all(
+    rows.map((row) => decodeRowResult(libraryFileRowSchema, row))
+  );
+};
+
+const librarySupportingFiles = async (
+  db: DatabaseClient,
+  userId: bigint,
+  excludedSlugs: readonly string[]
+) => {
+  const where: Prisma.FileWhereInput = {
+    accountCorrectionRequests: { none: {} },
+    announcementFiles: { none: {} },
+    applications: { none: {} },
+    companies: { none: {} },
+    companyChangeRequests: { none: {} },
+    companyDocuments: { none: {} },
+    documentSubmissionVersions: { none: {} },
+    employerClaims: { none: {} },
+    externalPlacementRequests: { none: {} },
+    requirementTemplates: { none: {} },
+    studentProfiles: { none: {} },
+    threadMessageFiles: { none: {} },
+    timeRecords: { none: {} },
+    uploadedById: userId,
+    visibility: "private",
+    weeklyReports: { none: {} },
+  };
+
+  if (excludedSlugs.length > 0) {
+    where.slug = { notIn: [...excludedSlugs] };
+  }
+
+  const rows = await db.file.findMany({
+    orderBy: { createdAt: "desc" },
+    select: libraryFileSelect,
+    where,
+  });
+
+  return Result.all(
+    rows.map((row) => decodeRowResult(libraryFileRowSchema, row))
+  );
+};
+
+interface ResumeState {
+  profile: {
+    id: bigint;
+    resumeFile: {
+      createdAt: Date;
+      mimeType: string;
+      originalFilename: string;
+      scanStatus: string;
+      sizeBytes: bigint;
+      slug: string;
+    } | null;
+  } | null;
+  replacedResume: LibraryFileRow | null;
+}
+
+interface AccessResult {
+  allowed: boolean;
+  file: PrivateFile | null;
+  scope: string;
+}
+
+const libraryStudentFor = async (db: DatabaseClient, actorId: string) => {
+  const userId = toBigIntId(actorId);
+
+  if (userId === null) {
+    throw notFoundError("student_record");
+  }
+
+  const user = await db.user.findFirst({
+    select: { id: true },
+    where: {
+      archivedAt: null,
+      id: userId,
+      role: "student",
     },
   });
 
-  return { allowed: evidence !== null, file, scope };
+  if (user === null) {
+    throw notFoundError("student_record");
+  }
+
+  return decodeRowResult(idRowSchema, user);
 };
 
-const accessFor = async (
-  db: Database,
-  input: AccessInput,
-  file: PrivateFile,
-  documentId: string
+const libraryResumeState: (
+  db: DatabaseClient,
+  input: CreateLibraryFileInput,
+  userId: bigint
+) => Promise<Result.Result<ResumeState, RowDecodeError>> = async (
+  db,
+  input,
+  userId
 ) => {
-  const scope = file.ownerType;
-  const denied: FileAccess = { allowed: false, file, scope };
-
-  if (input.role === "student") {
-    return await accessForStudent(db, input, file, scope, denied);
+  if (input.kind !== "resume") {
+    return Result.succeed({
+      profile: null,
+      replacedResume: null,
+    } satisfies ResumeState);
   }
 
-  if (input.role === "adviser") {
-    return await accessForAdviser(db, input, file, scope, denied);
+  const profileRow = await db.studentProfile.findUnique({
+    select: {
+      id: true,
+      resumeFile: { select: libraryFileSelect },
+    },
+    where: { userId },
+  });
+
+  const profileResult =
+    profileRow === null
+      ? Result.succeed(null)
+      : decodeRowResult(profileResumeIdRowSchema, profileRow);
+
+  if (Result.isFailure(profileResult)) {
+    return Result.fail(profileResult.failure);
   }
 
-  if (input.role === "employer") {
-    return await accessForEmployer(db, input, file, documentId, scope, denied);
+  const profile = profileResult.success;
+
+  if (profile === null) {
+    throw notFoundError("student_record");
   }
 
-  if (input.role === "auditor" && file.ownerType === "company") {
-    return await accessForAuditor(db, input, file, documentId, scope);
+  if (profile.resumeFile === null) {
+    return Result.succeed({
+      profile,
+      replacedResume: null,
+    } satisfies ResumeState);
   }
 
-  return denied;
+  return pipe(
+    toLibraryFile(profile.resumeFile, "previous_resume"),
+    Result.map(
+      (value) =>
+        ({
+          profile,
+          replacedResume: value,
+        }) satisfies ResumeState
+    )
+  );
 };
 
-export const createPrismaDocumentsRepository = (db: Database) =>
+const loadLibraryWorkspace = async (db: DatabaseClient, actorId: string) => {
+  const userId = toBigIntId(actorId);
+
+  if (userId === null) {
+    return Result.succeed(emptyLibrary());
+  }
+
+  const profileRow = await db.studentProfile.findUnique({
+    select: {
+      resumeFile: { select: libraryFileSelect },
+    },
+    where: { userId },
+  });
+
+  if (profileRow === null) {
+    return Result.succeed(emptyLibrary());
+  }
+
+  const profileResult = decodeRowResult(profileResumeRowSchema, profileRow);
+
+  if (Result.isFailure(profileResult)) {
+    return Result.fail(profileResult.failure);
+  }
+
+  const profile = profileResult.success;
+
+  const photoLogsResult = await auditEntitySlugs(db, userId, {
+    in: ["profile.photo.update", "profile.photo.remove"],
+  });
+
+  const replacementsResult = await auditEntitySlugs(
+    db,
+    userId,
+    "document.library_replace"
+  );
+
+  const logs = Result.all({
+    photoLogs: photoLogsResult,
+    replacements: replacementsResult,
+  });
+
+  if (Result.isFailure(logs)) {
+    return Result.fail(logs.failure);
+  }
+
+  const photoSlugs = new Set(
+    logs.success.photoLogs.flatMap((row) =>
+      row.entitySlug === null ? [] : [row.entitySlug]
+    )
+  );
+
+  const previousSlugs = new Set(
+    logs.success.replacements.flatMap((row) =>
+      row.entitySlug === null ? [] : [row.entitySlug]
+    )
+  );
+
+  const excludedSlugs = [...new Set([...photoSlugs, ...previousSlugs])];
+
+  const previousFilesResult = await libraryPreviousFiles(
+    db,
+    userId,
+    previousSlugs,
+    photoSlugs
+  );
+
+  const supportingFilesResult = await librarySupportingFiles(
+    db,
+    userId,
+    excludedSlugs
+  );
+
+  const files = Result.all({
+    previousFiles: previousFilesResult,
+    supportingFiles: supportingFilesResult,
+  });
+
+  if (Result.isFailure(files)) {
+    return Result.fail(files.failure);
+  }
+
+  const previousResumes = Result.all(
+    files.success.previousFiles.map((file) =>
+      toLibraryFile(file, "previous_resume")
+    )
+  );
+
+  const supporting = Result.all(
+    files.success.supportingFiles.map((file) =>
+      toLibraryFile(file, "supporting")
+    )
+  );
+
+  const currentResume =
+    profile.resumeFile === null
+      ? Result.succeed(null)
+      : toLibraryFile(profile.resumeFile, "resume");
+
+  const workspace = Result.all({
+    currentResume,
+    previousResumes,
+    supporting,
+  });
+
+  return pipe(
+    workspace,
+    Result.map(
+      (value) =>
+        ({
+          currentResume: value.currentResume,
+          previousResumes: value.previousResumes,
+          supporting: value.supporting,
+        }) satisfies LibraryWorkspaceData
+    )
+  );
+};
+
+const createLibraryFileInRepository = async (
+  db: DatabaseClient,
+  input: CreateLibraryFileInput
+) => {
+  const userResult = await libraryStudentFor(db, input.actorId);
+
+  if (Result.isFailure(userResult)) {
+    return Result.fail(userResult.failure);
+  }
+
+  const decodedUser = userResult.success;
+
+  const stateResult = await libraryResumeState(db, input, decodedUser.id);
+
+  if (Result.isFailure(stateResult)) {
+    return Result.fail(stateResult.failure);
+  }
+
+  const { profile, replacedResume } = stateResult.success;
+
+  const createdResult = decodeRowResult(
+    libraryCreatedFileRowSchema,
+    await db.file.create({
+      data: {
+        mimeType: input.mimeType,
+        originalFilename: input.fileName,
+        scanStatus: "pending",
+        sizeBytes: BigInt(input.sizeBytes),
+        slug: randomUUID(),
+        storageKey: input.storageKey,
+        uploadedById: decodedUser.id,
+        visibility: "private",
+      },
+      select: { ...libraryFileSelect, id: true },
+    })
+  );
+
+  if (Result.isFailure(createdResult)) {
+    return Result.fail(createdResult.failure);
+  }
+
+  const created = createdResult.success;
+
+  if (input.kind === "resume" && profile !== null) {
+    await db.studentProfile.update({
+      data: { resumeFileId: created.id },
+      where: { id: profile.id },
+    });
+  }
+
+  const auditEvents: AuditInput[] = [];
+
+  if (replacedResume !== null) {
+    auditEvents.push({
+      action: "document.library_replace",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        fileName: input.fileName,
+        previousFileName: replacedResume.fileName,
+      },
+      outcome: "done",
+      targetId: replacedResume.id,
+      targetType: "file",
+    });
+  }
+
+  auditEvents.push({
+    action: "document.library_upload",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: {
+      fileName: input.fileName,
+      kind: input.kind,
+      type: libraryDocumentTypes(input.kind),
+    },
+    outcome: "done",
+    targetId: created.slug,
+    targetType: "file",
+  });
+
+  const file = toLibraryFile(created, input.kind);
+
+  return pipe(
+    file,
+    Result.map(
+      (value) =>
+        ({
+          auditEvents,
+          file: value,
+          replacedResume,
+        }) satisfies CreateLibraryFileResult
+    )
+  );
+};
+
+const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
     createDocument: (input: DocumentUploadInput) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not record the file."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const ownerId = await getUploadOwner(tx, input);
+      dbResultCall("record_file", async () => {
+        const ownerResult = await getUploadOwner(db, input);
 
-            if (ownerId !== input.ownerId) {
-              throw new RepositoryFailureError(
-                "FORBIDDEN",
-                "You cannot upload files for this record."
-              );
-            }
+        if (Result.isFailure(ownerResult)) {
+          return Result.fail(ownerResult.failure);
+        }
 
-            const created = await tx.document.create({
-              data: {
-                declaredType: input.declaredType,
-                detectedType: input.detectedType,
-                fileName: input.fileName,
-                ownerId: input.ownerId,
-                ownerType: input.ownerType,
-                scanStatus:
-                  input.detectedType === null || input.detectedType.length === 0
-                    ? "uploaded"
-                    : "ready",
-                sizeBytes: input.sizeBytes,
-                storageKey: input.storageKey,
-                type: input.type,
-                uploadedById: input.actor.userId,
-              },
-              select: { id: true, scanStatus: true },
-            });
+        if (ownerResult.success !== input.ownerId) {
+          throw documentForbiddenError("upload_scope");
+        }
 
-            await appendAuditRow(tx, {
+        const uploadedById = toBigIntId(input.actor.userId);
+
+        if (uploadedById === null) {
+          throw documentForbiddenError("upload_scope");
+        }
+
+        const createdResult = decodeRowResult(
+          createdFileRowSchema,
+          await db.file.create({
+            data: {
+              mimeType: input.detectedType ?? input.declaredType,
+              originalFilename: input.fileName,
+              scanStatus: "pending",
+              sizeBytes: BigInt(input.sizeBytes),
+              slug: randomUUID(),
+              storageKey: input.storageKey,
+              uploadedById,
+            },
+            select: { scanStatus: true, slug: true },
+          })
+        );
+
+        if (Result.isFailure(createdResult)) {
+          return Result.fail(createdResult.failure);
+        }
+
+        const created = createdResult.success;
+
+        return Result.succeed({
+          auditEvents: [
+            {
               action: "document.upload",
               actorId: input.actor.userId,
               actorRole: input.actor.role,
               metadata: { sizeBytes: input.sizeBytes, type: input.type },
               outcome: "done",
-              targetId: created.id,
-              targetType: "document",
-            });
-
-            return {
-              id: created.id,
-              scanStatus: created.scanStatus,
-            };
-          }),
+              targetId: created.slug,
+              targetType: "file",
+            },
+          ],
+          id: created.slug,
+          scanStatus: "pending" as const,
+        });
       }),
 
     findFile: (id) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the file."),
-        try: async () => {
-          const record = await db.document.findUnique({
-            select: fileSelect,
-            where: { id },
-          });
+      dbResultCall("read_file", async () => {
+        const record = await db.file.findUnique({
+          select: fileSelect,
+          where: { slug: id },
+        });
 
-          return record ? toFile(record) : null;
-        },
+        if (record === null) {
+          return Result.succeed(null);
+        }
+
+        const ownerResult = await deriveOwner(db, record);
+
+        if (Result.isFailure(ownerResult)) {
+          return Result.fail(ownerResult.failure);
+        }
+
+        return toPrivateFile(record, ownerResult.success);
       }),
 
     resolveUploadOwner: (input) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not check the upload scope."),
-        try: async () => await getUploadOwner(db, input),
-      }),
+      dbResultCall(
+        "check_upload_scope",
+        async () => await getUploadOwner(db, input)
+      ),
 
     resolveAccess: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not check the file."),
-        try: async () => {
-          const record = await db.document.findUnique({
-            select: fileSelect,
-            where: { archivedAt: null, id: input.documentId },
-          });
+      dbResultCall<AccessResult>("check_file", async () => {
+        const record = await db.file.findUnique({
+          select: fileSelect,
+          where: { slug: input.documentId },
+        });
 
-          if (!record) {
-            return { allowed: false, file: null, scope: "none" };
-          }
+        if (record === null) {
+          return Result.succeed({
+            allowed: false,
+            file: null,
+            scope: "none",
+          } satisfies AccessResult);
+        }
 
-          return await accessFor(
-            db,
-            {
-              actorId: input.actor.userId,
-              role: input.actor.role,
-              scopeId: input.actor.scopeId,
-            },
-            toFile(record),
-            input.documentId
-          );
-        },
+        const ownerResult = await deriveOwner(db, record);
+
+        if (Result.isFailure(ownerResult)) {
+          return Result.fail(ownerResult.failure);
+        }
+
+        const owner = ownerResult.success;
+        const actorId = toBigIntId(input.actor.userId);
+
+        const ownStudentUpload =
+          input.actor.role === "student" &&
+          actorId !== null &&
+          record.uploadedById === actorId;
+
+        const allowed =
+          ownStudentUpload || (await isAllowed(db, input.actor, owner));
+
+        const file = toPrivateFile(record, owner);
+
+        return pipe(
+          file,
+          Result.map(
+            (value) =>
+              ({
+                allowed,
+                file: value,
+                scope: owner.ownerType,
+              }) satisfies AccessResult
+          )
+        );
       }),
+
+    listLibrary: (actorId) =>
+      dbResultCall(
+        "load_documents",
+        async () => await loadLibraryWorkspace(db, actorId)
+      ),
+
+    createLibraryFile: (input: CreateLibraryFileInput) =>
+      dbResultCall(
+        "save_library_file",
+        async () => await createLibraryFileInRepository(db, input)
+      ),
   }) satisfies DocumentsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (repository: DocumentsRepositoryContract) => Effect.Effect<A, E>
+) => withActiveDatabase((db) => use(createDocumentsRepositoryFor(db)));
+
+export const createPrismaDocumentsRepository = () => {
+  const repository: DocumentsRepositoryContract = {
+    createDocument: (input) =>
+      runOnRepository((repo) => repo.createDocument(input)),
+    findFile: (id) => runOnRepository((repo) => repo.findFile(id)),
+    resolveUploadOwner: (input) =>
+      runOnRepository((repo) => repo.resolveUploadOwner(input)),
+    resolveAccess: (input) =>
+      runOnRepository((repo) => repo.resolveAccess(input)),
+    listLibrary: (actorId) =>
+      runOnRepository((repo) => repo.listLibrary(actorId)),
+    createLibraryFile: (input) =>
+      runOnRepository((repo) => repo.createLibraryFile(input)),
+  };
+
+  return repository;
+};

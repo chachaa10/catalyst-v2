@@ -188,10 +188,10 @@ export const redactDraftText = (week: WarWeekView, role: Role) =>
 export const redactWarWeeks = (weeks: readonly WarWeekView[], role: Role) =>
   weeks.map((week) => redactDraftText(week, role));
 
-export const warWeekStatus = (input: {
+export const warWeekStatus: (input: {
   draftExists: boolean;
   latestStatus: "in_review" | "recorded" | "returned" | null;
-}) => {
+}) => WarStatusView = (input) => {
   if (input.latestStatus) {
     return input.latestStatus;
   }

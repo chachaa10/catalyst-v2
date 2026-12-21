@@ -1,60 +1,128 @@
 import { roles, scopeTypes } from "@core/shared/roles";
-import { z } from "zod";
+import { Schema } from "effect";
 
-import { permissionActions, permissionResources } from "./domain/permissions";
-import { reasonMaxLength, reasonMinLength, staffRoles } from "./domain/staff";
+import {
+  permissionActions,
+  permissionResources,
+} from "./domain/permissions.js";
+import {
+  reasonMaxLength,
+  reasonMinLength,
+  staffRoles,
+} from "./domain/staff.js";
 
-export const roleSchema = z.enum(roles);
-export const scopeTypeSchema = z.enum(scopeTypes);
-export const staffRoleSchema = z.enum(staffRoles);
+export const roleSchema = Schema.Literals(roles);
+export const scopeTypeSchema = Schema.Literals(scopeTypes);
+export const staffRoleSchema = Schema.Literals(staffRoles);
 
-export const assignRoleSchema = z.object({
+export const assignRoleSchema = Schema.Struct({
   role: roleSchema,
-  scopeId: z.string().min(1).nullable(),
+  scopeId: Schema.NullOr(
+    Schema.String.pipe(Schema.check(Schema.isMinLength(1)))
+  ),
   scopeType: scopeTypeSchema,
-  userId: z.string().min(1),
+  userId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export const actorSchema = z.object({
-  assignmentId: z.string().min(1),
+export const actorSchema = Schema.Struct({
+  assignmentId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   role: roleSchema,
-  scopeId: z.string().min(1).nullable(),
+  scopeId: Schema.NullOr(
+    Schema.String.pipe(Schema.check(Schema.isMinLength(1)))
+  ),
   scopeType: scopeTypeSchema,
-  userId: z.string().min(1),
+  userId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export type AssignRolePayload = z.infer<typeof assignRoleSchema>;
+export type AssignRolePayload = Schema.Schema.Type<typeof assignRoleSchema>;
 
-export const permissionGrantSchema = z.object({
-  action: z.enum(permissionActions),
-  allowed: z.boolean(),
-  resource: z.enum(permissionResources),
-  role: z.enum(roles),
+export const permissionGrantSchema = Schema.Struct({
+  action: Schema.Literals(permissionActions),
+  allowed: Schema.Boolean,
+  resource: Schema.Literals(permissionResources),
+  role: Schema.Literals(roles),
 });
 
-export const savePermissionMatrixSchema = z.object({
-  rows: z.array(permissionGrantSchema).min(1, "Provide at least one cell."),
+export const savePermissionMatrixSchema = Schema.Struct({
+  rows: Schema.Array(permissionGrantSchema).pipe(
+    Schema.check(Schema.isMinLength(1))
+  ),
 });
 
-export type SavePermissionMatrixPayload = z.infer<
+export type SavePermissionMatrixPayload = Schema.Schema.Type<
   typeof savePermissionMatrixSchema
 >;
 
-export const inviteStaffSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email.")),
-  name: z.string().trim().min(2, "Enter the name."),
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+const emailSchema = Schema.String.pipe(
+  Schema.check(Schema.isTrimmed(), Schema.isPattern(emailPattern))
+);
+
+export const inviteStaffSchema = Schema.Struct({
+  email: emailSchema,
+  name: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(2))
+  ),
   role: staffRoleSchema,
 });
 
-export const deactivateAccountSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(reasonMinLength, "The reason is needed.")
-    .max(reasonMaxLength, "Keep the reason short."),
-  userId: z.string().min(1),
+export const deactivateAccountSchema = Schema.Struct({
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+  userId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export type InviteStaffPayload = z.infer<typeof inviteStaffSchema>;
+export type InviteStaffPayload = Schema.Schema.Type<typeof inviteStaffSchema>;
 
-export type DeactivateAccountPayload = z.infer<typeof deactivateAccountSchema>;
+export type DeactivateAccountPayload = Schema.Schema.Type<
+  typeof deactivateAccountSchema
+>;
+
+export const acknowledgeTermsSchema = Schema.Struct({
+  actor: actorSchema,
+  requestId: Schema.NullOr(Schema.String),
+  token: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+});
+
+export type AcknowledgeTermsPayload = Schema.Schema.Type<
+  typeof acknowledgeTermsSchema
+>;
+
+const termsSectionSchema = Schema.Struct({
+  bullets: Schema.optional(Schema.Array(Schema.String)),
+  id: Schema.String,
+  note: Schema.optional(Schema.String),
+  noteLabel: Schema.optional(Schema.String),
+  paragraphs: Schema.optional(Schema.Array(Schema.String)),
+  title: Schema.String,
+});
+
+const approvedCopySchema = Schema.Struct({
+  body: Schema.NullOr(Schema.String),
+  sections: Schema.Array(termsSectionSchema),
+  summary: Schema.String,
+  title: Schema.String,
+  updated: Schema.String,
+  version: Schema.String,
+});
+
+const termsHoldSchema = Schema.Struct({
+  token: Schema.String,
+  version: Schema.String,
+});
+
+export const termsAcknowledgementSchema = Schema.Struct({
+  copy: approvedCopySchema,
+  hold: Schema.NullOr(termsHoldSchema),
+  passes: Schema.Boolean,
+});
+
+export type TermsAcknowledgementPayload = Schema.Schema.Type<
+  typeof termsAcknowledgementSchema
+>;

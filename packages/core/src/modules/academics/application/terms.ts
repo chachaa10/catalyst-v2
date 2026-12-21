@@ -1,10 +1,18 @@
-import type { TermDetail } from "@core/modules/academics/domain/academics";
-import { authorize } from "@core/modules/identity/identity.public";
+import {
+  termIdentityFor,
+  termRangeTooShort,
+} from "@core/modules/academics/domain/academics";
+import type {
+  TermDetail,
+  TermSemester,
+} from "@core/modules/academics/domain/academics";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { academicsValidationError } from "./academics-errors";
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
+import { inAcademicsTransaction } from "./transaction";
 
 const parseTermDate = (value: string) => new Date(value);
 
@@ -17,7 +25,7 @@ export const listTerms = Effect.fn("academics.listTerms")(
     search: string;
     state: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "term",
@@ -38,11 +46,25 @@ export const listTerms = Effect.fn("academics.listTerms")(
   }
 );
 
+export const listTermRanges = Effect.fn("academics.listTermRanges")(
+  function* listTermRanges(input: { actor: Actor }) {
+    yield* authorizeAcademics({
+      action: "read",
+      actor: input.actor,
+      resource: "term",
+      targetType: "term",
+    });
+    const repository = yield* AcademicsRepository;
+
+    return yield* repository.listTermRanges;
+  }
+);
+
 export const getTerm = Effect.fn("academics.getTerm")(function* getTerm(input: {
   actor: Actor;
   id: string;
 }) {
-  yield* authorize({
+  yield* authorizeAcademics({
     action: "read",
     actor: input.actor,
     resource: "term",
@@ -56,7 +78,7 @@ export const getTerm = Effect.fn("academics.getTerm")(function* getTerm(input: {
 
 export const getActiveTerm = Effect.fn("academics.getActiveTerm")(
   function* getActiveTerm(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "term",
@@ -73,13 +95,12 @@ export const getActiveTerm = Effect.fn("academics.getActiveTerm")(
 export const createTerm = Effect.fn("academics.createTerm")(
   function* createTerm(input: {
     actor: Actor;
-    code: string;
     endsAt: string;
-    name: string;
+    semester: TermSemester;
     startsAt: string;
     state: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "create",
       actor: input.actor,
       resource: "term",
@@ -89,26 +110,33 @@ export const createTerm = Effect.fn("academics.createTerm")(
     const endsAt = parseTermDate(input.endsAt);
 
     if (isInvalidTermDate(startsAt) || isInvalidTermDate(endsAt)) {
-      return yield* validationError("Enter valid start and end dates.");
+      return yield* academicsValidationError("term_dates_invalid");
     }
 
-    if (startsAt >= endsAt) {
-      return yield* validationError(
-        "The end date must be after the start date."
-      );
+    if (termRangeTooShort(input.startsAt, input.endsAt)) {
+      return yield* academicsValidationError("term_range_too_short");
+    }
+
+    const identity = termIdentityFor(input.startsAt, input.semester);
+
+    if (identity === null) {
+      return yield* academicsValidationError("term_dates_invalid");
     }
 
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.createTerm({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      code: input.code,
-      endsAt,
-      name: input.name,
-      startsAt,
-      state: input.state,
-    });
+    return yield* inAcademicsTransaction(
+      "create_term",
+      repository.createTerm({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        code: identity.code,
+        endsAt,
+        name: identity.name,
+        startsAt,
+        state: input.state,
+      })
+    );
   }
 );
 
@@ -119,7 +147,7 @@ export const setTermState = Effect.fn("academics.setTermState")(
     note: string;
     state: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "state",
       actor: input.actor,
       resource: "term",
@@ -128,26 +156,28 @@ export const setTermState = Effect.fn("academics.setTermState")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.setTermState({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      note: input.note,
-      state: input.state,
-    });
+    return yield* inAcademicsTransaction(
+      "set_term_state",
+      repository.setTermState({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        note: input.note,
+        state: input.state,
+      })
+    );
   }
 );
 
 export const updateTerm = Effect.fn("academics.updateTerm")(
   function* updateTerm(input: {
     actor: Actor;
-    code: string;
     endsAt: string;
     id: string;
-    name: string;
+    semester: TermSemester;
     startsAt: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "term",
@@ -158,32 +188,39 @@ export const updateTerm = Effect.fn("academics.updateTerm")(
     const endsAt = parseTermDate(input.endsAt);
 
     if (isInvalidTermDate(startsAt) || isInvalidTermDate(endsAt)) {
-      return yield* validationError("Enter valid start and end dates.");
+      return yield* academicsValidationError("term_dates_invalid");
     }
 
-    if (startsAt >= endsAt) {
-      return yield* validationError(
-        "The end date must be after the start date."
-      );
+    if (termRangeTooShort(input.startsAt, input.endsAt)) {
+      return yield* academicsValidationError("term_range_too_short");
+    }
+
+    const identity = termIdentityFor(input.startsAt, input.semester);
+
+    if (identity === null) {
+      return yield* academicsValidationError("term_dates_invalid");
     }
 
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.updateTerm({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      code: input.code,
-      endsAt,
-      id: input.id,
-      name: input.name,
-      startsAt,
-    });
+    return yield* inAcademicsTransaction(
+      "update_term",
+      repository.updateTerm({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        code: identity.code,
+        endsAt,
+        id: input.id,
+        name: identity.name,
+        startsAt,
+      })
+    );
   }
 );
 
 export const archiveTerm = Effect.fn("academics.archiveTerm")(
   function* archiveTerm(input: { actor: Actor; id: string; reason: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "term",
@@ -192,18 +229,21 @@ export const archiveTerm = Effect.fn("academics.archiveTerm")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.archiveTerm({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "archive_term",
+      repository.archiveTerm({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );
 
 export const restoreTerm = Effect.fn("academics.restoreTerm")(
   function* restoreTerm(input: { actor: Actor; id: string; reason: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "term",
@@ -212,11 +252,14 @@ export const restoreTerm = Effect.fn("academics.restoreTerm")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.restoreTerm({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "restore_term",
+      repository.restoreTerm({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );

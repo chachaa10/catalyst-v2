@@ -1,298 +1,118 @@
 <script lang="ts">
-  import type { TermRow } from "@catalyst-v2/core/academics";
-  import PlusIcon from "@lucide/svelte/icons/plus";
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
-  import { createForm } from "@tanstack/svelte-form";
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+	import ToggleOnIcon from "@hugeicons/core-free-icons/ToggleOnIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import {
-    Banner,
-    DataTable,
-    DataTablePagination,
-    EmptyState,
-    FilterBar,
-    FilterSelect,
-    FilterSubmit,
-    LiveRegion,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
-  import type { StatusTone } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { buildOptions } from "#lib/admin/filter-options.ts";
-  import { formatCount, formatDate, matchCount } from "#lib/admin/format.ts";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import Pager from "#lib/admin/components/pager.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import {
+		termFilterValues,
+		termListCell,
+		termListColumns,
+		termListResultLabel,
+		termListView,
+		syncTermFilterValues,
+	} from "#lib/admin/terms-presentation.ts";
 
-  import type { PageProps } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
-  let { data }: PageProps = $props();
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  let pageNumber = $state(1);
-  let pageSize = $state(20);
-  let announcement = $state("");
+	let { data }: Props = $props();
 
-  const terms = $derived(data.terms.ok ? data.terms.value : []);
+	const view = $derived(termListView(data));
 
-  const activeFilters = $derived(
-    (data.filter.search ? 1 : 0) + (data.filter.state === "all" ? 0 : 1)
-  );
+	let selectedFilters = $state(untrack(() => termFilterValues(data)));
 
-  
-  const pageCount = $derived(Math.max(1, Math.ceil(terms.length / pageSize)));
-  const currentPage = $derived(Math.min(pageNumber, pageCount));
+	$effect(() => {
+		const next = termFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncTermFilterValues(selectedFilters, next);
+		});
+	});
 
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
-
-  
-  beforeNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type === "form") {
-      announcement = "";
-    }
-  });
-
-  
-  const changePage = (next: number) => {
-    pageNumber = next;
-  };
-
-  const changeSize = (size: number) => {
-    pageSize = size;
-  };
-
-  const toneByState = {
-    active: "active",
-    closed: "neutral",
-  } as const satisfies Partial<Record<string, StatusTone>>;
-
-  const isToneState = (state: string): state is keyof typeof toneByState =>
-    Object.hasOwn(toneByState, state);
-
-  const tone = (state: string) =>
-    (isToneState(state) ? toneByState[state] : "warning") satisfies StatusTone;
-
-  const stateOptions = buildOptions(
-    "All states",
-    ["planned", "active", "closed"],
-    "all"
-  );
-
-  const filterForm = createForm(() => ({
-    defaultValues: {
-      search: data.filter.search,
-      state: data.filter.state,
-    },
-    onSubmit: async ({ value }) => {
-      const params = new URLSearchParams();
-
-      if (value.search.trim()) {
-        params.set("search", value.search.trim());
-      }
-
-      if (value.state !== "all") {
-        params.set("state", value.state);
-      }
-
-      const query = params.toString();
-      await goto(query ? `/admin/terms?${query}` : "/admin/terms");
-    },
-  }));
-
-  const syncFilterForm = () => {
-    filterForm.setFieldValue("search", data.filter.search);
-    filterForm.setFieldValue("state", data.filter.state);
-  };
-
-  afterNavigate((navigation) => {
-    syncFilterForm();
-
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type !== "form") {
-      return;
-    }
-
-    pageNumber = 1;
-    announcement = data.terms.ok
-      ? matchCount(data.terms.value.length, "term")
-      : "";
-  });
+	type TermRow = (typeof data.page.rows)[number];
 </script>
 
 <svelte:head>
-  <title>Terms · Catalyst</title>
+	<title>Terms · Catalyst</title>
 </svelte:head>
 
-{#snippet codeCell(term: TermRow)}
-  <span class="font-medium uppercase tabular-nums">{term.code}</span>
-{/snippet}
+<div class="flex flex-col gap-4">
+	<PageHeader title="Terms" description="School terms. Open a term to edit its dates and state.">
+		<Button href="/admin/terms/new" class="min-h-11">
+			<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
+			New term
+		</Button>
+	</PageHeader>
 
-{#snippet nameCell(term: TermRow)}
-  <a
-    href={`/admin/terms/${term.id}`}
-    class="font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-  >
-    {term.name}
-  </a>
-{/snippet}
+	<FilterBar
+		search={data.search}
+		searchLabel="Search terms (optional)"
+		searchPlaceholder="Search terms…"
+		status={data.archive}
+		statuses={view.archiveOptions}
+		hasActiveFilters={view.hasActiveFilters}
+	>
+		<FilterSelect
+			name="state"
+			label="Term state"
+			icon={ToggleOnIcon}
+			options={view.stateOptions}
+			bind:value={selectedFilters.state}
+		/>
+	</FilterBar>
 
-{#snippet startCell(term: TermRow)}
-  <span class="text-muted-foreground">{formatDate(term.startsAt)}</span>
-{/snippet}
+	{#if data.terms.ok}
+		{#if data.page.rows.length === 0}
+			<FeedbackState kind="empty" title="No terms match" description="Try a different search, or create a new term." />
+		{:else}
+			<FlexibleTable
+				rows={data.page.rows}
+				columns={termListColumns}
+				rowKey={(term: TermRow) => term.id}
+				{cell}
+				label="Terms"
+				resultLabel={termListResultLabel(data.page.total)}
+				manual
+				statusColumn="state"
+			/>
 
-{#snippet endCell(term: TermRow)}
-  <span class="text-muted-foreground">{formatDate(term.endsAt)}</span>
-{/snippet}
+			{#snippet cell(term: TermRow, columnId: string)}
+				{@const display = termListCell(term, columnId)}
+				{#if display.kind === "link"}
+					<a
+						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
+						href={resolve(toAppPath(display.href))}
+					>
+						{display.text}
+					</a>
+				{:else if display.kind === "badge"}
+					<StatusBadge label={display.label} tone={display.tone} />
+				{:else if display.kind === "tabular"}
+					<span class="whitespace-nowrap tabular-nums">{display.text}</span>
+				{:else if display.kind === "numeric"}
+					<span class="tabular-nums">{display.text}</span>
+				{:else if display.kind === "text"}
+					{display.text}
+				{/if}
+			{/snippet}
+		{/if}
 
-{#snippet stateCell(term: TermRow)}
-  <StatusBadge label={term.state} tone={tone(term.state)} />
-{/snippet}
-
-{#snippet emptyState()}
-  <EmptyState
-    title="No terms found."
-    description="Create a term or change the filters."
-  >
-    {#snippet action()}
-      {#if data.canCreate}
-        <Button href="/admin/terms/new">
-          <PlusIcon class="size-4" aria-hidden="true" />
-          Create a term
-        </Button>
-      {/if}
-    {/snippet}
-  </EmptyState>
-{/snippet}
-
-{#snippet actions()}
-  {#if data.canCreate}
-    <Button href="/admin/terms/new">
-      <PlusIcon class="size-4" aria-hidden="true" />
-      Create a term
-    </Button>
-  {/if}
-{/snippet}
-
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    title="Terms"
-    description="Plan the academic terms. One term is active at a time."
-    actions={actions}
-  />
-
-  <FilterBar activeCount={activeFilters}>
-    <form
-        action="/admin/terms"
-        aria-label="Filter terms"
-        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
-        method="get"
-        onsubmit={(event) => {
-          event.preventDefault();
-          void filterForm.handleSubmit();
-        }}
-      >
-        <filterForm.Field name="search">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
-          <Label for="term-search">Search</Label>
-          <Input
-            class="h-12 w-full text-base"
-            id="term-search"
-            name={field.name}
-            onblur={field.handleBlur}
-            oninput={(event) => field.handleChange(event.currentTarget.value)}
-            placeholder="Code or name"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="state">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-1.5">
-          <Label for="term-state">State</Label>
-          <FilterSelect
-            class="h-12 w-full text-base"
-            id="term-state"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={stateOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
-          <FilterSubmit class="h-12" />
-          {#if activeFilters > 0}
-            <Button class="h-12" href="/admin/terms" variant="ghost">Reset</Button>
-          {/if}
-        </div>
-      </form>
-  </FilterBar>
-
-  {#if !data.terms.ok}
-    <Banner
-      description={data.terms.failure.message}
-      title="The terms did not load"
-      tone="error"
-    >
-      {#snippet action()}
-        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
-      {/snippet}
-    </Banner>
-  {:else}
-    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-      <h2 class="text-lg font-semibold tracking-tight">All terms</h2>
-      <p class="text-sm text-muted-foreground tabular-nums">
-        {formatCount(terms.length, "term")}
-      </p>
-    </div>
-
-    <div class="overflow-hidden rounded-xl border border-border bg-card">
-      <DataTable
-        class="gap-0 [&_[data-slot=table-cell]]:py-2"
-        frame={false}
-        rows={terms}
-        page={currentPage}
-        pageSize={pageSize}
-        columns={[
-          { cell: codeCell, header: "Code", key: "code", sortable: true },
-          { cell: nameCell, header: "Name", key: "name", sortable: true },
-          { cell: startCell, header: "Start", key: "startsAt", sortable: true },
-          { cell: endCell, header: "End", key: "endsAt", sortable: true },
-          { cell: stateCell, header: "State", key: "state", sortable: true },
-        ]}
-        getRowId={(term) => term.id}
-        empty={emptyState}
-        caption="Terms"
-        captionHidden
-      />
-
-      {#if terms.length > 0}
-        <DataTablePagination
-          class="rounded-none border-0 border-t"
-          page={currentPage}
-          pageSize={pageSize}
-          total={terms.length}
-          pageSizes={[10, 20, 50]}
-          onPageChange={changePage}
-          onPageSizeChange={changeSize}
-        />
-      {/if}
-    </div>
-  {/if}
-
-  <LiveRegion message={announcement} />
+		<Pager basePath="/admin/terms" search={data.search} status={data.archive} params={{ state: data.state }} page={data.page.page} pageCount={data.page.pageCount} size={data.page.size} />
+	{:else}
+		<FeedbackState kind="error" title="Terms did not load" description={data.terms.message} href="/admin/terms" actionLabel="Retry" />
+	{/if}
 </div>

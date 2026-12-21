@@ -1,84 +1,61 @@
-import { acceptTerms, getTermsStatus } from "@catalyst-v2/core/identity";
-import { AppError } from "@catalyst-v2/core/shared/errors";
-import { fail, redirect } from "@sveltejs/kit";
-import { z } from "zod";
+import {
+  builtInTerms,
+  builtInUpdated,
+  builtInVersion,
+  termsAcknowledgement,
+} from "@catalyst-v2/core/identity";
+import type { ApprovedCopy, TermsHold } from "@catalyst-v2/core/identity";
+import type { ServerLoad } from "@sveltejs/kit";
 
-import { runServerEffect } from "@/lib/server/effect-result.server";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-import type { Actions, PageServerLoad } from "./$types";
-import { acceptTermsSchema } from "./schema";
-
-const field = (data: FormData, name: string) => {
-  const parsed = z.string().safeParse(data.get(name));
-
-  return parsed.success ? parsed.data : "";
+const builtInCopy: ApprovedCopy = {
+  body: null,
+  sections: builtInTerms.sections,
+  summary: builtInTerms.summary,
+  title: builtInTerms.title,
+  updated: builtInUpdated,
+  version: builtInVersion,
 };
 
-export const load = (async ({ locals, setHeaders }) => {
-  setHeaders({ "cache-control": "private, no-store" });
-  const user = locals.session?.user;
+interface TermsLoadData {
+  readonly copy: ApprovedCopy;
+  readonly error: string | null;
+  readonly hold: TermsHold | null;
+  readonly signedIn: boolean;
+}
 
-  const result = await runServerEffect(
-    getTermsStatus(user?.emailVerified === true ? user.id : null)
-  );
+const loadData = (
+  copy: ApprovedCopy,
+  error: string | null,
+  hold: TermsHold | null,
+  signedIn: boolean
+) => ({ copy, error, hold, signedIn }) satisfies TermsLoadData;
 
-  if (!result.ok) {
-    locals.log.warn("Terms lookup failed. Showing a read-only draft.");
-  }
+export const load: ServerLoad = async ({ locals }) => {
+  const { session } = locals;
+  const signedIn = session?.user.emailVerified === true;
+  const userId = signedIn ? session.user.id : null;
 
-  const current = result.ok ? result.value.current : null;
-  const pending = result.ok ? result.value.pending : null;
+  const read = await runServerEffect(termsAcknowledgement(userId));
 
-  return {
-    pending: pending !== null,
-    terms: current,
-    termsUnavailable: !result.ok,
-    version: pending?.version ?? "",
-  };
-}) satisfies PageServerLoad;
-
-export const actions = {
-  accept: async ({ locals, request }) => {
-    const user = locals.session?.user;
-
-    if (user?.emailVerified !== true) {
-      redirect(303, "/login");
-    }
-
-    const data = await request.formData();
-    const version = field(data, "version");
-    const parsed = acceptTermsSchema.safeParse({ version });
-
-    if (!parsed.success) {
-      return fail(400, {
-        error: "Reload this page and read the current Terms.",
-        errors: z.flattenError(parsed.error).fieldErrors,
-      });
-    }
-
-    const result = await runServerEffect(
-      acceptTerms({ userId: user.id, version: parsed.data.version })
+  if (!read.ok) {
+    locals.log.error(
+      read.error instanceof Error ? read.error : new Error(String(read.error))
     );
 
-    if (!result.ok) {
-      if (
-        result.error instanceof AppError &&
-        result.error.code === "CONFLICT"
-      ) {
-        const message = z.string().safeParse(result.error.message);
+    return loadData(
+      builtInCopy,
+      signedIn ? "Could not load the Terms. Try again later." : null,
+      null,
+      signedIn
+    );
+  }
 
-        return fail(409, {
-          error: message.success
-            ? message.data
-            : "The terms changed. Reload this page.",
-        });
-      }
-
-      return fail(503, {
-        error: "Could not record your acceptance. Try again.",
-      });
-    }
-
-    return redirect(303, "/dashboard");
-  },
-} satisfies Actions;
+  return loadData(
+    signedIn ? read.value.copy : builtInCopy,
+    null,
+    signedIn ? read.value.hold : null,
+    signedIn
+  );
+};

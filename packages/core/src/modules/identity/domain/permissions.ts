@@ -187,7 +187,7 @@ const matrix: Record<
     document: ["read", "download", "upload"],
     report: ["read", "export"],
   },
-  auditor: {
+  company_manager: {
     account: ["read", "update"],
     term: readOnly,
     company: readOnly,

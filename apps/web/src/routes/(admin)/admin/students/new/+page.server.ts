@@ -3,102 +3,80 @@ import {
   saveStudent,
   studentFormSchema,
 } from "@catalyst-v2/core/students";
-import { error, fail, redirect } from "@sveltejs/kit";
-import { z } from "zod";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { humanizeError } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<Values> {
-  readonly error?: string | null;
-  readonly errors?: Record<string, string[] | undefined>;
-  readonly message?: string;
-  readonly values: Values;
-}
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
 
-const isTextField = (value: unknown): value is string =>
-  typeof value === "string";
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-
-  return isTextField(value) ? value : "";
-};
-
-export const load: PageServerLoad = async ({ request }) => {
-  const { actor } = await requireAdmin(request.headers);
   const result = await runServerEffect(listStudentOptions({ actor }));
 
-  if (!result.ok) {
-    return error(appErrorStatus(result.error), appErrorMessage(result.error));
-  }
+  return { options: readOf(result) };
+}) satisfies PageServerLoad;
 
-  return {
-    options: result.value,
-    values: {
-      email: "",
-      extensionName: "",
-      firstName: "",
-      middleName: "",
-      programId: "",
-      sectionCourseId: "",
-      studentId: "",
-      surname: "",
-      yearLevel: "",
-    },
-  };
-};
+export const actions = {
+  default: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-export const actions: Actions = {
-  default: async (event) => {
-    const { actor } = await requireAdmin(event.request.headers);
-    const form = await event.request.formData();
+    const formData = await request.formData();
 
-    const values = {
-      email: field(form, "email"),
-      extensionName: field(form, "extensionName"),
-      firstName: field(form, "firstName"),
-      middleName: field(form, "middleName"),
-      programId: field(form, "programId"),
-      sectionCourseId: field(form, "sectionCourseId"),
-      studentId: field(form, "studentId"),
-      surname: field(form, "surname"),
-      yearLevel: field(form, "yearLevel"),
-    };
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(studentFormSchema, { errors: "all" })({
+        email: textOf(formData, "email"),
+        extensionName: textOf(formData, "extensionName"),
+        firstName: textOf(formData, "firstName"),
+        middleName: textOf(formData, "middleName"),
+        programId: textOf(formData, "programId"),
+        sectionCourseId: textOf(formData, "sectionCourseId"),
+        studentId: textOf(formData, "studentId"),
+        surname: textOf(formData, "surname"),
+        yearLevel: textOf(formData, "yearLevel"),
+      })
+    );
 
-    const parsed = studentFormSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
+    if (!decoded.ok) {
+      return fail(400, { error: humanizeError(decoded.error) });
     }
 
     const result = await runServerEffect(
-      saveStudent({ actor, ...parsed.data })
+      saveStudent({
+        actor,
+        email: decoded.value.email,
+        extensionName: decoded.value.extensionName ?? "",
+        firstName: decoded.value.firstName,
+        middleName: decoded.value.middleName ?? "",
+        programId: decoded.value.programId,
+        sectionCourseId: decoded.value.sectionCourseId,
+        studentId: decoded.value.studentId,
+        surname: decoded.value.surname,
+        yearLevel: decoded.value.yearLevel,
+      })
     );
 
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(feedback.saveStudent.failure, {
-          "field error": appErrorMessage(result.error),
-        }),
-        values,
-      } satisfies FormError<typeof values>);
+      return failWith(result.error);
     }
 
-    setFlash(event.cookies, feedback.saveStudent.success);
+    setFlash(
+      cookies,
+      `Student ${decoded.value.firstName} ${decoded.value.surname} (${decoded.value.studentId}) created.`,
+      {
+        changes: [
+          `Student ID: ${decoded.value.studentId}`,
+          `Year level: ${decoded.value.yearLevel}`,
+        ],
+        title: "Student created",
+      }
+    );
 
-    return redirect(303, "/admin/students");
+    return redirect(307, "/admin/students");
   },
-};
+} satisfies Actions;

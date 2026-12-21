@@ -1,18 +1,61 @@
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 
-import { configDefaults, defineConfig } from "vitest/config";
+import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import { svelteTesting } from "@testing-library/svelte/vite";
+import { configDefaults, defineConfig } from "vite-plus";
 
 const aliases = {
   "@": fileURLToPath(new URL("apps/web/src", import.meta.url)),
   "@auth": fileURLToPath(new URL("packages/auth/src", import.meta.url)),
   "@core": fileURLToPath(new URL("packages/core/src", import.meta.url)),
   "@db": fileURLToPath(new URL("packages/db/src", import.meta.url)),
+  "@test": fileURLToPath(new URL("apps/web/test", import.meta.url)),
+};
+
+const resolve = { alias: aliases };
+
+const componentResolve = {
+  alias: [
+    ...Object.entries(aliases).map(([find, replacement]) => ({
+      find,
+      replacement,
+    })),
+    {
+      find: /^\$app\/forms$/u,
+      replacement: fileURLToPath(
+        new URL("apps/web/test/component/mocks/app-forms.ts", import.meta.url)
+      ),
+    },
+    {
+      find: /^\$app\/state$/u,
+      replacement: fileURLToPath(
+        new URL("apps/web/test/component/mocks/app-state.ts", import.meta.url)
+      ),
+    },
+    {
+      find: /^\$app\/paths$/u,
+      replacement: fileURLToPath(
+        new URL("apps/web/test/component/mocks/app-paths.ts", import.meta.url)
+      ),
+    },
+    {
+      find: /^\$app\/navigation$/u,
+      replacement: fileURLToPath(
+        new URL(
+          "apps/web/test/component/mocks/app-navigation.ts",
+          import.meta.url
+        )
+      ),
+    },
+  ],
 };
 
 const roots = [
   "apps/web/src",
   "apps/web/test",
+  "oxlint",
+  "packages/auth/src",
   "packages/core/src",
   "packages/core/test",
   "packages/db/src",
@@ -24,15 +67,21 @@ const integrationTests = roots.map(
   (root) => `${root}/**/*.integration.test.ts`
 );
 
+const componentTests = roots.map((root) => `${root}/**/*.component.test.ts`);
+
 export default defineConfig({
-  resolve: { alias: aliases },
+  resolve,
   test: {
     environment: "node",
     maxWorkers: Math.min(4, availableParallelism()),
     projects: [
       {
         test: {
-          exclude: [...configDefaults.exclude, ...integrationTests],
+          exclude: [
+            ...configDefaults.exclude,
+            ...integrationTests,
+            ...componentTests,
+          ],
           include: tests,
           isolate: false,
           name: "unit",
@@ -41,9 +90,22 @@ export default defineConfig({
       },
       {
         test: {
-          globalSetup: ["packages/core/src/test/harness/global-setup.ts"],
+          globalSetup: ["apps/web/test/integration/global-setup.ts"],
           include: integrationTests,
           name: "integration",
+        },
+      },
+      {
+        plugins: [
+          svelte({ configFile: false, preprocess: vitePreprocess() }),
+          svelteTesting(),
+        ],
+        resolve: { ...componentResolve, conditions: ["node", "import"] },
+        ssr: { noExternal: ["bits-ui"] },
+        test: {
+          environment: "jsdom",
+          include: componentTests,
+          name: "component",
         },
       },
     ],

@@ -1,14 +1,20 @@
+<script lang="ts" module>
+	import { buttonVariants, type ButtonVariant, type ButtonSize, type ButtonProps } from "./button-variants.js";
+
+	export { buttonVariants, type ButtonVariant, type ButtonSize, type ButtonProps };
+</script>
+
 <script lang="ts">
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { cn } from "#lib/utils.js";
-	import { buttonVariants } from './variants.js';
-import type { ButtonProps } from './variants.js';
 
 	let {
 		class: className,
 		variant = "default",
 		size = "default",
 		ref = $bindable(null),
-		href,
+		href = undefined,
 		type = "button",
 		disabled,
 		children,
@@ -21,7 +27,7 @@ import type { ButtonProps } from './variants.js';
 		bind:this={ref}
 		data-slot="button"
 		class={cn(buttonVariants({ variant, size }), className)}
-		href={disabled ? undefined : href}
+		href={disabled ? undefined : resolve(toAppPath(href))}
 		aria-disabled={disabled}
 		role={disabled ? "link" : undefined}
 		tabindex={disabled ? -1 : undefined}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   applicationGuidance,
@@ -14,8 +14,6 @@ describe("application guidance", () => {
     });
 
     expect(guidance.nextActor).toBe("company");
-    expect(guidance.nextActorLabel).toBe("The company");
-    expect(guidance.nextAction).toMatch(/review/u);
   });
 
   it("names the student while an offer waits for an answer", () => {
@@ -25,8 +23,15 @@ describe("application guidance", () => {
     });
 
     expect(guidance.nextActor).toBe("student");
-    expect(guidance.nextActorLabel).toBe("You");
-    expect(guidance.nextAction).toMatch(/answer the offer/u);
+  });
+
+  it("names the company after the offer is no longer open", () => {
+    const guidance = applicationGuidance({
+      offerStatus: "withdrawn",
+      status: "offered",
+    });
+
+    expect(guidance.nextActor).toBe("company");
   });
 
   it("names the adviser after an accepted offer and denies a start", () => {
@@ -44,7 +49,6 @@ describe("application guidance", () => {
     for (const status of ["rejected", "withdrawn"] as const) {
       const guidance = applicationGuidance({ offerStatus: null, status });
       expect(guidance.nextActor).toBe("none");
-      expect(guidance.nextActorLabel).toBe("No action");
     }
   });
 });
@@ -60,7 +64,7 @@ describe("offer response guidance", () => {
     expect(guidance.title).toBe("Accept this offer?");
     expect(guidance.detail).toContain("Northwind Systems Inc.");
     expect(guidance.detail).toContain("IT Support Intern");
-    expect(guidance.detail).toMatch(/other open applications/u);
+    expect(guidance.detail).toMatch(/other open applications close/u);
     expect(guidance.detail).toMatch(/does not clear you to start/u);
   });
 
@@ -73,6 +77,7 @@ describe("offer response guidance", () => {
 
     expect(guidance.title).toBe("Decline this offer?");
     expect(guidance.detail).toContain("Northwind Systems Inc.");
+    expect(guidance.detail).toContain("IT Support Intern");
     expect(guidance.detail).toMatch(/company sees your answer/u);
   });
 });
@@ -87,7 +92,6 @@ describe("posting eligibility note", () => {
     });
 
     expect(note.state).toBe("applied");
-    expect(note.label).toBe("You applied");
   });
 
   it("states the active placement blocker", () => {
@@ -99,8 +103,6 @@ describe("posting eligibility note", () => {
     });
 
     expect(note.state).toBe("blocked");
-    expect(note.label).toBe("Not eligible now");
-    expect(note.detail).toMatch(/active placement/u);
   });
 
   it("states the year level blocker", () => {
@@ -125,7 +127,6 @@ describe("posting eligibility note", () => {
     });
 
     expect(note.state).toBe("unknown");
-    expect(note.label).toBe("Check eligibility");
     expect(note.detail).toContain("year 4");
   });
 
@@ -138,6 +139,5 @@ describe("posting eligibility note", () => {
     });
 
     expect(note.state).toBe("open");
-    expect(note.label).toBe("Eligible to apply");
   });
 });

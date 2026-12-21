@@ -1,88 +1,185 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 import {
   applicationStatuses,
+  coverNoteMaxLength,
   interviewModes,
   offerStatuses,
   reasonMaxLength,
   reasonMinLength,
-} from "./domain/application-policy";
+} from "./domain/application-policy.js";
 
-export const applicationStatusSchema = z.enum(applicationStatuses);
-export const offerStatusSchema = z.enum(offerStatuses);
-export const interviewModeSchema = z.enum(interviewModes);
+export const applicationStatusSchema = Schema.Literals(applicationStatuses);
+export const offerStatusSchema = Schema.Literals(offerStatuses);
+export const interviewModeSchema = Schema.Literals(interviewModes);
 
-export const applySchema = z.object({
-  consent: z.literal(true, "Record the consent before you apply."),
-  endorsementDocumentId: z
-    .string()
-    .trim()
-    .min(1, "Attach the endorsement letter."),
-  postingId: z.string().trim().min(1),
-  resumeDocumentId: z.string().trim().min(1, "Attach the resume."),
+export const applySchema = Schema.Struct({
+  consent: Schema.Literal(true),
+  coverNote: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(coverNoteMaxLength)))
+  ),
+  endorsementDocumentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  resumeDocumentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  sharingAcknowledged: Schema.Literal(true),
 });
 
-export const withdrawApplicationSchema = z.object({
-  applicationId: z.string().trim().min(1),
-  reason: z.string().trim().max(reasonMaxLength).optional(),
+export const uploadApplyDocumentSchema = Schema.Struct({
+  documentType: Schema.Literals(["resume", "endorsement_letter"]),
 });
 
-export const reviewApplicationSchema = z.object({
-  applicationId: z.string().trim().min(1),
-  note: z.string().trim().max(reasonMaxLength).optional(),
+export const withdrawApplicationSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+});
+
+export const reviewApplicationSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  note: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
   status: applicationStatusSchema,
 });
 
-export const scheduleInterviewSchema = z.object({
-  applicationId: z.string().trim().min(1),
+export const scheduleInterviewSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
   mode: interviewModeSchema,
-  notes: z.string().trim().max(reasonMaxLength).optional(),
-  scheduledAt: z.string().trim().min(1, "Enter the interview time."),
-});
-
-export const sendOfferSchema = z.object({
-  applicationId: z.string().trim().min(1),
-  responseDeadline: z.string().trim().min(1, "Enter the response deadline."),
-});
-
-export const withdrawOfferSchema = z.object({
-  offerId: z.string().trim().min(1),
-  reason: z
-    .string()
-    .trim()
-    .min(
-      reasonMinLength,
-      `Write a reason with ${reasonMinLength} characters or more.`
+  notes: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
     )
-    .max(reasonMaxLength),
+  ),
+  scheduledAt: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const respondOfferSchema = z.object({
-  offerId: z.string().trim().min(1),
-  response: z.enum(["accept", "decline"]),
+export const sendOfferSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  responseDeadline: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const expireOffersSchema = z.object({
-  now: z.string().trim().min(1).optional(),
+export const withdrawOfferSchema = Schema.Struct({
+  offerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
 });
 
-export const applicationListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: applicationStatusSchema.optional(),
+export const respondOfferSchema = Schema.Struct({
+  acknowledged: Schema.optional(Schema.Literal(true)),
+  offerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(reasonMaxLength)))
+  ),
+  response: Schema.Literals(["accept", "decline"]),
 });
 
-export type ApplyPayload = z.infer<typeof applySchema>;
+export const confirmInterviewSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
 
-export type ReviewApplicationPayload = z.infer<typeof reviewApplicationSchema>;
+export const requestInterviewRescheduleSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+});
 
-export type ScheduleInterviewPayload = z.infer<typeof scheduleInterviewSchema>;
+export const compareOffersSchema = Schema.Struct({
+  offerIds: Schema.Array(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+});
 
-export type SendOfferPayload = z.infer<typeof sendOfferSchema>;
+export const expireOffersSchema = Schema.Struct({
+  now: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+});
 
-export type WithdrawOfferPayload = z.infer<typeof withdrawOfferSchema>;
+export const applicationListQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(applicationStatusSchema),
+});
 
-export type RespondOfferPayload = z.infer<typeof respondOfferSchema>;
+export type ApplyPayload = Schema.Schema.Type<typeof applySchema>;
 
-export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
+export type UploadApplyDocumentPayload = Schema.Schema.Type<
+  typeof uploadApplyDocumentSchema
+>;
 
-export type ExpireOffersPayload = z.infer<typeof expireOffersSchema>;
+export type ReviewApplicationPayload = Schema.Schema.Type<
+  typeof reviewApplicationSchema
+>;
+
+export type ScheduleInterviewPayload = Schema.Schema.Type<
+  typeof scheduleInterviewSchema
+>;
+
+export type SendOfferPayload = Schema.Schema.Type<typeof sendOfferSchema>;
+
+export type WithdrawOfferPayload = Schema.Schema.Type<
+  typeof withdrawOfferSchema
+>;
+
+export type RespondOfferPayload = Schema.Schema.Type<typeof respondOfferSchema>;
+
+export type ConfirmInterviewPayload = Schema.Schema.Type<
+  typeof confirmInterviewSchema
+>;
+
+export type RequestInterviewReschedulePayload = Schema.Schema.Type<
+  typeof requestInterviewRescheduleSchema
+>;
+
+export type CompareOffersPayload = Schema.Schema.Type<
+  typeof compareOffersSchema
+>;
+
+export type ApplicationListQuery = Schema.Schema.Type<
+  typeof applicationListQuerySchema
+>;
+
+export type ExpireOffersPayload = Schema.Schema.Type<typeof expireOffersSchema>;

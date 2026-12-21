@@ -14,7 +14,7 @@ interface BlockedStaffRow {
   name: string;
   placementIds: string[];
   reviewRequestIds: string[];
-  role: "adviser" | "auditor";
+  role: "adviser" | "company_manager";
   userId: string;
 }
 
@@ -57,9 +57,9 @@ const blockedRowOf = (input: {
   row: SetupStaffRow;
 }) => {
   const { courses, placements, reviews, row } = input;
-  const role = row.role === "auditor" ? "auditor" : "adviser";
+  const role = row.role === "company_manager" ? "company_manager" : "adviser";
 
-  if (row.role !== "adviser" && row.role !== "auditor") {
+  if (row.role !== "adviser" && row.role !== "company_manager") {
     return null;
   }
 
@@ -78,8 +78,8 @@ const blockedRowOf = (input: {
       : [];
 
   const reviewRequestIds =
-    role === "auditor"
-      ? idsOf(reviews, (review) => review.auditorId === row.id)
+    role === "company_manager"
+      ? idsOf(reviews, (review) => review.company_managerId === row.id)
       : [];
 
   if (courseIds.length + placementIds.length + reviewRequestIds.length === 0) {
@@ -140,7 +140,9 @@ export const readAdminSetup = async (input: {
     value: {
       blocked,
       facts: {
-        blockedAuditors: blocked.filter((row) => row.role === "auditor").length,
+        blockedCompanyManagers: blocked.filter(
+          (row) => row.role === "company_manager"
+        ).length,
         blockedCourses: sum(blocked.map((row) => row.courseIds.length)),
         blockedPlacements: sum(blocked.map((row) => row.placementIds.length)),
         blockedReviews: sum(blocked.map((row) => row.reviewRequestIds.length)),

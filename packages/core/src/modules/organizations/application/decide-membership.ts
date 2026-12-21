@@ -1,11 +1,13 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { MembershipDecision } from "@core/modules/organizations/domain/company-policy";
 import { needsReason } from "@core/modules/organizations/domain/company-policy";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizeOrganizations } from "./authorize";
+import { recordOrganizationAudits } from "./organization-events";
+import { organizationsValidationError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
+import { inOrganizationsTransaction } from "./transaction";
 
 export const decideMembership = Effect.fn("organizations.decideMembership")(
   function* decideMembership(input: {
@@ -14,7 +16,7 @@ export const decideMembership = Effect.fn("organizations.decideMembership")(
     membershipId: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeOrganizations({
       action: "decide",
       actor: input.actor,
       resource: "membership",
@@ -24,17 +26,29 @@ export const decideMembership = Effect.fn("organizations.decideMembership")(
     const reason = input.reason.trim();
 
     if (needsReason(input.decision) && reason.length === 0) {
-      return yield* validationError("The reason is needed.");
+      return yield* organizationsValidationError("reason_required");
     }
 
     const repository = yield* OrganizationsRepository;
 
-    return yield* repository.decideMembership({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      decision: input.decision,
-      membershipId: input.membershipId,
-      reason,
-    });
+    return yield* inOrganizationsTransaction(
+      "decide_membership",
+      Effect.gen(function* decideMembershipTransaction() {
+        const outcome = yield* repository.decideMembership({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          decision: input.decision,
+          membershipId: input.membershipId,
+          reason,
+        });
+
+        yield* recordOrganizationAudits(
+          outcome.auditEvents,
+          "decide_membership"
+        );
+
+        return outcome.membership;
+      })
+    );
   }
 );

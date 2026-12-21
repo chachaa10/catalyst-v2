@@ -1,22 +1,12 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { DataRequestType } from "@core/modules/students/domain/students";
 import { dataRequestTypes } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
-import {
-  notFoundError as notFoundAppError,
-  validationError as validationAppError,
-} from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
-
-const notFoundError = (message: string) =>
-  Effect.fail(notFoundAppError(message));
-
-const validationError = (message: string) =>
-  Effect.fail(validationAppError(message));
-
-const detailsError = "Enter the details. Use 10 characters or more.";
+import { studentNotFoundError, studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const requestDataSubject = Effect.fn("students.requestDataSubject")(
   function* requestDataSubject(input: {
@@ -24,7 +14,7 @@ export const requestDataSubject = Effect.fn("students.requestDataSubject")(
     details: string;
     type: DataRequestType;
   }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "create",
       actor: input.actor,
       resource: "data_request",
@@ -33,37 +23,53 @@ export const requestDataSubject = Effect.fn("students.requestDataSubject")(
     const details = input.details.trim();
 
     if (details.length < 10) {
-      return yield* validationError(detailsError);
+      return yield* studentValidationError(
+        "enter_the_details_use_10_characters_or_more"
+      );
     }
 
     if (details.length > 2000) {
-      return yield* validationError("Keep the details to 2000 characters.");
+      return yield* studentValidationError(
+        "keep_the_details_to_2000_characters"
+      );
     }
 
     if (!dataRequestTypes.includes(input.type)) {
-      return yield* validationError("Choose the request type.");
+      return yield* studentValidationError("choose_the_request_type");
     }
 
     const repository = yield* StudentsRepository;
     const profile = yield* repository.findProfileByUser(input.actor.userId);
 
     if (!profile) {
-      return yield* notFoundError("Student record not found.");
+      return yield* studentNotFoundError("student_record_not_found");
     }
 
-    return yield* repository.createDataRequest({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      details,
-      profileId: profile.id,
-      type: input.type,
-    });
+    return yield* inStudentTransaction(
+      "could_not_save_the_request",
+      Effect.gen(function* createDataRequestTransaction() {
+        const outcome = yield* repository.createDataRequest({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          details,
+          profileId: profile.id,
+          type: input.type,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_the_request"
+        );
+
+        return outcome.request;
+      })
+    );
   }
 );
 
 export const listDataRequests = Effect.fn("students.listDataRequests")(
   function* listDataRequests(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "read",
       actor: input.actor,
       resource: "data_request",
@@ -73,7 +79,7 @@ export const listDataRequests = Effect.fn("students.listDataRequests")(
     const profile = yield* repository.findProfileByUser(input.actor.userId);
 
     if (!profile) {
-      return yield* notFoundError("Student record not found.");
+      return yield* studentNotFoundError("student_record_not_found");
     }
 
     return yield* repository.listDataRequests(profile.id);

@@ -1,297 +1,177 @@
 <script lang="ts">
-  import { createTermSchema } from "@catalyst-v2/core/academics/contract";
-  import { createForm } from "@tanstack/svelte-form";
-  import { tick, untrack } from "svelte";
-  import { z } from "zod";
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldDescription, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { settle } from "#lib/settle.ts";
+	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import {
-    FormActions,
-    LoadingButton,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Field from "#lib/components/ui/field/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import {
+		initialTermCreateValues,
+		sanitizeTermFormValues,
+		termCreateStateOptions,
+		termCreateSubmitLabel,
+		termFormModel,
+		termSemesterOptions,
+	} from "#lib/admin/terms-presentation.ts";
 
-  import { postAction } from "@/routes/admin/terms/form-action.js";
-  import type { PageProps } from "./$types";
+	import type { PageData } from "./$types";
 
-  let { data, form }: PageProps = $props();
+	interface Props {
+		data: PageData;
+		form: { error?: string; fieldErrors?: Record<string, string> } | null;
+	}
 
-  type Values = typeof data.values;
+	let { data, form }: Props = $props();
 
-  interface FormError<V> {
-    error: string | null;
-    errors?: Partial<Record<keyof V, string[]>> | undefined;
-    values?: V | undefined;
-  }
+	let formValues = $state(untrack(() => initialTermCreateValues()));
+	let busy = $state(false);
+	let submittedValues: Record<string, string> = $state({});
 
-  const valuesSchema = z.object({
-    code: z.string(),
-    endsAt: z.string(),
-    name: z.string(),
-    startsAt: z.string(),
-  }) satisfies z.ZodType<Values>;
+	const model = $derived(
+		termFormModel({
+			fieldErrors: form?.fieldErrors,
+			mode: "create",
+			submittedValues,
+			termRanges: data.termRanges,
+			values: formValues,
+		})
+	);
 
-  const formErrorSchema = z.object({
-    error: z.string().nullable(),
-    errors: z.record(z.string(), z.array(z.string())).optional(),
-    values: valuesSchema.optional(),
-  }) satisfies z.ZodType<FormError<Values>>;
+	$effect(() => {
+		const sanitized = sanitizeTermFormValues(
+			formValues,
+			termCreateStateOptions
+		);
 
-  const isFormError = (value: unknown): value is FormError<Values> =>
-    formErrorSchema.safeParse(value).success;
+		untrack(() => {
+			if (sanitized.semester !== formValues.semester) {
+				formValues.semester = sanitized.semester;
+			}
 
-  const fieldMessageSchema = z.union([
-    z.string(),
-    z.number().transform(String),
-    z.bigint().transform(String),
-    z.boolean().transform(String),
-    z
-      .looseObject({ message: z.string() })
-      .transform(({ message }) => message),
-  ]);
-
-  const messages = (errors: readonly unknown[]) => {
-    const parsed = z.array(fieldMessageSchema).safeParse(errors);
-
-    return parsed.success ? [...parsed.data] : [];
-  };
-
-  const submitValues = async (values: Values) => {
-    const result = await postAction("", values, true);
-
-    if (!result) {
-      return "Could not save. Reopen the page and try again.";
-    }
-
-    if (result.type === "failure" || result.type === "error") {
-      const payload = result.type === "failure" ? result.data : undefined;
-
-      const parsed = z
-        .looseObject({
-          error: z.string().optional(),
-          message: z.string().optional(),
-        })
-        .safeParse(payload);
-
-      const text = parsed.success
-        ? (parsed.data.error ?? parsed.data.message ?? "")
-        : "";
-
-      return text === "" ? "Could not save. Try again." : text;
-    }
-
-    return null;
-  };
-
-  const initial = untrack(() => (isFormError(form) ? form : null));
-  let failure = $state(initial?.error ?? "");
-  let formElement: HTMLFormElement | undefined;
-
-  const rememberForm = (element: HTMLFormElement) => {
-    formElement = element;
-
-    return () => {
-      formElement = undefined;
-    };
-  };
-
-  const termForm = createForm(() => ({
-    defaultValues: initial?.values ?? data.values,
-    onSubmit: async ({ value }) => {
-      failure = (await submitValues(value)) ?? "";
-    },
-    onSubmitInvalid: async () => {
-      await tick();
-      formElement
-        ?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
-        ?.focus();
-    },
-    validators: { onBlur: createTermSchema, onSubmit: createTermSchema },
-  }));
-
-  const isSubmitting = termForm.useSelector((state) => state.isSubmitting);
-
-  const submit = (event: SubmitEvent) => {
-    event.preventDefault();
-
-    if (!isSubmitting.current) {
-      void termForm.handleSubmit();
-    }
-  };
+			if (sanitized.state !== formValues.state) {
+				formValues.state = sanitized.state;
+			}
+		});
+	});
 </script>
 
 <svelte:head>
-  <title>Create a term · Catalyst</title>
+	<title>New term · Catalyst</title>
 </svelte:head>
 
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    title="Create a term"
-    description="A term holds the sections, the holidays, and the placements of one period. All fields are required."
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/terms" variant="ghost" class="min-h-11 w-fit -ml-3">
-        Back to terms
-      </Button>
-    {/snippet}
-  </PageHeader>
+<div class="flex w-full max-w-3xl flex-col gap-6">
+	<PageHeader title="New term" description="Create a school term with its start and end dates.">
+		<Button href="/admin/terms" variant="outline" class="min-h-11">
+			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
+			All terms
+		</Button>
+	</PageHeader>
 
-  <form
-    class="grid gap-8 xl:grid-cols-[minmax(0,40rem)_minmax(14rem,1fr)]"
-    method="POST"
-    novalidate
-    {@attach rememberForm}
-    onsubmit={submit}
-  >
-    <div class="grid min-w-0 content-start gap-8">
-      <section
-        aria-labelledby="term-details-title"
-        class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
-      >
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold" id="term-details-title">Term details</h2>
-          <p class="max-w-prose leading-relaxed text-muted-foreground">
-            Use the registrar code and the dates of the term.
-          </p>
-        </header>
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-        <div class="mt-4 grid gap-5 sm:grid-cols-2">
-          <termForm.Field name="code">
-            {#snippet children(field)}
-              {@const errors =
-                initial?.errors?.code ??
-                messages(field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="code">Term code</Field.Label>
-                <Input
-                  aria-describedby={errors.length ? "code-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  autocomplete="off"
-                  class="uppercase"
-                  id="code"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  placeholder="2026-2027-1"
-                  value={field.state.value}
-                />
-                <Field.Description>
-                  Use the registrar term code, up to 32 characters. The code is
-                  unique.
-                </Field.Description>
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="code-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </termForm.Field>
+	<section class="max-w-2xl rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="new-term-title">
+		<h2 id="new-term-title" class="text-base font-semibold">Term details</h2>
 
-          <termForm.Field name="name">
-            {#snippet children(field)}
-              {@const errors =
-                initial?.errors?.name ??
-                messages(field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="name">Term name</Field.Label>
-                <Input
-                  aria-describedby={errors.length ? "name-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  autocomplete="off"
-                  id="name"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  placeholder="First Semester"
-                  value={field.state.value}
-                />
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="name-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </termForm.Field>
+		<form
+			novalidate
+			method="POST"
+			use:enhance={() => {
+				busy = true;
+				submittedValues = { ...formValues };
+				return async ({ update }) => {
+					const outcome = await settle(() => update());
+					busy = false;
+					if (!outcome.ok) {
+						throw outcome.error;
+					}
+				};
+			}}
+			class="mt-5 grid gap-4 sm:grid-cols-2"
+		>
+			<Field>
+				<FieldLabel for="startsAt">Start date</FieldLabel>
+				<Input id="startsAt" name="startsAt" type="date" required bind:value={formValues.startsAt} class="tabular-nums" />
+				{#if model.startsAtError}
+					<FieldError>{model.startsAtError}</FieldError>
+				{/if}
+			</Field>
 
-          <termForm.Field name="startsAt">
-            {#snippet children(field)}
-              {@const errors =
-                initial?.errors?.startsAt ??
-                messages(field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="startsAt">Start date</Field.Label>
-                <Input
-                  aria-describedby={errors.length ? "startsAt-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  class="h-12"
-                  id="startsAt"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  type="date"
-                  value={field.state.value}
-                />
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="startsAt-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </termForm.Field>
+			<Field>
+				<FieldLabel for="endsAt">End date</FieldLabel>
+				<Input id="endsAt" name="endsAt" type="date" required bind:value={formValues.endsAt} class="tabular-nums" aria-describedby={model.dateErrorId} />
+				{#if model.endsAtError}
+					<FieldError id={model.endsAtError.id}>{model.endsAtError.message}</FieldError>
+				{/if}
+			</Field>
 
-          <termForm.Field name="endsAt">
-            {#snippet children(field)}
-              {@const errors =
-                initial?.errors?.endsAt ??
-                messages(field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="endsAt">End date</Field.Label>
-                <Input
-                  aria-describedby={errors.length ? "endsAt-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  class="h-12"
-                  id="endsAt"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  type="date"
-                  value={field.state.value}
-                />
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="endsAt-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </termForm.Field>
-        </div>
-      </section>
+			<Field>
+				<FieldLabel for="semester">Semester</FieldLabel>
+				<Select.Root type="single" name="semester" required bind:value={formValues.semester} items={termSemesterOptions}>
+					<Select.Trigger id="semester" aria-label="Semester">
+						<Select.Value placeholder="Choose a semester" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each termSemesterOptions as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+				{#if model.semesterError}
+					<FieldError>{model.semesterError}</FieldError>
+				{/if}
+			</Field>
 
-      <FormActions>
-        <Button href="/admin/terms" variant="secondary">Cancel</Button>
-        <LoadingButton
-          disabled={isSubmitting.current}
-          loading={isSubmitting.current}
-          loadingLabel="Creating term"
-          type="submit"
-        >
-          Create term
-        </LoadingButton>
-      </FormActions>
-    </div>
+			<Field>
+				<FieldLabel for="state">State</FieldLabel>
+				<Select.Root type="single" name="state" bind:value={formValues.state} items={termCreateStateOptions}>
+					<Select.Trigger id="state" aria-label="State">
+						<Select.Value placeholder="Choose a state" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each termCreateStateOptions as option (option.value)}
+							<Select.Item value={option.value}>{option.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+				{#if model.stateError}
+					<FieldError>{model.stateError}</FieldError>
+				{/if}
+				<FieldDescription>Defaults to Planned.</FieldDescription>
+			</Field>
 
-    <aside
-      class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
-    >
-      <h2 class="text-xl font-semibold">Before you start</h2>
-      <ul class="grid gap-4 text-sm leading-6 text-muted-foreground">
-        <li>Only one term is active at a time.</li>
-        <li>The start and end dates set the school-day count.</li>
-        <li>The term starts as planned. Activate it when the setup is ready.</li>
-        <li>Add the sections and the holidays after the term exists.</li>
-      </ul>
-    </aside>
-  </form>
+			<div class="rounded-xl border border-border bg-muted/40 px-4 py-3 sm:col-span-2" aria-live="polite">
+				<p class="text-xs font-medium text-muted-foreground">Generated term name</p>
+				{#if model.identity}
+					<p class="mt-1 text-base font-semibold">{model.identity.name}</p>
+					<p class="mt-0.5 text-sm text-muted-foreground tabular-nums">{model.identity.code}</p>
+				{:else}
+					<p class="mt-1 text-sm text-muted-foreground">
+						{model.identityPlaceholder}
+					</p>
+				{/if}
+			</div>
 
-  {#if failure}
-    <p class="text-sm text-destructive" role="alert">{failure}</p>
-  {/if}
+			<div class="border-t border-border pt-4 sm:col-span-2">
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy || model.submitDisabled} aria-busy={busy} aria-describedby={model.dateErrorId}>
+					<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
+					{termCreateSubmitLabel(busy)}
+				</Button>
+			</div>
+		</form>
+	</section>
 </div>

@@ -1,0 +1,51 @@
+import type {
+  InboxContextCandidate,
+  InboxMessageRecord,
+  InboxSubjectResolution,
+  InboxThreadCandidateRecord,
+} from "@core/modules/notifications/domain/inbox-types";
+import { Context } from "effect";
+
+import type { RepositoryEffect } from "./repository-effect";
+
+export interface InboxReadsRepositoryContract {
+  readonly findInboxAttachment: (input: {
+    fileId: string;
+    threadId: string;
+  }) => RepositoryEffect<{
+    fileName: string;
+    storageKey: string;
+  } | null>;
+  readonly findInboxThread: (input: {
+    threadSlug: string;
+    userId: string;
+  }) => RepositoryEffect<InboxThreadCandidateRecord | null>;
+  readonly findInboxThreadBySubject: (input: {
+    audienceId: string;
+    subjectId: string;
+    subjectType: string;
+    userId: string;
+  }) => RepositoryEffect<{ slug: string; status: string } | null>;
+  readonly listInboxCandidates: (input: {
+    userId: string;
+  }) => RepositoryEffect<InboxThreadCandidateRecord[]>;
+  readonly listInboxContextCandidates: (input: {
+    actorId: string;
+  }) => RepositoryEffect<InboxContextCandidate[]>;
+  readonly listInboxMessages: (input: {
+    threadId: string;
+  }) => RepositoryEffect<InboxMessageRecord[]>;
+  readonly resolveInboxSubject: (input: {
+    actorId: string;
+    now?: Date;
+    purpose?: "inbox" | "inquiry";
+    subjectId: string | null;
+    subjectSlug: string | null;
+    subjectType: string;
+  }) => RepositoryEffect<InboxSubjectResolution>;
+}
+
+export class InboxReadsRepository extends Context.Service<
+  InboxReadsRepository,
+  InboxReadsRepositoryContract
+>()("catalyst-v2/notifications/InboxReadsRepository") {}

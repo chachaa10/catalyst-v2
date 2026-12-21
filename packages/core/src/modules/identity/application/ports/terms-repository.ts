@@ -1,26 +1,40 @@
-import type { AppError } from "@core/shared/errors";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { IdentityError } from "@core/modules/identity/application/identity-errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-export interface EffectiveTerms {
-  readonly version: string;
-  readonly body: string;
-  readonly effectiveAt: Date;
+export interface TermsSnapshot {
+  readonly effective: {
+    readonly body: string | null;
+    readonly effectiveAt: Date;
+    readonly publishedAt: Date;
+    readonly version: string;
+  } | null;
+  readonly accepted: {
+    readonly effectiveAt: Date;
+    readonly publishedAt: Date;
+    readonly version: string;
+  } | null;
 }
 
-interface TermsStatus {
-  readonly current: EffectiveTerms | null;
-  readonly pending: EffectiveTerms | null;
+export interface TermsAcceptanceInput {
+  readonly userId: string;
+  readonly version: string;
+  readonly actorRole: string;
+  readonly requestId: string | null;
 }
 
 export interface TermsRepositoryContract {
-  readonly status: (
+  readonly load: (
     userId: string | null
-  ) => Effect.Effect<TermsStatus, AppError>;
+  ) => Effect.Effect<TermsSnapshot, IdentityError>;
+
   readonly accept: (
-    userId: string,
-    version: string
-  ) => Effect.Effect<"accepted" | "changed", AppError>;
+    input: TermsAcceptanceInput
+  ) => Effect.Effect<
+    { accepted: boolean; auditEvents: readonly AuditInput[] },
+    IdentityError
+  >;
 }
 
 export class TermsRepository extends Context.Service<

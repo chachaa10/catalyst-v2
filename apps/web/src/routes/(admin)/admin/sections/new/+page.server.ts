@@ -1,82 +1,117 @@
 import {
   createSection,
   createSectionSchema,
+  listPrograms,
+  listSections,
   listTerms,
-  PROGRAMS,
 } from "@catalyst-v2/core/academics";
-import { fail, redirect } from "@sveltejs/kit";
-import { z } from "zod";
+import type { ProgramRow, TermRow } from "@catalyst-v2/core/academics";
+import { redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
+import { failWith, formRecord } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { runtime } from "#lib/server/runtime.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<V> {
-  error: string | null;
-  errors?: Partial<Record<keyof V, string[]>>;
-  values?: V;
-}
+const termOptionsOf = (terms: readonly TermRow[]) =>
+  terms.map((term) => ({
+    label: `${term.name} (${term.code})`,
+    value: term.code,
+  }));
 
-const field = (form: FormData, name: string) => {
-  const value = z.string().safeParse(form.get(name));
+const programOptionsOf = (programs: readonly ProgramRow[]) =>
+  programs.map((program) => ({
+    abbreviation: program.abbreviation,
+    label: `${program.name} (${program.code})`,
+    ojtStartYear: program.ojtStartYear,
+    value: program.code,
+  }));
 
-  return value.success ? value.data : "";
-};
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
 
-export const load = (async ({ request }) => {
-  const { actor, user } = await requireAdmin(request.headers);
+  const [termsResult, programsResult, sectionsResult] = await Promise.all([
+    runServerEffect(listTerms({ actor, search: "", state: "" })),
+    runServerEffect(listPrograms({ actor })),
+    runServerEffect(
+      listSections({
+        actor,
+        programCode: "",
+        termCode: "",
+        search: "",
+        archive: "all",
+      })
+    ),
+  ]);
 
-  const terms = await runtime.runPromise(
-    listTerms({ actor, search: "", state: "all" })
+  const termCodeById = new Map(
+    (termsResult.ok ? termsResult.value : []).map((term) => [
+      term.id,
+      term.code,
+    ])
   );
 
-  const activeTerm = terms.find((term) => term.state === "active");
-
   return {
-    programs: PROGRAMS,
-    terms,
-    user,
-    values: { code: "", programCode: "", termCode: activeTerm?.code ?? "" },
+    existingSections: sectionsResult.ok
+      ? sectionsResult.value.map((section) => ({
+          archived: section.archivedAt !== null,
+          code: section.code,
+          programCode: section.programCode,
+          termCode: termCodeById.get(section.termId) ?? section.termCode,
+        }))
+      : [],
+    programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
+    terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  default: async ({ request }) => {
+  default: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
+    const formData = await request.formData();
 
-    const values = {
-      code: field(form, "code"),
-      programCode: field(form, "programCode"),
-      termCode: field(form, "termCode"),
-    };
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(createSectionSchema, { errors: "all" })(
+        formRecord(formData)
+      )
+    );
 
-    const parsed = createSectionSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
+    if (!decoded.ok) {
+      return failWith(decoded.error);
     }
 
     const result = await runServerEffect(
-      createSection({ ...parsed.data, actor })
+      createSection({
+        actor,
+        programCode: decoded.value.programCode,
+        sectionLetter: decoded.value.sectionLetter,
+        termCode: decoded.value.termCode,
+      })
     );
 
     if (!result.ok) {
-      return fail(400, {
-        error: fill(feedback.saveSection.failure, {
-          "field error": appErrorMessage(result.error),
-        }),
-        values,
-      } satisfies FormError<typeof values>);
+      return failWith(result.error);
     }
 
-    return redirect(303, `/admin/sections/${result.value.id}?notice=saved`);
+    setFlash(
+      cookies,
+      `Section ${result.value.code} created in ${result.value.programName} (${result.value.programCode}) for term ${result.value.termCode}.`,
+      {
+        changes: [
+          `Program: ${result.value.programName} (${result.value.programCode})`,
+          `Term: ${result.value.termCode}`,
+        ],
+        link: {
+          href: `/admin/sections/${result.value.id}`,
+          label: "View section",
+        },
+        title: "Section created",
+      }
+    );
+
+    return redirect(307, "/admin/sections");
   },
 } satisfies Actions;

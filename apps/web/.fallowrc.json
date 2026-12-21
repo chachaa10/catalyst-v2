@@ -1,0 +1,11 @@
+{
+  "entry": ["test/**/*.ts", "vite.e2e.config.ts"],
+  "dynamicallyLoaded": [
+    "test/integration/global-setup.ts",
+    "test/e2e/global-setup.ts"
+  ],
+  "ignoreDependencies": ["@playwright/test", "@db/*"],
+  "ignoreExports": [
+    { "file": "src/lib/components/ui/**/index.ts", "exports": ["*"] }
+  ]
+}

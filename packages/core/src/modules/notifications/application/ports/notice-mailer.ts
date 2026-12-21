@@ -1,4 +1,4 @@
-import type { AppError } from "@core/shared/errors";
+import type { NotificationUnavailableError } from "@core/modules/notifications/application/notification-errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -8,8 +8,15 @@ export interface NoticeMessage {
   readonly to: string;
 }
 
+export interface NoticeSendOptions {
+  readonly idempotencyKey?: string;
+}
+
 export interface NoticeMailerContract {
-  readonly send: (message: NoticeMessage) => Effect.Effect<void, AppError>;
+  readonly send: (
+    message: NoticeMessage,
+    options?: NoticeSendOptions
+  ) => Effect.Effect<void, NotificationUnavailableError>;
 }
 
 export class NoticeMailer extends Context.Service<

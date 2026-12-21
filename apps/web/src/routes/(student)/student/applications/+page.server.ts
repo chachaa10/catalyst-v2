@@ -1,10 +1,11 @@
-import { listOwnApplications } from "#lib/server/ojt/marketplace.server.js";
+import { withdrawApplicationAction } from "#lib/server/student/recruitment/applications/actions.server.ts";
+import { loadApplicationsPageData } from "#lib/server/student/recruitment/applications/load.server.ts";
 
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
 
-export const load = (async ({ parent, url }) => {
-  const { actor } = await parent();
-  const search = (url.searchParams.get("search") ?? "").trim();
+export const load = (async ({ locals, url }) =>
+  await loadApplicationsPageData(locals, url)) satisfies PageServerLoad;
 
-  return { applications: await listOwnApplications({ actor, search }), search };
-}) satisfies PageServerLoad;
+export const actions = {
+  withdraw: async (event) => await withdrawApplicationAction(event),
+} satisfies Actions;

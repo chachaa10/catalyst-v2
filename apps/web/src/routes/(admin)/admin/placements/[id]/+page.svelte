@@ -1,329 +1,266 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left"
-  import History from "@lucide/svelte/icons/history"
-  import {
-    EmptyState,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js"
-  import type { StatusTone } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte"
-  import { withoutBracketHint } from "#lib/feedback/action-toast.ts"
-  import {
-    Card,
-    CardContent,
-    CardHeader,
-  } from "#lib/components/ui/card/index.js"
-  import {
-    Tabs,
-    TabsContent,
-    TabsList,
-    TabsTrigger,
-  } from "#lib/components/ui/tabs/index.js"
-  import { formatDate, formatStatus } from "#lib/admin/format.ts"
-  import { z } from "zod"
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
-  import EndPlacementCard from "./end-placement-card.svelte"
-  import HandoverPlacementCard from "./handover-placement-card.svelte"
-  import type { PageProps } from "./$types"
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import { formatCount, formatDate, formatStatus } from "#lib/admin/format.ts";
+	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
+	import CalendarClockIcon from "@hugeicons/core-free-icons/CalendarClockIcon";
+	import ClipboardListIcon from "@hugeicons/core-free-icons/ClipboardListIcon";
+	import TriangleAlertIcon from "@hugeicons/core-free-icons/TriangleAlertIcon";
+	import UserCheck01Icon from "@hugeicons/core-free-icons/UserCheck01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { settle } from "#lib/settle.ts";
 
-  let { data, form }: PageProps = $props()
+	import type { ActionData, PageData } from "./$types";
 
-  type Placement = PageProps["data"]["placement"]
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  let savedPlacement = $state<Placement | null>(null)
-  let localNotice = $state<{ text: string; tone: "error" | "success" } | null>(null)
-  let announce = $state("")
+	let { data, form }: Props = $props();
 
-  const placement = $derived(savedPlacement ?? data.placement)
+	let selectedAdviserId = $state("");
+	let busyEnd = $state(false);
+	let busyReassign = $state(false);
 
-  const notice = $derived(
-    form && "notice" in form && form.notice
-      ? form.notice
-      : localNotice
-  )
-  
-  const failureNotice = $derived(
-    notice && notice.tone === "error" ? withoutBracketHint(notice.text) : ""
-  )
+	type EvaluationRow = Extract<typeof data.placement, { ok: true }>["value"]["evaluations"][number];
 
-  const endFailure = $derived(failureNotice)
-  const moveFailure = $derived(failureNotice)
+	const columns = [
+		{
+			id: "evaluator",
+			label: "Evaluator",
+			value: (row: EvaluationRow) => formatStatus(row.evaluatorRole),
+		},
+		{ id: "status", label: "Status", value: (row: EvaluationRow) => formatStatus(row.status) },
+	] as const;
 
-  const isPlacement = (value: unknown): value is Placement =>
-    typeof value === "object" &&
-    value !== null &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "studentCode" in value &&
-    typeof value.studentCode === "string" &&
-    "totals" in value &&
-    typeof value.totals === "object" &&
-    value.totals !== null &&
-    "evaluations" in value &&
-    Array.isArray(value.evaluations)
-
-  const placementSchema = z.custom<Placement>(isPlacement)
-
-  const actionResultSchema = z
-    .object({
-      announce: z.string().optional(),
-      notice: z
-        .object({
-          text: z.string(),
-          tone: z.enum(["error", "success"]),
-        })
-        .optional(),
-      placement: placementSchema.optional(),
-    })
-    .loose()
-
-  interface PlacementActionData {
-    announce?: string;
-    notice?: { text: string; tone: "error" | "success" };
-    placement?: Placement;
-  }
-
-  const onResult = (result: PlacementActionData) => {
-    const parsed = actionResultSchema.safeParse(result)
-
-    if (!parsed.success) {
-      return
-    }
-
-    if (parsed.data.placement !== undefined) {
-      savedPlacement = parsed.data.placement
-    }
-
-    if (parsed.data.notice !== undefined) {
-      localNotice = parsed.data.notice
-    }
-
-    announce = parsed.data.announce ?? ""
-  }
-
-  let tab = $state("record")
-
-  const statusTones = {
-    active: "active",
-    completed: "success",
-    ended: "neutral",
-    pending: "warning",
-  } as const satisfies Record<string, StatusTone>
-
-  const toneFor = (status: string) =>
-    (status === "active" ||
-    status === "completed" ||
-    status === "ended" ||
-    status === "pending"
-      ? statusTones[status]
-      : "neutral") satisfies StatusTone
-
-  const remainingHours = $derived(
-    Math.max(0, placement.totals.courseHours - placement.totals.approvedHours)
-  )
-
-  const submitted = $derived(
-    placement.evaluations.filter((evaluation) => evaluation.status === "submitted")
-  )
-
-  const auditHref = $derived(
-    `/admin/audit?targetType=placement&targetId=${placement.id}`
-  )
 </script>
 
 <svelte:head>
-  <title>Placement {placement.studentCode} · Catalyst</title>
+	<title>{data.placement.ok ? `${data.placement.value.studentCode} placement` : "Placement"} · Catalyst</title>
 </svelte:head>
 
-<div class="grid gap-6">
-  <PageHeader
-    description={`${placement.companyName} / ${formatDate(placement.startsAt)} to ${formatDate(placement.endsAt)}`}
-    title={`Placement ${placement.studentCode}`}
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/placements" variant="ghost" class="min-h-11 w-fit -ml-3">
-        <ArrowLeft class="size-4" aria-hidden="true" />
-        Back to placements
-      </Button>
-    {/snippet}
-    {#snippet actions()}
-      <Button class="h-10" href={auditHref} variant="outline">
-        <History class="size-4" aria-hidden="true" />
-        View the audit trail
-      </Button>
-    {/snippet}
-  </PageHeader>
+<div class="flex flex-col gap-6">
+	{#if data.placement.ok}
+		<PageHeader
+			title={data.placement.value.studentCode}
+			description="Placement record for one student at one host company."
+		>
+			<Button href="/admin/placements" variant="outline">
+				<HugeiconsIcon icon={ArrowLeft01Icon} class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+				All placements
+			</Button>
+		</PageHeader>
 
-  <p aria-live="polite" class="sr-only">{announce}</p>
-  <ActionFeedback notice={failureNotice ? null : notice} />
+		{#if form?.error}
+			<p
+				class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm text-state-danger-ink"
+				role="alert"
+			>
+				<HugeiconsIcon icon={TriangleAlertIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+				<span>{form.error}</span>
+			</p>
+		{/if}
 
-  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 sm:grid-cols-4">
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">State</dt>
-      <dd class="mt-1">
-        <StatusBadge label={formatStatus(placement.status)} tone={toneFor(placement.status)} />
-        <span class="mt-1 block text-[13px] text-muted-foreground">Adviser {placement.adviserName}</span>
-      </dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Approved hours</dt>
-      <dd class="mt-1">
-        <span class="block font-semibold text-foreground tabular-nums">{placement.totals.approvedHours}</span>
-        <span class="block text-[13px] text-muted-foreground">
-          {placement.totals.courseHours === 0
-            ? "No course hours target is set."
-            : `${remainingHours} of ${placement.totals.courseHours} hours remain`}
-        </span>
-      </dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Evaluations</dt>
-      <dd class="mt-1">
-        <span class="block font-semibold text-foreground tabular-nums">
-          {submitted.length} of {placement.evaluations.length}
-        </span>
-        <span class="block text-[13px] text-muted-foreground">Both evaluations are needed.</span>
-      </dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Completion</dt>
-      <dd class="mt-1">
-        <StatusBadge
-          label={formatStatus(placement.completionStatus)}
-          tone={toneFor(placement.completionStatus)}
-        />
-        <span class="mt-1 block text-[13px] text-muted-foreground">
-          {placement.employerConfirmed
-            ? "The employer confirmed the completion."
-            : "No employer confirmation is recorded."}
-        </span>
-      </dd>
-    </div>
-  </dl>
+		<section class="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="Placement facts">
+			<div class="flex items-center gap-2.5">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-primary/25 bg-primary/10 text-primary" aria-hidden="true">
+					<HugeiconsIcon icon={Briefcase01Icon} class="size-4" />
+				</span>
+				<h2 class="text-base font-semibold">Placement details</h2>
+			</div>
+			<div class="flex flex-wrap items-center gap-2">
+				<StatusBadge label={formatStatus(data.placement.value.status)} />
+				<span class="text-sm text-muted-foreground">{data.placement.value.companyName}</span>
+			</div>
 
-  <Tabs bind:value={tab}>
-    <TabsList>
-      <TabsTrigger value="record">Record</TabsTrigger>
-      <TabsTrigger value="evaluation">Evaluation</TabsTrigger>
-      <TabsTrigger value="completion">Completion</TabsTrigger>
-    </TabsList>
+			<dl class="grid gap-3 sm:grid-cols-2">
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Student code</dt>
+					<dd class="mt-1 text-sm">{data.placement.value.studentCode}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Adviser</dt>
+					<dd class="mt-1 text-sm">{data.placement.value.adviserName}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Supervisor</dt>
+					<dd class="mt-1 text-sm">{data.placement.value.supervisorName ?? "Not set"}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Starts</dt>
+					<dd class="mt-1 text-sm tabular-nums">{formatDate(data.placement.value.startsAt)}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Ends</dt>
+					<dd class="mt-1 text-sm tabular-nums">{formatDate(data.placement.value.endsAt)}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Completion</dt>
+					<dd class="mt-1 text-sm">{formatStatus(data.placement.value.completionStatus)}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Employer confirmed</dt>
+					<dd class="mt-1 text-sm">{data.placement.value.employerConfirmed ? "Yes" : "No"}</dd>
+				</div>
+				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Approved hours</dt>
+					<dd class="mt-1 text-sm tabular-nums">
+						{formatCount(data.placement.value.totals.approvedHours, "hour")} of {formatCount(data.placement.value.totals.courseHours, "course hour")}
+					</dd>
+				</div>
+			</dl>
+		</section>
 
-    <TabsContent class="grid gap-4 pt-4" value="record">
-      <Card class="gap-3 py-4">
-        <CardHeader class="px-4">
-          <h2 class="text-xl leading-snug font-semibold">Placement record</h2>
-        </CardHeader>
-        <CardContent class="grid gap-2 px-4 text-sm">
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">State</span>
-            <StatusBadge
-              label={formatStatus(placement.status)}
-              tone={toneFor(placement.status)}
-            />
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Student ID</span>
-            <span class="font-medium text-foreground">{placement.studentCode}</span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Company</span>
-            <span class="font-medium text-foreground">{placement.companyName}</span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Adviser of record</span>
-            <span class="font-medium text-foreground">{placement.adviserName}</span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Supervisor</span>
-            <span class="font-medium text-foreground">
-              {placement.supervisorName ?? "Not recorded"}
-            </span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Starts</span>
-            <span class="font-medium text-foreground">
-              {formatDate(placement.startsAt)}
-            </span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Ends</span>
-            <span class="font-medium text-foreground">
-              {formatDate(placement.endsAt)}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+		{#if data.placement.value.evaluations.length > 0}
+			<section aria-labelledby="placement-evaluations-title">
+				<div class="flex items-center gap-2.5">
+					<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-state-info-ink/30 bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={ClipboardListIcon} class="size-4" />
+					</span>
+					<h2 id="placement-evaluations-title" class="text-base font-semibold">Evaluations</h2>
+				</div>
+				<div class="mt-3">
+					{#snippet cell(evaluation: EvaluationRow, columnId: string)}
+						{#if columnId === "evaluator"}
+							{formatStatus(evaluation.evaluatorRole)}
+						{:else if columnId === "status"}
+							<StatusBadge label={formatStatus(evaluation.status)} />
+						{/if}
+					{/snippet}
 
-      {#if placement.status === "active" && data.canEnd}
-        <EndPlacementCard failure={endFailure} onResult={onResult} values={data.values.end} />
-      {/if}
+					<FlexibleTable
+						rows={data.placement.value.evaluations}
+						{columns}
+						rowKey={(row: EvaluationRow) => row.id}
+						{cell}
+						label="Placement evaluations"
+						statusColumn="status"
+					/>
+				</div>
+			</section>
+		{/if}
 
-      {#if placement.status === "active" && data.canMove}
-        <HandoverPlacementCard
-          advisers={data.advisers}
-          currentAdviser={placement.adviserName}
-          failure={moveFailure}
-          onResult={onResult}
-          values={data.values.move}
-        />
-      {/if}
-    </TabsContent>
+		{#if data.placement.value.status === "active"}
+			<section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="End placement">
+				<div class="flex items-center gap-2.5">
+					<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-state-warning-ink/30 bg-state-warning-soft text-state-warning-ink" aria-hidden="true">
+						<HugeiconsIcon icon={CalendarClockIcon} class="size-4" />
+					</span>
+					<h2 class="text-base font-semibold">End placement</h2>
+				</div>
+				<p class="text-sm text-muted-foreground">Ending closes this placement from the effective date.</p>
+				<form
+					novalidate
+					method="POST"
+					action="?/end"
+					use:enhance={() => {
+						busyEnd = true;
 
-    <TabsContent class="grid gap-3 pt-4" value="evaluation">
-      <h2 class="text-xl leading-snug font-semibold">Evaluations</h2>
-      {#if placement.evaluations.length === 0}
-        <EmptyState
-          description="An evaluation appears after the employer or the adviser submits it."
-          title="No evaluation exists yet"
-        />
-      {:else}
-        {#each placement.evaluations as evaluation (evaluation.id)}
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
-            <p class="text-sm font-medium text-foreground">
-              {formatStatus(evaluation.evaluatorRole)} evaluation
-            </p>
-            <StatusBadge label={formatStatus(evaluation.status)} tone="neutral" />
-          </div>
-        {/each}
-        <p class="text-[13px] text-muted-foreground">
-          The OJT Adviser owns the evaluation and the completion decision.
-        </p>
-      {/if}
-    </TabsContent>
+						return async ({ update }) => {
+							const outcome = await settle(() => update());
+							busyEnd = false;
 
-    <TabsContent class="grid gap-3 pt-4" value="completion">
-      <Card class="gap-3 py-4">
-        <CardHeader class="px-4">
-          <h2 class="text-xl font-semibold">Completion</h2>
-        </CardHeader>
-        <CardContent class="grid gap-2 px-4 text-sm">
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">State</span>
-            <StatusBadge
-              label={formatStatus(placement.completionStatus)}
-              tone={toneFor(placement.completionStatus)}
-            />
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Approved hours</span>
-            <span class="font-medium text-foreground">
-              {placement.totals.approvedHours} of {placement.totals.courseHours}
-            </span>
-          </div>
-          <div class="flex justify-between gap-4">
-            <span class="text-muted-foreground">Employer confirmation</span>
-            <span class="font-medium text-foreground">
-              {placement.employerConfirmed ? "Recorded" : "None"}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
+							if (!outcome.ok) {
+								throw outcome.error;
+							}
+						};
+					}}
+					class="flex max-w-xl flex-col gap-4"
+				>
+					<input type="hidden" name="placementId" value={data.placement.value.id} />
+					<Field>
+						<FieldLabel for="effectiveDate">Effective date</FieldLabel>
+						<Input id="effectiveDate" name="effectiveDate" type="date" required value={data.today} />
+					</Field>
+					<Field>
+						<FieldLabel for="reason">Reason</FieldLabel>
+						<Textarea id="reason" name="reason" required rows={3} />
+					</Field>
+					<div>
+						<Button type="submit" variant="outline" disabled={busyEnd} aria-busy={busyEnd}>{busyEnd ? "Ending placement…" : "End placement"}</Button>
+					</div>
+				</form>
+			</section>
+		{/if}
 
-      <p class="text-[13px] text-muted-foreground">
-        The OJT Adviser decides completion. An Admin does not override an adviser decision.
-      </p>
-    </TabsContent>
-  </Tabs>
+		{#if data.advisers.ok}
+			<section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="Reassign adviser">
+				<div class="flex items-center gap-2.5">
+					<span class="grid size-9 shrink-0 place-items-center rounded-lg border border-state-info-ink/30 bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={UserCheck01Icon} class="size-4" />
+					</span>
+					<h2 class="text-base font-semibold">Reassign adviser</h2>
+				</div>
+				{#if data.adviserOptions.length === 0}
+					<p class="text-sm text-muted-foreground">No adviser accounts are available.</p>
+				{:else}
+					<form
+						novalidate
+						method="POST"
+						action="?/reassign"
+						use:enhance={() => {
+							busyReassign = true;
+
+							return async ({ update }) => {
+								const outcome = await settle(() => update());
+								busyReassign = false;
+
+								if (!outcome.ok) {
+									throw outcome.error;
+								}
+							};
+						}}
+						class="flex max-w-xl flex-col gap-4"
+					>
+						<input type="hidden" name="placementId" value={data.placement.value.id} />
+						<Field>
+							<FieldLabel for="adviserId">New adviser</FieldLabel>
+							<Select.Root type="single" name="adviserId" required bind:value={selectedAdviserId} items={data.adviserOptions}>
+								<Select.Trigger id="adviserId" aria-label="New adviser">
+									<Select.Value placeholder="Choose an adviser" />
+								</Select.Trigger>
+								<Select.Content>
+									{#each data.adviserOptions as option (option.value)}
+										<Select.Item value={option.value}>{option.label}</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</Field>
+						<Field>
+							<FieldLabel for="reassignReason">Reason</FieldLabel>
+							<Textarea id="reassignReason" name="reason" required rows={3} />
+						</Field>
+						<div>
+							<Button type="submit" variant="outline" disabled={busyReassign} aria-busy={busyReassign}>{busyReassign ? "Reassigning adviser…" : "Reassign adviser"}</Button>
+						</div>
+					</form>
+				{/if}
+			</section>
+		{:else}
+			<FeedbackState
+				kind="error"
+				title="Advisers did not load"
+				description={data.advisers.message}
+			/>
+		{/if}
+	{:else}
+		<FeedbackState
+			kind="error"
+			title="Placement did not load"
+			description={data.placement.message}
+			href="/admin/placements"
+			actionLabel="All placements"
+		/>
+	{/if}
 </div>

@@ -1,131 +1,83 @@
 import {
-  importCsvSchema,
   importStudents,
+  maxCsvBytes,
   previewStudentImport,
 } from "@catalyst-v2/core/students";
 import { fail } from "@sveltejs/kit";
-import { z } from "zod";
 
-import { fillCounts } from "#lib/feedback/counts.ts";
-import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+import { failWith } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { loadCan } from "#lib/server/permission.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => {
-  const value = z.string().safeParse(form.get(name));
+const csvOf = async (formData: FormData) => {
+  const file = formData.get("file");
 
-  return value.success ? value.data : "";
+  if (!(file instanceof File)) {
+    return { error: "Choose a CSV file.", ok: false as const };
+  }
+
+  if (file.size === 0) {
+    return { error: "The file is empty.", ok: false as const };
+  }
+
+  if (file.size > maxCsvBytes) {
+    return { error: "The file is too large.", ok: false as const };
+  }
+
+  const csv = await file.text();
+
+  return { csv, ok: true as const };
 };
 
-export const load: PageServerLoad = async ({ request }) => {
-  const { actor } = await requireAdmin(request.headers);
-  const can = loadCan(actor);
+export const load = (async ({ parent }) => {
+  await parent();
 
-  return {
-    canImport: can("student", "import"),
-    values: { csv: "" },
-  };
-};
+  return {};
+}) satisfies PageServerLoad;
 
-export const actions: Actions = {
+export const actions = {
   preview: async ({ request }) => {
-    const form = await request.formData();
-    const values = { csv: field(form, "csv") };
-    const parsed = importCsvSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        announce: null,
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-        preview: null,
-        values,
-      });
-    }
-
     const { actor } = await requireAdmin(request.headers);
 
+    const formData = await request.formData();
+
+    const uploaded = await csvOf(formData);
+
+    if (!uploaded.ok) {
+      return fail(400, { error: uploaded.error });
+    }
+
     const result = await runServerEffect(
-      previewStudentImport({ actor, csv: parsed.data.csv })
+      previewStudentImport({ actor, csv: uploaded.csv })
     );
 
     if (!result.ok) {
-      const text = feedback.previewRows.failure;
-
-      return fail(appErrorStatus(result.error), {
-        announce: text,
-        notice: { text, tone: "error" as const },
-        preview: null,
-        values,
-      });
+      return failWith(result.error);
     }
 
-    const counts = [result.value.valid, result.value.failed];
-
-    return {
-      announce: fillCounts(feedback.previewRows.announce, counts),
-      notice: {
-        text: fillCounts(feedback.previewRows.success, counts),
-        tone: "info" as const,
-      },
-      preview: result.value,
-      values,
-    };
+    return { error: undefined, rows: result.value.rows, saved: false };
   },
-
   save: async ({ request }) => {
-    const form = await request.formData();
-    const values = { csv: field(form, "csv") };
-    const parsed = importCsvSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        announce: null,
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-        result: null,
-        values,
-      });
-    }
-
     const { actor } = await requireAdmin(request.headers);
 
+    const formData = await request.formData();
+
+    const uploaded = await csvOf(formData);
+
+    if (!uploaded.ok) {
+      return fail(400, { error: uploaded.error });
+    }
+
     const result = await runServerEffect(
-      importStudents({ actor, csv: parsed.data.csv })
+      importStudents({ actor, csv: uploaded.csv })
     );
 
     if (!result.ok) {
-      const text = fill(feedback.saveValidRows.failure, {
-        reason: appErrorMessage(result.error),
-      });
-
-      return fail(appErrorStatus(result.error), {
-        announce: text,
-        notice: { text, tone: "error" as const },
-        result: null,
-        values,
-      });
+      return failWith(result.error);
     }
 
-    const counts = [result.value.created, result.value.failed];
-
-    return {
-      announce: fillCounts(feedback.saveValidRows.announce, counts),
-      notice: {
-        text: fillCounts(feedback.saveValidRows.success, counts),
-        tone: "success" as const,
-      },
-      result: result.value,
-      values,
-    };
+    return { error: undefined, rows: result.value.rows, saved: true };
   },
-};
+} satisfies Actions;

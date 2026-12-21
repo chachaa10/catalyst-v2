@@ -1,91 +1,116 @@
-import { listSections, listTerms } from "@catalyst-v2/core/academics";
-import type { SectionRow, TermRow } from "@catalyst-v2/core/academics";
-import { error } from "@sveltejs/kit";
-import { Effect } from "effect";
-
 import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "@/lib/server/admin.server";
-import { runServerEffect } from "@/lib/server/effect-result.server";
+  listPrograms,
+  listSections,
+  listTerms,
+} from "@catalyst-v2/core/academics";
+import type {
+  ProgramRow,
+  SectionRow,
+  TermRow,
+} from "@catalyst-v2/core/academics";
+
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import {
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const pageSizes = new Set([10, 20, 50]);
-const defaultPageSize = 20;
+interface SectionFact {
+  archived: boolean;
+  code: string;
+  courseCount: number;
+  id: string;
+  programCode: string;
+  programName: string;
+  studentCount: number;
+  termCode: string;
+  termId: string;
+}
 
-type ReadResult<T> =
-  | { ok: true; value: T }
-  | { failure: { message: string }; ok: false };
+const archiveValues = new Set(["", "archived", "all"]);
 
-const pageOf = (raw: string | null) => {
-  const page = Math.trunc(Number((raw ?? "").trim()));
+const sectionFactOf = (section: SectionRow) => {
+  const fact: SectionFact = {
+    archived: section.archivedAt !== null,
+    code: section.code,
+    courseCount: section.courseCount,
+    id: section.id,
+    programCode: section.programCode,
+    programName: section.programName,
+    studentCount: section.studentCount,
+    termCode: section.termCode,
+    termId: section.termId,
+  };
 
-  return Number.isFinite(page) && page > 0 ? page : 1;
+  return fact;
 };
 
-const sizeOf = (raw: string | null) => {
-  const size = Math.trunc(Number((raw ?? "").trim()));
+const termOptionsOf = (terms: readonly TermRow[]) =>
+  terms.map((term) => ({
+    label: `${term.name} (${term.code})`,
+    value: term.code,
+  }));
 
-  return pageSizes.has(size) ? size : defaultPageSize;
-};
+const programOptionsOf = (programs: readonly ProgramRow[]) =>
+  programs.map((program) => ({
+    label: `${program.name} (${program.code})`,
+    value: program.code,
+  }));
 
-const failureOf = (cause: unknown) => {
-  const message = appErrorMessage(cause);
-  const status = appErrorStatus(cause);
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
 
-  if (status < 500) {
-    error(status, message);
-  }
+  const search = paramOf(url, "search");
+  const archiveParameter = paramOf(url, "status");
+  const archive = archiveValues.has(archiveParameter) ? archiveParameter : "";
+  const termCode = paramOf(url, "term");
+  const programCode = paramOf(url, "program");
 
-  return { message };
-};
-
-export const load = (async ({ request, url }) => {
-  const { actor, user } = await requireAdmin(request.headers);
-  const search = url.searchParams.get("search") ?? "";
-  const programCode = url.searchParams.get("program") ?? "";
-  const termCode = url.searchParams.get("term") ?? "";
-  const pageSize = sizeOf(url.searchParams.get("size"));
-  const requestedPage = pageOf(url.searchParams.get("page"));
-
-  const result = await runServerEffect(
-    Effect.all(
-      {
-        sections: listSections({
-          actor,
-          archive: "active",
-          programCode,
-          search,
-          termCode,
-        }),
-        terms: listTerms({ actor, search: "", state: "all" }),
-      },
-      { concurrency: "unbounded" }
-    )
-  );
-
-  const sections: ReadResult<SectionRow[]> = result.ok
-    ? { ok: true, value: result.value.sections }
-    : { failure: failureOf(result.error), ok: false };
-
-  const terms: TermRow[] = result.ok ? result.value.terms : [];
-  const total = sections.ok ? sections.value.length : 0;
-
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(requestedPage, pageCount);
-
-  return {
+  const filter: Parameters<typeof listSections>[0] = {
     actor,
-    page,
-    pageSize,
     programCode,
     search,
-    sections,
     termCode,
-    terms,
-    total,
-    user,
+  };
+
+  if (archive !== "") {
+    filter.archive = archive;
+  }
+
+  const [result, termsResult, programsResult] = await Promise.all([
+    runServerEffect(listSections(filter)),
+    runServerEffect(listTerms({ actor, search: "", state: "" })),
+    runServerEffect(listPrograms({ actor })),
+  ]);
+
+  const read: ReadResult<SectionFact[]> = result.ok
+    ? { ok: true, value: result.value.map(sectionFactOf) }
+    : readOf(result);
+
+  const rows = read.ok ? read.value : [];
+
+  const sliced = pageSlice(
+    rows,
+    pageOf(url.searchParams.get("page")),
+    sizeOf(url.searchParams.get("size"))
+  );
+
+  return {
+    archive,
+    page: sliced,
+    programCode,
+    programOptions: programsResult.ok
+      ? programOptionsOf(programsResult.value)
+      : [],
+    search,
+    sections: read,
+    termCode,
+    termOptions: termsResult.ok ? termOptionsOf(termsResult.value) : [],
   };
 }) satisfies PageServerLoad;

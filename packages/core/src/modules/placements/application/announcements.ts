@@ -1,18 +1,20 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
+import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import {
-  announcementProblems,
-  announcementReasonProblem,
+  announcementProblemReasons,
+  announcementReasonProblemReason,
 } from "@core/modules/placements/domain/announcement";
 import type { Actor } from "@core/shared/actor";
-import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
-import type { AppError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
+import type { AnnouncementRepositoryContract } from "./ports/announcement-repository";
 import { AnnouncementRepository } from "./ports/announcement-repository";
 
 const toAnnouncementDate = (value: string) => {
@@ -23,14 +25,71 @@ const toAnnouncementDate = (value: string) => {
     : DateTime.toDate(parsed.value);
 };
 
+const announcementEndsAtValue = (value: string | null) =>
+  value === null || value === "" ? null : toAnnouncementDate(value);
+
+const resolveAnnouncementEndsAt = (
+  requested: string | null | undefined,
+  current: string | null
+) => {
+  if (requested === null) {
+    return null;
+  }
+
+  if (requested === undefined) {
+    return announcementEndsAtValue(current);
+  }
+
+  return toAnnouncementDate(requested);
+};
+
+const announcementChangedFields = (input: {
+  body: string;
+  current: AnnouncementRow;
+  endsAt: Date | null;
+  next: {
+    body?: string;
+    endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
+    title?: string;
+  };
+  title: string;
+}) => {
+  const changed: string[] = [];
+
+  if (input.next.title !== undefined && input.title !== input.current.title) {
+    changed.push("title");
+  }
+
+  if (input.next.body !== undefined && input.body !== input.current.body) {
+    changed.push("body");
+  }
+
+  if (
+    input.next.endsAt !== undefined &&
+    (input.endsAt?.toISOString() ?? null) !== input.current.endsAt
+  ) {
+    changed.push("endsAt");
+  }
+
+  if (
+    input.next.requiresAcknowledgment !== undefined &&
+    input.next.requiresAcknowledgment !== input.current.requiresAcknowledgment
+  ) {
+    changed.push("requiresAcknowledgment");
+  }
+
+  return changed;
+};
+
+type AnnouncementUpdateInput = Parameters<
+  AnnouncementRepositoryContract["updateAnnouncement"]
+>[0];
+
 const requireAdviser = Effect.fn("placements.requireAdviser")(
   function* requireAdviser(actor: Actor) {
     if (actor.role !== "adviser") {
-      const failure: AppError = forbiddenError(
-        "The notice belongs to the adviser account."
-      );
-
-      return yield* failure;
+      return yield* placementForbiddenError("notice_adviser_only");
     }
 
     return actor;
@@ -42,6 +101,7 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
     actor: Actor;
     body: string;
     endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
     sectionCourseId: string;
     title: string;
   }) {
@@ -59,16 +119,18 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
         ? null
         : toAnnouncementDate(input.endsAt);
 
-    const [firstProblem] = announcementProblems({
+    const problems = announcementProblemReasons({
       body: input.body,
       endsAt,
       title: input.title,
     });
 
-    if (firstProblem !== undefined) {
-      const failure: AppError = validationError(firstProblem);
+    const [firstProblem] = problems;
 
-      return yield* failure;
+    if (firstProblem !== undefined) {
+      return yield* placementValidationError(firstProblem.reason, {
+        issues: problems,
+      });
     }
 
     const repository = yield* AnnouncementRepository;
@@ -89,21 +151,21 @@ export const postAnnouncement = Effect.fn("placements.postAnnouncement")(
         targetType: "announcement",
       });
 
-      const failure: AppError = forbiddenError(
-        "The section course belongs to another adviser."
-      );
-
-      return yield* failure;
+      return yield* placementForbiddenError("section_course_other_adviser");
     }
 
-    return yield* repository.postAnnouncement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      body: input.body.trim(),
-      endsAt,
-      sectionCourseId: input.sectionCourseId,
-      title: input.title.trim(),
-    });
+    return yield* commitPlacementWrite(
+      "post_notice",
+      repository.postAnnouncement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        body: input.body.trim(),
+        endsAt,
+        requiresAcknowledgment: input.requiresAcknowledgment ?? false,
+        sectionCourseId: input.sectionCourseId,
+        title: input.title.trim(),
+      })
+    );
   }
 );
 
@@ -113,6 +175,7 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     announcementId: string;
     body?: string;
     endsAt?: string | null;
+    requiresAcknowledgment?: boolean;
     title?: string;
   }) {
     yield* authorize({
@@ -131,59 +194,35 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
     });
 
     if (!current) {
-      const failure: AppError = notFoundError("Notice not found.");
-
-      return yield* failure;
+      return yield* placementNotFoundError("notice");
     }
 
     const title = (input.title ?? current.title).trim();
     const body = (input.body ?? current.body).trim();
+    const endsAt = resolveAnnouncementEndsAt(input.endsAt, current.endsAt);
 
-    const currentEndsAt =
-      current.endsAt === null || current.endsAt === ""
-        ? null
-        : toAnnouncementDate(current.endsAt);
-
-    let endsAt = currentEndsAt;
-
-    if (input.endsAt === null) {
-      endsAt = null;
-    } else if (input.endsAt !== undefined) {
-      endsAt = toAnnouncementDate(input.endsAt);
-    }
-
-    const changed: string[] = [];
-
-    if (input.title !== undefined && title !== current.title) {
-      changed.push("title");
-    }
-
-    if (input.body !== undefined && body !== current.body) {
-      changed.push("body");
-    }
-
-    if (
-      input.endsAt !== undefined &&
-      (endsAt?.toISOString() ?? null) !== current.endsAt
-    ) {
-      changed.push("endsAt");
-    }
+    const changed = announcementChangedFields({
+      body,
+      current,
+      endsAt,
+      next: input,
+      title,
+    });
 
     if (changed.length === 0) {
-      const failure: AppError = validationError("Change at least one field.");
-
-      return yield* failure;
+      return yield* placementValidationError("announcement_no_changes");
     }
 
-    const [firstProblem] = announcementProblems({ body, endsAt, title });
+    const problems = announcementProblemReasons({ body, endsAt, title });
+    const [firstProblem] = problems;
 
     if (firstProblem !== undefined) {
-      const failure: AppError = validationError(firstProblem);
-
-      return yield* failure;
+      return yield* placementValidationError(firstProblem.reason, {
+        issues: problems,
+      });
     }
 
-    return yield* repository.updateAnnouncement({
+    const update: AnnouncementUpdateInput = {
       actorId: input.actor.userId,
       actorRole: input.actor.role,
       announcementId: input.announcementId,
@@ -192,7 +231,16 @@ export const updateAnnouncement = Effect.fn("placements.updateAnnouncement")(
       endsAt,
       previousTitle: current.title,
       title,
-    });
+    };
+
+    if (input.requiresAcknowledgment !== undefined) {
+      update.requiresAcknowledgment = input.requiresAcknowledgment;
+    }
+
+    return yield* commitPlacementWrite(
+      "save_notice",
+      repository.updateAnnouncement(update)
+    );
   }
 );
 
@@ -225,11 +273,7 @@ export const listSectionAnnouncements = Effect.fn(
   });
 
   if (input.actor.role !== "student") {
-    const failure: AppError = forbiddenError(
-      "The section board belongs to the student account."
-    );
-
-    return yield* failure;
+    return yield* placementForbiddenError("section_board_student_only");
   }
 
   const repository = yield* AnnouncementRepository;
@@ -254,21 +298,22 @@ export const removeAnnouncement = Effect.fn("placements.removeAnnouncement")(
       targetType: "announcement",
     });
     yield* requireAdviser(input.actor);
-    const problem = announcementReasonProblem(input.reason);
+    const problem = announcementReasonProblemReason(input.reason);
 
     if (problem !== null) {
-      const failure: AppError = validationError(problem);
-
-      return yield* failure;
+      return yield* placementValidationError(problem, { field: "reason" });
     }
 
     const repository = yield* AnnouncementRepository;
 
-    return yield* repository.removeAnnouncement({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      announcementId: input.announcementId,
-      reason: input.reason.trim(),
-    });
+    return yield* commitPlacementWrite(
+      "remove_notice",
+      repository.removeAnnouncement({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        announcementId: input.announcementId,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );

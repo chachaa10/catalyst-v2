@@ -5,16 +5,18 @@ import {
 import { openPrivateFile } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
-  clearanceEvidenceKinds,
-  decideClearance as decideClearanceCore,
   decideNarrativeReport as decideNarrativeReportCore,
   decideWar,
+  listWarQueue,
+} from "@catalyst-v2/core/ojt-records";
+import {
+  clearanceEvidenceKinds,
+  decideClearance as decideClearanceCore,
   isOjtTemplateKind,
   listAdviserPlacements as listAdviserPlacementsCore,
   listAdviserAnnouncements as listAdviserAnnouncementsCore,
   listClearances,
   listOjtTemplates,
-  listWarQueue,
   listWarSubmissions,
   postAnnouncement as postAnnouncementCore,
   publishOjtTemplate as publishOjtTemplateCore,
@@ -41,6 +43,9 @@ import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
 import { storePrivateUpload } from "./store-upload.server.js";
 
 const adviserFileHref = (documentId: string) => `/adviser/files/${documentId}`;
+
+const okOf = <Value>(value: Value) =>
+  ({ ok: true, value }) satisfies OjtResult<Value>;
 
 const toFileRef = (file: CoreFileRef | null | undefined) =>
   file
@@ -242,9 +247,7 @@ const toPlacementRow = (row: CoreAdviserPlacementRow) => ({
 const pendingClearances = async (actor: Actor) => {
   const result = await runOjt(listClearances({ actor, status: "pending" }));
 
-  return result.ok
-    ? { ok: true, value: result.value.map(toClearanceRow) }
-    : result;
+  return result.ok ? okOf(result.value.map(toClearanceRow)) : result;
 };
 
 export const readAdviserDashboard = async (input: ActorInput) => {
@@ -257,19 +260,16 @@ export const readAdviserDashboard = async (input: ActorInput) => {
     return queue;
   }
 
-  return {
-    ok: true,
-    value: {
-      clearances: clearances.ok ? clearances.value : [],
-      counts: {
-        clearances: clearances.ok ? clearances.value.length : 0,
-        narratives: queue.value.counts.narratives,
-        war: queue.value.counts.war,
-      },
-      narratives: queue.value.narratives.map(toNarrativeRow),
-      warQueue: queue.value.war.map(toWarWeekRow),
+  return okOf({
+    clearances: clearances.ok ? clearances.value : [],
+    counts: {
+      clearances: clearances.ok ? clearances.value.length : 0,
+      narratives: queue.value.counts.narratives,
+      war: queue.value.counts.war,
     },
-  };
+    narratives: queue.value.narratives.map(toNarrativeRow),
+    warQueue: queue.value.war.map(toWarWeekRow),
+  });
 };
 
 export const listAdviserWarQueue = async (input: {
@@ -285,13 +285,11 @@ export const listAdviserWarQueue = async (input: {
   const needle = input.search.trim().toLowerCase();
   const rows = queue.value.war.map(toWarWeekRow);
 
-  return {
-    ok: true,
-    value:
-      needle.length === 0
-        ? rows
-        : rows.filter((row) => row.studentName.toLowerCase().includes(needle)),
-  };
+  return okOf(
+    needle.length === 0
+      ? rows
+      : rows.filter((row) => row.studentName.toLowerCase().includes(needle))
+  );
 };
 
 export const getAdviserWar = async (input: {
@@ -309,20 +307,17 @@ export const getAdviserWar = async (input: {
   const { value } = week;
   const history = await warHistory(input.actor, input.submissionId);
 
-  return {
-    ok: true,
-    value: {
-      ...toWarWeekRow(value),
-      canEditDraft: value.canEditDraft,
-      days: [],
-      department: null,
-      draftTotalMinutes: value.draft?.weeklyMinutes ?? 0,
-      history,
-      hostName: null,
-      supervisorContact: null,
-      supervisorName: null,
-    },
-  };
+  return okOf({
+    ...toWarWeekRow(value),
+    canEditDraft: value.canEditDraft,
+    days: [],
+    department: null,
+    draftTotalMinutes: value.draft?.weeklyMinutes ?? 0,
+    history,
+    hostName: null,
+    supervisorContact: null,
+    supervisorName: null,
+  });
 };
 
 const pendingSubmissionId = async (actor: Actor, reportId: string) => {
@@ -346,7 +341,7 @@ const pendingSubmissionId = async (actor: Actor, reportId: string) => {
     } satisfies OjtResult<string>;
   }
 
-  return { ok: true, value: row.id } satisfies OjtResult<string>;
+  return okOf(row.id);
 };
 
 export const recordWarHours = async (input: {
@@ -369,9 +364,7 @@ export const recordWarHours = async (input: {
     })
   );
 
-  return result.ok
-    ? ({ ok: true, value: null } satisfies OjtResult<null>)
-    : result;
+  return result.ok ? okOf(null) : result;
 };
 
 export const returnWar = async (input: {
@@ -394,15 +387,12 @@ export const returnWar = async (input: {
     })
   );
 
-  return result.ok
-    ? ({ ok: true, value: null } satisfies OjtResult<null>)
-    : result;
+  return result.ok ? okOf(null) : result;
 };
 
 export const listAdviserPlacements = async (input: ActorInput) =>
   await runOjt(listAdviserPlacementsCore({ actor: input.actor })).then(
-    (result) =>
-      result.ok ? { ok: true, value: result.value.map(toPlacementRow) } : result
+    (result) => (result.ok ? okOf(result.value.map(toPlacementRow)) : result)
   );
 
 export const getAdviserPlacement = async (input: {
@@ -427,24 +417,21 @@ export const getAdviserPlacement = async (input: {
     ? clearances.value.find((row) => row.placementId === input.placementId)
     : undefined;
 
-  return {
-    ok: true,
-    value: {
-      ...toPlacementRow(detail.value.placement),
-      clearance: folder ? toClearanceView(folder) : null,
-      narrativeGate: detail.value.narrativeGate,
-      narratives: detail.value.narratives.map((row) =>
-        toHistoryRow(
-          row,
-          detail.value.placement.companyName,
-          input.placementId,
-          detail.value.placement.studentName
-        )
-      ),
-      supervisorName: null,
-      warWeeks: detail.value.warWeeks.map(toWarWeekRow),
-    },
-  };
+  return okOf({
+    ...toPlacementRow(detail.value.placement),
+    clearance: folder ? toClearanceView(folder) : null,
+    narrativeGate: detail.value.narrativeGate,
+    narratives: detail.value.narratives.map((row) =>
+      toHistoryRow(
+        row,
+        detail.value.placement.companyName,
+        input.placementId,
+        detail.value.placement.studentName
+      )
+    ),
+    supervisorName: null,
+    warWeeks: detail.value.warWeeks.map(toWarWeekRow),
+  });
 };
 
 export const listAdviserClearances = async (input: ActorInput) =>
@@ -469,17 +456,14 @@ export const getAdviserClearance = async (input: {
         message: "Clearance folder not found.",
       },
       ok: false,
-    };
+    } satisfies OjtResult<null>;
   }
 
-  return {
-    ok: true,
-    value: {
-      ...toClearanceRow(row),
-      clearance: toClearanceView(row),
-      programCode: row.programCode,
-    },
-  };
+  return okOf({
+    ...toClearanceRow(row),
+    clearance: toClearanceView(row),
+    programCode: row.programCode,
+  });
 };
 
 export const decideClearance = async (input: {
@@ -503,7 +487,7 @@ export const decideClearance = async (input: {
       startsAt: input.startsAt ?? null,
       supervisorName: input.supervisorName ?? null,
     })
-  ).then((result) => (result.ok ? { ok: true, value: null } : result));
+  ).then((result) => (result.ok ? okOf(null) : result));
 
 export const decideNarrativeReport = async (input: {
   actor: Actor;
@@ -518,19 +502,18 @@ export const decideNarrativeReport = async (input: {
       reason: input.reason,
       submissionId: input.submissionId,
     })
-  ).then((result) => (result.ok ? { ok: true, value: null } : result));
+  ).then((result) => (result.ok ? okOf(null) : result));
 
 export const listAdviserNarratives = async (input: ActorInput) =>
   await runOjt(readAdviserQueue({ actor: input.actor })).then((result) =>
-    result.ok
-      ? { ok: true, value: result.value.narratives.map(toNarrativeRow) }
-      : result
+    result.ok ? okOf(result.value.narratives.map(toNarrativeRow)) : result
   );
 
-const listUnavailable = (message: string) => ({
-  failure: { code: "UNAVAILABLE", message },
-  ok: false,
-});
+const listUnavailable = (message: string) =>
+  ({
+    failure: { code: "UNAVAILABLE", message },
+    ok: false,
+  }) satisfies OjtResult<null>;
 
 export const readAdviserReviewQueue = async (input: ActorInput) => {
   const [folders, queue] = await Promise.all([
@@ -543,10 +526,10 @@ export const readAdviserReviewQueue = async (input: ActorInput) => {
       ? folders
       : listUnavailable("The initial folders are not available."),
     narratives: queue.ok
-      ? { ok: true, value: queue.value.narratives.map(toNarrativeRow) }
+      ? okOf(queue.value.narratives.map(toNarrativeRow))
       : listUnavailable("The Narrative Reports are not available."),
     war: queue.ok
-      ? { ok: true, value: queue.value.war.map(toWarWeekRow) }
+      ? okOf(queue.value.war.map(toWarWeekRow))
       : listUnavailable("The signed weekly reports are not available."),
   };
 };
@@ -554,33 +537,31 @@ export const readAdviserReviewQueue = async (input: ActorInput) => {
 export const listAdviserSectionCourses = async (input: ActorInput) =>
   await runOjt(readSectionContexts({ actor: input.actor })).then((result) =>
     result.ok
-      ? {
-          ok: true,
-          value: result.value.map((row) => ({
+      ? okOf(
+          result.value.map((row) => ({
             adviserName: row.adviserName,
             code: row.code,
             id: row.id,
             programCode: row.programCode,
             studentCount: row.studentCount,
             termCode: row.termCode,
-          })),
-        }
+          }))
+        )
       : result
   );
 
 export const listAdviserPrograms = async (input: ActorInput) =>
   await runOjt(listProgramsCore({ actor: input.actor })).then((result) =>
     result.ok
-      ? {
-          ok: true,
-          value: result.value.map((row) => ({
+      ? okOf(
+          result.value.map((row) => ({
             code: row.code,
             id: row.id,
             name: row.name,
             studentCount: row.studentCount,
             targetMinutes: row.ojtTargetMinutes,
-          })),
-        }
+          }))
+        )
       : result
   );
 
@@ -595,14 +576,13 @@ export const setProgramHoursTarget = async (input: {
       id: input.programId,
       minutes: input.minutes,
     })
-  ).then((result) => (result.ok ? { ok: true, value: null } : result));
+  ).then((result) => (result.ok ? okOf(null) : result));
 
 export const listAdviserTemplates = async (input: ActorInput) =>
   await runOjt(listOjtTemplates({ actor: input.actor })).then((result) =>
     result.ok
-      ? {
-          ok: true,
-          value: result.value.map((row) => ({
+      ? okOf(
+          result.value.map((row) => ({
             file: {
               fileName: row.document.fileName,
               href: `/adviser/files/${row.document.documentId}`,
@@ -613,8 +593,8 @@ export const listAdviserTemplates = async (input: ActorInput) =>
             label: row.label,
             publishedAt: row.publishedAt,
             version: row.version,
-          })),
-        }
+          }))
+        )
       : result
   );
 
@@ -646,11 +626,12 @@ export const postAnnouncement = async (input: {
   actor: Actor;
   body: string;
   endsAt: string | null;
+  requiresAcknowledgment?: boolean;
   sectionCourseId: string;
   title: string;
 }) =>
   await runOjt(postAnnouncementCore(input)).then((result) =>
-    result.ok ? { ok: true, value: null } : result
+    result.ok ? okOf(null) : result
   );
 
 export const updateAnnouncement = async (input: {
@@ -658,6 +639,7 @@ export const updateAnnouncement = async (input: {
   announcementId: string;
   body: string;
   endsAt: string | null;
+  requiresAcknowledgment?: boolean;
   title: string;
 }) =>
   await runOjt(
@@ -666,16 +648,17 @@ export const updateAnnouncement = async (input: {
       announcementId: input.announcementId,
       body: input.body,
       endsAt: input.endsAt,
+      ...(input.requiresAcknowledgment === undefined
+        ? undefined
+        : { requiresAcknowledgment: input.requiresAcknowledgment }),
       title: input.title,
     })
-  ).then((result) => (result.ok ? { ok: true, value: null } : result));
+  ).then((result) => (result.ok ? okOf(null) : result));
 
 export const listAdviserAnnouncements = async (input: ActorInput) =>
   await runOjt(listAdviserAnnouncementsCore({ actor: input.actor })).then(
     (result) =>
-      result.ok
-        ? { ok: true, value: result.value.map(toAnnouncementView) }
-        : result
+      result.ok ? okOf(result.value.map(toAnnouncementView)) : result
   );
 
 export const removeAnnouncement = async (input: {
@@ -684,7 +667,7 @@ export const removeAnnouncement = async (input: {
   reason: string;
 }) =>
   await runOjt(removeAnnouncementCore(input)).then((result) =>
-    result.ok ? { ok: true, value: null } : result
+    result.ok ? okOf(null) : result
   );
 
 export const publishSectionTemplate = async (input: {
@@ -701,7 +684,7 @@ export const publishSectionTemplate = async (input: {
         message: "Choose one of the seven school forms.",
       },
       ok: false,
-    };
+    } satisfies OjtResult<null>;
   }
 
   const stored = await runOjt<{ documentId: string }, unknown>(
@@ -728,7 +711,7 @@ export const publishSectionTemplate = async (input: {
     })
   );
 
-  return published.ok ? { ok: true, value: null } : published;
+  return published.ok ? okOf(null) : published;
 };
 
 export const readAdviserFile = async (input: {
@@ -739,12 +722,9 @@ export const readAdviserFile = async (input: {
     openPrivateFile({ actor: input.actor, documentId: input.documentId })
   ).then((result) =>
     result.ok
-      ? {
-          ok: true,
-          value: {
-            fileName: result.value.fileName,
-            storageKey: result.value.storageKey,
-          },
-        }
+      ? okOf({
+          fileName: result.value.fileName,
+          storageKey: result.value.storageKey,
+        })
       : result
   );

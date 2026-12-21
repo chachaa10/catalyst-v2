@@ -44,10 +44,3 @@ export const actionToast = (feedback: ActionFeedback) => {
     description: message.description,
   });
 };
-
-export const withoutBracketHint = (text: string) =>
-  text
-    .replaceAll(/\s*\[[^\]]*\]/gu, "")
-    .replaceAll("`", "")
-    .replaceAll(/\s+/gu, " ")
-    .trim();

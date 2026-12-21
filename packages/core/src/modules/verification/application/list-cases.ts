@@ -1,9 +1,9 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { VerificationRepository } from "./ports/verification-repository";
+import { authorizeVerification } from "./transaction";
 
 export const listCases = Effect.fn("verification.listCases")(
   function* listCases(input: {
@@ -11,7 +11,7 @@ export const listCases = Effect.fn("verification.listCases")(
     search: string;
     status?: VerificationStatus;
   }) {
-    yield* authorize({
+    yield* authorizeVerification({
       action: "read",
       actor: input.actor,
       resource: "case",
@@ -19,15 +19,15 @@ export const listCases = Effect.fn("verification.listCases")(
     });
     const repository = yield* VerificationRepository;
 
-    const auditorId =
-      input.actor.role === "auditor" ? input.actor.userId : undefined;
+    const company_managerId =
+      input.actor.role === "company_manager" ? input.actor.userId : undefined;
 
     const query: Parameters<typeof repository.listCases>[0] = {
       search: input.search,
     };
 
-    if (auditorId !== undefined) {
-      query.auditorId = auditorId;
+    if (company_managerId !== undefined) {
+      query.company_managerId = company_managerId;
     }
 
     if (input.status !== undefined) {

@@ -1,257 +1,147 @@
-import { recordSensitiveRead } from "@catalyst-v2/core/audit";
 import {
   endPlacement,
+  endPlacementSchema,
   getPlacement,
   listAdvisers,
   reassignPlacementAdviser,
+  reassignPlacementAdviserSchema,
 } from "@catalyst-v2/core/placements";
 import type {
+  AdviserOption,
   PlacementDetail,
-  PlacementOverview,
 } from "@catalyst-v2/core/placements";
-import { error, fail } from "@sveltejs/kit";
-import { Schema } from "effect";
-import { z } from "zod";
+import { fail, redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import { loadAdminActor } from "#lib/server/admin-actor.js";
-import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
-import { runServerEffect } from "#lib/server/effect-result.server.js";
-import { loadCan, requirePermission } from "#lib/server/permission.js";
-import { runtime } from "#lib/server/runtime.server.js";
+import { formatDate } from "#lib/admin/format.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { decide, field } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import { endPlacementSchema, reassignPlacementSchema } from "./schema.js";
 
-type NoticeTone = "error" | "success";
+export const load = (async ({ parent, params }) => {
+  const { actor } = await parent();
 
-const notice = (text: string, tone: NoticeTone) => ({ text, tone });
+  const [placementResult, advisersResult] = await Promise.all([
+    runServerEffect(getPlacement({ actor, placementId: params.id })),
+    runServerEffect(listAdvisers({ actor })),
+  ]);
 
-const isText = (value: unknown): value is string =>
-  Schema.is(Schema.String)(value);
-
-const placementDetailSchema = Schema.Struct({
-  adviserId: Schema.String,
-  adviserName: Schema.String,
-  companyId: Schema.NullOr(Schema.String),
-  companyName: Schema.String,
-  completionId: Schema.NullOr(Schema.String),
-  completionStatus: Schema.String,
-  employerConfirmed: Schema.Boolean,
-  endsAt: Schema.String,
-  evaluations: Schema.Array(
-    Schema.Struct({
-      evaluatorRole: Schema.String,
-      id: Schema.String,
-      status: Schema.String,
-    })
-  ),
-  id: Schema.String,
-  profileId: Schema.String,
-  programId: Schema.String,
-  sectionCourseId: Schema.String,
-  startsAt: Schema.String,
-  status: Schema.String,
-  studentCode: Schema.String,
-  supervisorName: Schema.NullOr(Schema.String),
-  termId: Schema.String,
-  totals: Schema.Struct({
-    approvedHours: Schema.Finite,
-    courseHours: Schema.Finite,
-  }),
-});
-
-const isPlacementDetail = (value: unknown): value is PlacementDetail =>
-  Schema.is(placementDetailSchema)(value);
-
-const placementOverviewSchema = Schema.Struct({
-  adviserId: Schema.String,
-  adviserName: Schema.String,
-  companyName: Schema.String,
-  hours: Schema.Unknown,
-  id: Schema.String,
-  programCode: Schema.String,
-  sectionCourseCode: Schema.String,
-  startedAt: Schema.String,
-  status: Schema.String,
-  studentName: Schema.String,
-});
-
-const isPlacementOverview = (value: unknown): value is PlacementOverview =>
-  Schema.is(placementOverviewSchema)(value);
-
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
-
-  return isText(value) ? value : "";
-};
-
-const readPlacement = async (
-  actor: Awaited<ReturnType<typeof loadAdminActor>>["actor"],
-  placementId: string
-) => {
-  const result = await runServerEffect(getPlacement({ actor, placementId }));
-
-  if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
-  }
-
-  const raw: unknown = result.value;
-
-  if (!isPlacementDetail(raw)) {
-    error(500, "Placement data is invalid.");
-  }
-
-  return raw;
-};
-
-export const load = (async ({ params, request }) => {
-  const { actor } = await loadAdminActor(request.headers);
-  await requirePermission({
-    action: "read",
-    actor,
-    resource: "placement",
-    targetId: params.id,
-    targetType: "placement",
-  });
-
-  const placement = await readPlacement(actor, params.id);
-
-  const can = loadCan(actor);
-
-  const advisers = can("placement", "move")
-    ? await runtime.runPromise(listAdvisers({ actor }))
+  const adviserOptions = advisersResult.ok
+    ? advisersResult.value.map((adviser: AdviserOption) => ({
+        label: adviser.name,
+        value: adviser.id,
+      }))
     : [];
 
-  const read = await runServerEffect(
-    recordSensitiveRead({
-      actor,
-      read: "student_record",
-      targetId: placement.profileId,
-      targetType: "student",
-    })
-  );
-
-  if (!read.ok) {
-    error(appErrorStatus(read.error), appErrorMessage(read.error));
-  }
-
   return {
-    advisers,
-    canEnd: can("placement", "end"),
-    canMove: can("placement", "move"),
-    placement,
-    values: {
-      end: { effectiveDate: "", placementId: placement.id, reason: "" },
-      move: { adviserId: "", placementId: placement.id, reason: "" },
-    },
+    adviserOptions,
+    advisers: readOf(advisersResult),
+    placement: readOf(placementResult),
+    today: new Date().toISOString().slice(0, 10),
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  end: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
+  end: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-    const parsed = endPlacementSchema.safeParse({
-      effectiveDate: field(form, "effectiveDate"),
-      placementId: field(form, "placementId"),
-      reason: field(form, "reason"),
-    });
+    const formData = await request.formData();
 
-    if (!parsed.success) {
-      return fail(400, {
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-      });
-    }
-
-    const result = await runServerEffect(
-      endPlacement({
-        actor,
-        effectiveDate: parsed.data.effectiveDate,
-        placementId: parsed.data.placementId,
-        reason: parsed.data.reason,
-      })
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(endPlacementSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(feedback.endPlacement.failure, {
-          reason: appErrorMessage(result.error),
-        }),
-        notice: notice(
-          fill(feedback.endPlacement.failure, {
-            reason: appErrorMessage(result.error),
-          }),
-          "error"
+    if (!decoded.ok) {
+      return fail(400, { error: appErrorMessage(decoded.error) });
+    }
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(
+          getPlacement({ actor, placementId: decoded.value.placementId })
         ),
-      });
-    }
-
-    const placement = await readPlacement(actor, parsed.data.placementId);
-
-    return {
-      announce: feedback.endPlacement.announce,
-      notice: notice(feedback.endPlacement.success, "success"),
-      placement,
-    };
-  },
-
-  reassign: async ({ request }) => {
-    const { actor } = await loadAdminActor(request.headers);
-    const form = await request.formData();
-
-    const parsed = reassignPlacementSchema.safeParse({
-      adviserId: field(form, "adviserId"),
-      placementId: field(form, "placementId"),
-      reason: field(form, "reason"),
-    });
-
-    if (!parsed.success) {
-      return fail(400, {
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-      });
-    }
-
-    const result = await runServerEffect(
-      reassignPlacementAdviser({
-        actor,
-        adviserId: parsed.data.adviserId,
-        placementId: parsed.data.placementId,
-        reason: parsed.data.reason,
+        changes: (before: PlacementDetail, after: string) => [
+          field("End date", formatDate(before.endsAt), formatDate(after)),
+        ],
+        cookies,
+        noChangesText: (after) =>
+          `Placement ended on ${after}. It no longer counts as an active placement.`,
+        text: (after) =>
+          `Placement ended on ${after}. It no longer counts as an active placement.`,
+        title: "Placement ended",
+        write: Effect.map(
+          endPlacement({
+            actor,
+            effectiveDate: decoded.value.effectiveDate,
+            placementId: decoded.value.placementId,
+            reason: decoded.value.reason,
+          }),
+          () => decoded.value.effectiveDate
+        ),
       })
     );
 
-    if (!result.ok) {
-      const text = fill(feedback.movePlacement.failure, {
-        reason: appErrorMessage(result.error),
-      });
-
-      return fail(appErrorStatus(result.error), {
-        error: text,
-        notice: notice(text, "error"),
-      });
+    if (!outcome.ok) {
+      return failWith(outcome.error);
     }
 
-    const raw: unknown = result.value;
+    return redirect(307, `/admin/placements/${decoded.value.placementId}`);
+  },
+  reassign: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-    if (!isPlacementOverview(raw)) {
-      error(500, "Adviser handover data is invalid.");
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(reassignPlacementAdviserSchema, {
+        errors: "all",
+      })(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
-    const placement = await readPlacement(actor, parsed.data.placementId);
+    const advisers = await runServerEffect(listAdvisers({ actor }));
 
-    return {
-      announce: feedback.movePlacement.announce,
-      notice: notice(
-        fill(feedback.movePlacement.success, {
-          name: raw.adviserName,
-        }),
-        "success"
-      ),
-      placement,
-    };
+    const nextAdviser = advisers.ok
+      ? advisers.value.find((adviser) => adviser.id === decoded.value.adviserId)
+      : undefined;
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(
+          getPlacement({ actor, placementId: decoded.value.placementId })
+        ),
+        changes: (before: PlacementDetail, after: string | null) =>
+          after === null ? [] : [field("Adviser", before.adviserName, after)],
+        cookies,
+        noChangesText: () =>
+          "Adviser reassigned for this placement. The new adviser now owns it.",
+        text: () =>
+          "Adviser reassigned for this placement. The new adviser now owns it.",
+        title: "Adviser reassigned",
+        write: Effect.map(
+          reassignPlacementAdviser({
+            actor,
+            adviserId: decoded.value.adviserId,
+            placementId: decoded.value.placementId,
+            reason: decoded.value.reason,
+          }),
+          () => nextAdviser?.name ?? null
+        ),
+      })
+    );
+
+    if (!outcome.ok) {
+      return failWith(outcome.error);
+    }
+
+    return redirect(307, `/admin/placements/${decoded.value.placementId}`);
   },
 } satisfies Actions;

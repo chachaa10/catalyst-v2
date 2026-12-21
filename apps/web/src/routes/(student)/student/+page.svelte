@@ -1,707 +1,617 @@
 <script lang="ts">
-  import { refreshAll } from "$app/navigation";
-  import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
-  import BookOpenIcon from "@lucide/svelte/icons/book-open";
-  import FolderIcon from "@lucide/svelte/icons/folder";
-  import RotateCwIcon from "@lucide/svelte/icons/rotate-cw";
-  import UploadIcon from "@lucide/svelte/icons/upload";
-  import { z } from "zod";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
+	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
+	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+	import Compass01Icon from "@hugeicons/core-free-icons/Compass01Icon";
+	import File02Icon from "@hugeicons/core-free-icons/File02Icon";
+	import FileCheckIcon from "@hugeicons/core-free-icons/FileCheckIcon";
+	import FolderOpenIcon from "@hugeicons/core-free-icons/FolderOpenIcon";
+	import Notebook01Icon from "@hugeicons/core-free-icons/Notebook01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
 
-  import { Banner, EmptyState, StatusBadge } from "#lib/components/app/index.js";
-  import { StudentPageHeader } from "#lib/components/student/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    formatDate,
-    formatDuration,
-    formatHoursTarget,
-    statusLabel,
-    warTone,
-    weekLabel
-  } from "#lib/ojt/format.js";
-  import { nextStudentAction } from "#lib/ojt/student-home.js";
-  import type { ReadResult } from "#lib/ojt/student-home.js";
-  import type { ClearanceView } from "#lib/ojt/views.js";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import {
+		Card,
+		CardContent,
+		CardHeader,
+	} from "#lib/components/ui/card/index.js";
+	import { Progress } from "#lib/components/ui/progress/index.js";
+	import {
+		formatStudentDate,
+		formatStudentDateTime,
+		formatStudentMinutes,
+		studentMinutesProgress,
+		studentStatusLabel,
+	} from "#lib/features/student/format.ts";
 
-  import StudentNotices from "./student-notices.svelte";
-  import type { PageProps } from "./$types";
+	import type { PageData } from "./$types";
 
-  let { data, form }: PageProps = $props();
+	interface Props {
+		data: PageData;
+	}
 
-  const failureSchema = z.object({
-    code: z.enum([
-      "UNAVAILABLE",
-      "VALIDATION",
-      "UNAUTHORIZED",
-      "FORBIDDEN",
-      "NOT_FOUND",
-      "CONFLICT",
-      "DATABASE",
-      "INTERNAL",
-    ]),
-    message: z.string(),
-  });
+	let { data }: Props = $props();
 
-  const failureOf = (result: { ok: boolean }) => {
-    const parsed = failureSchema.safeParse(
-      "failure" in result ? result.failure : undefined
-    );
+	const firstName = $derived(
+		(data.account.name || data.account.email.split("@")[0] || "Student")
+			.split(/\s+/u)
+			.find((part) => part.length > 0) ?? "Student"
+	);
 
-    return parsed.success ? parsed.data : null;
-  };
+	const placement = $derived(
+		data.placement.kind === "ready" ? data.placement.value : null
+	);
 
-  const readResultOf = <T>(result: { ok: boolean; value?: T | null }) => {
-    if (!result.ok || !("value" in result) || result.value === undefined) {
-      return { ok: false } satisfies ReadResult<T | null>;
-    }
+	const stageLabel = $derived.by(() => {
+		if (placement === null) {
+			return "Getting started";
+		}
 
-    return { ok: true, value: result.value } satisfies ReadResult<T | null>;
-  };
+		if (placement.status === "active") {
+			return "Active OJT";
+		}
 
-  const toneSchema = z.enum([
-    "active",
-    "attention",
-    "danger",
-    "neutral",
-    "success",
-    "warning",
-  ]);
+		if (placement.status === "completed") {
+			return "Completed";
+		}
 
-  const toneOf = (value: string) => {
-    const parsed = toneSchema.safeParse(value);
+		return "Placement ended";
+	});
 
-    return parsed.success ? parsed.data : undefined;
-  };
+	const stageHint = $derived.by(() => {
+		if (placement === null) {
+			return "Two equal ways to start. Choose what fits your situation.";
+		}
 
-  const fileRefSchema = z.object({
-    fileName: z.string(),
-    href: z.string(),
-    sizeBytes: z.number(),
-  });
+		if (placement.status === "active") {
+			return "Your next work, hours and deadlines are in one place.";
+		}
 
-  const clearanceViewSchema = z.object({
-    adviserName: z.string().nullable(),
-    hostName: z.string(),
-    requiredKinds: z.array(
-      z.enum([
-        "company_acceptance",
-        "memorandum_of_agreement",
-        "statement_of_co_responsibility",
-      ])
-    ),
-    route: z.enum(["outside", "portal"]),
-    state: z.enum(["cleared", "needs_review", "none", "returned"]),
-    submissions: z.array(
-      z.object({
-        decidedAt: z.string().nullable(),
-        decision: z.enum(["cleared", "in_review", "returned"]),
-        evidence: z.array(
-          z.object({
-            file: fileRefSchema,
-            kind: z.enum([
-              "company_acceptance",
-              "memorandum_of_agreement",
-              "statement_of_co_responsibility",
-            ]),
-          })
-        ),
-        id: z.string(),
-        returnReason: z.string().nullable(),
-        revision: z.number(),
-        submittedAt: z.string(),
-      })
-    ),
-  });
+		if (placement.status === "completed") {
+			return "Your official record is ready to review.";
+		}
 
-  const warStatusSchema = z.enum([
-    "draft",
-    "hours_recorded",
-    "in_review",
-    "none",
-    "returned",
-  ]);
+		return "Review the placement record and next steps.";
+	});
 
-  const warWeekSchema = z.object({
-    decidedAt: z.string().nullable(),
-    id: z.string(),
-    returnReason: z.string().nullable(),
-    revision: z.number(),
-    signedFile: fileRefSchema.nullable(),
-    status: warStatusSchema,
-    studentName: z.string(),
-    submittedAt: z.string().nullable(),
-    totalMinutes: z.number().nullable(),
-    weekEnd: z.string(),
-    weekNumber: z.number(),
-    weekStart: z.string(),
-  });
+	const progress = $derived(
+		placement === null
+			? null
+			: studentMinutesProgress(
+					placement.hours.recordedMinutes,
+					placement.hours.targetMinutes
+				)
+	);
 
-  interface WarWeekSource {
-    decidedAt: string | null;
-    id: string;
-    returnReason: string | null;
-    revision: number;
-    signedFile: unknown;
-    status: string;
-    studentName: string;
-    submittedAt: string | null;
-    totalMinutes: number | null;
-    weekEnd: string;
-    weekNumber: number;
-    weekStart: string;
-  }
+	const primaryAction = $derived.by(() => {
+		if (placement === null) {
+			return null;
+		}
 
-  const warWeeksOf = (
-    value: readonly WarWeekSource[] | null | undefined
-  ) => {
-    const parsed = z.array(warWeekSchema).safeParse(value);
+		if (placement.status === "active") {
+			return { href: "/student/time-records", label: "Add time record" };
+		}
 
-    return parsed.success ? parsed.data : [];
-  };
+		return { href: "/student/records", label: "View OJT records" };
+	});
 
-  const warToneOf = (status: string) => {
-    const parsed = warStatusSchema.safeParse(status);
+	const journeyStateFor = (status: string) => {
+		if (status === "active") {
+			return "current" as const;
+		}
 
-    return parsed.success ? warTone[parsed.data] : undefined;
-  };
+		if (status === "completed" || status === "ended") {
+			return "done" as const;
+		}
 
-  const clearanceResult = $derived.by(() => {
-    const source = data.clearance;
+		return "upcoming" as const;
+	};
 
-    if (!source.ok || !("value" in source)) {
-      return { ok: false } satisfies ReadResult<ClearanceView | null>;
-    }
+	const journeySteps = $derived.by(() => {
+		const status = placement?.status ?? "none";
+		const done = status === "completed";
 
-    if (source.value === null) {
-      return { ok: true, value: null } satisfies ReadResult<ClearanceView | null>;
-    }
+		return [
+			{ label: "Placement confirmed", state: "done" as const },
+			{
+				label: "Active work",
+				state: journeyStateFor(status),
+			},
+			{
+				label: "Completion",
+				state: done ? ("done" as const) : ("upcoming" as const),
+			},
+		];
+	});
 
-    const parsed = clearanceViewSchema.safeParse(source.value);
+	const quickLinks = [
+		{ href: "/student/placement", label: "My placement", icon: Briefcase01Icon },
+		{ href: "/student/requirements", label: "Requirements", icon: FileCheckIcon },
+		{ href: "/student/war", label: "Weekly reports", icon: File02Icon },
+		{ href: "/student/time-records", label: "Time records", icon: Clock01Icon },
+		{ href: "/student/journal", label: "Daily journal", icon: Notebook01Icon },
+	];
 
-    return parsed.success
-      ? ({ ok: true, value: parsed.data } satisfies ReadResult<ClearanceView | null>)
-      : ({ ok: false } satisfies ReadResult<ClearanceView | null>);
-  });
-
-  const clearance = $derived(clearanceResult.ok ? clearanceResult.value : null);
-
-  const hoursResult = $derived(readResultOf(data.hours));
-
-  const hours = $derived(hoursResult.ok ? hoursResult.value : null);
-
-  const placementResult = $derived(readResultOf(data.placement));
-
-  const placement = $derived(placementResult.ok ? placementResult.value : null);
-
-  const warWeeksResult = $derived(readResultOf(data.warWeeks));
-
-  const weeks = $derived(
-    warWeeksOf(warWeeksResult.ok ? warWeeksResult.value : [])
-  );
-
-  const hoursFailure = $derived(failureOf(data.hours));
-
-  const warFailure = $derived(failureOf(data.warWeeks));
-
-  const announcementFailure = $derived(failureOf(data.announcements));
-
-  const announcementsResult = $derived(readResultOf(data.announcements));
-
-  const announcements = $derived(
-    announcementsResult.ok ? (announcementsResult.value ?? []) : []
-  );
-
-  const targetReached = $derived(
-    hours !== null &&
-      hours.targetMinutes !== null &&
-      hours.recordedMinutes >= hours.targetMinutes
-  );
-
-  const hoursTargetMinutes = $derived(hours?.targetMinutes ?? null);
-
-  const hoursRemainingMinutes = $derived(
-    hours !== null && hoursTargetMinutes !== null
-      ? Math.max(0, hoursTargetMinutes - hours.recordedMinutes)
-      : null
-  );
-
-  const hoursPercent = $derived.by(() => {
-    if (hours === null || hoursTargetMinutes === null) {
-      return null;
-    }
-
-    if (hoursTargetMinutes === 0) {
-      return 100;
-    }
-
-    return Math.min(
-      100,
-      Math.round((hours.recordedMinutes / hoursTargetMinutes) * 100)
-    );
-  });
-
-  const showBalance = $derived(
-    hours !== null &&
-      hoursTargetMinutes !== null &&
-      hoursRemainingMinutes !== null
-  );
-
-  const remainingHeadline = $derived.by(() => {
-    if (hoursRemainingMinutes === null) {
-      return null;
-    }
-
-    if (hoursRemainingMinutes >= 60) {
-      return { unit: "h", value: Math.floor(hoursRemainingMinutes / 60) };
-    }
-
-    return { unit: "min", value: hoursRemainingMinutes };
-  });
-
-
-  const announcementIsEnded = (notice: {
-    endsAt: string | null;
-    status: "posted" | "removed" | "expired";
-  }) =>
-    notice.status !== "posted" ||
-    (notice.endsAt !== null &&
-      new Date(notice.endsAt).getTime() <= Date.now());
-
-  const nextAction = $derived(
-    nextStudentAction({
-      clearance: clearanceResult,
-      hasPlacement: placement !== null,
-      ojtComplete: placement?.status === "completed",
-      targetReached,
-      weeks
-    })
-  );
-
-  const nextTone = $derived(toneOf(nextAction.tone));
-
-  const opensTheFolder = $derived(
-    nextAction.action?.href === "/student/placement"
-  );
-
-  let retrying = $state(false);
-
-  const retryStatus = async () => {
-    retrying = true;
-    await refreshAll();
-    retrying = false;
-  };
-
-  const recentWeeks = $derived(
-    weeks
-      .toSorted((left, right) => right.weekNumber - left.weekNumber)
-      .slice(0, 5)
-  );
+	const activeApplicationsCount = $derived(data.activeApplications.length);
+	const deadlines = $derived(data.deadlines);
 </script>
 
 <svelte:head>
-  <title>Student dashboard · Catalyst</title>
-  <meta
-    name="description"
-    content="Your placement, recorded hours, initial folder, and weekly reports."
-  />
+	<title>Home · Student · Catalyst</title>
 </svelte:head>
 
-<div class="space-y-6">
-  <StudentPageHeader
-    description="Your own OJT record. Only recorded hours count toward the program target."
-    title="Your OJT record"
-  />
+<div class="flex flex-col gap-6">
+	<section>
+		<p class="flex items-center gap-2 text-xs font-semibold tracking-wide text-state-info-ink uppercase">
+			<span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>
+			{stageLabel}
+		</p>
+		<h1 class="mt-1 text-[26px] leading-8 font-semibold tracking-tight">
+			{data.greeting}, {firstName}
+		</h1>
+		<p class="mt-1 max-w-2xl text-sm text-muted-foreground">{stageHint}</p>
+	</section>
 
-  {#if hoursFailure !== null && hoursFailure.code !== "NOT_FOUND"}
-    <Banner
-      description={hoursFailure.message}
-      title="Hours are not available"
-      tone="warning"
-    />
-  {/if}
+	{#if data.placement.kind === "error"}
+		<FeedbackState
+			kind="error"
+			title="We could not load your placement"
+			description={data.placement.message}
+			href="/student"
+			actionLabel="Try again"
+		/>
+	{:else if placement === null}
+		{#if data.pendingOffer}
+			<Card class="border-primary/25">
+				<CardContent class="flex flex-wrap items-center justify-between gap-4 py-5">
+					<div class="min-w-0">
+						<p class="text-xs font-semibold tracking-wide text-state-warning-ink uppercase">
+							Offer waiting for your response
+						</p>
+						<p class="mt-1 text-lg font-semibold">{data.pendingOffer.companyName}</p>
+						<p class="text-sm text-muted-foreground">{data.pendingOffer.postingTitle}</p>
+						<p class="mt-1 text-sm">
+							Respond by {formatStudentDateTime(data.pendingOffer.offerDeadline)}
+						</p>
+					</div>
+					{#if data.offerHref}
+						<Button href={data.offerHref}>
+							Review offer
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								class="size-4"
+								aria-hidden="true"
+							/>
+						</Button>
+					{/if}
+				</CardContent>
+			</Card>
+		{/if}
 
-  <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-    <div class="flex flex-col gap-4 lg:col-span-2">
-      <section aria-label="Next action" class="rounded-2xl bg-card p-5 sm:p-6">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <StatusBadge label={nextAction.label} tone={nextTone ?? "neutral"} />
-          {#if hoursPercent !== null}
-            <span
-              class="rounded-full bg-success-soft px-2.5 py-1 text-meta font-semibold text-success-ink tabular-nums"
-            >
-              {hoursPercent}% recorded
-            </span>
-          {/if}
-        </div>
+		<div class="grid gap-4 md:grid-cols-2">
+			<Card>
+				<CardHeader>
+					<div class="flex items-start gap-3">
+						<span
+							aria-hidden="true"
+							class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+						>
+							<HugeiconsIcon icon={Compass01Icon} class="size-5" />
+						</span>
+						<div>
+							<h2 class="text-lg font-semibold">Explore internships</h2>
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								Browse verified companies, compare openings and apply to a role.
+							</p>
+						</div>
+					</div>
+				</CardHeader>
+				<CardContent>
+					<Button href="/student/postings" class="w-full sm:w-auto">
+						Explore internships
+					</Button>
+				</CardContent>
+			</Card>
 
-        {#if showBalance && remainingHeadline !== null}
-          <p class="mt-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span
-              class="text-6xl font-semibold tabular-nums tracking-[-0.02em] text-wallet-deep sm:text-7xl"
-            >
-              {remainingHeadline.value}
-            </span>
-            <span
-              class="text-2xl font-semibold text-wallet-accent sm:text-3xl"
-            >
-              {remainingHeadline.unit} left
-            </span>
-          </p>
-          <p
-            class="mt-2 text-sm font-normal tabular-nums text-muted-foreground"
-          >
-            {targetReached
-              ? `${formatDuration(hours?.recordedMinutes)} recorded · Target reached`
-              : `${formatDuration(hours?.recordedMinutes)} recorded · target ${formatHoursTarget(hoursTargetMinutes)}`}
-          </p>
-        {:else}
-          <h2
-            class="mt-5 text-3xl font-semibold text-balance text-foreground sm:text-4xl"
-          >
-            {nextAction.title}
-          </h2>
-        {/if}
+			<Card>
+				<CardHeader>
+					<div class="flex items-start gap-3">
+						<span
+							aria-hidden="true"
+							class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"
+						>
+							<HugeiconsIcon icon={FolderOpenIcon} class="size-5" />
+						</span>
+						<div>
+							<h2 class="text-lg font-semibold">Register an external internship</h2>
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								Secured a company yourself? Submit it for company and adviser review.
+							</p>
+						</div>
+					</div>
+				</CardHeader>
+				<CardContent>
+					<Button href="/student/external/new" class="w-full sm:w-auto">
+						Register external internship
+					</Button>
+				</CardContent>
+			</Card>
+		</div>
 
-        {#if hours !== null && hoursTargetMinutes !== null && hoursPercent !== null}
-          <div
-            class="mt-4 h-3 rounded-full bg-primary-soft"
-            role="progressbar"
-            aria-label={`Hours progress: ${formatDuration(hours.recordedMinutes)} recorded of ${formatHoursTarget(hoursTargetMinutes)} target`}
-            aria-valuemin={0}
-            aria-valuemax={hoursTargetMinutes}
-            aria-valuenow={Math.min(
-              hours.recordedMinutes,
-              hoursTargetMinutes
-            )}
-            aria-valuetext={`${formatDuration(hours.recordedMinutes)} recorded of ${formatHoursTarget(hoursTargetMinutes)} target`}
-          >
-            <div
-              class="h-full rounded-full bg-wallet-accent"
-              style:width={`${hoursPercent}%`}
-            ></div>
-          </div>
-          <div
-            class="mt-2 flex justify-between text-meta font-normal tabular-nums text-muted-foreground"
-          >
-            <span>0 h</span>
-            <span>{formatHoursTarget(hoursTargetMinutes)} target</span>
-          </div>
-        {/if}
+		{#if data.applications.kind === "error"}
+			<FeedbackState
+				kind="error"
+				title="We could not load your applications"
+				description={data.applications.message}
+				href="/student"
+				actionLabel="Try again"
+			/>
+		{:else if activeApplicationsCount > 0}
+			<Card>
+				<CardContent class="flex flex-wrap items-center justify-between gap-3 py-4">
+					<div>
+						<p class="font-medium">
+							{activeApplicationsCount}
+							{activeApplicationsCount === 1 ? "application" : "applications"} in progress
+						</p>
+						<p class="text-sm text-muted-foreground">
+							Check interviews, offers and the next actor.
+						</p>
+					</div>
+					<Button href="/student/applications" variant="outline">
+						My applications
+					</Button>
+				</CardContent>
+			</Card>
+		{/if}
 
-        <div class="mt-5">
-          {#if showBalance}
-            <h2 class="text-xl font-semibold text-balance text-foreground">
-              {nextAction.title}
-            </h2>
-          {/if}
-          <p
-            class="mt-2 max-w-[65ch] text-sm leading-6 font-normal text-muted-foreground"
-          >
-            {nextAction.description}
-          </p>
-          <div class="mt-5 flex flex-wrap items-center gap-3">
-            {#if nextAction.action}
-              <Button href={nextAction.action.href} size="lg">
-                {nextAction.action.label}
-                <ArrowRightIcon class="size-4" aria-hidden="true" />
-              </Button>
-            {:else}
-              <p class="text-sm font-normal text-muted-foreground">
-                The status must load before this screen asks for any document.
-              </p>
-            {/if}
-            {#if nextAction.retry}
-              <Button
-                disabled={retrying}
-                onclick={retryStatus}
-                type="button"
-                variant="outline"
-              >
-                <RotateCwIcon class="size-4" aria-hidden="true" />
-                {retrying ? "Retrying" : "Retry"}
-              </Button>
-            {/if}
-          </div>
-        </div>
-      </section>
+		<Card>
+			<CardHeader>
+				<h2 class="text-lg font-semibold">Before you apply</h2>
+				<p class="text-sm text-muted-foreground">
+					Complete these steps so an application is ready to send.
+				</p>
+			</CardHeader>
+			<CardContent>
+				<ul class="grid gap-2 sm:grid-cols-3">
+					<li>
+						<a
+							href={resolve(toAppPath("/student/profile"))}
+							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							Complete your profile
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>
+						</a>
+					</li>
+					<li>
+						<a
+							href={resolve(toAppPath("/student/documents"))}
+							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							Upload your résumé
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>
+						</a>
+					</li>
+					<li>
+						<a
+							href={resolve(toAppPath("/student/profile"))}
+							class="flex h-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							Add your skills
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								class="size-4 shrink-0 text-muted-foreground"
+								aria-hidden="true"
+							/>
+						</a>
+					</li>
+				</ul>
+			</CardContent>
+		</Card>
+	{:else}
+		<Card>
+			<CardHeader>
+				<div class="flex flex-wrap items-start justify-between gap-4">
+					<div class="min-w-0">
+						<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+							Current placement
+						</p>
+						<h2 class="mt-1 text-xl font-semibold">{placement.companyName}</h2>
+						<p class="text-sm text-muted-foreground">
+							{placement.programCode} · {placement.sectionCourseCode}
+							{#if placement.route === "outside"}
+								· External placement
+							{/if}
+						</p>
+					</div>
+					{#if primaryAction}
+						<Button href={primaryAction.href}>
+							{primaryAction.label}
+							<HugeiconsIcon
+								icon={ArrowRight01Icon}
+								class="size-4"
+								aria-hidden="true"
+							/>
+						</Button>
+					{/if}
+				</div>
+			</CardHeader>
+			<CardContent class="flex flex-col gap-5">
+				<dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Adviser
+						</dt>
+						<dd class="mt-1 text-sm font-medium">{placement.adviserName}</dd>
+					</div>
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Company supervisor
+						</dt>
+						<dd class="mt-1 text-sm font-medium">
+							{placement.supervisorName ?? "Not set"}
+						</dd>
+					</div>
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Started
+						</dt>
+						<dd class="mt-1 text-sm font-medium">
+							{formatStudentDate(placement.startedAt)}
+						</dd>
+					</div>
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Status
+						</dt>
+						<dd class="mt-1 text-sm font-medium">
+							{studentStatusLabel(placement.status)}
+						</dd>
+					</div>
+				</dl>
 
-      <div class="divide-y divide-border/70 rounded-2xl bg-card">
-        {#if nextAction.action?.href !== "/student/war"}
-          <a
-            href="/student/war"
-            class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <BookOpenIcon
-              class="size-5 shrink-0 text-primary-ink"
-              aria-hidden="true"
-            />
-            <span class="text-sm font-semibold text-foreground">
-              Open weekly reports
-            </span>
-            <span class="text-sm font-normal text-muted-foreground">
-              Create and send
-            </span>
-            <ArrowRightIcon
-              class="ml-auto size-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </a>
-        {/if}
-        <a
-          href="/student/war/upload"
-          class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <UploadIcon
-            class="size-5 shrink-0 text-primary-ink"
-            aria-hidden="true"
-          />
-          <span class="text-sm font-semibold text-foreground">
-            Upload signed WAR
-          </span>
-          <span class="text-sm font-normal text-muted-foreground">
-            Signed copy
-          </span>
-          <ArrowRightIcon
-            class="ml-auto size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        </a>
-        <a
-          href="/student/placement"
-          class="flex min-h-11 items-center gap-3 px-4 py-3 transition-colors hover:bg-primary-soft/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <FolderIcon
-            class="size-5 shrink-0 text-primary-ink"
-            aria-hidden="true"
-          />
-          <span class="text-sm font-semibold text-foreground">
-            Initial folder
-          </span>
-          <span class="text-sm font-normal text-muted-foreground">
-            Clearance folder
-          </span>
-          <ArrowRightIcon
-            class="ml-auto size-4 shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        </a>
-      </div>
+				<div class="rounded-xl border border-border p-4">
+					<div class="flex flex-wrap items-end justify-between gap-3">
+						<div>
+							<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+								Hours recorded
+							</p>
+							<p class="mt-1 font-mono text-2xl font-semibold">
+								{formatStudentMinutes(placement.hours.recordedMinutes)}
+							</p>
+							{#if placement.hours.targetMinutes !== null}
+								<p class="text-sm text-muted-foreground">
+									of {formatStudentMinutes(placement.hours.targetMinutes)} target
+								</p>
+							{:else}
+								<p class="text-sm text-muted-foreground">
+									The hours target is not set yet.
+								</p>
+							{/if}
+						</div>
+						{#if progress}
+							<div class="text-end">
+								<p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+									Remaining
+								</p>
+								<p class="mt-1 font-mono text-lg font-semibold">
+									{formatStudentMinutes(progress.remaining)}
+								</p>
+								<p class="text-xs text-muted-foreground">{progress.percent}% recorded</p>
+							</div>
+						{/if}
+					</div>
+					{#if progress}
+						<Progress value={progress.percent} max={100} class="mt-3" />
+						<p class="sr-only">
+							{progress.percent}% of the hours target is recorded.
+						</p>
+					{/if}
+				</div>
 
-      <section
-        aria-labelledby="weekly-reports-heading"
-        class="rounded-2xl bg-card p-5 sm:p-6"
-      >
-        <div class="flex items-center justify-between gap-4">
-          <h2
-            id="weekly-reports-heading"
-            class="text-lg font-semibold text-foreground"
-          >
-            Recent weekly reports
-          </h2>
-          <a
-            href="/student/war"
-            class="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-primary-ink hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            View all weeks
-          </a>
-        </div>
+				<nav aria-label="Journey progress">
+					<ol class="grid gap-2 sm:grid-cols-3">
+						{#each journeySteps as step, index (step.label)}
+							<li
+								class="flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm {step.state ===
+								'done'
+									? 'border-state-success-ink/30 bg-state-success-soft text-state-success-ink'
+									: step.state === 'current'
+										? 'border-primary/30 bg-primary/5 font-medium text-foreground'
+										: 'border-border text-muted-foreground'}"
+							>
+								<span
+									aria-hidden="true"
+									class="grid size-6 shrink-0 place-items-center rounded-full border text-xs font-semibold {step.state ===
+									'done'
+										? 'border-state-success-ink/40'
+										: step.state === 'current'
+											? 'border-primary text-primary'
+											: 'border-border'}"
+								>
+									{index + 1}
+								</span>
+								<span>
+									{step.label}
+									<span class="sr-only">
+										— {step.state === "done"
+											? "completed"
+											: step.state === "current"
+												? "current stage"
+												: "upcoming"}
+									</span>
+								</span>
+							</li>
+						{/each}
+					</ol>
+				</nav>
 
-        {#if !data.warWeeks.ok}
-          <p class="mt-3 text-sm font-normal text-muted-foreground">
-            {warFailure?.message}
-          </p>
-        {:else if recentWeeks.length === 0}
-          <EmptyState
-            class="mt-4"
-            description="A week shows here after you save a draft or upload a signed report."
-            title="No weeks yet"
-          />
-        {:else}
-          <ul class="mt-2 divide-y divide-border">
-            {#each recentWeeks as week (week.id)}
-              <li
-                class="flex flex-wrap items-center justify-between gap-2 py-3"
-              >
-                <div class="min-w-0">
-                  <p class="text-sm font-semibold text-foreground">
-                    {weekLabel(week.weekNumber, week.weekStart)}
-                  </p>
-                  {#if week.status === "hours_recorded" && week.totalMinutes !== null}
-                    {#if week.decidedAt}
-                      <p
-                        class="text-sm font-normal tabular-nums text-muted-foreground"
-                      >
-                        Recorded {formatDate(week.decidedAt)}
-                      </p>
-                    {/if}
-                  {:else}
-                    <p
-                      class="text-sm font-normal tabular-nums text-muted-foreground"
-                    >
-                      {statusLabel(week.status)}
-                    </p>
-                  {/if}
-                </div>
-                <div class="flex items-center gap-3">
-                  {#if week.status === "hours_recorded" && week.totalMinutes !== null}
-                    <span
-                      class="text-sm font-semibold tabular-nums text-success-ink"
-                    >
-                      +{formatDuration(week.totalMinutes)}
-                    </span>
-                  {/if}
-                  <StatusBadge
-                    label={statusLabel(week.status)}
-                    tone={warToneOf(week.status) ?? "neutral"}
-                  />
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
+				<dl class="grid gap-4 sm:grid-cols-2">
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Narrative report
+						</dt>
+						<dd class="mt-1 text-sm font-medium">
+							{studentStatusLabel(placement.narrativeStatus)}
+						</dd>
+					</div>
+					<div>
+						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+							Performance evaluation
+						</dt>
+						<dd class="mt-1 text-sm font-medium">
+							{#if placement.pefBlockedReason}
+								{placement.pefBlockedReason}
+							{:else if placement.pefOpen}
+								Open
+							{:else}
+								Not available yet
+							{/if}
+						</dd>
+					</div>
+				</dl>
+			</CardContent>
+		</Card>
 
-      </section>
+		<section>
+			<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+				Your OJT
+			</h2>
+			<ul class="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+				{#each quickLinks as link (link.href)}
+					<li>
+						<a
+							href={resolve(toAppPath(link.href))}
+							class="flex h-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-3 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+						>
+							<HugeiconsIcon
+								icon={link.icon}
+								class="size-4 shrink-0 text-primary"
+								aria-hidden="true"
+							/>
+							{link.label}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
-    </div>
+	{#if deadlines.length > 0}
+		<section>
+			<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+				Upcoming deadlines
+			</h2>
+			<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
+				{#each deadlines as deadline (deadline.at + deadline.title)}
+					<li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+						<div class="min-w-0">
+							<p class="text-sm font-medium">{deadline.title}</p>
+							<p class="text-xs text-muted-foreground">{deadline.label}</p>
+						</div>
+						<div class="flex items-center gap-3">
+							<span class="font-mono text-sm">{formatStudentDateTime(deadline.at)}</span>
+							<Button href={deadline.href} variant="outline" size="sm">
+								Open
+							</Button>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
-    <div class="flex flex-col gap-4">
-      <section
-        aria-labelledby="placement-heading"
-        class="rounded-2xl bg-card p-5 sm:p-6"
-      >
-        <h2
-          id="placement-heading"
-          class="text-lg font-semibold text-foreground"
-        >
-          Placement
-        </h2>
+	<div class="grid gap-6 lg:grid-cols-2">
+		{#if data.announcements.kind === "error"}
+			<FeedbackState
+				kind="error"
+				title="We could not load announcements"
+				description={data.announcements.message}
+				href="/student"
+				actionLabel="Try again"
+			/>
+		{:else if data.announcements.kind === "ready" && data.announcements.value.length > 0}
+			<section>
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+						Announcements
+					</h2>
+					<a
+						href={resolve(toAppPath("/student/announcements"))}
+						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
+					>
+						View all
+					</a>
+				</div>
+				<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
+					{#each data.announcements.value as announcement (announcement.id)}
+						<li class="px-4 py-3">
+							<a
+								href={resolve(toAppPath(`/student/announcements/${announcement.id}`))}
+								class="font-medium underline-offset-4 hover:underline"
+							>
+								{announcement.title}
+							</a>
+							<p class="mt-0.5 text-xs text-muted-foreground">
+								{announcement.adviserName} · {formatStudentDate(announcement.postedAt)}
+							</p>
+							<p class="mt-1 line-clamp-2 text-sm text-muted-foreground">
+								{announcement.body}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 
-        {#if !data.clearance.ok}
-          <p class="mt-3 text-sm font-normal text-muted-foreground">
-            The folder status did not load. Retry the read in the next action panel. Do not send a new folder.
-          </p>
-        {:else if clearance === null}
-          <p class="mt-3 text-sm font-normal text-muted-foreground">
-            No folder record shows here yet. A live placement means the adviser
-            cleared the folder before the start.
-          </p>
-        {/if}
-
-        {#if clearance !== null || placement !== null}
-          <dl class="mt-4 grid gap-3 text-sm">
-            {#if clearance !== null}
-              <div class="flex items-baseline justify-between gap-4">
-                <dt class="font-normal text-muted-foreground">Host</dt>
-                <dd class="font-semibold text-foreground">
-                  {clearance.hostName}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4">
-                <dt class="font-normal text-muted-foreground">Adviser</dt>
-                <dd class="font-semibold text-foreground">
-                  {clearance.adviserName ?? "—"}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4">
-                <dt class="font-normal text-muted-foreground">Route</dt>
-                <dd class="font-semibold text-foreground">
-                  {clearance.route === "portal"
-                    ? "Catalyst posting"
-                    : "Outside company"}
-                </dd>
-              </div>
-            {/if}
-            {#if placement !== null}
-              {#if placement.companyName !== clearance?.hostName}
-                <div class="flex items-baseline justify-between gap-4">
-                  <dt class="font-normal text-muted-foreground">Company</dt>
-                  <dd class="font-semibold text-foreground">
-                    {placement.companyName}
-                  </dd>
-                </div>
-              {/if}
-              <div class="flex items-baseline justify-between gap-4">
-                <dt class="font-normal text-muted-foreground">Supervisor</dt>
-                <dd class="font-semibold text-foreground">
-                  {placement.supervisorName ?? "Supervisor not named"}
-                </dd>
-              </div>
-              <div class="flex items-baseline justify-between gap-4">
-                <dt class="font-normal text-muted-foreground">Started</dt>
-                <dd class="font-semibold text-foreground">
-                  {formatDate(placement.startedAt)}
-                </dd>
-              </div>
-            {/if}
-          </dl>
-        {/if}
-
-        {#if data.clearance.ok && !opensTheFolder && clearance !== null}
-          <Button class="mt-4" href="/student/placement" variant="outline">
-            Open the initial folder
-          </Button>
-        {/if}
-      </section>
-
-      <StudentNotices
-        action="?/markRead"
-        board={{ counts: data.counts, notices: data.notices }}
-        {form}
-        links={{
-          "clearance_submission": { href: "/student/placement", label: "Open the initial folder" },
-          "narrative_report": { href: "/student/records", label: "Open OJT records" },
-          "war_submission": { href: "/student/war", label: "Open weekly reports" },
-        }}
-        scope={data.scope}
-        title="Notices"
-      />
-
-      <section
-        aria-labelledby="announcements-heading"
-        class="rounded-2xl bg-card p-5 sm:p-6"
-      >
-    <h2
-      id="announcements-heading"
-      class="text-lg font-semibold text-foreground"
-    >
-      Instructions from your adviser
-    </h2>
-
-    {#if announcementFailure !== null && announcementFailure.code !== "UNAVAILABLE"}
-      <p class="mt-3 text-sm font-normal text-muted-foreground">
-        {announcementFailure.message}
-      </p>
-    {:else if !data.announcements.ok || announcements.length === 0}
-      <p class="mt-3 text-sm font-normal text-muted-foreground">
-        No announcement yet. Read the forms and instructions while you wait.
-      </p>
-    {:else}
-      <ul class="mt-4 grid gap-3">
-        {#each announcements as announcement (announcement.id)}
-          {@const ended = announcementIsEnded(announcement)}
-          <li>
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <p class="text-sm font-semibold text-foreground">
-                {announcement.title}
-              </p>
-              <span class="text-sm font-normal text-muted-foreground">
-                {ended ? "Ended" : "Posted"}
-              </span>
-            </div>
-            <p class="mt-1 text-sm leading-6 font-normal text-muted-foreground">
-              {announcement.body}
-            </p>
-            <p class="mt-1 text-sm font-normal text-muted-foreground">
-              {formatDate(announcement.postedAt)} ·
-              {announcement.sectionCourseCode}
-              {#if announcement.endsAt}
-                · ends {formatDate(announcement.endsAt)}
-              {/if}
-            </p>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-      </section>
-    </div>
-  </div>
+		{#if data.activity.kind === "error"}
+			<FeedbackState
+				kind="error"
+				title="We could not load your recent activity"
+				description={data.activity.message}
+				href="/student"
+				actionLabel="Try again"
+			/>
+		{:else if data.activity.kind === "ready" && data.activity.value.length > 0}
+			<section>
+				<div class="flex items-center justify-between gap-2">
+					<h2 class="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+						Recent activity
+					</h2>
+					<a
+						href={resolve(toAppPath("/student/notifications"))}
+						class="text-sm font-medium text-primary underline-offset-4 hover:underline"
+					>
+						View all
+					</a>
+				</div>
+				<ul class="mt-2 divide-y divide-border rounded-xl border border-border bg-card">
+					{#each data.activity.value as item (item.id)}
+						<li class="px-4 py-3">
+							<p class="text-sm font-medium">{item.subject}</p>
+							{#if item.body}
+								<p class="mt-0.5 line-clamp-2 text-sm text-muted-foreground">
+									{item.body}
+								</p>
+							{/if}
+							<p class="mt-0.5 text-xs text-muted-foreground">
+								{formatStudentDateTime(item.createdAt)}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+	</div>
 </div>

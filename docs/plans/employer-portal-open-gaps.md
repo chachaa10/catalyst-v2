@@ -1,0 +1,20 @@
+# Company Representative implementation gaps
+
+See the [final decisions](cross-portal-workflows.md#final-decision-round) and [school policy items](cross-portal-workflows.md#school-policy-follow-up). Documentation does not establish implementation.
+
+This is a delivery record for the [approved portal](employer-portal.md). The IDs refer to the [work breakdown](employer-portal-wbs.md). A partial implementation still needs acceptance evidence.
+
+| Work | Current gap | Required check |
+| --- | --- | --- |
+| 1 | Role and route migration remains planned. The current code uses employer and company_manager. Existing physical identifiers and historical evidence need compatibility. | Verify role grants, legacy redirects, existing account access and migration against populated test data. |
+| 2 | The original home only displayed memberships. Navigation declarations alone do not deliver workflows. | Exercise the workspace as unlinked, authorized and restricted accounts. |
+| 3–4 | Registration collects company information early. Claim, replacement, evidence and independent verification services require one coordinated user journey. | Check duplicate organizations, authorization evidence, revocation and document privacy. |
+| 5–6 | The original posting flow writes a single location and program. Student discovery uses remaining capacity, allowance amounts and schedule categories. | Apply the new branch and grace rules across reads, writes, notifications, jobs and student filters. |
+| 7–8 | Application summaries lose some distinct outcomes. Interview scheduling uses audit metadata. Review notes may reach student timelines. | Preserve exact attempts and interview events. Show only intended student feedback. Keep internal audit metadata private. Do not add private recruitment notes. |
+| 9–10 | Existing offer code reserves capacity and blocks acceptance above target. Offer snapshots, letters, explicit branch consent and generic competing outcomes need verification. | Test oversubscription, stale offers, competing commitments, ordinary closure and simultaneous acceptance. |
+| 11–12 | The original placement reader scopes by company alone and substitutes confirmation for missing dates. Document handoff and external placement exclusion need end-to-end coverage. | Deny all representative access to external placements, check official dates and test transfer, cancellation and confidential evidence. |
+| 13–14 | Existing inbox use cases include student-specific authorization. Cross-role permissions and delivery need independent tests. | Confirm accessible navigation, protected files, mobile behavior, retry safety and baseline diagnostics. |
+
+## School policy before production
+
+Confirm the organization evidence matrix, sole proprietor eligibility, timing of MOA coverage per program, confidential evaluation channels, signatures and retention with LCC. [Philippine source notes](philippine-host-evidence.md) distinguish regulatory guidance from proposed school choices. No questionnaire or branch suitability workflow was approved.

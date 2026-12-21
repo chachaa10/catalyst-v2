@@ -46,7 +46,11 @@ void test("deploy migrations through the direct URL and round-trip a row on Dock
   });
 
   const name = "Docker Prisma smoke test";
-  const { id } = await db.institution.create({ data: { name } });
+
+  const { id } = await db.institution.create({
+    data: { name, slug: `docker-prisma-smoke-${randomUUID()}` },
+  });
+
   const row = await db.institution.findUniqueOrThrow({ where: { id } });
   strictEqual(row.name, name);
 });

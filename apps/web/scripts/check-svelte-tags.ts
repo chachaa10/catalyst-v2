@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 import {
   checkSource,
@@ -35,10 +35,13 @@ const listSvelteFiles = (directory: string) => {
     .toSorted();
 };
 
-const baselineSchema = z.record(z.string(), z.array(z.string()));
+const baselineSchema = Schema.Record(
+  Schema.String,
+  Schema.Array(Schema.String)
+);
 
 const isBaseline = (value: unknown): value is Baseline =>
-  baselineSchema.safeParse(value).success;
+  Result.isSuccess(Schema.decodeUnknownResult(baselineSchema)(value));
 
 const readBaseline = () => {
   const parsed: unknown = JSON.parse(readFileSync(baselinePath, "utf-8"));

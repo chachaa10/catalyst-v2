@@ -1,15 +1,16 @@
+import type { AuditOutcome } from "@core/modules/verification/application/audit-outcome";
+import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type {
   RecruitmentDecision,
   RecruitmentReviewKind,
   RecruitmentSubmissionStatus,
 } from "@core/modules/verification/domain/recruitment-review";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface RecruitmentReviewRow {
-  auditorId: string | null;
-  auditorName: string | null;
+  company_managerId: string | null;
+  company_managerName: string | null;
   closedAt: string | null;
   companyId: string;
   companyName: string;
@@ -34,7 +35,7 @@ interface RecruitmentEvidenceView {
   readonly status: RecruitmentSubmissionStatus;
 }
 
-export interface AuditorReviewDetail {
+export interface CompanyManagerReviewDetail {
   readonly row: RecruitmentReviewRow;
   readonly legalName: string;
   readonly representativeName: string | null;
@@ -86,7 +87,7 @@ export interface SubmitEvidenceResult {
 export interface DecideRequestInput {
   actorId: string;
   actorRole: string;
-  auditorId: string;
+  company_managerId: string;
   decision: RecruitmentDecision;
   decisionItem: string | null;
 
@@ -99,46 +100,49 @@ export interface RecruitmentReviewRepositoryContract {
   readonly assignRequest: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, AppError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly claimRequest: (input: {
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, AppError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly decideRequest: (
     input: DecideRequestInput
-  ) => Effect.Effect<RecruitmentReviewRow, AppError>;
+  ) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly declareConflict: (input: {
-    auditorId: string;
+    company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentReviewRow, AppError>;
+  }) => Effect.Effect<AuditOutcome<RecruitmentReviewRow>, VerificationError>;
   readonly getRequest: (
     id: string
-  ) => Effect.Effect<RecruitmentReviewRow | null, AppError>;
+  ) => Effect.Effect<RecruitmentReviewRow | null, VerificationError>;
   readonly listRequests: (query: {
     actorRole: string;
-    auditorId?: string | null;
+    company_managerId?: string | null;
     companyId?: string | null;
     openOnly: boolean;
-  }) => Effect.Effect<RecruitmentReviewRow[], AppError>;
-  readonly readAuditorDetail: (input: {
-    auditorId: string;
+  }) => Effect.Effect<RecruitmentReviewRow[], VerificationError>;
+  readonly readCompanyManagerDetail: (input: {
+    company_managerId: string;
     requestId: string;
-  }) => Effect.Effect<AuditorReviewDetail | null, AppError>;
-  readonly readAuditorEvidence: (input: {
-    auditorId: string;
+  }) => Effect.Effect<CompanyManagerReviewDetail | null, VerificationError>;
+  readonly readCompanyManagerEvidence: (input: {
+    company_managerId: string;
     documentId: string;
     requestId: string;
-  }) => Effect.Effect<RecruitmentEvidenceDownload | null, AppError>;
+  }) => Effect.Effect<
+    AuditOutcome<RecruitmentEvidenceDownload | null>,
+    VerificationError
+  >;
 
   readonly readClearance: (input: {
     companyId: string;
     userId: string | null;
-  }) => Effect.Effect<RecruitmentClearance, AppError>;
+  }) => Effect.Effect<RecruitmentClearance, VerificationError>;
   readonly submitEvidence: (
     input: SubmitEvidenceInput
-  ) => Effect.Effect<SubmitEvidenceResult, AppError>;
+  ) => Effect.Effect<AuditOutcome<SubmitEvidenceResult>, VerificationError>;
 }
 
 export class RecruitmentReviewRepository extends Context.Service<

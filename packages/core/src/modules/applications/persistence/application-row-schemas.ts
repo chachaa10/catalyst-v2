@@ -1,0 +1,474 @@
+import type { Prisma } from "@catalyst-v2/db/generated";
+import { Predicate, Schema } from "effect";
+
+const array = <S extends Schema.Constraint>(schema: S) =>
+  Schema.mutable(Schema.Array(schema));
+
+const isJsonObject = (value: unknown): value is Prisma.JsonObject =>
+  Predicate.isObject(value);
+
+const jsonObjectSchema = Schema.declare<Prisma.JsonObject>(isJsonObject);
+
+export const applicationDatabaseStatusSchema = Schema.Literals([
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_accepted",
+  "offer_declined",
+  "rejected",
+  "withdrawn",
+  "closed",
+  "expired",
+]);
+
+export const offerDatabaseStatusSchema = Schema.Literals([
+  "pending",
+  "accepted",
+  "declined",
+  "expired",
+  "withdrawn",
+]);
+
+const enrollmentStatusSchema = Schema.Literals([
+  "enrolled",
+  "inactive",
+  "graduated",
+  "withdrawn",
+]);
+
+const termStatusSchema = Schema.Literals([
+  "upcoming",
+  "active",
+  "closed",
+  "archived",
+]);
+
+const placementStatusSchema = Schema.Literals([
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+  "completed",
+  "cancelled",
+  "terminated",
+]);
+
+const companyStatusSchema = Schema.Literals([
+  "draft",
+  "pending_verification",
+  "needs_revision",
+  "verified",
+  "rejected",
+  "suspended",
+  "inactive",
+  "archived",
+]);
+
+const postingStatusSchema = Schema.Literals([
+  "draft",
+  "pending_review",
+  "needs_revision",
+  "approved",
+  "published",
+  "rejected",
+  "closed",
+  "inactive",
+  "archived",
+]);
+
+const postingSkillTypeSchema = Schema.Literals(["required", "preferred"]);
+
+const workArrangementSchema = Schema.Literals(["onsite"]);
+
+const scanStatusSchema = Schema.Literals(["pending", "clean", "infected"]);
+
+const programSchema = Schema.Struct({
+  abbreviation: Schema.String,
+  id: Schema.BigInt,
+  name: Schema.String,
+  ojtStartYear: Schema.Finite,
+  requiredHoursDefault: Schema.Finite,
+  slug: Schema.String,
+});
+
+const applicationProgramSchema = Schema.Struct({
+  abbreviation: Schema.String,
+});
+
+const applicationEnrollmentSchema = Schema.Struct({
+  program: applicationProgramSchema,
+  programId: Schema.BigInt,
+  yearLevel: Schema.Finite,
+});
+
+const applicationOfferSchema = Schema.Struct({
+  createdAt: Schema.Date,
+  expiresAt: Schema.NullOr(Schema.Date),
+  slug: Schema.String,
+  status: offerDatabaseStatusSchema,
+});
+
+const applicationPostingSchema = Schema.Struct({
+  company: Schema.Struct({ registeredName: Schema.String }),
+  companyId: Schema.BigInt,
+  id: Schema.BigInt,
+  positionTitle: Schema.String,
+  postingPrograms: array(Schema.Struct({ program: applicationProgramSchema })),
+  slug: Schema.String,
+});
+
+export const applicationRecordSchema = Schema.Struct({
+  appliedAt: Schema.Date,
+  enrollment: Schema.NullOr(applicationEnrollmentSchema),
+  enrollmentId: Schema.NullOr(Schema.BigInt),
+  id: Schema.BigInt,
+  offers: array(applicationOfferSchema),
+  posting: applicationPostingSchema,
+  rejectionReason: Schema.NullOr(Schema.String),
+  resumeFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
+  resumeFileId: Schema.NullOr(Schema.BigInt),
+  slug: Schema.String,
+  status: applicationDatabaseStatusSchema,
+  student: Schema.Struct({ name: Schema.String }),
+  studentId: Schema.BigInt,
+});
+
+export const offerRecordSchema = Schema.Struct({
+  application: Schema.Struct({
+    id: Schema.BigInt,
+    posting: Schema.Struct({
+      companyId: Schema.BigInt,
+      id: Schema.BigInt,
+      slug: Schema.String,
+    }),
+    slug: Schema.String,
+    status: applicationDatabaseStatusSchema,
+    studentId: Schema.BigInt,
+  }),
+  applicationId: Schema.BigInt,
+  createdAt: Schema.Date,
+  expiresAt: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
+  slug: Schema.String,
+  status: offerDatabaseStatusSchema,
+});
+
+export const studentPostingRecordSchema = Schema.Struct({
+  allowanceCentavos: Schema.NullOr(Schema.BigInt),
+  allowReapply: Schema.Boolean,
+  archivedAt: Schema.NullOr(Schema.Date),
+  availableSlots: Schema.Finite,
+  company: Schema.Struct({
+    address: Schema.String,
+    archivedAt: Schema.NullOr(Schema.Date),
+    description: Schema.NullOr(Schema.String),
+    employerUserId: Schema.NullOr(Schema.BigInt),
+    id: Schema.BigInt,
+    industry: Schema.String,
+    registeredName: Schema.String,
+    slug: Schema.String,
+    status: companyStatusSchema,
+    suspendedAt: Schema.NullOr(Schema.Date),
+    website: Schema.NullOr(Schema.String),
+  }),
+  companyId: Schema.BigInt,
+  deadline: Schema.Date,
+  description: Schema.String,
+  eligibleAllPrograms: Schema.Boolean,
+  expectedStartDate: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
+  location: Schema.String,
+  positionTitle: Schema.String,
+  postingPrograms: array(
+    Schema.Struct({
+      program: programSchema,
+      programId: Schema.BigInt,
+    })
+  ),
+  postingSkills: array(
+    Schema.Struct({
+      skill: Schema.Struct({ name: Schema.String, slug: Schema.String }),
+      skillType: postingSkillTypeSchema,
+    })
+  ),
+  qualifications: Schema.NullOr(Schema.String),
+  responsibilities: Schema.NullOr(Schema.String),
+  schedule: Schema.NullOr(Schema.String),
+  slug: Schema.String,
+  status: postingStatusSchema,
+  workArrangement: workArrangementSchema,
+});
+
+export const enrollmentRecordSchema = Schema.Struct({
+  id: Schema.BigInt,
+  program: programSchema,
+  programId: Schema.BigInt,
+  section: Schema.NullOr(
+    Schema.Struct({
+      generatedName: Schema.String,
+      id: Schema.BigInt,
+      slug: Schema.String,
+    })
+  ),
+  sectionId: Schema.NullOr(Schema.BigInt),
+  status: enrollmentStatusSchema,
+  term: Schema.Struct({
+    id: Schema.BigInt,
+    name: Schema.String,
+    status: termStatusSchema,
+  }),
+  termId: Schema.BigInt,
+  yearLevel: Schema.Finite,
+});
+
+export const studentApplicationRecordSchema = Schema.Struct({
+  appliedAt: Schema.Date,
+  coverNote: Schema.NullOr(Schema.String),
+  decidedAt: Schema.NullOr(Schema.Date),
+  enrollment: Schema.NullOr(enrollmentRecordSchema),
+  enrollmentId: Schema.NullOr(Schema.BigInt),
+  id: Schema.BigInt,
+  offers: array(
+    Schema.Struct({
+      createdAt: Schema.Date,
+      expiresAt: Schema.NullOr(Schema.Date),
+      id: Schema.BigInt,
+      respondedAt: Schema.NullOr(Schema.Date),
+      senderNote: Schema.NullOr(Schema.String),
+      slug: Schema.String,
+      status: offerDatabaseStatusSchema,
+    })
+  ),
+  placement: Schema.NullOr(
+    Schema.Struct({
+      adviser: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+      id: Schema.BigInt,
+      requiredHoursSnapshot: Schema.Finite,
+      slug: Schema.String,
+      status: placementStatusSchema,
+    })
+  ),
+  posting: studentPostingRecordSchema,
+  postingId: Schema.BigInt,
+  rejectionReason: Schema.NullOr(Schema.String),
+  resumeFile: Schema.NullOr(
+    Schema.Struct({
+      createdAt: Schema.Date,
+      id: Schema.BigInt,
+      originalFilename: Schema.String,
+      scanStatus: scanStatusSchema,
+      sizeBytes: Schema.BigInt,
+      slug: Schema.String,
+    })
+  ),
+  resumeFileId: Schema.NullOr(Schema.BigInt),
+  slug: Schema.String,
+  status: applicationDatabaseStatusSchema,
+  student: Schema.Struct({
+    email: Schema.String,
+    givenName: Schema.String,
+    id: Schema.BigInt,
+    name: Schema.String,
+    phoneNumber: Schema.NullOr(Schema.String),
+    slug: Schema.String,
+    surname: Schema.String,
+  }),
+  studentId: Schema.BigInt,
+});
+
+export const studentOfferRecordSchema = Schema.Struct({
+  application: Schema.Struct({
+    id: Schema.BigInt,
+    posting: studentPostingRecordSchema,
+    slug: Schema.String,
+    status: applicationDatabaseStatusSchema,
+    studentId: Schema.BigInt,
+  }),
+  applicationId: Schema.BigInt,
+  createdAt: Schema.Date,
+  expiresAt: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
+  respondedAt: Schema.NullOr(Schema.Date),
+  senderNote: Schema.NullOr(Schema.String),
+  slug: Schema.String,
+  status: offerDatabaseStatusSchema,
+});
+
+export const offerRowSourceSchema = Schema.Struct({
+  applicationSlug: Schema.String,
+  createdAt: Schema.Date,
+  expiresAt: Schema.NullOr(Schema.Date),
+  slug: Schema.String,
+  status: offerDatabaseStatusSchema,
+});
+
+export const auditWithActorSchema = Schema.Struct({
+  action: Schema.String,
+  actor: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+  actorId: Schema.NullOr(Schema.BigInt),
+  actorRole: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+  entitySlug: Schema.NullOr(Schema.String),
+  id: Schema.BigInt,
+  newValues: Schema.NullOr(jsonObjectSchema),
+  reason: Schema.NullOr(Schema.String),
+});
+
+export const uploadAuditRowSchema = Schema.Struct({
+  entityId: Schema.NullOr(Schema.BigInt),
+  entitySlug: Schema.NullOr(Schema.String),
+  newValues: Schema.NullOr(jsonObjectSchema),
+});
+
+export const auditNewValuesRowSchema = Schema.Struct({
+  newValues: Schema.NullOr(jsonObjectSchema),
+});
+
+export const interviewAuditRowSchema = Schema.Struct({
+  createdAt: Schema.Date,
+  id: Schema.BigInt,
+  newValues: Schema.NullOr(jsonObjectSchema),
+});
+
+export const interviewApplicationRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  slug: Schema.String,
+  status: applicationDatabaseStatusSchema,
+  studentId: Schema.BigInt,
+});
+
+export const studentApplicationDocumentRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  resumeFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
+  slug: Schema.String,
+  studentId: Schema.BigInt,
+});
+
+export const placementSummarySchema = Schema.Struct({
+  id: Schema.BigInt,
+  slug: Schema.String,
+  status: placementStatusSchema,
+});
+
+export const adviserAssignmentScopeSchema = Schema.Struct({
+  adviserId: Schema.BigInt,
+  programId: Schema.NullOr(Schema.BigInt),
+  sectionId: Schema.NullOr(Schema.BigInt),
+  yearLevel: Schema.NullOr(Schema.Finite),
+});
+
+export const studentDocumentFileRowSchema = Schema.Struct({
+  createdAt: Schema.Date,
+  id: Schema.BigInt,
+  originalFilename: Schema.String,
+  scanStatus: scanStatusSchema,
+  sizeBytes: Schema.BigInt,
+  slug: Schema.String,
+  uploadedById: Schema.BigInt,
+});
+
+export const applicationDocumentFileRowSchema = Schema.Struct({
+  mimeType: Schema.String,
+  originalFilename: Schema.String,
+  scanStatus: scanStatusSchema,
+  storageKey: Schema.String,
+});
+
+export const expiredOfferDueRowSchema = Schema.Struct({
+  application: Schema.Struct({
+    slug: Schema.String,
+    student: Schema.Struct({
+      email: Schema.String,
+      id: Schema.BigInt,
+    }),
+  }),
+  expiresAt: Schema.NullOr(Schema.Date),
+  slug: Schema.String,
+});
+
+const externalPlacementStatusSchema = Schema.Literals([
+  "draft",
+  "submitted",
+  "under_review",
+  "needs_revision",
+  "approved",
+  "rejected",
+  "withdrawn",
+  "confirmed",
+]);
+
+export const expiredOfferRowSchema = Schema.Struct({
+  application: Schema.Struct({
+    id: Schema.BigInt,
+    slug: Schema.String,
+    student: Schema.Struct({
+      email: Schema.String,
+      id: Schema.BigInt,
+    }),
+  }),
+  expiresAt: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
+  slug: Schema.String,
+});
+
+export const offerStudentInitialRowSchema = Schema.Struct({
+  application: Schema.Struct({
+    postingId: Schema.BigInt,
+    studentId: Schema.BigInt,
+  }),
+  id: Schema.BigInt,
+});
+
+export const competingApplicationRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  posting: Schema.Struct({
+    company: Schema.Struct({ registeredName: Schema.String }),
+    positionTitle: Schema.String,
+  }),
+  slug: Schema.String,
+  status: applicationDatabaseStatusSchema,
+});
+
+export const competingOfferRowSchema = Schema.Struct({
+  application: Schema.Struct({
+    posting: Schema.Struct({
+      company: Schema.Struct({ registeredName: Schema.String }),
+      positionTitle: Schema.String,
+    }),
+  }),
+  expiresAt: Schema.NullOr(Schema.Date),
+  slug: Schema.String,
+});
+
+export const pendingCompetingOfferRowSchema = Schema.Struct({
+  application: Schema.Struct({
+    posting: Schema.Struct({
+      company: Schema.Struct({ registeredName: Schema.String }),
+      positionTitle: Schema.String,
+    }),
+    slug: Schema.String,
+  }),
+  id: Schema.BigInt,
+  slug: Schema.String,
+});
+
+export const externalRequestSummaryRowSchema = Schema.Struct({
+  company: Schema.Struct({ registeredName: Schema.String }),
+  positionTitle: Schema.String,
+  slug: Schema.String,
+  status: externalPlacementStatusSchema,
+});
+
+export const outstandingExternalRequestRowSchema = Schema.Struct({
+  company: Schema.Struct({ registeredName: Schema.String }),
+  id: Schema.BigInt,
+  positionTitle: Schema.String,
+  slug: Schema.String,
+  status: externalPlacementStatusSchema,
+});
+
+export const adviserNameRowSchema = Schema.Struct({
+  name: Schema.String,
+});

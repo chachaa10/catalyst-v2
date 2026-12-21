@@ -4,8 +4,8 @@ import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { varlockVitePlugin } from "@varlock/vite-integration";
 import evlog from "evlog/vite";
-import type { Plugin } from "vite";
-import { defineConfig } from "vite";
+import type { Plugin } from "vite-plus";
+import { defineConfig, lazyPlugins } from "vite-plus";
 
 import { aliases } from "../../vite-aliases.js";
 
@@ -31,13 +31,15 @@ export default defineConfig({
   ssr: {
     noExternal: ["@tanstack/svelte-table"],
   },
-  plugins: [
+  plugins: lazyPlugins(() => [
     ...varlockPlugins,
     tailwindcss(),
     sveltekit({
       adapter: adapter({ runtime: "nodejs24.x" }),
       preprocess: vitePreprocess(),
+      experimental: { remoteFunctions: true },
+      compilerOptions: { experimental: { async: true } },
     }),
     evlog(),
-  ],
+  ]),
 });

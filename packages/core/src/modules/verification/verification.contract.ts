@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
 import {
   recruitmentDecisions,
@@ -7,9 +7,9 @@ import {
   recruitmentReasonMinLength,
   recruitmentReviewKinds,
   recruitmentSubmissionStatuses,
-} from "./domain/recruitment-review";
+} from "./domain/recruitment-review.js";
 
-export const verificationStatusSchema = z.enum([
+export const verificationStatusSchema = Schema.Literals([
   "draft",
   "submitted",
   "approved",
@@ -17,101 +17,140 @@ export const verificationStatusSchema = z.enum([
   "closed_unapproved",
 ]);
 
-export const caseListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: verificationStatusSchema.optional(),
+export const caseListQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(verificationStatusSchema),
 });
 
-export const assignCaseSchema = z.object({
-  auditorId: z.string().min(1),
-  caseId: z.string().min(1),
+export const assignCaseSchema = Schema.Struct({
+  company_managerId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  caseId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export const reassignCaseSchema = z.object({
-  auditorId: z.string().min(1),
-  caseId: z.string().min(1),
-  reason: z.string().min(1).max(2000),
+export const reassignCaseSchema = Schema.Struct({
+  company_managerId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  caseId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
+  ),
 });
 
-export const reopenCaseSchema = z.object({
-  caseId: z.string().min(1),
-  reason: z.string().min(1).max(2000),
+export const reopenCaseSchema = Schema.Struct({
+  caseId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
+  ),
 });
 
-export type CaseListQuery = z.infer<typeof caseListQuerySchema>;
+export type CaseListQuery = Schema.Schema.Type<typeof caseListQuerySchema>;
 
-export type AssignCaseInput = z.infer<typeof assignCaseSchema>;
+export type AssignCaseInput = Schema.Schema.Type<typeof assignCaseSchema>;
 
-export type ReassignCaseInput = z.infer<typeof reassignCaseSchema>;
+export type ReassignCaseInput = Schema.Schema.Type<typeof reassignCaseSchema>;
 
-export type ReopenCaseInput = z.infer<typeof reopenCaseSchema>;
+export type ReopenCaseInput = Schema.Schema.Type<typeof reopenCaseSchema>;
 
-export const recruitmentReviewKindSchema = z.enum(recruitmentReviewKinds);
+export const recruitmentReviewKindSchema = Schema.Literals(
+  recruitmentReviewKinds
+);
 
-export const recruitmentSubmissionStatusSchema = z.enum(
+export const recruitmentSubmissionStatusSchema = Schema.Literals(
   recruitmentSubmissionStatuses
 );
 
-export const recruitmentDecisionSchema = z.enum(recruitmentDecisions);
+export const recruitmentDecisionSchema = Schema.Literals(recruitmentDecisions);
 
-const documentIdsSchema = z
-  .array(z.string().trim().min(1))
-  .min(1, "Attach at least one evidence file.")
-  .max(recruitmentEvidenceLimit);
+const documentIdsSchema = Schema.Array(
+  Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+).pipe(
+  Schema.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(recruitmentEvidenceLimit)
+  )
+);
 
-export const submitCompanyRegistrationSchema = z.object({
-  companyName: z.string().trim().max(200).optional(),
+export const submitCompanyRegistrationSchema = Schema.Struct({
+  companyName: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(200))
+    )
+  ),
   documentIds: documentIdsSchema,
-  registrationNumber: z.string().trim().max(80).optional(),
+  registrationNumber: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
+  ),
 });
 
-export const submitRepresentativeEvidenceSchema = z.object({
+export const submitRepresentativeEvidenceSchema = Schema.Struct({
   documentIds: documentIdsSchema,
 });
 
-export const claimReviewRequestSchema = z.object({
-  requestId: z.string().trim().min(1),
+export const claimReviewRequestSchema = Schema.Struct({
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const assignReviewRequestSchema = z.object({
-  auditorId: z.string().trim().min(1),
-  requestId: z.string().trim().min(1),
+export const assignReviewRequestSchema = Schema.Struct({
+  company_managerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const decideReviewRequestSchema = z.object({
+export const decideReviewRequestSchema = Schema.Struct({
   decision: recruitmentDecisionSchema,
-  decisionItem: z.string().trim().max(80).optional(),
-  expectedRevision: z.coerce.number().int().positive(),
-  reason: z
-    .string()
-    .trim()
-    .min(recruitmentReasonMinLength)
-    .max(recruitmentReasonMaxLength),
-  requestId: z.string().trim().min(1),
+  decisionItem: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
+  ),
+  expectedRevision: Schema.NumberFromString.pipe(
+    Schema.check(Schema.isInt(), Schema.isGreaterThan(0))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(recruitmentReasonMinLength),
+      Schema.isMaxLength(recruitmentReasonMaxLength)
+    )
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const declareReviewConflictSchema = z.object({
-  requestId: z.string().trim().min(1),
+export const declareReviewConflictSchema = Schema.Struct({
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const reviewRequestQuerySchema = z.object({
-  openOnly: z.coerce.boolean().default(true),
+export const reviewRequestQuerySchema = Schema.Struct({
+  openOnly: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true))
+  ),
 });
 
-export type SubmitCompanyRegistrationPayload = z.infer<
+export type SubmitCompanyRegistrationPayload = Schema.Schema.Type<
   typeof submitCompanyRegistrationSchema
 >;
 
-export type SubmitRepresentativeEvidencePayload = z.infer<
+export type SubmitRepresentativeEvidencePayload = Schema.Schema.Type<
   typeof submitRepresentativeEvidenceSchema
 >;
 
-export type AssignReviewRequestPayload = z.infer<
+export type AssignReviewRequestPayload = Schema.Schema.Type<
   typeof assignReviewRequestSchema
 >;
 
-export type DecideReviewRequestPayload = z.infer<
+export type DecideReviewRequestPayload = Schema.Schema.Type<
   typeof decideReviewRequestSchema
 >;
 
-export type ReviewRequestQuery = z.infer<typeof reviewRequestQuerySchema>;
+export type ReviewRequestQuery = Schema.Schema.Type<
+  typeof reviewRequestQuerySchema
+>;

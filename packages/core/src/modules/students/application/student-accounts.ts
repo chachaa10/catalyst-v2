@@ -1,18 +1,16 @@
 import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   StudentAccountBatch,
   StudentAccountCandidate,
   StudentAccountSkipped,
 } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
-
-const fail = (error: AppError) => Effect.fail(error);
+import { studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 
 export const createStudentAccounts = Effect.fn(
   "students.createStudentAccounts"
@@ -20,7 +18,7 @@ export const createStudentAccounts = Effect.fn(
   actor: Actor;
   profileIds: string[];
 }) {
-  yield* authorize({
+  yield* authorizeStudent({
     action: "create",
     actor: input.actor,
     resource: "account",
@@ -32,7 +30,7 @@ export const createStudentAccounts = Effect.fn(
   ];
 
   if (profileIds.length === 0) {
-    return yield* fail(validationError("Select at least one student."));
+    return yield* studentValidationError("select_at_least_one_student");
   }
 
   const repository = yield* StudentsRepository;
@@ -70,18 +68,28 @@ export const createStudentAccounts = Effect.fn(
     ready.map((candidate) => [candidate.profileId, generateTemporaryPassword()])
   );
 
-  yield* repository.createAccounts({
-    accounts: ready.map((candidate) => ({
-      email: (candidate.email ?? "").toLowerCase(),
-      name: candidate.name,
-      password: passwords.get(candidate.profileId) ?? "",
-      profileId: candidate.profileId,
-      programId: candidate.programId,
-      studentId: candidate.studentId,
-    })),
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-  });
+  yield* inStudentTransaction(
+    "could_not_create_the_accounts",
+    Effect.gen(function* createAccountsTransaction() {
+      const outcome = yield* repository.createAccounts({
+        accounts: ready.map((candidate) => ({
+          email: (candidate.email ?? "").toLowerCase(),
+          name: candidate.name,
+          password: passwords.get(candidate.profileId) ?? "",
+          profileId: candidate.profileId,
+          programId: candidate.programId,
+          studentId: candidate.studentId,
+        })),
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+      });
+
+      yield* recordStudentAudits(
+        outcome.auditEvents,
+        "could_not_create_the_accounts"
+      );
+    })
+  );
 
   return {
     created: ready.map((candidate) => ({

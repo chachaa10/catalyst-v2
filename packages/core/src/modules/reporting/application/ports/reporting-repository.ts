@@ -1,3 +1,6 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { AdminNoticeInput } from "@core/modules/notifications/notifications.public";
+import type { ReportingError } from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
   ArchivePage,
@@ -18,7 +21,6 @@ import type {
   PlacementStatus,
 } from "@core/modules/reporting/domain/ojt-aggregate";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -60,7 +62,7 @@ export interface AdviserWorkloadRow {
 
 export interface AccreditationComplianceRow {
   accreditationEndsAt: string | null;
-  auditor: string;
+  company_manager: string;
   caseStatus: string;
   company: string;
   moaEndsAt: string | null;
@@ -113,6 +115,21 @@ export interface DataRequestDecisionInput {
   reason: string;
 }
 
+export type ReportingNoticeEvent = AdminNoticeInput & {
+  readonly availableAt: Date;
+};
+
+export interface SubmitDataRequestOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly dataRequest: DataRequestRow;
+  readonly noticeEvents: readonly ReportingNoticeEvent[];
+}
+
+export interface DecideDataRequestOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly dataRequest: DataRequestRow;
+}
+
 export interface ArchivePlacementResult {
   documents: number;
   placements: number;
@@ -123,51 +140,54 @@ export interface ReportingRepositoryContract {
     programId: string | null;
     status: PlacementStatus | null;
     termId: string | null;
-  }) => Effect.Effect<OjtAggregate, AppError>;
+  }) => Effect.Effect<OjtAggregate, ReportingError>;
   readonly archivePlacements: (input: {
     before: Date;
     now: Date;
-  }) => Effect.Effect<ArchivePlacementResult, AppError>;
+  }) => Effect.Effect<ArchivePlacementResult, ReportingError>;
   readonly decideDataRequest: (
     input: DataRequestDecisionInput
-  ) => Effect.Effect<DataRequestRow, AppError>;
-  readonly latestClosedTerm: Effect.Effect<{ endsAt: string } | null, AppError>;
+  ) => Effect.Effect<DecideDataRequestOutcome, ReportingError>;
+  readonly latestClosedTerm: Effect.Effect<
+    { endsAt: string } | null,
+    ReportingError
+  >;
   readonly listAccreditationCompliance: (
     filter: ReportFilter
-  ) => Effect.Effect<ReportPage<AccreditationComplianceRow>, AppError>;
+  ) => Effect.Effect<ReportPage<AccreditationComplianceRow>, ReportingError>;
   readonly listAdviserWorkload: (
     filter: ReportFilter
-  ) => Effect.Effect<ReportPage<AdviserWorkloadRow>, AppError>;
+  ) => Effect.Effect<ReportPage<AdviserWorkloadRow>, ReportingError>;
   readonly listArchive: (
     filter: ArchiveFilter
-  ) => Effect.Effect<ArchivePage, AppError>;
+  ) => Effect.Effect<ArchivePage, ReportingError>;
   readonly listCompanyEngagement: (
     filter: ReportFilter
-  ) => Effect.Effect<ReportPage<CompanyEngagementRow>, AppError>;
+  ) => Effect.Effect<ReportPage<CompanyEngagementRow>, ReportingError>;
   readonly listDataRequests: (input: {
     now: Date;
     status?: DataRequestStatus | null;
-  }) => Effect.Effect<DataRequestRow[], AppError>;
+  }) => Effect.Effect<DataRequestRow[], ReportingError>;
   readonly listDataRequestsForActor: (input: {
     actorId: string;
     now: Date;
-  }) => Effect.Effect<DataRequestRow[], AppError>;
+  }) => Effect.Effect<DataRequestRow[], ReportingError>;
   readonly listStudentProgress: (
     filter: ReportFilter
-  ) => Effect.Effect<ReportPage<StudentProgressRow>, AppError>;
+  ) => Effect.Effect<ReportPage<StudentProgressRow>, ReportingError>;
   readonly readAdminGlobal: (
     filter: ReportFilter
-  ) => Effect.Effect<AdminGlobalReport, AppError>;
+  ) => Effect.Effect<AdminGlobalReport, ReportingError>;
   readonly readAdminQueue: (input: {
     now: Date;
-  }) => Effect.Effect<AdminQueueSnapshot, AppError>;
+  }) => Effect.Effect<AdminQueueSnapshot, ReportingError>;
   readonly readArchiveRecord: (input: {
     id: string;
     type: string;
-  }) => Effect.Effect<ArchiveRecord | null, AppError>;
+  }) => Effect.Effect<ArchiveRecord | null, ReportingError>;
   readonly submitDataRequest: (
     input: DataRequestInput
-  ) => Effect.Effect<DataRequestRow, AppError>;
+  ) => Effect.Effect<SubmitDataRequestOutcome, ReportingError>;
 }
 
 export class ReportingRepository extends Context.Service<

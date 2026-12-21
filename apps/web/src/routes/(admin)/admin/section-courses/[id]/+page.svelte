@@ -1,305 +1,206 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import ArrowRight from "@lucide/svelte/icons/arrow-right";
-  import { createForm } from "@tanstack/svelte-form";
-  import { tick, untrack } from "svelte";
-  import { z } from "zod";
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+	import RefreshCwIcon from "@hugeicons/core-free-icons/RefreshCwIcon";
+	import UserCogIcon from "@hugeicons/core-free-icons/UserCogIcon";
+	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
+	import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import { formatCount } from "#lib/admin/format.ts";
-  import {
-    DataTable,
-    EmptyState,
-    LoadingButton,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import type { DataTableColumn } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
-  import * as Field from "#lib/components/ui/field/index.js";
-  import { NativeSelect } from "#lib/components/ui/native-select/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { settle } from "#lib/settle.ts";
+	import {
+		initialSectionCourseDetailValues,
+		sectionCourseArchiveConfirmation,
+		sectionCourseDetailHeading,
+		sectionCourseDetailStudentCell,
+		sectionCourseDetailStudentColumns,
+		sectionCourseDetailSummary,
+		sectionCourseReassignSubmitLabel,
+	} from "#lib/admin/section-courses-presentation.ts";
 
-  import { fieldMessages, postAction } from "@/routes/admin/terms/form-action.js";
-  import { reassignDraftSchema } from "@/routes/admin/section-courses/draft-schemas.js";
-  import type { PageProps } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
-  let { data, form }: PageProps = $props();
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  const course = $derived(data.course);
+	let { data, form }: Props = $props();
 
-  type Values = typeof data.values;
+	type CourseStudentRow = Extract<PageData["sectionCourse"], { ok: true }>["value"]["students"][number];
 
-  interface FormError<V> {
-    error: string | null;
-    errors?: Partial<Record<keyof V, string[]>>;
-    values?: V;
-  }
+	const loadedCourse = $derived(
+		data.sectionCourse.ok ? data.sectionCourse.value : null
+	);
 
-  const submitValues = async (action: string, values: Values) => {
-    const result = await postAction(action, values, true);
+	const heading = $derived(sectionCourseDetailHeading(loadedCourse));
 
-    if (!result) {
-      return "Could not save. Reopen the page and try again.";
-    }
+	let selectedAdviserId = $state(
+		untrack(() => initialSectionCourseDetailValues(loadedCourse).adviserId)
+	);
 
-    if (result.type === "failure" || result.type === "error") {
-      const payload = result.type === "failure" ? result.data : undefined;
-
-      const parsed = z
-        .object({
-          error: z.string().optional(),
-          message: z.string().optional(),
-        })
-        .safeParse(payload);
-
-      if (parsed.success) {
-        if (parsed.data.error) {
-          return parsed.data.error;
-        }
-
-        if (parsed.data.message) {
-          return parsed.data.message;
-        }
-      }
-
-      return "Could not save. Try again.";
-    }
-
-    return null;
-  };
-
-  const runtimeValueSchema = z.union([
-    z.string(),
-    z.number(),
-    z.bigint(),
-    z.boolean(),
-    z.null(),
-    z.undefined(),
-    z.array(z.union([z.string(), z.number(), z.bigint(), z.boolean()])),
-  ]);
-
-  const fieldErrors = (errors: readonly unknown[]) => {
-    const parsed = runtimeValueSchema.safeParse(errors);
-
-    return parsed.success ? fieldMessages(parsed.data) : [];
-  };
-
-  const messages = (name: keyof Values, errors: readonly unknown[]) => {
-    const server = initial?.errors?.[name];
-
-    return server && server.length > 0 ? server : fieldErrors(errors);
-  };
-
-  const isFormError = (value: unknown): value is FormError<Values> =>
-    typeof value === "object" &&
-    value !== null &&
-    "values" in value &&
-    typeof value.values === "object" &&
-    value.values !== null;
-
-  const initial = untrack(() => (isFormError(form) ? form : null));
-  let updateError = $state(initial?.error ?? "");
-  let reassignElement: HTMLFormElement | undefined;
-
-  const rememberReassign = (element: HTMLFormElement) => {
-    reassignElement = element;
-
-    return () => {
-      reassignElement = undefined;
-    };
-  };
-
-  const reassignForm = createForm(() => ({
-    defaultValues: initial?.values ?? data.values,
-    onSubmit: async ({ value }) => {
-      updateError = (await submitValues("?/reassign", value)) ?? "";
-    },
-    onSubmitInvalid: async () => {
-      await tick();
-      reassignElement?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-    },
-    validators: {
-      onBlur: reassignDraftSchema,
-      onSubmit: reassignDraftSchema,
-    },
-  }));
-
-  const isReassigning = reassignForm.useSelector((state) => state.isSubmitting);
-
-  const noticeText = $derived(
-    data.notice === "reassigned" ? "Adviser changed." : null
-  );
-
-  const reassignValues = reassignForm.useSelector((state) => state.values);
-
-  const sameAdviser = $derived(
-    reassignValues.current.adviserId === (course.adviserId ?? "")
-  );
-
-  const studentColumns = $derived<DataTableColumn<(typeof course.students)[number]>[]>([
-    { cell: studentIdCell, header: "Student ID", key: "studentId", sortable: true },
-    { cell: studentNameCell, header: "Name", key: "name", sortable: true },
-  ]);
+	let busy = $state(false);
 </script>
 
 <svelte:head>
-  <title>{course.courseName} · Catalyst</title>
+	<title>{heading.pageTitle}</title>
 </svelte:head>
 
-{#snippet studentIdCell(student: (typeof course.students)[number])}
-  <span class="text-sm text-muted-foreground">{student.studentId}</span>
-{/snippet}
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title={heading.title}
+		description={heading.description}
+	>
+		<Button href="/admin/section-courses" variant="outline" class="min-h-11">All section courses</Button>
+		{#if heading.sectionHref}
+			<Button href={heading.sectionHref} variant="outline" class="min-h-11">Section</Button>
+		{/if}
+	</PageHeader>
 
-{#snippet studentNameCell(student: (typeof course.students)[number])}
-  <span class="text-sm font-medium text-foreground">{student.name}</span>
-{/snippet}
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-{#snippet noStudents()}
-  <EmptyState description="Students appear here after placement in this section course." title="No students yet" />
-{/snippet}
+	{#if data.sectionCourse.ok}
+		{@const course = data.sectionCourse.value}
+		{@const summary = sectionCourseDetailSummary(course)}
+		{@const confirmation = sectionCourseArchiveConfirmation(course.archived)}
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Section course summary">
+			<div class="flex flex-wrap items-center gap-3">
+				<StatusBadge label={summary.status.label} tone={summary.status.tone} />
+			</div>
+			<ul class="mt-4 grid gap-3 sm:grid-cols-2">
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={UserRoundIcon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium">{summary.adviserLabel}</span>
+				</li>
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={UsersRoundIcon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.studentCountLabel}</span>
+				</li>
+			</ul>
+		</section>
 
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    description={`${course.sectionCode.toUpperCase()} / ${course.termCode.toUpperCase()}`}
-    title={course.courseName}
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/section-courses" variant="ghost" class="min-h-11 w-fit -ml-3">
-        <ArrowLeft class="size-4" aria-hidden="true" /> Back to section courses
-      </Button>
-    {/snippet}
-    {#snippet actions()}
-      <Button class="h-10" href={`/admin/sections/${course.sectionId}`} variant="outline">
-        Open section <ArrowRight class="size-4" aria-hidden="true" />
-      </Button>
-    {/snippet}
-  </PageHeader>
+		<section class="max-w-3xl rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="reassign-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={UserCogIcon} class="size-4.5" />
+				</span>
+				<h2 id="reassign-title" class="text-base font-semibold">Reassign adviser</h2>
+			</div>
+			<form
+				novalidate
+				method="POST"
+				action="?/reassign"
+				use:enhance={() => {
+					busy = true;
 
-  <ActionFeedback
-    clearParam="notice"
-    message={updateError || (form && "message" in form ? String(form.message ?? "") : null)}
-    notice={noticeText}
-  />
+					return async ({ update }) => {
+						const outcome = await settle(() => update());
+						busy = false;
 
-  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:grid-cols-4 sm:p-5">
-    <div><dt class="text-sm font-medium text-muted-foreground">Section</dt><dd class="mt-1 font-semibold break-words tabular-nums">{course.sectionCode}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Program</dt><dd class="mt-1 font-semibold break-words tabular-nums">{course.programCode.toUpperCase()}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Term</dt><dd class="mt-1 font-semibold break-words tabular-nums">{course.termCode}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Students</dt><dd class="mt-1 font-semibold break-words tabular-nums">{String(course.students.length)}</dd></div>
-  </dl>
+						if (!outcome.ok) {
+							throw outcome.error;
+						}
+					};
+				}}
+				class="mt-5 flex flex-col gap-4"
+			>
+				<Field>
+					<FieldLabel for="adviserId">Adviser</FieldLabel>
+					<Select.Root type="single" name="adviserId" bind:value={selectedAdviserId} items={data.adviserOptions}>
+						<Select.Trigger id="adviserId" aria-label="Adviser">
+							<Select.Value />
+						</Select.Trigger>
+						<Select.Content>
+							{#each data.adviserOptions as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</Field>
 
-  <div class="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-    <div class="space-y-6">
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold">Roster</h2>
-          <p class="text-sm text-muted-foreground">{formatCount(course.students.length, "student")}</p>
-        </header>
-        <DataTable caption="Roster" captionHidden columns={studentColumns} empty={noStudents} getRowId={(student) => student.studentId} rows={course.students} />
-      </section>
+				<Field>
+					<FieldLabel for="reason">Reason (optional)</FieldLabel>
+					<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
+				</Field>
 
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Course record</h2></header>
-        <dl class="divide-y divide-border text-sm">
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Course code</dt><dd class="font-medium">{course.courseCode}</dd></div>
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Section</dt><dd class="font-medium uppercase">{course.sectionCode}</dd></div>
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Term</dt><dd class="font-medium uppercase">{course.termCode}</dd></div>
-        </dl>
-      </section>
-    </div>
+				<div class="border-t border-border pt-4">
+					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+						<HugeiconsIcon icon={RefreshCwIcon} data-icon="inline-start" aria-hidden="true" />
+						{sectionCourseReassignSubmitLabel(busy)}
+					</Button>
+				</div>
+			</form>
+		</section>
 
-    <aside class="space-y-6">
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Adviser</h2></header>
-        <p class="text-sm font-medium text-foreground">{course.adviserName}</p>
-        <form
-          class="grid gap-4 border-t border-border pt-4"
-          method="post"
-          action="?/reassign"
-          novalidate
-          {@attach rememberReassign}
-          onsubmit={(event) => {
-            event.preventDefault();
-            if (!isReassigning.current) {
-              void reassignForm.handleSubmit();
-            }
-          }}
-        >
-          <reassignForm.Field name="adviserId">
-            {#snippet children(field)}
-              {@const errors = messages("adviserId", field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="adviserId">New adviser</Field.Label>
-                <NativeSelect
-                  aria-describedby={errors.length ? "adviserId-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  class="w-full"
-                  id="adviserId"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  onchange={(event) => field.handleChange(event.currentTarget.value)}
-                  value={field.state.value}
-                >
-                  {#if !data.advisers.some((adviser) => adviser.id === course.adviserId)}
-                    <option value={course.adviserId}>{course.adviserName}</option>
-                  {/if}
-                  {#each data.advisers as adviser (adviser.id)}
-                    <option value={adviser.id}>{adviser.name}</option>
-                  {/each}
-                </NativeSelect>
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="adviserId-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </reassignForm.Field>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="course-students-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={UsersRoundIcon} class="size-4.5" />
+				</span>
+				<h2 id="course-students-title" class="text-base font-semibold">Students</h2>
+			</div>
+			{#if course.students.length === 0}
+				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this section." />
+			{:else}
+				<div class="mt-4">
+					<FlexibleTable
+						rows={course.students}
+						columns={sectionCourseDetailStudentColumns}
+						rowKey={(student: CourseStudentRow) => student.studentId || student.name}
+						{cell}
+						label="Course students"
+					/>
 
-          <reassignForm.Field name="reason">
-            {#snippet children(field)}
-              {@const errors = messages("reason", field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="reassign-reason">Reason</Field.Label>
-                <Textarea
-                  aria-describedby={errors.length ? "reassign-reason-field-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  id="reassign-reason"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  placeholder="Why does the adviser change?"
-                  value={field.state.value}
-                />
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="reassign-reason-field-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </reassignForm.Field>
+					{#snippet cell(student: CourseStudentRow, columnId: string)}
+						{@const display = sectionCourseDetailStudentCell(student, columnId)}
+						{#if display.kind === "strong"}
+							<span class="font-medium">{display.text}</span>
+						{:else if display.kind === "numeric"}
+							<span class="tabular-nums">{display.text}</span>
+						{/if}
+					{/snippet}
+				</div>
+			{/if}
+		</section>
 
-          <div class="flex flex-wrap items-center gap-3">
-            <LoadingButton
-              class="h-10"
-              disabled={sameAdviser || isReassigning.current}
-              loading={isReassigning.current}
-              loadingLabel="Reassigning adviser"
-              type="submit"
-            >
-              Reassign adviser
-            </LoadingButton>
-            {#if sameAdviser}
-              <p class="text-[13px] text-muted-foreground">Choose a different adviser.</p>
-            {/if}
-          </div>
-        </form>
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Related records</h2></header>
-        <div class="grid gap-3">
-          <a class="text-sm font-semibold text-link underline-offset-4 hover:underline" href={`/admin/sections/${course.sectionId}`}>Open section</a>
-          <a class="text-sm font-semibold text-link underline-offset-4 hover:underline" href="/admin/section-courses">All section courses</a>
-        </div>
-      </section>
-    </aside>
-  </div>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="archive-course-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink" aria-hidden="true">
+					<HugeiconsIcon icon={ArchiveIcon} class="size-4.5" />
+				</span>
+				<h2 id="archive-course-title" class="text-base font-semibold">Archive</h2>
+			</div>
+			<p class="mt-2 text-sm text-muted-foreground">
+				Archiving hides the section course from active lists. You can restore it later.
+			</p>
+			<div class="mt-4">
+				<ConfirmAction {...confirmation} />
+			</div>
+		</section>
+	{:else}
+		<FeedbackState kind="error" title="Section course did not load" description={data.sectionCourse.message} href="/admin/section-courses" actionLabel="All section courses" />
+	{/if}
 </div>

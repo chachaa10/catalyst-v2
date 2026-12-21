@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { AlertDialog as AlertDialogPrimitive } from "bits-ui";
-	import { cn } from '#lib/utils.js';
-import type { WithoutChild, WithoutChildrenOrChild } from '#lib/utils.js';
+	import { cn, type WithoutChild, type WithoutChildrenOrChild } from "#lib/utils.js";
 	import AlertDialogOverlay from "./alert-dialog-overlay.svelte";
 	import AlertDialogPortal from "./alert-dialog-portal.svelte";
 	import type { ComponentProps } from "svelte";

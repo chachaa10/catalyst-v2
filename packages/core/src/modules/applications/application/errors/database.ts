@@ -1,0 +1,38 @@
+import { Data } from "effect";
+
+export type ApplicationDatabaseReason =
+  | "authorize"
+  | "expire_offers"
+  | "record_interview"
+  | "submit_application"
+  | "read_application"
+  | "read_applications"
+  | "answer_offer"
+  | "save_review"
+  | "send_offer"
+  | "withdraw_application"
+  | "confirm_interview"
+  | "compare_offers"
+  | "read_document"
+  | "load_application_form"
+  | "read_offer"
+  | "read_account_key"
+  | "read_your_applications"
+  | "read_your_documents"
+  | "read_your_offers"
+  | "record_uploaded_file"
+  | "request_interview_time"
+  | "withdraw_offer";
+
+export class ApplicationDatabaseError extends Data.TaggedError(
+  "ApplicationDatabaseError"
+)<{
+  readonly cause?: unknown;
+  readonly reason: ApplicationDatabaseReason;
+  readonly transient: true;
+}> {}
+
+export const applicationDatabaseError = (
+  reason: ApplicationDatabaseReason,
+  cause?: unknown
+) => new ApplicationDatabaseError({ cause, reason, transient: true });

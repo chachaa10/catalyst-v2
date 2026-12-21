@@ -1,0 +1,466 @@
+import type { Database } from "@catalyst-v2/db";
+import type {
+  ApplicationStatus as DbApplicationStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
+import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
+import {
+  applicationConflictError,
+  applicationDatabaseError,
+  applicationValidationError,
+  isApplicationError,
+} from "@core/modules/applications/application/application-errors";
+import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
+import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import { Result } from "effect";
+
+import {
+  adviserAssignmentScopeSchema,
+  enrollmentRecordSchema,
+  placementSummarySchema,
+} from "./application-row-schemas";
+
+export type TransactionClient = Parameters<
+  Parameters<Database["$transaction"]>[0]
+>[0];
+
+export const ongoingPlacementStatuses = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+] as const;
+
+export const ongoingApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
+
+export const terminalApplicationStatuses: DbApplicationStatus[] = [
+  "offer_accepted",
+  "rejected",
+  "withdrawn",
+  "closed",
+];
+
+export const outstandingExternalRequestStatuses = [
+  "draft",
+  "submitted",
+  "under_review",
+  "needs_revision",
+  "approved",
+] as const;
+
+export const activeStudentApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
+
+export const withdrawableApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
+
+export const asApplicationError = (
+  cause: unknown,
+  reason: ApplicationDatabaseReason
+) => {
+  if (isApplicationError(cause)) {
+    return cause;
+  }
+
+  if (cause instanceof Error && isApplicationError(cause.cause)) {
+    return cause.cause;
+  }
+
+  return applicationDatabaseError(reason, cause);
+};
+
+export const slugOrIdWhere = (value: string) => {
+  if (isNumericId(value)) {
+    return { OR: [{ slug: value }, { id: BigInt(value) }] };
+  }
+
+  return { slug: value };
+};
+
+export const firstEligibilityConflictFor = (input: {
+  enrollment: EnrollmentRecord | null;
+  hasPlacement: boolean;
+  posting: StudentPostingRecord;
+}) => {
+  const first = firstEligibilityProblemFor(input);
+
+  return first === null
+    ? null
+    : applicationConflictError(first.reason, first.requiredYearLevel);
+};
+
+export const postingProgramSelect = {
+  program: {
+    select: {
+      abbreviation: true,
+      id: true,
+      name: true,
+      ojtStartYear: true,
+      requiredHoursDefault: true,
+      slug: true,
+    },
+  },
+  programId: true,
+} as const;
+
+export const postingSkillSelect = {
+  skill: { select: { name: true, slug: true } },
+  skillType: true,
+} as const;
+
+export const studentPostingSelect = {
+  allowanceCentavos: true,
+  allowReapply: true,
+  archivedAt: true,
+  availableSlots: true,
+  company: {
+    select: {
+      address: true,
+      archivedAt: true,
+      description: true,
+      employerUserId: true,
+      id: true,
+      industry: true,
+      registeredName: true,
+      slug: true,
+      status: true,
+      suspendedAt: true,
+      website: true,
+    },
+  },
+  companyId: true,
+  deadline: true,
+  description: true,
+  eligibleAllPrograms: true,
+  expectedStartDate: true,
+  id: true,
+  location: true,
+  positionTitle: true,
+  postingPrograms: {
+    orderBy: { programId: "asc" },
+    select: postingProgramSelect,
+  },
+  postingSkills: {
+    orderBy: { id: "asc" },
+    select: postingSkillSelect,
+  },
+  qualifications: true,
+  responsibilities: true,
+  schedule: true,
+  slug: true,
+  status: true,
+  workArrangement: true,
+} as const satisfies Prisma.PostingSelect;
+
+export type StudentPostingRecord = Prisma.PostingGetPayload<{
+  select: typeof studentPostingSelect;
+}>;
+
+export const studentOfferWithPostingSelect = {
+  application: {
+    select: {
+      id: true,
+      slug: true,
+      status: true,
+      studentId: true,
+      posting: { select: studentPostingSelect },
+    },
+  },
+  applicationId: true,
+  createdAt: true,
+  expiresAt: true,
+  id: true,
+  respondedAt: true,
+  senderNote: true,
+  slug: true,
+  status: true,
+} as const satisfies Prisma.OfferSelect;
+
+export type StudentOfferRecord = Prisma.OfferGetPayload<{
+  select: typeof studentOfferWithPostingSelect;
+}>;
+
+export const studentApplicationSelect = {
+  appliedAt: true,
+  coverNote: true,
+  decidedAt: true,
+  enrollment: {
+    select: {
+      id: true,
+      program: {
+        select: {
+          abbreviation: true,
+          id: true,
+          name: true,
+          ojtStartYear: true,
+          requiredHoursDefault: true,
+          slug: true,
+        },
+      },
+      programId: true,
+      section: { select: { generatedName: true, id: true, slug: true } },
+      sectionId: true,
+      status: true,
+      term: { select: { id: true, name: true, status: true } },
+      termId: true,
+      yearLevel: true,
+    },
+  },
+  enrollmentId: true,
+  id: true,
+  offers: {
+    orderBy: { createdAt: "desc" },
+    select: {
+      createdAt: true,
+      expiresAt: true,
+      id: true,
+      respondedAt: true,
+      senderNote: true,
+      slug: true,
+      status: true,
+    },
+  },
+  placement: {
+    select: {
+      adviser: { select: { name: true } },
+      id: true,
+      requiredHoursSnapshot: true,
+      slug: true,
+      status: true,
+    },
+  },
+  posting: {
+    select: studentPostingSelect,
+  },
+  postingId: true,
+  rejectionReason: true,
+  resumeFile: {
+    select: {
+      createdAt: true,
+      id: true,
+      originalFilename: true,
+      scanStatus: true,
+      sizeBytes: true,
+      slug: true,
+    },
+  },
+  resumeFileId: true,
+  slug: true,
+  status: true,
+  student: {
+    select: {
+      email: true,
+      givenName: true,
+      id: true,
+      name: true,
+      phoneNumber: true,
+      slug: true,
+      surname: true,
+    },
+  },
+  studentId: true,
+} as const satisfies Prisma.ApplicationSelect;
+
+export type StudentApplicationRecord = Prisma.ApplicationGetPayload<{
+  select: typeof studentApplicationSelect;
+}>;
+
+export const enrollmentDisplaySelect = {
+  id: true,
+  program: {
+    select: {
+      abbreviation: true,
+      id: true,
+      name: true,
+      ojtStartYear: true,
+      requiredHoursDefault: true,
+      slug: true,
+    },
+  },
+  programId: true,
+  section: { select: { generatedName: true, id: true, slug: true } },
+  sectionId: true,
+  status: true,
+  term: { select: { id: true, name: true, status: true } },
+  termId: true,
+  yearLevel: true,
+} as const satisfies Prisma.EnrollmentSelect;
+
+export type EnrollmentRecord = Prisma.EnrollmentGetPayload<{
+  select: typeof enrollmentDisplaySelect;
+}>;
+
+export const activeEnrollmentFor = async (
+  client: TransactionClient,
+  studentId: bigint
+) => {
+  const record = await client.enrollment.findFirst({
+    orderBy: { enrolledAt: "desc" },
+    select: enrollmentDisplaySelect,
+    where: { status: "enrolled", studentId, term: { status: "active" } },
+  });
+
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(enrollmentRecordSchema, record);
+};
+
+export const latestEnrollmentFor = async (
+  client: TransactionClient,
+  studentId: bigint
+) => {
+  const record = await client.enrollment.findFirst({
+    orderBy: { enrolledAt: "desc" },
+    select: enrollmentDisplaySelect,
+    where: { studentId },
+  });
+
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(enrollmentRecordSchema, record);
+};
+
+export const ongoingPlacementFor = async (
+  client: TransactionClient,
+  studentId: bigint
+) => {
+  const record = await client.placement.findFirst({
+    select: { id: true, slug: true, status: true },
+    where: { status: { in: [...ongoingPlacementStatuses] }, studentId },
+  });
+
+  return record === null
+    ? Result.succeed(null)
+    : decodeRowResult(placementSummarySchema, record);
+};
+
+export const ongoingPlacementCountFor = async (
+  client: TransactionClient,
+  postingId: bigint
+) =>
+  await client.placement.count({
+    where: { postingId, status: { in: [...ongoingPlacementStatuses] } },
+  });
+
+export const liveOfferCountFor = async (
+  client: TransactionClient,
+  postingId: bigint,
+  now: Date,
+  excludeOfferId?: bigint
+) => {
+  const where: Prisma.OfferWhereInput = {
+    application: { postingId },
+    expiresAt: { gt: now },
+    status: "pending",
+  };
+
+  if (excludeOfferId !== undefined) {
+    where.id = { not: excludeOfferId };
+  }
+
+  return await client.offer.count({ where });
+};
+
+export const freeSlotsForPosting = async (
+  client: TransactionClient,
+  posting: { availableSlots: number; id: bigint },
+  now: Date,
+  excludeOfferId?: bigint
+) => {
+  const placements = await ongoingPlacementCountFor(client, posting.id);
+
+  const offers = await liveOfferCountFor(
+    client,
+    posting.id,
+    now,
+    excludeOfferId
+  );
+
+  return posting.availableSlots - placements - offers;
+};
+
+const adviserScopeScore = (assignment: {
+  readonly programId: bigint | null;
+  readonly sectionId: bigint | null;
+  readonly yearLevel: number | null;
+}) =>
+  (assignment.sectionId === null ? 0 : 4) +
+  (assignment.programId === null ? 0 : 2) +
+  (assignment.yearLevel === null ? 0 : 1);
+
+export const resolveAdviserIdFor = async (
+  client: TransactionClient,
+  enrollment: EnrollmentRecord
+) => {
+  const sectionMatches =
+    enrollment.sectionId === null
+      ? [{ sectionId: null }]
+      : [{ sectionId: null }, { sectionId: enrollment.sectionId }];
+
+  const assignmentRows = await client.adviserAssignment.findMany({
+    orderBy: [{ createdAt: "desc" }],
+    select: {
+      adviserId: true,
+      programId: true,
+      sectionId: true,
+      yearLevel: true,
+    },
+    where: {
+      AND: [
+        { OR: sectionMatches },
+        { OR: [{ programId: null }, { programId: enrollment.programId }] },
+        {
+          OR: [{ yearLevel: null }, { yearLevel: enrollment.yearLevel }],
+        },
+      ],
+      status: "active",
+      termId: enrollment.termId,
+    },
+  });
+
+  return Result.map(
+    Result.all(
+      assignmentRows.map((row) =>
+        decodeRowResult(adviserAssignmentScopeSchema, row)
+      )
+    ),
+    (assignments) => {
+      const ordered = assignments.toSorted(
+        (left, right) => adviserScopeScore(right) - adviserScopeScore(left)
+      );
+
+      return ordered[0]?.adviserId ?? null;
+    }
+  );
+};
+
+export const requireStudentUserId = (userId: string) => {
+  const id = toBigIntId(userId);
+
+  if (id === null) {
+    throw applicationValidationError("student_record_missing");
+  }
+
+  return id;
+};

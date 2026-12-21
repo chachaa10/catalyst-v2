@@ -1,271 +1,238 @@
 <script lang="ts">
-  import type { CourseRow } from "@catalyst-v2/core/academics";
-  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { Schema } from "effect";
-  import { SvelteMap } from "svelte/reactivity";
-  import { onDestroy } from "svelte";
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Dialog from "#lib/components/ui/dialog/index.js";
+	import {
+		Field,
+		FieldDescription,
+		FieldLabel,
+	} from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { tick } from "svelte";
 
-  import { formatCount } from "#lib/admin/format.ts";
-  import {
-    Banner,
-    DataTable,
-    EmptyState,
-    LiveRegion,
-    LoadingButton,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import type { DataTableColumn } from "#lib/components/app/index.js";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import {
+		courseCell,
+		courseColumns,
+		courseEditButtonId,
+		courseEditorView,
+		courseSettingsOutcome,
+		courseSettingsSubmitLabel,
+	} from "#lib/admin/courses-presentation.ts";
 
-  import CourseHoursForm from "./course-hours-form.svelte";
-  import { courseListOptions, saveCourseHours } from "./courses-query.js";
-  import type { CourseFailure } from "./courses-query.js";
-  import type { PageProps } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
-  let { data, form }: PageProps = $props();
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  const client = useQueryClient();
-  const options = $derived(courseListOptions(data.scope, data.courses));
-  const query = createQuery(() => options);
-  const courses = $derived(query.data ?? data.courses);
+	let { data, form }: Props = $props();
 
-  let rowErrors = $state<Record<string, string>>({});
-  let savedRows = $state<Record<string, boolean>>({});
-  let pendingRows = $state<Record<string, boolean>>({});
-  let status = $state("");
-  const savedTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
+	type CourseRow = Extract<PageData["courses"], { ok: true }>["value"][number];
 
-  onDestroy(() => {
-    for (const timer of savedTimers.values()) {
-      clearTimeout(timer);
-    }
-  });
+	let dialogOpen = $state(false);
+	let busySettings = $state(false);
+	let editingCourse = $state<CourseRow | null>(null);
+	let errorCourseId = $state<string | null>(null);
 
-  const isText = (value: unknown): value is string =>
-    Schema.is(Schema.String)(value);
+	const editor = $derived(
+		editingCourse === null
+			? null
+			: courseEditorView({
+					course: editingCourse,
+					errorCourseId,
+					formError: form?.error,
+				})
+	);
 
-  const failure = $derived.by(() => {
-    if (!(form && "error" in form && isText(form.error))) {
-      return null;
-    }
+	const restoreFocus = async () => {
+		const courseId = editingCourse?.id;
+		await tick();
 
-    const value: CourseFailure = { error: form.error };
+		if (courseId !== undefined) {
+			document.querySelector<HTMLElement>(
+				`#${CSS.escape(courseEditButtonId(courseId))}`
+			)?.focus();
+		}
+	};
 
-    if ("errors" in form && form.errors !== undefined) {
-      value.errors = form.errors;
-    }
+	const openEditor = (course: CourseRow) => {
+		errorCourseId = null;
+		editingCourse = course;
+		dialogOpen = true;
+	};
 
-    if ("values" in form && form.values !== undefined) {
-      value.values = form.values;
-    }
+	const handleOpenChange = (open: boolean) => {
+		dialogOpen = open;
 
-    return value;
-  });
-
-  const initial = $derived(failure?.values?.id ? failure : null);
-
-  const announcement = $derived(
-    `${formatCount(courses.length, "course")} in the catalog.`
-  );
-
-  const isPending = (id: string) => pendingRows[id] === true;
-
-  const markSaved = (id: string) => {
-    const running = savedTimers.get(id);
-
-    if (running) {
-      clearTimeout(running);
-    }
-
-    savedRows = { ...savedRows, [id]: true };
-    savedTimers.set(
-      id,
-      setTimeout(() => {
-        savedRows = { ...savedRows, [id]: false };
-        savedTimers.delete(id);
-      }, 3000)
-    );
-  };
-
-  const onSave = async (values: { hours: string; id: string }) => {
-    const row = courses.find((course) => course.id === values.id);
-    rowErrors = { ...rowErrors, [values.id]: "" };
-    savedRows = { ...savedRows, [values.id]: false };
-
-    if (row && Number(values.hours) === row.defaultHours) {
-      status = "OJT hours unchanged. No save was needed.";
-
-      return;
-    }
-
-    status = "Saving OJT hours…";
-    pendingRows = { ...pendingRows, [values.id]: true };
-    const result = await saveCourseHours(client, options, values);
-    pendingRows = { ...pendingRows, [values.id]: false };
-
-    if (!result.ok) {
-      const failureError = result.failure?.["error"];
-      rowErrors = {
-        ...rowErrors,
-        [values.id]: isText(failureError)
-          ? failureError
-          : (result.error ?? "The hours were not saved. Try again."),
-      };
-      status = "";
-
-      return;
-    }
-
-    if (result.data?.["unchanged"] === true) {
-      status = "OJT hours unchanged. No save was needed.";
-
-      return;
-    }
-
-    markSaved(values.id);
-    status = "";
-  };
-
-  const columns = $derived<DataTableColumn<CourseRow>[]>([
-    { cell: programCell, header: "Program", key: "programCode", sortable: true, filterable: true, filterLabel: (value) => value.toUpperCase() },
-    { cell: codeCell, header: "Code", key: "code", sortable: true },
-    { cell: nameCell, header: "Name", key: "name", sortable: true },
-    { cell: hoursCell, header: "Default hours", key: "defaultHours", sortable: true },
-    {
-      align: "right",
-      cell: placementCell,
-      header: "Live placements",
-      key: "livePlacementCount",
-      sortable: true,
-    },
-    { align: "right", cell: actionCell, header: "Action", key: "action" },
-  ]);
+		if (!open) {
+			void restoreFocus();
+			editingCourse = null;
+		}
+	};
 </script>
 
 <svelte:head>
-  <title>Courses · Catalyst</title>
+	<title>Courses · Catalyst</title>
 </svelte:head>
 
-{#snippet programCell(course: CourseRow)}
-  <div class="min-w-0">
-    <p class="text-sm font-semibold uppercase text-foreground">
-      {course.programCode}
-    </p>
-    <p class="wrap-break-word text-[13px] text-muted-foreground">
-      {course.programName}
-    </p>
-  </div>
-{/snippet}
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Courses"
+		description="Manage required OJT hours and start years for each course."
+	/>
 
-{#snippet codeCell(course: CourseRow)}
-  <span class="text-sm font-medium text-foreground">{course.code}</span>
-{/snippet}
+	{#if data.courses.ok}
+		{#if data.courses.value.length === 0}
+			<FeedbackState
+				kind="empty"
+				title="No courses yet"
+				description="Courses will appear here after they are added."
+			/>
+		{:else}
+			<FlexibleTable
+				rows={data.courses.value}
+				columns={courseColumns}
+				rowKey={(course: CourseRow) => course.id}
+				{cell}
+				label="Courses"
+			/>
 
-{#snippet nameCell(course: CourseRow)}
-  <span class="text-sm text-foreground">{course.name}</span>
-{/snippet}
+			{#snippet cell(course: CourseRow, columnId: string)}
+				{@const display = courseCell(course, columnId)}
+				{#if display.kind === "course"}
+					<span class="flex flex-col min-w-40 max-w-60 whitespace-normal text-left leading-snug">
+						<span class="font-semibold">{display.name}</span>
+						<span class="text-xs uppercase tracking-wide text-muted-foreground">{display.id}</span>
+					</span>
+				{:else if display.kind === "muted"}
+					<span class="text-muted-foreground">{display.text}</span>
+				{:else if display.kind === "numeric"}
+					<span class="tabular-nums">{display.text}</span>
+				{:else if display.kind === "edit"}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						id={display.buttonId}
+						class="min-h-11"
+						aria-label={display.ariaLabel}
+						onclick={() => openEditor(course)}>{display.label}</Button
+					>
+				{/if}
+			{/snippet}
+		{/if}
+	{:else}
+		<FeedbackState
+			kind="error"
+			title="Courses did not load"
+			description={data.courses.message}
+			href="/admin/courses"
+			actionLabel="Retry"
+		/>
+	{/if}
 
-{#snippet hoursCell(course: CourseRow)}
-  <CourseHoursForm
-    {course}
-    disabled={!data.canUpdate || isPending(course.id)}
-    error={rowErrors[course.id] ?? (initial?.values?.id === course.id ? initial.error ?? "" : "")}
-    onSave={onSave}
-    saved={savedRows[course.id] === true}
-  />
-{/snippet}
+	{#if editor}
+		<Dialog.Root bind:open={dialogOpen} onOpenChange={handleOpenChange}>
+			<Dialog.Content
+				class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+			>
+				<Dialog.Header>
+					<Dialog.Title>{editor.title}</Dialog.Title>
+					<Dialog.Description>{editor.description}</Dialog.Description>
+				</Dialog.Header>
 
-{#snippet placementCell(course: CourseRow)}
-  <span class="text-sm text-muted-foreground tabular-nums">
-    {course.livePlacementCount}
-  </span>
-{/snippet}
+				{#if editor.error}
+					<p
+						class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+						role="alert"
+					>
+						<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+						<span>{editor.error}</span>
+					</p>
+				{/if}
 
-{#snippet actionCell(course: CourseRow)}
-  {#if data.canUpdate}
-    <LoadingButton
-      disabled={isPending(course.id)}
-      form={`hours-form-${course.id}`}
-      loading={isPending(course.id)}
-      loadingLabel="Saving"
-      size="sm"
-      type="submit"
-      variant="outline"
-    >
-      Save
-    </LoadingButton>
-  {:else}
-    <span class="text-[13px] text-muted-foreground">Read only</span>
-  {/if}
-{/snippet}
+				<form
+					novalidate
+					method="POST"
+					action="?/courseSettings"
+					use:enhance={() => {
+						busySettings = true;
+						return ({ result, update }) => {
+							busySettings = false;
+							const outcome = courseSettingsOutcome(result.type);
+							if (outcome === "failure") {
+								errorCourseId = editingCourse?.id ?? null;
+							} else if (outcome === "saved") {
+								errorCourseId = null;
+								dialogOpen = false;
+								void restoreFocus();
+								editingCourse = null;
+							}
+							return update();
+						};
+					}}
+				>
+					<input type="hidden" name="id" value={editor.id} />
+					<div class="grid gap-4 sm:grid-cols-2">
+						<Field>
+							<FieldLabel for={editor.requiredHoursId}>Required hours</FieldLabel>
+							<Input
+								id={editor.requiredHoursId}
+								name="hours"
+								type="number"
+								inputmode="numeric"
+								min="1"
+								max="1000"
+								step="1"
+								required
+								value={editor.requiredHoursValue}
+								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+							/>
+							<FieldDescription>Total OJT hours a student must complete.</FieldDescription>
+						</Field>
+						<Field>
+							<FieldLabel for={editor.ojtStartYearId}>OJT start year</FieldLabel>
+							<Input
+								id={editor.ojtStartYearId}
+								name="ojtStartYear"
+								type="number"
+								inputmode="numeric"
+								min="3"
+								max="4"
+								step="1"
+								required
+								value={editor.ojtStartYearValue}
+								class="h-11 tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+							/>
+							<FieldDescription>First year level that takes OJT.</FieldDescription>
+						</Field>
+					</div>
+					<div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+						<Dialog.Close>
+							{#snippet child({ props })}
+								<Button type="button" variant="outline" class="min-h-11" {...props}
+									>Cancel</Button
+								>
+							{/snippet}
+						</Dialog.Close>
+						<Button
+							type="submit"
+							class="min-h-11"
+							disabled={busySettings}
+							aria-busy={busySettings}
+						>
+							{courseSettingsSubmitLabel(busySettings)}
+						</Button>
+					</div>
+				</form>
 
-{#snippet mobileCard(course: CourseRow)}
-  <div class="grid gap-3">
-    <div class="min-w-0">
-      <p class="font-semibold text-foreground">{course.code}</p>
-      <p class="text-sm text-muted-foreground">{course.name}</p>
-      <p class="text-[13px] uppercase text-muted-foreground">
-        {course.programCode}
-      </p>
-    </div>
-    <CourseHoursForm
-      {course}
-      disabled={!data.canUpdate || isPending(course.id)}
-      error={rowErrors[course.id] ?? (initial?.values?.id === course.id ? initial.error ?? "" : "")}
-      mobile
-      onSave={onSave}
-      saved={savedRows[course.id] === true}
-    />
-    <p class="text-[13px] text-muted-foreground">
-      {formatCount(course.livePlacementCount, "live placement")}
-    </p>
-  </div>
-{/snippet}
-
-{#snippet emptyState()}
-  <EmptyState
-    description="The catalog holds the OJT course of each program. Seed the programs first."
-    title="No courses yet"
-  />
-{/snippet}
-
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    description="Set the default OJT hours for one program. The program and the course stay fixed."
-    title="Courses"
-  />
-
-  <LiveRegion message={announcement} />
-  <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">{status}</div>
-
-  <Banner
-    description="A saved change applies to new placements. A live placement keeps the hours that it copied."
-    tone="info"
-  />
-
-  <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-    <header class="grid gap-1">
-      <h2 class="text-xl leading-snug font-semibold">Course hours by program</h2>
-      <p class="text-sm text-muted-foreground">
-        {formatCount(courses.length, "course")}
-      </p>
-    </header>
-
-    {#if query.isRefetchError}
-      <p class="text-sm text-destructive" role="alert">
-        The course list could not refresh. Reopen Courses to check the hours.
-      </p>
-    {/if}
-
-    <div>
-      <DataTable
-        {columns}
-        empty={emptyState}
-        getRowId={(course) => course.id}
-        {mobileCard}
-        rows={courses}
-        caption="Course hours by program"
-        captionHidden
-      />
-    </div>
-  </section>
+			</Dialog.Content>
+		</Dialog.Root>
+	{/if}
 </div>

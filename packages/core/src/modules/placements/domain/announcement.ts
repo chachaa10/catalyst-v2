@@ -97,8 +97,78 @@ export interface AnnouncementRow {
   id: string;
   postedAt: string;
   removedAt: string | null;
+  requiresAcknowledgment: boolean;
   sectionCourseCode: string;
   sectionCourseId: string;
   status: AnnouncementStatus;
   title: string;
 }
+
+export type AnnouncementProblemReason =
+  | "announcement_title_too_short"
+  | "announcement_title_too_long"
+  | "announcement_body_too_short"
+  | "announcement_body_too_long"
+  | "announcement_ends_at_invalid"
+  | "announcement_ends_at_not_after_now";
+
+export interface AnnouncementProblem {
+  readonly field: "body" | "endsAt" | "title";
+  readonly reason: AnnouncementProblemReason;
+}
+
+export const announcementProblemReasons = (
+  input: AnnouncementFields,
+  now: Date = new Date()
+) => {
+  const problems: AnnouncementProblem[] = [];
+  const title = input.title.trim();
+  const body = input.body.trim();
+
+  if (title.length < announcementTitleMinLength) {
+    problems.push({ field: "title", reason: "announcement_title_too_short" });
+  }
+
+  if (title.length > announcementTitleMaxLength) {
+    problems.push({ field: "title", reason: "announcement_title_too_long" });
+  }
+
+  if (body.length < announcementBodyMinLength) {
+    problems.push({ field: "body", reason: "announcement_body_too_short" });
+  }
+
+  if (body.length > announcementBodyMaxLength) {
+    problems.push({ field: "body", reason: "announcement_body_too_long" });
+  }
+
+  if (input.endsAt !== null && Number.isNaN(input.endsAt.getTime())) {
+    problems.push({ field: "endsAt", reason: "announcement_ends_at_invalid" });
+  }
+
+  if (
+    input.endsAt !== null &&
+    !Number.isNaN(input.endsAt.getTime()) &&
+    input.endsAt.getTime() <= now.getTime()
+  ) {
+    problems.push({
+      field: "endsAt",
+      reason: "announcement_ends_at_not_after_now",
+    });
+  }
+
+  return problems;
+};
+
+export const announcementReasonProblemReason = (reason: string) => {
+  const text = reason.trim();
+
+  if (text.length < announcementReasonMinLength) {
+    return "reason_too_short";
+  }
+
+  if (text.length > announcementReasonMaxLength) {
+    return "reason_too_long";
+  }
+
+  return null;
+};

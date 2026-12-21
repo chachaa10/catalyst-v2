@@ -1,12 +1,12 @@
 <script lang="ts" module>
-	export { toggleVariants, type ToggleSize, type ToggleVariant, type ToggleVariants } from "./variants.js";
+	import { toggleVariants, type ToggleVariant, type ToggleSize, type ToggleVariants } from "./toggle-variants.js";
+
+	export { toggleVariants, type ToggleVariant, type ToggleSize, type ToggleVariants };
 </script>
 
 <script lang="ts">
 	import { Toggle as TogglePrimitive } from "bits-ui";
 	import { cn } from "#lib/utils.js";
-	import { toggleVariants } from './variants.js';
-import type { ToggleSize, ToggleVariant } from './variants.js';
 
 	let {
 		ref = $bindable(null),

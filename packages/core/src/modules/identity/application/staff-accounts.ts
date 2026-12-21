@@ -9,22 +9,19 @@ import {
 } from "@core/modules/identity/domain/staff";
 import type { StaffRole } from "@core/modules/identity/domain/staff";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { DateTime, Effect } from "effect";
 
 import { authorize } from "./authorize";
+import {
+  identityConflictError,
+  identityNotFoundError,
+  identityValidationError,
+} from "./identity-errors";
+import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
-
-const failWith = <E>(make: (message: string) => E, message: string) =>
-  Effect.fail({ message }).pipe(Effect.mapError(() => make(message)));
+import { inIdentityTransaction } from "./transaction";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-
-const reasonError = "The reason is needed. Use 10 characters or more.";
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -58,17 +55,16 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
     const name = input.name.trim();
 
     if (!emailPattern.test(email)) {
-      return yield* failWith(validationError, "Enter a valid email.");
+      return yield* identityValidationError("enter_a_valid_email");
     }
 
     if (name.length < 2) {
-      return yield* failWith(validationError, "Enter the name.");
+      return yield* identityValidationError("enter_the_name");
     }
 
     if (!isStaffRole(input.role)) {
-      return yield* failWith(
-        validationError,
-        "Choose an adviser, auditor, or admin role."
+      return yield* identityValidationError(
+        "choose_an_adviser_company_manager_or_admin_role"
       );
     }
 
@@ -76,24 +72,19 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       const admins = yield* repository.countActiveAdmins;
 
       if (admins >= activeAdminCap) {
-        return yield* failWith(
-          conflictError,
-          "Two active admins already exist."
-        );
+        return yield* identityConflictError("two_active_admins_already_exist");
       }
     }
 
     if (yield* repository.hasUserWithEmail(email)) {
-      return yield* failWith(
-        conflictError,
-        "An account with this email already exists."
+      return yield* identityConflictError(
+        "an_account_with_this_email_already_exists"
       );
     }
 
     if (yield* repository.hasPendingInvitation(email)) {
-      return yield* failWith(
-        conflictError,
-        "An invitation for this email already waits."
+      return yield* identityConflictError(
+        "an_invitation_for_this_email_already_waits"
       );
     }
 
@@ -105,14 +96,26 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       DateTime.makeUnsafe(now.getTime() + invitationTtlHours * 60 * 60 * 1000)
     );
 
-    const invitation = yield* repository.createInvitation({
-      email,
-      expiresAt,
-      invitedBy: input.actor.userId,
-      name,
-      role: input.role,
-      tokenHash,
-    });
+    const invitation = yield* inIdentityTransaction(
+      "could_not_create_the_invitation",
+      Effect.gen(function* createInvitationTransaction() {
+        const outcome = yield* repository.createInvitation({
+          email,
+          expiresAt,
+          invitedBy: input.actor.userId,
+          name,
+          role: input.role,
+          tokenHash,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_create_the_invitation"
+        );
+
+        return outcome.invitation;
+      })
+    );
 
     return { ...invitation, token };
   }
@@ -155,20 +158,20 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
     const reason = input.reason.trim();
 
     if (reason.length < reasonMinLength) {
-      return yield* failWith(validationError, reasonError);
+      return yield* identityValidationError(
+        "the_reason_is_needed_use_10_characters_or_more"
+      );
     }
 
     if (reason.length > reasonMaxLength) {
-      return yield* failWith(
-        validationError,
-        `Keep the reason to ${reasonMaxLength} characters.`
+      return yield* identityValidationError(
+        "keep_the_reason_to_500_characters"
       );
     }
 
     if (input.actor.userId === input.userId) {
-      return yield* failWith(
-        validationError,
-        "You cannot change your own account."
+      return yield* identityValidationError(
+        "you_cannot_change_your_own_account"
       );
     }
 
@@ -176,13 +179,12 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
     const account = yield* repository.getStaffAccount(input.userId);
 
     if (!account) {
-      return yield* failWith(notFoundError, "Account not found.");
+      return yield* identityNotFoundError("account_not_found");
     }
 
     if (account.deactivatedAt) {
-      return yield* failWith(
-        conflictError,
-        "This account is already deactivated."
+      return yield* identityConflictError(
+        "this_account_is_already_deactivated"
       );
     }
 
@@ -190,20 +192,29 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
       const admins = yield* repository.countActiveAdmins;
 
       if (admins <= 1) {
-        return yield* failWith(
-          conflictError,
-          "You cannot deactivate the last active admin."
+        return yield* identityConflictError(
+          "you_cannot_deactivate_the_last_active_admin"
         );
       }
     }
 
-    yield* repository.setAccountActive({
-      active: false,
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      reason,
-      userId: input.userId,
-    });
+    yield* inIdentityTransaction(
+      "could_not_change_the_account",
+      Effect.gen(function* deactivateAccountTransaction() {
+        const outcome = yield* repository.setAccountActive({
+          active: false,
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          reason,
+          userId: input.userId,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_change_the_account"
+        );
+      })
+    );
 
     return { active: false, userId: input.userId };
   }
@@ -223,20 +234,30 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
     const account = yield* repository.getStaffAccount(input.userId);
 
     if (!account) {
-      return yield* failWith(notFoundError, "Account not found.");
+      return yield* identityNotFoundError("account_not_found");
     }
 
     if (!account.deactivatedAt) {
-      return yield* failWith(conflictError, "This account is already active.");
+      return yield* identityConflictError("this_account_is_already_active");
     }
 
-    yield* repository.setAccountActive({
-      active: true,
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      reason: null,
-      userId: input.userId,
-    });
+    yield* inIdentityTransaction(
+      "could_not_change_the_account",
+      Effect.gen(function* reactivateAccountTransaction() {
+        const outcome = yield* repository.setAccountActive({
+          active: true,
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          reason: null,
+          userId: input.userId,
+        });
+
+        yield* recordIdentityAudits(
+          outcome.auditEvents,
+          "could_not_change_the_account"
+        );
+      })
+    );
 
     return { active: true, userId: input.userId };
   }

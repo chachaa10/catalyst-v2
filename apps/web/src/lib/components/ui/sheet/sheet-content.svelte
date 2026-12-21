@@ -4,13 +4,14 @@
 
 <script lang="ts">
 	import { Dialog as SheetPrimitive } from "bits-ui";
-	import XIcon from '@lucide/svelte/icons/x';
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon';
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { cn } from '#lib/utils.js';
-import type { WithoutChildrenOrChild } from '#lib/utils.js';
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 	import SheetOverlay from "./sheet-overlay.svelte";
 	import SheetPortal from "./sheet-portal.svelte";
-	import type { Snippet,ComponentProps } from "svelte";
+	import type { Snippet } from "svelte";
+	import type { ComponentProps } from "svelte";
 
 	let {
 		ref = $bindable(null),
@@ -45,7 +46,7 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 			<SheetPrimitive.Close data-slot="sheet-close">
 				{#snippet child({ props })}
 					<Button variant="ghost" class="absolute top-3 right-3" size="icon-sm" {...props}>
-						<XIcon  />
+						<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2}  />
 						<span class="sr-only">Close</span>
 					</Button>
 				{/snippet}

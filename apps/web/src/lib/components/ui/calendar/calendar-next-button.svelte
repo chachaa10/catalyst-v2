@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Calendar as CalendarPrimitive } from "bits-ui";
-	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
-import type { ButtonVariant } from '#lib/components/ui/button/index.js';
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import ArrowRightIcon from '@hugeicons/core-free-icons/ArrowRight01Icon';
+	import { buttonVariants, type ButtonVariant } from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 
 	let {
@@ -17,14 +17,14 @@ import type { ButtonVariant } from '#lib/components/ui/button/index.js';
 </script>
 
 {#snippet Fallback()}
-	<ChevronRightIcon class={cn("cn-rtl-flip size-4", className)} />
+	<HugeiconsIcon icon={ArrowRightIcon} strokeWidth={2} class={cn("cn-rtl-flip size-4", className)} />
 {/snippet}
 
 <CalendarPrimitive.NextButton
 	bind:ref
 	class={cn(
 		buttonVariants({ variant }),
-		"size-(--cell-size) bg-transparent p-0 select-none disabled:opacity-50 pointer-events-auto",
+		"size-(--cell-size) bg-transparent p-0 select-none disabled:opacity-50",
 		"rtl:rotate-180",
 		className
 	)}

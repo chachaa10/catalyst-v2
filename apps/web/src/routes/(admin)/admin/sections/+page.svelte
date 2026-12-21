@@ -1,352 +1,124 @@
 <script lang="ts">
-  import type { SectionRow } from "@catalyst-v2/core/academics";
-  import PlusIcon from "@lucide/svelte/icons/plus";
-  import { goto } from "$app/navigation";
-  import { page } from "$app/state";
-  import { createForm } from "@tanstack/svelte-form";
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import {
-    Banner,
-    DataTable,
-    DataTablePagination,
-    EmptyState,
-    FilterBar,
-    FilterSelect,
-    FilterSubmit,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import type { DataTableColumn } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { formatCount } from "#lib/admin/format.ts";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import Pager from "#lib/admin/components/pager.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import {
+		sectionListCell,
+		sectionListColumns,
+		sectionListFilterValues,
+		sectionListResultLabel,
+		sectionListView,
+		syncSectionListFilterValues,
+	} from "#lib/admin/sections-presentation.ts";
 
-  import type { PageProps } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
-  let { data }: PageProps = $props();
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  const sections = $derived(data.sections.ok ? data.sections.value : []);
+	let { data }: Props = $props();
 
-  const filtered = $derived(
-    Boolean(data.search) || Boolean(data.programCode) || Boolean(data.termCode)
-  );
+	const view = $derived(sectionListView(data));
 
-  const activeFilters = $derived(
-    [data.search, data.programCode, data.termCode].filter(Boolean).length
-  );
+	let selectedFilters = $state(untrack(() => sectionListFilterValues(data)));
 
-  const count = $derived(formatCount(data.total, "section"));
+	$effect(() => {
+		const next = sectionListFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncSectionListFilterValues(selectedFilters, next);
+		});
+	});
 
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
-
-  
-  const viewHref = (nextPage: number, size: number) => {
-    const params = new URLSearchParams();
-
-    if (data.search) {
-      params.set("search", data.search);
-    }
-
-    if (data.programCode) {
-      params.set("program", data.programCode);
-    }
-
-    if (data.termCode) {
-      params.set("term", data.termCode);
-    }
-
-    if (size !== 20) {
-      params.set("size", String(size));
-    }
-
-    if (nextPage > 1) {
-      params.set("page", String(nextPage));
-    }
-
-    const query = params.toString();
-
-    return query ? `/admin/sections?${query}` : "/admin/sections";
-  };
-
-  
-  let pendingSize = 0;
-
-  const changePage = (next: number) => {
-    const size = pendingSize || data.pageSize;
-    pendingSize = 0;
-    void goto(viewHref(next, size), { reset: false });
-  };
-
-  const changeSize = (size: number) => {
-    pendingSize = size;
-  };
-
-  const termOptions = $derived([
-    { label: "All terms", value: "" },
-    ...data.terms.map((term) => ({
-      label: `${term.code.toUpperCase()} · ${term.name}`,
-      value: term.code,
-    })),
-  ]);
-
-  const filterForm = createForm(() => ({
-    defaultValues: {
-      program: data.programCode,
-      search: data.search,
-      size: String(data.pageSize),
-      term: data.termCode,
-    },
-    onSubmit: async ({ value }) => {
-      const params = new URLSearchParams();
-
-      if (value.search.trim()) {params.set("search", value.search.trim());}
-
-      if (value.program.trim()) {params.set("program", value.program.trim());}
-
-      if (value.term) {params.set("term", value.term);}
-
-      if (Number(value.size) !== 20) {params.set("size", value.size);}
-
-      const query = params.toString();
-      await goto(query ? `/admin/sections?${query}` : "/admin/sections");
-    },
-  }));
-
-  const columns = $derived<DataTableColumn<SectionRow>[]>([
-    { cell: codeCell, header: "Code", key: "code", sortable: true },
-    { cell: programCell, header: "Program", key: "programCode", sortable: true },
-    { cell: termCell, header: "Term", key: "termCode", sortable: true },
-    {
-      align: "right",
-      cell: courseCell,
-      header: "Courses",
-      key: "courseCount",
-      sortable: true,
-    },
-    {
-      align: "right",
-      cell: studentCell,
-      header: "Students",
-      key: "studentCount",
-      sortable: true,
-    },
-  ]);
+	type SectionRow = (typeof data.page.rows)[number];
 </script>
 
 <svelte:head>
-  <title>Sections · Catalyst</title>
+	<title>Sections · Catalyst</title>
 </svelte:head>
 
-{#snippet codeCell(section: SectionRow)}
-  <div class="grid gap-1.5">
-    <a
-      class="text-sm font-semibold text-foreground uppercase underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      href={`/admin/sections/${section.id}`}
-    >
-      {section.code}
-    </a>
-  </div>
-{/snippet}
+<div class="flex flex-col gap-4">
+	<PageHeader title="Sections" description="Class sections by program and term. Open a section to see its courses and students.">
+		<Button href="/admin/sections/new" class="min-h-11">
+			<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
+			New section
+		</Button>
+	</PageHeader>
 
-{#snippet programCell(section: SectionRow)}
-  <div class="min-w-0">
-    <p class="text-sm text-foreground">{section.programCode.toUpperCase()}</p>
-    <p class="wrap-break-word text-[13px] text-muted-foreground">
-      {section.programName}
-    </p>
-  </div>
-{/snippet}
+	<FilterBar
+		search={data.search}
+		searchLabel="Search sections (optional)"
+		searchPlaceholder="Search sections…"
+		status={data.archive}
+		statuses={view.archiveOptions}
+		hasActiveFilters={view.hasActiveFilters}
+	>
+		<FilterSelect
+			name="term"
+			label="Term"
+			icon={Calendar01Icon}
+			options={view.termOptions}
+			bind:value={selectedFilters.termCode}
+		/>
+		<FilterSelect
+			name="program"
+			label="Program"
+			icon={GraduationCapIcon}
+			options={view.programOptions}
+			bind:value={selectedFilters.programCode}
+		/>
+	</FilterBar>
 
-{#snippet termCell(section: SectionRow)}
-  <span class="text-sm uppercase text-muted-foreground">{section.termCode}</span>
-{/snippet}
+	{#if data.sections.ok}
+		{#if data.page.rows.length === 0}
+			<FeedbackState kind="empty" title="No sections match" description="Try a different search, or create a new section." />
+		{:else}
+			<FlexibleTable
+				rows={data.page.rows}
+				columns={sectionListColumns}
+				rowKey={(section: SectionRow) => section.id}
+				{cell}
+				label="Sections"
+				resultLabel={sectionListResultLabel(data.page.total)}
+				manual
+				statusColumn="status"
+			/>
 
-{#snippet courseCell(section: SectionRow)}
-  <span class="text-sm text-muted-foreground tabular-nums">
-    {section.courseCount}
-  </span>
-{/snippet}
+			{#snippet cell(section: SectionRow, columnId: string)}
+				{@const display = sectionListCell(section, columnId)}
+				{#if display.kind === "link"}
+					<a
+						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
+						href={resolve(toAppPath(display.href))}
+					>
+						{display.text}
+					</a>
+				{:else if display.kind === "badge"}
+					<StatusBadge label={display.label} tone={display.tone} />
+				{:else if display.kind === "numeric"}
+					<span class="tabular-nums">{display.text}</span>
+				{:else if display.kind === "text"}
+					{display.text}
+				{/if}
+			{/snippet}
+		{/if}
 
-{#snippet studentCell(section: SectionRow)}
-  <span class="text-sm text-muted-foreground tabular-nums">
-    {section.studentCount}
-  </span>
-{/snippet}
-
-{#snippet mobileCard(section: SectionRow)}
-  <div class="grid gap-2">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <a
-          class="font-semibold text-foreground uppercase underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          href={`/admin/sections/${section.id}`}
-        >
-          {section.code}
-        </a>
-        <p class="text-sm text-muted-foreground">
-          {section.programCode.toUpperCase()} · {section.termCode}
-        </p>
-      </div>
-    </div>
-    <p class="text-xs text-muted-foreground">
-      {formatCount(section.courseCount, "course")} · {formatCount(
-        section.studentCount,
-        "student"
-      )}
-    </p>
-  </div>
-{/snippet}
-
-{#snippet emptyState()}
-  <EmptyState
-    description={filtered
-      ? "No section matches these filters. Reset the filters."
-      : "Create the first section for a program and a term."}
-    title="No sections found"
-  >
-    {#snippet action()}
-      <Button href="/admin/sections/new">
-        <PlusIcon class="size-4" aria-hidden="true" />
-        Create section
-      </Button>
-    {/snippet}
-  </EmptyState>
-{/snippet}
-
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    description="Open a section for a program and a term."
-    title="Sections"
-  >
-    {#snippet actions()}
-      <Button href="/admin/sections/new">
-        <PlusIcon class="size-4" aria-hidden="true" />
-        Create section
-      </Button>
-    {/snippet}
-  </PageHeader>
-
-  <FilterBar activeCount={activeFilters}>
-    <form
-      action="/admin/sections"
-      aria-label="Filter sections"
-      class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-      method="get"
-      novalidate
-      onsubmit={(event) => {
-        event.preventDefault();
-        void filterForm.handleSubmit();
-      }}
-    >
-      {#if data.pageSize !== 20}
-        <filterForm.Field name="size">
-          {#snippet children(field)}
-            <input name={field.name} type="hidden" value={field.state.value} />
-          {/snippet}
-        </filterForm.Field>
-      {/if}
-
-      <filterForm.Field name="search">
-        {#snippet children(field)}
-          <div class="grid min-w-0 gap-1.5 sm:col-span-2 xl:col-span-1">
-            <Label for="section-search">Search</Label>
-            <Input
-              class="h-12 w-full text-base"
-              id="section-search"
-              name={field.name}
-              onblur={field.handleBlur}
-              oninput={(event) => field.handleChange(event.currentTarget.value)}
-              placeholder="Code, program, or term"
-              type="search"
-              value={field.state.value}
-            />
-          </div>
-        {/snippet}
-      </filterForm.Field>
-
-      <filterForm.Field name="program">
-        {#snippet children(field)}
-          <div class="grid min-w-0 gap-1.5">
-            <Label for="section-program">Program code</Label>
-            <Input
-              aria-describedby="section-program-hint"
-              class="h-12 w-full text-base"
-              id="section-program"
-              name={field.name}
-              onblur={field.handleBlur}
-              oninput={(event) => field.handleChange(event.currentTarget.value)}
-              placeholder="BSA"
-              value={field.state.value}
-            />
-          </div>
-        {/snippet}
-      </filterForm.Field>
-
-      <filterForm.Field name="term">
-        {#snippet children(field)}
-          <div class="grid min-w-0 gap-1.5">
-            <Label for="section-term">Term</Label>
-            <FilterSelect
-              class="h-12 w-full text-base"
-              id="section-term"
-              name={field.name}
-              onValueChange={(value) => {
-                field.handleBlur();
-                field.handleChange(value);
-              }}
-              options={termOptions}
-              value={field.state.value}
-            />
-          </div>
-        {/snippet}
-      </filterForm.Field>
-
-      <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
-        <FilterSubmit class="h-12" />
-        {#if activeFilters > 0}
-          <Button class="h-12" href="/admin/sections" variant="ghost">Reset</Button>
-        {/if}
-      </div>
-    </form>
-  </FilterBar>
-
-  {#if !data.sections.ok}
-    <Banner
-      description={data.sections.failure.message}
-      title="The sections did not load"
-      tone="error"
-    >
-      {#snippet action()}
-        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
-      {/snippet}
-    </Banner>
-  {:else}
-    <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-      <h2 class="text-lg font-semibold tracking-tight">All sections</h2>
-      <p class="text-sm text-muted-foreground tabular-nums">{count}</p>
-    </div>
-
-    <DataTable
-      caption="Sections"
-      captionHidden
-      columns={columns}
-      empty={emptyState}
-      getRowId={(section) => section.id}
-      mobileCard={mobileCard}
-      page={data.page}
-      pageSize={data.pageSize}
-      rows={sections}
-    />
-
-    {#if data.total > data.pageSize}
-      <DataTablePagination
-        onPageChange={changePage}
-        onPageSizeChange={changeSize}
-        page={data.page}
-        pageSize={data.pageSize}
-        pageSizes={[10, 20, 50]}
-        total={data.total}
-      />
-    {/if}
-  {/if}
+		<Pager basePath="/admin/sections" search={data.search} status={data.archive} params={{ term: data.termCode, program: data.programCode }} page={data.page.page} pageCount={data.page.pageCount} size={data.page.size} />
+	{:else}
+		<FeedbackState kind="error" title="Sections did not load" description={data.sections.message} href="/admin/sections" actionLabel="Retry" />
+	{/if}
 </div>

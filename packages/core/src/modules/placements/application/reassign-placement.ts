@@ -1,8 +1,12 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError, validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import {
+  placementForbiddenError,
+  placementValidationError,
+} from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import { PlacementWorkflowRepository } from "./ports/placement-workflow-repository";
 
 export const reassignPlacementAdviser = Effect.fn(
@@ -22,26 +26,33 @@ export const reassignPlacementAdviser = Effect.fn(
   });
 
   if (input.actor.role !== "admin") {
-    return yield* forbiddenError("The reviewer handover belongs to the Admin.");
+    return yield* placementForbiddenError("reviewer_handover_admin_only");
   }
 
   const reason = input.reason.trim();
 
   if (reason.length < 5) {
-    return yield* validationError("Write a reason with 5 characters or more.");
+    return yield* placementValidationError("reason_too_short", {
+      field: "reason",
+    });
   }
 
   if (input.adviserId.trim().length === 0) {
-    return yield* validationError("Choose the new adviser.");
+    return yield* placementValidationError("reassign_adviser_required", {
+      field: "adviserId",
+    });
   }
 
   const repository = yield* PlacementWorkflowRepository;
 
-  return yield* repository.reassignAdviser({
-    actorId: input.actor.userId,
-    actorRole: input.actor.role,
-    adviserId: input.adviserId.trim(),
-    placementId: input.placementId,
-    reason: reason.slice(0, 500),
-  });
+  return yield* commitPlacementWrite(
+    "reassign_adviser",
+    repository.reassignAdviser({
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      adviserId: input.adviserId.trim(),
+      placementId: input.placementId,
+      reason: reason.slice(0, 500),
+    })
+  );
 });

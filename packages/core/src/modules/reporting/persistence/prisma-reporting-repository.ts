@@ -1,27 +1,40 @@
-import type { Database } from "@catalyst-v2/db";
+import { randomUUID } from "node:crypto";
+
 import type {
-  CompletionStatus,
+  PlacementStatus as DbPlacementStatus,
   Prisma,
-  VerificationStatus,
+  PrivacyRequestStatus as DbPrivacyRequestStatus,
 } from "@catalyst-v2/db/generated";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
-import {
-  adminNoticeEvent,
-  adminNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type {
+  AdminQueueSnapshot,
   DataRequestDecisionInput,
   DataRequestInput,
+  DecideDataRequestOutcome,
+  ReportingNoticeEvent,
   ReportingRepository as ReportingRepositoryService,
+  SubmitDataRequestOutcome,
 } from "@core/modules/reporting/application/ports/reporting-repository";
+import type { ReportingDatabaseReason } from "@core/modules/reporting/application/reporting-errors";
+import {
+  isReportingError,
+  reportingConflictError,
+  reportingDatabaseError,
+  reportingNotFoundError,
+} from "@core/modules/reporting/application/reporting-errors";
 import type {
+  ArchiveFilter,
   ArchiveItem,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
-import type { DataRequestStatus } from "@core/modules/reporting/domain/data-request";
+import type {
+  DataRequestRow,
+  DataRequestStatus,
+  DataRequestType,
+} from "@core/modules/reporting/domain/data-request";
 import {
   dataRequestSchoolDayLimit,
-  schoolDayKey,
   schoolDaysBetween,
 } from "@core/modules/reporting/domain/data-request";
 import { placementNearEndDays } from "@core/modules/reporting/domain/home";
@@ -33,267 +46,92 @@ import type {
 } from "@core/modules/reporting/domain/ojt-aggregate";
 import { overrideActionKeys } from "@core/modules/reporting/domain/overrides";
 import type { ReportFilter } from "@core/modules/reporting/domain/reports";
+import { isNumericId, toBigIntId } from "@core/shared/keys";
 import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-} from "@core/shared/errors";
-import { DateTime, Effect } from "effect";
+  decodeRowEffect,
+  decodeRowResult,
+  liftRowResult,
+} from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import type { DatabaseClient } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { Effect, Predicate, Result, Schema } from "effect";
 
-type Db = Database;
+import {
+  adminEmailRowSchema,
+  adminTermRowSchema,
+  adviserWorkloadPlacementSchema,
+  accreditationCompanySchema,
+  archiveAuditEventSchema,
+  archivedAuditRecordSchema,
+  archivedPlacementItemSchema,
+  archivedPlacementRecordSchema,
+  archivedSectionItemSchema,
+  archivedSectionRecordSchema,
+  archivedTermItemSchema,
+  archivedTermRecordSchema,
+  companyEngagementSchema,
+  companyStatusGroupRowSchema,
+  endDateRowSchema,
+  idRowSchema,
+  ojtPlacementSchema,
+  placementStatusGroupRowSchema,
+  privacyRecordSchema,
+  programGroupRowSchema,
+  programLabelRowSchema,
+  requesterStudentRowSchema,
+  studentProgressPlacementSchema,
+  termPlacementRowSchema,
+  termWindowRowSchema,
+  updatedAtAggregateRowSchema,
+} from "./reporting-row-schemas";
+
+type Db = DatabaseClient;
 
 interface DateRange {
   readonly gte?: Date;
   readonly lte?: Date;
 }
 
+interface TermLike {
+  readonly academicYear: string;
+  readonly semester: string;
+}
+
 type ReportingRepositoryContract = Parameters<
   typeof ReportingRepositoryService.of
 >[0];
 
-const readArchivedPlacement = async (db: Db, id: string) => {
-  const placement = await db.placement.findUnique({
-    include: {
-      company: { select: { name: true } },
-      completion: { select: { formDocumentId: true } },
-      evaluations: { select: { id: true } },
-      profile: { select: { studentId: true } },
-      program: { select: { code: true } },
-      sectionCourse: {
-        select: {
-          practicumCourse: { select: { defaultHours: true } },
-        },
-      },
-      term: { select: { code: true } },
-      weeklyReports: { select: { documentId: true, id: true } },
-    },
-    where: { id },
+const decode = <A>(
+  reason: ReportingDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => reportingDatabaseError(reason, cause));
+
+const dbResultCall = <A>(
+  reason: ReportingDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) =>
+        isReportingError(cause) ? cause : reportingDatabaseError(reason, cause),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
   });
 
-  if (!placement || !placement.archivedAt) {
-    return null;
-  }
+const terminalPlacementStatuses = [
+  "completed",
+  "terminated",
+  "cancelled",
+] as const;
 
-  const documents = [
-    placement.completion?.formDocumentId,
-    ...placement.weeklyReports.map((report) => report.documentId),
-  ].filter(Boolean).length;
-
-  return {
-    archivedAt: placement.archivedAt.toISOString(),
-    children: [
-      {
-        label: "Evaluations",
-        value: `${placement.evaluations.length} on file`,
-      },
-      {
-        label: "Weekly reports",
-        value: `${placement.weeklyReports.length} on file`,
-      },
-      { label: "Documents", value: `${documents} on file` },
-    ],
-    fields: [
-      { label: "Student", value: placement.studentName },
-      { label: "Student ID", value: placement.profile.studentId },
-      { label: "Company", value: companyNameFor(placement) },
-      {
-        label: "Program",
-        value: placement.program.code.toUpperCase(),
-      },
-      { label: "Term", value: placement.term.code.toUpperCase() },
-      {
-        label: "Period",
-        value: `${isoDay(placement.startsAt)} to ${isoDay(placement.endsAt)}`,
-      },
-      {
-        label: "Course hours",
-        value: String(courseHoursFor(placement)),
-      },
-      { label: "Status", value: capitalise(placement.status) },
-    ],
-    id: placement.id,
-    title: `${placement.studentName} at ${companyNameFor(placement)}`,
-    type: "placement",
-  } satisfies ArchiveRecord;
-};
-
-const readArchivedTerm = async (db: Db, id: string) => {
-  const term = await db.term.findUnique({
-    include: { _count: { select: { sections: true } } },
-    where: { id },
-  });
-
-  if (!term || !term.archivedAt) {
-    return null;
-  }
-
-  return {
-    archivedAt: term.archivedAt.toISOString(),
-    children: [{ label: "Sections", value: String(term._count.sections) }],
-    fields: [
-      { label: "Code", value: term.code.toUpperCase() },
-      { label: "Name", value: term.name },
-      {
-        label: "Period",
-        value: `${isoDay(term.startsAt)} to ${isoDay(term.endsAt)}`,
-      },
-      { label: "State", value: capitalise(term.state) },
-    ],
-    id: term.id,
-    title: term.name,
-    type: "term",
-  } satisfies ArchiveRecord;
-};
-
-const readArchivedSection = async (db: Db, id: string) => {
-  const section = await db.section.findUnique({
-    include: {
-      _count: { select: { sectionCourses: true } },
-      program: { select: { code: true } },
-      term: { select: { code: true } },
-    },
-    where: { id },
-  });
-
-  if (!section || !section.archivedAt) {
-    return null;
-  }
-
-  return {
-    archivedAt: section.archivedAt.toISOString(),
-    children: [
-      {
-        label: "Section courses",
-        value: String(section._count.sectionCourses),
-      },
-    ],
-    fields: [
-      { label: "Code", value: section.code },
-      { label: "Program", value: section.program.code.toUpperCase() },
-      { label: "Term", value: section.term.code.toUpperCase() },
-      { label: "Year level", value: String(section.yearLevel) },
-    ],
-    id: section.id,
-    title: section.code,
-    type: "section",
-  } satisfies ArchiveRecord;
-};
-
-const readArchivedSectionCourse = async (db: Db, id: string) => {
-  const course = await db.sectionCourse.findUnique({
-    include: {
-      _count: { select: { placements: true } },
-      practicumCourse: { select: { code: true, name: true } },
-      section: { select: { code: true } },
-    },
-    where: { id },
-  });
-
-  if (!course || !course.archivedAt) {
-    return null;
-  }
-
-  return {
-    archivedAt: course.archivedAt.toISOString(),
-    children: [
-      {
-        label: "Placements",
-        value: String(course._count.placements),
-      },
-    ],
-    fields: [
-      { label: "Section", value: course.section.code },
-      {
-        label: "Course",
-        value: `${course.practicumCourse.code} ${course.practicumCourse.name}`,
-      },
-    ],
-    id: course.id,
-    title: `${course.section.code} ${course.practicumCourse.code}`,
-    type: "section_course",
-  } satisfies ArchiveRecord;
-};
-
-const readArchivedAudit = async (db: Db, id: string) => {
-  const event = await db.auditEvent.findUnique({
-    where: { id },
-  });
-
-  if (!event || !event.archivedAt) {
-    return null;
-  }
-
-  return {
-    archivedAt: event.archivedAt.toISOString(),
-    children: [],
-    fields: [
-      { label: "Action", value: event.action },
-      {
-        label: "Target",
-        value: `${event.targetType} ${event.targetId ?? ""}`,
-      },
-      { label: "Outcome", value: capitalise(event.outcome) },
-      { label: "Reason", value: event.reason ?? "No reason" },
-      { label: "Time", value: event.createdAt.toISOString() },
-    ],
-    id: event.id,
-    title: event.action,
-    type: "audit",
-  } satisfies ArchiveRecord;
-};
-
-const throwAppError: (error: AppError) => never = (error) => {
-  const failure = new Error(error.message);
-
-  Object.setPrototypeOf(failure, AppError.prototype);
-  throw Object.assign(failure, error);
-};
-
-const hasValue = (value: string | null | undefined): value is string =>
-  value !== null && value !== undefined;
+const isTerminalStatus = (status: string) =>
+  status === "completed" || status === "terminated" || status === "cancelled";
 
 const hasText = (value: string | null | undefined): value is string =>
-  hasValue(value) && value.length > 0;
-
-const optionalText: <T extends string>(
-  value: T | null | undefined
-) => T | undefined = (value) => (hasText(value) ? value : undefined);
-
-const archivedWhere = (range: DateRange | undefined) =>
-  range === undefined ? { not: null } : { not: null, ...range };
-
-const includesType = (type: string, value: string) =>
-  type === "all" || type === value;
-
-const sectionWhere = (
-  termId: string | null,
-  programId: string | null | undefined
-) => {
-  const where: Prisma.SectionWhereInput = {};
-  const sectionProgramId = optionalText(programId);
-  const sectionTermId = optionalText(termId);
-
-  if (sectionProgramId !== undefined) {
-    where.programId = sectionProgramId;
-  }
-
-  if (sectionTermId !== undefined) {
-    where.termId = sectionTermId;
-  }
-
-  return where;
-};
-
-const optionalVerificationStatus = (value: string | null | undefined) =>
-  isVerificationStatus(value) ? value : undefined;
-
-const dateFromMillis = (millis: number) =>
-  DateTime.toDateUtc(DateTime.fromEpochSeconds(millis / 1000));
-
-const isoFromMillis = (millis: number) => dateFromMillis(millis).toISOString();
-
-const epochStart = dateFromMillis(0);
+  value !== null && value !== undefined && value.length > 0;
 
 const isoDate = (value: Date | null | undefined) =>
   value ? value.toISOString() : null;
@@ -301,46 +139,17 @@ const isoDate = (value: Date | null | undefined) =>
 const isoDay = (value: Date | null | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
-const fullName = (name: {
-  extensionName?: string | null;
-  firstName: string;
-  lastName: string;
-  middleName?: string | null;
-}) =>
-  [name.firstName, name.middleName, name.lastName, name.extensionName]
-    .filter(Boolean)
-    .join(" ");
+const isoDayOrEmpty = (value: Date | null | undefined) => isoDay(value) ?? "";
 
-const requestStudent = (request: {
-  profile: {
-    extensionName: string | null;
-    firstName: string;
-    lastName: string;
-    middleName: string | null;
-    studentId: string;
-  } | null;
-  requesterEmail: string | null;
-}) =>
-  request.profile
-    ? {
-        studentId: request.profile.studentId,
-        studentName: fullName(request.profile),
-      }
-    : {
-        studentId: null,
-        studentName: request.requesterEmail ?? "Unknown requester",
-      };
+const capitalise = (value: string) =>
+  value.charAt(0).toUpperCase() + value.slice(1);
 
-const companyNameFor = (placement: {
-  company: { name: string } | null;
-  companyName: string;
-}) => placement.company?.name ?? placement.companyName;
+const humanLabel = (value: string) =>
+  capitalise(value.replaceAll("_", " ").replaceAll("-", " "));
 
-const courseHoursFor = (placement: {
-  courseHours: number | null;
-  sectionCourse: { practicumCourse: { defaultHours: number } };
-}) =>
-  placement.courseHours ?? placement.sectionCourse.practicumCourse.defaultHours;
+const termLabel = (term: TermLike) => `${term.academicYear} ${term.semester}`;
+
+const termCodeFor = (term: TermLike) => termLabel(term).toUpperCase();
 
 const startOfDay = (value: string | null | undefined) =>
   hasText(value) ? new Date(`${value}T00:00:00.000Z`) : undefined;
@@ -355,119 +164,251 @@ const dateRange = (
   const gte = startOfDay(from);
   const lte = endOfDay(to);
 
-  let range: DateRange | undefined;
-
-  if (gte !== undefined && lte !== undefined) {
-    range = { gte, lte };
-  } else if (gte !== undefined) {
-    range = { gte };
-  } else if (lte !== undefined) {
-    range = { lte };
+  if (gte !== undefined) {
+    return lte === undefined ? { gte } : { gte, lte };
   }
 
-  return range;
+  return lte === undefined ? undefined : { lte };
 };
 
-const monthLabel = (value: string) =>
-  value.replaceAll("_", " ").replaceAll("-", " ");
+const inRange = (value: Date | null, range: DateRange | undefined) => {
+  if (range === undefined) {
+    return true;
+  }
 
-const capitalise = (value: string) =>
-  value.charAt(0).toUpperCase() + value.slice(1);
+  if (value === null) {
+    return false;
+  }
 
-const verificationStatuses = [
-  "approved",
-  "closed_unapproved",
-  "draft",
-  "rejected",
-  "submitted",
-] as const satisfies readonly VerificationStatus[];
+  if (range.gte !== undefined && value < range.gte) {
+    return false;
+  }
 
-const verificationStatusStrings: readonly string[] = verificationStatuses;
+  if (range.lte !== undefined && value > range.lte) {
+    return false;
+  }
 
-const isVerificationStatus = (
-  value: string | null | undefined
-): value is VerificationStatus =>
-  hasValue(value) && verificationStatusStrings.includes(value);
+  return true;
+};
 
-const completionStatuses = [
-  "completed",
-  "employer_confirmed",
-  "pending",
-] as const satisfies readonly CompletionStatus[];
+const maxIso = (values: readonly (Date | null)[]) => {
+  let latest: Date | null = null;
 
-const completionStatusStrings: readonly string[] = completionStatuses;
+  for (const value of values) {
+    if (value !== null && (latest === null || value > latest)) {
+      latest = value;
+    }
+  }
 
-const isCompletionStatus = (
-  value: string | null | undefined
-): value is CompletionStatus =>
-  hasValue(value) && completionStatusStrings.includes(value);
+  return isoDate(latest);
+};
+
+const archivedWhere = (range: DateRange | undefined) => {
+  const filter: Prisma.DateTimeNullableFilter = { not: null };
+
+  if (range?.gte !== undefined) {
+    filter.gte = range.gte;
+  }
+
+  if (range?.lte !== undefined) {
+    filter.lte = range.lte;
+  }
+
+  return filter;
+};
+
+const resolveProgramId = async (db: Db, value: string | null | undefined) => {
+  if (!hasText(value)) {
+    return Result.succeed<bigint | null>(null);
+  }
+
+  if (isNumericId(value)) {
+    return Result.succeed<bigint | null>(BigInt(value));
+  }
+
+  const program = await db.program.findFirst({
+    select: { id: true },
+    where: { slug: value },
+  });
+
+  return program === null
+    ? Result.succeed<bigint | null>(-1n)
+    : Result.map(decodeRowResult(idRowSchema, program), (row) => row.id);
+};
+
+const resolveCompanyId = async (db: Db, value: string | null | undefined) => {
+  if (!hasText(value)) {
+    return Result.succeed<bigint | null>(null);
+  }
+
+  if (isNumericId(value)) {
+    return Result.succeed<bigint | null>(BigInt(value));
+  }
+
+  const company = await db.company.findFirst({
+    select: { id: true },
+    where: { slug: value },
+  });
+
+  return company === null
+    ? Result.succeed<bigint | null>(-1n)
+    : Result.map(decodeRowResult(idRowSchema, company), (row) => row.id);
+};
+
+const resolveTermId = async (db: Db, value: string | null | undefined) => {
+  if (!hasText(value)) {
+    return Result.succeed<bigint | null>(null);
+  }
+
+  if (isNumericId(value)) {
+    return Result.succeed<bigint | null>(BigInt(value));
+  }
+
+  const term = await db.academicTerm.findFirst({
+    select: { id: true },
+    where: { slug: value },
+  });
+
+  return term === null
+    ? Result.succeed<bigint | null>(-1n)
+    : Result.map(decodeRowResult(idRowSchema, term), (row) => row.id);
+};
+
+const resolveSectionId = async (db: Db, value: string | null | undefined) => {
+  if (!hasText(value)) {
+    return Result.succeed<bigint | null>(null);
+  }
+
+  if (isNumericId(value)) {
+    return Result.succeed<bigint | null>(BigInt(value));
+  }
+
+  const section = await db.section.findFirst({
+    select: { id: true },
+    where: { slug: value },
+  });
+
+  return section === null
+    ? Result.succeed<bigint | null>(-1n)
+    : Result.map(decodeRowResult(idRowSchema, section), (row) => row.id);
+};
+
+const resolveUserId = async (db: Db, value: string | null | undefined) => {
+  if (!hasText(value)) {
+    return Result.succeed<bigint | null>(null);
+  }
+
+  const numeric = toBigIntId(value);
+
+  if (numeric !== null) {
+    return Result.succeed<bigint | null>(numeric);
+  }
+
+  const user = await db.user.findFirst({
+    select: { id: true },
+    where: { slug: value },
+  });
+
+  return user === null
+    ? Result.succeed<bigint | null>(-1n)
+    : Result.map(decodeRowResult(idRowSchema, user), (row) => row.id);
+};
+
+const activeTermId = async (db: Db) => {
+  const term = await db.academicTerm.findFirst({
+    select: { id: true },
+    where: { status: "active" },
+  });
+
+  return term === null
+    ? Result.succeed<bigint | null>(null)
+    : Result.map(decodeRowResult(idRowSchema, term), (row) => row.id);
+};
 
 const termIdFor = async (
   db: Db,
   filter: { allTerms?: boolean; termId?: string | null }
 ) => {
   if (filter.allTerms === true) {
-    return null;
+    return Result.succeed<bigint | null>(null);
   }
 
   if (hasText(filter.termId)) {
-    return filter.termId;
+    return await resolveTermId(db, filter.termId);
   }
 
-  const term = await db.term.findFirst({
-    select: { id: true },
-    where: { state: "active" },
-  });
-
-  return term?.id ?? null;
+  return await activeTermId(db);
 };
 
-const termWindowFor = async (db: Db, termId: string | null) => {
-  if (termId === null) {
-    return null;
+const withTerm = (where: Prisma.PlacementWhereInput, termId: bigint | null) => {
+  if (termId !== null) {
+    where.enrollment = { is: { termId } };
   }
 
-  return await db.term.findUnique({
-    select: { endsAt: true, startsAt: true },
+  return where;
+};
+
+const withProgram = (
+  where: Prisma.PlacementWhereInput,
+  programId: bigint | null
+) => {
+  if (programId !== null) {
+    where.programId = programId;
+  }
+
+  return where;
+};
+
+const termWindowFor = async (db: Db, termId: bigint | null) => {
+  if (termId === null || termId === -1n) {
+    return Result.succeed(null);
+  }
+
+  const term = await db.academicTerm.findUnique({
+    select: { endDate: true, startDate: true },
     where: { id: termId },
   });
+
+  if (term === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(decodeRowResult(termWindowRowSchema, term), (decoded) => ({
+    endsAt: decoded.endDate,
+    startsAt: decoded.startDate,
+  }));
 };
 
 const overrideWhere = (window: { endsAt: Date; startsAt: Date } | null) => {
-  const base = {
+  const where: Prisma.AuditLogWhereInput = {
     action: { in: [...overrideActionKeys] },
-    archivedAt: null,
-    outcome: "done",
   };
 
   if (window !== null) {
-    return { ...base, createdAt: { gte: window.startsAt, lte: window.endsAt } };
+    where.createdAt = { gte: window.startsAt, lte: window.endsAt };
   }
 
-  return base;
+  return where;
 };
 
-const holidayKeys = async (db: Db) => {
-  const rows = await db.holiday.findMany({ select: { date: true } });
-
-  return new Set(rows.map((row) => schoolDayKey(row.date)));
-};
-
-const activeTerm = async (db: Db) => {
-  const term = await db.term.findFirst({ where: { state: "active" } });
-
-  if (term === null) {
-    return null;
+const accreditationStatusFor = (status: string) => {
+  if (status === "verified") {
+    return "approved";
   }
 
-  return {
-    code: term.code,
-    endsAt: term.endsAt.toISOString(),
-    id: term.id,
-    name: term.name,
-    startsAt: term.startsAt.toISOString(),
-    state: term.state,
-  };
+  if (status === "rejected") {
+    return "rejected";
+  }
+
+  if (status === "suspended") {
+    return "suspended";
+  }
+
+  if (status === "pending_verification" || status === "draft") {
+    return "pending";
+  }
+
+  return status;
 };
 
 const emptyTotals = () => ({
@@ -478,94 +419,99 @@ const emptyTotals = () => ({
   recordedMinutes: 0,
 });
 
-const readOjtAggregate = async (
-  db: Db,
-  filter: {
-    programId: string | null;
-    status: PlacementStatus | null;
-    termId: string | null;
-  }
+const addToTotals = (
+  totals: OjtStatusTotals,
+  status: string,
+  recordedMinutes: number
 ) => {
-  const where: Prisma.PlacementWhereInput = {};
-  const programId = optionalText(filter.programId);
-  const status = optionalText(filter.status);
-  const termId = optionalText(filter.termId);
+  totals.placements += 1;
+  totals.recordedMinutes += recordedMinutes;
 
-  if (programId !== undefined) {
-    where.programId = programId;
+  if (status === "completed") {
+    totals.completed += 1;
+  } else if (status === "terminated" || status === "cancelled") {
+    totals.ended += 1;
+  } else {
+    totals.active += 1;
+  }
+};
+
+const dbPlacementStatusesFor: (
+  status: PlacementStatus | null
+) => DbPlacementStatus[] | null = (status) => {
+  if (status === "completed") {
+    return ["completed"];
   }
 
-  if (status !== undefined) {
-    where.status = status;
+  if (status === "ended") {
+    return ["terminated", "cancelled"];
   }
 
-  if (termId !== undefined) {
-    where.termId = termId;
+  if (status === "active") {
+    return [
+      "active",
+      "pending_deployment",
+      "inactive",
+      "pending_requirements",
+      "pending_completion_review",
+    ];
   }
 
-  const placements = await db.placement.findMany({
-    select: {
-      program: { select: { code: true, id: true, ojtTargetMinutes: true } },
-      status: true,
-      term: { select: { code: true, id: true } },
-      wars: {
-        select: {
-          submissions: {
-            select: { recordedMinutes: true },
-            where: { status: "recorded" },
-          },
-        },
-      },
-    },
-    where,
-  });
+  return null;
+};
 
-  const add = (totals: OjtStatusTotals, row: (typeof placements)[number]) => {
-    totals.placements += 1;
-    totals.recordedMinutes += row.wars.reduce(
-      (sum, report) =>
-        sum +
-        report.submissions.reduce(
-          (inner, submission) => inner + (submission.recordedMinutes ?? 0),
-          0
-        ),
-      0
-    );
-
-    if (row.status === "completed") {
-      totals.completed += 1;
-    } else if (row.status === "ended") {
-      totals.ended += 1;
-    } else {
-      totals.active += 1;
-    }
+interface OjtPlacementLike {
+  readonly enrollment: {
+    readonly term: TermLike & { readonly slug: string };
+  } | null;
+  readonly program: {
+    readonly abbreviation: string;
+    readonly requiredHoursDefault: number;
+    readonly slug: string;
   };
+  readonly status: string;
+  readonly timeRecords: readonly { readonly renderedMinutes: number | null }[];
+}
 
+const accumulateOjt = (placements: readonly OjtPlacementLike[]) => {
   const totals = emptyTotals();
   const programs = new Map<string, OjtProgramRow>();
   const terms = new Map<string, OjtTermRow>();
 
   for (const row of placements) {
-    add(totals, row);
+    const minutes = row.timeRecords.reduce(
+      (sum, record) => sum + (record.renderedMinutes ?? 0),
+      0
+    );
 
-    const program = programs.get(row.program.id) ?? {
-      ...emptyTotals(),
-      programCode: row.program.code,
-      programId: row.program.id,
-      targetMinutes: row.program.ojtTargetMinutes,
-    };
+    addToTotals(totals, row.status, minutes);
 
-    add(program, row);
-    programs.set(row.program.id, program);
+    const program =
+      programs.get(row.program.slug) ??
+      ({
+        ...emptyTotals(),
+        programCode: row.program.abbreviation,
+        programId: row.program.slug,
+        targetMinutes: row.program.requiredHoursDefault * 60,
+      } satisfies OjtProgramRow);
 
-    const term = terms.get(row.term.id) ?? {
-      ...emptyTotals(),
-      termCode: row.term.code,
-      termId: row.term.id,
-    };
+    addToTotals(program, row.status, minutes);
+    programs.set(row.program.slug, program);
 
-    add(term, row);
-    terms.set(row.term.id, term);
+    const termRow = row.enrollment?.term;
+
+    if (termRow) {
+      const term =
+        terms.get(termRow.slug) ??
+        ({
+          ...emptyTotals(),
+          termCode: termCodeFor(termRow),
+          termId: termRow.slug,
+        } satisfies OjtTermRow);
+
+      addToTotals(term, row.status, minutes);
+      terms.set(termRow.slug, term);
+    }
   }
 
   return {
@@ -579,1090 +525,1943 @@ const readOjtAggregate = async (
   };
 };
 
-const verificationCaseWhere = (filter: ReportFilter, termId: string | null) => {
-  const where: Prisma.VerificationCaseWhereInput = {};
-  const auditorId = optionalText(filter.auditorId);
-  const companyId = optionalText(filter.companyId);
-  const caseProgramId = optionalText(filter.programId);
-  const caseStatus = optionalVerificationStatus(filter.status);
-  const caseTermId = optionalText(termId);
+const readOjtAggregateData = async (
+  db: Db,
+  filter: {
+    programId: string | null;
+    status: PlacementStatus | null;
+    termId: string | null;
+  }
+) => {
+  const resolved = Result.all({
+    programId: await resolveProgramId(db, filter.programId),
+    termId: await resolveTermId(db, filter.termId),
+  });
 
-  if (auditorId !== undefined) {
-    where.auditorId = auditorId;
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
   }
 
-  if (companyId !== undefined) {
+  const { programId, termId } = resolved.success;
+  const where: Prisma.PlacementWhereInput = {};
+  withProgram(where, programId);
+  withTerm(where, termId);
+
+  const statuses = dbPlacementStatusesFor(filter.status);
+
+  if (statuses !== null) {
+    where.status = { in: [...statuses] };
+  }
+
+  const placementRows = await db.placement.findMany({
+    select: {
+      enrollment: {
+        select: {
+          term: {
+            select: { academicYear: true, semester: true, slug: true },
+          },
+        },
+      },
+      program: {
+        select: {
+          abbreviation: true,
+          requiredHoursDefault: true,
+          slug: true,
+        },
+      },
+      status: true,
+      timeRecords: {
+        select: { renderedMinutes: true },
+        where: { status: "approved" },
+      },
+    },
+    where,
+  });
+
+  const placements = Result.all(
+    placementRows.map((row) => decodeRowResult(ojtPlacementSchema, row))
+  );
+
+  return placements.pipe(Result.map(accumulateOjt));
+};
+
+const completionDbStatusesFor: (
+  status: string | null | undefined
+) => DbPlacementStatus[] | null = (status) => {
+  if (status === "completed") {
+    return ["completed"];
+  }
+
+  if (status === "pending") {
+    return [
+      "pending_completion_review",
+      "pending_requirements",
+      "pending_deployment",
+    ];
+  }
+
+  if (status === "employer_confirmed") {
+    return ["active"];
+  }
+
+  return null;
+};
+
+const studentProgressWhere = async (
+  db: Db,
+  filter: ReportFilter,
+  termId: bigint | null,
+  range: DateRange | undefined
+) => {
+  const resolved = Result.all({
+    companyId: await resolveCompanyId(db, filter.companyId),
+    programId: await resolveProgramId(db, filter.programId),
+    sectionId: await resolveSectionId(db, filter.sectionCourseId),
+  });
+
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
+  }
+
+  const { companyId, programId, sectionId } = resolved.success;
+  const where: Prisma.PlacementWhereInput = {};
+  withTerm(where, termId);
+  withProgram(where, programId);
+
+  if (companyId !== null) {
     where.companyId = companyId;
   }
 
-  if (caseProgramId !== undefined) {
-    where.programId = caseProgramId;
+  if (sectionId !== null) {
+    where.sectionId = sectionId;
   }
 
-  if (caseStatus !== undefined) {
-    where.status = caseStatus;
-  }
+  const statuses = completionDbStatusesFor(filter.status);
 
-  if (caseTermId !== undefined) {
-    where.termId = caseTermId;
-  }
-
-  return where;
-};
-
-const studentProgressWhere = (
-  filter: ReportFilter,
-  termId: string | null,
-  range: DateRange | undefined
-) => {
-  const where: Prisma.PlacementWhereInput = {};
-  const studentCompanyId = optionalText(filter.companyId);
-  const studentProgramId = optionalText(filter.programId);
-  const studentSectionCourseId = optionalText(filter.sectionCourseId);
-  const studentTermId = optionalText(termId);
-
-  if (studentCompanyId !== undefined) {
-    where.companyId = studentCompanyId;
-  }
-
-  if (isCompletionStatus(filter.status)) {
-    where.completion = { is: { status: filter.status } };
+  if (statuses !== null) {
+    where.status = { in: [...statuses] };
   }
 
   if (range !== undefined) {
-    where.endsAt = range;
+    where.officialCompletionDate = range;
   }
 
-  if (studentProgramId !== undefined) {
-    where.programId = studentProgramId;
-  }
-
-  if (studentSectionCourseId !== undefined) {
-    where.sectionCourseId = studentSectionCourseId;
-  }
-
-  if (studentTermId !== undefined) {
-    where.termId = studentTermId;
-  }
-
-  return where;
+  return Result.succeed(where);
 };
 
-export const createPrismaReportingRepository = (db: Db) => {
-  const repository: ReportingRepositoryContract = {
-    readOjtAggregate: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the OJT totals."),
-        try: async () => await readOjtAggregate(db, filter),
-      }),
-    archivePlacements: (input: { before: Date; now: Date }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not archive the placements."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const placements = await tx.placement.findMany({
-              select: { id: true },
-              where: {
-                archivedAt: null,
-                endsAt: { lte: input.before },
-                status: { in: ["completed", "ended"] },
+interface StudentProgressPlacementLike {
+  readonly company: { readonly registeredName: string };
+  readonly confirmedAt: Date;
+  readonly documentSubmissions: readonly { readonly status: string }[];
+  readonly endedAt: Date | null;
+  readonly officialCompletionDate: Date | null;
+  readonly officialStartDate: Date | null;
+  readonly program: { readonly abbreviation: string };
+  readonly requiredHoursSnapshot: number;
+  readonly section: { readonly generatedName: string } | null;
+  readonly status: string;
+  readonly student: {
+    readonly name: string;
+    readonly studentProfile: { readonly studentId: string } | null;
+  };
+  readonly timeRecords: readonly { readonly renderedMinutes: number | null }[];
+}
+
+const toStudentProgressRow = (placement: StudentProgressPlacementLike) => {
+  const rendered = placement.timeRecords.reduce(
+    (sum, record) => sum + (record.renderedMinutes ?? 0),
+    0
+  );
+
+  const approvedHours = Math.round(rendered / 60);
+
+  const hasApprovedDocument = placement.documentSubmissions.some(
+    (submission) => submission.status === "approved"
+  );
+
+  const evaluationSummary =
+    hasApprovedDocument || placement.status === "completed"
+      ? "Submitted"
+      : "Pending";
+
+  return {
+    approvedHours,
+    company: placement.company.registeredName,
+    completionStatus:
+      placement.status === "completed" ? "completed" : "pending",
+    courseHours: placement.requiredHoursSnapshot,
+    endsAt:
+      isoDate(placement.officialCompletionDate) ??
+      isoDate(placement.endedAt) ??
+      "",
+    evaluationSummary,
+    program: placement.program.abbreviation.toUpperCase(),
+    remainingHours: Math.max(
+      placement.requiredHoursSnapshot - approvedHours,
+      0
+    ),
+    sectionCourse: placement.section?.generatedName ?? "",
+    startsAt:
+      isoDate(placement.officialStartDate) ??
+      isoDate(placement.confirmedAt) ??
+      "",
+    studentId: placement.student.studentProfile?.studentId ?? "",
+    studentName: placement.student.name,
+  };
+};
+
+const listStudentProgressData = async (db: Db, filter: ReportFilter) => {
+  const termIdResult = await termIdFor(db, filter);
+
+  if (Result.isFailure(termIdResult)) {
+    return Result.fail(termIdResult.failure);
+  }
+
+  const termId = termIdResult.success;
+  const range = dateRange(filter.from, filter.to);
+  const whereResult = await studentProgressWhere(db, filter, termId, range);
+
+  if (Result.isFailure(whereResult)) {
+    return Result.fail(whereResult.failure);
+  }
+
+  const where = whereResult.success;
+
+  const placements = await db.placement.findMany({
+    include: {
+      company: { select: { registeredName: true } },
+      documentSubmissions: { select: { status: true } },
+      enrollment: {
+        select: {
+          term: { select: { academicYear: true, semester: true } },
+        },
+      },
+      program: { select: { abbreviation: true } },
+      section: { select: { generatedName: true } },
+      student: {
+        select: {
+          name: true,
+          studentProfile: { select: { studentId: true } },
+        },
+      },
+      timeRecords: {
+        select: { renderedMinutes: true },
+        where: { status: "approved" },
+      },
+    },
+    orderBy: { confirmedAt: "desc" },
+    where,
+  });
+
+  const rows = Result.map(
+    Result.all(
+      placements.map((row) =>
+        decodeRowResult(studentProgressPlacementSchema, row)
+      )
+    ),
+    (decoded) => decoded.map(toStudentProgressRow)
+  );
+
+  return rows.pipe(
+    Result.map((progressRows) => ({
+      rowCount: progressRows.length,
+      rows: progressRows,
+      updatedAt: maxIso(placements.map((placement) => placement.updatedAt)),
+    }))
+  );
+};
+
+const listCompanyEngagementData = async (db: Db, filter: ReportFilter) => {
+  const resolved = Result.all({
+    companyId: await resolveCompanyId(db, filter.companyId),
+    programId: await resolveProgramId(db, filter.programId),
+    termId: await termIdFor(db, filter),
+  });
+
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
+  }
+
+  const { companyId, programId, termId } = resolved.success;
+
+  const placementWhere: Prisma.PlacementWhereInput = {};
+  withProgram(placementWhere, programId);
+  withTerm(placementWhere, termId);
+
+  const postingWhere: Prisma.PostingWhereInput = {};
+
+  if (programId !== null) {
+    postingWhere.postingPrograms = { some: { programId } };
+  }
+
+  const where: Prisma.CompanyWhereInput = {};
+
+  if (companyId !== null) {
+    where.id = companyId;
+  }
+
+  const companies = await db.company.findMany({
+    include: {
+      placements: { select: { status: true }, where: placementWhere },
+      postings: {
+        select: {
+          applications: { select: { offers: { select: { id: true } } } },
+          status: true,
+        },
+        where: postingWhere,
+      },
+    },
+    orderBy: { registeredName: "asc" },
+    where,
+  });
+
+  const rows = Result.map(
+    Result.all(
+      companies.map((row) => decodeRowResult(companyEngagementSchema, row))
+    ),
+    (decoded) =>
+      decoded
+        .map((company) => {
+          const applications = company.postings.flatMap(
+            (posting) => posting.applications
+          );
+
+          return {
+            accreditationStatus: accreditationStatusFor(company.status),
+            activePostings: company.postings.filter(
+              (posting) => posting.status === "published"
+            ).length,
+            applications: applications.length,
+            company: company.registeredName,
+            completedStudents: company.placements.filter(
+              (placement) => placement.status === "completed"
+            ).length,
+            moaEndsAt: null,
+            offers: applications.flatMap((application) => application.offers)
+              .length,
+            placements: company.placements.length,
+          };
+        })
+        .filter(
+          (row) =>
+            !hasText(filter.status) || row.accreditationStatus === filter.status
+        )
+  );
+
+  return rows.pipe(
+    Result.map((engagementRows) => ({
+      rowCount: engagementRows.length,
+      rows: engagementRows,
+      updatedAt: maxIso(companies.map((company) => company.updatedAt)),
+    }))
+  );
+};
+
+interface AdviserGroup {
+  adviser: string;
+  completedPlacements: number;
+  oldestPendingReportMs: number | null;
+  pendingEvaluations: number;
+  pendingReports: number;
+  sectionCourse: string;
+  students: number;
+}
+
+interface AdviserPlacementLike {
+  readonly adviser: { readonly id: bigint; readonly name: string } | null;
+  readonly documentSubmissions: readonly { readonly status: string }[];
+  readonly section: {
+    readonly generatedName: string;
+    readonly id: bigint;
+  } | null;
+  readonly status: string;
+  readonly weeklyReports: readonly {
+    readonly status: string;
+    readonly weekEndDate: Date;
+  }[];
+}
+
+const adviserPlacementWhere = async (
+  db: Db,
+  filter: ReportFilter,
+  termId: bigint | null
+) => {
+  const resolved = Result.all({
+    adviserId: await resolveUserId(db, filter.adviserId),
+    programId: await resolveProgramId(db, filter.programId),
+    sectionId: await resolveSectionId(db, filter.sectionCourseId),
+  });
+
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
+  }
+
+  const { adviserId, programId, sectionId } = resolved.success;
+  const where: Prisma.PlacementWhereInput = {};
+  withTerm(where, termId);
+  withProgram(where, programId);
+
+  if (adviserId !== null) {
+    where.adviserId = adviserId;
+  }
+
+  if (sectionId !== null) {
+    where.sectionId = sectionId;
+  }
+
+  return Result.succeed(where);
+};
+
+const addAdviserPlacement = (
+  groups: Map<string, AdviserGroup>,
+  placement: AdviserPlacementLike
+) => {
+  const adviserKey = placement.adviser ? String(placement.adviser.id) : "none";
+  const sectionKey = placement.section ? String(placement.section.id) : "none";
+  const key = `${adviserKey}|${sectionKey}`;
+
+  const group =
+    groups.get(key) ??
+    ({
+      adviser: placement.adviser?.name ?? "Unknown adviser",
+      completedPlacements: 0,
+      oldestPendingReportMs: null,
+      pendingEvaluations: 0,
+      pendingReports: 0,
+      sectionCourse: placement.section?.generatedName ?? "",
+      students: 0,
+    } satisfies AdviserGroup);
+
+  group.students += 1;
+
+  if (placement.status === "completed") {
+    group.completedPlacements += 1;
+  }
+
+  group.pendingEvaluations += placement.documentSubmissions.filter(
+    (submission) => submission.status !== "approved"
+  ).length;
+
+  for (const report of placement.weeklyReports) {
+    if (report.status !== "submitted") {
+      continue;
+    }
+
+    group.pendingReports += 1;
+    const time = report.weekEndDate.getTime();
+
+    if (
+      group.oldestPendingReportMs === null ||
+      time < group.oldestPendingReportMs
+    ) {
+      group.oldestPendingReportMs = time;
+    }
+  }
+
+  groups.set(key, group);
+};
+
+const toAdviserWorkloadRow = (group: AdviserGroup) => ({
+  adviser: group.adviser,
+  completedPlacements: group.completedPlacements,
+  oldestPendingReport:
+    group.oldestPendingReportMs === null
+      ? null
+      : new Date(group.oldestPendingReportMs).toISOString(),
+  pendingEvaluations: group.pendingEvaluations,
+  pendingReports: group.pendingReports,
+  sectionCourse: group.sectionCourse,
+  students: group.students,
+});
+
+const listAdviserWorkloadData = async (db: Db, filter: ReportFilter) => {
+  const termIdResult = await termIdFor(db, filter);
+
+  if (Result.isFailure(termIdResult)) {
+    return Result.fail(termIdResult.failure);
+  }
+
+  const termId = termIdResult.success;
+  const whereResult = await adviserPlacementWhere(db, filter, termId);
+
+  if (Result.isFailure(whereResult)) {
+    return Result.fail(whereResult.failure);
+  }
+
+  const where = whereResult.success;
+
+  const placements = await db.placement.findMany({
+    select: {
+      adviser: { select: { id: true, name: true } },
+      documentSubmissions: { select: { status: true } },
+      section: { select: { generatedName: true, id: true } },
+      status: true,
+      updatedAt: true,
+      weeklyReports: { select: { status: true, weekEndDate: true } },
+    },
+    where,
+  });
+
+  const decoded = Result.all(
+    placements.map((row) =>
+      decodeRowResult(adviserWorkloadPlacementSchema, row)
+    )
+  );
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const groups = new Map<string, AdviserGroup>();
+
+  for (const placement of decoded.success) {
+    addAdviserPlacement(groups, placement);
+  }
+
+  const rows = [...groups.values()].map(toAdviserWorkloadRow);
+
+  return Result.succeed({
+    rowCount: rows.length,
+    rows,
+    updatedAt: maxIso(placements.map((placement) => placement.updatedAt)),
+  });
+};
+
+interface AccreditationCompanyLike {
+  readonly companyRepresentatives: readonly { readonly fullName: string }[];
+  readonly employerUser: { readonly name: string } | null;
+  readonly placements: readonly {
+    readonly enrollment: {
+      readonly term: TermLike & { readonly slug: string };
+    } | null;
+    readonly program: {
+      readonly abbreviation: string;
+      readonly id: bigint;
+      readonly slug: string;
+    };
+  }[];
+  readonly postings: readonly {
+    readonly postingPrograms: readonly { readonly programId: bigint }[];
+  }[];
+  readonly registeredName: string;
+  readonly status: string;
+  readonly verifiedAt: Date | null;
+}
+
+interface AccreditationRow {
+  accreditationEndsAt: string | null;
+  company_manager: string;
+  caseStatus: string;
+  company: string;
+  moaEndsAt: string | null;
+  postingCount: number;
+  program: string;
+  term: string;
+}
+
+const accreditationCombosFor = (company: AccreditationCompanyLike) => {
+  const combos = new Map<
+    string,
+    { program: string; programId: bigint | null; term: string }
+  >();
+
+  for (const placement of company.placements) {
+    const termRow = placement.enrollment?.term;
+    const key = `${placement.program.slug}|${termRow?.slug ?? ""}`;
+    combos.set(key, {
+      program: placement.program.abbreviation.toUpperCase(),
+      programId: placement.program.id,
+      term: termRow ? termCodeFor(termRow) : "",
+    });
+  }
+
+  if (combos.size === 0) {
+    combos.set("|", { program: "", programId: null, term: "" });
+  }
+
+  return combos;
+};
+
+const postingCountFor = (
+  company: AccreditationCompanyLike,
+  programId: bigint | null
+) => {
+  if (programId === null) {
+    return company.postings.length;
+  }
+
+  return company.postings.filter((posting) =>
+    posting.postingPrograms.some((entry) => entry.programId === programId)
+  ).length;
+};
+
+const accreditationRowsFor = (
+  companies: readonly AccreditationCompanyLike[]
+) => {
+  const rows: AccreditationRow[] = [];
+
+  for (const company of companies) {
+    const managerName =
+      company.employerUser?.name ??
+      company.companyRepresentatives[0]?.fullName ??
+      "Unassigned";
+
+    const caseStatus = accreditationStatusFor(company.status);
+
+    for (const combo of accreditationCombosFor(company).values()) {
+      rows.push({
+        accreditationEndsAt: isoDay(company.verifiedAt),
+        company_manager: managerName,
+        caseStatus,
+        company: company.registeredName,
+        moaEndsAt: null,
+        postingCount: postingCountFor(company, combo.programId),
+        program: combo.program,
+        term: combo.term,
+      });
+    }
+  }
+
+  return rows;
+};
+
+const accreditationWhereFor = async (
+  db: Db,
+  filter: ReportFilter,
+  termId: bigint | null
+) => {
+  const resolved = Result.all({
+    companyId: await resolveCompanyId(db, filter.companyId),
+    companyManagerId: await resolveUserId(db, filter.company_managerId),
+    programId: await resolveProgramId(db, filter.programId),
+  });
+
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
+  }
+
+  const { companyId, companyManagerId, programId } = resolved.success;
+  const placementWhere: Prisma.PlacementWhereInput = {};
+  withTerm(placementWhere, termId);
+  withProgram(placementWhere, programId);
+
+  const where: Prisma.CompanyWhereInput = {};
+
+  if (companyId !== null) {
+    where.id = companyId;
+  }
+
+  if (companyManagerId !== null) {
+    where.employerUserId = companyManagerId;
+  }
+
+  return Result.succeed({ placementWhere, where });
+};
+
+const listAccreditationData = async (db: Db, filter: ReportFilter) => {
+  const termIdResult = await termIdFor(db, filter);
+
+  if (Result.isFailure(termIdResult)) {
+    return Result.fail(termIdResult.failure);
+  }
+
+  const whereResult = await accreditationWhereFor(
+    db,
+    filter,
+    termIdResult.success
+  );
+
+  if (Result.isFailure(whereResult)) {
+    return Result.fail(whereResult.failure);
+  }
+
+  const { placementWhere, where } = whereResult.success;
+
+  const companies = await db.company.findMany({
+    include: {
+      companyRepresentatives: {
+        select: { fullName: true },
+        take: 1,
+        where: { status: "active" },
+      },
+      employerUser: { select: { name: true } },
+      placements: {
+        select: {
+          enrollment: {
+            select: {
+              term: {
+                select: { academicYear: true, semester: true, slug: true },
               },
-            });
+            },
+          },
+          program: { select: { abbreviation: true, id: true, slug: true } },
+        },
+        where: placementWhere,
+      },
+      postings: {
+        select: { postingPrograms: { select: { programId: true } } },
+      },
+    },
+    orderBy: { registeredName: "asc" },
+    where,
+  });
 
-            if (placements.length === 0) {
-              return { documents: 0, placements: 0 };
-            }
+  const decoded = Result.all(
+    companies.map((row) => decodeRowResult(accreditationCompanySchema, row))
+  );
 
-            const ids = placements.map((placement) => placement.id);
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
 
-            const documents = await tx.document.updateMany({
-              data: { archivedAt: input.now },
-              where: {
-                archivedAt: null,
-                OR: [
-                  { weeklyReport: { is: { placementId: { in: ids } } } },
-                  { completionForm: { is: { placementId: { in: ids } } } },
-                ],
-              },
-            });
+  const rows = accreditationRowsFor(decoded.success);
 
-            await tx.placement.updateMany({
-              data: { archivedAt: input.now },
-              where: { id: { in: ids } },
-            });
+  const filtered = hasText(filter.status)
+    ? rows.filter((row) => row.caseStatus === filter.status)
+    : rows;
 
-            return {
-              documents: documents.count,
-              placements: placements.length,
-            };
-          }),
-      }),
+  return Result.succeed({
+    rowCount: filtered.length,
+    rows: filtered,
+    updatedAt: maxIso(companies.map((company) => company.updatedAt)),
+  });
+};
 
-    decideDataRequest: (input: DataRequestDecisionInput) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not decide the data request."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await tx.dataSubjectRequest.findUnique({
-              where: { id: input.id },
-            });
+interface AdminGlobalParts {
+  readonly byCompanyStatus: readonly {
+    readonly _count: { readonly _all: number };
+    readonly status: string;
+  }[];
+  readonly byPlacementStatus: readonly {
+    readonly _count: { readonly _all: number };
+    readonly status: string;
+  }[];
+  readonly byProgram: readonly {
+    readonly _count: { readonly _all: number };
+    readonly programId: bigint;
+  }[];
+  readonly byTerm: { label: string; value: number }[];
+  readonly openOverrides: number;
+  readonly updatedAt: string | null;
+}
 
-            if (!current) {
-              throwAppError(notFoundError("Data request not found."));
-            }
+const countByTerm = (
+  rows: readonly {
+    readonly enrollment: { readonly term: TermLike } | null;
+  }[]
+) => {
+  const counts = new Map<string, number>();
 
-            if (current.status !== "submitted") {
-              throwAppError(
-                conflictError("The request already has a decision.")
-              );
-            }
+  for (const row of rows) {
+    const termRow = row.enrollment?.term;
 
-            const request = await tx.dataSubjectRequest.update({
-              data: {
-                actionTaken: input.actionTaken,
-                decidedAt: input.now,
-                decidedById: input.actorId,
-                decision: input.reason,
-                status: input.decision,
-              },
-              include: { profile: true },
-              where: { id: input.id },
-            });
+    if (termRow) {
+      const label = termCodeFor(termRow);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
 
-            await appendAuditRow(tx, {
-              action: "data_request.decide",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: {
-                actionTaken: input.actionTaken,
-                decision: input.decision,
-              },
-              outcome: "done",
-              reason: input.reason,
-              targetId: input.id,
-              targetType: "data_request",
-            });
-            const student = requestStudent(request);
+  return [...counts.entries()].map(([label, value]) => ({ label, value }));
+};
 
-            return {
-              actionTaken: request.actionTaken,
-              ageSchoolDays: 0,
-              createdAt: request.createdAt.toISOString(),
-              decidedAt: isoDate(request.decidedAt),
-              decidedByName: null,
-              decision: request.decision,
-              details: request.details,
-              id: request.id,
-              overdue: false,
-              profileId: request.profileId,
-              status: request.status,
-              studentId: student.studentId,
-              studentName: student.studentName,
-              type: request.type,
-            };
-          }),
-      }),
+const fetchAdminGlobalParts = async (
+  db: Db,
+  placementWhere: Prisma.PlacementWhereInput,
+  termId: bigint | null
+) => {
+  const [
+    byProgram,
+    byCompanyStatus,
+    byPlacementStatus,
+    termPlacements,
+    updated,
+  ] = await Promise.all([
+    db.placement.groupBy({
+      _count: { _all: true },
+      by: ["programId"],
+      where: placementWhere,
+    }),
+    db.company.groupBy({ _count: { _all: true }, by: ["status"] }),
+    db.placement.groupBy({
+      _count: { _all: true },
+      by: ["status"],
+      where: placementWhere,
+    }),
+    db.placement.findMany({
+      select: {
+        enrollment: {
+          select: {
+            term: { select: { academicYear: true, semester: true } },
+          },
+        },
+      },
+      where: placementWhere,
+    }),
+    db.placement.aggregate({
+      _max: { updatedAt: true },
+      where: placementWhere,
+    }),
+  ]);
 
-    latestClosedTerm: Effect.tryPromise({
-      catch: () => databaseError("Could not read the closed term."),
-      try: async () => {
-        const term = await db.term.findFirst({
-          orderBy: { endsAt: "desc" },
-          select: { endsAt: true },
-          where: { state: "closed" },
-        });
+  const windowResult = await termWindowFor(db, termId);
 
-        return term ? { endsAt: term.endsAt.toISOString() } : null;
+  if (Result.isFailure(windowResult)) {
+    return Result.fail(windowResult.failure);
+  }
+
+  const openOverrides = await db.auditLog.count({
+    where: overrideWhere(windowResult.success),
+  });
+
+  const decoded = Result.all({
+    byCompanyStatus: Result.all(
+      byCompanyStatus.map((row) =>
+        decodeRowResult(companyStatusGroupRowSchema, row)
+      )
+    ),
+    byPlacementStatus: Result.all(
+      byPlacementStatus.map((row) =>
+        decodeRowResult(placementStatusGroupRowSchema, row)
+      )
+    ),
+    byProgram: Result.all(
+      byProgram.map((row) => decodeRowResult(programGroupRowSchema, row))
+    ),
+    termPlacements: Result.all(
+      termPlacements.map((row) => decodeRowResult(termPlacementRowSchema, row))
+    ),
+    updated: decodeRowResult(updatedAtAggregateRowSchema, updated),
+  });
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const {
+    byCompanyStatus: decodedByCompanyStatus,
+    byPlacementStatus: decodedByPlacementStatus,
+    byProgram: decodedByProgram,
+    termPlacements: decodedTermPlacements,
+    updated: decodedUpdated,
+  } = decoded.success;
+
+  return Result.succeed({
+    byCompanyStatus: decodedByCompanyStatus,
+    byPlacementStatus: decodedByPlacementStatus,
+    byProgram: decodedByProgram.map((row) => ({
+      _count: row._count,
+      programId: row.programId,
+    })),
+    byTerm: countByTerm(decodedTermPlacements),
+    openOverrides,
+    updatedAt: isoDate(decodedUpdated._max.updatedAt),
+  } satisfies AdminGlobalParts);
+};
+
+const toAdminGlobalReport = (
+  parts: AdminGlobalParts,
+  programLabels: ReadonlyMap<bigint, string>
+) => {
+  const total = parts.byPlacementStatus.reduce(
+    (sum, row) => sum + row._count._all,
+    0
+  );
+
+  const completed =
+    parts.byPlacementStatus.find((row) => row.status === "completed")?._count
+      ._all ?? 0;
+
+  return {
+    byCompanyStatus: parts.byCompanyStatus.map((row) => ({
+      label: humanLabel(row.status),
+      value: row._count._all,
+    })),
+    byPlacementStatus: parts.byPlacementStatus.map((row) => ({
+      label: humanLabel(row.status),
+      value: row._count._all,
+    })),
+    byProgram: parts.byProgram.map((row) => ({
+      label: programLabels.get(row.programId) ?? "Unknown",
+      value: row._count._all,
+    })),
+    byTerm: parts.byTerm,
+    completionRate: total === 0 ? 0 : Math.round((completed / total) * 100),
+    openOverrides: parts.openOverrides,
+    updatedAt: parts.updatedAt,
+  };
+};
+
+const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
+  const resolved = Result.all({
+    programId: await resolveProgramId(db, filter.programId),
+    termId: await termIdFor(db, filter),
+  });
+
+  if (Result.isFailure(resolved)) {
+    return Result.fail(resolved.failure);
+  }
+
+  const { programId, termId } = resolved.success;
+  const placementWhere: Prisma.PlacementWhereInput = {};
+  withProgram(placementWhere, programId);
+  withTerm(placementWhere, termId);
+  const partsResult = await fetchAdminGlobalParts(db, placementWhere, termId);
+
+  if (Result.isFailure(partsResult)) {
+    return Result.fail(partsResult.failure);
+  }
+
+  const parts = partsResult.success;
+
+  const programs = await db.program.findMany({
+    select: { abbreviation: true, id: true },
+    where: { id: { in: parts.byProgram.map((row) => row.programId) } },
+  });
+
+  const labels = Result.all(
+    programs.map((program) => decodeRowResult(programLabelRowSchema, program))
+  );
+
+  if (Result.isFailure(labels)) {
+    return Result.fail(labels.failure);
+  }
+
+  const programLabels = new Map(
+    labels.success.map((program) => [
+      program.id,
+      program.abbreviation.toUpperCase(),
+    ])
+  );
+
+  return Result.succeed(toAdminGlobalReport(parts, programLabels));
+};
+
+const toAdminTerm = (termInput: {
+  academicYear: string;
+  endDate: Date;
+  semester: string;
+  slug: string;
+  startDate: Date;
+  status: string;
+}) =>
+  Result.map(decodeRowResult(adminTermRowSchema, termInput), (term) => ({
+    code: termCodeFor(term),
+    endsAt: term.endDate.toISOString(),
+    id: term.slug,
+    name: termLabel(term),
+    startsAt: term.startDate.toISOString(),
+    state: term.status,
+  }));
+
+const readAdminQueueData = async (db: Db, input: { now: Date }) => {
+  const termRow = await db.academicTerm.findFirst({
+    select: {
+      academicYear: true,
+      endDate: true,
+      semester: true,
+      slug: true,
+      startDate: true,
+      status: true,
+    },
+    where: { status: "active" },
+  });
+
+  const near = new Date(input.now);
+  near.setUTCDate(near.getUTCDate() + placementNearEndDays);
+
+  const window = termRow
+    ? { endsAt: termRow.endDate, startsAt: termRow.startDate }
+    : null;
+
+  const [
+    pendingCompanies,
+    dataRequests,
+    placementsNearEnd,
+    openOverrides,
+    failedNotices,
+  ] = await Promise.all([
+    db.company.count({ where: { status: "pending_verification" } }),
+    db.privacyRequest.count({
+      where: { status: { in: ["pending", "under_review"] } },
+    }),
+    db.placement.count({
+      where: {
+        officialCompletionDate: { gte: input.now, lte: near },
+        status: { in: ["active", "pending_deployment"] },
       },
     }),
+    db.auditLog.count({ where: overrideWhere(window) }),
+    db.job.count({ where: { status: "failed" } }),
+  ]);
 
-    listAccreditationCompliance: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the compliance report."),
-        try: async () => {
-          const termId = await termIdFor(db, filter);
+  const counts = {
+    dataRequests,
+    failedNotices,
+    openOverrides,
+    pendingCompanies,
+    placementsNearEnd,
+    verificationCases: 0,
+  };
 
-          const where = verificationCaseWhere(filter, termId);
+  const result: Result.Result<AdminQueueSnapshot, RowDecodeError> =
+    termRow === null
+      ? Result.succeed({ counts, term: null })
+      : Result.map(toAdminTerm(termRow), (adminTerm) => ({
+          counts,
+          term: adminTerm,
+        }));
 
-          const cases = await db.verificationCase.findMany({
-            include: {
-              accreditation: { select: { endsAt: true } },
-              company: {
-                select: {
-                  name: true,
-                  postings: { select: { programId: true, termId: true } },
-                },
-              },
-              moa: { select: { endsAt: true } },
-              program: { select: { code: true } },
-              term: { select: { code: true } },
-            },
-            orderBy: { createdAt: "desc" },
-            where,
-          });
+  return result;
+};
 
-          const auditorIds = cases
-            .map((item) => item.auditorId)
-            .filter((id): id is string => Boolean(id));
+const archivePlacementsData = async (
+  db: Db,
+  input: { before: Date; now: Date }
+) => {
+  const placements = await db.placement.count({
+    where: {
+      OR: [
+        { completedAt: { lte: input.before } },
+        { endedAt: { lte: input.before } },
+        { officialCompletionDate: { lte: input.before } },
+      ],
+      status: { in: [...terminalPlacementStatuses] },
+    },
+  });
 
-          const auditors = await db.user.findMany({
-            select: { id: true, name: true },
-            where: { id: { in: [...new Set(auditorIds)] } },
-          });
+  return { documents: 0, placements };
+};
 
-          const auditorNames = new Map(
-            auditors.map((auditor) => [auditor.id, auditor.name])
-          );
+const privacyTypeFor = (type: DataRequestType) => {
+  if (type === "access") {
+    return "access";
+  }
 
-          const toLimit = endOfDay(filter.to);
+  if (type === "correction") {
+    return "correction";
+  }
 
-          const rows = cases
-            .filter(
-              (item) =>
-                toLimit === undefined ||
-                (item.accreditation?.endsAt ?? epochStart) <= toLimit
-            )
-            .map((item) => ({
-              accreditationEndsAt: isoDay(item.accreditation?.endsAt),
-              auditor: hasValue(item.auditorId)
-                ? (auditorNames.get(item.auditorId) ?? "Unassigned")
-                : "Unassigned",
-              caseStatus: item.status,
-              company: item.company.name,
-              moaEndsAt: isoDay(item.moa?.endsAt),
-              postingCount: item.company.postings.filter(
-                (posting) =>
-                  posting.programId === item.programId &&
-                  posting.termId === item.termId
-              ).length,
-              program: item.program.code.toUpperCase(),
-              term: item.term.code.toUpperCase(),
-            }));
+  if (type === "deletion" || type === "blocking") {
+    return "erasure_blocking";
+  }
 
-          const [updatedAt] = cases
-            .map((item) => item.updatedAt.getTime())
-            .toSorted((a, b) => b - a);
+  if (type === "objection") {
+    return "objection";
+  }
 
-          return {
-            rowCount: rows.length,
-            rows,
-            updatedAt:
-              updatedAt === undefined ? null : isoFromMillis(updatedAt),
-          };
+  if (type === "portability") {
+    return "portability";
+  }
+
+  return "consent_withdrawal";
+};
+
+const domainTypeFor = (type: string) => {
+  if (type === "correction") {
+    return "correction";
+  }
+
+  if (type === "objection") {
+    return "objection";
+  }
+
+  if (type === "erasure_blocking") {
+    return "deletion";
+  }
+
+  if (type === "portability") {
+    return "portability";
+  }
+
+  if (type === "consent_withdrawal") {
+    return "complaint";
+  }
+
+  return "access";
+};
+
+const domainStatusFor = (status: string) => {
+  if (status === "approved" || status === "fulfilled") {
+    return "approved";
+  }
+
+  if (status === "rejected") {
+    return "rejected";
+  }
+
+  return "submitted";
+};
+
+const dbStatusesFor: (
+  status: DataRequestStatus | null | undefined
+) => DbPrivacyRequestStatus[] | null = (status) => {
+  if (status === "approved") {
+    return ["approved", "fulfilled"];
+  }
+
+  if (status === "rejected") {
+    return ["rejected"];
+  }
+
+  if (status === "submitted") {
+    return ["pending", "under_review"];
+  }
+
+  return null;
+};
+
+const privacySelect = {
+  createdAt: true,
+  decidedAt: true,
+  decisionReason: true,
+  description: true,
+  handler: { select: { name: true } },
+  id: true,
+  requestType: true,
+  requester: {
+    select: {
+      name: true,
+      studentProfile: { select: { studentId: true } },
+    },
+  },
+  requesterId: true,
+  slug: true,
+  status: true,
+} as const;
+
+type PrivacyRecord = Prisma.PrivacyRequestGetPayload<{
+  select: typeof privacySelect;
+}>;
+
+const toDataRequestRow = (
+  requestInput: PrivacyRecord,
+  now: Date,
+  actionTaken: string | null = null
+) =>
+  Result.map(decodeRowResult(privacyRecordSchema, requestInput), (request) => {
+    const age = schoolDaysBetween(request.createdAt, request.decidedAt ?? now);
+
+    const status = domainStatusFor(request.status);
+
+    return {
+      actionTaken,
+      ageSchoolDays: age,
+      createdAt: request.createdAt.toISOString(),
+      decidedAt: isoDate(request.decidedAt),
+      decidedByName: request.handler?.name ?? null,
+      decision: request.decisionReason,
+      details: request.description,
+      id: request.slug,
+      overdue: status === "submitted" && age > dataRequestSchoolDayLimit,
+      profileId: String(request.requesterId),
+      status,
+      studentId: request.requester.studentProfile?.studentId ?? null,
+      studentName: request.requester.name,
+      type: domainTypeFor(request.requestType),
+    } satisfies DataRequestRow;
+  });
+
+const listDataRequestsData = async (
+  db: Db,
+  input: { now: Date; status?: DataRequestStatus | null }
+) => {
+  const where: Prisma.PrivacyRequestWhereInput = {};
+  const statuses = dbStatusesFor(input.status);
+
+  if (statuses !== null) {
+    where.status = { in: [...statuses] };
+  }
+
+  const requests = await db.privacyRequest.findMany({
+    orderBy: { createdAt: "asc" },
+    select: privacySelect,
+    where,
+  });
+
+  return Result.all(
+    requests.map((request) => toDataRequestRow(request, input.now))
+  );
+};
+
+const listDataRequestsForActorData = async (
+  db: Db,
+  input: { actorId: string; now: Date }
+) => {
+  const requesterId = toBigIntId(input.actorId);
+
+  if (requesterId === null) {
+    return Result.succeed([] satisfies DataRequestRow[]);
+  }
+
+  const requests = await db.privacyRequest.findMany({
+    orderBy: { createdAt: "desc" },
+    select: privacySelect,
+    where: { requesterId },
+  });
+
+  return Result.all(
+    requests.map((request) => toDataRequestRow(request, input.now))
+  );
+};
+
+const submitDataRequestData = async (db: Db, input: DataRequestInput) => {
+  const requesterId = toBigIntId(input.actorId);
+
+  if (requesterId === null) {
+    throw reportingNotFoundError("student_record_not_found");
+  }
+
+  const requester = await db.user.findUnique({
+    select: { studentProfile: { select: { studentId: true } } },
+    where: { id: requesterId },
+  });
+
+  if (requester === null) {
+    throw reportingNotFoundError("student_record_not_found");
+  }
+
+  const decodedRequester = decodeRowResult(
+    requesterStudentRowSchema,
+    requester
+  );
+
+  if (Result.isFailure(decodedRequester)) {
+    return Result.fail(decodedRequester.failure);
+  }
+
+  const requestRow = await db.privacyRequest.create({
+    data: {
+      description: input.details,
+      requestType: privacyTypeFor(input.type),
+      requesterId,
+      slug: randomUUID(),
+    },
+    select: privacySelect,
+  });
+
+  const decodedRequest = decodeRowResult(privacyRecordSchema, requestRow);
+
+  if (Result.isFailure(decodedRequest)) {
+    return Result.fail(decodedRequest.failure);
+  }
+
+  const request = decodedRequest.success;
+
+  const auditEvents: AuditInput[] = [
+    {
+      action: "privacy_request.submit",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      outcome: "done",
+      targetId: request.slug,
+      targetType: "privacy_request",
+    },
+  ];
+
+  const adminRows = await db.user.findMany({
+    select: { email: true, id: true },
+    where: { role: "admin", status: "active" },
+  });
+
+  const admins = Result.all(
+    adminRows.map((row) => decodeRowResult(adminEmailRowSchema, row))
+  );
+
+  if (Result.isFailure(admins)) {
+    return Result.fail(admins.failure);
+  }
+
+  const noticeEvents: ReportingNoticeEvent[] = admins.success.map(
+    (admin) =>
+      ({
+        availableAt: input.now,
+        recipient: { email: admin.email, userId: String(admin.id) },
+        relatedId: request.slug,
+        relatedType: "privacy_request",
+        template: adminNoticeTemplates.dataRequest,
+        variables: {
+          studentId:
+            decodedRequester.success.studentProfile?.studentId ??
+            String(requesterId),
         },
-      }),
+      }) satisfies ReportingNoticeEvent
+  );
 
-    listAdviserWorkload: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the workload report."),
-        try: async () => {
-          const termId = await termIdFor(db, filter);
+  return Result.map(
+    toDataRequestRow(request, input.now),
+    (dataRequest) =>
+      ({
+        auditEvents,
+        dataRequest,
+        noticeEvents,
+      }) satisfies SubmitDataRequestOutcome
+  );
+};
 
-          const placementWhere: Prisma.PlacementWhereInput = {};
-          const placementTermId = optionalText(termId);
+const decideDataRequestData = async (
+  db: Db,
+  input: DataRequestDecisionInput
+) => {
+  const currentRow = await db.privacyRequest.findUnique({
+    select: privacySelect,
+    where: { slug: input.id },
+  });
 
-          if (placementTermId !== undefined) {
-            placementWhere.termId = placementTermId;
-          }
+  if (currentRow === null) {
+    throw reportingNotFoundError("data_request_not_found");
+  }
 
-          const where: Prisma.SectionCourseWhereInput = {};
-          const adviserId = optionalText(filter.adviserId);
-          const sectionCourseId = optionalText(filter.sectionCourseId);
+  const decodedCurrent = decodeRowResult(privacyRecordSchema, currentRow);
 
-          if (adviserId !== undefined) {
-            where.adviserId = adviserId;
-          }
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
 
-          if (sectionCourseId !== undefined) {
-            where.id = sectionCourseId;
-          }
+  const current = decodedCurrent.success;
 
-          where.section = sectionWhere(termId, filter.programId);
+  if (current.status !== "pending" && current.status !== "under_review") {
+    throw reportingConflictError("the_request_already_has_a_decision");
+  }
 
-          const sectionCourses = await db.sectionCourse.findMany({
-            include: {
-              enrollments: {
-                select: { id: true },
-                where: { status: "active" },
-              },
-              placements: {
-                select: {
-                  evaluations: { select: { status: true } },
-                  status: true,
-                  weeklyReports: {
-                    select: { status: true, weekEnd: true },
-                  },
-                },
-                where: placementWhere,
-              },
-              practicumCourse: { select: { code: true } },
-              section: { select: { code: true } },
-            },
-            where,
-          });
+  const requestRow = await db.privacyRequest.update({
+    data: {
+      decidedAt: input.now,
+      decisionReason: input.reason,
+      handlerId: toBigIntId(input.actorId),
+      status: input.decision === "approved" ? "approved" : "rejected",
+    },
+    select: privacySelect,
+    where: { slug: input.id },
+  });
 
-          const adviserIds = sectionCourses.map((course) => course.adviserId);
+  const decodedRequest = decodeRowResult(privacyRecordSchema, requestRow);
 
-          const advisers = await db.user.findMany({
-            select: { id: true, name: true },
-            where: { id: { in: [...new Set(adviserIds)] } },
-          });
+  if (Result.isFailure(decodedRequest)) {
+    return Result.fail(decodedRequest.failure);
+  }
 
-          const adviserNames = new Map(
-            advisers.map((adviser) => [adviser.id, adviser.name])
-          );
+  const request = decodedRequest.success;
 
-          const rows = sectionCourses.map((course) => {
-            const reports = course.placements.flatMap(
-              (placement) => placement.weeklyReports
-            );
+  const auditEvents: AuditInput[] = [
+    {
+      action: "privacy_request.decide",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { actionTaken: input.actionTaken, decision: input.decision },
+      outcome: "done",
+      reason: input.reason,
+      targetId: request.slug,
+      targetType: "privacy_request",
+    },
+  ];
 
-            const pending = reports.filter(
-              (report) => report.status === "submitted"
-            );
+  return Result.map(
+    toDataRequestRow(request, input.now, input.actionTaken),
+    (dataRequest) =>
+      ({ auditEvents, dataRequest }) satisfies DecideDataRequestOutcome
+  );
+};
 
-            const [oldest] = pending
-              .map((report) => report.weekEnd.getTime())
-              .toSorted((a, b) => a - b);
+const outcomeFrom = (value: Prisma.JsonValue) => {
+  if (!Predicate.isObject(value)) {
+    return "done";
+  }
 
-            const evaluations = course.placements.flatMap(
-              (placement) => placement.evaluations
-            );
+  const { outcome } = value;
 
-            return {
-              adviser: adviserNames.get(course.adviserId) ?? "Unknown adviser",
-              completedPlacements: course.placements.filter(
-                (placement) => placement.status === "completed"
-              ).length,
-              oldestPendingReport:
-                oldest === undefined ? null : isoFromMillis(oldest),
-              pendingEvaluations: evaluations.filter(
-                (evaluation) => evaluation.status !== "submitted"
-              ).length,
-              pendingReports: pending.length,
-              sectionCourse: `${course.section.code} ${course.practicumCourse.code}`,
-              students: course.enrollments.length,
-            };
-          });
+  return Schema.is(Schema.String)(outcome) ? outcome : "done";
+};
 
-          const [updatedAt] = sectionCourses
-            .map((course) => course.updatedAt.getTime())
-            .toSorted((a, b) => b - a);
+const archiveTermItems = async (db: Db, range: DateRange | undefined) => {
+  const terms = await db.academicTerm.findMany({
+    orderBy: { archivedAt: "desc" },
+    select: {
+      academicYear: true,
+      archivedAt: true,
+      semester: true,
+      slug: true,
+      status: true,
+    },
+    where: { archivedAt: archivedWhere(range) },
+  });
 
-          return {
-            rowCount: rows.length,
-            rows,
-            updatedAt:
-              updatedAt === undefined ? null : isoFromMillis(updatedAt),
-          };
+  return Result.map(
+    Result.all(
+      terms.map((row) => decodeRowResult(archivedTermItemSchema, row))
+    ),
+    (decoded) =>
+      decoded.map((term) => ({
+        archivedAt: term.archivedAt?.toISOString() ?? "",
+        href: `/admin/terms/${term.slug}`,
+        id: term.slug,
+        subtitle: `${termCodeFor(term)} · ${capitalise(term.status)}`,
+        title: termLabel(term),
+        type: "term" as const,
+      }))
+  );
+};
+
+const archiveSectionItems = async (db: Db, range: DateRange | undefined) => {
+  const sections = await db.section.findMany({
+    include: {
+      program: { select: { abbreviation: true } },
+      term: { select: { academicYear: true, semester: true } },
+    },
+    orderBy: { archivedAt: "desc" },
+    where: { archivedAt: archivedWhere(range) },
+  });
+
+  return Result.map(
+    Result.all(
+      sections.map((row) => decodeRowResult(archivedSectionItemSchema, row))
+    ),
+    (decoded) =>
+      decoded.map((section) => ({
+        archivedAt: section.archivedAt?.toISOString() ?? "",
+        href: `/admin/sections/${section.slug}`,
+        id: section.slug,
+        subtitle: `${section.program.abbreviation.toUpperCase()} · ${termCodeFor(section.term)}`,
+        title: section.generatedName,
+        type: "section" as const,
+      }))
+  );
+};
+
+const placementArchiveDate = (placement: {
+  completedAt: Date | null;
+  endedAt: Date | null;
+  updatedAt: Date;
+}) => placement.completedAt ?? placement.endedAt ?? placement.updatedAt;
+
+const archivePlacementItems = async (db: Db, range: DateRange | undefined) => {
+  const placements = await db.placement.findMany({
+    include: {
+      company: { select: { registeredName: true } },
+      student: {
+        select: {
+          name: true,
+          studentProfile: { select: { studentId: true } },
         },
-      }),
+      },
+    },
+    orderBy: { updatedAt: "desc" },
+    where: { status: { in: [...terminalPlacementStatuses] } },
+  });
 
-    listArchive: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the archive."),
-        try: async () => {
-          const range = dateRange(filter.from, filter.to);
-          const type = filter.type ?? "all";
-          const rows: ArchiveItem[] = [];
+  const decodedPlacements = Result.all(
+    placements.map((row) => decodeRowResult(archivedPlacementItemSchema, row))
+  );
 
-          if (includesType(type, "term")) {
-            const terms = await db.term.findMany({
-              orderBy: { archivedAt: "desc" },
-              where: {
-                archivedAt: archivedWhere(range),
-              },
-            });
+  return decodedPlacements.pipe(
+    Result.map((decoded) =>
+      decoded
+        .filter((placement) => inRange(placementArchiveDate(placement), range))
+        .map((placement) => ({
+          archivedAt: placementArchiveDate(placement).toISOString(),
+          href: `/admin/placements/${placement.slug}`,
+          id: placement.slug,
+          subtitle: `${placement.student.studentProfile?.studentId ?? ""} · ${placement.company.registeredName}`,
+          title: placement.student.name,
+          type: "placement" as const,
+        }))
+    )
+  );
+};
 
-            rows.push(
-              ...terms.map((term) => ({
-                archivedAt: term.archivedAt?.toISOString() ?? "",
-                href: `/admin/terms/${term.id}`,
-                id: term.id,
-                subtitle: `${term.code.toUpperCase()} · ${capitalise(term.state)}`,
-                title: term.name,
-                type: "term" as const,
-              }))
-            );
-          }
+const archiveAuditItems = async (db: Db, range: DateRange | undefined) => {
+  const where: Prisma.AuditLogWhereInput = {};
 
-          if (includesType(type, "section")) {
-            const sections = await db.section.findMany({
-              include: {
-                program: { select: { code: true } },
-                term: { select: { code: true } },
-              },
-              orderBy: { archivedAt: "desc" },
-              where: {
-                archivedAt: archivedWhere(range),
-              },
-            });
+  if (range !== undefined) {
+    where.createdAt = range;
+  }
 
-            rows.push(
-              ...sections.map((section) => ({
-                archivedAt: section.archivedAt?.toISOString() ?? "",
-                href: `/admin/sections/${section.id}`,
-                id: section.id,
-                subtitle: `${section.program.code.toUpperCase()} · ${section.term.code.toUpperCase()}`,
-                title: section.code,
-                type: "section" as const,
-              }))
-            );
-          }
+  const events = await db.auditLog.findMany({
+    orderBy: { createdAt: "desc" },
+    select: {
+      action: true,
+      createdAt: true,
+      entityId: true,
+      entitySlug: true,
+      entityType: true,
+      id: true,
+      newValues: true,
+    },
+    take: 500,
+    where,
+  });
 
-          if (includesType(type, "section_course")) {
-            const courses = await db.sectionCourse.findMany({
-              include: {
-                practicumCourse: { select: { code: true } },
-                section: { select: { code: true } },
-              },
-              orderBy: { archivedAt: "desc" },
-              where: {
-                archivedAt: archivedWhere(range),
-              },
-            });
+  return Result.map(
+    Result.all(
+      events.map((row) => decodeRowResult(archiveAuditEventSchema, row))
+    ),
+    (decoded) =>
+      decoded.map((event) => ({
+        archivedAt: event.createdAt.toISOString(),
+        href: `/admin/audit?targetType=${encodeURIComponent(event.entityType)}&targetId=${encodeURIComponent(event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId)))}`,
+        id: String(event.id),
+        subtitle: `${event.entityType} · ${outcomeFrom(event.newValues)}`,
+        title: event.action,
+        type: "audit" as const,
+      }))
+  );
+};
 
-            rows.push(
-              ...courses.map((course) => ({
-                archivedAt: course.archivedAt?.toISOString() ?? "",
-                href: `/admin/section-courses/${course.id}`,
-                id: course.id,
-                subtitle: `${course.section.code} · ${course.practicumCourse.code}`,
-                title: `${course.section.code} ${course.practicumCourse.code}`,
-                type: "section_course" as const,
-              }))
-            );
-          }
+const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
+  const range = dateRange(filter.from, filter.to);
+  const type = filter.type ?? "all";
 
-          if (includesType(type, "placement")) {
-            const placements = await db.placement.findMany({
-              include: {
-                company: { select: { name: true } },
-                profile: { select: { lastName: true, studentId: true } },
-              },
-              orderBy: { archivedAt: "desc" },
-              where: {
-                archivedAt: archivedWhere(range),
-              },
-            });
+  const items = Result.all({
+    audit:
+      type === "all" || type === "audit"
+        ? await archiveAuditItems(db, range)
+        : Result.succeed([] satisfies ArchiveItem[]),
+    placement:
+      type === "all" || type === "placement"
+        ? await archivePlacementItems(db, range)
+        : Result.succeed([] satisfies ArchiveItem[]),
+    section:
+      type === "all" || type === "section"
+        ? await archiveSectionItems(db, range)
+        : Result.succeed([] satisfies ArchiveItem[]),
+    term:
+      type === "all" || type === "term"
+        ? await archiveTermItems(db, range)
+        : Result.succeed([] satisfies ArchiveItem[]),
+  });
 
-            rows.push(
-              ...placements.map((placement) => ({
-                archivedAt: placement.archivedAt?.toISOString() ?? "",
-                href: `/admin/placements/${placement.id}`,
-                id: placement.id,
-                subtitle: `${placement.profile.studentId} · ${companyNameFor(placement)}`,
-                title: placement.studentName,
-                type: "placement" as const,
-              }))
-            );
-          }
+  return items.pipe(
+    Result.map((archiveItems) => {
+      const rows: ArchiveItem[] = [
+        ...archiveItems.term,
+        ...archiveItems.section,
+        ...archiveItems.placement,
+        ...archiveItems.audit,
+      ];
 
-          if (includesType(type, "audit")) {
-            const events = await db.auditEvent.findMany({
-              orderBy: { archivedAt: "desc" },
-              take: 500,
-              where: {
-                archivedAt: archivedWhere(range),
-              },
-            });
+      rows.sort((left, right) =>
+        right.archivedAt.localeCompare(left.archivedAt)
+      );
 
-            rows.push(
-              ...events.map((event) => ({
-                archivedAt: event.archivedAt?.toISOString() ?? "",
-                href: `/admin/audit?targetType=${encodeURIComponent(event.targetType)}&targetId=${encodeURIComponent(event.targetId ?? "")}`,
-                id: event.id,
-                subtitle: `${event.targetType} · ${event.outcome}`,
-                title: event.action,
-                type: "audit" as const,
-              }))
-            );
-          }
+      return { rowCount: rows.length, rows };
+    })
+  );
+};
 
-          rows.sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+interface ArchivedPlacementLike {
+  readonly company: { readonly registeredName: string };
+  readonly completedAt: Date | null;
+  readonly documentSubmissions: readonly {
+    readonly approvedVersionId: bigint | null;
+  }[];
+  readonly endedAt: Date | null;
+  readonly enrollment: { readonly term: TermLike } | null;
+  readonly officialCompletionDate: Date | null;
+  readonly officialStartDate: Date | null;
+  readonly program: { readonly abbreviation: string };
+  readonly requiredHoursSnapshot: number;
+  readonly slug: string;
+  readonly status: string;
+  readonly student: {
+    readonly name: string;
+    readonly studentProfile: { readonly studentId: string } | null;
+  };
+  readonly updatedAt: Date;
+  readonly weeklyReports: readonly {
+    readonly supportingFileId: bigint | null;
+  }[];
+}
 
-          return { rowCount: rows.length, rows };
+const toArchivedPlacementRecord = (placementInput: ArchivedPlacementLike) =>
+  Result.map(
+    decodeRowResult(archivedPlacementRecordSchema, placementInput),
+    (placement) => {
+      const documents =
+        placement.weeklyReports.filter(
+          (report) => report.supportingFileId !== null
+        ).length +
+        placement.documentSubmissions.filter(
+          (submission) => submission.approvedVersionId !== null
+        ).length;
+
+      return {
+        archivedAt: placementArchiveDate(placement).toISOString(),
+        children: [
+          {
+            label: "Document submissions",
+            value: `${placement.documentSubmissions.length} on file`,
+          },
+          {
+            label: "Weekly reports",
+            value: `${placement.weeklyReports.length} on file`,
+          },
+          { label: "Documents", value: `${documents} on file` },
+        ],
+        fields: [
+          { label: "Student", value: placement.student.name },
+          {
+            label: "Student ID",
+            value: placement.student.studentProfile?.studentId ?? "",
+          },
+          { label: "Company", value: placement.company.registeredName },
+          {
+            label: "Program",
+            value: placement.program.abbreviation.toUpperCase(),
+          },
+          {
+            label: "Term",
+            value: placement.enrollment?.term
+              ? termCodeFor(placement.enrollment.term)
+              : "",
+          },
+          {
+            label: "Period",
+            value: `${isoDayOrEmpty(placement.officialStartDate)} to ${isoDayOrEmpty(placement.officialCompletionDate ?? placement.endedAt)}`,
+          },
+          {
+            label: "Course hours",
+            value: String(placement.requiredHoursSnapshot),
+          },
+          { label: "Status", value: humanLabel(placement.status) },
+        ],
+        id: placement.slug,
+        title: `${placement.student.name} at ${placement.company.registeredName}`,
+        type: "placement",
+      } satisfies ArchiveRecord;
+    }
+  );
+
+const readArchivedPlacement = async (db: Db, id: string) => {
+  const placementRow = await db.placement.findUnique({
+    include: {
+      company: { select: { registeredName: true } },
+      documentSubmissions: { select: { approvedVersionId: true } },
+      enrollment: {
+        select: {
+          term: { select: { academicYear: true, semester: true } },
         },
-      }),
-
-    listCompanyEngagement: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the engagement report."),
-        try: async () => {
-          const termId = await termIdFor(db, filter);
-
-          const engagementProgramId = optionalText(filter.programId);
-          const engagementTermId = optionalText(termId);
-
-          const placementWhere: Prisma.PlacementWhereInput = {};
-          const postingWhere: Prisma.PostingWhereInput = {};
-
-          if (engagementProgramId !== undefined) {
-            placementWhere.programId = engagementProgramId;
-            postingWhere.programId = engagementProgramId;
-          }
-
-          if (engagementTermId !== undefined) {
-            placementWhere.termId = engagementTermId;
-            postingWhere.termId = engagementTermId;
-          }
-
-          const where: Prisma.CompanyWhereInput = {};
-          const companyId = optionalText(filter.companyId);
-
-          if (companyId !== undefined) {
-            where.id = companyId;
-          }
-
-          const companies = await db.company.findMany({
-            include: {
-              moas: {
-                orderBy: { endsAt: "desc" },
-                select: { endsAt: true },
-                take: 1,
-              },
-              placements: {
-                select: { status: true },
-                where: placementWhere,
-              },
-              postings: {
-                select: {
-                  applications: {
-                    select: { offers: { select: { id: true } } },
-                  },
-                  status: true,
-                },
-                where: postingWhere,
-              },
-              verificationCases: {
-                orderBy: { createdAt: "desc" },
-                select: { accreditation: { select: { status: true } } },
-                take: 1,
-              },
-            },
-            orderBy: { name: "asc" },
-            where,
-          });
-
-          const toLimit = endOfDay(filter.to);
-
-          const rows = companies
-            .map((company) => {
-              const applications = company.postings.flatMap(
-                (posting) => posting.applications
-              );
-
-              return {
-                accreditationStatus:
-                  company.verificationCases[0]?.accreditation?.status ??
-                  "pending",
-                activePostings: company.postings.filter(
-                  (posting) => posting.status === "published"
-                ).length,
-                applications: applications.length,
-                company: company.name,
-                completedStudents: company.placements.filter(
-                  (placement) => placement.status === "completed"
-                ).length,
-                moaEndsAt: isoDay(company.moas[0]?.endsAt),
-                offers: applications.flatMap(
-                  (application) => application.offers
-                ).length,
-                placements: company.placements.length,
-              };
-            })
-            .filter(
-              (row) =>
-                !hasText(filter.status) ||
-                row.accreditationStatus === filter.status
-            )
-            .filter(
-              (row) =>
-                toLimit === undefined ||
-                (row.moaEndsAt !== null && row.moaEndsAt !== undefined
-                  ? dateFromMillis(Date.parse(row.moaEndsAt)) <= toLimit
-                  : false)
-            );
-
-          const [updatedAt] = companies
-            .map((company) => company.updatedAt.getTime())
-            .toSorted((a, b) => b - a);
-
-          return {
-            rowCount: rows.length,
-            rows,
-            updatedAt:
-              updatedAt === undefined ? null : isoFromMillis(updatedAt),
-          };
+      },
+      program: { select: { abbreviation: true } },
+      student: {
+        select: {
+          name: true,
+          studentProfile: { select: { studentId: true } },
         },
-      }),
+      },
+      weeklyReports: { select: { supportingFileId: true } },
+    },
+    where: { slug: id },
+  });
 
-    listDataRequests: (input: {
-      now: Date;
-      status?: DataRequestStatus | null;
-    }) =>
+  if (placementRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(archivedPlacementRecordSchema, placementRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  if (!isTerminalStatus(decoded.success.status)) {
+    return Result.succeed(null);
+  }
+
+  return toArchivedPlacementRecord(decoded.success);
+};
+
+const readArchivedTerm = async (db: Db, id: string) => {
+  const termRow = await db.academicTerm.findUnique({
+    include: { _count: { select: { sections: true } } },
+    where: { slug: id },
+  });
+
+  if (termRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(archivedTermRecordSchema, termRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const term = decoded.success;
+
+  if (term.archivedAt === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.succeed({
+    archivedAt: term.archivedAt.toISOString(),
+    children: [{ label: "Sections", value: String(term._count.sections) }],
+    fields: [
+      { label: "Code", value: termCodeFor(term) },
+      { label: "Name", value: termLabel(term) },
+      {
+        label: "Period",
+        value: `${isoDayOrEmpty(term.startDate)} to ${isoDayOrEmpty(term.endDate)}`,
+      },
+      { label: "State", value: capitalise(term.status) },
+    ],
+    id: term.slug,
+    title: termLabel(term),
+    type: "term",
+  } satisfies ArchiveRecord);
+};
+
+const readArchivedSection = async (db: Db, id: string) => {
+  const sectionRow = await db.section.findUnique({
+    include: {
+      _count: { select: { enrollments: true } },
+      program: { select: { abbreviation: true } },
+      term: { select: { academicYear: true, semester: true } },
+    },
+    where: { slug: id },
+  });
+
+  if (sectionRow === null) {
+    return Result.succeed(null);
+  }
+
+  const decoded = decodeRowResult(archivedSectionRecordSchema, sectionRow);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const section = decoded.success;
+
+  if (section.archivedAt === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.succeed({
+    archivedAt: section.archivedAt.toISOString(),
+    children: [
+      { label: "Enrollments", value: String(section._count.enrollments) },
+    ],
+    fields: [
+      { label: "Code", value: section.generatedName },
+      {
+        label: "Program",
+        value: section.program.abbreviation.toUpperCase(),
+      },
+      { label: "Term", value: termCodeFor(section.term) },
+      { label: "Year level", value: String(section.yearLevel) },
+    ],
+    id: section.slug,
+    title: section.generatedName,
+    type: "section",
+  } satisfies ArchiveRecord);
+};
+
+interface ArchivedAuditLike {
+  readonly action: string;
+  readonly createdAt: Date;
+  readonly entityId: bigint | null;
+  readonly entitySlug: string | null;
+  readonly entityType: string;
+  readonly id: bigint;
+  readonly newValues: Prisma.JsonValue;
+  readonly reason: string | null;
+}
+
+const toArchivedAuditRecord = (eventInput: ArchivedAuditLike) =>
+  Result.map(
+    decodeRowResult(archivedAuditRecordSchema, eventInput),
+    (event) => {
+      const target =
+        event.entitySlug ??
+        (event.entityId === null ? "" : String(event.entityId));
+
+      return {
+        archivedAt: event.createdAt.toISOString(),
+        children: [],
+        fields: [
+          { label: "Action", value: event.action },
+          { label: "Target", value: `${event.entityType} ${target}` },
+          { label: "Outcome", value: capitalise(outcomeFrom(event.newValues)) },
+          { label: "Reason", value: event.reason ?? "No reason" },
+          { label: "Time", value: event.createdAt.toISOString() },
+        ],
+        id: String(event.id),
+        title: event.action,
+        type: "audit",
+      } satisfies ArchiveRecord;
+    }
+  );
+
+const readArchivedAudit = async (db: Db, id: string) => {
+  const numericId = toBigIntId(id);
+
+  if (numericId === null) {
+    return Result.succeed(null);
+  }
+
+  const eventRow = await db.auditLog.findUnique({
+    where: { id: numericId },
+  });
+
+  if (eventRow === null) {
+    return Result.succeed(null);
+  }
+
+  return toArchivedAuditRecord(eventRow);
+};
+
+const readArchiveRecordData = async (
+  db: Db,
+  input: { id: string; type: string }
+) => {
+  let result: Result.Result<ArchiveRecord | null, RowDecodeError>;
+
+  if (input.type === "placement") {
+    result = await readArchivedPlacement(db, input.id);
+  } else if (input.type === "term") {
+    result = await readArchivedTerm(db, input.id);
+  } else if (input.type === "section") {
+    result = await readArchivedSection(db, input.id);
+  } else if (input.type === "audit") {
+    result = await readArchivedAudit(db, input.id);
+  } else {
+    result = Result.succeed(null);
+  }
+
+  return result;
+};
+
+const createReportingRepositoryFor = (db: Db) => {
+  const repository: ReportingRepositoryContract = {
+    archivePlacements: (input) =>
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the data requests."),
-        try: async () => {
-          const holidays = await holidayKeys(db);
-
-          const where: Prisma.DataSubjectRequestWhereInput = {};
-
-          if (input.status !== null && input.status !== undefined) {
-            where.status = input.status;
-          }
-
-          const requests = await db.dataSubjectRequest.findMany({
-            include: { profile: true },
-            orderBy: { createdAt: "asc" },
-            where,
-          });
-
-          const deciders = await db.user.findMany({
-            select: { id: true, name: true },
-            where: {
-              id: {
-                in: [
-                  ...new Set(
-                    requests
-                      .map((request) => request.decidedById)
-                      .filter((id): id is string => Boolean(id))
-                  ),
-                ],
-              },
-            },
-          });
-
-          const deciderNames = new Map(
-            deciders.map((decider) => [decider.id, decider.name])
-          );
-
-          return requests.map((request) => {
-            const ageEnd = request.decidedAt ?? input.now;
-            const age = schoolDaysBetween(request.createdAt, ageEnd, holidays);
-            const student = requestStudent(request);
-
-            return {
-              actionTaken: request.actionTaken,
-              ageSchoolDays: age,
-              createdAt: request.createdAt.toISOString(),
-              decidedAt: isoDate(request.decidedAt),
-              decidedByName: hasValue(request.decidedById)
-                ? (deciderNames.get(request.decidedById) ?? null)
-                : null,
-              decision: request.decision,
-              details: request.details,
-              id: request.id,
-              overdue:
-                request.status === "submitted" &&
-                age > dataRequestSchoolDayLimit,
-              profileId: request.profileId,
-              status: request.status,
-              studentId: student.studentId,
-              studentName: student.studentName,
-              type: request.type,
-            };
-          });
-        },
+        catch: () => reportingDatabaseError("could_not_archive_the_placements"),
+        try: async () => await archivePlacementsData(db, input),
       }),
-
-    listDataRequestsForActor: (input: { actorId: string; now: Date }) =>
+    decideDataRequest: (input) =>
+      dbResultCall(
+        "could_not_decide_the_data_request",
+        async () => await decideDataRequestData(db, input)
+      ),
+    latestClosedTerm: Effect.flatMap(
       Effect.tryPromise({
-        catch: () => databaseError("Could not read the data requests."),
-        try: async () => {
-          const profile = await db.studentProfile.findFirst({
-            select: { id: true },
-            where: { userId: input.actorId },
-          });
-
-          if (!profile) {
-            return [];
-          }
-
-          const holidays = await holidayKeys(db);
-
-          const requests = await db.dataSubjectRequest.findMany({
-            include: { profile: true },
-            orderBy: { createdAt: "desc" },
-            where: { profileId: profile.id },
-          });
-
-          return requests.map((request) => {
-            const age = schoolDaysBetween(
-              request.createdAt,
-              request.decidedAt ?? input.now,
-              holidays
-            );
-
-            const student = requestStudent(request);
-
-            return {
-              actionTaken: request.actionTaken,
-              ageSchoolDays: age,
-              createdAt: request.createdAt.toISOString(),
-              decidedAt: isoDate(request.decidedAt),
-              decidedByName: null,
-              decision: request.decision,
-              details: request.details,
-              id: request.id,
-              overdue:
-                request.status === "submitted" &&
-                age > dataRequestSchoolDayLimit,
-              profileId: request.profileId,
-              status: request.status,
-              studentId: student.studentId,
-              studentName: student.studentName,
-              type: request.type,
-            };
-          });
-        },
-      }),
-
-    listStudentProgress: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the progress report."),
-        try: async () => {
-          const termId = await termIdFor(db, filter);
-          const range = dateRange(filter.from, filter.to);
-
-          const where = studentProgressWhere(filter, termId, range);
-
-          const placements = await db.placement.findMany({
-            include: {
-              company: { select: { name: true } },
-              completion: { select: { status: true } },
-              evaluations: { select: { evaluatorRole: true, status: true } },
-              profile: {
-                select: {
-                  extensionName: true,
-                  firstName: true,
-                  lastName: true,
-                  middleName: true,
-                  studentId: true,
-                },
-              },
-              program: { select: { code: true } },
-              sectionCourse: {
-                select: {
-                  practicumCourse: {
-                    select: { code: true, defaultHours: true },
-                  },
-                  section: { select: { code: true } },
-                },
-              },
-              weeklyReports: {
-                select: { approvedHours: true },
-                where: { status: "approved" },
-              },
-            },
-            orderBy: { startsAt: "desc" },
-            where,
-          });
-
-          const rows = placements.map((placement) => {
-            const approvedHours = placement.weeklyReports.reduce(
-              (total, report) => total + report.approvedHours,
-              0
-            );
-
-            const courseHours = courseHoursFor(placement);
-
-            const submitted = placement.evaluations.filter(
-              (evaluation) => evaluation.status === "submitted"
-            );
-
-            return {
-              approvedHours,
-              company: companyNameFor(placement),
-              completionStatus: placement.completion?.status ?? "pending",
-              courseHours,
-              endsAt: placement.endsAt.toISOString(),
-              evaluationSummary:
-                submitted.length >= 2 ? "Submitted" : "Pending",
-              program: placement.program.code.toUpperCase(),
-              remainingHours: Math.max(courseHours - approvedHours, 0),
-              sectionCourse: `${placement.sectionCourse.section.code} ${placement.sectionCourse.practicumCourse.code}`,
-              startsAt: placement.startsAt.toISOString(),
-              studentId: placement.profile.studentId,
-              studentName: fullName(placement.profile),
-            };
-          });
-
-          const [updatedAt] = placements
-            .map((placement) => placement.updatedAt.getTime())
-            .toSorted((a, b) => b - a);
-
-          return {
-            rowCount: rows.length,
-            rows,
-            updatedAt:
-              updatedAt === undefined ? null : isoFromMillis(updatedAt),
-          };
-        },
-      }),
-
-    readAdminGlobal: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the admin global report."),
-        try: async () => {
-          const termId = await termIdFor(db, filter);
-
-          const placementWhere: Prisma.PlacementWhereInput = {};
-          const globalProgramId = optionalText(filter.programId);
-          const globalTermId = optionalText(termId);
-
-          if (globalProgramId !== undefined) {
-            placementWhere.programId = globalProgramId;
-          }
-
-          if (globalTermId !== undefined) {
-            placementWhere.termId = globalTermId;
-          }
-
-          const [byProgram, byTerm, byCompanyStatus, byPlacementStatus] =
-            await Promise.all([
-              db.placement.groupBy({
-                _count: { _all: true },
-                by: ["programId"],
-                where: placementWhere,
-              }),
-              db.placement.groupBy({
-                _count: { _all: true },
-                by: ["termId"],
-                where: placementWhere,
-              }),
-              db.company.groupBy({ _count: { _all: true }, by: ["status"] }),
-              db.placement.groupBy({
-                _count: { _all: true },
-                by: ["status"],
-                where: placementWhere,
-              }),
-            ]);
-
-          const [programs, terms, window, updated] = await Promise.all([
-            db.program.findMany({
-              select: { code: true, id: true },
-              where: { id: { in: byProgram.map((row) => row.programId) } },
-            }),
-            db.term.findMany({
-              select: { code: true, id: true },
-              where: { id: { in: byTerm.map((row) => row.termId) } },
-            }),
-            termWindowFor(db, termId),
-            db.placement.aggregate({
-              _max: { updatedAt: true },
-              where: placementWhere,
-            }),
-          ]);
-
-          const programCodes = new Map(
-            programs.map((program) => [program.id, program.code.toUpperCase()])
-          );
-
-          const termCodes = new Map(
-            terms.map((term) => [term.id, term.code.toUpperCase()])
-          );
-
-          const openOverrides = await db.auditEvent.count({
-            where: overrideWhere(window),
-          });
-
-          const total = byPlacementStatus.reduce(
-            (sum, row) => sum + row._count._all,
-            0
-          );
-
-          const completed =
-            byPlacementStatus.find((row) => row.status === "completed")?._count
-              ._all ?? 0;
-
-          return {
-            byCompanyStatus: byCompanyStatus.map((row) => ({
-              label: capitalise(monthLabel(row.status)),
-              value: row._count._all,
-            })),
-            byPlacementStatus: byPlacementStatus.map((row) => ({
-              label: capitalise(row.status),
-              value: row._count._all,
-            })),
-            byProgram: byProgram.map((row) => ({
-              label: programCodes.get(row.programId) ?? "Unknown",
-              value: row._count._all,
-            })),
-            byTerm: byTerm.map((row) => ({
-              label: termCodes.get(row.termId) ?? "Unknown",
-              value: row._count._all,
-            })),
-            completionRate:
-              total === 0 ? 0 : Math.round((completed / total) * 100),
-            openOverrides,
-            updatedAt: isoDate(updated._max.updatedAt),
-          };
-        },
-      }),
-
-    readAdminQueue: (input: { now: Date }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the admin queue."),
-        try: async () => {
-          const term = await activeTerm(db);
-          const near = dateFromMillis(input.now.getTime());
-          near.setUTCDate(near.getUTCDate() + placementNearEndDays);
-
-          const window = term
-            ? {
-                endsAt: dateFromMillis(Date.parse(term.endsAt)),
-                startsAt: dateFromMillis(Date.parse(term.startsAt)),
-              }
-            : null;
-
-          const [
-            pendingCompanies,
-            verificationCases,
-            dataRequests,
-            placementsNearEnd,
-            openOverrides,
-            failedNotices,
-          ] = await Promise.all([
-            db.company.count({ where: { status: "pending" } }),
-            db.verificationCase.count({ where: { status: "submitted" } }),
-            db.dataSubjectRequest.count({ where: { status: "submitted" } }),
-            db.placement.count({
-              where: {
-                endsAt: { gte: input.now, lte: near },
-                status: "active",
-              },
-            }),
-            db.auditEvent.count({ where: overrideWhere(window) }),
-            db.notification.count({ where: { status: "failed" } }),
-          ]);
-
-          return {
-            counts: {
-              dataRequests,
-              failedNotices,
-              openOverrides,
-              pendingCompanies,
-              placementsNearEnd,
-              verificationCases,
-            },
-            term,
-          };
-        },
-      }),
-
-    readArchiveRecord: (input: { id: string; type: string }) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the archived record."),
-        try: async () => {
-          switch (input.type) {
-            case "placement": {
-              return await readArchivedPlacement(db, input.id);
-            }
-
-            case "term": {
-              return await readArchivedTerm(db, input.id);
-            }
-
-            case "section": {
-              return await readArchivedSection(db, input.id);
-            }
-
-            case "section_course": {
-              return await readArchivedSectionCourse(db, input.id);
-            }
-
-            case "audit": {
-              return await readArchivedAudit(db, input.id);
-            }
-
-            default: {
-              return null;
-            }
-          }
-        },
-      }),
-
-    submitDataRequest: (input: DataRequestInput) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          cause instanceof AppError
-            ? cause
-            : databaseError("Could not submit the data request."),
+        catch: () => reportingDatabaseError("could_not_read_the_closed_term"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const profile = await tx.studentProfile.findFirst({
-              where: { userId: input.actorId },
-            });
-
-            if (!profile) {
-              throwAppError(notFoundError("Student record not found."));
-            }
-
-            const request = await tx.dataSubjectRequest.create({
-              data: {
-                details: input.details,
-                profileId: profile.id,
-                type: input.type,
-              },
-              include: { profile: true },
-            });
-
-            await appendAuditRow(tx, {
-              action: "data_request.submit",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              outcome: "done",
-              targetId: request.id,
-              targetType: "data_request",
-            });
-
-            const admins = await tx.userRoleAssignment.findMany({
-              select: { user: { select: { email: true, id: true } } },
-              where: { role: "ADMIN", status: "ACTIVE" },
-            });
-
-            await Promise.all(
-              admins.map(async (admin) => {
-                const event = adminNoticeEvent({
-                  recipient: { email: admin.user.email, userId: admin.user.id },
-                  relatedId: request.id,
-                  relatedType: "data_request",
-                  template: adminNoticeTemplates.dataRequest,
-                  variables: { studentId: profile.studentId },
-                });
-
-                return await tx.outboxEvent.create({
-                  data: {
-                    availableAt: input.now,
-                    payload: { ...event.payload },
-                    type: event.type,
-                  },
-                });
-              })
-            );
-
-            return {
-              actionTaken: request.actionTaken,
-              ageSchoolDays: 0,
-              createdAt: request.createdAt.toISOString(),
-              decidedAt: null,
-              decidedByName: null,
-              decision: request.decision,
-              details: request.details,
-              id: request.id,
-              overdue: false,
-              profileId: request.profileId,
-              status: request.status,
-              studentId: profile.studentId,
-              studentName: fullName(profile),
-              type: request.type,
-            };
+          await db.academicTerm.findFirst({
+            orderBy: { endDate: "desc" },
+            select: { endDate: true },
+            where: { status: "closed" },
           }),
       }),
+      (term) =>
+        term === null
+          ? Effect.succeed(null)
+          : Effect.map(
+              decodeRowEffect(endDateRowSchema, term, (cause) =>
+                reportingDatabaseError("could_not_read_the_closed_term", cause)
+              ),
+              (decoded) => ({ endsAt: decoded.endDate.toISOString() })
+            )
+    ),
+    listAccreditationCompliance: (filter) =>
+      dbResultCall(
+        "could_not_read_the_compliance_report",
+        async () => await listAccreditationData(db, filter)
+      ),
+    listAdviserWorkload: (filter) =>
+      dbResultCall(
+        "could_not_read_the_workload_report",
+        async () => await listAdviserWorkloadData(db, filter)
+      ),
+    listArchive: (filter) =>
+      dbResultCall(
+        "could_not_read_the_archive",
+        async () => await listArchiveData(db, filter)
+      ),
+    listCompanyEngagement: (filter) =>
+      dbResultCall(
+        "could_not_read_the_engagement_report",
+        async () => await listCompanyEngagementData(db, filter)
+      ),
+    listDataRequests: (input) =>
+      dbResultCall(
+        "could_not_read_the_data_requests",
+        async () => await listDataRequestsData(db, input)
+      ),
+    listDataRequestsForActor: (input) =>
+      dbResultCall(
+        "could_not_read_the_data_requests",
+        async () => await listDataRequestsForActorData(db, input)
+      ),
+    listStudentProgress: (filter) =>
+      dbResultCall(
+        "could_not_read_the_progress_report",
+        async () => await listStudentProgressData(db, filter)
+      ),
+    readAdminGlobal: (filter) =>
+      dbResultCall(
+        "could_not_read_the_admin_global_report",
+        async () => await readAdminGlobalData(db, filter)
+      ),
+    readAdminQueue: (input) =>
+      dbResultCall(
+        "could_not_read_the_admin_queue",
+        async () => await readAdminQueueData(db, input)
+      ),
+    readArchiveRecord: (input) =>
+      dbResultCall(
+        "could_not_read_the_archived_record",
+        async () => await readArchiveRecordData(db, input)
+      ),
+    readOjtAggregate: (filter) =>
+      dbResultCall(
+        "could_not_read_the_ojt_totals",
+        async () => await readOjtAggregateData(db, filter)
+      ),
+    submitDataRequest: (input) =>
+      dbResultCall(
+        "could_not_submit_the_data_request",
+        async () => await submitDataRequestData(db, input)
+      ),
+  };
+
+  return repository;
+};
+
+const runOnRepository = <A, E>(
+  use: (repository: ReportingRepositoryContract) => Effect.Effect<A, E>
+) => withActiveDatabase((db) => use(createReportingRepositoryFor(db)));
+
+export const createPrismaReportingRepository = () => {
+  const repository: ReportingRepositoryContract = {
+    archivePlacements: (input) =>
+      runOnRepository((repo) => repo.archivePlacements(input)),
+    decideDataRequest: (input) =>
+      runOnRepository((repo) => repo.decideDataRequest(input)),
+    latestClosedTerm: runOnRepository((repo) => repo.latestClosedTerm),
+    listAccreditationCompliance: (filter) =>
+      runOnRepository((repo) => repo.listAccreditationCompliance(filter)),
+    listAdviserWorkload: (filter) =>
+      runOnRepository((repo) => repo.listAdviserWorkload(filter)),
+    listArchive: (filter) =>
+      runOnRepository((repo) => repo.listArchive(filter)),
+    listCompanyEngagement: (filter) =>
+      runOnRepository((repo) => repo.listCompanyEngagement(filter)),
+    listDataRequests: (input) =>
+      runOnRepository((repo) => repo.listDataRequests(input)),
+    listDataRequestsForActor: (input) =>
+      runOnRepository((repo) => repo.listDataRequestsForActor(input)),
+    listStudentProgress: (filter) =>
+      runOnRepository((repo) => repo.listStudentProgress(filter)),
+    readAdminGlobal: (filter) =>
+      runOnRepository((repo) => repo.readAdminGlobal(filter)),
+    readAdminQueue: (input) =>
+      runOnRepository((repo) => repo.readAdminQueue(input)),
+    readArchiveRecord: (input) =>
+      runOnRepository((repo) => repo.readArchiveRecord(input)),
+    readOjtAggregate: (filter) =>
+      runOnRepository((repo) => repo.readOjtAggregate(filter)),
+    submitDataRequest: (input) =>
+      runOnRepository((repo) => repo.submitDataRequest(input)),
   };
 
   return repository;

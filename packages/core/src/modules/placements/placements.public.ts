@@ -3,6 +3,31 @@ import type { OjtTemplateRepository } from "./application/ports/ojt-template-rep
 import type { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
 import type { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
 
+export {
+  PlacementConflictError,
+  PlacementDatabaseError,
+  PlacementForbiddenError,
+  PlacementNotFoundError,
+  PlacementValidationError,
+  isPlacementError,
+  placementConflictError,
+  placementDatabaseError,
+  placementErrorFromIdentity,
+  placementForbiddenError,
+  placementNotFoundError,
+  placementValidationError,
+} from "./application/placement-errors";
+
+export type {
+  PlacementConflictReason,
+  PlacementDatabaseReason,
+  PlacementError,
+  PlacementForbiddenReason,
+  PlacementNotFoundReason,
+  PlacementValidationIssue,
+  PlacementValidationReason,
+} from "./application/placement-errors";
+
 export type AnnouncementRepositoryContract =
   typeof AnnouncementRepository.Service;
 
@@ -20,41 +45,6 @@ export {
   listClearances,
   requestClearance,
 } from "./application/clearance";
-
-export {
-  deleteFolderDraft,
-  readFolderDraft,
-  saveFolderDraft,
-} from "./application/folder-draft";
-
-export type {
-  FolderDraftHeldReason,
-  FolderDraftRead,
-} from "./application/folder-draft";
-
-export {
-  deleteJournalEntry,
-  listJournal,
-  saveJournalEntry,
-} from "./application/journal";
-
-export {
-  decideNarrativeReport,
-  listNarrativeQueue,
-  openPefForm,
-  readPlacementProgress,
-  submitNarrativeReport,
-} from "./application/narrative";
-
-export {
-  decideWar,
-  deleteWarDraft,
-  listWarQueue,
-  listWarReports,
-  saveWarDraft,
-  submitSignedWar,
-  warWeekEnd,
-} from "./application/war";
 
 export { reassignPlacementAdviser } from "./application/reassign-placement";
 
@@ -196,34 +186,14 @@ export type {
   ClearanceDetail,
   ClearanceEvidenceInput,
   ClearanceRow,
-  FolderDraftFileRow,
-  FolderDraftFiles,
-  FolderDraftRoute,
-  FolderDraftRow,
-  JournalRow,
-  NarrativeRow,
   OutsideHostInput,
-  PlacementProgress,
-  WarDayRow,
-  WarQueueRow,
-  WarReportRow,
-  WarSubmissionRow,
 } from "./application/ports/placement-workflow-repository";
-
-export { folderDraftRoutes } from "./application/ports/placement-workflow-repository";
 
 export type {
   ClearanceDecision,
   ClearanceEvidenceKind,
   ClearanceStatus,
   ClearanceSubmissionDecision,
-  GateResult,
-  HoursProgress,
-  NarrativeDecision,
-  NarrativeStatus,
-  WarDayInput,
-  WarDecision,
-  WarSubmissionStatus,
 } from "./domain/lcc-workflow";
 
 export {
@@ -232,20 +202,6 @@ export {
   clearanceEvidenceLabels,
   clearanceStatuses,
   clearanceSubmissionDecisions,
-  contentHashPattern,
-  endOfWeek,
-  hoursGate,
-  journalBodyMaxLength,
-  journalProblems,
-  minutesLabel,
-  narrativeStatuses,
-  startOfWeek,
-  warDayMaxMinutes,
-  warDayProblems,
-  warSubmissionStatuses,
-  warWeekMaxMinutes,
-  weekMinutes,
-  weekNumberFor,
 } from "./domain/lcc-workflow";
 
 export {
@@ -254,28 +210,12 @@ export {
   clearanceEvidenceSchema,
   clearanceStatusSchema,
   decideClearanceSchema,
-  decideNarrativeSchema,
-  decideWarSchema,
-  journalEntrySchema,
-  narrativeDecisionSchema,
-  placementProgressSchema,
   requestClearanceSchema,
-  submitNarrativeSchema,
-  submitSignedWarSchema,
-  warDaySchema,
-  warDecisionSchema,
-  warDraftSchema,
 } from "./placement-workflow.contract";
 
 export type {
   DecideClearancePayload,
-  DecideNarrativePayload,
-  DecideWarPayload,
-  JournalEntryPayload,
   RequestClearancePayload,
-  SubmitNarrativePayload,
-  SubmitSignedWarPayload,
-  WarDraftPayload,
 } from "./placement-workflow.contract";
 
 export { endPlacement } from "./application/end-placement";
@@ -311,3 +251,101 @@ export type {
   EndPlacementInput,
   PlacementListQuery,
 } from "./placements.contract";
+
+export {
+  readStudentPlacementDetail,
+  readStudentSchedule,
+} from "./application/records-placement";
+
+export type {
+  ClearanceState,
+  PlacementStageKey,
+  RecordsPlacementAction,
+  RecordsPlacementAttendance,
+  RecordsPlacementBlocker,
+  RecordsPlacementClearance,
+  RecordsPlacementHours,
+  ScheduleItem,
+  ScheduleItemKind,
+  StudentRecordsPlacementView,
+  StudentScheduleView,
+} from "./domain/records-placement-view";
+
+export {
+  acknowledgeStudentAnnouncement,
+  listStudentAnnouncements,
+  markStudentAnnouncementRead,
+  openStudentAnnouncementAttachment,
+  readStudentAnnouncement,
+} from "./application/announcement-feed";
+
+export type {
+  AnnouncementAttachmentAccess,
+  AnnouncementAttachmentSummary,
+  AnnouncementAudience,
+  AnnouncementAvailability,
+  AnnouncementFeedItem,
+  AnnouncementFeedRecord,
+  AnnouncementFeedResult,
+  AnnouncementFilterAudience,
+} from "./domain/announcement-feed-view";
+
+export { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository";
+
+export { RecordsPlacementRepository } from "./application/ports/records-placement-repository";
+
+export { createExternalRegistrationService } from "./external-registration.service";
+
+export type {
+  CompanyStepResult,
+  CreateDraftServiceInput,
+  ExternalConfirmationView,
+  ExternalDashboardView,
+  ExternalRequestDetailView,
+  ExternalRequestListItem,
+  SaveCompanyStepServiceInput,
+  SaveDocumentsServiceInput,
+} from "./application/external-registration";
+
+export {
+  acknowledgeSchema,
+  companyModes,
+  dateOrderProblem,
+  supervisorContactOf,
+  companyStepSchema,
+  createDraftNewSchema,
+  createDraftVerifiedSchema,
+  discardSchema,
+  evidenceSchema,
+  evidenceTypeLabels,
+  evidenceTypes,
+  externalCompanyReviewStatuses,
+  externalRequestMetadataSchema,
+  externalRequestStatuses,
+  internshipSchema,
+  newCompanySchema,
+  requestIdSchema,
+  supervisorSchema,
+  verifiedCompanySelectionSchema,
+  withdrawSchema,
+} from "./domain/external-registration";
+
+export type {
+  CompanyMode,
+  CompanyStepInput,
+  CreateDraftNewInput,
+  CreateDraftVerifiedInput,
+  DuplicateMatch,
+  DuplicateReason,
+  EvidenceInput,
+  EvidenceType,
+  ExternalCompanyReviewStatus,
+  ExternalRequestMetadata,
+  ExternalRequestStatus,
+  FeedbackSection,
+  InternshipInput,
+  NewCompanyInput,
+  SupervisorInput,
+  VerifiedCompanyOption,
+  WithdrawInput,
+} from "./domain/external-registration";

@@ -1,12 +1,11 @@
 <script lang="ts" module>
-	export { badgeVariants, type BadgeVariant } from "./variants.js";
+	import { badgeVariants, type BadgeVariant } from "./badge-variants.js";
+
+	export { badgeVariants, type BadgeVariant };
 </script>
 
 <script lang="ts">
-	import { cn } from '#lib/utils.js';
-import type { WithElementRef } from '#lib/utils.js';
-	import { badgeVariants } from './variants.js';
-import type { BadgeVariant } from './variants.js';
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLAnchorAttributes } from "svelte/elements";
 
 	let {

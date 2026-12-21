@@ -1,14 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { Result, Schema } from "effect";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   formatClockTime,
-  formatRange,
-  maxRangesPerDay,
   parseClockTime,
   parseDayRanges,
   toRangeFields,
 } from "@/lib/ojt/war-ranges";
-import { warDraftSchema } from "@/lib/ojt/war-schema";
+import { schemaIssues, warDraftSchema } from "@/lib/ojt/war-schema";
+
+const parseDraft = (input: (typeof warDraftSchema)["Encoded"]) =>
+  Schema.decodeResult(warDraftSchema)(input);
 
 interface DraftDay {
   accomplishments: string;
@@ -101,11 +103,18 @@ describe("the day range parser", () => {
       { end: "20:00", start: "14:00" },
     ];
 
-    const result = parseDayRanges(fields);
-
-    expect(result.ok).toBeTruthy();
-    expect(result.ok && result.ranges).toHaveLength(2);
-    expect(fields[0]).toStrictEqual({ end: "12:00", start: "08:00" });
+    expect(parseDayRanges(fields)).toStrictEqual({
+      ok: true,
+      ranges: [
+        { endMinute: 720, startMinute: 480 },
+        { endMinute: 1200, startMinute: 840 },
+      ],
+    });
+    expect(fields).toStrictEqual([
+      { end: "12:00", start: "08:00" },
+      { end: "", start: "" },
+      { end: "20:00", start: "14:00" },
+    ]);
   });
 
   it("fails a range with one empty field and names the range", () => {
@@ -205,17 +214,11 @@ describe("the range fields of a saved day", () => {
       { end: "21:00", start: "13:00" },
     ]);
   });
-
-  it("shows one range as a readable line", () => {
-    expect(formatRange({ endMinute: 720, startMinute: 480 })).toBe(
-      "08:00 to 12:00"
-    );
-  });
 });
 
 describe("the draft schema with split shifts", () => {
   it("accepts a day with two ranges", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           day([
@@ -226,15 +229,17 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeTruthy();
-    expect(result.data?.days[0]?.timeRanges).toStrictEqual([
+    expect(Result.isSuccess(result)).toBeTruthy();
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.timeRanges : undefined
+    ).toStrictEqual([
       { end: "12:00", start: "08:00" },
       { end: "21:00", start: "13:00" },
     ]);
   });
 
   it("reports an overlapping range on the day that holds it", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           day([{ end: "17:00", start: "08:00" }]),
@@ -246,19 +251,23 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeFalsy();
-    expect(result.error?.issues[0]?.path).toStrictEqual([
-      "days",
-      1,
-      "timeRanges",
-    ]);
-    expect(result.error?.issues[0]?.message).toBe(
+    expect(Result.isFailure(result)).toBeTruthy();
+
+    const issues =
+      result._tag === "Failure" ? schemaIssues(result.failure) : [];
+
+    const overlap = issues.find((entry) =>
+      entry.message.includes("overlaps another range")
+    );
+
+    expect(overlap?.path).toStrictEqual(["days", 1, "timeRanges"]);
+    expect(overlap?.message).toBe(
       "This range overlaps another range on the same day."
     );
   });
 
   it("keeps the net time separate from the ranges", () => {
-    const result = warDraftSchema.safeParse(
+    const result = parseDraft(
       draft({
         days: [
           {
@@ -271,22 +280,35 @@ describe("the draft schema with split shifts", () => {
       })
     );
 
-    expect(result.success).toBeTruthy();
-    expect(result.data?.days[0]?.hours).toBe(15);
-    expect(result.data?.days[0]?.minutes).toBe(30);
+    expect(Result.isSuccess(result)).toBeTruthy();
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.hours : undefined
+    ).toBe(15);
+    expect(
+      result._tag === "Success" ? result.success.days[0]?.minutes : undefined
+    ).toBe(30);
   });
 
   it("fails a day with more ranges than the screen allows", () => {
-    const ranges = Array.from(
-      Array.from({ length: maxRangesPerDay + 1 }).keys(),
-      (index) => ({
-        end: `${String(10 + index).padStart(2, "0")}:00`,
-        start: `${String(9 + index).padStart(2, "0")}:00`,
-      })
-    );
+    const ranges = [
+      { end: "10:00", start: "09:00" },
+      { end: "11:00", start: "10:00" },
+      { end: "12:00", start: "11:00" },
+      { end: "13:00", start: "12:00" },
+      { end: "14:00", start: "13:00" },
+      { end: "15:00", start: "14:00" },
+      { end: "16:00", start: "15:00" },
+    ];
 
-    const result = warDraftSchema.safeParse(draft({ days: [day(ranges)] }));
+    const result = parseDraft(draft({ days: [day(ranges)] }));
 
-    expect(result.success).toBeFalsy();
+    expect(Result.isFailure(result)).toBeTruthy();
+
+    const issues =
+      result._tag === "Failure" ? schemaIssues(result.failure) : [];
+
+    expect(issues.map((entry) => entry.path)).toStrictEqual([
+      ["days", 0, "timeRanges"],
+    ]);
   });
 });

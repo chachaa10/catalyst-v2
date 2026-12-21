@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 import type { StatusTone } from "#lib/components/app/types.js";
 
@@ -18,7 +18,9 @@ import type {
   WarWeekRow,
 } from "./views.js";
 
-const reviewReturnSchema = z.string().regex(/^\/adviser\/reviews(?:[?#]|$)/u);
+const reviewReturnSchema = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^\/adviser\/reviews(?:[?#]|$)/u))
+);
 
 export const reviewKinds = ["all", "folders", "war", "narratives"] as const;
 
@@ -111,9 +113,9 @@ export const reviewReturnHref = (
   from: string | null | undefined,
   fallback: string
 ) => {
-  const parsed = reviewReturnSchema.safeParse(from);
+  const parsed = Schema.decodeUnknownResult(reviewReturnSchema)(from);
 
-  return parsed.success ? parsed.data : fallback;
+  return Result.isSuccess(parsed) ? parsed.success : fallback;
 };
 
 export const reviewBackLink = (

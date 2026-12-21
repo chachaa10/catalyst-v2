@@ -5,10 +5,10 @@ import type {
 } from "@core/modules/identity/domain/permissions";
 import { grantKey } from "@core/modules/identity/domain/permissions";
 import type { Actor } from "@core/shared/actor";
-import { forbiddenError } from "@core/shared/errors";
 import type { ScopeType } from "@core/shared/roles";
 import { Effect } from "effect";
 
+import { identityForbiddenError } from "./identity-errors";
 import { DenialAuditWriter } from "./ports/denial-audit-writer";
 import { IdentityRepository } from "./ports/identity-repository";
 
@@ -53,8 +53,8 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
         targetType: input.targetType,
       });
 
-      return yield* forbiddenError(
-        "You do not have permission for this action."
+      return yield* identityForbiddenError(
+        "you_do_not_have_permission_for_this_action"
       );
     });
 

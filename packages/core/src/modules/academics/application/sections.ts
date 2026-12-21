@@ -1,8 +1,10 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { academicsValidationError } from "./academics-errors";
+import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
+import { inAcademicsTransaction } from "./transaction";
 
 export const listSections = Effect.fn("academics.listSections")(
   function* listSections(input: {
@@ -12,7 +14,7 @@ export const listSections = Effect.fn("academics.listSections")(
     search: string;
     termCode: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "section",
@@ -36,7 +38,7 @@ export const listSections = Effect.fn("academics.listSections")(
 
 export const getSection = Effect.fn("academics.getSection")(
   function* getSection(input: { actor: Actor; id: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "read",
       actor: input.actor,
       resource: "section",
@@ -52,30 +54,40 @@ export const getSection = Effect.fn("academics.getSection")(
 export const createSection = Effect.fn("academics.createSection")(
   function* createSection(input: {
     actor: Actor;
-    code: string;
     programCode: string;
+    sectionLetter: string;
     termCode: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "create",
       actor: input.actor,
       resource: "section",
       targetType: "section",
     });
+
+    const sectionLetter = input.sectionLetter.trim();
+
+    if (!/^[A-Za-z]$/u.test(sectionLetter)) {
+      return yield* academicsValidationError("section_letter_invalid");
+    }
+
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.createSection({
-      actorId: input.actor.userId,
-      code: input.code,
-      programCode: input.programCode,
-      termCode: input.termCode,
-    });
+    return yield* inAcademicsTransaction(
+      "create_section",
+      repository.createSection({
+        actorId: input.actor.userId,
+        programCode: input.programCode,
+        sectionLetter,
+        termCode: input.termCode,
+      })
+    );
   }
 );
 
 export const updateSection = Effect.fn("academics.updateSection")(
   function* updateSection(input: { actor: Actor; code: string; id: string }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section",
@@ -84,12 +96,15 @@ export const updateSection = Effect.fn("academics.updateSection")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.updateSection({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      code: input.code,
-      id: input.id,
-    });
+    return yield* inAcademicsTransaction(
+      "update_section",
+      repository.updateSection({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        code: input.code,
+        id: input.id,
+      })
+    );
   }
 );
 
@@ -99,7 +114,7 @@ export const archiveSection = Effect.fn("academics.archiveSection")(
     id: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section",
@@ -108,12 +123,15 @@ export const archiveSection = Effect.fn("academics.archiveSection")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.archiveSection({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "archive_section",
+      repository.archiveSection({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );
 
@@ -123,7 +141,7 @@ export const restoreSection = Effect.fn("academics.restoreSection")(
     id: string;
     reason: string;
   }) {
-    yield* authorize({
+    yield* authorizeAcademics({
       action: "update",
       actor: input.actor,
       resource: "section",
@@ -132,11 +150,14 @@ export const restoreSection = Effect.fn("academics.restoreSection")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.restoreSection({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      id: input.id,
-      reason: input.reason.trim(),
-    });
+    return yield* inAcademicsTransaction(
+      "restore_section",
+      repository.restoreSection({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        id: input.id,
+        reason: input.reason.trim(),
+      })
+    );
   }
 );

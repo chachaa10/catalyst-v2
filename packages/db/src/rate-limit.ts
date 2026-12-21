@@ -40,19 +40,19 @@ export const consumeRateLimit = async (
     { count: number; lastRequest: bigint }[]
   >`
     WITH expired AS (
-      DELETE FROM "rate_limit" WHERE "last_request" < ${expiry}
+      DELETE FROM "rate_limits" WHERE "last_request" < ${expiry}
     )
-    INSERT INTO "rate_limit" ("key", "count", "last_request")
+    INSERT INTO "rate_limits" ("rate_key", "count", "last_request")
     VALUES (${key}, 1, ${now})
-    ON CONFLICT ("key") DO UPDATE SET
+    ON CONFLICT ("rate_key") DO UPDATE SET
       "count" = CASE
-        WHEN "rate_limit"."last_request" <= ${cutoff} THEN 1
-        WHEN "rate_limit"."count" <= ${rule.max} THEN "rate_limit"."count" + 1
-        ELSE "rate_limit"."count"
+        WHEN "rate_limits"."last_request" <= ${cutoff} THEN 1
+        WHEN "rate_limits"."count" <= ${rule.max} THEN "rate_limits"."count" + 1
+        ELSE "rate_limits"."count"
       END,
       "last_request" = CASE
-        WHEN "rate_limit"."last_request" <= ${cutoff} THEN ${now}
-        ELSE "rate_limit"."last_request"
+        WHEN "rate_limits"."last_request" <= ${cutoff} THEN ${now}
+        ELSE "rate_limits"."last_request"
       END
     RETURNING "count", "last_request" AS "lastRequest"
   `;

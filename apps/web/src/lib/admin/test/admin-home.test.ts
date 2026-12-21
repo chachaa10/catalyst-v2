@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { adminSetupChecks, nextAdminAction } from "@/lib/admin/home";
 import type {
@@ -20,6 +20,7 @@ const factsOf: (overrides?: Partial<AdminSetupFacts>) => AdminSetupFacts = (
   overrides = {}
 ) => ({
   blockedAuditors: 0,
+  blockedCompanyManagers: 0,
   blockedCourses: 0,
   blockedPlacements: 0,
   blockedReviews: 0,

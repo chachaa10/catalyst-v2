@@ -1,18 +1,29 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 
-export const placementStatusSchema = z.enum(["active", "completed", "ended"]);
+export const placementStatusSchema = Schema.Literals([
+  "active",
+  "completed",
+  "ended",
+]);
 
-export const placementListQuerySchema = z.object({
-  search: z.string().max(120).default(""),
-  status: placementStatusSchema.optional(),
+export const placementListQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(placementStatusSchema),
 });
 
-export const endPlacementSchema = z.object({
-  effectiveDate: z.string().min(1),
-  placementId: z.string().min(1),
-  reason: z.string().min(1).max(2000),
+export const endPlacementSchema = Schema.Struct({
+  effectiveDate: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  placementId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(2000))
+  ),
 });
 
-export type PlacementListQuery = z.infer<typeof placementListQuerySchema>;
+export type PlacementListQuery = Schema.Schema.Type<
+  typeof placementListQuerySchema
+>;
 
-export type EndPlacementInput = z.infer<typeof endPlacementSchema>;
+export type EndPlacementInput = Schema.Schema.Type<typeof endPlacementSchema>;

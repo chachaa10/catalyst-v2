@@ -1,367 +1,134 @@
 <script lang="ts">
-  import type { VerificationCaseRow } from "@catalyst-v2/core/verification";
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
-  import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
+	import { resolve } from "$app/paths";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import Pager from "#lib/admin/components/pager.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
 
-  import {
-    Banner,
-    DataTable,
-    DataTablePagination,
-    EmptyState,
-    FilterBar,
-    FilterSubmit,
-    LiveRegion,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
-  import type { DataTableColumn } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { NativeSelect, NativeSelectOption } from "#lib/components/ui/native-select/index.js";
-  import { buildOptions } from "#lib/admin/filter-options.ts";
-  import { formatCount, formatDate, formatStatus, matchCount } from "#lib/admin/format.ts";
+	import type { PageData } from "./$types";
 
-  import { caseTone } from "./status-tone.js";
-  import type { PageProps } from "./$types";
+	interface Props {
+		data: PageData;
+	}
 
-  let { data }: PageProps = $props();
+	let { data }: Props = $props();
 
-  const cases = $derived(data.cases.ok ? data.cases.value : []);
+	type VerificationRow = (typeof data.page.rows)[number];
 
-  const filtered = $derived(Boolean(data.search) || Boolean(data.status));
+	const columns = [
+		{ id: "company", label: "Company", value: (row: VerificationRow) => row.companyName },
+		{ id: "status", label: "Status", value: (row: VerificationRow) => formatStatus(row.status) },
+		{
+			id: "company_manager",
+			label: "Company manager",
+			value: (row: VerificationRow) => row.company_managerName ?? "Unassigned",
+		},
+		{ id: "program", label: "Program", value: (row: VerificationRow) => row.programCode },
+		{ id: "term", label: "Term", value: (row: VerificationRow) => row.termCode },
+		{
+			id: "submitted",
+			label: "Submitted",
+			value: (row: VerificationRow) => (row.submittedAt ? formatDate(row.submittedAt) : "Not submitted"),
+		},
+		{ id: "age", label: "Age", align: "right", value: (row: VerificationRow) => row.ageDays },
+	] as const;
 
-  const countText = $derived(
-    `${data.total} ${data.total === 1 ? "case" : "cases"}${filtered ? " found" : ""}`
-  );
-
-  const announcementText = $derived(
-    matchCount(data.total, "case")
-  );
-
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
-
-  let announcement = $state("");
-
-  
-  beforeNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type === "form") {
-      announcement = "";
-    }
-  });
-
-  
-  afterNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type !== "form") {
-      return;
-    }
-
-    announcement = data.cases.ok ? announcementText : "";
-  });
-
-  
-  const viewHref = (nextPage: number, size: number) => {
-    const params = new URLSearchParams();
-
-    if (data.search) {
-      params.set("search", data.search);
-    }
-
-    if (data.status) {
-      params.set("status", data.status);
-    }
-
-    if (size !== 20) {
-      params.set("size", String(size));
-    }
-
-    if (nextPage > 1) {
-      params.set("page", String(nextPage));
-    }
-
-    const query = params.toString();
-
-    return query ? `/admin/verification?${query}` : "/admin/verification";
-  };
-
-  
-  let pendingSize = 0;
-
-  const changePage = (next: number) => {
-    const size = pendingSize || data.pageSize;
-    pendingSize = 0;
-    void goto(viewHref(next, size), { reset: false });
-  };
-
-  const changeSize = (size: number) => {
-    pendingSize = size;
-  };
-
-  const statusOptions = buildOptions("All states", [
-    "draft",
-    "submitted",
-    "approved",
-    "rejected",
-    "closed_unapproved",
-  ]);
-
-  const filterForm = createForm(() => ({
-    defaultValues: {
-      search: data.search,
-      size: String(data.pageSize),
-      status: data.status,
-    },
-    onSubmit: async ({ value }) => {
-      const params = new URLSearchParams();
-
-      if (value.search.trim()) {params.set("search", value.search.trim());}
-
-      if (value.status) {params.set("status", value.status);}
-
-      if (Number(value.size) !== 20) {params.set("size", value.size);}
-
-      const query = params.toString();
-      await goto(query ? `/admin/verification?${query}` : "/admin/verification");
-    },
-  }));
-
-  $effect(() => {
-    const { pageSize, search, status } = data;
-    untrack(() => {
-      filterForm.setFieldValue("search", search);
-      filterForm.setFieldValue("size", String(pageSize));
-      filterForm.setFieldValue("status", status);
-    });
-  });
-
-  const ageLabel = (caseRow: VerificationCaseRow) =>
-    formatCount(caseRow.ageDays, "day");
-
-  const columns = $derived<DataTableColumn<VerificationCaseRow>[]>([
-    {
-      cell: companyCell,
-      header: "Company",
-      key: "companyName",
-      sortable: true,
-      filterable: true,
-    },
-    {
-      cell: programCell,
-      header: "Program",
-      key: "programCode",
-      sortable: true,
-      filterable: true,
-      filterLabel: (value) => value.toUpperCase(),
-    },
-    {
-      cell: termCell,
-      header: "Term",
-      key: "termCode",
-      sortable: true,
-      filterable: true,
-      filterLabel: (value) => value.toUpperCase(),
-    },
-
-    {
-      cell: statusCell,
-      header: "State",
-      key: "status",
-      sortable: true
-    },
-
-    {
-      cell: auditorCell,
-      header: "Auditor",
-      key: "auditorName",
-      sortable: true,
-      filterable: true,
-    },
-    { cell: ageCell, header: "Age", key: "ageDays", sortable: true },
-  ]);
+	const statusOptions = [
+		{ label: "All statuses", value: "" },
+		{ label: "Draft", value: "draft" },
+		{ label: "Submitted", value: "submitted" },
+		{ label: "Approved", value: "approved" },
+		{ label: "Rejected", value: "rejected" },
+		{ label: "Closed unapproved", value: "closed_unapproved" },
+	];
 </script>
 
-{#snippet companyCell(caseRow: VerificationCaseRow)}
-  <a
-    class="text-sm font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    href={`/admin/verification/${caseRow.id}`}
-  >
-    {caseRow.companyName}
-  </a>
-{/snippet}
-
-{#snippet programCell(caseRow: VerificationCaseRow)}
-  <span class="text-sm uppercase text-muted-foreground">{caseRow.programCode}</span>
-{/snippet}
-
-{#snippet termCell(caseRow: VerificationCaseRow)}
-  <span class="text-sm uppercase text-muted-foreground">{caseRow.termCode}</span>
-{/snippet}
-
-{#snippet statusCell(caseRow: VerificationCaseRow)}
-  <StatusBadge
-    label={formatStatus(caseRow.status)}
-    tone={caseTone(caseRow.status)}
-  />
-{/snippet}
-
-{#snippet auditorCell(caseRow: VerificationCaseRow)}
-  {#if caseRow.auditorName}
-    <span class="text-sm text-foreground">{caseRow.auditorName}</span>
-  {:else}
-    <span class="text-sm text-muted-foreground">Not assigned</span>
-  {/if}
-{/snippet}
-
-{#snippet ageCell(caseRow: VerificationCaseRow)}
-  <span class="text-sm tabular-nums text-muted-foreground">
-    {ageLabel(caseRow)}
-  </span>
-{/snippet}
-
-{#snippet mobileCard(caseRow: VerificationCaseRow)}
-  <div class="grid gap-2">
-    <div class="flex items-start justify-between gap-3">
-      <div class="min-w-0">
-        <a
-          class="wrap-anywhere text-sm font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          href={`/admin/verification/${caseRow.id}`}
-        >{caseRow.companyName}</a>
-
-        <p
-          class="wrap-anywhere text-[13px] text-muted-foreground"
-        >
-          {caseRow.programCode.toUpperCase()} / {caseRow.termCode.toUpperCase()}
-        </p>
-      </div>
-      <StatusBadge
-        label={formatStatus(caseRow.status)}
-        tone={caseTone(caseRow.status)}
-      />
-    </div>
-    <p class="text-[13px] text-muted-foreground">
-      {caseRow.auditorName ?? "No auditor yet"} / {ageLabel(caseRow)}
-    </p>
-    <p class="text-[13px] text-muted-foreground">
-      Decision: {formatDate(caseRow.decisionDate)}
-    </p>
-  </div>
-{/snippet}
-
 <svelte:head>
-  <title>Verification cases | Catalyst</title>
+	<title>Verification cases · Catalyst</title>
 </svelte:head>
 
-<div class="grid min-w-0 gap-6">
-  <PageHeader title="Verification cases" description="Assign auditors to submitted cases and reopen rejected cases when needed." />
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Verification cases"
+		description="Company verification cases. Open a case to assign a company manager or reopen it."
+	/>
 
-  <FilterBar activeCount={Number(data.search !== "") + Number(data.status !== "")}>
-    {#snippet children()}
-      <form
-        action="/admin/verification"
-        aria-label="Filter cases"
-        class="grid w-full min-w-0 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]"
-        method="get"
-        onsubmit={(event) => {
-          event.preventDefault();
-          void filterForm.handleSubmit();
-        }}
-      >
-        {#if data.pageSize !== 20}
-          <filterForm.Field name="size">
-            {#snippet children(field)}
-              <input name={field.name} type="hidden" value={field.state.value} />
-            {/snippet}
-          </filterForm.Field>
-        {/if}
-        <filterForm.Field name="search">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-2 sm:col-span-2 xl:col-span-1">
-          <Label for="verification-search">Search</Label>
-          <Input class="h-12 bg-card" id="verification-search" name={field.name} onblur={field.handleBlur} oninput={(event) => field.handleChange(event.currentTarget.value)} placeholder="Company, program, or term" type="search" value={field.state.value} />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-        <filterForm.Field name="status">
-          {#snippet children(field)}
-        <div class="grid min-w-0 gap-2">
-          <Label for="verification-status">Status</Label>
-          <NativeSelect class="w-full bg-card [&_select]:h-12" id="verification-status" name={field.name} onblur={field.handleBlur} onchange={(event) => field.handleChange(event.currentTarget.value)} value={field.state.value}>
-            {#each statusOptions as option (option.value)}
-              <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
-            {/each}
-          </NativeSelect>
-        </div>
-          {/snippet}
-        </filterForm.Field>
-        <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
-          <FilterSubmit class="h-12" />
-          {#if filtered}
-            <Button class="h-12" href="/admin/verification" variant="ghost">Clear filters</Button>
-          {/if}
-        </div>
-      </form>
-    {/snippet}
-  </FilterBar>
+	<FilterBar
+		search={data.search}
+		searchLabel="Search cases (optional)"
+		searchPlaceholder="Search cases…"
+		status={data.status}
+		statuses={statusOptions}
+	/>
 
-  <section aria-labelledby="verification-results" class="grid min-w-0 gap-3">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h2 class="text-lg font-semibold tracking-tight" id="verification-results">Case register</h2>
-      {#if data.cases.ok}
-        <p class="text-sm tabular-nums text-muted-foreground">
-          {countText}
-        </p>
-      {/if}
-    </div>
+	{#if data.cases.ok}
+		{#if data.page.rows.length === 0}
+			<FeedbackState
+				kind="empty"
+				title="No cases match"
+				description="Try a different search or status."
+			/>
+		{:else}
+			{#snippet cell(verificationCase: VerificationRow, columnId: string)}
+				{#if columnId === "company"}
+					<a
+						class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						href={resolve("/(admin)/admin/verification/[id]", { id: verificationCase.id })}
+					>
+						{verificationCase.companyName}
+					</a>
+				{:else if columnId === "status"}
+					<StatusBadge label={formatStatus(verificationCase.status)} />
+				{:else if columnId === "company_manager"}
+					{#if verificationCase.company_managerName}
+						{verificationCase.company_managerName}
+					{:else}
+						<span class="text-muted-foreground">Unassigned</span>
+					{/if}
+				{:else if columnId === "program"}
+					{verificationCase.programCode}
+				{:else if columnId === "term"}
+					{verificationCase.termCode}
+				{:else if columnId === "submitted"}
+					{#if verificationCase.submittedAt}
+						{formatDate(verificationCase.submittedAt)}
+					{:else}
+						<span class="text-muted-foreground">Not submitted</span>
+					{/if}
+				{:else if columnId === "age"}
+					{verificationCase.ageDays} days
+				{/if}
+			{/snippet}
 
-    {#if !data.cases.ok}
-      <Banner
-        description={data.cases.failure.message}
-        title="The case register did not load"
-        tone="error"
-      >
-        {#snippet action()}
-          <Button href={retryHref} size="lg" variant="outline">Try again</Button>
-        {/snippet}
-      </Banner>
-    {:else if data.total === 0}
-      <EmptyState
-        description={filtered ? "Change the search or clear the filters to see more records." : "Cases appear here after an employer submits a company for verification."}
-        title={filtered ? "No matching cases" : "No verification cases yet"}
-      />
-    {:else}
-      <DataTable
-        caption="Case register"
-        captionHidden
-        columns={columns}
-        getRowId={(row) => row.id}
-        mobileCard={mobileCard}
-        page={data.page}
-        pageSize={data.pageSize}
-        rows={cases}
-      />
+			<FlexibleTable
+				rows={data.page.rows}
+				{columns}
+				rowKey={(row: VerificationRow) => row.id}
+				{cell}
+				label="Verification cases"
+				resultLabel={matchCount(data.page.total, "case")}
+				manual
+				statusColumn="status"
+			/>
+		{/if}
 
-      {#if data.total > data.pageSize}
-        <DataTablePagination
-          onPageChange={changePage}
-          onPageSizeChange={changeSize}
-          page={data.page}
-          pageSize={data.pageSize}
-          pageSizes={[10, 20, 50]}
-          total={data.total}
-        />
-      {/if}
-    {/if}
-  </section>
-
-  <LiveRegion message={announcement} />
+		<Pager
+			basePath="/admin/verification"
+			search={data.search}
+			status={data.status}
+			page={data.page.page}
+			pageCount={data.page.pageCount} size={data.page.size}
+		/>
+	{:else}
+		<FeedbackState
+			kind="error"
+			title="Cases did not load"
+			description={data.cases.message}
+			href="/admin/verification"
+			actionLabel="Retry"
+		/>
+	{/if}
 </div>

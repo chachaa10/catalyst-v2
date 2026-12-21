@@ -15,11 +15,11 @@ export const guardRole = <User extends GuardUser>(
   role: Role
 ) => {
   if (!data.user) {
-    redirect(307, "/login");
+    redirect(303, "/login");
   }
 
   if (!data.user.emailVerified) {
-    redirect(307, "/login?verify=1");
+    redirect(303, "/login?verify=1");
   }
 
   if (!data.actor || data.actor.role !== role) {
@@ -32,9 +32,112 @@ export const guardRole = <User extends GuardUser>(
 const roleHome = {
   admin: "/admin",
   adviser: "/adviser",
-  auditor: "/auditor",
+  company_manager: "/company-manager",
   employer: "/employer",
   student: "/student",
 } as const satisfies Record<Role, string>;
 
 export const roleHomeFor = (role: Role) => roleHome[role];
+
+export type RouteAccess =
+  | { kind: "private"; role: Role }
+  | { kind: "public" }
+  | { kind: "unknown" }
+  | { kind: "unmatched" };
+
+export type AccessDecision =
+  | { kind: "allow" }
+  | { kind: "forbidden" }
+  | { kind: "redirect"; location: string };
+
+const publicRoutes = new Set([
+  "/",
+  "/design-system",
+  "/forgot-password",
+  "/login",
+  "/logout",
+  "/privacy",
+  "/reset-password",
+  "/sign-up/employer",
+  "/terms-and-conditions",
+]);
+
+const privatePrefixes = new Map<string, Role>([
+  ["admin", "admin"],
+  ["adviser", "adviser"],
+  ["company-manager", "company_manager"],
+  ["employer", "employer"],
+  ["student", "student"],
+]);
+
+const routeGroup = /\([^/]+\)\//gu;
+
+export const canonicalRouteId = (routeId: string) =>
+  routeId.replaceAll(routeGroup, "");
+
+export const accessForRouteId = (routeId: string | null | undefined) => {
+  if (routeId === null || routeId === undefined || routeId.length === 0) {
+    return { kind: "unmatched" } as const satisfies RouteAccess;
+  }
+
+  const canonical = canonicalRouteId(routeId);
+
+  if (publicRoutes.has(canonical)) {
+    return { kind: "public" } as const satisfies RouteAccess;
+  }
+
+  const firstSegment = canonical.split("/").find(Boolean) ?? "";
+  const role = privatePrefixes.get(firstSegment);
+
+  if (role !== undefined) {
+    return { kind: "private", role } as const satisfies RouteAccess;
+  }
+
+  return { kind: "unknown" } as const satisfies RouteAccess;
+};
+
+export const decisionFor = (input: {
+  access: RouteAccess;
+  actor: Actor | null;
+  emailVerified: boolean;
+  hasSession: boolean;
+}) => {
+  if (input.access.kind === "public" || input.access.kind === "unmatched") {
+    return { kind: "allow" } as const satisfies AccessDecision;
+  }
+
+  if (!input.hasSession) {
+    return {
+      kind: "redirect",
+      location: "/login",
+    } as const satisfies AccessDecision;
+  }
+
+  if (!input.emailVerified) {
+    return {
+      kind: "redirect",
+      location: "/login?verify=1",
+    } as const satisfies AccessDecision;
+  }
+
+  if (input.actor === null) {
+    return {
+      kind: "redirect",
+      location: "/login",
+    } as const satisfies AccessDecision;
+  }
+
+  if (input.access.kind === "unknown") {
+    return { kind: "forbidden" } as const satisfies AccessDecision;
+  }
+
+  if (input.actor.role !== input.access.role) {
+    return { kind: "forbidden" } as const satisfies AccessDecision;
+  }
+
+  return { kind: "allow" } as const satisfies AccessDecision;
+};
+
+export const noStoreHeaders = {
+  "cache-control": "private, no-store",
+} as const;

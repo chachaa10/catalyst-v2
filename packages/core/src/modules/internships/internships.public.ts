@@ -1,4 +1,43 @@
 export {
+  InternshipConflictError,
+  InternshipDatabaseError,
+  InternshipForbiddenError,
+  InternshipNotFoundError,
+  InternshipValidationError,
+  internshipConflictError,
+  internshipDatabaseError,
+  internshipErrorFromIdentity,
+  internshipForbiddenError,
+  internshipNotFoundError,
+  internshipValidationError,
+  isInternshipError,
+} from "./application/internship-errors";
+
+export type {
+  InternshipConflictReason,
+  InternshipDatabaseReason,
+  InternshipError,
+  InternshipForbiddenReason,
+  InternshipNotFoundReason,
+  InternshipValidationReason,
+} from "./application/internship-errors";
+
+export {
+  createSavedSearch,
+  defaultDiscoveryCriteria,
+  deleteSavedSearch,
+  discoverPostings,
+  getDiscoveryPosting,
+  getVerifiedCompanyProfile,
+  listSavedBookmarks,
+  listSavedSearches,
+  listVerifiedCompanies,
+  renameSavedSearch,
+  setPostingBookmark,
+  updateSavedSearch,
+} from "./application/discovery";
+
+export {
   closePosting,
   createPosting,
   getPosting,
@@ -25,6 +64,7 @@ export type {
   PostingStatus,
   PublishBlock,
   PublishBlockCode,
+  PostingFieldProblemCode,
   WorkMode,
 } from "./domain/posting-policy";
 
@@ -36,6 +76,8 @@ export {
   postingAcceptance,
   postingDescriptionMinLength,
   postingFieldErrors,
+  postingFieldProblems,
+  postingFieldProblemCodes,
   postingSlotLimit,
   postingStatuses,
   postingTitleMinLength,
@@ -60,3 +102,84 @@ export type {
   PostingFormPayload,
   PostingListQuery,
 } from "./internships.contract";
+
+export type {
+  AllowanceFilter,
+  BookmarkAvailabilityState,
+  BookmarkMutationResult,
+  BookmarkRecord,
+  ClosingFilter,
+  CompanyDirectoryItem,
+  CompanyDirectoryQuery,
+  CompanyDirectoryResult,
+  CompanyProfileView,
+  CompanyPublicInfo,
+  DeletedSavedSearch,
+  DiscoveredPosting,
+  DiscoveryCriteria,
+  DiscoveryDocuments,
+  DiscoveryFacets,
+  DiscoveryMatchWeights,
+  DiscoveryPostingRecord,
+  DiscoveryPostingTab,
+  DiscoveryProfile,
+  DiscoveryQuery,
+  DiscoveryResult,
+  DiscoverySort,
+  DiscoveryTab,
+  DocumentRequirement,
+  EligibilityFilter,
+  EligibilityProblem,
+  EligibilityProblemCode,
+  EligibilityProblemFacts,
+  PostingEligibility,
+  PostingMatching,
+  SavedBookmarksResult,
+  SavedSearchRecord,
+  SavedSearchRenameResult,
+  SavedSearchView,
+  ScheduleCategory,
+  ScheduleFilter,
+  UnavailableBookmark,
+} from "./domain/discovery";
+
+export {
+  allowanceFilters,
+  bookmarkReasonLabel,
+  closingFilters,
+  discoveryDocuments,
+  discoveryTabs,
+  discoveryMatchWeights,
+  discoveryPageSize,
+  eligibilityFilters,
+  scheduleCategories,
+  scheduleCategoryLabels,
+  scheduleFilters,
+} from "./domain/discovery";
+
+export {
+  bookmarkToggleFormSchema,
+  dateInputOrEmptySchema,
+  dateInputSchema,
+  deleteSavedSearchFormSchema,
+  discoveryCriteriaSchema,
+  discoveryQuerySchema,
+  postingSlugSchema,
+  removeBookmarkFormSchema,
+  renameSavedSearchFormSchema,
+  savedSearchKeySchema,
+  savedSearchNameSchema,
+  saveSearchFormSchema,
+  updateSavedSearchFormSchema,
+} from "./discovery.contract";
+
+export type {
+  BookmarkToggleFormPayload,
+  DeleteSavedSearchFormPayload,
+  DiscoveryCriteriaPayload,
+  DiscoveryQueryPayload,
+  RemoveBookmarkFormPayload,
+  RenameSavedSearchFormPayload,
+  SaveSearchFormPayload,
+  UpdateSavedSearchFormPayload,
+} from "./discovery.contract";

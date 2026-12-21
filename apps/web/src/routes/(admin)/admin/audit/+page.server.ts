@@ -1,109 +1,123 @@
-import {
-  auditOutcomes,
-  auditTargetTypes,
-  listAudit,
-} from "@catalyst-v2/core/audit";
-import type { AuditRow } from "@catalyst-v2/core/audit";
-import { error } from "@sveltejs/kit";
+import { auditTargetTypes, listAudit } from "@catalyst-v2/core/audit";
+import type { AuditFilter, AuditRow } from "@catalyst-v2/core/audit";
 
-import { loadAdminActor } from "@/lib/server/admin-actor";
-import { appErrorMessage, appErrorStatus } from "@/lib/server/admin.server";
-import { runServerEffect } from "@/lib/server/effect-result.server";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import {
+  pageOf,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const pageSizes = new Set([20, 50, 100]);
-const defaultPageSize = 20;
+interface AuditFact {
+  action: string;
+  actorId: string | null;
+  actorName: string | null;
+  actorRole: string | null;
+  createdAt: string;
+  id: string;
+  outcome: string;
+  reason: string | null;
+  targetId: string | null;
+  targetType: string;
+}
 
-type ReadResult<T> =
-  | { ok: true; value: T }
-  | { failure: { message: string }; ok: false };
-
-const value = (raw: string | null) => (raw ?? "").trim();
-
-const oneOf = (raw: string | null, allowed: readonly string[]) => {
-  const text = value(raw);
-
-  return allowed.includes(text) ? text : "";
-};
-
-const pageOf = (raw: string | null) => {
-  const page = Math.trunc(Number(value(raw)));
-
-  return Number.isFinite(page) && page > 0 ? page : 1;
-};
-
-const sizeOf = (raw: string | null) => {
-  const size = Math.trunc(Number(value(raw)));
-
-  return pageSizes.has(size) ? size : defaultPageSize;
-};
-
-const failureOf = (cause: unknown) => {
-  const message = appErrorMessage(cause);
-  const status = appErrorStatus(cause);
-
-  if (status < 500) {
-    error(status, message);
-  }
-
-  return { message };
-};
-
-export const load = (async ({ request, url }) => {
-  const { actor } = await loadAdminActor(request.headers);
-
-  const filter = {
-    action: value(url.searchParams.get("action")),
-    actorId: value(url.searchParams.get("actorId")),
-    from: value(url.searchParams.get("from")),
-    outcome: oneOf(url.searchParams.get("outcome"), auditOutcomes),
-    targetId: value(url.searchParams.get("targetId")),
-    targetType: oneOf(url.searchParams.get("targetType"), auditTargetTypes),
-    to: value(url.searchParams.get("to")),
+const factOf = (row: AuditRow) => {
+  const fact: AuditFact = {
+    action: row.action,
+    actorId: row.actorId,
+    actorName: row.actorName,
+    actorRole: row.actorRole,
+    createdAt: row.createdAt.toISOString(),
+    id: row.id,
+    outcome: row.outcome,
+    reason: row.reason,
+    targetId: row.targetId,
+    targetType: row.targetType,
   };
 
-  const pageSize = sizeOf(url.searchParams.get("size"));
-  const requestedPage = pageOf(url.searchParams.get("page"));
+  return fact;
+};
 
-  const first = await runServerEffect(
-    listAudit({ actor, filter, limit: pageSize, page: requestedPage })
-  );
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
 
-  if (!first.ok) {
-    return {
-      filter,
-      outcomes: [...auditOutcomes],
-      page: 1,
-      pageSize,
-      rows: { failure: failureOf(first.error), ok: false as const },
-      targetTypes: [...auditTargetTypes],
-      total: 0,
-    };
+  const action = paramOf(url, "action");
+
+  const actorId = paramOf(url, "actorId");
+
+  const from = paramOf(url, "from");
+
+  const outcome = paramOf(url, "outcome");
+
+  const targetId = paramOf(url, "targetId");
+
+  const targetType = paramOf(url, "targetType");
+
+  const to = paramOf(url, "to");
+
+  const filter: AuditFilter = {};
+
+  if (action) {
+    filter.action = action;
   }
 
-  const { total } = first.value;
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const page = Math.min(requestedPage, pageCount);
+  if (actorId) {
+    filter.actorId = actorId;
+  }
 
-  const read =
-    page === requestedPage
-      ? first
-      : await runServerEffect(
-          listAudit({ actor, filter, limit: pageSize, page })
-        );
+  if (from) {
+    filter.from = from;
+  }
 
-  const rows: ReadResult<AuditRow[]> = read.ok
-    ? { ok: true, value: read.value.rows }
-    : { failure: failureOf(read.error), ok: false };
+  if (outcome) {
+    filter.outcome = outcome;
+  }
+
+  if (targetId) {
+    filter.targetId = targetId;
+  }
+
+  if (targetType) {
+    filter.targetType = targetType;
+  }
+
+  if (to) {
+    filter.to = to;
+  }
+
+  const limit = sizeOf(url.searchParams.get("size"));
+
+  const page = pageOf(url.searchParams.get("page"));
+
+  const result = await runServerEffect(
+    listAudit({ actor, filter, limit, page })
+  );
+
+  const read: ReadResult<AuditFact[]> = result.ok
+    ? { ok: true, value: result.value.rows.map(factOf) }
+    : readOf(result);
+
+  const total = result.ok ? result.value.total : 0;
+
+  const pageCount = Math.max(1, Math.ceil(total / limit));
 
   return {
-    filter,
-    outcomes: [...auditOutcomes],
+    action,
+    actorId,
+    audit: read,
+    from,
+    limit,
+    outcome,
     page,
-    pageSize,
-    rows,
+    pageCount,
+    targetId,
+    targetType,
     targetTypes: [...auditTargetTypes],
+    to,
     total,
   };
 }) satisfies PageServerLoad;

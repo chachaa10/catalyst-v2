@@ -1,149 +1,175 @@
 import {
   deactivateAccount,
+  deactivateAccountSchema,
+  listStaffAccounts,
   reactivateAccount,
 } from "@catalyst-v2/core/identity";
-import { deactivateAccountSchema } from "@catalyst-v2/core/identity/contract";
-import { fail } from "@sveltejs/kit";
+import type { StaffAccount } from "@catalyst-v2/core/identity";
+import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
-import { z } from "zod";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.ts";
+import {
+  failWith,
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+  textOf,
+} from "#lib/server/admin-load.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
+import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { loadCan } from "#lib/server/permission.ts";
-import { requestAdminActor } from "@/routes/admin/home.server.js";
+import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import { reactivateAccountSchema } from "./schema.js";
-import { readStaffData } from "./staff-data.server.js";
 
-export const load = (async ({ parent }) => {
-  const layout = await parent();
-  const { actor } = layout;
-  const data = await readStaffData(actor);
-  const can = loadCan(actor);
+interface StaffFact {
+  deactivatedAt: string | null;
+  email: string;
+  id: string;
+  name: string;
+  role: StaffAccount["role"];
+  scopeId: string | null;
+  scopeType: StaffAccount["scopeType"];
+  state: StaffAccount["state"];
+}
+
+interface StaffPage {
+  page: number;
+  pageCount: number;
+  rows: StaffFact[];
+  search: string;
+  size: number;
+  total: number;
+}
+
+const factOf = (row: StaffAccount) => {
+  const fact: StaffFact = {
+    deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
+    email: row.email,
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    scopeId: row.scopeId,
+    scopeType: row.scopeType,
+    state: row.state,
+  };
+
+  return fact;
+};
+
+const matchesSearch = (row: StaffFact, search: string) => {
+  const query = search.trim().toLowerCase();
+
+  if (query === "") {
+    return true;
+  }
+
+  return [row.name, row.email, row.role, row.state].some((field) =>
+    field.toLowerCase().includes(query)
+  );
+};
+
+const isException = (row: StaffFact) =>
+  row.state === "deactivated" &&
+  (row.role === "adviser" || row.role === "company_manager");
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+
+  const search = paramOf(url, "search");
+  const page = pageOf(url.searchParams.get("page"));
+  const size = sizeOf(url.searchParams.get("size"));
+
+  const result = await runServerEffect(listStaffAccounts({ actor }));
+
+  const facts = result.ok ? result.value.map(factOf) : [];
+
+  const exceptions = facts.filter(isException);
+
+  const filtered = facts.filter((row) => matchesSearch(row, search));
+
+  const sliced = pageSlice(filtered, page, size);
+
+  const mapped: ServerEffectResult<StaffPage> = result.ok
+    ? { ok: true, value: { ...sliced, search } }
+    : result;
 
   return {
-    ...data,
-    canDeactivate: can("account", "deactivate"),
-    canInvite: can("invitation", "create"),
-    canReactivate: can("account", "update"),
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
+    currentUserId: actor.userId,
+    exceptions,
+    search,
+    staff: readOf(mapped),
   };
 }) satisfies PageServerLoad;
 
-const isText = (value: FormDataEntryValue | null): value is string =>
-  Schema.is(Schema.String)(value);
+export const actions = {
+  deactivate: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-const fieldText = (form: FormData, name: string) => {
-  const value = form.get(name);
+    const formData = await request.formData();
 
-  return isText(value) ? value : "";
-};
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(deactivateAccountSchema)({
+        reason: textOf(formData, "reason"),
+        userId: textOf(formData, "userId"),
+      })
+    );
 
-export const actions: Actions = {
-  deactivate: async ({ locals, request }) => {
-    const actor = await requestAdminActor(locals);
-    const form = await request.formData();
-
-    const checked = deactivateAccountSchema.safeParse({
-      reason: fieldText(form, "reason"),
-      userId: fieldText(form, "userId"),
-    });
-
-    if (!checked.success) {
-      return fail(400, {
-        action: "deactivate" as const,
-        announce: "",
-        error: "Check the reason.",
-        errors: z.flattenError(checked.error).fieldErrors,
-        message: feedback.deactivateAccount.failure,
-        ok: false,
-      });
+    if (!decoded.ok) {
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(
       deactivateAccount({
         actor,
-        reason: checked.data.reason,
-        userId: checked.data.userId,
+        reason: decoded.value.reason,
+        userId: decoded.value.userId,
       })
     );
 
     if (!result.ok) {
-      const text = fill(feedback.deactivateAccount.failure, {
-        reason: appErrorMessage(result.error),
-      });
-
-      return fail(appErrorStatus(result.error), {
-        action: "deactivate" as const,
-        announce: text,
-        error: text,
-        message: text,
-        ok: false,
-      });
+      return failWith(result.error);
     }
 
-    return {
-      action: "deactivate" as const,
-      announce: feedback.deactivateAccount.announce,
-      message: feedback.deactivateAccount.success,
-      ok: true,
-      outcome: {
-        state: "deactivated" as const,
-        status: "changed" as const,
-        userId: checked.data.userId,
-      },
-    };
-  },
-  reactivate: async ({ locals, request }) => {
-    const actor = await requestAdminActor(locals);
-    const form = await request.formData();
-
-    const checked = reactivateAccountSchema.safeParse({
-      userId: fieldText(form, "userId"),
-    });
-
-    if (!checked.success) {
-      return fail(400, {
-        action: "reactivate" as const,
-        announce: "",
-        error: "Choose an account.",
-        message: "Choose an account.",
-        ok: false,
-      });
-    }
-
-    const result = await runServerEffect(
-      reactivateAccount({ actor, userId: checked.data.userId })
+    setFlash(
+      cookies,
+      "Staff account deactivated. The person can no longer sign in.",
+      {
+        changes: ["Account state: Active → Deactivated"],
+        title: "Staff account deactivated",
+      }
     );
 
-    if (!result.ok) {
-      const text = appErrorMessage(result.error);
+    return redirect(307, "/admin/staff");
+  },
+  reactivate: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-      return fail(appErrorStatus(result.error), {
-        action: "reactivate" as const,
-        announce: text,
-        error: text,
-        message: text,
-        ok: false,
-      });
+    const formData = await request.formData();
+
+    const userId = textOf(formData, "userId");
+
+    if (!userId) {
+      return fail(400, { error: "No staff account was selected." });
     }
 
-    return {
-      action: "reactivate" as const,
-      announce: "Account reactivated.",
-      message: "Account reactivated.",
-      ok: true,
-      outcome: {
-        state: "active" as const,
-        status: "changed" as const,
-        userId: checked.data.userId,
-      },
-    };
+    const result = await runServerEffect(reactivateAccount({ actor, userId }));
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(
+      cookies,
+      "Staff account reactivated. The person can sign in again.",
+      {
+        changes: ["Account state: Deactivated → Active"],
+        title: "Staff account reactivated",
+      }
+    );
+
+    return redirect(307, "/admin/staff#access-exceptions");
   },
-};
+} satisfies Actions;

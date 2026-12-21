@@ -1,135 +1,137 @@
-import {
-  createStudentAccounts,
-  listStudents,
-} from "@catalyst-v2/core/students";
-import { error, fail } from "@sveltejs/kit";
-import { z } from "zod";
+import { listStudents } from "@catalyst-v2/core/students";
+import type { StudentRow } from "@catalyst-v2/core/students";
+import { fail, redirect } from "@sveltejs/kit";
 
-import { fillCounts } from "#lib/feedback/counts.ts";
-import { feedback, fill } from "#lib/feedback/register.ts";
+import { sendMail } from "#lib/mail.server.ts";
 import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+  allOf,
+  failWith,
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
+import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { takeFlash } from "#lib/server/flash.server.ts";
-import { loadCan } from "#lib/server/permission.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
+import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.server.ts";
+import { settle } from "#lib/settle.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import { sendStudentAccountEmail } from "./mail.server.js";
+import { studentBatchSummary } from "./student-batch-summary.ts";
 
-const accountBatchSchema = z.object({
-  created: z.array(
-    z.object({
-      email: z.string(),
-      name: z.string(),
-      password: z.string(),
-      studentId: z.string(),
-    })
-  ),
-  skipped: z.array(z.object({ reason: z.string() })),
-});
+interface StudentsPage {
+  page: number;
+  pageCount: number;
+  rows: StudentRow[];
+  search: string;
+  size: number;
+  total: number;
+}
 
-export const load: PageServerLoad = async ({ cookies, request }) => {
-  const { actor } = await requireAdmin(request.headers);
-  const result = await runServerEffect(listStudents({ actor }));
+const studentMailer = async (input: {
+  email: string;
+  name: string;
+  password: string;
+  studentId: string;
+}) => {
+  const sent = await settle(
+    async () =>
+      await sendMail({
+        subject: "Your Catalyst account",
+        text: [
+          `Hello ${input.name},`,
+          "",
+          "Your Catalyst student account is ready.",
+          `Student ID: ${input.studentId}`,
+          `Email: ${input.email}`,
+          `Temporary password: ${input.password}`,
+          "",
+          "Sign in and change your password.",
+        ].join("\n"),
+        to: input.email,
+      })
+  );
 
-  if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
-  }
-
-  const can = loadCan(actor);
-
-  return {
-    canCreateAccount: can("account", "create"),
-    canImport: can("student", "import"),
-    flash: takeFlash(cookies),
-    rows: result.value,
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
-  };
+  return sent.ok;
 };
 
-export const actions: Actions = {
-  createAccounts: async ({ request }) => {
+const matchesSearch = (row: StudentRow, search: string) => {
+  const query = search.trim().toLowerCase();
+
+  const fields = [
+    row.name,
+    row.studentId,
+    row.email,
+    row.programCode,
+    row.sectionCode,
+    row.sectionCourse,
+  ];
+
+  return fields.some((field) => field.toLowerCase().includes(query));
+};
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+
+  const search = paramOf(url, "search");
+  const page = pageOf(url.searchParams.get("page"));
+  const size = sizeOf(url.searchParams.get("size"));
+
+  const result = await runServerEffect(listStudents({ actor }));
+
+  const filtered = result.ok
+    ? result.value.filter((row) => matchesSearch(row, search))
+    : [];
+
+  const sliced = pageSlice(filtered, page, size);
+
+  const mapped: ServerEffectResult<StudentsPage> = result.ok
+    ? { ok: true, value: { ...sliced, search } }
+    : result;
+
+  return { search, students: readOf(mapped) };
+}) satisfies PageServerLoad;
+
+export const actions = {
+  createAccounts: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const data = await request.formData();
-    const profileIds = data.getAll("profileIds").map(String);
+
+    const formData = await request.formData();
+
+    const profileIds = allOf(formData, "profileId");
 
     if (profileIds.length === 0) {
-      return {
-        announce: "No student selected. No accounts created.",
-        batch: null,
-        message: null,
-        notice: "No student selected. No accounts created.",
-        unchanged: true,
-      };
+      return fail(400, { error: "Select at least one student." });
     }
 
-    const result = await runServerEffect(
-      createStudentAccounts({ actor, profileIds })
+    const result = await createStudentAccountsWithMail(
+      actor,
+      profileIds,
+      studentMailer
     );
 
     if (!result.ok) {
-      const text = fill(feedback.createAccounts.failure, {
-        reason: appErrorMessage(result.error),
-      });
-
-      return fail(appErrorStatus(result.error), {
-        announce: text,
-        batch: null,
-        message: text,
-        notice: null,
-      });
+      return failWith(result.error);
     }
 
-    const parsed = accountBatchSchema.safeParse(result.value);
-
-    if (!parsed.success) {
-      return fail(500, {
-        announce: "Accounts could not be created. Try again.",
-        batch: null,
-        message: "Accounts could not be created. Try again.",
-        notice: null,
+    if (result.unchanged || result.batch === null) {
+      setFlash(cookies, "No student was selected.", {
+        title: "No student selected",
+        tone: "warning",
       });
+
+      return redirect(307, "/admin/students");
     }
 
-    const created = await Promise.all(
-      parsed.data.created.map(async (row) => ({
-        email: row.email,
-        mailed: await sendStudentAccountEmail({
-          email: row.email,
-          name: row.name,
-          password: row.password,
-          studentId: row.studentId,
-        }),
-        studentId: row.studentId,
-      }))
-    );
+    setFlash(cookies, studentBatchSummary(result.batch), {
+      surface: "alert",
+      title: "Student accounts processed",
+      tone: result.batch.skipped > 0 ? "warning" : "success",
+    });
 
-    const batch = {
-      created: created.length,
-      mailed: created.filter((row) => row.mailed).length,
-      rows: created,
-      skipped: parsed.data.skipped.length,
-      total: created.length + parsed.data.skipped.length,
-      withoutEmail: parsed.data.skipped.filter((row) =>
-        row.reason.includes("email")
-      ).length,
-    };
-
-    const counts = [batch.created, batch.total, batch.withoutEmail];
-
-    return {
-      announce: fillCounts(feedback.createAccounts.announce, counts),
-      batch,
-      message: null,
-      notice: fillCounts(feedback.createAccounts.success, counts),
-      unchanged: false,
-    };
+    return redirect(307, "/admin/students");
   },
-};
+} satisfies Actions;

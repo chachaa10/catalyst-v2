@@ -4,19 +4,25 @@
   "exports": {
     ".": "./src/index.ts",
     "./academics": "./src/modules/academics/academics.public.ts",
+    "./academics-client": "./src/modules/academics/academics.client.ts",
     "./applications": "./src/modules/applications/applications.public.ts",
     "./applications/contract": "./src/modules/applications/applications.contract.ts",
     "./audit": "./src/modules/audit/audit.public.ts",
     "./documents": "./src/modules/documents/documents.public.ts",
     "./documents/contract": "./src/modules/documents/documents.contract.ts",
     "./identity": "./src/modules/identity/identity.public.ts",
+    "./identity-client": "./src/modules/identity/identity.client.ts",
     "./internships": "./src/modules/internships/internships.public.ts",
     "./internships/contract": "./src/modules/internships/internships.contract.ts",
     "./identity/contract": "./src/modules/identity/identity.contract.ts",
     "./notifications": "./src/modules/notifications/notifications.public.ts",
     "./organizations": "./src/modules/organizations/organizations.public.ts",
     "./placements": "./src/modules/placements/placements.public.ts",
+    "./placements-client": "./src/modules/placements/placements.client.ts",
+    "./requirements": "./src/modules/requirements/requirements.public.ts",
+    "./ojt-records": "./src/modules/ojt-records/ojt-records.public.ts",
     "./reporting": "./src/modules/reporting/reporting.public.ts",
+    "./requests": "./src/modules/requests/requests.public.ts",
     "./reporting/contract": "./src/modules/reporting/reporting.contract.ts",
     "./students": "./src/modules/students/students.public.ts",
     "./students/contract": "./src/modules/students/students.contract.ts",
@@ -24,15 +30,18 @@
     "./layers": "./src/layers.ts",
     "./shared/errors": "./src/shared/errors.ts",
     "./shared/keys": "./src/shared/keys.ts",
+    "./transaction": "./src/shared/transaction.ts",
     "./academics/contract": "./src/modules/academics/academics.contract.ts"
   },
   "scripts": {
-    "check-types": "bun check --no-script -p tsconfig.test.json"
+    "typecheck": "bun check --no-script -p tsconfig.test.json"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
     "effect": "catalog:",
-    "zod": "catalog:"
+    "files-sdk": "^3.2.1"
   }
 }

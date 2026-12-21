@@ -1,205 +1,377 @@
 <script lang="ts">
-  import { afterNavigate } from "$app/navigation";
-  import { navigating, page } from "$app/state";
-  import Bell from "@lucide/svelte/icons/bell";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import LogOut from "@lucide/svelte/icons/log-out";
-  import Menu from "@lucide/svelte/icons/menu";
-  import Monitor from "@lucide/svelte/icons/monitor";
-  import Moon from "@lucide/svelte/icons/moon";
-  import Sun from "@lucide/svelte/icons/sun";
-  import WifiOff from "@lucide/svelte/icons/wifi-off";
-  import { mode, resetMode, toggleMode, userPrefersMode } from "mode-watcher";
-  import { onMount, setContext } from "svelte";
+	import { enhance } from "$app/forms";
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { navigating, page } from "$app/state";
+	import * as Alert from "#lib/components/ui/alert/index.js";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Sheet from "#lib/components/ui/sheet/index.js";
+	import { Toaster } from "#lib/components/ui/sonner/index.js";
+	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+	import BellIcon from "@hugeicons/core-free-icons/BellIcon";
+	import LogOutIcon from "@hugeicons/core-free-icons/LogOutIcon";
+	import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
+	import Moon01Icon from "@hugeicons/core-free-icons/Moon01Icon";
+	import Sun01Icon from "@hugeicons/core-free-icons/Sun01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { ModeWatcher, mode, toggleMode } from "mode-watcher";
+	import type { Snippet } from "svelte";
 
-  import AdminBrand from "#lib/admin/components/brand.svelte";
-  import WorkspaceNav from "#lib/admin/components/workspace-nav.svelte";
-  import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts";
-  import { adminPageIcon } from "#lib/admin/page-icons.ts";
-  import SignOutForm from "#lib/auth/sign-out-form.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-  } from "#lib/components/ui/dropdown-menu/index.js";
-  import { sectionOfPath } from "#lib/navigation/work-nav.ts";
+	import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts";
+	import { adminPageIcon } from "#lib/admin/page-icons.ts";
+	import { actionToast } from "#lib/feedback/action-toast.ts";
+	import { workSections } from "#lib/navigation/work-nav.ts";
+	import { settle } from "#lib/settle.ts";
 
-  import "./workspace.css";
-  import type { LayoutProps } from "./$types";
+	import type { LayoutData } from "./$types";
 
-  let { data, children }: LayoutProps = $props();
+	interface Props {
+		data: LayoutData;
+		children: Snippet;
+	}
 
-  let mobileNav = $state<HTMLDetailsElement>();
-  let offline = $state(false);
+	let { data, children }: Props = $props();
 
-  const pathname = $derived(page.url.pathname);
-  const crumbs = $derived(buildBreadcrumbs(pathname));
-  const group = $derived(groupForPath(pathname));
-  const section = $derived(sectionOfPath("admin", pathname));
-  const displayName = $derived(data.user.name || data.user.email.split("@")[0] || "Admin");
-  const initial = $derived([...displayName][0]?.toLocaleUpperCase() ?? "A");
+	const pathname = $derived(page.url.pathname);
+	const crumbs = $derived(buildBreadcrumbs(pathname));
+	const group = $derived(groupForPath(pathname));
+	const sections = workSections.admin;
 
-  setContext("admin-page-icon", {
-    get current() {
-      return adminPageIcon(pathname);
-    },
-  });
+	const navModel = $derived(
+		sections.map((section) => ({
+			id: section.id,
+			label: section.label,
+			pages: section.pages.map((item) => ({
+				href: item.href,
+				icon: adminPageIcon(item.href),
+				label: item.label,
+			})),
+		})),
+	);
 
-  const checkConnection = () => {
-    offline = !navigator.onLine;
-  };
+	const displayName = $derived(data.user.name || data.user.email.split("@")[0] || "Admin");
 
-  onMount(checkConnection);
+	let mobileNavOpen = $state(false);
+	let busySignOut = $state(false);
 
-  afterNavigate(({ shallow, type }) => {
-    if (shallow && type === "goto") {
-      return;
-    }
+	const isActive = (href: string) => {
+		if (href === "/admin") {
+			return pathname === "/admin";
+		}
 
-    if (mobileNav) {
-      mobileNav.open = false;
-    }
-  });
+		return pathname === href || pathname.startsWith(`${href}/`);
+	};
 
+	$effect(() => {
+		if (pathname) {
+			mobileNavOpen = false;
+		}
+	});
+
+	let firedFlashKey = $state("");
+	let dismissedFlashKey = $state("");
+
+	const flashKey = $derived(data.flash ? JSON.stringify(data.flash) : "");
+	const flashChanges = $derived(data.flash?.changes ?? []);
+
+	const showChangesAlert = $derived(
+		data.flash !== null &&
+		flashKey !== dismissedFlashKey &&
+		data.flash.surface === "alert",
+	);
+
+	$effect(() => {
+		const { flash } = data;
+
+		if (flash === null || flash.surface === "alert" || flashKey === firedFlashKey) {
+			return;
+		}
+
+		firedFlashKey = flashKey;
+		actionToast(flash);
+	});
 </script>
 
+{#snippet brand()}
+	<img src="/catalyst-logo.png" alt="" class="size-11 shrink-0 object-contain" />
+	<div class="min-w-0">
+		<p class="text-xl leading-6 font-bold">Catalyst</p>
+		<p class="truncate text-xs leading-4 text-muted-foreground">Admin workspace</p>
+	</div>
+{/snippet}
+
+{#snippet navLinks()}
+	{#each navModel as section, sectionIndex (section.id)}
+		<div
+			data-group={section.id}
+			class={sectionIndex === 0 ? "admin-nav-group" : "admin-nav-group mt-3"}
+		>
+			{#if section.id !== "home"}
+				<p
+					class="px-2 pb-1.5 text-[11px] leading-4 font-semibold tracking-[0.08em] text-muted-foreground uppercase"
+				>
+					{section.label}
+				</p>
+			{/if}
+			<ul class="flex flex-col gap-0.5">
+				{#each section.pages as item (item.href)}
+					<li>
+						<a
+							href={resolve(toAppPath(item.href))}
+							aria-current={isActive(item.href) ? "page" : undefined}
+							onclick={() => {
+								mobileNavOpen = false;
+							}}
+							class="flex h-11 items-center gap-2 rounded-[8px] px-2.5 text-sm no-underline lg:h-[35px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 {isActive(
+								item.href,
+							)
+								? 'bg-(--admin-group-soft) font-semibold text-(color:--admin-group-ink)'
+								: 'text-muted-foreground hover:bg-(--admin-group-soft)/45 hover:text-foreground'} motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out"
+						>
+							<span
+								aria-hidden="true"
+								class="grid size-6 shrink-0 place-items-center rounded-[8px] {isActive(
+									item.href,
+								)
+									? 'text-(color:--admin-group-ink)'
+									: 'bg-[var(--admin-group-soft)] text-[var(--admin-group-ink)]'}"
+							>
+								<HugeiconsIcon icon={item.icon} class="size-4" />
+							</span>
+							{item.label}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/each}
+{/snippet}
+
+{#snippet userFooter()}
+	<p class="truncate text-sm font-medium">{displayName}</p>
+	<p class="truncate text-xs text-muted-foreground">{data.user.email}</p>
+	<form
+		novalidate
+		method="POST"
+		action="/logout"
+		use:enhance={() => {
+			busySignOut = true;
+
+			return async ({ update }) => {
+				const outcome = await settle(() => update());
+				busySignOut = false;
+
+				if (!outcome.ok) {
+					throw outcome.error;
+				}
+			};
+		}}
+		class="mt-2"
+	>
+		<Button
+			type="submit"
+			variant="outline"
+			class="w-full justify-start"
+			aria-label="Sign out"
+			disabled={busySignOut}
+			aria-busy={busySignOut}
+		>
+			<HugeiconsIcon icon={LogOutIcon} class="size-4" aria-hidden="true" />
+			<span>{busySignOut ? "Signing out…" : "Sign out"}</span>
+		</Button>
+	</form>
+{/snippet}
+
 <svelte:head>
-  <title>{pathname === "/admin" ? "Admin workspace" : crumbs.at(-1)?.label ?? "Admin"} · Catalyst</title>
+	<title>{pathname === "/admin" ? "Admin workspace" : (crumbs.at(-1)?.label ?? "Admin")} · Catalyst</title>
 </svelte:head>
 
-<svelte:window
-  ononline={checkConnection}
-  onoffline={checkConnection}
-></svelte:window>
+<ModeWatcher />
 
-<div class="admin-workspace bg-background text-foreground" data-group={group}>
-  {#if navigating.to}
-    <div class="admin-progress" aria-hidden="true"></div>
-  {/if}
+<Toaster position="bottom-right" richColors closeButton />
 
-  <a href="#admin-content" class="admin-skip sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-foreground">Skip to content</a>
+<div
+	class="admin-shell min-h-screen bg-background text-foreground lg:grid lg:grid-cols-[244px_minmax(0,1fr)]"
+	data-group={group}
+>
+	{#if navigating.to}
+		<div
+			class="fixed inset-x-0 top-0 z-50 h-0.5 bg-primary motion-safe:animate-pulse"
+			aria-hidden="true"
+		></div>
+	{/if}
 
-  <aside
-    class="admin-rail hidden min-w-0 border-e border-border bg-card lg:block"
-    aria-label="Admin sidebar"
-  >
-    <div class="p-4"><AdminBrand /></div>
-    <WorkspaceNav pathname={pathname} section={section} />
-  </aside>
+	<a
+		href="#admin-content"
+		class="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-card focus:px-4 focus:py-2 focus:text-sm focus:font-semibold"
+	>
+		Skip to content
+	</a>
 
-  <div class="admin-column min-w-0">
-    <header class="admin-header border-b border-border bg-card">
-      <div class="admin-masthead mx-auto flex min-h-16 max-w-[75rem] flex-wrap items-center gap-x-4 gap-y-1 py-2">
-        <div class="min-w-0 flex-1 lg:hidden">
-          <AdminBrand compact />
-        </div>
+	<aside
+		class="sticky top-0 hidden h-svh flex-col border-e border-border bg-card lg:flex"
+		aria-label="Admin"
+	>
+		<div class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+			{@render brand()}
+		</div>
 
-        <nav aria-label="Breadcrumb" class="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
-          <ol class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-            {#each crumbs as crumb, index (index)}
-              <li class="flex min-w-0 items-center gap-1.5">
-                {#if index > 0}
-                  <ChevronRight class="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
-                {/if}
-                {#if index === crumbs.length - 1}
-                  <span aria-current="page" class="font-semibold wrap-anywhere text-foreground">{crumb.label}</span>
-                {:else if crumb.href}
-                  <a href={crumb.href} class="inline-flex min-h-11 items-center rounded-md underline decoration-transparent underline-offset-4 hover:decoration-current">{crumb.label}</a>
-                {:else}
-                  <span>{crumb.label}</span>
-                {/if}
-              </li>
-            {/each}
-          </ol>
-        </nav>
+		<nav class="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4" aria-label="Admin sections">
+			{@render navLinks()}
+		</nav>
 
-        <div class="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
-          <Button href="/admin?notice=failed#failed-notices" variant="ghost" size="lg" title="Failed notices" aria-label="Failed notices" class="px-2.5 sm:px-3">
-            <Bell class="size-5" aria-hidden="true" />
-            <span class="hidden sm:inline">Notices</span>
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger>
-              {#snippet child({ props })}
-                <Button {...props} variant="ghost" size="lg" aria-label="Account menu" title="Account menu" class="px-2">
-                  <span class="grid size-8 shrink-0 place-items-center rounded-full bg-muted font-semibold text-foreground" aria-hidden="true">{initial}</span>
-                  <span class="hidden max-w-40 truncate md:block">{displayName}</span>
-                  <ChevronDown class="hidden size-4 sm:block" aria-hidden="true" />
-                </Button>
-              {/snippet}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-64 max-w-[calc(100vw-2rem)] motion-reduce:animate-none">
-              <DropdownMenuLabel>
-                <span class="block font-semibold wrap-anywhere">{displayName}</span>
-                <span class="block font-normal wrap-anywhere text-muted-foreground">{data.user.email}</span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem class="min-h-11 gap-2" onSelect={toggleMode}>
-                {#if mode.current === "dark"}
-                  <Sun class="size-4" aria-hidden="true" />
-                  Use light mode
-                {:else}
-                  <Moon class="size-4" aria-hidden="true" />
-                  Use dark mode
-                {/if}
-              </DropdownMenuItem>
-              {#if userPrefersMode.current !== "system"}
-                <DropdownMenuItem class="min-h-11 gap-2" onSelect={resetMode}>
-                  <Monitor class="size-4" aria-hidden="true" />
-                  Use system setting
-                </DropdownMenuItem>
-              {/if}
-              <DropdownMenuSeparator />
-              {#each [
-                { href: "/admin/settings/profile", label: "Profile" },
-                { href: "/admin/settings/security", label: "Security" },
-                { href: "/privacy", label: "Privacy statement" },
-                { href: "/terms-and-conditions", label: "Terms and conditions" },
-              ] as item (item.href)}
-                <DropdownMenuItem>
-                  {#snippet child({ props })}
-                    <a {...props} href={item.href} class="flex min-h-11 w-full items-center">{item.label}</a>
-                  {/snippet}
-                </DropdownMenuItem>
-              {/each}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>
-                {#snippet child({ props })}
-                  <div {...props} class="flex min-h-11 items-center gap-2">
-                    <LogOut class="size-4" aria-hidden="true" />
-                    <SignOutForm variant="ghost" />
-                  </div>
-                {/snippet}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+		<div class="border-t border-border px-4 py-3">
+			{@render userFooter()}
+		</div>
+	</aside>
 
-      <details bind:this={mobileNav} class="admin-mobile-nav border-t border-border lg:hidden">
-        <summary class="admin-masthead flex min-h-11 cursor-pointer list-none items-center gap-2 font-semibold focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-          <Menu class="size-5 shrink-0" aria-hidden="true" />
-          Admin navigation
-          <ChevronDown class="admin-chevron ms-auto size-4 shrink-0" aria-hidden="true" />
-        </summary>
-        <WorkspaceNav pathname={pathname} section={section} />
-      </details>
-    </header>
+	<div class="min-w-0">
+		<header class="sticky top-0 z-40 h-14 border-b border-border bg-card">
+			<div class="flex h-full items-center gap-3 px-[18px] lg:px-5">
+				<Sheet.Root bind:open={mobileNavOpen}>
+					<Sheet.Trigger>
+						{#snippet child({ props })}
+							<Button
+								variant="ghost"
+								size="icon"
+								class="size-11 shrink-0 lg:hidden"
+								{...props}
+								aria-label="Open navigation"
+							>
+								<HugeiconsIcon icon={Menu01Icon} class="size-5" aria-hidden="true" />
+							</Button>
+						{/snippet}
+					</Sheet.Trigger>
+					<Sheet.Content
+						side="left"
+						class="flex w-[244px] max-w-[85vw] flex-col gap-0 bg-card p-0 text-card-foreground"
+					>
+						<Sheet.Header class="sr-only">
+							<Sheet.Title>Admin navigation</Sheet.Title>
+							<Sheet.Description>Admin sections and sign out.</Sheet.Description>
+						</Sheet.Header>
+						<div class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 pr-12">
+							{@render brand()}
+						</div>
+						<nav class="min-h-0 flex-1 overflow-y-auto px-3 pt-3 pb-4" aria-label="Admin sections">
+							{@render navLinks()}
+						</nav>
+						<div class="border-t border-border px-4 py-3">
+							{@render userFooter()}
+						</div>
+					</Sheet.Content>
+				</Sheet.Root>
 
-    <main id="admin-content" tabindex="-1" class="admin-main mx-auto w-full min-w-0 max-w-[75rem]">
-      <div class="sr-only" role="status">{navigating.to ? "Loading page…" : ""}</div>
-      {#if offline}
-        <p role="status" class="mb-6 flex items-start gap-2 rounded-md bg-warning-soft p-4 text-warning-ink">
-          <WifiOff class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-          <span><strong>You are offline.</strong> Keep this page open and wait until you reconnect before submitting changes.</span>
-        </p>
-      {/if}
-      {@render children()}
-    </main>
-  </div>
+				<nav aria-label="Breadcrumb" class="min-w-0 flex-1">
+					<ol class="flex min-w-0 items-center gap-1.5 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
+						{#each crumbs as crumb, index (index)}
+							<li class="flex min-w-0 items-center gap-1.5">
+								{#if index > 0}
+									<HugeiconsIcon icon={ArrowRight01Icon} class="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
+								{/if}
+								{#if index === crumbs.length - 1}
+									<span aria-current="page" class="truncate font-semibold text-foreground">{crumb.label}</span>
+								{:else if crumb.href}
+									<a
+										href={resolve(toAppPath(crumb.href))}
+										class="inline-flex h-11 max-w-40 items-center truncate rounded-md underline decoration-transparent underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										{crumb.label}
+									</a>
+								{:else}
+									<span class="truncate">{crumb.label}</span>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				</nav>
+
+				<div class="ms-auto flex shrink-0 items-center gap-2">
+					{#if data.term}
+						<p class="hidden max-w-56 truncate text-sm text-muted-foreground md:block">
+							{data.term.name} · {data.term.state}
+						</p>
+					{/if}
+					<a
+						href={resolve("admin#failed-notices")}
+						class="relative inline-flex size-11 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-colors motion-safe:duration-150"
+						aria-label={`Failed notices: ${data.failedNotices}`}
+					>
+						<HugeiconsIcon icon={BellIcon} class="size-5" aria-hidden="true" />
+						{#if data.failedNotices > 0}
+							<span
+								class="absolute -top-0.5 -end-0.5 grid min-size-5 place-items-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-destructive-foreground"
+							>
+								{data.failedNotices}
+							</span>
+						{/if}
+					</a>
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						onclick={toggleMode}
+						aria-label={mode.current === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+						class="size-11 shrink-0 rounded-lg"
+					>
+						{#if mode.current === "dark"}
+							<HugeiconsIcon icon={Sun01Icon} class="size-5" aria-hidden="true" />
+						{:else}
+							<HugeiconsIcon icon={Moon01Icon} class="size-5" aria-hidden="true" />
+						{/if}
+					</Button>
+				</div>
+			</div>
+		</header>
+
+		{#if showChangesAlert && data.flash}
+			<div class="px-[18px] pt-4 lg:px-5">
+				<Alert.Root
+					variant={data.flash.tone === "error" || data.flash.tone === "warning"
+						? "destructive"
+						: "default"}
+				>
+					<Alert.Title>
+						{data.flash.title ?? data.flash.text}
+					</Alert.Title>
+					<Alert.Description>
+						<p>{data.flash.text}</p>
+						{#if flashChanges.length > 0}
+							{#if data.flash.surface === "alert" && flashChanges.length === 1}
+								<p>{flashChanges[0]}</p>
+							{:else}
+								<ul class="list-disc ps-4">
+									{#each flashChanges as change (change)}
+										<li>{change}</li>
+									{/each}
+								</ul>
+							{/if}
+						{/if}
+					</Alert.Description>
+					<Alert.Action>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							onclick={() => {
+								dismissedFlashKey = flashKey;
+							}}
+						>
+							Dismiss
+						</Button>
+					</Alert.Action>
+				</Alert.Root>
+			</div>
+		{/if}
+
+		<main id="admin-content" class="w-full min-w-0">
+			<div class="admin-page-surface">
+				{#key pathname}
+					<div class="admin-page-entry">
+						{@render children()}
+					</div>
+				{/key}
+			</div>
+		</main>
+	</div>
 </div>

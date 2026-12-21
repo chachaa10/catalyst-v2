@@ -48,3 +48,15 @@ export const freeKey = (base: string, taken: readonly string[]) => {
     }
   }
 };
+
+const NUMERIC_ID = /^\d+$/u;
+
+export const isNumericId = (value: string) => NUMERIC_ID.test(value);
+
+export const toBigIntId = (value: string | null | undefined) => {
+  if (value === null || value === undefined || !isNumericId(value)) {
+    return null;
+  }
+
+  return BigInt(value);
+};

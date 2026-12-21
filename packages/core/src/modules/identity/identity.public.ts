@@ -1,3 +1,27 @@
+export {
+  IdentityConflictError,
+  IdentityDatabaseError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  identityConflictError,
+  identityDatabaseError,
+  identityErrorFromIdentity,
+  identityForbiddenError,
+  identityNotFoundError,
+  identityValidationError,
+  isIdentityError,
+} from "./application/identity-errors";
+
+export type {
+  IdentityConflictReason,
+  IdentityDatabaseReason,
+  IdentityError,
+  IdentityForbiddenReason,
+  IdentityNotFoundReason,
+  IdentityValidationReason,
+} from "./application/identity-errors";
+
 export type { Actor } from "@core/shared/actor";
 
 export type { Role, ScopeType } from "@core/shared/roles";
@@ -18,7 +42,31 @@ export { assignRole } from "./application/assign-role";
 
 export { getActor } from "./application/get-actor";
 
-export { acceptTerms, getTermsStatus } from "./application/terms";
+export { acknowledgeTerms, termsAcknowledgement } from "./application/terms";
+
+export type { AcknowledgeTermsInput } from "./application/terms";
+
+export type { BuiltInCopy, TermsSection } from "./domain/built-in-copy";
+
+export { builtInPrivacyNotice, builtInTerms } from "./domain/built-in-copy";
+
+export type {
+  AcknowledgementSnapshot,
+  ApprovedCopy,
+  TermsAcknowledgement,
+  TermsHold,
+} from "./domain/terms-policy";
+
+export {
+  buildTermsAcknowledgement,
+  builtInUpdated,
+  builtInVersion,
+  completeCopyWordCount,
+  isCompleteCopy,
+  stampCopy,
+  termsHoldToken,
+  wordsIn,
+} from "./domain/terms-policy";
 
 export {
   listPermissionMatrix,
@@ -84,6 +132,7 @@ export {
 } from "./domain/staff";
 
 export {
+  acknowledgeTermsSchema,
   actorSchema,
   assignRoleSchema,
   deactivateAccountSchema,
@@ -93,13 +142,47 @@ export {
   savePermissionMatrixSchema,
   scopeTypeSchema,
   staffRoleSchema,
+  termsAcknowledgementSchema,
 } from "./identity.contract";
 
 export type {
+  AcknowledgeTermsPayload,
   AssignRolePayload,
   DeactivateAccountPayload,
   InviteStaffPayload,
   SavePermissionMatrixPayload,
+  TermsAcknowledgementPayload,
 } from "./identity.contract";
 
 export { validateRoleScope } from "./domain/role-policy";
+
+export type {
+  AccountSecurityView,
+  AccountSessionView,
+  RevokeOthersSummary,
+  RevokedSessionSummary,
+} from "./domain/security-account";
+
+export {
+  readAccountSecurity,
+  revokeAccountSession,
+  revokeOtherAccountSessions,
+} from "./application/security-account";
+
+export { DenialAuditWriter } from "./application/ports/denial-audit-writer";
+
+export type { DenialAuditWriterContract } from "./application/ports/denial-audit-writer";
+
+export { IdentityRepository } from "./application/ports/identity-repository";
+
+export type { IdentityRepositoryContract } from "./application/ports/identity-repository";
+
+export { validatePasswordChange } from "./application/security-password";
+
+export type {
+  PasswordChangeFieldReason,
+  PasswordChangeFields,
+  PasswordChangeProblem,
+  PasswordChangeReady,
+  PasswordChangeResult,
+} from "./application/security-password";

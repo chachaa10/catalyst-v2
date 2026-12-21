@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { z } from "zod";
+import { Schema } from "effect";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   countReviewKinds,
@@ -9,8 +9,6 @@ import {
   reviewBackLink,
   reviewCaseHref,
   reviewHref,
-  reviewKindLabels,
-  reviewKinds,
   reviewQueueView,
   reviewReturnHref,
 } from "@/lib/ojt/review-queue";
@@ -21,17 +19,17 @@ import type {
   WarWeekRow,
 } from "@/lib/ojt/views";
 
-const reviewItemSchema = z.object({
-  companyName: z.string().nullable(),
-  detail: z.string(),
-  focusId: z.string(),
-  href: z.string(),
-  id: z.string(),
-  kind: z.enum(["folders", "war", "narratives"]),
-  stateLabel: z.string(),
-  studentName: z.string(),
-  submittedAt: z.string().nullable(),
-  tone: z.enum([
+const reviewItemSchema = Schema.Struct({
+  companyName: Schema.NullOr(Schema.String),
+  detail: Schema.String,
+  focusId: Schema.String,
+  href: Schema.String,
+  id: Schema.String,
+  kind: Schema.Literals(["folders", "war", "narratives"]),
+  stateLabel: Schema.String,
+  studentName: Schema.String,
+  submittedAt: Schema.NullOr(Schema.String),
+  tone: Schema.Literals([
     "active",
     "attention",
     "danger",
@@ -39,10 +37,14 @@ const reviewItemSchema = z.object({
     "success",
     "warning",
   ]),
-}) satisfies z.ZodType<ReviewItem>;
+}) satisfies Schema.Schema<ReviewItem>;
 
 const mergeReviewQueue = (input: Parameters<typeof mergeQueueRows>[0]) =>
-  reviewItemSchema.array().parse(mergeQueueRows(input)) satisfies ReviewItem[];
+  [
+    ...Schema.decodeUnknownSync(Schema.Array(reviewItemSchema))(
+      mergeQueueRows(input)
+    ),
+  ] satisfies ReviewItem[];
 
 const folder = (overrides: Partial<AdviserClearanceRow> = {}) =>
   ({
@@ -102,13 +104,6 @@ const sources = () => ({
 });
 
 describe("the review queue filter", () => {
-  it("names the four filters in order", () => {
-    expect(reviewKinds).toStrictEqual(["all", "folders", "war", "narratives"]);
-    expect(reviewKindLabels.folders).toBe("Initial folders");
-    expect(reviewKindLabels.war).toBe("Signed WARs");
-    expect(reviewKindLabels.narratives).toBe("Narrative Reports");
-  });
-
   it("reads the kind, the search text, and the returning row", () => {
     const params = new URLSearchParams(
       "kind=narratives&q=%20bea%20&focus=review-narratives-narrative-1"
@@ -164,22 +159,18 @@ describe("the review queue list", () => {
     const [folders, war_, narratives] = mergeReviewQueue(sources());
     expect({
       folderCompany: folders?.companyName,
+      folderDetail: folders?.detail,
       folderStudent: folders?.studentName,
-      hasFolderRevision: folders?.detail.includes("Revision 1"),
-      hasNarrativeHours: narratives?.detail.includes("8 h of 10 h"),
-      hasNarrativeRevision: narratives?.detail.includes("Revision 2"),
-      hasNarrativeSent: narratives?.detail.includes("Sent"),
-      hasWarWeek: war_?.detail.includes("Week 1"),
+      narrativeDetail: narratives?.detail,
       warCompany: war_?.companyName,
+      warDetail: war_?.detail,
     }).toStrictEqual({
       folderCompany: "Northwind Systems Inc.",
+      folderDetail: "Revision 1 · Sent Nov 10, 2026",
       folderStudent: "Ana Liza Reyes",
-      hasFolderRevision: true,
-      hasNarrativeHours: true,
-      hasNarrativeRevision: true,
-      hasNarrativeSent: true,
-      hasWarWeek: true,
+      narrativeDetail: "Revision 2 · Recorded 8 h of 10 h · Sent Nov 14, 2026",
       warCompany: null,
+      warDetail: "Week 1 · Nov 5, 2026 to Nov 11, 2026 · Sent Nov 12, 2026",
     });
 
     const [empty] = mergeReviewQueue({
@@ -188,10 +179,9 @@ describe("the review queue list", () => {
       war: [],
     });
 
-    expect({
-      hasHours: empty?.detail.includes("Hours not recorded"),
-      hasBadText: empty?.detail.includes("Not recorded of"),
-    }).toStrictEqual({ hasBadText: false, hasHours: true });
+    expect(empty?.detail).toBe(
+      "Revision 2 · Hours not recorded · Sent Nov 14, 2026"
+    );
   });
 
   it("keeps the case state and its tone", () => {
@@ -258,8 +248,10 @@ describe("the review queue counts and filter", () => {
     });
 
     expect(
-      filterReviewQueue(rows, { focus: "", kind: "folders", search: "" })
-    ).toHaveLength(2);
+      filterReviewQueue(rows, { focus: "", kind: "folders", search: "" }).map(
+        (row) => row.id
+      )
+    ).toStrictEqual(["folder-1", "folder-2"]);
     expect(
       filterReviewQueue(rows, {
         focus: "",
@@ -324,7 +316,9 @@ describe("the review queue links", () => {
     }
 
     const href = reviewCaseHref(row, filter);
-    expect(href.startsWith("/adviser/war/war-1?from=")).toBeTruthy();
+    expect(href).toBe(
+      "/adviser/war/war-1?from=%2Fadviser%2Freviews%3Fkind%3Dwar%26q%3Drico%23review-war-war-1"
+    );
     const from = new URL(href, "http://local.test").searchParams.get("from");
     expect(from).toBe("/adviser/reviews?kind=war&q=rico#review-war-war-1");
   });

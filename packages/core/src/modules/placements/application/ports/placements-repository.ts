@@ -1,5 +1,6 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
+import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -68,17 +69,22 @@ export interface PlacementsRepositoryContract {
     effectiveDate: Date;
     placementId: string;
     reason: string;
-  }) => Effect.Effect<PlacementWrite<PlacementEnd>, AppError>;
+  }) => Effect.Effect<
+    PlacementWriteOutcome<PlacementWrite<PlacementEnd>>,
+    PlacementError
+  >;
   readonly getPlacement: (
     id: string,
     viewer: PlacementViewer
-  ) => Effect.Effect<PlacementDetail | null, AppError>;
-  readonly listAdvisers: Effect.Effect<AdviserOption[], AppError>;
+  ) => Effect.Effect<PlacementDetail | null, PlacementError>;
+  readonly listAdvisers: (
+    input: Record<string, never>
+  ) => Effect.Effect<AdviserOption[], PlacementError>;
   readonly listPlacements: (query: {
     search: string;
     status?: PlacementStatus;
     viewer: PlacementViewer;
-  }) => Effect.Effect<PlacementRow[], AppError>;
+  }) => Effect.Effect<PlacementRow[], PlacementError>;
 }
 
 export class PlacementsRepository extends Context.Service<

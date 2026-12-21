@@ -1,9 +1,15 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { DocumentError } from "@core/modules/documents/application/document-errors";
 import type {
   DocumentType,
   ScanStatus,
 } from "@core/modules/documents/domain/file-policy";
+import type {
+  LibraryFileRow,
+  LibraryKind,
+  LibraryWorkspaceData,
+} from "@core/modules/documents/domain/library-policy";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -44,21 +50,48 @@ export interface DocumentUploadInput extends DocumentOwnerQuery {
   type: DocumentType;
 }
 
+export interface CreateLibraryFileInput {
+  actorId: string;
+  actorRole: string;
+  fileName: string;
+  kind: LibraryKind;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+export interface CreateLibraryFileResult {
+  auditEvents: readonly AuditInput[];
+  file: LibraryFileRow;
+  replacedResume: LibraryFileRow | null;
+}
+
 export interface DocumentsRepositoryContract {
-  readonly createDocument: (
-    input: DocumentUploadInput
-  ) => Effect.Effect<{ id: string; scanStatus: ScanStatus }, AppError>;
+  readonly createDocument: (input: DocumentUploadInput) => Effect.Effect<
+    {
+      auditEvents: readonly AuditInput[];
+      id: string;
+      scanStatus: ScanStatus;
+    },
+    DocumentError
+  >;
   readonly findFile: (
     id: string
-  ) => Effect.Effect<PrivateFile | null, AppError>;
+  ) => Effect.Effect<PrivateFile | null, DocumentError>;
   readonly resolveUploadOwner: (
     input: DocumentOwnerQuery
-  ) => Effect.Effect<string | null, AppError>;
+  ) => Effect.Effect<string | null, DocumentError>;
 
   readonly resolveAccess: (input: {
     actor: Actor;
     documentId: string;
-  }) => Effect.Effect<FileAccess, AppError>;
+  }) => Effect.Effect<FileAccess, DocumentError>;
+  readonly listLibrary: (
+    actorId: string
+  ) => Effect.Effect<LibraryWorkspaceData, DocumentError>;
+  readonly createLibraryFile: (
+    input: CreateLibraryFileInput
+  ) => Effect.Effect<CreateLibraryFileResult, DocumentError>;
 }
 
 export class DocumentsRepository extends Context.Service<

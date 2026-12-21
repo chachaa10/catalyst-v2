@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { AlertDialog as AlertDialogPrimitive } from "bits-ui";
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
-import type { ButtonVariant, ButtonSize } from '#lib/components/ui/button/index.js';
+	import {
+		buttonVariants,
+		type ButtonVariant,
+		type ButtonSize,
+	} from "#lib/components/ui/button/index.js";
 	import { cn } from "#lib/utils.js";
 
 	let {
@@ -19,6 +22,6 @@ import type { ButtonVariant, ButtonSize } from '#lib/components/ui/button/index.
 <AlertDialogPrimitive.Cancel
 	bind:ref
 	data-slot="alert-dialog-cancel"
-	class={cn(buttonVariants({ variant, size }), className)}
+	class={cn(buttonVariants({ variant, size }), "", className)}
 	{...restProps}
 />

@@ -105,23 +105,6 @@ export const feedback = {
     screen: "ADM-SC-007",
     success: "Adviser changed to `<name>`.",
   },
-  addHoliday: {
-    action: "Add a holiday",
-    announce: "Holiday added. Undo.",
-    failure:
-      "The holiday was not added. The date is already a holiday. [Choose another date]",
-    id: "ADM-AF-011",
-    screen: "ADM-SC-008",
-    success: "Holiday added. [Undo]",
-  },
-  removeHoliday: {
-    action: "Remove a holiday",
-    announce: "Holiday removed. Undo.",
-    failure: "The holiday was not removed. `<reason>`. [Retry]",
-    id: "ADM-AF-012",
-    screen: "ADM-SC-008",
-    success: "Holiday removed. [Undo]",
-  },
   filterStudents: {
     action: "Filter the students",
     announce: "12 students match.",
@@ -268,16 +251,16 @@ export const feedback = {
     screen: "ADM-SC-016",
     success: "The file opens in the viewer.",
   },
-  assignAuditor: {
-    action: "Assign an auditor",
+  assignCompanyManager: {
+    action: "Assign an company_manager",
     announce: "Case assigned.",
     failure: "The case was not assigned. `<reason>`. [Retry]",
     id: "ADM-AF-034",
     screen: "ADM-SC-018",
-    success: "Case assigned to `<name>`. The auditor is told.",
+    success: "Case assigned to `<name>`. The company_manager is told.",
   },
-  reassignAuditor: {
-    action: "Reassign an auditor",
+  reassignCompanyManager: {
+    action: "Reassign an company_manager",
     announce: "Case reassigned.",
     failure: "The case was not reassigned. `<reason>`. [Retry]",
     id: "ADM-AF-035",
@@ -291,7 +274,7 @@ export const feedback = {
       "The case was not reopened. The case is not submitted. [View the case]",
     id: "ADM-AF-036",
     screen: "ADM-SC-018",
-    success: "Case reopened. The auditor is told.",
+    success: "Case reopened. The company_manager is told.",
   },
   endPlacement: {
     action: "End a placement",

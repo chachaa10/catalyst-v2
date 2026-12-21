@@ -4,7 +4,6 @@ export interface SchoolTermRange {
 }
 
 export interface SchoolCalendar {
-  holidays: Date[];
   terms: SchoolTermRange[];
 }
 
@@ -20,17 +19,12 @@ const startOfDay = (date: Date) => {
 
 export const isSchoolDay = (input: {
   date: Date;
-  holidays: readonly string[];
   terms: readonly SchoolTermRange[];
 }) => {
   const key = schoolDayKey(input.date);
   const weekday = input.date.getUTCDay();
 
   if (weekday === 0 || weekday === 6) {
-    return false;
-  }
-
-  if (input.holidays.includes(key)) {
     return false;
   }
 
@@ -50,13 +44,12 @@ export const schoolDayCount = (
     return 0;
   }
 
-  const holidays = input.holidays.map(schoolDayKey);
   let total = 0;
 
   for (let time = first; time <= last; time += DAY_MS) {
     const date = new Date(time);
 
-    if (isSchoolDay({ date, holidays, terms: input.terms })) {
+    if (isSchoolDay({ date, terms: input.terms })) {
       total += 1;
     }
   }

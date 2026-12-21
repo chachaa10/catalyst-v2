@@ -1,303 +1,210 @@
 <script lang="ts">
-  import {
-    isPasswordValid,
-    PASSWORD_POLICY_MESSAGE,
-  } from "@catalyst-v2/auth/password-policy"
-  import EyeIcon from "@lucide/svelte/icons/eye"
-  import EyeOffIcon from "@lucide/svelte/icons/eye-off"
-  import { createForm } from "@tanstack/svelte-form"
-  import { z } from "zod"
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
+	import EyeOffIcon from "@hugeicons/core-free-icons/EyeOffIcon";
+	import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
+	import LockKeyholeIcon from "@hugeicons/core-free-icons/LockKeyholeIcon";
+	import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import { formatStatus } from "#lib/admin/format.ts";
+	import { settle } from "#lib/settle.ts";
 
-  import { authClient } from "#lib/auth-client.ts"
-  import {
-    ConfirmDialog,
-    LoadingButton,
-    PageHeader,
-    PasswordPolicy,
-  } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import * as Field from "#lib/components/ui/field/index.js"
-  import { Input } from "#lib/components/ui/input/index.js"
-  import { actionToast } from "#lib/feedback/action-toast.ts"
+	import type { PageData } from "./$types";
 
-  import { settle } from "@/lib/settle.ts"
+	interface Props {
+		data: PageData;
+		form: { error?: string; fieldErrors?: Record<string, string> } | null;
+	}
 
-  const messageTextSchema = z.string();
-  const messageObjectSchema = z.object({ message: z.string() });
+	let { data, form }: Props = $props();
 
-  const passwordSchema = z.object({
-    currentPassword: z.string().min(1, "Enter your current password."),
-    newPassword: z.string().refine(isPasswordValid, PASSWORD_POLICY_MESSAGE),
-    confirmPassword: z.string().min(1, "Confirm the new password."),
-  }).refine((value) => value.newPassword === value.confirmPassword, {
-    message: "The new passwords do not match.",
-    path: ["confirmPassword"],
-  })
+	let busy = $state(false);
 
-  const passwordForm = createForm(() => ({
-    defaultValues: {
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    },
-    onSubmit: async ({ value, formApi }) => {
-      const result = await settle(() =>
-        authClient.changePassword({
-          currentPassword: value.currentPassword,
-          newPassword: value.newPassword,
-          revokeOtherSessions: true,
-        })
-      )
-
-      if (!result.ok) {
-        actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Password not changed" })
-      } else if (result.value.error) {
-        actionToast({ text: "The password did not change. Check the current password.", tone: "error", title: "Password not changed" })
-      } else {
-        actionToast({ text: "The password changed. Other sessions signed out.", tone: "success", title: "Password changed" })
-        formApi.reset({
-          currentPassword: "",
-          newPassword: "",
-          confirmPassword: "",
-        })
-      }
-    },
-    validators: { onBlur: passwordSchema, onSubmit: passwordSchema },
-  }))
-
-  const saving = passwordForm.useSelector((state) => state.isSubmitting)
-
-  let revoking = $state(false)
-  let showCurrent = $state(false)
-  let showNew = $state(false)
-  let showConfirm = $state(false)
-  let revokeOpen = $state(false)
-
-  const revokeOthers = async () => {
-    revoking = true
-    const result = await settle(() => authClient.revokeSessions())
-
-    if (!result.ok) {
-      actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Sessions not closed" })
-    } else if (result.value.error) {
-      actionToast({ text: "Other sessions did not sign out. Try again.", tone: "error", title: "Sessions not closed" })
-    } else {
-      actionToast({ text: "All other sessions signed out.", tone: "success", title: "Sessions closed" })
-    }
-
-    revoking = false
-  }
-
-  const messages = (errors: unknown[]) =>
-    errors.flatMap((entry) => {
-      const text = messageTextSchema.safeParse(entry);
-
-      if (text.success) {
-        return text.data === "" ? [] : [text.data];
-      }
-
-      const parsed = messageObjectSchema.safeParse(entry);
-
-      return parsed.success && parsed.data.message !== ""
-        ? [parsed.data.message]
-        : [];
-    });
+	let showCurrentPassword = $state(false);
+	let showNewPassword = $state(false);
+	let showConfirmPassword = $state(false);
 </script>
 
 <svelte:head>
-  <title>Security · Admin · Catalyst</title>
-  <meta
-    name="description"
-    content="Admin security with password change and sessions."
-  />
+	<title>Security · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="grid gap-8">
-  <PageHeader
-    description="Change your password or sign out other sessions. Multi-factor authentication is not available yet."
-    title="Security"
-  />
+<div class="flex max-w-3xl flex-col gap-6">
+	<PageHeader title="Security" description="Change the password for the signed-in admin account." />
 
-  <section aria-labelledby="password-heading" class="grid gap-5 rounded-xl border border-border bg-card p-4 pt-5 sm:p-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
-    <div>
-      <h2 id="password-heading" class="text-lg font-semibold text-foreground">Change password</h2>
-      <p class="mt-1 max-w-[38ch] text-muted-foreground">
-        Changing your password signs out other sessions. All three fields are
-        required.
-      </p>
-    </div>
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-    <form
-      aria-busy={saving.current}
-      class="grid max-w-xl gap-5"
-      novalidate
-      onsubmit={(event) => {
-        event.preventDefault()
-        void passwordForm.handleSubmit()
-      }}
-    >
-      <passwordForm.Field name="currentPassword">
-        {#snippet children(field)}
-          <Field.Field>
-            <Field.Label for="current-password">Current password</Field.Label>
-            <div class="relative">
-              <Input
-                autocomplete="current-password"
-                id="current-password"
-                name={field.name}
-                onblur={field.handleBlur}
-                oninput={(event) => field.handleChange(event.currentTarget.value)}
-                class="h-12 pe-12"
-                type={showCurrent ? "text" : "password"}
-                value={field.state.value}
-              />
-              <Button
-                aria-label={showCurrent ? "Hide current password" : "Show current password"}
-                class="absolute inset-y-0 end-0 my-auto me-1"
-                title={showCurrent ? "Hide current password" : "Show current password"}
-                onclick={() => (showCurrent = !showCurrent)}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                {#if showCurrent}
-                  <EyeOffIcon class="size-4" aria-hidden="true" />
-                {:else}
-                  <EyeIcon class="size-4" aria-hidden="true" />
-                {/if}
-              </Button>
-            </div>
-          </Field.Field>
-        {/snippet}
-      </passwordForm.Field>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="account-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={UserRoundIcon} class="size-4.5" />
+			</span>
+			<h2 id="account-title" class="text-base font-semibold">Signed-in account</h2>
+		</div>
+		<dl class="mt-4 flex flex-col gap-3 text-sm">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={UserRoundIcon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Name
+				</dt>
+				<dd class="min-w-0 break-all">{data.user.name}</dd>
+			</div>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={Mail01Icon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Email
+				</dt>
+				<dd class="min-w-0 break-all">{data.user.email}</dd>
+			</div>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+				<dt class="flex items-center gap-1.5 font-medium">
+					<HugeiconsIcon icon={ShieldCheckIcon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Role
+				</dt>
+				<dd><StatusBadge label={formatStatus(data.role)} tone="neutral" /></dd>
+			</div>
+		</dl>
+	</section>
 
-      <passwordForm.Field name="newPassword">
-        {#snippet children(field)}
-          {@const errors = messages(field.state.meta.errors)}
-          <Field.Field data-invalid={errors.length ? true : undefined}>
-            <Field.Label for="new-password">New password</Field.Label>
-            <div class="relative">
-              <Input
-                aria-describedby={errors.length ? "new-password-policy new-password-error" : "new-password-policy"}
-                aria-invalid={errors.length ? true : undefined}
-                autocomplete="new-password"
-                class="h-12 pe-12"
-                id="new-password"
-                name={field.name}
-                onblur={field.handleBlur}
-                oninput={(event) => field.handleChange(event.currentTarget.value)}
-                type={showNew ? "text" : "password"}
-                value={field.state.value}
-              />
-              <Button
-                aria-label={showNew ? "Hide new password" : "Show new password"}
-                class="absolute inset-y-0 end-0 my-auto me-1"
-                title={showNew ? "Hide new password" : "Show new password"}
-                onclick={() => (showNew = !showNew)}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                {#if showNew}
-                  <EyeOffIcon class="size-4" aria-hidden="true" />
-                {:else}
-                  <EyeIcon class="size-4" aria-hidden="true" />
-                {/if}
-              </Button>
-            </div>
-            <div id="new-password-policy">
-              <span class="sr-only">{PASSWORD_POLICY_MESSAGE}</span>
-              <PasswordPolicy class="mt-1" password={field.state.value} />
-            </div>
-            {#if errors.length}
-              <p class="text-sm font-medium text-danger-ink" id="new-password-error">
-                {errors[0]}
-              </p>
-            {/if}
-          </Field.Field>
-        {/snippet}
-      </passwordForm.Field>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="password-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={LockKeyholeIcon} class="size-4.5" />
+			</span>
+			<h2 id="password-title" class="text-base font-semibold">Change password</h2>
+		</div>
 
-      <passwordForm.Field name="confirmPassword">
-        {#snippet children(field)}
-          {@const errors = messages(field.state.meta.errors)}
-          <Field.Field data-invalid={errors.length ? true : undefined}>
-            <Field.Label for="confirm-password">Confirm new password</Field.Label>
-            <div class="relative">
-              <Input
-                aria-describedby={errors.length ? "confirm-password-error" : undefined}
-                aria-invalid={errors.length ? true : undefined}
-                autocomplete="new-password"
-                class="h-12 pe-12"
-                id="confirm-password"
-                name={field.name}
-                onblur={field.handleBlur}
-                oninput={(event) => field.handleChange(event.currentTarget.value)}
-                type={showConfirm ? "text" : "password"}
-                value={field.state.value}
-              />
-              <Button
-                aria-label={showConfirm ? "Hide confirmed password" : "Show confirmed password"}
-                class="absolute inset-y-0 end-0 my-auto me-1"
-                title={showConfirm ? "Hide confirmed password" : "Show confirmed password"}
-                onclick={() => (showConfirm = !showConfirm)}
-                size="icon-sm"
-                type="button"
-                variant="ghost"
-              >
-                {#if showConfirm}
-                  <EyeOffIcon class="size-4" aria-hidden="true" />
-                {:else}
-                  <EyeIcon class="size-4" aria-hidden="true" />
-                {/if}
-              </Button>
-            </div>
-            {#if errors.length}
-              <p class="text-sm font-medium text-danger-ink" id="confirm-password-error">
-                {errors[0]}
-              </p>
-            {/if}
-          </Field.Field>
-        {/snippet}
-      </passwordForm.Field>
+		<form novalidate method="POST" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ formElement, result, update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } if (result.type === "success" || result.type === "redirect") { formElement.reset(); } }; }}>
+			<Field>
+				<FieldLabel for="currentPassword">Current password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="currentPassword"
+						name="currentPassword"
+						type={showCurrentPassword ? "text" : "password"}
+						required
+						autocomplete="current-password"
+						placeholder="Current password"
+						class="pr-24"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+						aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+						onclick={() => (showCurrentPassword = !showCurrentPassword)}
+					>
+						{#if showCurrentPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
+					</Button>
+				</div>
+				{#if form?.fieldErrors?.["currentPassword"]}
+					<FieldError>{form.fieldErrors["currentPassword"]}</FieldError>
+				{/if}
+			</Field>
 
-      <div>
-        <LoadingButton class="min-h-11" loading={saving.current} loadingLabel="Changing..." type="submit">
-          Change password
-        </LoadingButton>
-      </div>
-    </form>
-  </section>
+			<Field>
+				<FieldLabel for="newPassword">New password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="newPassword"
+						name="newPassword"
+						type={showNewPassword ? "text" : "password"}
+						required
+						autocomplete="new-password"
+						placeholder="New password"
+						class="pr-24"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+						aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+						onclick={() => (showNewPassword = !showNewPassword)}
+					>
+						{#if showNewPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
+					</Button>
+				</div>
+				{#if form?.fieldErrors?.["newPassword"]}
+					<FieldError>{form.fieldErrors["newPassword"]}</FieldError>
+				{/if}
+			</Field>
 
-  <section aria-labelledby="sessions-heading" class="grid gap-5 rounded-xl border border-border bg-card p-4 pt-5 sm:p-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
-    <div>
-      <h2 id="sessions-heading" class="text-lg font-semibold text-foreground">Active sessions</h2>
-      <p class="mt-1 max-w-[38ch] text-muted-foreground">Sign out on other devices and browsers without changing your password.</p>
-    </div>
+			<Field>
+				<FieldLabel for="confirmPassword">Confirm new password</FieldLabel>
+				<div class="relative">
+					<Input
+						id="confirmPassword"
+						name="confirmPassword"
+						type={showConfirmPassword ? "text" : "password"}
+						required
+						autocomplete="new-password"
+						placeholder="Confirm new password"
+						class="pr-24"
+					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="absolute top-1/2 right-1 min-h-9 -translate-y-1/2"
+						aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+						onclick={() => (showConfirmPassword = !showConfirmPassword)}
+					>
+						{#if showConfirmPassword}
+							<HugeiconsIcon icon={EyeOffIcon} data-icon="inline-start" aria-hidden="true" />
+							Hide
+						{:else}
+							<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+							Show
+						{/if}
+					</Button>
+				</div>
+				{#if form?.fieldErrors?.["confirmPassword"]}
+					<FieldError>{form.fieldErrors["confirmPassword"]}</FieldError>
+				{/if}
+			</Field>
 
-    <div aria-busy={revoking} class="grid max-w-xl gap-4">
-      <div>
-        <LoadingButton
-          class="min-h-11"
-          loading={revoking}
-          loadingLabel="Signing out..."
-          onclick={() => (revokeOpen = true)}
-          type="button"
-          variant="destructive"
-        >
-          Sign out other sessions
-        </LoadingButton>
-      </div>
-    </div>
-  </section>
+			<div class="border-t border-border pt-4">
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={KeyRoundIcon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Changing password…" : "Change password"}
+				</Button>
+			</div>
+		</form>
+	</section>
 </div>
-
-<ConfirmDialog
-  bind:open={revokeOpen}
-  confirmLabel="Sign out other sessions"
-  danger
-  description="Every other device and browser signs out. This browser stays signed in. The password does not change."
-  onConfirm={revokeOthers}
-  reason="none"
-  title="Sign out other sessions?"
-/>

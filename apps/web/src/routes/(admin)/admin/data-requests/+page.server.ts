@@ -1,132 +1,116 @@
 import {
-  dataRequestSchoolDayLimit,
+  dataRequestStatuses,
   decideDataRequest,
-  isDataRequestStatus,
   listDataRequests,
 } from "@catalyst-v2/core/reporting";
-import { error, fail } from "@sveltejs/kit";
-import { z } from "zod";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.js";
-import { appErrorMessage, appErrorStatus } from "#lib/server/admin.server.js";
-import { runServerEffect } from "#lib/server/effect-result.server.js";
-import { loadCan, requirePermission } from "#lib/server/permission.js";
-import { requestAdminActor } from "@/routes/admin/home.server.js";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import {
+  failWith,
+  formRecord,
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import { dataRequestDecisionSchema } from "./schema.js";
 
-const entries = {
-  approved: feedback.approveDataRequest,
-  rejected: feedback.rejectDataRequest,
-} as const;
+const decideDataRequestSchema = Schema.Struct({
+  actionTaken: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+  ),
+  decision: Schema.Literals(["approved", "rejected"]),
+  id: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isMinLength(1), Schema.isMaxLength(500))
+  ),
+});
 
 export const load = (async ({ parent, url }) => {
-  const layout = await parent();
-  const { actor } = layout;
-  await requirePermission({
-    action: "read",
-    actor,
-    resource: "data_request",
-    targetType: "data_request",
-  });
+  const { actor } = await parent();
 
-  const statusParam = (url.searchParams.get("status") ?? "").trim();
-  const status = isDataRequestStatus(statusParam) ? statusParam : "";
+  const statusParameter = paramOf(url, "status");
 
-  const listed = await runServerEffect(
-    listDataRequests({ actor, now: new Date(), status: status || null })
+  const statusValue = dataRequestStatuses.find(
+    (value) => value === statusParameter
   );
 
-  if (!listed.ok) {
-    error(appErrorStatus(listed.error), appErrorMessage(listed.error));
-  }
+  const status = statusValue ?? "";
 
-  const can = loadCan(actor);
+  const input: Parameters<typeof listDataRequests>[0] = {
+    actor,
+    now: new Date(),
+    status: statusValue ?? null,
+  };
+
+  const result = await runServerEffect(listDataRequests(input));
+
+  const read: ReadResult<typeof result.value> = result.ok
+    ? { ok: true, value: result.value }
+    : readOf(result);
+
+  const rows = result.ok ? result.value : [];
+
+  const sliced = pageSlice(
+    rows,
+    pageOf(url.searchParams.get("page")),
+    sizeOf(url.searchParams.get("size"))
+  );
 
   return {
-    canDecide: can("data_request", "decide"),
-    limit: dataRequestSchoolDayLimit,
-    rows: listed.value,
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
+    page: sliced,
+    requests: read,
     status,
-    values: { actionTaken: "", decision: "approved", id: "", reason: "" },
   };
 }) satisfies PageServerLoad;
 
-const fieldText = (form: FormData, name: string) => {
-  const value = z.string().safeParse(form.get(name));
-
-  return value.success ? value.data : "";
-};
-
 export const actions = {
-  decide: async ({ locals, request }) => {
-    const actor = await requestAdminActor(locals);
-    const form = await request.formData();
+  decide: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
 
-    const parsed = dataRequestDecisionSchema.safeParse({
-      actionTaken: fieldText(form, "actionTaken"),
-      decision: fieldText(form, "decision"),
-      id: fieldText(form, "id"),
-      reason: fieldText(form, "reason"),
-    });
+    const formData = await request.formData();
 
-    await requirePermission({
-      action: "decide",
-      actor,
-      resource: "data_request",
-      targetId: parsed.success ? parsed.data.id : null,
-      targetType: "data_request",
-    });
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(decideDataRequestSchema)(formRecord(formData))
+    );
 
-    if (!parsed.success) {
-      return fail(400, {
-        announce: "",
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-      });
+    if (!decoded.ok) {
+      return fail(400, { error: appErrorMessage(decoded.error) });
     }
 
     const result = await runServerEffect(
       decideDataRequest({
-        actionTaken: parsed.data.actionTaken,
+        actionTaken: decoded.value.actionTaken,
         actor,
-        decision: parsed.data.decision,
-        id: parsed.data.id,
+        decision: decoded.value.decision,
+        id: decoded.value.id,
         now: new Date(),
-        reason: parsed.data.reason,
+        reason: decoded.value.reason,
       })
     );
 
-    const entry = entries[parsed.data.decision];
-
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        announce: "",
-        error: fill(entry.failure, {
-          reason: appErrorMessage(result.error),
-        }),
-        notice: {
-          text: fill(entry.failure, {
-            reason: appErrorMessage(result.error),
-          }),
-          tone: "error" as const,
-        },
-      });
+      return failWith(result.error);
     }
 
-    return {
-      announce: entry.announce,
-      notice: { text: entry.success, tone: "success" as const },
-      outcome: {
-        row: result.value,
-        status: "changed" as const,
-      },
-    };
+    setFlash(
+      cookies,
+      decoded.value.decision === "approved"
+        ? "Data request approved. The requested data can now be released."
+        : "Data request rejected. The request is closed with no release.",
+      {
+        changes: [`Decision: ${decoded.value.decision}`],
+        title: "Data request updated",
+      }
+    );
+
+    return redirect(307, "/admin/data-requests");
   },
 } satisfies Actions;

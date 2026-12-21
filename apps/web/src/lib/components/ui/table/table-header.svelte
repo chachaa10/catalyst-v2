@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { cn } from '#lib/utils.js';
-import type { WithElementRef } from '#lib/utils.js';
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
 
 	let {
@@ -14,7 +13,7 @@ import type { WithElementRef } from '#lib/utils.js';
 <thead
 	bind:this={ref}
 	data-slot="table-header"
-	class={cn("bg-table-head [&_tr]:border-b", className)}
+	class={cn("[&_tr]:border-b", className)}
 	{...restProps}
 >
 	{@render children?.()}

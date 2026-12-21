@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { Slider as SliderPrimitive } from "bits-ui";
-	import { cn } from '#lib/utils.js';
-import type { WithoutChildrenOrChild } from '#lib/utils.js';
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {
 		ref = $bindable(null),
@@ -12,7 +11,10 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> = $props();
 </script>
 
-
+<!--
+Discriminated Unions + Destructing (required for bindable) do not
+get along, so we shut typescript up by casting `value` to `never`.
+-->
 <SliderPrimitive.Root
 	bind:ref
 	bind:value={value as never}

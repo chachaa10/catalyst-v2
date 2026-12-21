@@ -1,59 +1,54 @@
 <script lang="ts">
 	import { mode } from "mode-watcher";
-	import { Toaster as Sonner } from 'svelte-sonner';
-import type { ToasterProps as SonnerProps } from 'svelte-sonner';
-	import Loader2Icon from '@lucide/svelte/icons/loader-2';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
-	import InfoIcon from '@lucide/svelte/icons/info';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { Toaster as Sonner, type ToasterProps as SonnerProps } from "svelte-sonner";
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import Loading03Icon from '@hugeicons/core-free-icons/Loading03Icon';
+	import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
+	import MultiplicationSignCircleIcon from '@hugeicons/core-free-icons/MultiplicationSignCircleIcon';
+	import InformationCircleIcon from '@hugeicons/core-free-icons/InformationCircleIcon';
+	import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
+	import type { HTMLOlAttributes } from "svelte/elements";
 
-	type Defined<T> = {
-		[K in keyof T]: Exclude<T[K], undefined>;
-	};
+	type SonnerOwnProps = Omit<SonnerProps, keyof HTMLOlAttributes | "style" | "id">;
+	type SonnerWrapperProps = SonnerOwnProps &
+		Omit<HTMLOlAttributes, keyof SonnerOwnProps | "style" | "id" | "dir"> &
+		Pick<SonnerProps, "style" | "id" | "dir">;
 
-	function defined<T extends object>(value: T): Defined<T>;
-	function defined<T extends object>(value: T) {
-		const result: Partial<T> = {};
+	let {
+		theme,
+		class: className = "toaster group",
+		style = "--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);",
+		toastOptions = {
+			classes: {
+				toast: "cn-toast",
+			},
+		},
+		...restProps
+	}: SonnerWrapperProps = $props();
 
-		for (const key in value) {
-			if (Object.hasOwn(value, key) && value[key] !== undefined) {
-				result[key] = value[key];
-			}
-		}
-
-		return result;
-	}
-
-	let { ...restProps }: SonnerProps = $props();
-
-	const forwardedProps = $derived(defined(restProps));
+	const effectiveTheme = $derived(theme ?? mode.current);
 </script>
 
 <Sonner
-	theme={mode.current ?? "system"}
-	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
-	toastOptions={{
-		classes: {
-			toast: "cn-toast",
-		},
-	}}
-	{...forwardedProps}
+	class={className}
+	{style}
+	{toastOptions}
+	{...(effectiveTheme !== undefined ? { theme: effectiveTheme } : {})}
+	{...restProps}
 >
 	{#snippet loadingIcon()}
-		<Loader2Icon class="size-4 animate-spin" />
+		<HugeiconsIcon icon={Loading03Icon} strokeWidth={2} class="size-4 animate-spin" />
 	{/snippet}
 	{#snippet successIcon()}
-		<CircleCheckIcon class="size-4" />
+		<HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} class="size-4" />
 	{/snippet}
 	{#snippet errorIcon()}
-		<OctagonXIcon class="size-4" />
+		<HugeiconsIcon icon={MultiplicationSignCircleIcon} strokeWidth={2} class="size-4" />
 	{/snippet}
 	{#snippet infoIcon()}
-		<InfoIcon class="size-4" />
+		<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} class="size-4" />
 	{/snippet}
 	{#snippet warningIcon()}
-		<TriangleAlertIcon class="size-4" />
+		<HugeiconsIcon icon={Alert02Icon} strokeWidth={2} class="size-4" />
 	{/snippet}
 </Sonner>

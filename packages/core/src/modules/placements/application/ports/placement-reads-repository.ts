@@ -1,3 +1,4 @@
+import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type {
   AdviserPlacementRow,
   NarrativeHistoryRow,
@@ -7,7 +8,6 @@ import type {
   WarSubmissionHistoryRow,
   WarWeekView,
 } from "@core/modules/placements/domain/placement-views";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -23,37 +23,37 @@ export interface AdviserQueueRead {
 export interface PlacementReadsRepositoryContract {
   readonly listAdviserPlacements: (
     input: AdviserScopedRead
-  ) => Effect.Effect<AdviserPlacementRow[], AppError>;
+  ) => Effect.Effect<AdviserPlacementRow[], PlacementError>;
   readonly listAdviserSectionContexts: (input: {
     userId: string;
-  }) => Effect.Effect<SectionCourseContext[], AppError>;
+  }) => Effect.Effect<SectionCourseContext[], PlacementError>;
   readonly listAdviserQueue: (
     input: AdviserScopedRead
-  ) => Effect.Effect<AdviserQueueRead, AppError>;
+  ) => Effect.Effect<AdviserQueueRead, PlacementError>;
   readonly listNarrativeHistory: (input: {
     adviserId: string | null;
     placementId: string;
-  }) => Effect.Effect<NarrativeHistoryRow[], AppError>;
+  }) => Effect.Effect<NarrativeHistoryRow[], PlacementError>;
   readonly listStudentSectionContexts: (input: {
     userId: string;
-  }) => Effect.Effect<SectionCourseContext[], AppError>;
+  }) => Effect.Effect<SectionCourseContext[], PlacementError>;
   readonly listWarWeeks: (input: {
     adviserId: string | null;
     placementId: string;
-  }) => Effect.Effect<WarWeekView[], AppError>;
+  }) => Effect.Effect<WarWeekView[], PlacementError>;
 
   readonly listWarSubmissions: (input: {
     adviserId: string | null;
     reportId: string;
-  }) => Effect.Effect<WarSubmissionHistoryRow[], AppError>;
+  }) => Effect.Effect<WarSubmissionHistoryRow[], PlacementError>;
 
   readonly readStudentPlacement: (input: {
     userId: string;
-  }) => Effect.Effect<StudentPlacementView | null, AppError>;
+  }) => Effect.Effect<StudentPlacementView | null, PlacementError>;
   readonly readWarWeek: (input: {
     adviserId: string | null;
     reportId: string;
-  }) => Effect.Effect<WarWeekView | null, AppError>;
+  }) => Effect.Effect<WarWeekView | null, PlacementError>;
 }
 
 export class PlacementReadsRepository extends Context.Service<

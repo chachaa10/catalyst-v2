@@ -1,0 +1,160 @@
+import type { Actor } from "@catalyst-v2/core/identity";
+import { describe, expect, it } from "vite-plus/test";
+
+import { accessForRouteId, decisionFor } from "@/lib/server/role-guard";
+
+const actorOf = (role: Actor["role"]) =>
+  ({
+    assignmentId: "assignment-1",
+    role,
+    scopeId: null,
+    scopeType: "global",
+    userId: "user-1",
+  }) satisfies Actor;
+
+describe(accessForRouteId, () => {
+  it("classifies admin pages and endpoints as admin private", () => {
+    expect(accessForRouteId("/(admin)/admin")).toStrictEqual({
+      kind: "private",
+      role: "admin",
+    });
+    expect(
+      accessForRouteId("/(admin)/admin/reports/[slug]/export")
+    ).toStrictEqual({ kind: "private", role: "admin" });
+  });
+
+  it("classifies the other workspace prefixes by exact role", () => {
+    expect(accessForRouteId("/student/placement")).toStrictEqual({
+      kind: "private",
+      role: "student",
+    });
+    expect(accessForRouteId("/adviser/reviews")).toStrictEqual({
+      kind: "private",
+      role: "adviser",
+    });
+    expect(accessForRouteId("/company-manager/queue")).toStrictEqual({
+      kind: "private",
+      role: "company_manager",
+    });
+    expect(accessForRouteId("/employer/postings")).toStrictEqual({
+      kind: "private",
+      role: "employer",
+    });
+  });
+
+  it("keeps public auth, legal, root, logout and design system routes public", () => {
+    for (const routeId of [
+      "/",
+      "/(auth)/login",
+      "/(auth)/forgot-password",
+      "/(auth)/reset-password",
+      "/(auth)/sign-up/employer",
+      "/terms-and-conditions",
+      "/privacy",
+      "/logout",
+      "/design-system",
+    ]) {
+      expect(accessForRouteId(routeId)).toStrictEqual({ kind: "public" });
+    }
+  });
+
+  it("treats a missing route id as unmatched so static and 404 handling stay intact", () => {
+    expect(accessForRouteId(null)).toStrictEqual({ kind: "unmatched" });
+    expect(accessForRouteId(undefined)).toStrictEqual({ kind: "unmatched" });
+    expect(accessForRouteId("")).toStrictEqual({ kind: "unmatched" });
+  });
+
+  it("fails closed for unknown matched routes", () => {
+    expect(accessForRouteId("/dashboard")).toStrictEqual({
+      kind: "unknown",
+    });
+    expect(accessForRouteId("/api/private/thing")).toStrictEqual({
+      kind: "unknown",
+    });
+    expect(accessForRouteId("/adminx")).toStrictEqual({ kind: "unknown" });
+  });
+});
+
+describe(decisionFor, () => {
+  it("allows public and unmatched routes without a session", () => {
+    expect(
+      decisionFor({
+        access: { kind: "public" },
+        actor: null,
+        emailVerified: false,
+        hasSession: false,
+      })
+    ).toStrictEqual({ kind: "allow" });
+    expect(
+      decisionFor({
+        access: { kind: "unmatched" },
+        actor: null,
+        emailVerified: false,
+        hasSession: false,
+      })
+    ).toStrictEqual({ kind: "allow" });
+  });
+
+  it("redirects anonymous private access to login", () => {
+    expect(
+      decisionFor({
+        access: { kind: "private", role: "admin" },
+        actor: null,
+        emailVerified: false,
+        hasSession: false,
+      })
+    ).toStrictEqual({ kind: "redirect", location: "/login" });
+  });
+
+  it("redirects unverified sessions to login verification", () => {
+    expect(
+      decisionFor({
+        access: { kind: "private", role: "admin" },
+        actor: actorOf("admin"),
+        emailVerified: false,
+        hasSession: true,
+      })
+    ).toStrictEqual({ kind: "redirect", location: "/login?verify=1" });
+  });
+
+  it("redirects inactive actors to login without dispatching them onward", () => {
+    expect(
+      decisionFor({
+        access: { kind: "private", role: "admin" },
+        actor: null,
+        emailVerified: true,
+        hasSession: true,
+      })
+    ).toStrictEqual({ kind: "redirect", location: "/login" });
+  });
+
+  it("forbids a wrong role and unknown routes for active verified actors", () => {
+    expect(
+      decisionFor({
+        access: { kind: "private", role: "admin" },
+        actor: actorOf("student"),
+        emailVerified: true,
+        hasSession: true,
+      })
+    ).toStrictEqual({ kind: "forbidden" });
+    expect(
+      decisionFor({
+        access: { kind: "unknown" },
+        actor: actorOf("admin"),
+        emailVerified: true,
+        hasSession: true,
+      })
+    ).toStrictEqual({ kind: "forbidden" });
+  });
+
+  it("allows an exact role match", () => {
+    expect(
+      decisionFor({
+        access: { kind: "private", role: "admin" },
+        actor: actorOf("admin"),
+        emailVerified: true,
+        hasSession: true,
+      })
+    ).toStrictEqual({ kind: "allow" });
+  });
+});

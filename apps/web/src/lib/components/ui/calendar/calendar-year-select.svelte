@@ -1,66 +1,48 @@
 <script lang="ts">
-	import {
-		Select,
-		SelectContent,
-		SelectItem,
-		SelectTrigger,
-		SelectValue,
-	} from "#lib/components/ui/select/index.js";
-	import { cn } from "#lib/utils.js";
-	import { isFormatFunction } from "#lib/components/ui/date-format.js";
+	import { Calendar as CalendarPrimitive } from "bits-ui";
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import ArrowDownIcon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {
+		ref = $bindable(null),
 		class: className,
-		years,
-		yearFormat = "numeric",
 		value,
-		onchange,
-	}: {
-		class?: string;
-		years?: number[];
-		yearFormat?: Intl.DateTimeFormatOptions["year"] | ((year: number) => string);
-		value: number;
-		onchange?: (year: number) => void;
-	} = $props();
-
-	const yearLabel = (year: number) => {
-		if (isFormatFunction(yearFormat)) {return yearFormat(year);}
-
-		return new Intl.DateTimeFormat("en-US", { year: yearFormat, timeZone: "UTC" }).format(
-			new Date(Date.UTC(year, 0, 1))
-		);
-	};
-
-	
-	const anchorYear = new Date().getFullYear();
-
-	const yearItems = $derived(
-		(years ?? Array.from({ length: 111 }, (_, index) => anchorYear - 100 + index)).map(
-			(year) => ({ label: yearLabel(year), value: String(year) })
-		)
-	);
+		...restProps
+	}: WithoutChildrenOrChild<CalendarPrimitive.YearSelectProps> = $props();
 </script>
 
-<Select
-	type="single"
-	items={yearItems}
-	value={String(value)}
-	onValueChange={(next) => onchange?.(Number(next))}
+<span
+	class={cn(
+		"relative flex rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50",
+		className
+	)}
 >
-	<SelectTrigger
-		aria-label="Select a year"
-		class={cn(
-			"data-[size=default]:h-(--cell-size) rounded-md px-2 text-sm font-medium shadow-xs [&>svg]:hidden",
-			className
-		)}
+	<CalendarPrimitive.YearSelect
+		bind:ref
+		class="absolute inset-0 opacity-0 dark:bg-popover dark:text-popover-foreground"
+		{...restProps}
 	>
-		<SelectValue />
-	</SelectTrigger>
-	<SelectContent class="max-h-72 min-w-24">
-		{#each yearItems as item (item.value)}
-			<SelectItem class="py-1 pr-6 pl-2" label={item.label} value={item.value}>
-				{item.label}
-			</SelectItem>
-		{/each}
-	</SelectContent>
-</Select>
+		{#snippet child({ props, yearItems, selectedYearItem })}
+			<select {...props} {value}>
+				{#each yearItems as yearItem (yearItem.value)}
+					<option
+						value={yearItem.value}
+						selected={value !== undefined
+							? yearItem.value === value
+							: yearItem.value === selectedYearItem?.value}
+					>
+						{yearItem.label}
+					</option>
+				{/each}
+			</select>
+			<span
+				class="flex h-(--cell-size) items-center gap-1 rounded-md ps-2 pe-1 text-sm font-medium select-none [&>svg]:size-3.5 [&>svg]:text-muted-foreground"
+				aria-hidden="true"
+			>
+				{yearItems.find((item) => item.value === value)?.label || selectedYearItem?.label || value}
+				<HugeiconsIcon icon={ArrowDownIcon} strokeWidth={2} class={cn("size-4", className)} />
+			</span>
+		{/snippet}
+	</CalendarPrimitive.YearSelect>
+</span>

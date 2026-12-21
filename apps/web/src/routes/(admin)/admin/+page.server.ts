@@ -1,105 +1,125 @@
-import { fail } from "@sveltejs/kit";
-import { z } from "zod";
+import { getActiveTerm } from "@catalyst-v2/core/academics";
+import type { TermDetail } from "@catalyst-v2/core/academics";
+import { expireOffers } from "@catalyst-v2/core/applications";
+import {
+  noticeRetrySchema,
+  relayDueNotices,
+  retryNotice,
+} from "@catalyst-v2/core/notifications";
+import { readAdminHome } from "@catalyst-v2/core/reporting";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import { loadCan, requirePermission } from "#lib/server/permission.ts";
+import type { AdminSetupFacts, AdminTermFact } from "#lib/admin/home.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
+import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
-import {
-  readAdminHomeView,
-  requestAdminActor,
-  resendFailedNotice,
-  runDailyJobs,
-} from "./home.server.js";
-import { resendNoticeSchema } from "./schema.js";
 
-export const load = (async ({ parent, url }) => {
-  const layout = await parent();
-  const { actor } = layout;
-  const view = await readAdminHomeView(actor);
-  const can = loadCan(actor);
+const termFactOf = (term: TermDetail | null) => {
+  const fact: AdminTermFact | null =
+    term === null
+      ? null
+      : {
+          code: term.code,
+          endsAt: term.endsAt.toISOString(),
+          id: term.id,
+          name: term.name,
+          startsAt: term.startsAt.toISOString(),
+          state: term.state,
+        };
+
+  return fact;
+};
+
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
+
+  const [homeResult, termResult] = await Promise.all([
+    runServerEffect(readAdminHome({ actor, now: new Date() })),
+    runServerEffect(getActiveTerm({ actor })),
+  ]);
+
+  const term = termFactOf(termResult.ok ? termResult.value : null);
+  const setup = await readAdminSetup({ actor, term });
+
+  const facts: AdminSetupFacts | undefined = setup.ok
+    ? setup.value?.facts
+    : undefined;
+
+  const setupFacts: ReadResult<AdminSetupFacts> = facts
+    ? { ok: true, value: facts }
+    : { message: "The setup status did not load.", ok: false };
 
   return {
-    ...view,
-    canResend: can("account", "update"),
-
-    noticeFilter: url.searchParams.get("notice") === "failed" ? "failed" : "",
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
+    home: readOf(homeResult),
+    setupFacts,
+    term,
   };
 }) satisfies PageServerLoad;
 
-type NoticeTone = "error" | "success";
-
-interface Notice {
-  text: string;
-  tone: NoticeTone;
-}
-
 export const actions = {
-  runJobs: async ({ locals }) => {
-    const actor = await requestAdminActor(locals);
-    await requireHomeWrite(actor);
-    const result = await runDailyJobs(actor);
+  resend: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
 
-    if (result.status !== 200) {
-      return fail(result.status, {
-        announce: result.announce,
-        notice: result.notice satisfies Notice,
-      });
-    }
-
-    return {
-      announce: result.announce,
-      notice: result.notice satisfies Notice,
-    };
-  },
-  resend: async ({ locals, request }) => {
-    const actor = await requestAdminActor(locals);
-    await requireHomeWrite(actor);
-
-    const parsed = resendNoticeSchema.safeParse(
-      Object.fromEntries(await request.formData())
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(noticeRetrySchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
-    if (!parsed.success) {
-      return fail(400, {
-        announce: "",
-        error: fill(feedback.resendFailedNotice.failure, {
-          reason: "Choose a failed notice.",
-        }),
-        notice: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
+    if (!decoded.ok) {
+      const failure = diagnose(decoded.error, { id: "notice" });
+
+      return fail(failure.status ?? 400, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
       });
     }
 
-    const result = await resendFailedNotice(actor, parsed.data.noticeId);
+    const result = await runServerEffect(
+      retryNotice({ actor, id: decoded.value.id, now: new Date() })
+    );
 
-    if (result.status !== 200) {
-      return fail(result.status, {
-        announce: result.announce,
-        notice: result.notice satisfies Notice,
-      });
+    if (!result.ok) {
+      return failWith(result.error);
     }
 
-    return {
-      announce: result.announce,
-      notice: result.notice satisfies Notice,
-    };
+    setFlash(cookies, "Notice resent. The failed notice was sent again.", {
+      title: "Notice resent",
+    });
+
+    return redirect(307, "/admin#failed-notices");
+  },
+  runJobs: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+
+    const expired = await runServerEffect(expireOffers({ actor }));
+
+    if (!expired.ok) {
+      return failWith(expired.error);
+    }
+
+    const delivered = await runServerEffect(
+      relayDueNotices({ now: new Date() })
+    );
+
+    if (!delivered.ok) {
+      return failWith(delivered.error);
+    }
+
+    setFlash(
+      cookies,
+      "Daily jobs done. Expired offers were closed and queued notices were sent.",
+      { title: "Daily jobs done" }
+    );
+
+    return redirect(307, "/admin");
   },
 } satisfies Actions;
-
-const requireHomeWrite = async (
-  actor: Parameters<typeof requirePermission>[0]["actor"]
-) => {
-  await requirePermission({
-    action: "update",
-    actor,
-    resource: "account",
-    targetId: actor.userId,
-    targetType: "user",
-  });
-};

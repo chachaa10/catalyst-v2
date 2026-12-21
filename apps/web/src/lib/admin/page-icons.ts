@@ -1,45 +1,44 @@
-import Briefcase from "@lucide/svelte/icons/briefcase";
-import Building2 from "@lucide/svelte/icons/building-2";
-import CalendarOff from "@lucide/svelte/icons/calendar-off";
-import CalendarRange from "@lucide/svelte/icons/calendar-range";
-import ChartColumn from "@lucide/svelte/icons/chart-column";
-import Clock from "@lucide/svelte/icons/clock";
-import GraduationCap from "@lucide/svelte/icons/graduation-cap";
-import Handshake from "@lucide/svelte/icons/handshake";
-import History from "@lucide/svelte/icons/history";
-import Inbox from "@lucide/svelte/icons/inbox";
-import KeyRound from "@lucide/svelte/icons/key-round";
-import Layers from "@lucide/svelte/icons/layers";
-import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
-import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
-import ShieldCheck from "@lucide/svelte/icons/shield-check";
-import UserCog from "@lucide/svelte/icons/user-cog";
-import UserPlus from "@lucide/svelte/icons/user-plus";
-import UserRound from "@lucide/svelte/icons/user-round";
-import UsersRound from "@lucide/svelte/icons/users-round";
+import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
+import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
+import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
+import CalendarRangeIcon from "@hugeicons/core-free-icons/CalendarRangeIcon";
+import ChartColumnIcon from "@hugeicons/core-free-icons/ChartColumnIcon";
+import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+import HandshakeIcon from "@hugeicons/core-free-icons/HandshakeIcon";
+import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
+import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
+import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
+import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+import LayoutDashboardIcon from "@hugeicons/core-free-icons/LayoutDashboardIcon";
+import LockKeyholeIcon from "@hugeicons/core-free-icons/LockKeyholeIcon";
+import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+import UserCogIcon from "@hugeicons/core-free-icons/UserCogIcon";
+import UserPlusIcon from "@hugeicons/core-free-icons/UserPlusIcon";
+import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
+import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
+import type { IconSvgElement } from "@hugeicons/svelte";
 
-import type { IconComponent } from "#lib/components/app/types.js";
-
-const pageIcons: readonly { href: string; icon: IconComponent }[] = [
-  { href: "/admin/staff/invite", icon: UserPlus },
-  { href: "/admin/staff", icon: UserCog },
-  { href: "/admin/settings/profile", icon: UserRound },
-  { href: "/admin/settings/security", icon: LockKeyhole },
-  { href: "/admin/section-courses", icon: GraduationCap },
-  { href: "/admin/sections", icon: Layers },
-  { href: "/admin/terms", icon: CalendarRange },
-  { href: "/admin/holidays", icon: CalendarOff },
-  { href: "/admin/courses", icon: Clock },
-  { href: "/admin/students", icon: UsersRound },
-  { href: "/admin/permissions", icon: KeyRound },
-  { href: "/admin/companies", icon: Building2 },
-  { href: "/admin/memberships", icon: Handshake },
-  { href: "/admin/verification", icon: ShieldCheck },
-  { href: "/admin/placements", icon: Briefcase },
-  { href: "/admin/audit", icon: History },
-  { href: "/admin/reports", icon: ChartColumn },
-  { href: "/admin/data-requests", icon: Inbox },
-  { href: "/admin", icon: LayoutDashboard },
+const pageIcons: readonly { href: string; icon: IconSvgElement }[] = [
+  { href: "/admin/staff/invite", icon: UserPlusIcon },
+  { href: "/admin/staff", icon: UserCogIcon },
+  { href: "/admin/settings/profile", icon: UserRoundIcon },
+  { href: "/admin/settings/security", icon: LockKeyholeIcon },
+  { href: "/admin/section-courses", icon: GraduationCapIcon },
+  { href: "/admin/sections", icon: Layers01Icon },
+  { href: "/admin/terms", icon: CalendarRangeIcon },
+  { href: "/admin/courses", icon: BookOpen01Icon },
+  { href: "/admin/students", icon: UsersRoundIcon },
+  { href: "/admin/permissions", icon: KeyRoundIcon },
+  { href: "/admin/companies", icon: Building02Icon },
+  { href: "/admin/memberships", icon: HandshakeIcon },
+  { href: "/admin/verification", icon: ShieldCheckIcon },
+  { href: "/admin/placements", icon: Briefcase01Icon },
+  { href: "/admin/audit", icon: HistoryIcon },
+  { href: "/admin/reports", icon: ChartColumnIcon },
+  { href: "/admin/data-requests", icon: InboxIcon },
+  { href: "/admin/archive", icon: ArchiveIcon },
+  { href: "/admin", icon: LayoutDashboardIcon },
 ];
 
 const within = (pathname: string, href: string) =>
@@ -48,5 +47,5 @@ const within = (pathname: string, href: string) =>
 export const adminPageIcon = (pathname: string) => {
   const match = pageIcons.find((page) => within(pathname, page.href));
 
-  return match?.icon ?? LayoutDashboard;
+  return match?.icon ?? LayoutDashboardIcon;
 };

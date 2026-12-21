@@ -1,7 +1,10 @@
-<script lang="ts">
-	import { tabsListVariants } from './variants.js';
-import type { TabsListVariant } from './variants.js';
+<script lang="ts" module>
+	import { tabsListVariants, type TabsListVariant } from "./tabs-list-variants.js";
 
+	export { tabsListVariants, type TabsListVariant };
+</script>
+
+<script lang="ts">
 	import { Tabs as TabsPrimitive } from "bits-ui";
 	import { cn } from "#lib/utils.js";
 

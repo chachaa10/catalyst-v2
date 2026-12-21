@@ -1,71 +1,229 @@
-enum DocumentType {
-  resume
-  cover_letter
-  business_license
-  registration
-  moa
-  weekly_report
-  completion_form
-  endorsement_letter
-  company_acceptance
-  statement_of_co_responsibility
-  ojt_template
-  narrative_report
-  representative_authority
-  other
+// documents_journals_hours — tables from catalyst.dbml TableGroup "documents_journals_hours".
+// Every model maps to its finalized DBML table; every column maps via @map.
+//
+// NOT expressible in Prisma — migration must carry as raw SQL (pattern:
+// packages/db/prisma/migrations/20261210120000_finalized_catalyst_schema):
+//   - CREATE UNIQUE INDEX uq_current_requirement NULLS NOT DISTINCT
+//       ON requirements(name, scope_term_id, scope_program_id, scope_year_level,
+//                        scope_section_id, stage)
+//       WHERE is_current AND status = 'active';
+//     (RequirementStatus is now active/archived only; predicate unchanged.)
+//   - ALTER TABLE time_records ADD CONSTRAINT no_overlap_approved
+//       EXCLUDE USING gist (student_id WITH =, tstzrange(time_in, time_out) WITH &&)
+//       WHERE (status = 'approved');  -- requires btree_gist extension.
+//     Guard the ALTER with a pg_constraint DO-block (no IF NOT EXISTS form),
+//     as in the prior finalized-schema migration.
+//   - document_submission_versions.is_current ("exactly one current version per
+//     submission" in DBML) has no partial index in the DBML header; enforced
+//     app-side in the same transaction that appends a new version.
+
+model Requirement {
+  id                 BigInt               @id @default(autoincrement()) @map("id")
+  slug               String               @unique @map("slug") @db.VarChar(160)
+  name               String               @map("name") @db.VarChar(150)
+  instructions       String?              @map("instructions") @db.Text
+  scopeTermId        BigInt?              @map("scope_term_id")
+  scopeProgramId     BigInt?              @map("scope_program_id")
+  scopeYearLevel     Int?                 @map("scope_year_level")
+  scopeSectionId     BigInt?              @map("scope_section_id")
+  stage              RequirementStage     @map("stage")
+  isRequired         Boolean              @default(true) @map("is_required")
+  deadline           DateTime?            @map("deadline") @db.Date
+  frequency          RequirementFrequency @default(once) @map("frequency")
+  allowedFileFormats String?              @map("allowed_file_formats") @db.Text
+  versionNo          Int                  @default(1) @map("version_no")
+  isCurrent          Boolean              @default(true) @map("is_current")
+  status             RequirementStatus    @default(active) @map("status")
+  createdById        BigInt               @map("created_by_id")
+  updatedById        BigInt?              @map("updated_by_id")
+  archivedAt         DateTime?            @map("archived_at") @db.Timestamptz(6)
+  archivedById       BigInt?              @map("archived_by_id")
+  archiveReason      String?              @map("archive_reason") @db.Text
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  scopeTerm            AcademicTerm?         @relation("Requirement_scope_term_id", fields: [scopeTermId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  scopeProgram         Program?              @relation("Requirement_scope_program_id", fields: [scopeProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  scopeSection         Section?              @relation("Requirement_scope_section_id", fields: [scopeSectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdBy            User                  @relation("Requirement_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy            User?                 @relation("Requirement_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy           User?                 @relation("Requirement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirementTemplates RequirementTemplate[] @relation("RequirementTemplate_requirement_id")
+  documentSubmissions  DocumentSubmission[]  @relation("DocumentSubmission_requirement_id")
+
+  @@index([stage, status], map: "requirements_stage_status_idx")
+  @@index([scopeProgramId, scopeYearLevel, stage], map: "requirements_scope_program_id_scope_year_level_stage_idx")
+  @@index([archivedById], map: "idx_requirements_archived_by_id")
+  @@index([createdById], map: "idx_requirements_created_by_id")
+  @@index([updatedById], map: "idx_requirements_updated_by_id")
+  @@index([scopeSectionId], map: "idx_requirements_scope_section_id")
+  @@index([scopeTermId], map: "idx_requirements_scope_term_id")
+  @@map("requirements")
 }
 
-enum ScanStatus {
-  uploaded
-  checking
-  ready
-  rejected
+model RequirementTemplate {
+  id            BigInt   @id @default(autoincrement()) @map("id")
+  slug          String   @unique @map("slug") @db.VarChar(160)
+  requirementId BigInt   @map("requirement_id")
+  fileId        BigInt   @map("file_id")
+  versionNo     Int      @map("version_no")
+  uploadedById  BigInt   @map("uploaded_by_id")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  requirement Requirement @relation("RequirementTemplate_requirement_id", fields: [requirementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file        File        @relation("RequirementTemplate_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  uploadedBy  User        @relation("RequirementTemplate_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([requirementId, versionNo], map: "uq_requirement_template_version")
+  @@index([fileId], map: "idx_requirement_templates_file_id")
+  @@index([uploadedById], map: "idx_requirement_templates_uploaded_by_id")
+  @@map("requirement_templates")
 }
 
-/// Private file metadata. The state records the file checks, not a malware scan.
-model Document {
-  id           String       @id @default(cuid())
-  ownerType    String
-  ownerId      String
-  uploadedById String
-  type         DocumentType
+model DocumentSubmission {
+  id                BigInt                   @id @default(autoincrement()) @map("id")
+  slug              String                   @unique @map("slug") @db.VarChar(160)
+  placementId       BigInt                   @map("placement_id")
+  requirementId     BigInt                   @map("requirement_id")
+  approvedVersionId BigInt?                  @map("approved_version_id")
+  dueDate           DateTime?                @map("due_date") @db.Date
+  studentId         BigInt                   @map("student_id")
+  status            DocumentSubmissionStatus @default(pending_submission) @map("status")
+  reviewedById      BigInt?                  @map("reviewed_by_id")
+  reviewFeedback    String?                  @map("review_feedback") @db.Text
+  submittedAt       DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt        DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  fileName     String
-  declaredType String
-  detectedType String?
-  sizeBytes    Int
-  storageKey   String  @unique
+  placement                  Placement                   @relation("DocumentSubmission_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirement                Requirement                 @relation("DocumentSubmission_requirement_id", fields: [requirementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approvedVersion            DocumentSubmissionVersion?  @relation("DocumentSubmission_approved_version_id", fields: [approvedVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  student                    User                        @relation("DocumentSubmission_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewedBy                 User?                       @relation("DocumentSubmission_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  documentSubmissionVersions DocumentSubmissionVersion[] @relation("DocumentSubmissionVersion_submission_id")
 
-  scanStatus ScanStatus @default(uploaded)
-  scanResult String?
-  archivedAt DateTime?
+  @@index([placementId, status], map: "document_submissions_placement_id_status_idx")
+  @@index([studentId, status], map: "document_submissions_student_id_status_idx")
+  @@index([requirementId], map: "idx_document_submissions_requirement_id")
+  @@index([reviewedById], map: "idx_document_submissions_reviewed_by_id")
+  @@index([approvedVersionId], map: "idx_document_submissions_approved_version_id")
+  @@index([dueDate], map: "idx_document_submissions_due_date")
+  @@map("document_submissions")
+}
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model DocumentSubmissionVersion {
+  id              BigInt   @id @default(autoincrement()) @map("id")
+  slug            String   @unique @map("slug") @db.VarChar(160)
+  submissionId    BigInt   @map("submission_id")
+  versionNo       Int      @map("version_no")
+  fileId          BigInt   @map("file_id")
+  uploadedById    BigInt   @map("uploaded_by_id")
+  submissionNotes String?  @map("submission_notes") @db.Text
+  isCurrent       Boolean  @default(true) @map("is_current")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  companyDocument CompanyDocument?
-  moa             MOA?
-  weeklyReport    WeeklyReport?
+  submission          DocumentSubmission   @relation("DocumentSubmissionVersion_submission_id", fields: [submissionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file                File                 @relation("DocumentSubmissionVersion_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  uploadedBy          User                 @relation("DocumentSubmissionVersion_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  approvedSubmissions DocumentSubmission[] @relation("DocumentSubmission_approved_version_id")
 
-  /// The signed completion form.
-  completionForm Completion? @relation("CompletionForm")
+  @@unique([submissionId, versionNo], map: "uq_document_submission_version")
+  @@index([fileId], map: "idx_document_submission_versions_file_id")
+  @@index([uploadedById], map: "idx_document_submission_versions_uploaded_by_id")
+  @@map("document_submission_versions")
+}
 
-  /// Resume files used by applications.
-  applicationResumes        Application[]              @relation("ApplicationResume")
-  /// Cover letter files used by applications.
-  applicationCoverLetters   Application[]              @relation("ApplicationCoverLetter")
-  /// Evidence files attached to verification cases.
-  verificationCaseDocuments VerificationCaseDocument[]
+model DailyJournal {
+  id              BigInt        @id @default(autoincrement()) @map("id")
+  slug            String        @unique @map("slug") @db.VarChar(160)
+  placementId     BigInt        @map("placement_id")
+  studentId       BigInt        @map("student_id")
+  journalDate     DateTime      @map("journal_date") @db.Date
+  accomplishments String        @map("accomplishments") @db.Text
+  skillsDeveloped String?       @map("skills_developed") @db.Text
+  concerns        String?       @map("concerns") @db.Text
+  status          JournalStatus @default(draft) @map("status")
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  deletedById     BigInt?       @map("deleted_by_id")
 
-  applicationEndorsements Application[]         @relation("ApplicationEndorsement")
-  clearanceEvidence       ClearanceEvidence[]
-  ojtTemplates            OjtTemplate[]
-  warSubmission           WarSubmission?
-  narrativeSubmission     NarrativeSubmission?
-  recruitmentEvidence     RecruitmentEvidence[]
+  placement   Placement    @relation("DailyJournal_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student     User         @relation("DailyJournal_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  deletedBy   User?        @relation("DailyJournal_deleted_by_id", fields: [deletedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  timeRecords TimeRecord[] @relation("TimeRecord_journal_id")
 
-  @@index([ownerType, ownerId, type])
-  @@index([uploadedById])
-  @@index([scanStatus])
-  @@map("document")
+  @@unique([placementId, journalDate], map: "uq_one_journal_per_day")
+  @@index([studentId], map: "idx_daily_journals_student_id")
+  @@index([deletedById], map: "idx_daily_journals_deleted_by_id")
+  @@map("daily_journals")
+}
+
+model TimeRecord {
+  id                       BigInt           @id @default(autoincrement()) @map("id")
+  slug                     String           @unique @map("slug") @db.VarChar(160)
+  placementId              BigInt           @map("placement_id")
+  studentId                BigInt           @map("student_id")
+  journalId                BigInt?          @map("journal_id")
+  workDate                 DateTime         @map("work_date") @db.Date
+  timeIn                   DateTime         @map("time_in") @db.Timestamptz(6)
+  timeOut                  DateTime         @map("time_out") @db.Timestamptz(6)
+  breakMinutes             Int              @default(0) @map("break_minutes")
+  renderedMinutes          Int?             @map("rendered_minutes")
+  supportingEvidenceFileId BigInt?          @map("supporting_evidence_file_id")
+  status                   TimeRecordStatus @default(draft) @map("status")
+  reviewedById             BigInt?          @map("reviewed_by_id")
+  reviewReason             String?          @map("review_reason") @db.Text
+  revisionOfId             BigInt?          @map("revision_of_id")
+  submittedAt              DateTime?        @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt               DateTime?        @map("reviewed_at") @db.Timestamptz(6)
+  createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  placement              Placement     @relation("TimeRecord_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student                User          @relation("TimeRecord_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  journal                DailyJournal? @relation("TimeRecord_journal_id", fields: [journalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  supportingEvidenceFile File?         @relation("TimeRecord_supporting_evidence_file_id", fields: [supportingEvidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy             User?         @relation("TimeRecord_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  revisionOf             TimeRecord?   @relation("TimeRecord_revision_of_id", fields: [revisionOfId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  timeRecordsRevisionOf  TimeRecord[]  @relation("TimeRecord_revision_of_id")
+
+  @@index([placementId, workDate, status], map: "time_records_placement_id_work_date_status_idx")
+  @@index([journalId], map: "idx_time_records_journal_id")
+  @@index([reviewedById], map: "idx_time_records_reviewed_by_id")
+  @@index([revisionOfId], map: "idx_time_records_revision_of_id")
+  @@index([studentId], map: "idx_time_records_student_id")
+  @@index([supportingEvidenceFileId], map: "idx_time_records_supporting_evidence_file_id")
+  @@map("time_records")
+}
+
+model WeeklyReport {
+  id               BigInt             @id @default(autoincrement()) @map("id")
+  slug             String             @unique @map("slug") @db.VarChar(160)
+  placementId      BigInt             @map("placement_id")
+  studentId        BigInt             @map("student_id")
+  weekStartDate    DateTime           @map("week_start_date") @db.Date
+  weekEndDate      DateTime           @map("week_end_date") @db.Date
+  summary          String             @map("summary") @db.Text
+  skillsDeveloped  String?            @map("skills_developed") @db.Text
+  supportingFileId BigInt?            @map("supporting_file_id")
+  status           WeeklyReportStatus @default(draft) @map("status")
+  reviewedById     BigInt?            @map("reviewed_by_id")
+  reviewFeedback   String?            @map("review_feedback") @db.Text
+  submittedAt      DateTime?          @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt       DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  placement      Placement @relation("WeeklyReport_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student        User      @relation("WeeklyReport_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  supportingFile File?     @relation("WeeklyReport_supporting_file_id", fields: [supportingFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy     User?     @relation("WeeklyReport_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([placementId, weekStartDate], map: "uq_one_weekly_report_per_week")
+  @@index([reviewedById], map: "idx_weekly_reports_reviewed_by_id")
+  @@index([studentId], map: "idx_weekly_reports_student_id")
+  @@index([supportingFileId], map: "idx_weekly_reports_supporting_file_id")
+  @@map("weekly_reports")
 }

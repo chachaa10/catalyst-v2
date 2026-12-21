@@ -47,11 +47,7 @@ export interface DataRequestRow {
 
 export const schoolDayKey = (date: Date) => date.toISOString().slice(0, 10);
 
-export const schoolDaysBetween = (
-  start: Date,
-  end: Date,
-  holidays: ReadonlySet<string>
-) => {
+export const schoolDaysBetween = (start: Date, end: Date) => {
   const cursor = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate())
   );
@@ -67,9 +63,8 @@ export const schoolDaysBetween = (
 
   while (cursor.getTime() <= last) {
     const weekday = cursor.getUTCDay();
-    const key = schoolDayKey(cursor);
 
-    if (weekday !== 0 && weekday !== 6 && !holidays.has(key)) {
+    if (weekday !== 0 && weekday !== 6) {
       days += 1;
     }
 

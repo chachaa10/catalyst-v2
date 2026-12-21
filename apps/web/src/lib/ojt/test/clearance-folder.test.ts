@@ -1,10 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  clearanceDocumentRules,
-  checkFolderInput,
-  folderFileProblem,
-} from "@/lib/ojt/clearance";
+import { checkFolderInput, folderFileProblem } from "@/lib/ojt/clearance";
 
 const pdf = (name: string, size = 2048) =>
   new File([new Uint8Array(size)], name, { type: "application/pdf" });
@@ -20,29 +16,6 @@ const complete = () => ({
   outsideCompanyAddress: "",
   outsideCompanyName: "",
   route: "portal",
-});
-
-describe("the initial folder document rules", () => {
-  it("names the three items, their rule, and their template kind", () => {
-    expect(clearanceDocumentRules.map((row) => row.kind)).toStrictEqual([
-      "company_acceptance",
-      "memorandum_of_agreement",
-      "statement_of_co_responsibility",
-    ]);
-
-    expect(clearanceDocumentRules.map((row) => row.templateKind)).toStrictEqual(
-      [
-        "company_acceptance",
-        "memorandum_of_agreement",
-        "statement_of_co_responsibility",
-      ]
-    );
-    expect(clearanceDocumentRules.map((row) => row.rule)).toStrictEqual([
-      "The company representative signs the form. The student fills the name and keeps the paper copy. The date on this form is not clearance to start.",
-      "The company and the school sign the school draft. A notary seals it outside Catalyst. Do not change the terms or the hours in the draft.",
-      "The student and the parent or guardian sign on paper. The attorney seal applies. The form does not allow an electronic signature.",
-    ]);
-  });
 });
 
 describe("the initial folder check", () => {

@@ -1,13 +1,13 @@
-import { DatabaseService } from "@core/shared/database";
 import { Effect, Layer } from "effect";
 
-import { AnnouncementRepository } from "./application/ports/announcement-repository";
-import { OjtTemplateRepository } from "./application/ports/ojt-template-repository";
-import type { AdviserQueueRead } from "./application/ports/placement-reads-repository";
-import { PlacementReadsRepository } from "./application/ports/placement-reads-repository";
-import type { FolderDraftRoute } from "./application/ports/placement-workflow-repository";
-import { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository";
-import { PlacementsRepository } from "./application/ports/placements-repository";
+import { AnnouncementFeedRepository } from "./application/ports/announcement-feed-repository.js";
+import { AnnouncementRepository } from "./application/ports/announcement-repository.js";
+import { OjtTemplateRepository } from "./application/ports/ojt-template-repository.js";
+import type { AdviserQueueRead } from "./application/ports/placement-reads-repository.js";
+import { PlacementReadsRepository } from "./application/ports/placement-reads-repository.js";
+import { PlacementWorkflowRepository } from "./application/ports/placement-workflow-repository.js";
+import { PlacementsRepository } from "./application/ports/placements-repository.js";
+import { RecordsPlacementRepository } from "./application/ports/records-placement-repository.js";
 import type {
   AdviserPlacementRow,
   NarrativeHistoryRow,
@@ -16,32 +16,27 @@ import type {
   StudentPlacementView,
   WarStatusView,
   WarWeekView,
-} from "./domain/placement-views";
-import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository";
-import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository";
-import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository";
-import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-placement-workflow-repository";
-import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository";
-
-type PlacementWorkflowRepositoryContract = Parameters<
-  typeof PlacementWorkflowRepository.of
->[0];
+} from "./domain/placement-views.js";
+import { createPrismaAnnouncementFeedRepository } from "./persistence/prisma-announcement-feed-repository.js";
+import { createPrismaAnnouncementRepository } from "./persistence/prisma-announcement-repository.js";
+import { createPrismaOjtTemplateRepository } from "./persistence/prisma-ojt-template-repository.js";
+import { createPrismaPlacementReadsRepository } from "./persistence/prisma-placement-reads-repository.js";
+import { createPrismaPlacementWorkflowRepository } from "./persistence/prisma-placement-workflow-repository.js";
+import { createPrismaPlacementsRepository } from "./persistence/prisma-placements-repository.js";
+import { createPrismaRecordsPlacementRepository } from "./persistence/prisma-records-placement-repository.js";
 
 type PlacementReadsRepositoryContract = Parameters<
   typeof PlacementReadsRepository.of
 >[0];
-
-const folderDraftRouteOf = (value: string | null) =>
-  value === "outside" || value === "portal"
-    ? (value satisfies FolderDraftRoute)
-    : null;
 
 const placementRouteOf = (value: string) =>
   value === "outside"
     ? ("outside" satisfies PlacementRoute)
     : ("portal" satisfies PlacementRoute);
 
-const narrativeStatusViewOf = (value: string) => {
+const narrativeStatusViewOf: (value: string) => NarrativeStatusView = (
+  value
+) => {
   if (
     value === "none" ||
     value === "in_review" ||
@@ -54,7 +49,7 @@ const narrativeStatusViewOf = (value: string) => {
   return "none" satisfies NarrativeStatusView;
 };
 
-const warStatusViewOf = (value: string) => {
+const warStatusViewOf: (value: string) => WarStatusView = (value) => {
   if (
     value === "none" ||
     value === "draft" ||
@@ -68,11 +63,6 @@ const warStatusViewOf = (value: string) => {
   return "none" satisfies WarStatusView;
 };
 
-const withFolderDraftRoute = <T extends { route: string | null }>(row: T) => ({
-  ...row,
-  route: folderDraftRouteOf(row.route),
-});
-
 const withNarrativeStatus = <T extends { status: string }>(row: T) => ({
   ...row,
   status: narrativeStatusViewOf(row.status),
@@ -83,130 +73,203 @@ const withWarStatus = <T extends { status: string }>(row: T) => ({
   status: warStatusViewOf(row.status),
 });
 
-const PlacementsRepositoryLive = Layer.effect(
+const PlacementsRepositoryLive = Layer.succeed(
   PlacementsRepository,
-  Effect.gen(function* PlacementsRepositoryLive() {
-    const { db } = yield* DatabaseService;
+  PlacementsRepository.of(
+    (() => {
+      const source = createPrismaPlacementsRepository();
 
-    return PlacementsRepository.of(createPrismaPlacementsRepository(db));
-  })
+      const repository: Parameters<typeof PlacementsRepository.of>[0] = {
+        endPlacement: (input) => source.endPlacement(input),
+        getPlacement: (id, viewer) => source.getPlacement(id, viewer),
+        listAdvisers: () => source.listAdvisers(),
+        listPlacements: (query) => source.listPlacements(query),
+      };
+
+      return repository;
+    })()
+  )
 );
 
-const PlacementWorkflowRepositoryLive = Layer.effect(
+const PlacementWorkflowRepositoryLive = Layer.succeed(
   PlacementWorkflowRepository,
-  Effect.gen(function* PlacementWorkflowRepositoryLive() {
-    const { db } = yield* DatabaseService;
+  PlacementWorkflowRepository.of(
+    (() => {
+      const source = createPrismaPlacementWorkflowRepository();
 
-    const source = createPrismaPlacementWorkflowRepository(db);
+      const repository: Parameters<typeof PlacementWorkflowRepository.of>[0] = {
+        decideClearance: (input) => source.decideClearance(input),
+        listClearances: (input) => source.listClearances(input),
+        reassignAdviser: (input) => source.reassignAdviser(input),
+        requestClearance: (input) => source.requestClearance(input),
+      };
 
-    const repository: PlacementWorkflowRepositoryContract = {
-      ...source,
-      readFolderDraft: (input) =>
-        source
-          .readFolderDraft(input)
-          .pipe(
-            Effect.map((row) =>
-              row === null ? null : withFolderDraftRoute(row)
-            )
-          ),
-      saveFolderDraft: (input) =>
-        source.saveFolderDraft(input).pipe(Effect.map(withFolderDraftRoute)),
-    };
-
-    return PlacementWorkflowRepository.of(repository);
-  })
+      return repository;
+    })()
+  )
 );
 
-const PlacementReadsRepositoryLive = Layer.effect(
+const PlacementReadsRepositoryLive = Layer.succeed(
   PlacementReadsRepository,
-  Effect.gen(function* PlacementReadsRepositoryLive() {
-    const { db } = yield* DatabaseService;
+  PlacementReadsRepository.of(
+    (() => {
+      const source = createPrismaPlacementReadsRepository();
 
-    const source = createPrismaPlacementReadsRepository(db);
-
-    const repository: PlacementReadsRepositoryContract = {
-      ...source,
-      listAdviserPlacements: (input) =>
-        source.listAdviserPlacements(input).pipe(
-          Effect.map((rows) =>
-            rows.map(
-              (row) =>
+      const repository: PlacementReadsRepositoryContract = {
+        listAdviserPlacements: (input) =>
+          source.listAdviserPlacements(input).pipe(
+            Effect.map((rows) =>
+              rows.map(
+                (row) =>
+                  ({
+                    ...row,
+                    narrativeStatus: narrativeStatusViewOf(row.narrativeStatus),
+                  }) satisfies AdviserPlacementRow
+              )
+            )
+          ),
+        listAdviserQueue: (input) =>
+          source.listAdviserQueue(input).pipe(
+            Effect.map(
+              (queue) =>
                 ({
-                  ...row,
-                  narrativeStatus: narrativeStatusViewOf(row.narrativeStatus),
-                }) satisfies AdviserPlacementRow
-            )
-          )
-        ),
-      listAdviserQueue: (input) =>
-        source.listAdviserQueue(input).pipe(
-          Effect.map(
-            (queue) =>
-              ({
-                narratives: queue.narratives.map(withNarrativeStatus),
-                war: queue.war.map(withWarStatus),
-              }) satisfies AdviserQueueRead
-          )
-        ),
-      listNarrativeHistory: (input) =>
-        source
-          .listNarrativeHistory(input)
-          .pipe(
-            Effect.map(
-              (rows) =>
-                rows.map(withNarrativeStatus) satisfies NarrativeHistoryRow[]
+                  narratives: queue.narratives.map(withNarrativeStatus),
+                  war: queue.war.map(withWarStatus),
+                }) satisfies AdviserQueueRead
             )
           ),
-      listWarWeeks: (input) =>
-        source
-          .listWarWeeks(input)
-          .pipe(
-            Effect.map(
-              (weeks) => weeks.map(withWarStatus) satisfies WarWeekView[]
+        listAdviserSectionContexts: (input) =>
+          source.listAdviserSectionContexts(input),
+        listNarrativeHistory: (input) =>
+          source
+            .listNarrativeHistory(input)
+            .pipe(
+              Effect.map(
+                (rows) =>
+                  rows.map(withNarrativeStatus) satisfies NarrativeHistoryRow[]
+              )
+            ),
+        listStudentSectionContexts: (input) =>
+          source.listStudentSectionContexts(input),
+        listWarSubmissions: (input) => source.listWarSubmissions(input),
+        listWarWeeks: (input) =>
+          source
+            .listWarWeeks(input)
+            .pipe(
+              Effect.map(
+                (weeks) => weeks.map(withWarStatus) satisfies WarWeekView[]
+              )
+            ),
+        readStudentPlacement: (input) =>
+          source.readStudentPlacement(input).pipe(
+            Effect.map((row) =>
+              row === null
+                ? null
+                : ({
+                    ...row,
+                    narrativeStatus: narrativeStatusViewOf(row.narrativeStatus),
+                    route: placementRouteOf(row.route),
+                  } satisfies StudentPlacementView)
             )
           ),
-      readStudentPlacement: (input) =>
-        source.readStudentPlacement(input).pipe(
-          Effect.map((row) =>
-            row === null
-              ? null
-              : ({
-                  ...row,
-                  narrativeStatus: narrativeStatusViewOf(row.narrativeStatus),
-                  route: placementRouteOf(row.route),
-                } satisfies StudentPlacementView)
-          )
-        ),
-      readWarWeek: (input) =>
-        source
-          .readWarWeek(input)
-          .pipe(
-            Effect.map((week) =>
-              week === null ? null : (withWarStatus(week) satisfies WarWeekView)
-            )
-          ),
-    };
+        readWarWeek: (input) =>
+          source
+            .readWarWeek(input)
+            .pipe(
+              Effect.map((week) =>
+                week === null
+                  ? null
+                  : (withWarStatus(week) satisfies WarWeekView)
+              )
+            ),
+      };
 
-    return PlacementReadsRepository.of(repository);
-  })
+      return repository;
+    })()
+  )
 );
 
-const OjtTemplateRepositoryLive = Layer.effect(
+const OjtTemplateRepositoryLive = Layer.succeed(
   OjtTemplateRepository,
-  Effect.gen(function* OjtTemplateRepositoryLive() {
-    const { db } = yield* DatabaseService;
+  OjtTemplateRepository.of(
+    (() => {
+      const source = createPrismaOjtTemplateRepository();
 
-    return OjtTemplateRepository.of(createPrismaOjtTemplateRepository(db));
-  })
+      const repository: Parameters<typeof OjtTemplateRepository.of>[0] = {
+        findCurrentTemplate: (input) => source.findCurrentTemplate(input),
+        listCurrentTemplates: (input) => source.listCurrentTemplates(input),
+        publishTemplate: (input) => source.publishTemplate(input),
+        scopedSectionCourseIds: (input) => source.scopedSectionCourseIds(input),
+      };
+
+      return repository;
+    })()
+  )
 );
 
-const AnnouncementRepositoryLive = Layer.effect(
+const AnnouncementRepositoryLive = Layer.succeed(
   AnnouncementRepository,
-  Effect.gen(function* AnnouncementRepositoryLive() {
-    const { db } = yield* DatabaseService;
+  AnnouncementRepository.of(
+    (() => {
+      const source = createPrismaAnnouncementRepository();
 
-    return AnnouncementRepository.of(createPrismaAnnouncementRepository(db));
-  })
+      const repository: Parameters<typeof AnnouncementRepository.of>[0] = {
+        adviserSectionCourseIds: (input) =>
+          source.adviserSectionCourseIds(input),
+        listAdviserAnnouncements: (input) =>
+          source.listAdviserAnnouncements(input),
+        listSectionAnnouncements: (input) =>
+          source.listSectionAnnouncements(input),
+        postAnnouncement: (input) => source.postAnnouncement(input),
+        readAdviserAnnouncement: (input) =>
+          source.readAdviserAnnouncement(input),
+        removeAnnouncement: (input) => source.removeAnnouncement(input),
+        updateAnnouncement: (input) => source.updateAnnouncement(input),
+      };
+
+      return repository;
+    })()
+  )
+);
+
+const AnnouncementFeedRepositoryLive = Layer.succeed(
+  AnnouncementFeedRepository,
+  AnnouncementFeedRepository.of(
+    (() => {
+      const source = createPrismaAnnouncementFeedRepository();
+
+      const repository: Parameters<typeof AnnouncementFeedRepository.of>[0] = {
+        acknowledgeStudentAnnouncement: (input) =>
+          source.acknowledgeStudentAnnouncement(input),
+        listStudentAnnouncementFeed: (input) =>
+          source.listStudentAnnouncementFeed(input),
+        markStudentAnnouncementRead: (input) =>
+          source.markStudentAnnouncementRead(input),
+        openStudentAnnouncementAttachment: (input) =>
+          source.openStudentAnnouncementAttachment(input),
+        readStudentAnnouncementDetail: (input) =>
+          source.readStudentAnnouncementDetail(input),
+      };
+
+      return repository;
+    })()
+  )
+);
+
+const RecordsPlacementRepositoryLive = Layer.succeed(
+  RecordsPlacementRepository,
+  RecordsPlacementRepository.of(
+    (() => {
+      const source = createPrismaRecordsPlacementRepository();
+
+      const repository: Parameters<typeof RecordsPlacementRepository.of>[0] = {
+        readStudentPlacement: (input) => source.readStudentPlacement(input),
+        readStudentSchedule: (input) => source.readStudentSchedule(input),
+      };
+
+      return repository;
+    })()
+  )
 );
 
 export const PlacementsLayer = Layer.mergeAll(
@@ -214,5 +277,7 @@ export const PlacementsLayer = Layer.mergeAll(
   PlacementWorkflowRepositoryLive,
   PlacementReadsRepositoryLive,
   OjtTemplateRepositoryLive,
-  AnnouncementRepositoryLive
+  AnnouncementRepositoryLive,
+  AnnouncementFeedRepositoryLive,
+  RecordsPlacementRepositoryLive
 );

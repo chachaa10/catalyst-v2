@@ -14,7 +14,7 @@ export const reportFilterKeys = [
   "sectionCourse",
   "company",
   "adviser",
-  "auditor",
+  "company_manager",
   "status",
   "from",
   "to",
@@ -119,7 +119,7 @@ export const reportDefinitions: readonly ReportDefinition[] = [
       { key: "program", label: "Program" },
       { key: "term", label: "Term" },
       { key: "caseStatus", label: "Case status" },
-      { key: "auditor", label: "Auditor" },
+      { key: "company_manager", label: "CompanyManager" },
       { key: "moaEndsAt", label: "MOA end", format: "date" },
       {
         key: "accreditationEndsAt",
@@ -129,7 +129,7 @@ export const reportDefinitions: readonly ReportDefinition[] = [
       { key: "postingCount", label: "Postings", format: "integer" },
     ],
     description: "The companies with a valid accreditation for one term.",
-    filters: ["term", "program", "status", "auditor", "to"],
+    filters: ["term", "program", "status", "company_manager", "to"],
     hasRows: true,
     slug: "accreditation-compliance",
     title: "Accreditation and compliance",
@@ -158,7 +158,7 @@ export interface ReportFilter {
   adviserId?: string | null;
 
   allTerms?: boolean;
-  auditorId?: string | null;
+  company_managerId?: string | null;
   companyId?: string | null;
 
   from?: string | null;
@@ -185,7 +185,7 @@ export const reportFilterSearchParams = (filter: ReportFilter) => {
   add("sectionCourse", filter.sectionCourseId);
   add("company", filter.companyId);
   add("adviser", filter.adviserId);
-  add("auditor", filter.auditorId);
+  add("company_manager", filter.company_managerId);
   add("status", filter.status);
   add("from", filter.from);
   add("to", filter.to);

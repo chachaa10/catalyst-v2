@@ -1,6 +1,5 @@
 <script lang="ts" module>
-	import { tv } from 'tailwind-variants';
-import type { VariantProps } from 'tailwind-variants';
+	import { tv, type VariantProps } from "tailwind-variants";
 
 	export const itemVariants = tv({
 		base: "[a]:hover:bg-muted rounded-lg border text-sm group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors",
@@ -23,20 +22,11 @@ import type { VariantProps } from 'tailwind-variants';
 	});
 
 	export type ItemSize = VariantProps<typeof itemVariants>["size"];
-
 	export type ItemVariant = VariantProps<typeof itemVariants>["variant"];
-
-	type ItemChildProps = HTMLAttributes<HTMLDivElement> & {
-		class: string;
-		"data-slot": string;
-		"data-variant": ItemVariant | null | undefined;
-		"data-size": ItemSize | null | undefined;
-	};
 </script>
 
 <script lang="ts">
-	import { cn } from '#lib/utils.js';
-import type { WithElementRef } from '#lib/utils.js';
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { Snippet } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 
@@ -48,7 +38,7 @@ import type { WithElementRef } from '#lib/utils.js';
 		size,
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
-		child?: Snippet<[{ props: ItemChildProps }]>;
+		child?: Snippet<[{ props: Record<string, unknown> }]>;
 		variant?: ItemVariant;
 		size?: ItemSize;
 	} = $props();

@@ -1,12 +1,13 @@
+import type { AuditOutcome } from "@core/modules/verification/application/audit-outcome";
+import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type { VerificationStatus } from "@core/modules/verification/domain/case-policy";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface VerificationCaseRow {
   ageDays: number;
-  auditorId: string | null;
-  auditorName: string | null;
+  company_managerId: string | null;
+  company_managerName: string | null;
   companyId: string;
   companyName: string;
   decisionDate: string | null;
@@ -17,7 +18,7 @@ export interface VerificationCaseRow {
   termCode: string;
 }
 
-export interface AuditorOption {
+export interface CompanyManagerOption {
   id: string;
   name: string;
 }
@@ -34,37 +35,40 @@ export interface VerificationRepositoryContract {
   readonly assignCase: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     caseId: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
 
   readonly closeCasesForTerm: (
     termId: string
-  ) => Effect.Effect<number, AppError>;
+  ) => Effect.Effect<AuditOutcome<number>, VerificationError>;
   readonly getCase: (
-    input: { auditorId?: string },
+    input: { company_managerId?: string },
     id: string
-  ) => Effect.Effect<VerificationCaseDetail | null, AppError>;
+  ) => Effect.Effect<VerificationCaseDetail | null, VerificationError>;
 
-  readonly listAuditors: Effect.Effect<AuditorOption[], AppError>;
+  readonly listCompanyManagers: Effect.Effect<
+    CompanyManagerOption[],
+    VerificationError
+  >;
   readonly listCases: (query: {
-    auditorId?: string;
+    company_managerId?: string;
     search: string;
     status?: VerificationStatus;
-  }) => Effect.Effect<VerificationCaseRow[], AppError>;
+  }) => Effect.Effect<VerificationCaseRow[], VerificationError>;
   readonly reassignCase: (input: {
     actorId: string;
     actorRole: string;
-    auditorId: string;
+    company_managerId: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
   readonly reopenCase: (input: {
     actorId: string;
     actorRole: string;
     caseId: string;
     reason: string;
-  }) => Effect.Effect<VerificationCaseDetail, AppError>;
+  }) => Effect.Effect<AuditOutcome<VerificationCaseDetail>, VerificationError>;
 }
 
 export class VerificationRepository extends Context.Service<

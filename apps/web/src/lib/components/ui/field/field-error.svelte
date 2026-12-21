@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { cn } from "#lib/utils.js";
-	import type { WithElementRef } from "#lib/utils.js";
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import type { Snippet } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 
@@ -12,18 +11,17 @@
 		...restProps
 	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
 		children?: Snippet;
-		errors?: { message?: string }[];
+		errors?: Array<{ message?: string } | undefined>;
 	} = $props();
 
 	const hasContent = $derived.by(() => {
-		if (children) {
-			return true;
-		}
+		// has slotted error
+		if (children) return true;
 
-		if (!errors || errors.length === 0) {
-			return false;
-		}
+		// no errors
+		if (!errors || errors.length === 0) return false;
 
+		// has an error but no message
 		if (errors.length === 1 && !errors[0]?.message) {
 			return false;
 		}

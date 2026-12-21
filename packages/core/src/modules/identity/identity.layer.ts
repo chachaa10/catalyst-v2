@@ -1,62 +1,50 @@
-import { DatabaseService } from "@core/shared/database";
-import { databaseError } from "@core/shared/errors";
-import { Effect, Layer } from "effect";
+import { Layer, Effect } from "effect";
 
+import { identityDatabaseError } from "./application/identity-errors";
 import { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 import { IdentityRepository } from "./application/ports/identity-repository";
 import { TermsRepository } from "./application/ports/terms-repository";
-import { createPrismaDenialAuditWriter } from "./persistence/prisma-denial-audit-writer";
+import { createDenialAuditWriter } from "./application/record-denial";
 import { createPrismaIdentityRepository } from "./persistence/prisma-identity-repository";
 import { createPrismaTermsRepository } from "./persistence/prisma-terms-repository";
 
 const staffAccountStates = ["active", "deactivated", "invited"] as const;
 
-const IdentityRepositoryLive = Layer.effect(
+const repository = createPrismaIdentityRepository();
+
+const IdentityRepositoryLive = Layer.succeed(
   IdentityRepository,
-  Effect.gen(function* IdentityRepositoryLive() {
-    const { db } = yield* DatabaseService;
-    const repository = createPrismaIdentityRepository(db);
+  IdentityRepository.of({
+    ...repository,
+    listStaff: (role) =>
+      repository.listStaff(role).pipe(
+        Effect.flatMap(
+          Effect.forEach((row) => {
+            const state = staffAccountStates.find(
+              (candidate) => candidate === row.state
+            );
 
-    return IdentityRepository.of({
-      ...repository,
-      listStaff: (role) =>
-        repository.listStaff(role).pipe(
-          Effect.flatMap(
-            Effect.forEach((row) => {
-              const state = staffAccountStates.find(
-                (candidate) => candidate === row.state
+            if (state === undefined) {
+              return Effect.fail(
+                identityDatabaseError("could_not_read_the_staff_account_state")
               );
+            }
 
-              if (state === undefined) {
-                return Effect.fail(
-                  databaseError("Could not read the staff account state.")
-                );
-              }
-
-              return Effect.succeed({ ...row, state });
-            })
-          )
-        ),
-    });
+            return Effect.succeed({ ...row, state });
+          })
+        )
+      ),
   })
 );
 
-const DenialAuditWriterLive = Layer.effect(
+const DenialAuditWriterLive = Layer.succeed(
   DenialAuditWriter,
-  Effect.gen(function* DenialAuditWriterLive() {
-    const { db } = yield* DatabaseService;
-
-    return DenialAuditWriter.of(createPrismaDenialAuditWriter(db));
-  })
+  DenialAuditWriter.of(createDenialAuditWriter())
 );
 
-const TermsRepositoryLive = Layer.effect(
+const TermsRepositoryLive = Layer.succeed(
   TermsRepository,
-  Effect.gen(function* TermsRepositoryLive() {
-    const { db } = yield* DatabaseService;
-
-    return TermsRepository.of(createPrismaTermsRepository(db));
-  })
+  TermsRepository.of(createPrismaTermsRepository())
 );
 
 export const IdentityLayer = Layer.mergeAll(

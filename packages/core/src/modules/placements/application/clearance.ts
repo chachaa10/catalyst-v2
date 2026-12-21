@@ -1,8 +1,9 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import { validationError } from "@core/shared/errors";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import { placementValidationError } from "./placement-errors";
+import { commitPlacementWrite } from "./placement-writes";
 import type {
   ClearanceEvidenceInput,
   OutsideHostInput,
@@ -36,15 +37,11 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
     const outsideHost = input.outsideHost ?? null;
 
     if (applicationId !== null && outsideHost !== null) {
-      return yield* validationError(
-        "Choose a Catalyst offer or an outside company, not both."
-      );
+      return yield* placementValidationError("clearance_route_conflict");
     }
 
     if (applicationId === null && outsideHost === null) {
-      return yield* validationError(
-        "Choose the accepted offer or enter the outside company."
-      );
+      return yield* placementValidationError("clearance_route_missing");
     }
 
     if (
@@ -52,25 +49,26 @@ export const requestClearance = Effect.fn("placements.requestClearance")(
       (outsideHost.name.trim().length === 0 ||
         outsideHost.address.trim().length === 0)
     ) {
-      return yield* validationError(
-        "Enter the outside company name and address."
-      );
+      return yield* placementValidationError("clearance_outside_host_required");
     }
 
     const repository = yield* PlacementWorkflowRepository;
 
-    return yield* repository.requestClearance({
-      actorId: input.actor.userId,
-      applicationId,
-      evidence: input.evidence,
-      outsideHost:
-        outsideHost === null
-          ? null
-          : {
-              address: outsideHost.address.trim(),
-              name: outsideHost.name.trim(),
-            },
-    });
+    return yield* commitPlacementWrite(
+      "submit_folder",
+      repository.requestClearance({
+        actorId: input.actor.userId,
+        applicationId,
+        evidence: input.evidence,
+        outsideHost:
+          outsideHost === null
+            ? null
+            : {
+                address: outsideHost.address.trim(),
+                name: outsideHost.name.trim(),
+              },
+      })
+    );
   }
 );
 
@@ -95,23 +93,26 @@ export const decideClearance = Effect.fn("placements.decideClearance")(
     });
 
     if (!isRevisionCount(input.expectedRevision)) {
-      return yield* validationError(
-        "Reload the folder. The decision needs the copy that waits for a check."
+      return yield* placementValidationError(
+        "clearance_expected_revision_invalid"
       );
     }
 
     const repository = yield* PlacementWorkflowRepository;
 
-    return yield* repository.decideClearance({
-      actor: input.actor,
-      clearanceId: input.clearanceId,
-      decision: input.decision,
-      endsAt: trimmedOrNull(input.endsAt),
-      expectedRevision: input.expectedRevision,
-      reason: input.reason?.trim() ?? "",
-      startsAt: trimmedOrNull(input.startsAt),
-      supervisorName: input.supervisorName?.trim() ?? "",
-    });
+    return yield* commitPlacementWrite(
+      "save_folder_check",
+      repository.decideClearance({
+        actor: input.actor,
+        clearanceId: input.clearanceId,
+        decision: input.decision,
+        endsAt: trimmedOrNull(input.endsAt),
+        expectedRevision: input.expectedRevision,
+        reason: input.reason?.trim() ?? "",
+        startsAt: trimmedOrNull(input.startsAt),
+        supervisorName: input.supervisorName?.trim() ?? "",
+      })
+    );
   }
 );
 

@@ -1,41 +1,31 @@
-export { default as Root, default as Pagination } from "./pagination.svelte";
+import Content from "./pagination-content.svelte";
+import Ellipsis from "./pagination-ellipsis.svelte";
+import Item from "./pagination-item.svelte";
+import Link from "./pagination-link.svelte";
+import NextButton from "./pagination-next-button.svelte";
+import Next from "./pagination-next.svelte";
+import PrevButton from "./pagination-prev-button.svelte";
+import Previous from "./pagination-previous.svelte";
+import Root from "./pagination.svelte";
 
 export {
-  default as Content,
-  default as PaginationContent,
-} from "./pagination-content.svelte";
-
-export {
-  default as Item,
-  default as PaginationItem,
-} from "./pagination-item.svelte";
-
-export {
-  default as Link,
-  default as PaginationLink,
-} from "./pagination-link.svelte";
-
-export {
-  default as PrevButton,
-  default as PaginationPrevButton,
-} from "./pagination-prev-button.svelte";
-
-export {
-  default as NextButton,
-  default as PaginationNextButton,
-} from "./pagination-next-button.svelte";
-
-export {
-  default as Ellipsis,
-  default as PaginationEllipsis,
-} from "./pagination-ellipsis.svelte";
-
-export {
-  default as Previous,
-  default as PaginationPrevious,
-} from "./pagination-previous.svelte";
-
-export {
-  default as Next,
-  default as PaginationNext,
-} from "./pagination-next.svelte";
+  Root,
+  Content,
+  Item,
+  Link,
+  PrevButton, // old
+  NextButton, // old
+  Ellipsis,
+  Previous,
+  Next,
+  //
+  Root as Pagination,
+  Content as PaginationContent,
+  Item as PaginationItem,
+  Link as PaginationLink,
+  PrevButton as PaginationPrevButton, // old
+  NextButton as PaginationNextButton, // old
+  Ellipsis as PaginationEllipsis,
+  Previous as PaginationPrevious,
+  Next as PaginationNext,
+};

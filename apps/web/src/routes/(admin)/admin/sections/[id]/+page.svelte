@@ -1,310 +1,224 @@
 <script lang="ts">
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import PlusIcon from "@lucide/svelte/icons/plus";
-  import { updateSectionSchema } from "@catalyst-v2/core/academics/contract";
-  import { createForm } from "@tanstack/svelte-form";
-  import { tick, untrack } from "svelte";
-  import { z } from "zod";
+	import { enhance } from "$app/forms";
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+	import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
+	import PencilLineIcon from "@hugeicons/core-free-icons/PencilLineIcon";
+	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
+	import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import { settle } from "#lib/settle.ts";
+	import {
+		sectionArchiveConfirmation,
+		sectionDetailCourseCell,
+		sectionDetailCourseColumns,
+		sectionDetailHeading,
+		sectionDetailStudentCell,
+		sectionDetailStudentColumns,
+		sectionDetailSummary,
+		sectionUpdateSubmitLabel,
+	} from "#lib/admin/sections-presentation.ts";
 
-  import { formatCount } from "#lib/admin/format.ts";
-  import {
-    DataTable,
-    EmptyState,
-    FormActions,
-    LoadingButton,
-    PageHeader,
-  } from "#lib/components/app/index.js";
-  import type { DataTableColumn } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
-  import { feedback } from "#lib/feedback/register.ts";
-  import * as Field from "#lib/components/ui/field/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
+	import type { ActionData, PageData } from "./$types";
 
-  import { postAction } from "@/routes/admin/terms/form-action.js";
-  import type { PageProps } from "./$types";
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  let { data, form }: PageProps = $props();
+	let { data, form }: Props = $props();
+	let busy = $state(false);
 
-  const section = $derived(data.section);
+	type SectionCourseRow = Extract<PageData["section"], { ok: true }>["value"]["courses"][number];
 
-  type Values = typeof data.values;
+	type SectionStudentRow = Extract<PageData["section"], { ok: true }>["value"]["students"][number];
 
-  type FieldErrorsInput = readonly unknown[] | null | undefined;
-
-  interface FormError<FormValues> {
-    readonly error?: string | null;
-    readonly errors?: Partial<Record<keyof FormValues, string[]>>;
-    readonly message?: string;
-    readonly values: FormValues;
-  }
-
-  const errorTextSchema = z.string();
-  const errorObjectSchema = z.looseObject({ message: z.string() });
-
-  const errorMessages = (errors: FieldErrorsInput) => {
-    if (errors === null || errors === undefined) {
-      return [];
-    }
-
-    const messages: string[] = [];
-
-    for (const error of errors) {
-      const text = errorTextSchema.safeParse(error);
-      const object = errorObjectSchema.safeParse(error);
-
-      if (text.success) {
-        messages.push(text.data);
-      } else if (object.success) {
-        messages.push(object.data.message);
-      }
-    }
-
-    return messages;
-  };
-
-  const isFormError = (value: unknown): value is FormError<Values> =>
-    typeof value === "object" &&
-    value !== null &&
-    "values" in value &&
-    value.values !== undefined;
-
-  const initial = untrack(() => (isFormError(form) ? form : null));
-  let updateError = $state(initial?.error ?? "");
-  let updateElement: HTMLFormElement | undefined;
-
-  const rememberUpdate = (element: HTMLFormElement) => {
-    updateElement = element;
-
-    return () => {
-      updateElement = undefined;
-    };
-  };
-
-  const updateForm = createForm(() => ({
-    defaultValues: initial?.values ?? data.values,
-    onSubmit: async ({ value }) => {
-      updateError = (await submitValues("?/update", value)) ?? "";
-    },
-    onSubmitInvalid: async () => {
-      await tick();
-      updateElement
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
-    },
-    validators: { onBlur: updateSectionSchema, onSubmit: updateSectionSchema },
-  }));
-
-  const isUpdating = updateForm.useSelector((state) => state.isSubmitting);
-
-  const noticeText = $derived(
-    data.notice === "saved" ? feedback.saveSection.announce : null
-  );
-
-  const failurePayloadSchema = z.object({
-    message: z.string().trim().min(1),
-  });
-
-  const failureText = (
-    result: Awaited<ReturnType<typeof postAction>>,
-    fallback: string
-  ) => {
-    if (!result || result.type !== "failure") {
-      return fallback;
-    }
-
-    const parsed = failurePayloadSchema.safeParse(result.data);
-
-    return parsed.success ? withoutBracketHint(parsed.data.message) : fallback;
-  };
-
-  const submitValues = async (action: string, values: Values) => {
-    const result = await postAction(action, values);
-
-    return result?.type === "failure"
-      ? failureText(result, "The section was not saved. Try again.")
-      : "";
-  };
-
-  const courseColumns = $derived<DataTableColumn<(typeof section.courses)[number]>[]>([
-    { cell: courseCell, header: "Course", key: "courseCode", sortable: true },
-    { cell: adviserCell, header: "Adviser", key: "adviserName", sortable: true },
-    { align: "right", cell: courseStudentCell, header: "Students", key: "studentCount", sortable: true },
-  ]);
-
-  const studentColumns = $derived<DataTableColumn<(typeof section.students)[number]>[]>([
-    { cell: studentIdCell, header: "Student ID", key: "studentId", sortable: true },
-    { cell: studentNameCell, header: "Name", key: "name", sortable: true },
-  ]);
+	const loadedSection = $derived(data.section.ok ? data.section.value : null);
+	const heading = $derived(sectionDetailHeading(loadedSection));
 </script>
 
 <svelte:head>
-  <title>{section.code.toUpperCase()} · Catalyst</title>
+	<title>{heading.pageTitle}</title>
 </svelte:head>
 
-{#snippet courseCell(course: (typeof section.courses)[number])}
-  <div class="min-w-0">
-    <a class="text-sm font-semibold text-link underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" href={`/admin/section-courses/${course.id}`}>
-      {course.courseCode}
-    </a>
-    <p class="wrap-break-word text-[13px] text-muted-foreground">{course.courseName}</p>
-  </div>
-{/snippet}
+<div class="flex flex-col gap-6">
+	<PageHeader title={heading.title} description={heading.description}>
+		<Button variant="outline" href="/admin/sections" class="min-h-11">All sections</Button>
+		<Button href="/admin/section-courses/new" class="min-h-11">
+			<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
+			New section course
+		</Button>
+	</PageHeader>
 
-{#snippet adviserCell(course: (typeof section.courses)[number])}
-  <span class="text-sm text-muted-foreground">{course.adviserName}</span>
-{/snippet}
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-{#snippet courseStudentCell(course: (typeof section.courses)[number])}
-  <span class="text-sm text-muted-foreground tabular-nums">{course.studentCount}</span>
-{/snippet}
+	{#if data.section.ok}
+		{@const section = data.section.value}
+		{@const summary = sectionDetailSummary(section)}
+		{@const confirmation = sectionArchiveConfirmation(section.archived)}
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Section summary">
+			<div class="flex flex-wrap items-center gap-3">
+				<StatusBadge label={summary.status.label} tone={summary.status.tone} />
+			</div>
+			<ul class="mt-4 grid gap-3 sm:grid-cols-2">
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={BookOpen01Icon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.courseCountLabel}</span>
+				</li>
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={UsersRoundIcon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.studentCountLabel}</span>
+				</li>
+			</ul>
+		</section>
 
-{#snippet studentIdCell(student: (typeof section.students)[number])}
-  <span class="text-sm text-muted-foreground">{student.studentId}</span>
-{/snippet}
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="edit-section-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={PencilLineIcon} class="size-4.5" />
+				</span>
+				<h2 id="edit-section-title" class="text-base font-semibold">Edit section</h2>
+			</div>
+			<form
+				novalidate
+				method="POST"
+				action="?/update"
+				use:enhance={() => {
+					busy = true;
+					return async ({ update }) => {
+						const outcome = await settle(() => update());
+						busy = false;
+						if (!outcome.ok) {
+							throw outcome.error;
+						}
+					};
+				}}
+				class="mt-5 flex max-w-xl flex-col gap-4"
+			>
+				<Field>
+					<FieldLabel for="code">Section code</FieldLabel>
+					<Input id="code" name="code" type="text" required value={section.code} />
+				</Field>
 
-{#snippet studentNameCell(student: (typeof section.students)[number])}
-  <span class="text-sm font-medium text-foreground">{student.name}</span>
-{/snippet}
+				<div class="border-t border-border pt-4">
+					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+						<HugeiconsIcon icon={SaveIcon} data-icon="inline-start" aria-hidden="true" />
+						{sectionUpdateSubmitLabel(busy)}
+					</Button>
+				</div>
+			</form>
+		</section>
 
-{#snippet noCourses()}
-  <EmptyState description="Add the first course and assign an adviser." title="No courses yet">
-    {#snippet action()}
-      <Button class="h-10" href={`/admin/section-courses/new?section=${section.id}`}>
-        <PlusIcon class="size-4" aria-hidden="true" /> Add course
-      </Button>
-    {/snippet}
-  </EmptyState>
-{/snippet}
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="section-courses-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={BookOpen01Icon} class="size-4.5" />
+				</span>
+				<h2 id="section-courses-title" class="text-base font-semibold">Courses</h2>
+			</div>
+			{#if section.courses.length === 0}
+				<FeedbackState kind="empty" title="No courses yet" description="Create a section course to assign an adviser." />
+			{:else}
+				<div class="mt-4">
+					<FlexibleTable
+						rows={section.courses}
+						columns={sectionDetailCourseColumns}
+						rowKey={(course: SectionCourseRow) => course.id}
+						{cell}
+						label="Section courses"
+						statusColumn="status"
+					/>
 
-{#snippet noStudents()}
-  <EmptyState description="Student records appear here after placement." title="No students in this section" />
-{/snippet}
+					{#snippet cell(course: SectionCourseRow, columnId: string)}
+						{@const display = sectionDetailCourseCell(course, columnId)}
+						{#if display.kind === "link"}
+							<a
+								class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-safe:transition-colors"
+								href={resolve(toAppPath(display.href))}
+							>
+								{display.text}
+							</a>
+						{:else if display.kind === "badge"}
+							<StatusBadge label={display.label} tone={display.tone} />
+						{:else if display.kind === "numeric"}
+							<span class="tabular-nums">{display.text}</span>
+						{:else if display.kind === "text"}
+							{display.text}
+						{/if}
+					{/snippet}
+				</div>
+			{/if}
+		</section>
 
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    description={`${section.programName} / ${section.termCode.toUpperCase()}`}
-    title={section.code.toUpperCase()}
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/sections" variant="ghost" class="min-h-11 w-fit -ml-3">
-        <ArrowLeft class="size-4" aria-hidden="true" /> Back to sections
-      </Button>
-    {/snippet}
-    {#snippet actions()}
-      <Button class="h-10" href={`/admin/section-courses/new?section=${section.id}`}>
-        <PlusIcon class="size-4" aria-hidden="true" /> Add course
-      </Button>
-    {/snippet}
-  </PageHeader>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="section-students-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={UsersRoundIcon} class="size-4.5" />
+				</span>
+				<h2 id="section-students-title" class="text-base font-semibold">Students</h2>
+			</div>
+			{#if section.students.length === 0}
+				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this section." />
+			{:else}
+				<div class="mt-4">
+					<FlexibleTable
+						rows={section.students}
+						columns={sectionDetailStudentColumns}
+						rowKey={(student: SectionStudentRow) => student.studentId || student.name}
+						cell={studentCell}
+						label="Section students"
+					/>
 
-  <ActionFeedback
-    clearParam="notice"
-    notice={noticeText}
-    message={updateError || (form && "message" in form ? String(form.message ?? "") : null)}
-  />
+					{#snippet studentCell(student: SectionStudentRow, columnId: string)}
+						{@const display = sectionDetailStudentCell(student, columnId)}
+						{#if display.kind === "strong"}
+							<span class="font-medium">{display.text}</span>
+						{:else if display.kind === "numeric"}
+							<span class="tabular-nums">{display.text}</span>
+						{/if}
+					{/snippet}
+				</div>
+			{/if}
+		</section>
 
-  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:grid-cols-4 sm:p-5">
-    <div><dt class="text-sm font-medium text-muted-foreground">Program</dt><dd class="mt-1 font-semibold break-words tabular-nums">{section.programCode.toUpperCase()}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Term</dt><dd class="mt-1 font-semibold break-words tabular-nums">{section.termCode.toUpperCase()}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Courses</dt><dd class="mt-1 font-semibold break-words tabular-nums">{section.courses.length}</dd></div>
-    <div><dt class="text-sm font-medium text-muted-foreground">Students</dt><dd class="mt-1 font-semibold break-words tabular-nums">{section.students.length}</dd></div>
-  </dl>
-
-  <div class="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-    <div class="space-y-6">
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold">Edit section</h2>
-          <p class="max-w-prose leading-relaxed text-muted-foreground">
-            Change the section code. The program and term stay the same. Use the
-            program code, year level, and section letter. Example: BSIS4A.
-          </p>
-        </header>
-        <form
-          method="post"
-          action="?/update"
-          novalidate
-          {@attach rememberUpdate}
-          onsubmit={(event) => {
-            event.preventDefault();
-            if (!isUpdating.current) {
-              void updateForm.handleSubmit();
-            }
-          }}
-        >
-          <updateForm.Field name="code">
-            {#snippet children(field)}
-              {@const errors = initial?.errors?.code ?? errorMessages(field.state.meta.errors)}
-              <Field.Field data-invalid={errors.length ? true : undefined}>
-                <Field.Label for="code">Section code</Field.Label>
-                <Input
-                  aria-describedby={errors.length ? "code-error" : undefined}
-                  aria-invalid={errors.length ? true : undefined}
-                  autocomplete="off"
-                  class="max-w-56 uppercase"
-                  id="code"
-                  name={field.name}
-                  onblur={field.handleBlur}
-                  oninput={(event) => field.handleChange(event.currentTarget.value)}
-                  placeholder="BSIS4A"
-                  value={field.state.value}
-                />
-                {#if errors.length}
-                  <Field.Error errors={errors.map((message) => ({ message }))} id="code-error" />
-                {/if}
-              </Field.Field>
-            {/snippet}
-          </updateForm.Field>
-          <FormActions class="mt-4">
-            <LoadingButton
-              class="h-10"
-              disabled={isUpdating.current}
-              loading={isUpdating.current}
-              loadingLabel="Saving changes"
-              type="submit"
-            >
-              Save changes
-            </LoadingButton>
-          </FormActions>
-        </form>
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold">Courses</h2>
-          <p class="text-sm text-muted-foreground">{formatCount(section.courses.length, "course")}</p>
-        </header>
-        <DataTable caption="Section courses" captionHidden columns={courseColumns} empty={noCourses} getRowId={(course) => course.id} rows={section.courses} />
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold">Students</h2>
-          <p class="text-sm text-muted-foreground">{formatCount(section.students.length, "student")}</p>
-        </header>
-        <DataTable caption="Students in the section" captionHidden columns={studentColumns} empty={noStudents} getRowId={(student) => student.studentId} rows={section.students} />
-      </section>
-    </div>
-
-    <aside class="space-y-6">
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Section record</h2></header>
-        <dl class="divide-y divide-border text-sm">
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Code</dt><dd class="font-medium uppercase">{section.code}</dd></div>
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Program</dt><dd class="text-right font-medium">{section.programCode.toUpperCase()}</dd></div>
-          <div class="flex items-start justify-between gap-4 py-3"><dt class="text-muted-foreground">Term</dt><dd class="font-medium uppercase">{section.termCode}</dd></div>
-        </dl>
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Related records</h2></header>
-        <div class="grid gap-3">
-          <a class="text-sm font-semibold text-link underline-offset-4 hover:underline" href="/admin/section-courses">Open section courses</a>
-          <a class="text-sm font-semibold text-link underline-offset-4 hover:underline" href="/admin/courses">Open course catalog</a>
-        </div>
-      </section>
-    </aside>
-  </div>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="archive-section-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink" aria-hidden="true">
+					<HugeiconsIcon icon={ArchiveIcon} class="size-4.5" />
+				</span>
+				<h2 id="archive-section-title" class="text-base font-semibold">Archive</h2>
+			</div>
+			<p class="mt-2 text-sm text-muted-foreground">
+				Archiving hides the section from active lists. You can restore it later.
+			</p>
+			<div class="mt-4">
+				<ConfirmAction {...confirmation} />
+			</div>
+		</section>
+	{:else}
+		<FeedbackState kind="error" title="Section did not load" description={data.section.message} href="/admin/sections" actionLabel="All sections" />
+	{/if}
 </div>

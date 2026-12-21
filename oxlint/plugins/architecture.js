@@ -1,0 +1,853 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+import { definePlugin, defineRule } from "vite-plus/lint/plugins";
+
+const normalize = (value) => value.replaceAll("\\", "/");
+
+const isString = (value) =>
+  value !== null && value !== undefined && value.constructor === String;
+
+const moduleLayerOf = (filename) => {
+  const match =
+    /(?:^|\/)modules\/(?<moduleName>[^/]+)\/(?<layer>persistence|application)\//u.exec(
+      normalize(filename)
+    );
+
+  const groups = match?.groups;
+
+  if (groups === undefined) {
+    return null;
+  }
+
+  return { layer: groups.layer, moduleName: groups.moduleName };
+};
+
+const resolveCoreSource = (filename, source) => {
+  if (source.startsWith("@core/")) {
+    return `/packages/core/src/${source.slice("@core/".length)}`;
+  }
+
+  if (source.startsWith(".")) {
+    const base = path.posix.dirname(path.posix.normalize(normalize(filename)));
+
+    return path.posix.normalize(path.posix.join(base, source));
+  }
+
+  return null;
+};
+
+const persistencePublicImports = defineRule({
+  create(context) {
+    const info = moduleLayerOf(context.physicalFilename);
+
+    if (info === null || info.layer !== "persistence") {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = node.source?.value;
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveCoreSource(context.physicalFilename, source);
+
+      if (resolved === null) {
+        return;
+      }
+
+      const match =
+        /(?:^|\/)modules\/(?<targetModule>[^/]+)\/(?<rest>.+)$/u.exec(resolved);
+
+      const groups = match?.groups;
+
+      if (groups === undefined) {
+        return;
+      }
+
+      const { targetModule } = groups;
+
+      if (targetModule === info.moduleName) {
+        return;
+      }
+
+      const clean = groups.rest.replace(/\.(?:[cm]?[jt]sx?)$/u, "");
+
+      if (clean === `${targetModule}.public`) {
+        return;
+      }
+
+      context.report({ messageId: "internal", node });
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Reject persistence importing another module through non-public internals.",
+    },
+    messages: {
+      internal:
+        "Import another module through its public facade, not its internals.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const rawWriteHelpers = new Set(["appendAuditRow", "appendNoticeOutbox"]);
+
+const writeHelperModuleOf = (filename, source) => {
+  const publicPrefix = "@catalyst-v2/core/";
+
+  if (source.startsWith(publicPrefix)) {
+    return source.slice(publicPrefix.length).split("/")[0];
+  }
+
+  const resolved = resolveCoreSource(filename, source);
+
+  if (resolved === null) {
+    return null;
+  }
+
+  return (
+    /(?:^|\/)modules\/(?<moduleName>[^/]+)\//u.exec(resolved)?.groups
+      ?.moduleName ?? null
+  );
+};
+
+const isRawWriteSpecifier = (specifier) => {
+  if (
+    specifier.type !== "ImportSpecifier" &&
+    specifier.type !== "ExportSpecifier"
+  ) {
+    return false;
+  }
+
+  const name = specifier.imported ?? specifier.local;
+  const imported = name.type === "Identifier" ? name.name : String(name.value);
+
+  return rawWriteHelpers.has(imported);
+};
+
+const persistenceNoRawWrites = defineRule({
+  create(context) {
+    const info = moduleLayerOf(context.physicalFilename);
+
+    if (info === null || info.layer !== "persistence") {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = node.source?.value;
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const targetModule = writeHelperModuleOf(
+        context.physicalFilename,
+        source
+      );
+
+      if (targetModule === null || targetModule === info.moduleName) {
+        return;
+      }
+
+      if ((node.specifiers ?? []).some(isRawWriteSpecifier)) {
+        context.report({ messageId: "rawWrite", node });
+      }
+    };
+
+    return {
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Reject persistence writing another module's audit or outbox rows.",
+    },
+    messages: {
+      rawWrite:
+        "Return a typed event from persistence and replay it in the application use case.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const applicationNoPersistence = defineRule({
+  create(context) {
+    const info = moduleLayerOf(context.physicalFilename);
+
+    if (info === null || info.layer !== "application") {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = node.source?.value;
+
+      if (!isString(source)) {
+        return;
+      }
+
+      const resolved = resolveCoreSource(context.physicalFilename, source);
+
+      if (resolved === null) {
+        return;
+      }
+
+      if (/(?:^|\/)persistence(?:\/|$)/u.test(resolved)) {
+        context.report({ messageId: "persistence", node });
+      }
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+    };
+  },
+  meta: {
+    docs: {
+      description: "Reject application code importing persistence adapters.",
+    },
+    messages: {
+      persistence: "Application code must not import persistence adapters.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const isTransactionServiceFile = (filename) =>
+  /(?:^|\/)packages\/core\/src\/shared\/transaction\.ts$/u.test(
+    normalize(filename)
+  );
+
+const memberPropertyName = (member) => {
+  if (member.computed) {
+    return member.property.type === "Literal" && isString(member.property.value)
+      ? member.property.value
+      : null;
+  }
+
+  return member.property.type === "Identifier" ? member.property.name : null;
+};
+
+const transactionServiceOnly = defineRule({
+  create(context) {
+    if (isTransactionServiceFile(context.physicalFilename)) {
+      return {};
+    }
+
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+
+        if (
+          callee.type !== "MemberExpression" &&
+          callee.type !== "OptionalMemberExpression"
+        ) {
+          return;
+        }
+
+        if (memberPropertyName(callee) === "$transaction") {
+          context.report({ messageId: "transaction", node });
+        }
+      },
+    };
+  },
+  meta: {
+    docs: {
+      description: "Reject transactions opened outside the shared service.",
+    },
+    messages: {
+      transaction:
+        "Open transactions only through the shared transaction service.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+const unwrapType = (node) => {
+  if (
+    node !== null &&
+    node !== undefined &&
+    ["TSOptionalType", "TSParenthesizedType", "TSRestType"].includes(node.type)
+  ) {
+    return unwrapType(node.typeAnnotation);
+  }
+
+  return node ?? null;
+};
+
+const collectAliases = (ast) => {
+  const aliases = new Map();
+
+  for (const statement of ast.body) {
+    const declaration =
+      statement.type === "ExportNamedDeclaration"
+        ? statement.declaration
+        : statement;
+
+    if (declaration?.type === "TSTypeAliasDeclaration") {
+      aliases.set(declaration.id.name, declaration.typeAnnotation);
+    }
+  }
+
+  return aliases;
+};
+
+const collectTypeImports = (ast) => {
+  const imports = new Map();
+
+  for (const statement of ast.body) {
+    if (statement.type !== "ImportDeclaration") {
+      continue;
+    }
+
+    for (const specifier of statement.specifiers) {
+      if (specifier.type !== "ImportSpecifier") {
+        continue;
+      }
+
+      const imported =
+        specifier.imported.type === "Identifier"
+          ? specifier.imported.name
+          : String(specifier.imported.value);
+
+      imports.set(specifier.local.name, {
+        imported,
+        source: statement.source.value,
+      });
+    }
+  }
+
+  return imports;
+};
+
+const tagFromTypeMember = (member) => {
+  const inner = unwrapType(member);
+
+  if (inner?.type === "TSTypeReference") {
+    if (inner.typeName.type === "Identifier") {
+      return inner.typeName.name;
+    }
+
+    if (inner.typeName.type === "TSQualifiedName") {
+      return inner.typeName.right.name;
+    }
+
+    return null;
+  }
+
+  if (
+    inner?.type === "TSLiteralType" &&
+    inner.literal.type === "Literal" &&
+    isString(inner.literal.value)
+  ) {
+    return inner.literal.value;
+  }
+
+  return null;
+};
+
+const tagsFromTypeNode = (typeNode) => {
+  const node = unwrapType(typeNode);
+
+  if (node === null) {
+    return null;
+  }
+
+  if (node.type === "TSUnionType") {
+    const tags = [];
+
+    for (const member of node.types) {
+      const tag = tagFromTypeMember(member);
+
+      if (tag !== null) {
+        tags.push(tag);
+      }
+    }
+
+    return tags.length > 0 ? tags : null;
+  }
+
+  if (node.type === "TSTypeReference" && node.typeName.type === "Identifier") {
+    return [node.typeName.name];
+  }
+
+  return null;
+};
+
+const tagsFromUnionText = (text) => {
+  const tags = [];
+
+  for (const part of text.split("|")) {
+    const trimmed = part.trim();
+
+    if (trimmed === "") {
+      continue;
+    }
+
+    const stringMatch = /^["'](?<value>[^"']+)["']$/u.exec(trimmed);
+
+    if (stringMatch?.groups !== undefined) {
+      tags.push(stringMatch.groups.value);
+      continue;
+    }
+
+    const identifierMatch = /^(?<value>[A-Za-z_$][\w$]*)/u.exec(trimmed);
+
+    if (identifierMatch?.groups !== undefined) {
+      tags.push(identifierMatch.groups.value);
+    }
+  }
+
+  return tags.length > 0 ? tags : null;
+};
+
+const findTypeAliasBody = (text, name) => {
+  const pattern = new RegExp(
+    `(?:export\\s+)?type\\s+${name}\\s*=\\s*(?<body>[\\s\\S]*?);`,
+    "u"
+  );
+
+  return pattern.exec(text)?.groups?.body ?? null;
+};
+
+const findExportSpecifier = (text, name) => {
+  const blockPattern =
+    /export\s+(?:type\s+)?\{(?<names>[\s\S]*?)\}\s+from\s+["'](?<source>[^"']+)["']/gu;
+
+  for (const match of text.matchAll(blockPattern)) {
+    const { names, source } = match.groups ?? {};
+
+    if (names === undefined || source === undefined) {
+      continue;
+    }
+
+    for (const entry of names.split(",")) {
+      const trimmed = entry.trim();
+
+      if (trimmed === "") {
+        continue;
+      }
+
+      const parts = trimmed.split(/\s+as\s+/u);
+      const original = parts[0].trim();
+      const alias = (parts[1] ?? parts[0]).trim();
+
+      if (alias === name) {
+        return { name: original, source };
+      }
+    }
+  }
+
+  return null;
+};
+
+const findRepoRoot = (filename) => {
+  let current = path.resolve(path.dirname(normalize(filename)));
+
+  while (true) {
+    if (existsSync(path.join(current, "packages/core/package.json"))) {
+      return current;
+    }
+
+    const parent = path.dirname(current);
+
+    if (parent === current) {
+      return null;
+    }
+
+    current = parent;
+  }
+};
+
+const withExtension = (base) => {
+  for (const candidate of [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    path.join(base, "index.ts"),
+  ]) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+};
+
+const resolveModule = (source, fromFile, root) => {
+  const normalizedFrom = normalize(fromFile);
+
+  if (source.startsWith(".")) {
+    return withExtension(path.resolve(path.dirname(normalizedFrom), source));
+  }
+
+  if (source.startsWith("@core/")) {
+    return withExtension(
+      path.join(root, "packages/core/src", source.slice("@core/".length))
+    );
+  }
+
+  if (!source.startsWith("@catalyst-v2/core/")) {
+    return null;
+  }
+
+  const subpath = source.slice("@catalyst-v2/core/".length);
+  const packageJsonPath = path.join(root, "packages/core/package.json");
+
+  if (!existsSync(packageJsonPath)) {
+    return null;
+  }
+
+  const parsed = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
+
+  if (subpath === "") {
+    return withExtension(path.join(root, "packages/core/src/index.ts"));
+  }
+
+  const target = parsed?.exports?.[`./${subpath}`];
+
+  if (!isString(target)) {
+    return null;
+  }
+
+  return withExtension(path.resolve(path.join(root, "packages/core"), target));
+};
+
+const resolveExportedTypeText = (name, filePath, root, seen) => {
+  const key = `${filePath}:${name}`;
+
+  if (seen.has(key) || !existsSync(filePath)) {
+    return null;
+  }
+
+  seen.add(key);
+
+  const text = readFileSync(filePath, "utf-8");
+  const body = findTypeAliasBody(text, name);
+
+  if (body !== null) {
+    return body;
+  }
+
+  const specifier = findExportSpecifier(text, name);
+
+  if (specifier !== null) {
+    const next = resolveModule(specifier.source, filePath, root);
+
+    if (next !== null) {
+      return resolveExportedTypeText(specifier.name, next, root, seen);
+    }
+  }
+
+  const starPattern = /export\s+\*\s+from\s+["'](?<source>[^"']+)["']/gu;
+
+  for (const match of text.matchAll(starPattern)) {
+    const { source } = match.groups ?? {};
+
+    if (source === undefined) {
+      continue;
+    }
+
+    const next = resolveModule(source, filePath, root);
+
+    if (next !== null) {
+      const found = resolveExportedTypeText(name, next, root, seen);
+
+      if (found !== null) {
+        return found;
+      }
+    }
+  }
+
+  return null;
+};
+
+const enclosingFunction = (node, sourceCode) => {
+  const ancestors = sourceCode.getAncestors(node);
+
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const candidate = ancestors[index];
+
+    if (
+      [
+        "ArrowFunctionExpression",
+        "FunctionDeclaration",
+        "FunctionExpression",
+      ].includes(candidate.type)
+    ) {
+      return candidate;
+    }
+  }
+
+  return null;
+};
+
+const enclosingFunctionName = (node, sourceCode) => {
+  const ancestors = sourceCode.getAncestors(node);
+
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const candidate = ancestors[index];
+
+    if (
+      candidate.type === "FunctionDeclaration" &&
+      candidate.id?.type === "Identifier"
+    ) {
+      return candidate.id.name;
+    }
+
+    if (
+      candidate.type === "VariableDeclarator" &&
+      candidate.id.type === "Identifier"
+    ) {
+      return candidate.id.name;
+    }
+  }
+
+  return null;
+};
+
+const parameterTypeFrom = (param) =>
+  param?.type === "Identifier"
+    ? unwrapType(param.typeAnnotation?.typeAnnotation ?? null)
+    : null;
+
+const parameterType = (node, sourceCode, name) => {
+  const fn = enclosingFunction(node, sourceCode);
+
+  if (fn === null) {
+    return null;
+  }
+
+  const index = fn.params.findIndex(
+    (param) => param.type === "Identifier" && param.name === name
+  );
+
+  if (index === -1) {
+    return null;
+  }
+
+  const ownType = parameterTypeFrom(fn.params[index]);
+
+  if (ownType !== null) {
+    return ownType;
+  }
+
+  const ancestors = sourceCode.getAncestors(node);
+
+  for (let cursor = ancestors.length - 1; cursor >= 0; cursor -= 1) {
+    const candidate = ancestors[cursor];
+    const annotation = candidate.id?.typeAnnotation?.typeAnnotation;
+
+    if (
+      candidate.type === "VariableDeclarator" &&
+      annotation?.type === "TSFunctionType"
+    ) {
+      return parameterTypeFrom(annotation.params[index]);
+    }
+  }
+
+  return null;
+};
+
+const tagDiscriminantObject = (discriminant) => {
+  const node =
+    discriminant.type === "TSAsExpression"
+      ? discriminant.expression
+      : discriminant;
+
+  if (
+    node.type !== "MemberExpression" &&
+    node.type !== "OptionalMemberExpression"
+  ) {
+    return null;
+  }
+
+  if (memberPropertyName(node) !== "_tag") {
+    return null;
+  }
+
+  return node.object.type === "Identifier" ? node.object.name : null;
+};
+
+const resolveExpectedTags = (node, sourceCode, filename, aliases, imports) => {
+  const objectName = tagDiscriminantObject(node.discriminant);
+
+  if (objectName === null) {
+    return null;
+  }
+
+  const typeNode = parameterType(node, sourceCode, objectName);
+
+  if (typeNode === null) {
+    return null;
+  }
+
+  if (typeNode.type === "TSUnionType") {
+    return tagsFromTypeNode(typeNode);
+  }
+
+  if (
+    typeNode.type !== "TSTypeReference" ||
+    typeNode.typeName.type !== "Identifier"
+  ) {
+    return null;
+  }
+
+  const typeName = typeNode.typeName.name;
+  const localAlias = aliases.get(typeName);
+
+  if (localAlias !== undefined) {
+    return tagsFromTypeNode(localAlias);
+  }
+
+  const imported = imports.get(typeName);
+
+  if (imported === undefined) {
+    return null;
+  }
+
+  const root = findRepoRoot(filename);
+
+  if (root === null) {
+    return null;
+  }
+
+  const target = resolveModule(imported.source, filename, root);
+
+  if (target === null) {
+    return null;
+  }
+
+  const body = resolveExportedTypeText(
+    imported.imported,
+    target,
+    root,
+    new Set()
+  );
+
+  return body === null ? null : tagsFromUnionText(body);
+};
+
+const caseTags = (node) => {
+  const tags = new Set();
+
+  for (const switchCase of node.cases) {
+    if (
+      switchCase.type === "SwitchCase" &&
+      switchCase.test?.type === "Literal" &&
+      isString(switchCase.test.value)
+    ) {
+      tags.add(switchCase.test.value);
+    }
+  }
+
+  return tags;
+};
+
+const hasNeverDefault = (node, sourceCode) => {
+  const defaultClause = node.cases.find(
+    (candidate) => candidate.type === "SwitchCase" && candidate.test === null
+  );
+
+  if (defaultClause === undefined) {
+    return false;
+  }
+
+  return /(?:unreachable|assertNever|never)\s*\(/u.test(
+    sourceCode.getText(defaultClause)
+  );
+};
+
+const exhaustiveErrorMapping = defineRule({
+  create(context) {
+    const { sourceCode } = context;
+    const aliases = collectAliases(sourceCode.ast);
+    const imports = collectTypeImports(sourceCode.ast);
+
+    const reportSwitch = (node) => {
+      const objectName = tagDiscriminantObject(node.discriminant);
+
+      if (objectName === null) {
+        return;
+      }
+
+      const fnName = enclosingFunctionName(node, sourceCode);
+
+      if (
+        !/error|failure/iu.test(objectName) &&
+        !/error|failure/iu.test(fnName ?? "") &&
+        !/error-mapping/iu.test(normalize(context.physicalFilename))
+      ) {
+        return;
+      }
+
+      const expected = resolveExpectedTags(
+        node,
+        sourceCode,
+        context.physicalFilename,
+        aliases,
+        imports
+      );
+
+      if (expected === null) {
+        if (!hasNeverDefault(node, sourceCode)) {
+          context.report({ messageId: "missingDefault", node });
+        }
+
+        return;
+      }
+
+      const cases = caseTags(node);
+      const missing = expected.filter((tag) => !cases.has(tag));
+
+      if (missing.length > 0) {
+        context.report({
+          data: { missing: missing.join(", ") },
+          messageId: "missingCase",
+          node,
+        });
+      }
+    };
+
+    return { SwitchStatement: reportSwitch };
+  },
+  meta: {
+    docs: {
+      description: "Require error mappings to cover every error tag.",
+    },
+    messages: {
+      missingCase: "Map every error tag in the switch. Missing: {{missing}}.",
+      missingDefault: "Error mapping switch needs a default unreachable guard.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
+export default definePlugin({
+  meta: { name: "catalyst-architecture" },
+  rules: {
+    "application-no-persistence": applicationNoPersistence,
+    "exhaustive-error-mapping": exhaustiveErrorMapping,
+    "persistence-no-raw-writes": persistenceNoRawWrites,
+    "persistence-public-imports": persistencePublicImports,
+    "transaction-service-only": transactionServiceOnly,
+  },
+});

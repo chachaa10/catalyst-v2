@@ -1,18 +1,26 @@
-import { DatabaseService } from "@core/shared/database";
-import { unavailableError } from "@core/shared/errors";
+import { resilientNoticeMailerLayer } from "@core/modules/notifications/application/notice-mailer-resilience";
+import { notificationUnavailableError } from "@core/modules/notifications/application/notification-errors";
+import type { ResiliencePolicy } from "@core/shared/resilience";
 import { Effect, Layer } from "effect";
 
+import { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
+import { InboxWritesRepository } from "./application/ports/inbox-writes-repository";
 import { NoticeMailer } from "./application/ports/notice-mailer";
-import { NotificationsRepository } from "./application/ports/notifications-repository";
-import { createPrismaNotificationsRepository } from "./persistence/prisma-notifications-repository";
+import { NoticeOutboxRepository } from "./application/ports/notice-outbox-repository";
+import { NoticeReadsRepository } from "./application/ports/notice-reads-repository";
+import { NoticeRelayRepository } from "./application/ports/notice-relay-repository";
+import { StudentNoticesRepository } from "./application/ports/student-notices-repository";
+import { createPrismaNotificationsAdapter } from "./persistence/prisma-notifications-adapter";
 
-const NotificationsRepositoryLive = Layer.effect(
-  NotificationsRepository,
-  Effect.gen(function* NotificationsRepositoryLive() {
-    const { db } = yield* DatabaseService;
+const adapter = createPrismaNotificationsAdapter();
 
-    return NotificationsRepository.of(createPrismaNotificationsRepository(db));
-  })
+const NotificationsRepositoriesLive = Layer.mergeAll(
+  Layer.succeed(NoticeOutboxRepository, NoticeOutboxRepository.of(adapter)),
+  Layer.succeed(NoticeReadsRepository, NoticeReadsRepository.of(adapter)),
+  Layer.succeed(NoticeRelayRepository, NoticeRelayRepository.of(adapter)),
+  Layer.succeed(StudentNoticesRepository, StudentNoticesRepository.of(adapter)),
+  Layer.succeed(InboxReadsRepository, InboxReadsRepository.of(adapter)),
+  Layer.succeed(InboxWritesRepository, InboxWritesRepository.of(adapter))
 );
 
 const NoticeMailerDisabled = Layer.succeed(
@@ -20,14 +28,21 @@ const NoticeMailerDisabled = Layer.succeed(
   NoticeMailer.of({
     send: () =>
       Effect.fail(
-        unavailableError(
-          "The email service is not configured. Set SMTP_USER and SMTP_PASSWORD."
-        )
+        notificationUnavailableError({
+          reason: "mailer_not_configured",
+          transient: false,
+        })
       ),
   })
 );
 
-export const notificationsLayer = (mailer: Layer.Layer<NoticeMailer>) =>
-  Layer.merge(NotificationsRepositoryLive, mailer);
+export const notificationsLayer = (
+  mailer: Layer.Layer<NoticeMailer> = NoticeMailerDisabled,
+  policy?: ResiliencePolicy
+) =>
+  Layer.merge(
+    NotificationsRepositoriesLive,
+    resilientNoticeMailerLayer(mailer, policy)
+  );
 
-export const NotificationsLayer = notificationsLayer(NoticeMailerDisabled);
+export const NotificationsLayer = notificationsLayer();

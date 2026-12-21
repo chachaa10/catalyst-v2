@@ -57,7 +57,7 @@ export const closesRequest = (decision: RecruitmentDecision) =>
   decision !== "return";
 
 export interface ReviewRequestFacts {
-  auditorId: string | null;
+  company_managerId: string | null;
 
   conflicted: boolean;
   closedAt: Date | null;
@@ -68,20 +68,21 @@ export interface ReviewRequestFacts {
 
 export const canDecideRequest = (
   request: ReviewRequestFacts,
-  auditorId: string
-) => request.closedAt === null && request.auditorId === auditorId;
+  company_managerId: string
+) =>
+  request.closedAt === null && request.company_managerId === company_managerId;
 
 export const canClaimRequest = (
   request: ReviewRequestFacts,
-  auditorId: string
+  company_managerId: string
 ) =>
   request.closedAt === null &&
-  request.auditorId === null &&
+  request.company_managerId === null &&
   !request.conflicted &&
-  auditorId.length > 0;
+  company_managerId.length > 0;
 
 export const canAssignRequest = (request: ReviewRequestFacts) =>
-  request.closedAt === null && request.auditorId === null;
+  request.closedAt === null && request.company_managerId === null;
 
 export const recruitmentGateCodes = [
   "allowed",
@@ -176,24 +177,24 @@ export const recruitmentGateMessage = (code: RecruitmentGateCode) => {
   const messages: Record<RecruitmentGateCode, string> = {
     allowed: "The company can recruit.",
     company_review_missing:
-      "The Company Auditor has not seen the company registration evidence.",
+      "The Company Manager has not seen the company registration evidence.",
     company_review_open:
-      "The Company Auditor is still reviewing the company registration.",
+      "The Company Manager is still reviewing the company registration.",
     company_review_rejected:
-      "The Company Auditor rejected the company registration. Correct the evidence.",
+      "The Company Manager rejected the company registration. Correct the evidence.",
     company_review_returned:
-      "The Company Auditor returned the company registration. Correct the evidence.",
+      "The Company Manager returned the company registration. Correct the evidence.",
     company_suspended: "The school suspended recruitment for this company.",
     membership_inactive:
       "An active company membership is needed to act for the company.",
     representative_review_missing:
-      "The Company Auditor has not seen this representative's authority.",
+      "The Company Manager has not seen this representative's authority.",
     representative_review_open:
-      "The Company Auditor is still reviewing this representative's authority.",
+      "The Company Manager is still reviewing this representative's authority.",
     representative_review_rejected:
-      "The Company Auditor rejected this representative's authority.",
+      "The Company Manager rejected this representative's authority.",
     representative_review_returned:
-      "The Company Auditor returned this representative's authority. Correct the evidence.",
+      "The Company Manager returned this representative's authority. Correct the evidence.",
   };
 
   return messages[code];

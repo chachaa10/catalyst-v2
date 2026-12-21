@@ -22,7 +22,31 @@ export interface ActionFeedback {
   title?: string;
 
   link?: { href: string; label: string };
+
+  changes?: readonly string[];
+
+  surface?: "alert" | "toast";
 }
+
+const MAX_LINE = 100;
+
+const clip = (line: string) =>
+  line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE - 1)}…`;
+
+const withChanges = (text: string, changes: readonly string[] | undefined) => {
+  if (changes === undefined || changes.length === 0) {
+    return text;
+  }
+
+  const lines = changes.map(clip);
+  const shown = lines.slice(0, 2).join(". ");
+
+  if (lines.length <= 2) {
+    return `${text} ${shown}.`;
+  }
+
+  return `${text} ${shown}. +${lines.length - 2} more changes.`;
+};
 
 export interface ActionToastMessage {
   readonly description: string;
@@ -34,8 +58,8 @@ export interface ActionToastMessage {
 
 export const actionToastMessage: (
   feedback: ActionFeedback
-) => ActionToastMessage = ({ text, tone, title, link }) => ({
-  description: text,
+) => ActionToastMessage = ({ text, tone, title, link, changes }) => ({
+  description: withChanges(text, changes),
   duration: durations[tone],
   link,
   title: title ?? titles[tone],

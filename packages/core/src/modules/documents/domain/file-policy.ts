@@ -2,12 +2,7 @@ export const maxFileBytes = 10 * 1024 * 1024;
 
 export const signedLinkSeconds = 300;
 
-export const scanStatuses = [
-  "uploaded",
-  "checking",
-  "ready",
-  "rejected",
-] as const;
+export const scanStatuses = ["pending", "clean", "infected"] as const;
 
 export type ScanStatus = (typeof scanStatuses)[number];
 
@@ -56,32 +51,44 @@ export interface UploadFacts {
   type: DocumentType;
 }
 
+export const uploadProblemCodes = [
+  "file_type_pdf",
+  "file_type_scan",
+  "file_empty",
+  "file_too_large",
+] as const;
+
+export type UploadProblemCode = (typeof uploadProblemCodes)[number];
+
 export interface UploadCheck {
   allowed: boolean;
-  problems: string[];
+  codes: UploadProblemCode[];
 }
 
 export const checkUpload = (facts: UploadFacts) => {
-  const problems: string[] = [];
+  const codes: UploadProblemCode[] = [];
   const types = fileTypesFor[facts.type];
 
   if (!types.includes(facts.declaredType.toLowerCase())) {
-    problems.push(
+    codes.push(
       types.length === 1 && types[0] === "application/pdf"
-        ? "Upload a PDF file."
-        : "Upload a PDF, JPG, or PNG file."
+        ? "file_type_pdf"
+        : "file_type_scan"
     );
   }
 
   if (!Number.isInteger(facts.sizeBytes) || facts.sizeBytes <= 0) {
-    problems.push("The file is empty.");
+    codes.push("file_empty");
   }
 
   if (facts.sizeBytes > maxFileBytes) {
-    problems.push("The file is larger than 10 MB.");
+    codes.push("file_too_large");
   }
 
-  return { allowed: problems.length === 0, problems };
+  return {
+    allowed: codes.length === 0,
+    codes,
+  };
 };
 
 const fileHeaders = [
@@ -99,7 +106,7 @@ export const detectFileType = (body: Uint8Array) =>
   )?.type ?? null;
 
 export const canDownloadFile = (scanStatus: ScanStatus) =>
-  scanStatus === "ready";
+  scanStatus !== "infected";
 
 export const isFileBlocked = (scanStatus: ScanStatus) =>
-  scanStatus === "rejected";
+  scanStatus === "infected";

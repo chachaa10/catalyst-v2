@@ -1,52 +1,39 @@
-import { fail } from "@sveltejs/kit";
+import { readAdviserQueue } from "@catalyst-v2/core/placements";
 
-import { readAdviserDashboard } from "#lib/server/ojt/gateway.server.js";
 import {
-  listOwnNoticesFor,
-  markOwnNoticesRead,
-  readOwnNoticeCounts,
-} from "#lib/server/ojt/notices.server.js";
-import { ojtFailureStatus } from "#lib/server/ojt/result.server.js";
+  loadRoleHome,
+  summaryOf,
+} from "#lib/features/role-home/role-home.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-import type { Actions, PageServerLoad } from "./$types";
-import { adviserActor } from "./adviser-request.server.js";
+import type { PageServerLoad } from "./$types";
 
-export const load = (async ({ depends, parent }) => {
-  depends("app:adviser");
-  const { actor } = await parent();
+export const load = (async ({ locals }) => {
+  const { account, actor } = await loadRoleHome(locals.session, "adviser");
 
-  const [dashboard, notices, counts] = await Promise.all([
-    readAdviserDashboard({ actor }),
-    listOwnNoticesFor({ actor, limit: 5 }),
-    readOwnNoticeCounts({ actor }),
-  ]);
+  const result = await runServerEffect(readAdviserQueue({ actor }));
 
-  return {
-    counts: counts.ok ? counts.value : { failed: 0, unread: 0 },
-    dashboard,
-    notices,
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
-  };
+  const summary = summaryOf(
+    result.ok
+      ? {
+          ok: true as const,
+          value: {
+            counts: result.value.counts,
+            narratives: result.value.narratives.slice(0, 5).map((row) => ({
+              companyName: row.companyName,
+              studentName: row.studentName,
+              submittedAt: row.submittedAt,
+            })),
+            war: result.value.war.slice(0, 5).map((row) => ({
+              studentName: row.studentName,
+              weekNumber: row.weekNumber,
+              weekStart: row.weekStart,
+            })),
+          },
+        }
+      : result,
+    (queue) => queue.counts.war === 0 && queue.counts.narratives === 0
+  );
+
+  return { account, summary };
 }) satisfies PageServerLoad;
-
-export const actions = {
-  markRead: async ({ locals }) => {
-    const actor = await adviserActor(locals);
-    const result = await markOwnNoticesRead({ actor });
-
-    if ("failure" in result) {
-      return fail(ojtFailureStatus(result.failure), {
-        message: result.failure.message,
-      });
-    }
-
-    return {
-      notice: "The notices are marked as read.",
-      unchanged: result.value.marked === 0,
-    };
-  },
-} satisfies Actions;

@@ -1,13 +1,11 @@
-import { authorize } from "@catalyst-v2/core/identity";
 import type { Actor } from "@core/shared/actor";
-import type { AppError } from "@core/shared/errors";
-import { validationError } from "@core/shared/errors";
 import { DateTime, Effect, Option } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
+import { placementValidationError } from "./placement-errors";
 import { requirePlacement } from "./placement-write";
+import { commitPlacementWrite } from "./placement-writes";
 import { PlacementsRepository } from "./ports/placements-repository";
-
-const fail = (error: AppError) => Effect.fail(error);
 
 export const endPlacement = Effect.fn("placements.endPlacement")(
   function* endPlacement(input: {
@@ -26,31 +24,32 @@ export const endPlacement = Effect.fn("placements.endPlacement")(
     const reason = input.reason.trim();
 
     if (reason.length === 0) {
-      return yield* fail(
-        validationError("A reason is needed to end a placement.")
-      );
+      return yield* placementValidationError("end_reason_required");
     }
 
     const parsedEffectiveDate = DateTime.make(input.effectiveDate);
 
     if (Option.isNone(parsedEffectiveDate)) {
-      return yield* fail(validationError("An effective date is needed."));
+      return yield* placementValidationError("effective_date_required");
     }
 
     const effectiveDate = DateTime.toDate(parsedEffectiveDate.value);
 
     const repository = yield* PlacementsRepository;
 
-    const result = yield* repository.endPlacement({
-      actorId: input.actor.userId,
-      effectiveDate,
-      placementId: input.placementId,
-      reason,
-    });
+    const result = yield* commitPlacementWrite(
+      "write_placement",
+      repository.endPlacement({
+        actorId: input.actor.userId,
+        effectiveDate,
+        placementId: input.placementId,
+        reason,
+      })
+    );
 
     return yield* requirePlacement(result, {
-      notFound: "Placement not found.",
-      stateBlocked: "Only an active placement can end.",
+      notFound: "placement",
+      stateBlocked: "placement_not_active_end",
     });
   }
 );

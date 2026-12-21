@@ -1,159 +1,149 @@
 <script lang="ts">
-  import { createForm } from "@tanstack/svelte-form";
-  import type { Snippet } from "svelte";
-  import { untrack } from "svelte";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import { resolve } from "$app/paths";
+	import { goto } from "$app/navigation";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import { Field, FieldDescription, FieldLabel } from "#lib/components/ui/field/index.js";
+	import type { SchoolDocument } from "#lib/documents/document-content.ts";
+	import DocumentArticle from "#lib/documents/document-article.svelte";
+	import { actionToast } from "#lib/feedback/action-toast.ts";
+	import { settle } from "#lib/settle.ts";
 
-  import { Button } from "#lib/components/ui/button/index.js";
-  import DocumentShell from "#lib/documents/document-shell.svelte";
-  import { isCompleteCopy } from "#lib/documents/published-copy.js";
-  import { schoolTerms } from "#lib/documents/terms.js";
+	import type { PageData } from "./$types";
+	import { acknowledgeTermsForSession } from "./terms-acknowledgement.remote.ts";
 
-  import type { PageProps } from "./$types";
-  import { postAction, stateOf } from "@/routes/login/form-transport.js";
-  import { acceptTermsSchema } from "./schema";
+	interface Props {
+		data: PageData;
+	}
 
-  let { data, form }: PageProps = $props();
-  const published = $derived(data.terms);
-  
-  const publishedIsComplete = $derived(isCompleteCopy(published?.body));
+	let { data }: Props = $props();
 
-  const bodyProps = (body: Snippet | undefined) => {
-    const props = body === undefined ? {} : { body };
+	let agreed = $state(false);
+	let busy = $state(false);
+	let feedback = $state<string | null>(null);
 
-    return props satisfies { body?: Snippet };
-  };
+	const error = $derived(feedback ?? data.error);
 
-  interface TermsFormState {
-    error?: string;
-  }
+	const doc = $derived<SchoolDocument>({
+		sections:
+			data.copy.body === null
+				? data.copy.sections
+				: [
+						{
+							id: "body",
+							paragraphs: data.copy.body
+								.split(/\n\s*\n/u)
+								.map((paragraph) => paragraph.trim())
+								.filter(Boolean),
+							title: "Full terms",
+						},
+					],
+		summary: data.copy.summary,
+		title: data.copy.title,
+		updated: data.copy.updated,
+		version: data.copy.version,
+	});
 
-  const isTermsFormState = (value: unknown): value is TermsFormState =>
-    typeof value === "object" &&
-    value !== null &&
-    (!("error" in value) || typeof value.error === "string");
+	const submit = async () => {
+		const token = data.hold?.token;
 
-  const initial = untrack(() =>
-    form !== null && isTermsFormState(form) ? form : null
-  );
+		if (token === undefined) {
+			return;
+		}
 
-  let failure = $state(initial?.error ?? "");
-  let status = $state("");
+		feedback = null;
 
-  const termsForm = createForm(() => ({
-    defaultValues: { version: data.version },
-    onSubmit: async ({ value }) => {
-      failure = "";
-      status = "Saving acceptance…";
-      const outcome = await postAction("accept", value);
+		if (!agreed) {
+			feedback = "Tick the box to accept the Terms and continue.";
 
-      if (!outcome.ok) {
-        failure = outcome.error ?? "";
-        status = "";
+			return;
+		}
 
-        return;
-      }
+		busy = true;
 
-      const state = outcome.result ? stateOf(outcome.result) : null;
+		const outcome = await settle(() => acknowledgeTermsForSession({ token }));
 
-      if (state?.error) {
-        failure = state.error;
-        status = "";
-      }
-    },
-    validators: { onBlur: acceptTermsSchema, onSubmit: acceptTermsSchema },
-  }));
+		busy = false;
 
-  const submitting = termsForm.useSelector((state) => state.isSubmitting);
+		if (!outcome.ok) {
+			feedback = "Could not record your Terms acknowledgement. Try again.";
+
+			return;
+		}
+
+		const result = outcome.value;
+
+		if (!result.ok) {
+			feedback = result.message;
+
+			return;
+		}
+
+		actionToast({
+			text: "Terms accepted. You can continue.",
+			tone: "success",
+		});
+
+		const navigation = await settle(() => goto(resolve(toAppPath(result.redirect))));
+
+		if (!navigation.ok) {
+			feedback = "Could not open the next page.";
+		}
+	};
 </script>
 
 <svelte:head>
-  <title>Terms and Conditions | Catalyst</title>
-  <meta
-    name="description"
-    content="The Terms and Conditions for the Catalyst Internship Portal of La Concepcion College."
-  />
+	<title>Terms and Conditions · Catalyst</title>
 </svelte:head>
 
-{#snippet publishedBody()}
-  <div class="max-w-[40rem]">
-    <p class="text-lg font-bold">Published version {published?.version}</p>
-    <div class="mt-4 text-lg leading-[1.7] whitespace-pre-wrap">
-      {published?.body}
-    </div>
-  </div>
-{/snippet}
+<DocumentArticle {doc} />
 
-{#snippet acceptance()}
-  {#if data.pending}
-    <section
-      aria-labelledby="accept-terms"
-      class="mt-10 grid max-w-[40rem] gap-3 rounded-xl border border-border bg-card p-5 text-card-foreground sm:p-6"
-    >
-      <h2 class="text-xl font-bold" id="accept-terms">Accept the Terms</h2>
-      <termsForm.Field name="version">
-        {#snippet children(field)}
-          <form
-            action="?/accept"
-            class="grid gap-3"
-            method="post"
-            novalidate
-            onsubmit={(event) => {
-              event.preventDefault();
-              if (!submitting.current) {
-                void termsForm.handleSubmit();
-              }
-            }}
-          >
-            <input name={field.name} type="hidden" value={field.state.value} />
-            <p>Accept these Terms to continue to your workspace.</p>
-            <p>Your acceptance does not give permission to share your records.</p>
-            {#if failure}
-              <p class="font-bold text-destructive" role="alert">{failure}</p>
-            {/if}
-            <Button class="mt-2" disabled={submitting.current} size="lg" type="submit">
-              {submitting.current ? "Saving…" : "I accept the Terms"}
-            </Button>
-          </form>
-        {/snippet}
-      </termsForm.Field>
-      <div aria-atomic="true" class={status ? "text-sm text-muted-foreground" : "sr-only"} role="status">{status}</div>
-    </section>
-  {/if}
-{/snippet}
+{#if error}
+	<section class="mx-auto w-full max-w-3xl px-4 pt-6">
+		<p
+			class="mb-4 rounded-md border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2 text-sm text-state-danger-ink"
+			role="alert"
+		>
+			{error}
+		</p>
+	</section>
+{/if}
 
-<DocumentShell
-  {...bodyProps(publishedIsComplete ? publishedBody : undefined)}
-  heading="Terms and Conditions"
-  lead={schoolTerms.summary}
-  updated={schoolTerms.updated}
-  version={published?.version ?? schoolTerms.version}
-  sections={publishedIsComplete ? [] : schoolTerms.sections}
-  siblingHref="/privacy"
-  siblingLabel="Read the Privacy Notice"
-  footerExtra={acceptance}
->
-  {#snippet railExtra()}
-    <div class="mt-5 grid gap-1 rounded-xl border border-border bg-card p-4 text-card-foreground">
-      {#if data.termsUnavailable}
-        <p class="text-[0.8125rem] font-extrabold tracking-[0.08em] uppercase text-primary-ink">Published copy unavailable</p>
-        <p class="text-base leading-relaxed">
-          This page shows a draft for reference. You cannot accept the Terms now.
-          Try again later or ask the OJT office for the signed copy.
-        </p>
-      {:else if publishedIsComplete}
-        <p class="text-[0.8125rem] font-extrabold tracking-[0.08em] uppercase text-primary-ink">Published copy</p>
-        <p class="text-base leading-relaxed">
-          Version {published?.version} is the current approved copy. This page
-          shows that text.
-        </p>
-      {:else}
-        <p class="text-[0.8125rem] font-extrabold tracking-[0.08em] uppercase text-primary-ink">Awaiting School approval</p>
-        <p class="text-base leading-relaxed">
-          {published
-            ? "The published copy in Catalyst is a placeholder. Ask the OJT office for the signed copy."
-            : "The School has not published an approved version in Catalyst. Ask the OJT office for the signed copy."}
-        </p>
-      {/if}
-    </div>
-  {/snippet}
-</DocumentShell>
+{#if data.signedIn && data.hold}
+	<section class="mx-auto w-full max-w-3xl px-4 pb-12">
+		<div class="rounded-xl border border-border bg-card p-5">
+			<form
+				novalidate
+				onsubmit={(event) => {
+					event.preventDefault();
+					void submit();
+				}}
+				class="flex flex-col gap-4"
+			>
+				<Field>
+					<Checkbox id="agree" name="agree" value="on" bind:checked={agreed} />
+					<div class="flex flex-col">
+						<FieldLabel for="agree">
+							I agree to the Terms and Conditions and acknowledge that I have read the Data
+							Privacy Notice
+						</FieldLabel>
+						<FieldDescription>
+							Version {doc.version}. You must accept before you can use Catalyst.
+						</FieldDescription>
+					</div>
+				</Field>
+				<div>
+					<Button
+						type="submit"
+						disabled={busy}
+						aria-busy={busy}
+						class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+					>
+						{busy ? "Accepting and continuing…" : "Accept and continue"}
+					</Button>
+				</div>
+			</form>
+		</div>
+	</section>
+{/if}

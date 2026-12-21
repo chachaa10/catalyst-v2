@@ -1,3 +1,10 @@
+import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { StudentError } from "@core/modules/students/application/student-errors";
+import type {
+  AccountCorrectionRow,
+  ProfileChange,
+  StudentProfileSnapshot,
+} from "@core/modules/students/domain/profile";
 import type {
   DataRequestRow,
   DataRequestType,
@@ -11,7 +18,6 @@ import type {
   StudentOptions,
   StudentRow,
 } from "@core/modules/students/domain/students";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -39,6 +45,19 @@ interface NewStudentAccounts {
   actorRole: string;
 }
 
+export interface AuditEvents {
+  readonly auditEvents: readonly AuditInput[];
+}
+
+export interface StudentAccountRef {
+  profileId: string;
+  userId: string;
+}
+
+export interface CreateAccountsOutcome extends AuditEvents {
+  readonly accounts: readonly StudentAccountRef[];
+}
+
 export interface CreateDataRequestInput {
   actorId: string;
   actorRole: string;
@@ -47,51 +66,143 @@ export interface CreateDataRequestInput {
   type: DataRequestType;
 }
 
+export interface SaveStudentPersonalInput {
+  actorId: string;
+  actorRole: string;
+  address: string | null;
+  bio: string | null | undefined;
+  phoneNumber: string;
+  postalCode: string | null;
+}
+
+export interface SaveStudentPersonalResult extends AuditEvents {
+  changes: ProfileChange[];
+}
+
+export interface SaveStudentSkillsInput {
+  actorId: string;
+  actorRole: string;
+  preferredLocations: string | null | undefined;
+  skillSlugs: string[];
+}
+
+export interface SaveStudentSkillsResult extends AuditEvents {
+  added: string[];
+  changes: ProfileChange[];
+  preferredLocations: string | null | undefined;
+  removed: string[];
+  selectedCount: number;
+}
+
+export interface CreateAccountCorrectionInput {
+  actorId: string;
+  actorRole: string;
+  previousValues: Record<string, string>;
+  proposedChanges: Record<string, string>;
+  reason: string;
+  recordVersion: number;
+}
+
+export interface SaveProfilePhotoInput {
+  actorId: string;
+  actorRole: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+}
+
+export interface SaveProfilePhotoResult extends AuditEvents {
+  fileName: string;
+  fileSlug: string;
+  previousFileName: string | null;
+}
+
+export interface RemoveProfilePhotoResult extends AuditEvents {
+  hadPhoto: boolean;
+  previousFileName: string | null;
+}
+
+export interface ProfilePhotoGrant {
+  fileName: string;
+  mimeType: string;
+  storageKey: string;
+}
+
 export interface StudentsRepositoryPort {
   readonly listStudents: (
     viewer: StudentViewer
-  ) => Effect.Effect<StudentRow[], AppError>;
+  ) => Effect.Effect<StudentRow[], StudentError>;
   readonly getStudent: (
     id: string,
     viewer: StudentViewer
-  ) => Effect.Effect<StudentDetail | null, AppError>;
-  readonly listOptions: Effect.Effect<StudentOptions, AppError>;
+  ) => Effect.Effect<StudentDetail | null, StudentError>;
+  readonly listOptions: Effect.Effect<StudentOptions, StudentError>;
   readonly findProgram: (
     code: string
-  ) => Effect.Effect<ProgramOption | null, AppError>;
+  ) => Effect.Effect<ProgramOption | null, StudentError>;
   readonly findSectionCourse: (
     input: FindSectionCourseInput
-  ) => Effect.Effect<SectionCourseOption | null, AppError>;
+  ) => Effect.Effect<SectionCourseOption | null, StudentError>;
   readonly findActiveStudent: (
     studentId: string
-  ) => Effect.Effect<{ id: string; userId: string | null } | null, AppError>;
+  ) => Effect.Effect<
+    { id: string; userId: string | null } | null,
+    StudentError
+  >;
   readonly findStudentByEmail: (
     email: string
-  ) => Effect.Effect<{ id: string } | null, AppError>;
+  ) => Effect.Effect<{ id: string } | null, StudentError>;
   readonly countLivePlacements: (
     profileId: string
-  ) => Effect.Effect<number, AppError>;
+  ) => Effect.Effect<number, StudentError>;
   readonly saveStudent: (
     record: SaveStudentRecord
-  ) => Effect.Effect<{ id: string }, AppError>;
+  ) => Effect.Effect<{ id: string } & AuditEvents, StudentError>;
   readonly saveImportRows: (
     input: SaveImportInput
-  ) => Effect.Effect<void, AppError>;
+  ) => Effect.Effect<readonly AuditInput[], StudentError>;
   readonly selectAccountCandidates: (
     profileIds: string[]
-  ) => Effect.Effect<StudentAccountCandidate[], AppError>;
+  ) => Effect.Effect<StudentAccountCandidate[], StudentError>;
   readonly createAccounts: (
     input: NewStudentAccounts
-  ) => Effect.Effect<{ profileId: string; userId: string }[], AppError>;
+  ) => Effect.Effect<CreateAccountsOutcome, StudentError>;
   readonly findProfileByUser: (
     userId: string
-  ) => Effect.Effect<{ id: string } | null, AppError>;
+  ) => Effect.Effect<{ id: string } | null, StudentError>;
   readonly listDataRequests: (
     profileId: string
-  ) => Effect.Effect<DataRequestRow[], AppError>;
+  ) => Effect.Effect<DataRequestRow[], StudentError>;
   readonly createDataRequest: (
     input: CreateDataRequestInput
-  ) => Effect.Effect<DataRequestRow, AppError>;
+  ) => Effect.Effect<{ request: DataRequestRow } & AuditEvents, StudentError>;
+  readonly readProfileSnapshot: (
+    actorId: string
+  ) => Effect.Effect<StudentProfileSnapshot | null, StudentError>;
+  readonly readImageMaxBytes: Effect.Effect<number, StudentError>;
+  readonly saveStudentPersonal: (
+    input: SaveStudentPersonalInput
+  ) => Effect.Effect<SaveStudentPersonalResult, StudentError>;
+  readonly saveStudentSkills: (
+    input: SaveStudentSkillsInput
+  ) => Effect.Effect<SaveStudentSkillsResult, StudentError>;
+  readonly createAccountCorrection: (
+    input: CreateAccountCorrectionInput
+  ) => Effect.Effect<
+    { correction: AccountCorrectionRow } & AuditEvents,
+    StudentError
+  >;
+  readonly saveProfilePhoto: (
+    input: SaveProfilePhotoInput
+  ) => Effect.Effect<SaveProfilePhotoResult, StudentError>;
+  readonly removeProfilePhoto: (
+    actorId: string
+  ) => Effect.Effect<RemoveProfilePhotoResult, StudentError>;
+  readonly openProfilePhoto: (input: {
+    actorId: string;
+    fileSlug: string;
+  }) => Effect.Effect<ProfilePhotoGrant | null, StudentError>;
 }
 
 export class StudentsRepository extends Context.Service<

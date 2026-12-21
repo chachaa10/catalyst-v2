@@ -1,15 +1,26 @@
+import { getActor } from "@catalyst-v2/core/identity";
 import { redirect } from "@sveltejs/kit";
+import type { ServerLoad } from "@sveltejs/kit";
 
-import { roleHomeFor } from "@/lib/server/role-guard";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { roleHomeFor } from "#lib/server/role-guard.ts";
 
-import type { PageServerLoad } from "./$types";
+export const load: ServerLoad = async ({ locals }) => {
+  const { session } = locals;
 
-export const load = (async ({ parent }) => {
-  const { actor } = await parent();
-
-  if (actor) {
-    redirect(307, roleHomeFor(actor.role));
+  if (!session) {
+    redirect(303, "/login");
   }
 
-  return {};
-}) satisfies PageServerLoad;
+  if (!session.user.emailVerified) {
+    redirect(303, "/login?verify=1");
+  }
+
+  const loaded = await runServerEffect(getActor({ userId: session.user.id }));
+
+  if (!loaded.ok || loaded.value === null) {
+    redirect(303, "/login");
+  }
+
+  redirect(303, roleHomeFor(loaded.value.role));
+};

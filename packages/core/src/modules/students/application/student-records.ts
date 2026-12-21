@@ -1,15 +1,20 @@
 import { recordSensitiveRead } from "@core/modules/audit/audit.public";
-import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
-import {
-  conflictError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
-import { validateProgramYear, validateStudentFields } from "./validation";
+import {
+  studentConflictError,
+  studentDatabaseError,
+  studentNotFoundError,
+  studentValidationError,
+} from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
+import {
+  validateProgramYearReasons,
+  validateStudentFieldReasons,
+} from "./validation";
 
 const viewerOf = (actor: Actor) => ({
   companyId: actor.scopeType === "company" ? actor.scopeId : null,
@@ -19,7 +24,7 @@ const viewerOf = (actor: Actor) => ({
 
 export const listStudents = Effect.fn("students.listStudents")(
   function* listStudents(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "read",
       actor: input.actor,
       resource: "student",
@@ -33,7 +38,7 @@ export const listStudents = Effect.fn("students.listStudents")(
 
 export const getStudent = Effect.fn("students.getStudent")(
   function* getStudent(input: { actor: Actor; id: string }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "read",
       actor: input.actor,
       resource: "student",
@@ -48,7 +53,7 @@ export const getStudent = Effect.fn("students.getStudent")(
     );
 
     if (!student) {
-      return yield* notFoundError("Student not found.");
+      return yield* studentNotFoundError("student_not_found");
     }
 
     yield* recordSensitiveRead({
@@ -56,7 +61,11 @@ export const getStudent = Effect.fn("students.getStudent")(
       read: "student_record",
       targetId: input.id,
       targetType: "student",
-    });
+    }).pipe(
+      Effect.mapError((cause) =>
+        studentDatabaseError("record_sensitive_read", cause)
+      )
+    );
 
     return student;
   }
@@ -64,7 +73,7 @@ export const getStudent = Effect.fn("students.getStudent")(
 
 export const listStudentOptions = Effect.fn("students.listStudentOptions")(
   function* listStudentOptions(input: { actor: Actor }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "read",
       actor: input.actor,
       resource: "student",
@@ -82,11 +91,11 @@ const sectionProblem = (
   yearLevel: number
 ) => {
   if (sectionCourse.programId !== programId) {
-    return "The section course must belong to the program.";
+    return "the_section_course_must_belong_to_the_program" as const;
   }
 
   if (sectionCourse.yearLevel !== yearLevel) {
-    return "The section year must match the student year.";
+    return "the_section_year_must_match_the_student_year" as const;
   }
 
   return null;
@@ -111,7 +120,7 @@ export const saveStudent = Effect.fn("students.saveStudent")(
     const creating =
       input.id === null || input.id === undefined || input.id.length === 0;
 
-    yield* authorize({
+    yield* authorizeStudent({
       action: creating ? "create" : "update",
       actor: input.actor,
       resource: "student",
@@ -119,11 +128,11 @@ export const saveStudent = Effect.fn("students.saveStudent")(
       targetType: "student",
     });
 
-    const fieldErrors = validateStudentFields(input);
+    const fieldErrors = validateStudentFieldReasons(input);
     const [firstError] = fieldErrors;
 
-    if (firstError !== undefined && firstError.length > 0) {
-      return yield* validationError(firstError);
+    if (firstError !== undefined) {
+      return yield* studentValidationError(firstError);
     }
 
     const repository = yield* StudentsRepository;
@@ -131,13 +140,15 @@ export const saveStudent = Effect.fn("students.saveStudent")(
     const program = options.programs.find((row) => row.id === input.programId);
 
     if (!program) {
-      return yield* validationError("Choose the program the student studies.");
+      return yield* studentValidationError(
+        "choose_the_program_the_student_studies"
+      );
     }
 
-    const [yearError] = validateProgramYear(input.yearLevel, program);
+    const [yearError] = validateProgramYearReasons(input.yearLevel, program);
 
-    if (yearError !== undefined && yearError.length > 0) {
-      return yield* validationError(yearError);
+    if (yearError !== undefined) {
+      return yield* studentValidationError(yearError);
     }
 
     const sectionCourse = options.sectionCourses.find(
@@ -145,19 +156,19 @@ export const saveStudent = Effect.fn("students.saveStudent")(
     );
 
     if (!sectionCourse) {
-      return yield* validationError("Choose a section course.");
+      return yield* studentValidationError("choose_a_section_course");
     }
 
     const problem = sectionProblem(sectionCourse, program.id, input.yearLevel);
 
     if (problem !== null) {
-      return yield* validationError(problem);
+      return yield* studentValidationError(problem);
     }
 
     const duplicate = yield* repository.findActiveStudent(input.studentId);
 
     if (duplicate && duplicate.id !== input.id) {
-      return yield* conflictError("This student ID already exists.");
+      return yield* studentConflictError("this_student_id_already_exists");
     }
 
     const email = input.email.trim().toLowerCase();
@@ -166,24 +177,36 @@ export const saveStudent = Effect.fn("students.saveStudent")(
       const owner = yield* repository.findStudentByEmail(email);
 
       if (owner && owner.id !== input.id) {
-        return yield* conflictError("This email belongs to another student.");
+        return yield* studentConflictError("this_email_is_already_in_use");
       }
     }
 
-    return yield* repository.saveStudent({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      email,
-      extensionName: input.extensionName,
-      firstName: input.firstName,
-      id: input.id ?? null,
-      middleName: input.middleName,
-      programId: program.id,
-      sectionCourseId: sectionCourse.id,
-      studentId: input.studentId.trim(),
-      surname: input.surname,
-      termId: sectionCourse.termId,
-      yearLevel: input.yearLevel,
-    });
+    return yield* inStudentTransaction(
+      "could_not_save_the_student",
+      Effect.gen(function* saveStudentTransaction() {
+        const outcome = yield* repository.saveStudent({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          email,
+          extensionName: input.extensionName,
+          firstName: input.firstName,
+          id: input.id ?? null,
+          middleName: input.middleName,
+          programId: program.id,
+          sectionCourseId: sectionCourse.id,
+          studentId: input.studentId.trim(),
+          surname: input.surname,
+          termId: sectionCourse.termId,
+          yearLevel: input.yearLevel,
+        });
+
+        yield* recordStudentAudits(
+          outcome.auditEvents,
+          "could_not_save_the_student"
+        );
+
+        return { id: outcome.id };
+      })
+    );
   }
 );

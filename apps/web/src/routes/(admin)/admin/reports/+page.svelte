@@ -1,360 +1,220 @@
 <script lang="ts">
-  import DownloadIcon from "@lucide/svelte/icons/download"
-  import { goto } from "$app/navigation";
-  import { page } from "$app/state"
-  import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
-  import { z } from "zod";
+	import { resolve } from "$app/paths";
+	import { toAppPath } from "#lib/navigation/app-path.js";
+	import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
+	import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
+	import Tag01Icon from "@hugeicons/core-free-icons/Tag01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import {
-    Banner,
-    EmptyState,
-    FilterBar,
-    FilterSubmit,
-    PageHeader,
-  } from "#lib/components/app/index.js"
-  import { Button } from "#lib/components/ui/button/index.js"
-  import { Label } from "#lib/components/ui/label/index.js"
-  import {
-    NativeSelect,
-    NativeSelectOption,
-  } from "#lib/components/ui/native-select/index.js"
-  import { settle } from "#lib/settle.ts"
-  import { formatCount, formatDuration, formatHoursTarget } from "#lib/ojt/format.js"
+	import { Button } from "#lib/components/ui/button/index.js";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 
-  import type { PageProps } from "./$types"
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import {
+		ojtProgramCell,
+		ojtProgramColumns,
+		ojtTermCell,
+		ojtTermColumns,
+		reportFilterValues,
+		reportListView,
+		syncReportFilterValues,
+	} from "#lib/admin/reports-presentation.ts";
 
-  let { data }: PageProps = $props()
+	import type { PageData } from "./$types";
 
-  const csvFailureSchema = z.object({ message: z.string().min(1) });
+	interface Props {
+		data: PageData;
+	}
 
-  const csvHref = $derived(
-    `/admin/reports/export?program=${encodeURIComponent(data.program)}&term=${encodeURIComponent(data.term)}&status=${encodeURIComponent(data.status)}`
-  )
+	let { data }: Props = $props();
 
-  const filtered = $derived(Boolean(data.program || data.term || data.status))
+	type ProgramRow = Extract<PageData["aggregate"], { ok: true }>["value"]["byProgram"][number];
 
-  const activeFilters = $derived(
-    Number(Boolean(data.program)) +
-      Number(Boolean(data.term)) +
-      Number(Boolean(data.status))
-  )
+	type TermRow = Extract<PageData["aggregate"], { ok: true }>["value"]["byTerm"][number];
 
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`)
+	const view = $derived(reportListView(data));
 
-  
-  const canExport = $derived(
-    Boolean(data.aggregate && data.aggregate.totals.placements > 0)
-  )
+	let selectedFilters = $state(untrack(() => reportFilterValues(data)));
 
-  const csvFailureText = "The CSV did not download. Try again."
-
-  
-  const csvFileName = (response: Response) => {
-    const disposition = response.headers.get("content-disposition") ?? ""
-
-    return /filename="(?<name>[^"]+)"/u.exec(disposition)?.groups?.["name"] ?? "ojt-report.csv"
-  }
-
-  
-  const csvFailureMessage = async (response: Response) => {
-    const body = await settle(async () => {
-      const value: unknown = await response.json()
-
-      return csvFailureSchema.safeParse(value)
-    })
-
-    return body.ok && body.value.success
-      ? body.value.data.message
-      : csvFailureText
-  }
-
-  let csvFailure = $state<{ href: string; message: string } | null>(null)
-  let csvBusy = $state(false)
-
-  const filterForm = createForm(() => ({
-    defaultValues: {
-      program: data.program,
-      status: data.status,
-      term: data.term,
-    },
-    onSubmit: async ({ value }) => {
-      const params = new URLSearchParams();
-
-      if (value.program) {params.set("program", value.program);}
-
-      if (value.term) {params.set("term", value.term);}
-
-      if (value.status) {params.set("status", value.status);}
-
-      const query = params.toString();
-      await goto(query ? `/admin/reports?${query}` : "/admin/reports");
-    },
-  }));
-
-  $effect(() => {
-    const { program, status, term } = data;
-    untrack(() => {
-      filterForm.setFieldValue("program", program);
-      filterForm.setFieldValue("status", status);
-      filterForm.setFieldValue("term", term);
-    });
-  });
-
-  
-  const csvNotice = $derived(
-    csvFailure && csvFailure.href === csvHref ? csvFailure.message : null
-  )
-
-  
-  const opensElsewhere = (event: MouseEvent) =>
-    event.button !== 0 ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-
-  
-  const downloadCsv = async (event: MouseEvent) => {
-    if (opensElsewhere(event)) {
-      return
-    }
-
-    if (csvBusy) {
-      event.preventDefault()
-
-      return
-    }
-
-    event.preventDefault()
-    const href = csvHref
-    csvBusy = true
-    csvFailure = null
-
-    const response = await settle(() =>
-      fetch(href, { headers: { accept: "application/json" } })
-    )
-
-    if (!response.ok) {
-      csvBusy = false
-      csvFailure = { href, message: csvFailureText }
-
-      return
-    }
-
-    if (!response.value.ok) {
-      const message = await csvFailureMessage(response.value)
-      csvBusy = false
-      csvFailure = { href, message }
-
-      return
-    }
-
-    const file = await settle(() => response.value.blob())
-    csvBusy = false
-
-    if (!file.ok) {
-      csvFailure = { href, message: csvFailureText }
-
-      return
-    }
-
-    const url = URL.createObjectURL(file.value)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = csvFileName(response.value)
-    link.click()
-    URL.revokeObjectURL(url)
-  }
+	$effect(() => {
+		const next = reportFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncReportFilterValues(selectedFilters, next);
+		});
+	});
 </script>
 
 <svelte:head>
-  <title>OJT report · Catalyst</title>
+	<title>Reports · Catalyst</title>
 </svelte:head>
 
-{#snippet metric(label: string, value: string | number)}
-  <div class="min-w-0">
-    <dt class="text-sm text-muted-foreground">{label}</dt>
-    <dd class="font-medium text-foreground tabular-nums">{value}</dd>
-  </div>
-{/snippet}
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title="Reports"
+		description="OJT totals by term and program, with the standard report summaries below."
+	>
+		<Button variant="outline" href={view.exportHref} download="">
+			<HugeiconsIcon icon={Download01Icon} class="size-4" aria-hidden="true" />
+			Export OJT totals CSV
+		</Button>
+	</PageHeader>
 
-{#snippet filterField(field: { name: "program" | "term" | "status"; state: { value: string }; handleBlur: () => void; handleChange: (value: string) => void }, id: string, label: string, all: string, options: { value: string; label: string }[])}
-  <div class="grid min-w-0 gap-2">
-    <Label for={id}>{label}</Label>
-    <NativeSelect class="h-12 w-full [&_select]:h-12" {id} name={field.name} onblur={field.handleBlur} onchange={(event) => {
-      field.handleBlur();
-      field.handleChange(event.currentTarget.value);
-    }} value={field.state.value}>
-      <NativeSelectOption value="">{all}</NativeSelectOption>
-      {#each options as option (option.value)}
-        <NativeSelectOption value={option.value}>{option.label}</NativeSelectOption>
-      {/each}
-      {#if field.state.value && !options.some((option) => option.value === field.state.value)}
-        <NativeSelectOption value={field.state.value}>{label} filter applied</NativeSelectOption>
-      {/if}
-    </NativeSelect>
-  </div>
-{/snippet}
+	<FilterBar
+		hasActiveFilters={view.hasActiveFilters}
+	>
+		<FilterSelect
+			name="term"
+			label="Term"
+			icon={Calendar01Icon}
+			options={view.options.termOptions}
+			bind:value={selectedFilters.term}
+			triggerId="term"
+		/>
+		<FilterSelect
+			name="program"
+			label="Program"
+			icon={GraduationCapIcon}
+			options={view.options.programOptions}
+			bind:value={selectedFilters.program}
+			triggerId="program"
+		/>
+		<FilterSelect
+			name="status"
+			label="Status"
+			icon={Tag01Icon}
+			options={view.options.statusOptions}
+			bind:value={selectedFilters.status}
+			triggerId="status"
+		/>
+	</FilterBar>
 
-<div class="grid gap-8">
-  <PageHeader
-    description="Review OJT totals by program and term. The report excludes individual student records and files."
-    title="OJT report"
-  >
-    {#snippet actions()}
-      {#if canExport}
-        <Button
-          aria-busy={csvBusy}
-          class="min-h-11"
-          disabled={csvBusy}
-          href={csvHref}
-          onclick={downloadCsv}
-          size="lg"
-        >
-          <DownloadIcon class="size-4" aria-hidden="true" />
-          {csvBusy ? "Preparing CSV" : "Download CSV"}
-        </Button>
-      {:else if data.aggregate}
-        <p
-          class="max-w-60 text-sm text-muted-foreground"
-          title="The CSV holds the same rows as the report. It is available when the report holds at least one placement."
-        >
-          No placements to export.
-        </p>
-      {/if}
-    {/snippet}
-  </PageHeader>
+	{#if data.aggregate.ok}
+		<section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="OJT totals">
+			{#each view.overviewCards as card (card.key)}
+				<div class="rounded-xl border border-border bg-card p-5 shadow-sm">
+					<div class="flex items-start justify-between gap-3">
+						<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{card.label}</p>
+						<span class="grid size-9 shrink-0 place-items-center rounded-lg border {card.chip}" aria-hidden="true">
+							<HugeiconsIcon icon={card.icon} class="size-4" />
+						</span>
+					</div>
+					<p class="mt-2 text-2xl font-semibold tabular-nums">{card.value}</p>
+				</div>
+			{/each}
+			<div class="flex items-center gap-2.5 rounded-xl border border-border bg-card px-5 py-4 shadow-sm sm:col-span-2 lg:col-span-4">
+				<span class="grid size-8 shrink-0 place-items-center rounded-lg border border-state-info-ink/30 bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={Clock01Icon} class="size-4" />
+				</span>
+				<p class="text-sm text-muted-foreground tabular-nums">
+					{view.recordedSummary}
+				</p>
+			</div>
+		</section>
 
-  <FilterBar activeCount={activeFilters}>
-    {#snippet children()}
-      <div class="grid w-full gap-4">
-        <div class="grid gap-1">
-          <h2 id="report-filters" class="font-semibold text-foreground">Report filters</h2>
-          <p class="text-sm text-muted-foreground">
-            The report and CSV use the same filters.
-          </p>
-        </div>
-        <form
-          action="/admin/reports"
-          aria-labelledby="report-filters"
-          class="grid w-full gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-          method="get"
-          onsubmit={(event) => {
-            event.preventDefault();
-            void filterForm.handleSubmit();
-          }}
-        >
-          <filterForm.Field name="program">
-            {#snippet children(field)}
-              {@render filterField(field, "report-program", "Program", "All programs", data.programOptions)}
-            {/snippet}
-          </filterForm.Field>
-          <filterForm.Field name="term">
-            {#snippet children(field)}
-              {@render filterField(field, "report-term", "Term", "All terms", data.termOptions)}
-            {/snippet}
-          </filterForm.Field>
-          <filterForm.Field name="status">
-            {#snippet children(field)}
-              {@render filterField(field, "report-status", "OJT status", "All statuses", data.statusOptions)}
-            {/snippet}
-          </filterForm.Field>
-          <div class="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-1">
-            <FilterSubmit class="min-h-12" />
-            {#if filtered}
-              <Button class="min-h-12" href="/admin/reports" variant="ghost">Clear all</Button>
-            {/if}
-          </div>
-        </form>
-      </div>
-    {/snippet}
-  </FilterBar>
+		<section aria-labelledby="aggregate-by-program-title">
+			<h2 id="aggregate-by-program-title" class="text-base font-semibold">By program</h2>
+			{#if data.aggregate.value.byProgram.length === 0}
+				<div class="mt-3">
+					<FeedbackState
+						kind="empty"
+						title="No program rows"
+						description="No placements sit in the selected scope."
+					/>
+				</div>
+			{:else}
+				{#snippet programCell(row: ProgramRow, columnId: string)}
+					{@const cell = ojtProgramCell(row, columnId)}
+					<span class={cell.className}>{cell.text}</span>
+				{/snippet}
 
-  {#if csvNotice}
-    <Banner title="The CSV did not download" description={csvNotice} tone="error">
-      {#snippet action()}
-        <Button disabled={csvBusy} onclick={downloadCsv} size="lg" variant="outline">
-          Download again
-        </Button>
-      {/snippet}
-    </Banner>
-  {/if}
+				<div class="mt-3">
+					<FlexibleTable
+						rows={data.aggregate.value.byProgram}
+						columns={ojtProgramColumns}
+						rowKey={(row: ProgramRow) => row.programId}
+						cell={programCell}
+						label="By program"
+						manual
+					/>
+				</div>
+			{/if}
+		</section>
 
-  {#if data.failure}
-    <Banner title="The report did not load" description={data.failure.message} tone="error">
-      {#snippet action()}
-        <Button href={retryHref} size="lg" variant="outline">Retry report</Button>
-      {/snippet}
-    </Banner>
-  {:else if data.aggregate && data.filterSummary}
-    {@const { totals, byProgram, byTerm } = data.aggregate}
+		<section aria-labelledby="aggregate-by-term-title">
+			<h2 id="aggregate-by-term-title" class="text-base font-semibold">By term</h2>
+			{#if data.aggregate.value.byTerm.length === 0}
+				<div class="mt-3">
+					<FeedbackState
+						kind="empty"
+						title="No term rows"
+						description="No placements sit in the selected scope."
+					/>
+				</div>
+			{:else}
+				{#snippet termCell(row: TermRow, columnId: string)}
+					{@const cell = ojtTermCell(row, columnId)}
+					<span class={cell.className}>{cell.text}</span>
+				{/snippet}
 
-    <section aria-labelledby="report-totals" class="grid gap-4">
-      <div>
-        <h2 id="report-totals" class="text-xl font-semibold text-foreground">OJT totals</h2>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {data.filterSummary.term} · {data.filterSummary.program} · {data.filterSummary.status}
-        </p>
-      </div>
-      <dl class="grid grid-cols-2 gap-x-4 gap-y-5 rounded-xl border border-border bg-card px-4 py-5 sm:grid-cols-4 sm:px-5 [&_dd]:text-xl">
-        {@render metric("Placements", totals.placements)}
-        {@render metric("Active", totals.active)}
-        {@render metric("Completed", totals.completed)}
-        {@render metric("Recorded hours", formatDuration(totals.recordedMinutes))}
-      </dl>
-    </section>
+				<div class="mt-3">
+					<FlexibleTable
+						rows={data.aggregate.value.byTerm}
+						columns={ojtTermColumns}
+						rowKey={(row: TermRow) => row.termId}
+						cell={termCell}
+						label="By term"
+						manual
+					/>
+				</div>
+			{/if}
+		</section>
+	{:else}
+		<FeedbackState
+			kind="error"
+			title="OJT totals did not load"
+			description={data.aggregate.message}
+			href="/admin/reports"
+			actionLabel="Retry"
+		/>
+	{/if}
 
-    {#if totals.placements === 0}
-      <EmptyState
-        title={filtered ? "No matching placements" : "No placements yet"}
-        description={filtered ? "Clear the filters to see all placements." : "Placements appear here when students start OJT."}
-      />
-    {:else}
-      <section aria-labelledby="report-programs" class="grid gap-4">
-        <div>
-          <h2 id="report-programs" class="text-xl font-semibold text-foreground">By program</h2>
-          <p class="mt-1 text-sm text-muted-foreground">
-            {formatCount(byProgram.length, "program")} in this report. The target comes from each program record.
-          </p>
-        </div>
-        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {#each byProgram as row (row.programId)}
-            <li class="grid gap-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(9rem,1fr)_3fr] xl:items-center">
-              <div class="min-w-0">
-                <h3 class="font-semibold uppercase wrap-break-word text-foreground">{row.programCode}</h3>
-                <p class="text-sm text-muted-foreground">Target: {formatHoursTarget(row.targetMinutes)}</p>
-              </div>
-              <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {@render metric("Placements", row.placements)}
-                {@render metric("Active", row.active)}
-                {@render metric("Completed", row.completed)}
-                {@render metric("Recorded hours", formatDuration(row.recordedMinutes))}
-              </dl>
-            </li>
-          {/each}
-        </ul>
-      </section>
-
-      <section aria-labelledby="report-terms" class="grid gap-4">
-        <div>
-          <h2 id="report-terms" class="text-xl font-semibold text-foreground">By term</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{formatCount(byTerm.length, "term")} in this report.</p>
-        </div>
-        <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {#each byTerm as row (row.termId)}
-            <li class="grid gap-3 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(9rem,1fr)_3fr] xl:items-center">
-              <h3 class="min-w-0 font-semibold wrap-break-word text-foreground">{row.termCode}</h3>
-              <dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {@render metric("Placements", row.placements)}
-                {@render metric("Active", row.active)}
-                {@render metric("Completed", row.completed)}
-                {@render metric("Ended", row.ended)}
-              </dl>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-  {/if}
+	<section aria-labelledby="report-summaries-title">
+		<h2 id="report-summaries-title" class="text-base font-semibold">Report summaries</h2>
+		{#if data.summaries.ok}
+			<div class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each view.summaryCards as summary (summary.slug)}
+					<div class="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 shadow-sm hover:border-primary/40 motion-safe:transition-[border-color,transform] motion-safe:duration-200 motion-safe:hover:-translate-y-0.5">
+						<a
+							class="font-semibold text-foreground focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							href={resolve(toAppPath(summary.href))}
+						>
+							{summary.title}
+							<HugeiconsIcon icon={ArrowUpRight01Icon} class="ms-1 inline size-4 align-[-0.125rem]" aria-hidden="true" />
+						</a>
+						<p class="text-sm text-muted-foreground tabular-nums">{summary.rowCountLabel}</p>
+						<p class="text-sm text-muted-foreground tabular-nums">
+							Updated {summary.updatedLabel}
+						</p>
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<div class="mt-3">
+				<FeedbackState
+					kind="error"
+					title="Report summaries did not load"
+					description={data.summaries.message}
+					href="/admin/reports"
+					actionLabel="Retry"
+				/>
+			</div>
+		{/if}
+	</section>
 </div>

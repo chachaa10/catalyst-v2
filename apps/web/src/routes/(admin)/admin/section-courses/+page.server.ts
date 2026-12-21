@@ -2,148 +2,195 @@ import {
   bulkReassignAdvisersSchema,
   listAdvisers,
   listSectionCourses,
-  reassignAdvisers,
 } from "@catalyst-v2/core/academics";
-import { error, fail } from "@sveltejs/kit";
-import { Effect } from "effect";
-import { z } from "zod";
+import type {
+  AdviserOption,
+  SectionCourseListRow,
+} from "@catalyst-v2/core/academics";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+  allOf,
+  failWith,
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+  textOf,
+} from "#lib/server/admin-load.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import {
+  humanizeError,
+  humanizeFieldErrors,
+} from "#lib/server/error-message.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
+import { bulkReassignSectionCourseAdvisers } from "#lib/server/ojt/admin-extract.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const field = (form: FormData, name: string) => {
-  const value = z.string().safeParse(form.get(name));
+const failFor = (cause: unknown) =>
+  Schema.isSchemaError(cause)
+    ? fail(400, { error: appErrorMessage(cause) })
+    : failWith(cause);
 
-  return value.success ? value.data : "";
+const bulkFieldLabels = {
+  adviserId: "Choose an adviser.",
+  ids: "Choose at least one section course.",
+  reason: "reason",
+} satisfies Record<string, string>;
+
+const bulkFieldOrder = ["adviserId", "ids", "reason"] as const;
+
+const failWithBulkFieldErrors = (cause: unknown) => {
+  const fieldErrors = humanizeFieldErrors(cause, bulkFieldLabels);
+
+  const ordered = bulkFieldOrder.flatMap((field) => {
+    const sentence = fieldErrors[field];
+
+    return sentence === undefined || sentence === "" ? [] : [sentence];
+  });
+
+  const known = new Set<string>(bulkFieldOrder);
+
+  const extra = Object.entries(fieldErrors)
+    .filter(([field]) => !known.has(field))
+    .map(([, sentence]) => sentence);
+
+  const sentences = [...ordered, ...extra];
+
+  return fail(400, {
+    error: sentences.join(" ") || humanizeError(cause),
+    fieldErrors,
+  });
 };
 
-const entry = feedback.changeAdviser;
+interface SectionCourseFact {
+  adviserId: string;
+  adviserName: string;
+  archived: boolean;
+  courseCode: string;
+  courseName: string;
+  id: string;
+  programCode: string;
+  sectionCode: string;
+  sectionId: string;
+  studentCount: number;
+  termCode: string;
+}
 
-export const load = (async ({ request, url }) => {
-  const { actor, user } = await requireAdmin(request.headers);
-  const search = url.searchParams.get("search") ?? "";
+const courseFactOf = (course: SectionCourseListRow) => {
+  const fact: SectionCourseFact = {
+    adviserId: course.adviserId,
+    adviserName: course.adviserName,
+    archived: course.archivedAt !== null,
+    courseCode: course.courseCode,
+    courseName: course.courseName,
+    id: course.id,
+    programCode: course.programCode,
+    sectionCode: course.sectionCode,
+    sectionId: course.sectionId,
+    studentCount: course.studentCount,
+    termCode: course.termCode,
+  };
 
-  const result = await runServerEffect(
-    Effect.all(
-      {
-        advisers: listAdvisers({ actor }),
-        courses: listSectionCourses({ actor, search }),
-      },
-      { concurrency: "unbounded" }
-    )
+  return fact;
+};
+
+const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
+  advisers.map((adviser) => ({
+    label: `${adviser.name} (${adviser.email})`,
+    value: adviser.id,
+  }));
+
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+
+  const search = paramOf(url, "search");
+
+  const [result, advisersResult] = await Promise.all([
+    runServerEffect(listSectionCourses({ actor, search })),
+    runServerEffect(listAdvisers({ actor })),
+  ]);
+
+  const read: ReadResult<SectionCourseFact[]> = result.ok
+    ? { ok: true, value: result.value.map(courseFactOf) }
+    : readOf(result);
+
+  const rows = read.ok ? read.value : [];
+
+  const sliced = pageSlice(
+    rows,
+    pageOf(url.searchParams.get("page")),
+    sizeOf(url.searchParams.get("size"))
   );
 
-  if (!result.ok) {
-    error(500, appErrorMessage(result.error));
-  }
-
   return {
-    actor,
-    ...result.value,
+    adviserOptions: advisersResult.ok
+      ? adviserOptionsOf(advisersResult.value)
+      : [],
+    page: sliced,
     search,
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
-    user,
+    sectionCourses: read,
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  bulkAssign: async ({ request }) => {
+  bulkReassign: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
+    const formData = await request.formData();
 
-    const values = {
-      adviserId: field(form, "adviserId"),
-      ids: form.getAll("ids").flatMap((value) => {
-        const parsed = z.string().safeParse(value);
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(bulkReassignAdvisersSchema, {
+        errors: "all",
+      })({
+        adviserId: textOf(formData, "adviserId"),
+        ids: allOf(formData, "sectionCourseId"),
+        reason: textOf(formData, "reason"),
+      })
+    );
 
-        return parsed.success ? [parsed.data] : [];
-      }),
-      reason: field(form, "reason"),
-    };
-
-    const parsed = bulkReassignAdvisersSchema.safeParse(values);
-
-    if (!parsed.success) {
-      const reason = parsed.error.issues[0]?.message ?? "Check the form.";
-
-      return fail(400, {
-        announce: null,
-        error: fill(entry.failure, { reason }),
-        errors: z.flattenError(parsed.error).fieldErrors,
-        notice: null,
-        outcome: null,
-        values,
-      });
+    if (!decoded.ok) {
+      return failWithBulkFieldErrors(decoded.error);
     }
 
-    if (parsed.data.reason.trim() === "") {
-      const current = await runServerEffect(
-        listSectionCourses({ actor, search: "" })
-      );
-
-      if (current.ok) {
-        const selected = new Set(parsed.data.ids);
-
-        const unchanged = current.value
-          .filter((row) => selected.has(row.id))
-          .every((row) => row.adviserId === parsed.data.adviserId);
-
-        if (unchanged && current.value.some((row) => selected.has(row.id))) {
-          return {
-            announce: "Adviser unchanged. No courses changed.",
-            notice: "Adviser unchanged. No courses changed.",
-            outcome: { status: "unchanged" as const },
-          };
-        }
-      }
-    }
-
-    const result = await runServerEffect(
-      reassignAdvisers({ ...parsed.data, actor })
+    const result = await bulkReassignSectionCourseAdvisers(
+      actor,
+      decoded.value
     );
 
     if (!result.ok) {
-      const reason = appErrorMessage(result.error);
-
-      return fail(appErrorStatus(result.error), {
-        announce: null,
-        error: fill(entry.failure, { reason }),
-        notice: null,
-        outcome: null,
-        values,
-      });
+      return failFor(result.error);
     }
 
-    const advisers = await runServerEffect(listAdvisers({ actor }));
+    if (!result.changed) {
+      setFlash(
+        cookies,
+        "No adviser changed. The selected courses already use that adviser.",
+        { title: "No adviser changed", tone: "warning" }
+      );
 
-    const adviserName = advisers.ok
-      ? (advisers.value.find((row) => row.id === parsed.data.adviserId)?.name ??
-        parsed.data.adviserId)
-      : parsed.data.adviserId;
+      return redirect(307, "/admin/section-courses");
+    }
 
-    const notice = fill(entry.success, { name: adviserName });
+    const failed = result.value?.failed.length ?? 0;
+    const updated = result.value?.updated ?? 0;
 
-    return {
-      announce: entry.announce,
-      notice,
-      outcome: {
-        adviserId: parsed.data.adviserId,
-        adviserName,
-        failed: result.value.failed,
-        status: "changed" as const,
-        succeeded: result.value.succeeded,
-      },
-    };
+    setFlash(
+      cookies,
+      failed > 0
+        ? `${updated} section courses reassigned. ${failed} could not be updated.`
+        : `${updated} section courses reassigned.`,
+      {
+        surface: "alert",
+        title: "Section courses reassigned",
+        tone: failed > 0 ? "warning" : "success",
+      }
+    );
+
+    return redirect(307, "/admin/section-courses");
   },
 } satisfies Actions;

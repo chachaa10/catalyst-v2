@@ -1,1256 +1,1557 @@
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { randomUUID } from "node:crypto";
+
 import type {
-  ApplicationsRepositoryContract,
+  ApplicationStatus as DbApplicationStatus,
+  PlacementStatus as DbPlacementStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
+import type {
+  ApplicationDatabaseReason,
+  ApplicationValidationReason,
+} from "@core/modules/applications/application/application-errors";
+import {
+  applicationConflictError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "@core/modules/applications/application/application-errors";
+import type { ApplicationReviewPortContract } from "@core/modules/applications/application/ports/application-review-port";
+import type { ApplicationSubmissionPortContract } from "@core/modules/applications/application/ports/application-submission-port";
+import type {
+  ApplicationAuditEvent,
   ApplicationsQuery,
-} from "@core/modules/applications/application/ports/applications-repository";
+} from "@core/modules/applications/application/ports/applications-ports";
+import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
+import type { StudentApplicationPortContract } from "@core/modules/applications/application/ports/student-application-port";
 import type {
-  ApplicationStatus,
-  InterviewMode,
-  OfferStatus,
-} from "@core/modules/applications/domain/application-policy";
+  RecordedDocumentUpload,
+  StudentDocumentPortContract,
+} from "@core/modules/applications/application/ports/student-document-port";
+import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
+import type { ApplicationRow } from "@core/modules/applications/domain/application";
+import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
-  activeApplicationStatuses,
-  applicationStatuses,
+  applicationAcknowledgmentVersion,
   canTransition,
-  eligibilityProblems,
-  interviewModes,
-  offerStatuses,
-  statusAfterExpiry,
+  consentText,
+  coverNoteMaxLength,
+  endorsementMaxBytes,
+  resumeMaxBytes,
+  sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
 import {
-  appendNoticeOutbox,
-  studentNoticeEvent,
-  studentNoticeTemplates,
-} from "@core/modules/notifications/notifications.public";
+  libraryDocumentProblemFor,
+  postingOpenProblemFor,
+  sendOfferProblemFor,
+} from "@core/modules/applications/domain/application-rules";
 import type { Actor } from "@core/shared/actor";
+import { isNumericId, toBigIntId } from "@core/shared/keys";
+import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { DateTime, Effect, Result } from "effect";
+
 import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
-import { Effect } from "effect";
+  applicationSelect,
+  applicationStatusesToDatabase,
+  applicationStatusToDomain,
+  toDetail,
+  toOffer,
+  toRow,
+} from "./application-row-mappers";
+import type { ApplicationRecord } from "./application-row-mappers";
+import {
+  applicationRecordSchema,
+  auditNewValuesRowSchema,
+  offerRecordSchema,
+  studentPostingRecordSchema,
+} from "./application-row-schemas";
+import { metadataOf, stringField } from "./application-values";
+import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
+import {
+  loadOfferComparison,
+  loadStudentApplicationDetail,
+  loadStudentApplicationDocument,
+  loadStudentApplicationList,
+  loadStudentApplyContext,
+  loadStudentDocuments,
+  loadStudentOfferDetail,
+  loadStudentOffers,
+} from "./student-application-reads";
+import {
+  confirmStudentInterview,
+  requestStudentInterviewReschedule,
+} from "./student-interview-actions";
+import {
+  acceptStudentOffer,
+  declineStudentOffer,
+} from "./student-offer-actions";
+import {
+  activeEnrollmentFor as loadActiveEnrollmentFor,
+  asApplicationError,
+  firstEligibilityConflictFor,
+  ongoingPlacementFor,
+  studentPostingSelect,
+} from "./student-shared";
+import type { StudentPostingRecord, TransactionClient } from "./student-shared";
 
-const applicationSelect = {
-  consentAt: true,
-  endorsementDocumentId: true,
-  id: true,
-  interviews: {
-    orderBy: { scheduledAt: "desc" },
-    select: { id: true, mode: true, notes: true, scheduledAt: true },
-    take: 1,
-  },
-  nextStepAt: true,
-  nextStepNote: true,
-  offers: {
-    orderBy: { createdAt: "desc" },
-    select: { id: true, responseDeadline: true, status: true },
-    take: 1,
-  },
-  posting: {
-    select: {
-      company: { select: { name: true } },
-      companyId: true,
-      id: true,
-      program: { select: { code: true } },
-      title: true,
-    },
-  },
-  profile: { select: { firstName: true, lastName: true, yearLevel: true } },
-  rejectionReason: true,
-  resumeDocumentId: true,
-  status: true,
-  submittedAt: true,
-} as const satisfies Prisma.ApplicationSelect;
+type ApplicationsCapabilityAdapterContract = ApplicationSubmissionPortContract &
+  ApplicationReviewPortContract &
+  OfferManagementPortContract &
+  StudentApplicationPortContract &
+  StudentDocumentPortContract &
+  StudentOfferPortContract;
 
-interface ApplicationRecord {
-  consentAt: Date;
-  endorsementDocumentId: string | null;
-  id: string;
-  interviews: {
-    id: string;
-    mode: InterviewMode;
-    notes: string | null;
-    scheduledAt: Date;
-  }[];
-  nextStepAt: Date | null;
-  nextStepNote: string | null;
-  offers: { id: string; responseDeadline: Date; status: OfferStatus }[];
-  posting: {
-    company: { name: string };
-    companyId: string;
-    id: string;
-    program: { code: string };
-    title: string;
-  };
-  profile: { firstName: string; lastName: string; yearLevel: number };
-  rejectionReason: string | null;
-  resumeDocumentId: string;
-  status: ApplicationStatus;
-  submittedAt: Date;
-}
+const runWithClient = async <A>(
+  client: TransactionClient,
+  run: (tx: TransactionClient) => Promise<A>
+) => await run(client);
 
-type RawApplicationRecord = Omit<
-  ApplicationRecord,
-  "interviews" | "offers" | "status"
-> & {
-  interviews: (Omit<ApplicationRecord["interviews"][number], "mode"> & {
-    mode: string;
-  })[];
-  offers: (Omit<ApplicationRecord["offers"][number], "status"> & {
-    status: string;
-  })[];
-  status: string;
+const decode = <A>(
+  reason: ApplicationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asApplicationError(cause, reason));
+
+const dbResultCall = <A>(
+  reason: ApplicationDatabaseReason,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
+) =>
+  Effect.gen(function* dbResultCallEffect() {
+    const result = yield* Effect.tryPromise({
+      catch: (cause) => asApplicationError(cause, reason),
+      try: run,
+    });
+
+    return yield* decode(reason, result);
+  });
+
+const ongoingPlacementStatuses: DbPlacementStatus[] = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+];
+
+const ongoingApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
+
+const withdrawableApplicationStatuses: DbApplicationStatus[] = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_declined",
+  "expired",
+];
+
+const trimmedOrNull = (value: string | null | undefined) => {
+  const trimmed = value?.trim() ?? "";
+
+  return trimmed.length === 0 ? null : trimmed;
 };
 
-const isApplicationStatus = (value: string): value is ApplicationStatus =>
-  applicationStatuses.some((status) => status === value);
-
-const requireApplicationStatus = (value: string) => {
-  if (!isApplicationStatus(value)) {
-    throw failureOf(
-      validationError("The application holds an unknown status.")
-    );
+const slugOrIdWhere = (value: string) => {
+  if (isNumericId(value)) {
+    return { OR: [{ slug: value }, { id: BigInt(value) }] };
   }
 
-  return value;
+  return { slug: value };
 };
 
-const isOfferStatus = (value: string): value is OfferStatus =>
-  offerStatuses.some((status) => status === value);
+const readApplication = async (client: TransactionClient, ref: string) => {
+  const record = await client.application.findFirst({
+    select: applicationSelect,
+    where: slugOrIdWhere(ref),
+  });
 
-const requireOfferStatus = (value: string) => {
-  if (!isOfferStatus(value)) {
-    throw failureOf(validationError("The offer holds an unknown status."));
+  if (record === null) {
+    throw applicationNotFoundError("application");
   }
 
-  return value;
+  return decodeRowResult(applicationRecordSchema, record);
 };
 
-const isInterviewMode = (value: string): value is InterviewMode =>
-  interviewModes.some((mode) => mode === value);
+const requireStudentProfile = async (
+  client: TransactionClient,
+  userId: string
+) => {
+  const studentId = toBigIntId(userId);
 
-const requireInterviewMode = (value: string) => {
-  if (!isInterviewMode(value)) {
-    throw failureOf(validationError("The interview holds an unknown mode."));
+  if (studentId === null) {
+    throw applicationValidationError("student_record_missing");
   }
 
-  return value;
-};
-
-const normalizeRecord = (record: RawApplicationRecord) => ({
-  ...record,
-  interviews: record.interviews.map((interview) => ({
-    ...interview,
-    mode: requireInterviewMode(interview.mode),
-  })),
-  offers: record.offers.map((offer) => ({
-    ...offer,
-    status: requireOfferStatus(offer.status),
-  })),
-  status: requireApplicationStatus(record.status),
-});
-
-const toRow = (record: ApplicationRecord) => {
-  const [offer] = record.offers;
-
-  return {
-    applicationId: record.id,
-    companyName: record.posting.company.name,
-    nextStepAt: record.nextStepAt?.toISOString() ?? null,
-    nextStepNote: record.nextStepNote,
-    offerDeadline: offer?.responseDeadline.toISOString() ?? null,
-    offerStatus: offer?.status ?? null,
-    postingId: record.posting.id,
-    postingTitle: record.posting.title,
-    programCode: record.posting.program.code,
-    status: record.status,
-    studentName:
-      `${record.profile.firstName} ${record.profile.lastName}`.trim(),
-    submittedAt: record.submittedAt.toISOString(),
-    yearLevel: record.profile.yearLevel,
-  };
-};
-
-const toDetail = (record: ApplicationRecord) => ({
-  ...toRow(record),
-  offerId: record.offers[0]?.id ?? null,
-  consentAt: record.consentAt.toISOString(),
-  endorsementDocumentId: record.endorsementDocumentId,
-  interview: record.interviews[0]
-    ? {
-        id: record.interviews[0].id,
-        mode: record.interviews[0].mode,
-        notes: record.interviews[0].notes,
-        scheduledAt: record.interviews[0].scheduledAt.toISOString(),
-      }
-    : null,
-  rejectionReason: record.rejectionReason,
-  resumeDocumentId: record.resumeDocumentId,
-});
-
-const toOffer = (offer: {
-  applicationId: string;
-  id: string;
-  responseDeadline: Date;
-  status: OfferStatus;
-}) => ({
-  applicationId: offer.applicationId,
-  id: offer.id,
-  responseDeadline: offer.responseDeadline.toISOString(),
-  status: offer.status,
-});
-
-const failureOf = (error: AppError) =>
-  new Error(error.message, { cause: error });
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof AppError) {
-    return cause;
-  }
-
-  if (cause instanceof Error && cause.cause instanceof AppError) {
-    return cause.cause;
-  }
-
-  return databaseError(fallback);
-};
-
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
-
-const profileIdFor = async (client: TransactionClient, userId: string) => {
   const profile = await client.studentProfile.findUnique({
     select: { id: true },
-    where: { userId },
+    where: { userId: studentId },
   });
 
-  if (!profile) {
-    throw failureOf(validationError("The student record is missing."));
+  if (profile === null) {
+    throw applicationValidationError("student_record_missing");
   }
 
-  return profile.id;
+  return studentId;
 };
 
-const membershipActive = async (
-  db: Database,
-  input: { companyId: string; userId: string }
-) => {
-  const membership = await db.companyMembership.findFirst({
-    select: { id: true },
-    where: {
-      companyId: input.companyId,
-      status: "active",
-      userId: input.userId,
-    },
-  });
-
-  return membership !== null;
-};
-
-const employerScope = (actor: Actor) => {
+const resolveCompany = async (client: TransactionClient, actor: Actor) => {
   if (
     actor.scopeType !== "company" ||
     actor.scopeId === null ||
-    actor.scopeId === ""
+    actor.scopeId.length === 0
   ) {
-    throw failureOf(notFoundError("Application not found."));
+    throw applicationNotFoundError("application");
   }
 
-  return { companyId: actor.scopeId };
-};
-
-const readApplication = async (
-  client: TransactionClient,
-  applicationId: string
-) => {
-  const record = await client.application.findUnique({
-    select: applicationSelect,
-    where: { id: applicationId },
+  const company = await client.company.findFirst({
+    select: { employerUserId: true, id: true, slug: true },
+    where: slugOrIdWhere(actor.scopeId),
   });
 
-  if (!record) {
-    throw failureOf(notFoundError("Application not found."));
+  if (company === null) {
+    throw applicationNotFoundError("application");
   }
 
-  return record;
+  return company;
 };
 
-const scopeWhere = async (db: Database, actor: Actor) => {
-  if (actor.role === "student") {
-    return { profile: { userId: actor.userId } };
-  }
-
-  if (actor.role === "employer") {
-    const { companyId } = employerScope(actor);
-
-    if (!(await membershipActive(db, { companyId, userId: actor.userId }))) {
-      return null;
-    }
-
-    return { posting: { companyId } };
-  }
-
-  return {};
-};
-
-interface ApplicationPosting {
-  applicationDeadline: Date;
-  company: { status: string };
-  companyId: string;
-  filledSlots: number;
-  id: string;
-  program: { ojtStartYear: number };
-  programId: string;
-  slots: number;
-  status: string;
-  term: { state: string };
-  termId: string;
-}
-
-interface OfferRecord {
-  application: {
-    id: string;
-    postingId: string;
-    profileId: string;
-    status: string;
-  };
-  applicationId: string;
-  id: string;
-  responseDeadline: Date;
-  status: string;
-}
-
-interface WithdrawableOffer {
-  application: { posting: { companyId: string }; status: string };
-  applicationId: string;
-  id: string;
-  responseDeadline: Date;
-  status: string;
-}
-
-const readVisibleDetail = async (
-  db: Database,
-  actor: Actor,
-  record: RawApplicationRecord
+const membershipActive = async (
+  client: TransactionClient,
+  company: { employerUserId: bigint | null; id: bigint },
+  userId: string
 ) => {
-  if (actor.role === "student") {
-    const profileId = await profileIdFor(db, actor.userId);
+  const actorId = toBigIntId(userId);
 
-    const owned = await db.application.findFirst({
-      select: { id: true },
-      where: { id: record.id, profileId },
-    });
-
-    return owned ? toDetail(normalizeRecord(record)) : null;
+  if (actorId === null) {
+    return false;
   }
 
-  if (actor.role === "employer") {
-    const { companyId } = employerScope(actor);
-
-    return record.posting.companyId === companyId
-      ? toDetail(normalizeRecord(record))
-      : null;
+  if (company.employerUserId === actorId) {
+    return true;
   }
 
-  return toDetail(normalizeRecord(record));
+  const claim = await client.employerClaim.findFirst({
+    select: { id: true },
+    where: { claimantId: actorId, companyId: company.id, status: "approved" },
+  });
+
+  if (claim !== null) {
+    return true;
+  }
+
+  const representative = await client.companyRepresentative.findFirst({
+    select: { id: true },
+    where: { companyId: company.id, status: "active", userId: actorId },
+  });
+
+  return representative !== null;
 };
 
-const requirePostingOpen = (posting: ApplicationPosting | null) => {
-  if (!posting) {
-    throw failureOf(notFoundError("Posting not found."));
+const resolvePosting = async (client: TransactionClient, ref: string) => {
+  const posting = await client.posting.findFirst({
+    select: studentPostingSelect,
+    where: slugOrIdWhere(ref),
+  });
+
+  if (posting === null) {
+    throw applicationNotFoundError("posting");
   }
 
-  if (posting.company.status === "suspended") {
-    throw failureOf(
-      conflictError("The school suspended recruitment for this company.")
-    );
+  return decodeRowResult(studentPostingRecordSchema, posting);
+};
+
+type PostingRecord = StudentPostingRecord;
+
+const liveOfferCount = async (
+  client: TransactionClient,
+  postingId: bigint,
+  now: Date
+) =>
+  await client.offer.count({
+    where: {
+      application: { postingId },
+      expiresAt: { gt: now },
+      status: "pending",
+    },
+  });
+
+const ongoingPlacementCount = async (
+  client: TransactionClient,
+  postingId: bigint
+) =>
+  await client.placement.count({
+    where: { postingId, status: { in: ongoingPlacementStatuses } },
+  });
+
+const slotsFreeFor = async (
+  client: TransactionClient,
+  posting: PostingRecord,
+  now: Date
+) => {
+  const placements = await ongoingPlacementCount(client, posting.id);
+  const live = await liveOfferCount(client, posting.id, now);
+
+  return posting.availableSlots - placements - live;
+};
+
+const requirePostingOpen = async (
+  client: TransactionClient,
+  posting: PostingRecord
+) => {
+  const now = new Date();
+  const firstProblem = postingOpenProblemFor({ now, posting });
+
+  if (firstProblem !== null) {
+    throw applicationConflictError(firstProblem);
   }
 
-  const gate = postingAcceptanceOf(posting);
-
-  if (!gate.allowed) {
-    throw failureOf(
-      conflictError(gate.reason ?? "The posting takes no application.")
-    );
+  if ((await slotsFreeFor(client, posting, now)) < 1) {
+    throw applicationConflictError("posting_no_free_slot");
   }
 
   return posting;
 };
 
-const requireApplicationEligibility = async (
-  tx: TransactionClient,
-  input: {
-    actorId: string;
-    endorsementDocumentId: string;
-    postingId: string;
-    resumeDocumentId: string;
-  },
-  posting: ApplicationPosting,
-  profileId: string
+const fileUploadTypeFor = async (
+  client: TransactionClient,
+  file: { id: bigint; slug: string }
 ) => {
-  const profile = await tx.studentProfile.findUnique({
-    select: { programId: true, yearLevel: true },
-    where: { id: profileId },
-  });
-
-  if (!profile) {
-    throw failureOf(validationError("The student record is missing."));
-  }
-
-  const enrollment = await tx.courseEnrollment.findFirst({
-    select: { id: true },
+  const auditInput = await client.auditLog.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { newValues: true },
     where: {
-      profileId,
-      status: "active",
-      termId: posting.termId,
+      action: "document.upload",
+      entityType: "file",
+      OR: [{ entityId: file.id }, { entitySlug: file.slug }],
     },
   });
 
-  const placement = await tx.placement.findFirst({
-    select: { id: true },
-    where: { profileId, status: "active" },
-  });
-
-  const [firstProblem] = eligibilityProblems({
-    activePlacement: placement !== null,
-    enrolledInTerm: enrollment !== null,
-    ojtStartYear: posting.program.ojtStartYear,
-    postingProgramId: posting.programId,
-    profileProgramId: profile.programId,
-    yearLevel: profile.yearLevel,
-  });
-
-  if (firstProblem !== undefined && firstProblem.length > 0) {
-    throw failureOf(conflictError(firstProblem));
+  if (auditInput === null) {
+    return Result.succeed(null);
   }
 
-  const existing = await tx.application.findFirst({
+  return Result.map(
+    decodeRowResult(auditNewValuesRowSchema, auditInput),
+    (audit) => stringField(metadataOf(audit.newValues), "type")
+  );
+};
+
+const requireLibraryDocument = async (
+  client: TransactionClient,
+  input: {
+    ref: string;
+    studentId: bigint;
+    type: "resume" | "endorsement_letter";
+  }
+) => {
+  const file = await client.file.findFirst({
+    select: {
+      createdAt: true,
+      id: true,
+      originalFilename: true,
+      scanStatus: true,
+      slug: true,
+      uploadedById: true,
+    },
+    where: slugOrIdWhere(input.ref),
+  });
+
+  if (file === null) {
+    const problem = libraryDocumentProblemFor({ file: null, type: input.type });
+
+    if (problem?.kind === "validation") {
+      throw applicationValidationError(problem.reason);
+    }
+
+    const reason: ApplicationValidationReason =
+      input.type === "resume"
+        ? "resume_document_missing"
+        : "endorsement_document_missing";
+
+    throw applicationValidationError(reason);
+  }
+
+  let profileResume = false;
+
+  if (input.type === "resume") {
+    const profile = await client.studentProfile.findUnique({
+      select: { resumeFileId: true },
+      where: { userId: input.studentId },
+    });
+
+    profileResume = profile?.resumeFileId === file.id;
+  }
+
+  const decodedUploadType = await fileUploadTypeFor(client, file);
+
+  if (Result.isFailure(decodedUploadType)) {
+    return Result.fail(decodedUploadType.failure);
+  }
+
+  const uploadType = decodedUploadType.success;
+
+  const problem = libraryDocumentProblemFor({
+    file: {
+      infected: file.scanStatus === "infected",
+      owned: file.uploadedById === input.studentId,
+      profileResume,
+      uploadType,
+    },
+    type: input.type,
+  });
+
+  if (problem !== null) {
+    if (problem.kind === "conflict") {
+      throw applicationConflictError(problem.reason);
+    }
+
+    throw applicationValidationError(problem.reason);
+  }
+
+  return Result.succeed(file);
+};
+
+const requireApplicationEligibility = async (
+  client: TransactionClient,
+  input: {
+    endorsementDocumentId: string;
+    resumeDocumentId: string;
+    studentId: bigint;
+  },
+  posting: PostingRecord
+) => {
+  const decodedEnrollment = await loadActiveEnrollmentFor(
+    client,
+    input.studentId
+  );
+
+  if (Result.isFailure(decodedEnrollment)) {
+    return Result.fail(decodedEnrollment.failure);
+  }
+
+  const decodedPlacement = await ongoingPlacementFor(client, input.studentId);
+
+  if (Result.isFailure(decodedPlacement)) {
+    return Result.fail(decodedPlacement.failure);
+  }
+
+  const enrollment = decodedEnrollment.success;
+  const placement = decodedPlacement.success;
+
+  const firstProblem = firstEligibilityConflictFor({
+    enrollment,
+    hasPlacement: placement !== null,
+    posting,
+  });
+
+  if (firstProblem !== null) {
+    throw firstProblem;
+  }
+
+  if (enrollment === null) {
+    throw applicationConflictError("enrollment_required");
+  }
+
+  const existing = await client.application.findFirst({
     select: { id: true },
     where: {
       postingId: posting.id,
-      profileId,
-      status: { in: [...activeApplicationStatuses] },
+      status: { in: ongoingApplicationStatuses },
+      studentId: input.studentId,
     },
   });
 
-  if (existing) {
-    throw failureOf(
-      conflictError("The student already applied to this posting.")
-    );
+  if (existing !== null) {
+    throw applicationConflictError("application_already_open");
   }
 
-  await requireUsableFile(tx, {
-    documentId: input.resumeDocumentId,
-    profileId,
+  const priorAttempt = await client.application.findFirst({
+    orderBy: { appliedAt: "desc" },
+    select: { slug: true, status: true },
+    where: {
+      postingId: posting.id,
+      status: { in: ["rejected", "withdrawn"] },
+      studentId: input.studentId,
+    },
+  });
+
+  if (!posting.allowReapply && priorAttempt !== null) {
+    throw applicationConflictError("reapply_not_allowed");
+  }
+
+  const decodedResumeFile = await requireLibraryDocument(client, {
+    ref: input.resumeDocumentId,
+    studentId: input.studentId,
     type: "resume",
   });
-  await requireUsableFile(tx, {
-    documentId: input.endorsementDocumentId,
-    profileId,
+
+  if (Result.isFailure(decodedResumeFile)) {
+    return Result.fail(decodedResumeFile.failure);
+  }
+
+  const decodedEndorsementFile = await requireLibraryDocument(client, {
+    ref: input.endorsementDocumentId,
+    studentId: input.studentId,
     type: "endorsement_letter",
   });
-};
 
-const requireOfferOpen = (offer: OfferRecord | null, profileId: string) => {
-  if (!offer || offer.application.profileId !== profileId) {
-    throw failureOf(notFoundError("Offer not found."));
+  if (Result.isFailure(decodedEndorsementFile)) {
+    return Result.fail(decodedEndorsementFile.failure);
   }
 
-  if (offer.status !== "open") {
-    throw failureOf(conflictError("The offer is not open."));
-  }
-
-  if (offer.responseDeadline.getTime() < Date.now()) {
-    throw failureOf(conflictError("The offer expired."));
-  }
-
-  return offer;
-};
-
-const declineOffer = async (
-  tx: TransactionClient,
-  offer: OfferRecord,
-  userId: string
-) => {
-  await tx.offer.update({
-    data: { respondedAt: new Date(), status: "declined" },
-    where: { id: offer.id },
+  return Result.succeed({
+    endorsementFile: decodedEndorsementFile.success,
+    enrollment,
+    priorAttempt,
+    resumeFile: decodedResumeFile.success,
   });
+};
 
-  const application = await tx.application.update({
-    data: {
-      status: "shortlisted",
-      nextStepAt: null,
-      nextStepNote: null,
+const offerSelect = {
+  application: {
+    select: {
+      id: true,
+      posting: { select: { companyId: true, id: true, slug: true } },
+      slug: true,
+      status: true,
+      studentId: true,
     },
-    select: { id: true },
-    where: { id: offer.applicationId },
+  },
+  applicationId: true,
+  createdAt: true,
+  expiresAt: true,
+  id: true,
+  slug: true,
+  status: true,
+} as const;
+
+const readOffer = async (client: TransactionClient, ref: string) => {
+  const offer = await client.offer.findFirst({
+    select: offerSelect,
+    where: slugOrIdWhere(ref),
   });
 
-  await appendAuditRow(tx, {
-    action: "offer.decline",
-    actorId: userId,
-    actorRole: "student",
-    outcome: "done",
-    targetId: offer.id,
-    targetType: "offer",
-  });
-
-  return {
-    application: toRow(await readApplication(tx, application.id)),
-    offer: toOffer({
-      applicationId: offer.applicationId,
-      id: offer.id,
-      responseDeadline: offer.responseDeadline,
-      status: "declined",
-    }),
-  };
-};
-
-const acceptOffer = async (
-  tx: TransactionClient,
-  offer: OfferRecord,
-  profileId: string,
-  userId: string
-) => {
-  const posting = await tx.posting.findUnique({
-    select: { filledSlots: true, id: true, slots: true },
-    where: { id: offer.application.postingId },
-  });
-
-  if (!posting || posting.filledSlots >= posting.slots) {
-    throw failureOf(conflictError("The posting holds no free slot."));
+  if (offer === null) {
+    throw applicationNotFoundError("offer");
   }
 
-  await tx.offer.update({
-    data: { respondedAt: new Date(), status: "accepted" },
-    where: { id: offer.id },
-  });
-  await tx.application.update({
-    data: { decidedAt: new Date(), status: "accepted" },
-    where: { id: offer.applicationId },
-  });
+  return decodeRowResult(offerRecordSchema, offer);
+};
 
-  const others = await tx.application.findMany({
-    select: { id: true },
-    where: {
-      id: { not: offer.applicationId },
-      profileId,
-      status: { in: [...activeApplicationStatuses] },
-    },
-  });
+const visibleDetailFor = async (
+  client: TransactionClient,
+  actor: Actor,
+  record: ApplicationRecord
+) => {
+  if (actor.role === "student") {
+    const studentId = toBigIntId(actor.userId);
 
-  const otherIds = others.map((row) => row.id);
+    return record.studentId === studentId
+      ? toDetail(record)
+      : Result.succeed(null);
+  }
 
-  if (otherIds.length > 0) {
-    await tx.offer.updateMany({
-      data: { respondedAt: new Date(), status: "withdrawn" },
-      where: { applicationId: { in: otherIds }, status: "open" },
+  if (actor.role === "employer") {
+    if (
+      actor.scopeType !== "company" ||
+      actor.scopeId === null ||
+      actor.scopeId.length === 0
+    ) {
+      return Result.succeed(null);
+    }
+
+    const company = await client.company.findFirst({
+      select: { id: true },
+      where: slugOrIdWhere(actor.scopeId),
     });
-    await tx.application.updateMany({
-      data: { status: "withdrawn", withdrawnAt: new Date() },
-      where: { id: { in: otherIds } },
-    });
+
+    return company !== null && record.posting.companyId === company.id
+      ? toDetail(record)
+      : Result.succeed(null);
   }
 
-  await tx.posting.update({
-    data: { filledSlots: { increment: 1 } },
-    where: { id: posting.id },
-  });
-  await appendAuditRow(tx, {
-    action: "offer.accept",
-    actorId: userId,
-    actorRole: "student",
-    metadata: {
-      postingId: posting.id,
-      withdrawnApplications: otherIds.length,
-    },
-    outcome: "done",
-    targetId: offer.id,
-    targetType: "offer",
-  });
-
-  return {
-    application: toRow(await readApplication(tx, offer.applicationId)),
-    offer: toOffer({
-      applicationId: offer.applicationId,
-      id: offer.id,
-      responseDeadline: offer.responseDeadline,
-      status: "accepted",
-    }),
-  };
+  return toDetail(record);
 };
 
-const requireReviewable = (
-  current: ApplicationRecord,
-  companyId: string,
-  status: ApplicationStatus
+const listWhereFor = async (
+  client: TransactionClient,
+  query: ApplicationsQuery
 ) => {
-  if (current.posting.companyId !== companyId) {
-    throw failureOf(notFoundError("Application not found."));
+  const where: Prisma.ApplicationWhereInput = {};
+
+  if (query.actor.role === "student") {
+    const studentId = toBigIntId(query.actor.userId);
+
+    if (studentId === null) {
+      return null;
+    }
+
+    where.studentId = studentId;
   }
 
-  if (!canTransition(current.status, status)) {
-    throw failureOf(
-      conflictError("The application does not move to that state.")
-    );
+  if (query.actor.role === "employer") {
+    if (
+      query.actor.scopeType !== "company" ||
+      query.actor.scopeId === null ||
+      query.actor.scopeId.length === 0
+    ) {
+      return null;
+    }
+
+    const company = await client.company.findFirst({
+      select: { employerUserId: true, id: true, slug: true },
+      where: slugOrIdWhere(query.actor.scopeId),
+    });
+
+    if (company === null) {
+      return null;
+    }
+
+    if (!(await membershipActive(client, company, query.actor.userId))) {
+      return null;
+    }
+
+    where.posting = { companyId: company.id };
   }
+
+  const search = query.search.trim();
+
+  if (search.length > 0) {
+    where.OR = [
+      { posting: { positionTitle: { contains: search, mode: "insensitive" } } },
+      {
+        posting: {
+          company: {
+            registeredName: { contains: search, mode: "insensitive" },
+          },
+        },
+      },
+    ];
+  }
+
+  if (query.status !== undefined) {
+    where.status = { in: applicationStatusesToDatabase(query.status) };
+  }
+
+  return where;
 };
 
-const reviewUpdateOf = (input: {
+const reviewUpdateFor = (input: {
+  actorId: string;
   note: string | null;
   status: ApplicationStatus;
 }) => {
-  const rejected = input.status === "rejected";
+  if (input.status === "interview") {
+    return null;
+  }
 
-  const data = {
-    firstUsefulResponseAt: new Date(),
-    nextStepAt: input.note !== null && input.note !== "" ? new Date() : null,
-    nextStepNote: input.note,
-    rejectionReason: rejected ? input.note : null,
-    status: input.status,
+  const dbStatus =
+    applicationStatusesToDatabase(input.status)[0] ?? "shortlisted";
+
+  const data: Prisma.ApplicationUncheckedUpdateInput = {
+    rejectionReason: input.status === "rejected" ? input.note : null,
+    status: dbStatus,
   };
 
-  if (rejected) {
-    return { ...data, decidedAt: new Date() };
+  if (input.status === "rejected") {
+    data.decidedAt = new Date();
+    data.decidedById = toBigIntId(input.actorId);
   }
 
   return data;
 };
 
-const requireWithdrawableOffer = (
-  offer: WithdrawableOffer | null,
-  companyId: string
+const requireSendable = async (
+  client: TransactionClient,
+  current: ApplicationRecord,
+  companyId: bigint
 ) => {
-  if (!offer) {
-    throw failureOf(notFoundError("Offer not found."));
+  if (current.posting.companyId !== companyId) {
+    throw applicationNotFoundError("application");
   }
 
-  if (offer.application.posting.companyId !== companyId) {
-    throw failureOf(notFoundError("Offer not found."));
+  const open = await client.offer.findFirst({
+    select: { id: true },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  const problem = sendOfferProblemFor({
+    applicationStatus: applicationStatusToDomain(current.status),
+    hasOpenOffer: open !== null,
+  });
+
+  if (problem !== null) {
+    throw applicationConflictError(problem);
+  }
+};
+
+const withdrawApplicationInTransaction = async (
+  tx: TransactionClient,
+  input: { actor: Actor; applicationId: string; reason: string | null }
+) => {
+  const studentId = await requireStudentProfile(tx, input.actor.userId);
+
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+
+  const decodedCurrent = await readApplication(tx, input.applicationId);
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
   }
 
-  if (offer.status !== "open") {
-    throw failureOf(conflictError("The offer is not open."));
+  const current = decodedCurrent.success;
+
+  if (current.studentId !== studentId) {
+    throw applicationNotFoundError("application");
   }
 
-  if (
-    !canTransition(
-      requireApplicationStatus(offer.application.status),
-      "shortlisted"
-    )
-  ) {
-    throw failureOf(
-      conflictError("The application does not return to shortlist.")
+  if (!canTransition(applicationStatusToDomain(current.status), "withdrawn")) {
+    throw applicationConflictError("application_not_withdrawable");
+  }
+
+  const now = new Date();
+
+  const releasedOffers = await tx.offer.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, slug: true },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  const released = await tx.offer.updateMany({
+    data: { respondedAt: now, status: "withdrawn" },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  const withdrawn = await tx.application.updateMany({
+    data: { status: "withdrawn" },
+    where: {
+      id: current.id,
+      status: { in: withdrawableApplicationStatuses },
+    },
+  });
+
+  if (withdrawn.count !== 1) {
+    throw applicationConflictError("application_not_withdrawable");
+  }
+
+  const auditEvents: ApplicationAuditEvent[] = [
+    {
+      action: "application.withdraw",
+      actorId: input.actor.userId,
+      actorRole: "student",
+      metadata: { releasedOffers: released.count },
+      outcome: "done",
+      reason: input.reason,
+      targetId: current.slug,
+      targetType: "application",
+    },
+  ];
+
+  for (const offer of releasedOffers) {
+    auditEvents.push({
+      action: "offer.withdraw",
+      actorId: input.actor.userId,
+      actorRole: "student",
+      metadata: { applicationId: current.slug },
+      outcome: "done",
+      reason: input.reason ?? "Application withdrawn",
+      targetId: offer.slug,
+      targetType: "offer",
+    });
+  }
+
+  const decodedRefreshed = await readApplication(tx, current.slug);
+
+  if (Result.isFailure(decodedRefreshed)) {
+    return Result.fail(decodedRefreshed.failure);
+  }
+
+  return Result.map(toRow(decodedRefreshed.success), (application) => ({
+    application,
+    auditEvents,
+  }));
+};
+
+const recordStudentDocumentUploadFor = async (
+  db: TransactionClient,
+  input: {
+    actor: Actor;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    storageKey: string;
+    type: "endorsement_letter" | "resume";
+  }
+) => {
+  if (input.actor.role !== "student") {
+    throw applicationNotFoundError("student_record_scope");
+  }
+
+  const maxBytes =
+    input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
+
+  if (input.sizeBytes > maxBytes) {
+    throw applicationValidationError(
+      input.type === "resume" ? "resume_too_large" : "endorsement_too_large"
     );
   }
 
-  return offer;
+  const actorId = toBigIntId(input.actor.userId);
+
+  if (actorId === null) {
+    throw applicationNotFoundError("student_record_scope");
+  }
+
+  const profile = await db.studentProfile.findUnique({
+    select: { id: true },
+    where: { userId: actorId },
+  });
+
+  if (profile === null) {
+    throw applicationNotFoundError("student_profile");
+  }
+
+  return await runWithClient(db, async (tx) => {
+    const created = await tx.file.create({
+      data: {
+        mimeType: input.mimeType,
+        originalFilename: input.fileName,
+        scanStatus: "pending",
+        sizeBytes: BigInt(input.sizeBytes),
+        slug: randomUUID(),
+        storageKey: input.storageKey,
+        uploadedById: actorId,
+      },
+      select: { slug: true },
+    });
+
+    return {
+      auditEvents: [
+        {
+          action: "document.upload",
+          actorId: String(actorId),
+          actorRole: "student",
+          metadata: { sizeBytes: input.sizeBytes, type: input.type },
+          outcome: "done",
+          targetId: created.slug,
+          targetType: "file",
+        },
+      ] satisfies ApplicationAuditEvent[],
+      documentId: created.slug,
+      scanStatus: "pending",
+    } satisfies RecordedDocumentUpload;
+  });
 };
 
-export const createPrismaApplicationsRepository = (db: Database) =>
+interface DocumentMetaSource {
+  createdAt: Date;
+  originalFilename: string;
+  slug: string;
+}
+
+const documentMeta = (file: DocumentMetaSource) => ({
+  fileName: file.originalFilename,
+  slug: file.slug,
+  uploadedAt: file.createdAt.toISOString(),
+});
+
+const applyInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0],
+  coverNote: string
+) => {
+  const studentId = await requireStudentProfile(tx, input.actorId);
+
+  const decodedPosting = await resolvePosting(tx, input.postingId);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = await requirePostingOpen(tx, decodedPosting.success);
+
+  const decodedEligibility = await requireApplicationEligibility(
+    tx,
+    {
+      endorsementDocumentId: input.endorsementDocumentId,
+      resumeDocumentId: input.resumeDocumentId,
+      studentId,
+    },
+    posting
+  );
+
+  if (Result.isFailure(decodedEligibility)) {
+    return Result.fail(decodedEligibility.failure);
+  }
+
+  const { endorsementFile, enrollment, priorAttempt, resumeFile } =
+    decodedEligibility.success;
+
+  const now = new Date();
+
+  const createdRow = await tx.application.create({
+    data: {
+      coverNote: coverNote.length === 0 ? null : coverNote,
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      resumeFileId: resumeFile.id,
+      slug: randomUUID(),
+      status: "submitted",
+      studentId,
+    },
+    select: { slug: true },
+  });
+
+  const decodedCreated = await readApplication(tx, createdRow.slug);
+
+  if (Result.isFailure(decodedCreated)) {
+    return Result.fail(decodedCreated.failure);
+  }
+
+  const created = decodedCreated.success;
+
+  const auditEvents: ApplicationAuditEvent[] = [
+    {
+      action: "application.submit",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        acknowledgedAt: now.toISOString(),
+        acknowledgmentText: sharingAcknowledgmentText,
+        acknowledgmentVersion: applicationAcknowledgmentVersion,
+        consentAt: now.toISOString(),
+        consentText,
+        coverNote: coverNote.length === 0 ? null : coverNote,
+        documents: {
+          endorsement: documentMeta(endorsementFile),
+          resume: documentMeta(resumeFile),
+        },
+        postingId: posting.slug,
+        sharingAcknowledged: true,
+      },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "application",
+    },
+  ];
+
+  if (priorAttempt !== null) {
+    auditEvents.push({
+      action: "application.reapply",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        previousApplicationId: priorAttempt.slug,
+        previousStatus: priorAttempt.status,
+      },
+      outcome: "done",
+      targetId: created.slug,
+      targetType: "application",
+    });
+  }
+
+  return Result.map(toRow(created), (application) => ({
+    application,
+    auditEvents,
+  }));
+};
+
+const reviewApplicationInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationReviewPortContract["reviewApplication"]>[0]
+) => {
+  const decodedCurrent = await readApplication(tx, input.applicationId);
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+  const company = await resolveCompany(tx, input.actor);
+
+  if (current.posting.companyId !== company.id) {
+    throw applicationNotFoundError("application");
+  }
+
+  const domainStatus = applicationStatusToDomain(current.status);
+
+  if (!canTransition(domainStatus, input.status)) {
+    throw applicationConflictError("application_review_transition_invalid");
+  }
+
+  const update = reviewUpdateFor({
+    actorId: input.actor.userId,
+    note: input.note,
+    status: input.status,
+  });
+
+  if (update !== null) {
+    await tx.application.update({
+      data: update,
+      where: { slug: current.slug },
+    });
+  }
+
+  const decodedRefreshed = await readApplication(tx, current.slug);
+
+  if (Result.isFailure(decodedRefreshed)) {
+    return Result.fail(decodedRefreshed.failure);
+  }
+
+  return Result.map(toDetail(decodedRefreshed.success), (application) => ({
+    application,
+    auditEvents: [
+      {
+        action: "application.review",
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        metadata: { from: domainStatus, to: input.status },
+        outcome: "done",
+        reason: input.note,
+        targetId: current.slug,
+        targetType: "application",
+      },
+    ] satisfies ApplicationAuditEvent[],
+  }));
+};
+
+const sendOfferInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["sendOffer"]>[0]
+) => {
+  const decodedCurrent = await readApplication(tx, input.applicationId);
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+  const company = await resolveCompany(tx, input.actor);
+  await requireSendable(tx, current, company.id);
+
+  const decodedPosting = await resolvePosting(tx, current.posting.slug);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
+
+  if ((await slotsFreeFor(tx, posting, new Date())) < 1) {
+    throw applicationConflictError("posting_no_free_slot");
+  }
+
+  const offeredById = toBigIntId(input.actor.userId);
+
+  if (offeredById === null) {
+    throw applicationValidationError("employer_account_invalid");
+  }
+
+  const offer = await tx.offer.create({
+    data: {
+      applicationId: current.id,
+      expiresAt: input.responseDeadline,
+      offeredById,
+      slug: randomUUID(),
+      status: "pending",
+    },
+    select: {
+      createdAt: true,
+      expiresAt: true,
+      slug: true,
+      status: true,
+    },
+  });
+
+  await tx.application.update({
+    data: { status: "offered" },
+    where: { slug: current.slug },
+  });
+
+  const decodedRefreshed = await readApplication(tx, current.slug);
+
+  if (Result.isFailure(decodedRefreshed)) {
+    return Result.fail(decodedRefreshed.failure);
+  }
+
+  return Result.all({
+    application: toRow(decodedRefreshed.success),
+    auditEvents: Result.succeed([
+      {
+        action: "offer.send",
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        metadata: { applicationId: current.slug },
+        outcome: "done",
+        targetId: offer.slug,
+        targetType: "offer",
+      },
+    ] satisfies ApplicationAuditEvent[]),
+    offer: toOffer({
+      applicationSlug: current.slug,
+      createdAt: offer.createdAt,
+      expiresAt: offer.expiresAt,
+      slug: offer.slug,
+      status: offer.status,
+    }),
+  });
+};
+
+const withdrawOfferInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["withdrawOffer"]>[0]
+) => {
+  const decodedOffer = await readOffer(tx, input.offerId);
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const offer = decodedOffer.success;
+  const company = await resolveCompany(tx, input.actor);
+
+  if (offer.application.posting.companyId !== company.id) {
+    throw applicationNotFoundError("offer");
+  }
+
+  if (offer.status !== "pending") {
+    throw applicationConflictError("offer_not_open");
+  }
+
+  const domainStatus = applicationStatusToDomain(offer.application.status);
+
+  if (!canTransition(domainStatus, "shortlisted")) {
+    throw applicationConflictError("application_shortlist_transition_invalid");
+  }
+
+  await tx.offer.update({
+    data: { respondedAt: new Date(), status: "withdrawn" },
+    where: { slug: offer.slug },
+  });
+  await tx.application.update({
+    data: { status: "shortlisted" },
+    where: { slug: offer.application.slug },
+  });
+
+  const decodedRefreshed = await readApplication(tx, offer.application.slug);
+
+  if (Result.isFailure(decodedRefreshed)) {
+    return Result.fail(decodedRefreshed.failure);
+  }
+
+  return Result.all({
+    application: toRow(decodedRefreshed.success),
+    auditEvents: Result.succeed([
+      {
+        action: "offer.withdraw",
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        outcome: "done",
+        reason: input.reason,
+        targetId: offer.slug,
+        targetType: "offer",
+      },
+    ] satisfies ApplicationAuditEvent[]),
+    offer: toOffer({
+      applicationSlug: offer.application.slug,
+      createdAt: offer.createdAt,
+      expiresAt: offer.expiresAt,
+      slug: offer.slug,
+      status: "withdrawn",
+    }),
+  });
+};
+
+const respondOfferImpl = async (
+  db: TransactionClient,
+  input: Parameters<OfferManagementPortContract["respondOffer"]>[0],
+  now: Date
+) => {
+  if (input.response === "accept" && input.acknowledged !== true) {
+    throw applicationValidationError(
+      "offer_acceptance_acknowledgment_required"
+    );
+  }
+
+  const outcomeResult =
+    input.response === "decline"
+      ? await declineStudentOffer(db, {
+          actor: input.actor,
+          now,
+          offerId: input.offerId,
+          reason: trimmedOrNull(input.reason),
+        })
+      : await acceptStudentOffer(db, {
+          actor: input.actor,
+          now,
+          offerId: input.offerId,
+        });
+
+  if (Result.isFailure(outcomeResult)) {
+    return Result.fail(outcomeResult.failure);
+  }
+
+  const outcome = outcomeResult.success;
+
+  const decodedApplication = await readApplication(db, outcome.applicationSlug);
+
+  if (Result.isFailure(decodedApplication)) {
+    return Result.fail(decodedApplication.failure);
+  }
+
+  return Result.all({
+    application: toRow(decodedApplication.success),
+    auditEvents: Result.succeed(outcome.auditEvents),
+    confirmation: Result.succeed(outcome.confirmation),
+    offer: toOffer({
+      applicationSlug: outcome.applicationSlug,
+      ...outcome.offer,
+    }),
+  });
+};
+
+const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
-    expireOffers: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not expire the offers."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const due = await tx.offer.findMany({
-              orderBy: { responseDeadline: "asc" },
-              select: {
-                application: {
-                  select: {
-                    id: true,
-                    profile: { select: { email: true, userId: true } },
-                    profileId: true,
-                    status: true,
-                  },
-                },
-                id: true,
-                responseDeadline: true,
-              },
-              where: {
-                application: { status: "offered" },
-                responseDeadline: { lt: input.now },
-                status: "open",
-              },
-            });
-
-            if (due.length === 0) {
-              return [];
-            }
-
-            const offerIds = due.map((row) => row.id);
-            const applicationIds = due.map((row) => row.application.id);
-            const nextStatus = statusAfterExpiry("offered");
-            await tx.offer.updateMany({
-              data: { status: "expired" },
-              where: { id: { in: offerIds } },
-            });
-            await tx.application.updateMany({
-              data: {
-                nextStepAt: null,
-                nextStepNote: null,
-                status: nextStatus,
-              },
-              where: { id: { in: applicationIds }, status: "offered" },
-            });
-
-            await Promise.all(
-              due.map(async (row) => {
-                if (
-                  row.application.profile.userId === null ||
-                  row.application.profile.userId === ""
-                ) {
-                  return;
-                }
-
-                const account = await tx.user.findUnique({
-                  select: { email: true },
-                  where: { id: row.application.profile.userId },
-                });
-
-                const event = studentNoticeEvent({
-                  recipient: {
-                    email:
-                      row.application.profile.email ?? account?.email ?? "",
-                    userId: row.application.profile.userId,
-                  },
-                  relatedId: row.id,
-                  relatedType: "offer",
-                  template: studentNoticeTemplates.offerExpired,
-                  variables: { status: "expired" },
-                });
-
-                await appendNoticeOutbox(tx, { payload: event.payload });
-              })
-            );
-            await Promise.all(
-              due.map(async (row) => {
-                await appendAuditRow(tx, {
-                  action: "offer.expire",
-                  actorId: input.actorId,
-                  actorRole: input.actorRole,
-                  metadata: {
-                    applicationId: row.application.id,
-                    responseDeadline: row.responseDeadline.toISOString(),
-                  },
-                  outcome: "done",
-                  targetId: row.id,
-                  targetType: "offer",
-                });
-              })
-            );
-
-            return due.map((row) => ({
-              applicationId: row.application.id,
-              applicationStatus: nextStatus,
-              offerId: row.id,
-              responseDeadline: row.responseDeadline.toISOString(),
-            }));
-          }),
-      }),
+    ...prismaOfferExpiryRepository,
 
     addInterview: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not record the interview."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await readApplication(
+      dbResultCall(
+        "record_interview",
+        async () =>
+          await runWithClient(db, async (tx) => {
+            const decodedCurrent = await readApplication(
               tx,
               input.interview.applicationId
             );
 
-            const { companyId } = employerScope(input.actor);
-
-            if (current.posting.companyId !== companyId) {
-              throw failureOf(notFoundError("Application not found."));
+            if (Result.isFailure(decodedCurrent)) {
+              return Result.fail(decodedCurrent.failure);
             }
 
-            if (!canTransition(current.status, "interview")) {
-              throw failureOf(
-                conflictError("The application does not take an interview.")
+            const current = decodedCurrent.success;
+
+            const company = await resolveCompany(tx, input.actor);
+
+            if (current.posting.companyId !== company.id) {
+              throw applicationNotFoundError("application");
+            }
+
+            const domainStatus = applicationStatusToDomain(current.status);
+
+            if (!canTransition(domainStatus, "interview")) {
+              throw applicationConflictError(
+                "application_interview_transition_invalid"
               );
             }
 
-            await tx.interview.create({
-              data: {
-                applicationId: current.id,
-                createdById: input.actor.userId,
-                mode: input.interview.mode,
-                notes: input.interview.notes,
-                scheduledAt: input.interview.scheduledAt,
-              },
-            });
-            await tx.application.update({
-              data: {
-                firstUsefulResponseAt: new Date(),
-                nextStepAt: input.interview.scheduledAt,
-                nextStepNote: "Interview",
-                status: "interview",
-              },
-              where: { id: current.id },
-            });
-            await appendAuditRow(tx, {
-              action: "application.interview",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { mode: input.interview.mode },
-              outcome: "done",
-              targetId: current.id,
-              targetType: "application",
-            });
-
-            return toDetail(await readApplication(tx, current.id));
-          }),
-      }),
+            return Result.map(toDetail(current), (application) => ({
+              application,
+              auditEvents: [
+                {
+                  action: "application.interview",
+                  actorId: input.actor.userId,
+                  actorRole: input.actor.role,
+                  metadata: {
+                    mode: input.interview.mode,
+                    notes: input.interview.notes,
+                    scheduledAt: input.interview.scheduledAt.toISOString(),
+                  },
+                  outcome: "done",
+                  targetId: current.slug,
+                  targetType: "application",
+                },
+              ] satisfies ApplicationAuditEvent[],
+            }));
+          })
+      ),
 
     apply: (input) =>
-      Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not submit the application."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const profileId = await profileIdFor(tx, input.actorId);
+      dbResultCall("submit_application", async () => {
+        if (input.sharingAcknowledged !== true) {
+          throw applicationValidationError("sharing_acknowledgment_required");
+        }
 
-            const posting = await tx.posting.findUnique({
-              select: {
-                applicationDeadline: true,
-                company: { select: { status: true } },
-                companyId: true,
-                filledSlots: true,
-                id: true,
-                programId: true,
-                program: { select: { ojtStartYear: true } },
-                slots: true,
-                status: true,
-                termId: true,
-                term: { select: { state: true } },
-              },
-              where: { id: input.postingId },
-            });
+        const coverNote = input.coverNote?.trim() ?? "";
 
-            const openPosting = requirePostingOpen(posting);
+        if (coverNote.length > coverNoteMaxLength) {
+          throw applicationValidationError("cover_note_too_long");
+        }
 
-            await requireApplicationEligibility(
-              tx,
-              input,
-              openPosting,
-              profileId
-            );
-
-            const created = await tx.application.create({
-              data: {
-                consentAt: new Date(),
-                endorsementDocumentId: input.endorsementDocumentId,
-                postingId: openPosting.id,
-                profileId,
-                resumeDocumentId: input.resumeDocumentId,
-                status: "submitted",
-              },
-              select: { id: true },
-            });
-
-            await appendAuditRow(tx, {
-              action: "application.submit",
-              actorId: input.actorId,
-              actorRole: "student",
-              metadata: { postingId: openPosting.id },
-              outcome: "done",
-              targetId: created.id,
-              targetType: "application",
-            });
-
-            return toRow(await readApplication(tx, created.id));
-          }),
+        return await applyInTransaction(db, input, coverNote);
       }),
 
     getApplication: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the application."),
-        try: async () => {
-          const record = await db.application.findUnique({
-            select: applicationSelect,
-            where: { id: input.applicationId },
-          });
+      dbResultCall("read_application", async () => {
+        const record = await db.application.findFirst({
+          select: applicationSelect,
+          where: slugOrIdWhere(input.applicationId),
+        });
 
-          if (!record) {
-            return null;
-          }
+        if (record === null) {
+          return Result.succeed(null);
+        }
 
-          return await readVisibleDetail(db, input.actor, record);
-        },
+        const decodedRecord = decodeRowResult(applicationRecordSchema, record);
+
+        if (Result.isFailure(decodedRecord)) {
+          return Result.fail(decodedRecord.failure);
+        }
+
+        return await visibleDetailFor(db, input.actor, decodedRecord.success);
       }),
 
     listApplications: (query: ApplicationsQuery) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the applications."),
-        try: async () => {
-          const scope = await scopeWhere(db, query.actor);
+      dbResultCall("read_applications", async () => {
+        const where = await listWhereFor(db, query);
 
-          if (!scope) {
-            return [];
-          }
+        if (where === null) {
+          return Result.succeed([] satisfies ApplicationRow[]);
+        }
 
-          const { search } = query;
+        const records = await db.application.findMany({
+          orderBy: { appliedAt: "desc" },
+          select: applicationSelect,
+          where,
+        });
 
-          const searchFilter: Prisma.ApplicationWhereInput[] | undefined =
-            search.length > 0
-              ? [
-                  {
-                    posting: {
-                      title: { contains: search, mode: "insensitive" },
-                    },
-                  },
-                  {
-                    posting: {
-                      company: {
-                        name: { contains: search, mode: "insensitive" },
-                      },
-                    },
-                  },
-                ]
-              : undefined;
+        const decoded = Result.all(
+          records.map((record) =>
+            decodeRowResult(applicationRecordSchema, record)
+          )
+        );
 
-          const where: Prisma.ApplicationWhereInput = { ...scope };
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
 
-          if (searchFilter !== undefined) {
-            where.OR = searchFilter;
-          }
-
-          if (query.status !== undefined) {
-            where.status = query.status;
-          }
-
-          const records = await db.application.findMany({
-            orderBy: { submittedAt: "desc" },
-            select: applicationSelect,
-            where,
-          });
-
-          return records.map((record) => toRow(normalizeRecord(record)));
-        },
+        return Result.all(decoded.success.map(toRow));
       }),
 
     respondOffer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not answer the offer."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const profileId = await profileIdFor(tx, input.actor.userId);
+      Effect.gen(function* respondOfferEffect() {
+        const now = yield* DateTime.nowAsDate;
 
-            const offer = await tx.offer.findUnique({
-              select: {
-                applicationId: true,
-                id: true,
-                responseDeadline: true,
-                status: true,
-                application: {
-                  select: {
-                    id: true,
-                    postingId: true,
-                    profileId: true,
-                    status: true,
-                  },
-                },
-              },
-              where: { id: input.offerId },
-            });
-
-            const openOffer = requireOfferOpen(offer, profileId);
-
-            if (input.response === "decline") {
-              return await declineOffer(tx, openOffer, input.actor.userId);
-            }
-
-            return await acceptOffer(
-              tx,
-              openOffer,
-              profileId,
-              input.actor.userId
-            );
-          }),
+        return yield* dbResultCall(
+          "answer_offer",
+          async () => await respondOfferImpl(db, input, now)
+        );
       }),
 
     reviewApplication: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not save the review."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await readApplication(tx, input.applicationId);
-            const { companyId } = employerScope(input.actor);
-
-            requireReviewable(current, companyId, input.status);
-
-            await tx.application.update({
-              data: reviewUpdateOf(input),
-              where: { id: current.id },
-            });
-            await appendAuditRow(tx, {
-              action: "application.review",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { from: current.status, to: input.status },
-              outcome: "done",
-              reason: input.note,
-              targetId: current.id,
-              targetType: "application",
-            });
-
-            return toDetail(await readApplication(tx, current.id));
-          }),
-      }),
+      dbResultCall(
+        "save_review",
+        async () => await reviewApplicationInTransaction(db, input)
+      ),
 
     sendOffer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not send the offer."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await readApplication(tx, input.applicationId);
-            const { companyId } = employerScope(input.actor);
-
-            if (current.posting.companyId !== companyId) {
-              throw failureOf(notFoundError("Application not found."));
-            }
-
-            if (!canTransition(current.status, "offered")) {
-              throw failureOf(
-                conflictError("The application does not take an offer.")
-              );
-            }
-
-            const open = await tx.offer.findFirst({
-              select: { id: true },
-              where: { applicationId: current.id, status: "open" },
-            });
-
-            if (open) {
-              throw failureOf(
-                conflictError("The application holds an open offer.")
-              );
-            }
-
-            const offer = await tx.offer.create({
-              data: {
-                applicationId: current.id,
-                createdById: input.actor.userId,
-                responseDeadline: input.responseDeadline,
-                status: "open",
-              },
-              select: { id: true },
-            });
-
-            await tx.application.update({
-              data: {
-                firstUsefulResponseAt: new Date(),
-                nextStepAt: input.responseDeadline,
-                nextStepNote: "Answer the offer",
-                status: "offered",
-              },
-              where: { id: current.id },
-            });
-            await appendAuditRow(tx, {
-              action: "offer.send",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              metadata: { applicationId: current.id },
-              outcome: "done",
-              targetId: offer.id,
-              targetType: "offer",
-            });
-
-            return {
-              application: toRow(await readApplication(db, current.id)),
-              offer: toOffer({
-                applicationId: current.id,
-                id: offer.id,
-                responseDeadline: input.responseDeadline,
-                status: "open",
-              }),
-            };
-          }),
-      }),
+      dbResultCall(
+        "send_offer",
+        async () => await sendOfferInTransaction(db, input)
+      ),
 
     withdrawApplication: (input) =>
+      dbResultCall(
+        "withdraw_application",
+        async () => await withdrawApplicationInTransaction(db, input)
+      ),
+
+    confirmInterview: (input) =>
+      dbResultCall("confirm_interview", async () => {
+        const decodedEvents = await confirmStudentInterview(db, input);
+
+        if (Result.isFailure(decodedEvents)) {
+          return Result.fail(decodedEvents.failure);
+        }
+
+        const decodedApplication = await loadStudentApplicationDetail(
+          db,
+          input.actor,
+          input.applicationId
+        );
+
+        if (Result.isFailure(decodedApplication)) {
+          return Result.fail(decodedApplication.failure);
+        }
+
+        return Result.succeed({
+          application: decodedApplication.success,
+          auditEvents: decodedEvents.success,
+        });
+      }),
+
+    compareStudentOffers: (input) =>
+      dbResultCall(
+        "compare_offers",
+        async () => await loadOfferComparison(db, input.actor, input.offerIds)
+      ),
+
+    getStudentApplicationDetail: (input) =>
+      dbResultCall(
+        "read_application",
+        async () =>
+          await loadStudentApplicationDetail(
+            db,
+            input.actor,
+            input.applicationId
+          )
+      ),
+
+    getStudentApplicationDocument: (input) =>
+      dbResultCall(
+        "read_document",
+        async () => await loadStudentApplicationDocument(db, input.actor, input)
+      ),
+
+    getStudentApplyContext: (input) =>
+      dbResultCall(
+        "load_application_form",
+        async () =>
+          await loadStudentApplyContext(db, input.actor, input.postingId)
+      ),
+
+    getStudentOfferDetail: (input) =>
+      dbResultCall(
+        "read_offer",
+        async () => await loadStudentOfferDetail(db, input.actor, input.offerId)
+      ),
+
+    getStudentPublicKey: (input) =>
       Effect.tryPromise({
-        catch: (cause) =>
-          asAppError(cause, "Could not withdraw the application."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const profileId = await profileIdFor(tx, input.actor.userId);
-            const current = await readApplication(tx, input.applicationId);
+        catch: (cause) => asApplicationError(cause, "read_account_key"),
+        try: async () => {
+          const studentId = toBigIntId(input.actor.userId);
 
-            const owned = await tx.application.findFirst({
-              select: { id: true },
-              where: { id: current.id, profileId },
-            });
+          if (studentId === null) {
+            throw applicationNotFoundError("student_account");
+          }
 
-            if (!owned) {
-              throw failureOf(notFoundError("Application not found."));
-            }
+          const user = await db.user.findUnique({
+            select: { slug: true },
+            where: { id: studentId },
+          });
 
-            if (!canTransition(current.status, "withdrawn")) {
-              throw failureOf(
-                conflictError("The application does not withdraw.")
-              );
-            }
+          if (user === null) {
+            throw applicationNotFoundError("student_account");
+          }
 
-            await tx.offer.updateMany({
-              data: { respondedAt: new Date(), status: "withdrawn" },
-              where: { applicationId: current.id, status: "open" },
-            });
-            await tx.application.update({
-              data: {
-                nextStepAt: null,
-                nextStepNote: null,
-                status: "withdrawn",
-                withdrawCount: { increment: 1 },
-                withdrawnAt: new Date(),
-              },
-              where: { id: current.id },
-            });
-            await appendAuditRow(tx, {
-              action: "application.withdraw",
-              actorId: input.actor.userId,
-              actorRole: "student",
-              outcome: "done",
-              reason: input.reason,
-              targetId: current.id,
-              targetType: "application",
-            });
+          return user.slug;
+        },
+      }),
 
-            return toRow(await readApplication(db, current.id));
-          }),
+    listStudentApplications: (input) =>
+      dbResultCall(
+        "read_your_applications",
+        async () => await loadStudentApplicationList(db, input.actor)
+      ),
+
+    listStudentDocuments: (input) =>
+      dbResultCall(
+        "read_your_documents",
+        async () => await loadStudentDocuments(db, input.actor)
+      ),
+
+    listStudentOffers: (input) =>
+      dbResultCall(
+        "read_your_offers",
+        async () => await loadStudentOffers(db, input.actor)
+      ),
+
+    recordStudentDocumentUpload: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "record_uploaded_file"),
+        try: async () => await recordStudentDocumentUploadFor(db, input),
+      }),
+
+    requestInterviewReschedule: (input) =>
+      dbResultCall("request_interview_time", async () => {
+        const decodedEvents = await requestStudentInterviewReschedule(
+          db,
+          input
+        );
+
+        if (Result.isFailure(decodedEvents)) {
+          return Result.fail(decodedEvents.failure);
+        }
+
+        const decodedApplication = await loadStudentApplicationDetail(
+          db,
+          input.actor,
+          input.applicationId
+        );
+
+        if (Result.isFailure(decodedApplication)) {
+          return Result.fail(decodedApplication.failure);
+        }
+
+        return Result.succeed({
+          application: decodedApplication.success,
+          auditEvents: decodedEvents.success,
+        });
       }),
 
     withdrawOffer: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not withdraw the offer."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            const offer = await tx.offer.findUnique({
-              select: {
-                applicationId: true,
-                application: {
-                  select: {
-                    id: true,
-                    posting: { select: { companyId: true } },
-                    status: true,
-                  },
-                },
-                id: true,
-                responseDeadline: true,
-                status: true,
-              },
-              where: { id: input.offerId },
-            });
+      dbResultCall(
+        "withdraw_offer",
+        async () => await withdrawOfferInTransaction(db, input)
+      ),
+  }) satisfies ApplicationsCapabilityAdapterContract;
 
-            const { companyId } = employerScope(input.actor);
+const runOnRepository = <A, E>(
+  use: (
+    repository: ApplicationsCapabilityAdapterContract
+  ) => Effect.Effect<A, E>
+) => withActiveDatabase((db) => use(createApplicationsRepositoryFor(db)));
 
-            const openOffer = requireWithdrawableOffer(offer, companyId);
+export const createPrismaApplicationsAdapter = () => {
+  const repository: ApplicationsCapabilityAdapterContract = {
+    expireOffers: (input) =>
+      runOnRepository((repo) => repo.expireOffers(input)),
+    addInterview: (input) =>
+      runOnRepository((repo) => repo.addInterview(input)),
+    apply: (input) => runOnRepository((repo) => repo.apply(input)),
+    getApplication: (input) =>
+      runOnRepository((repo) => repo.getApplication(input)),
+    listApplications: (query) =>
+      runOnRepository((repo) => repo.listApplications(query)),
+    respondOffer: (input) =>
+      runOnRepository((repo) => repo.respondOffer(input)),
+    reviewApplication: (input) =>
+      runOnRepository((repo) => repo.reviewApplication(input)),
+    sendOffer: (input) => runOnRepository((repo) => repo.sendOffer(input)),
+    withdrawApplication: (input) =>
+      runOnRepository((repo) => repo.withdrawApplication(input)),
+    withdrawOffer: (input) =>
+      runOnRepository((repo) => repo.withdrawOffer(input)),
+    listStudentApplications: (input) =>
+      runOnRepository((repo) => repo.listStudentApplications(input)),
+    getStudentPublicKey: (input) =>
+      runOnRepository((repo) => repo.getStudentPublicKey(input)),
+    getStudentApplicationDetail: (input) =>
+      runOnRepository((repo) => repo.getStudentApplicationDetail(input)),
+    getStudentApplyContext: (input) =>
+      runOnRepository((repo) => repo.getStudentApplyContext(input)),
+    listStudentDocuments: (input) =>
+      runOnRepository((repo) => repo.listStudentDocuments(input)),
+    recordStudentDocumentUpload: (input) =>
+      runOnRepository((repo) => repo.recordStudentDocumentUpload(input)),
+    confirmInterview: (input) =>
+      runOnRepository((repo) => repo.confirmInterview(input)),
+    requestInterviewReschedule: (input) =>
+      runOnRepository((repo) => repo.requestInterviewReschedule(input)),
+    listStudentOffers: (input) =>
+      runOnRepository((repo) => repo.listStudentOffers(input)),
+    getStudentOfferDetail: (input) =>
+      runOnRepository((repo) => repo.getStudentOfferDetail(input)),
+    compareStudentOffers: (input) =>
+      runOnRepository((repo) => repo.compareStudentOffers(input)),
+    getStudentApplicationDocument: (input) =>
+      runOnRepository((repo) => repo.getStudentApplicationDocument(input)),
+  };
 
-            await tx.offer.update({
-              data: { withdrawReason: input.reason, status: "withdrawn" },
-              where: { id: openOffer.id },
-            });
-            await tx.application.update({
-              data: {
-                nextStepAt: null,
-                nextStepNote: null,
-                status: "shortlisted",
-              },
-              where: { id: openOffer.applicationId },
-            });
-            await appendAuditRow(tx, {
-              action: "offer.withdraw",
-              actorId: input.actor.userId,
-              actorRole: input.actor.role,
-              outcome: "done",
-              reason: input.reason,
-              targetId: openOffer.id,
-              targetType: "offer",
-            });
-
-            return {
-              application: toRow(
-                await readApplication(tx, openOffer.applicationId)
-              ),
-              offer: toOffer({
-                applicationId: openOffer.applicationId,
-                id: openOffer.id,
-                responseDeadline: openOffer.responseDeadline,
-                status: "withdrawn",
-              }),
-            };
-          }),
-      }),
-  }) satisfies ApplicationsRepositoryContract;
-
-const postingAcceptanceOf = (posting: {
-  applicationDeadline: Date;
-  filledSlots: number;
-  slots: number;
-  status: string;
-  term: { state: string };
-}) => {
-  if (posting.status !== "published") {
-    return { allowed: false, reason: "The posting is not open." };
-  }
-
-  if (posting.term.state !== "active") {
-    return { allowed: false, reason: "The term takes no new application." };
-  }
-
-  if (posting.applicationDeadline.getTime() < Date.now()) {
-    return { allowed: false, reason: "The deadline has passed." };
-  }
-
-  if (posting.filledSlots >= posting.slots) {
-    return { allowed: false, reason: "The posting holds no free slot." };
-  }
-
-  return { allowed: true, reason: null };
-};
-
-const requireUsableFile = async (
-  client: TransactionClient,
-  input: {
-    documentId: string;
-    profileId: string;
-    type: "endorsement_letter" | "resume";
-  }
-) => {
-  const document = await client.document.findUnique({
-    select: {
-      ownerId: true,
-      ownerType: true,
-      scanStatus: true,
-      type: true,
-    },
-    where: { id: input.documentId },
-  });
-
-  if (!document) {
-    throw failureOf(validationError("Choose the file again."));
-  }
-
-  if (
-    document.ownerType !== "student_profile" ||
-    document.ownerId !== input.profileId
-  ) {
-    throw failureOf(validationError("Each file must belong to the student."));
-  }
-
-  if (document.type !== input.type) {
-    throw failureOf(
-      validationError("Each file must hold the expected document type.")
-    );
-  }
-
-  if (document.scanStatus !== "ready") {
-    throw failureOf(conflictError("The file is not ready for sharing."));
-  }
+  return repository;
 };

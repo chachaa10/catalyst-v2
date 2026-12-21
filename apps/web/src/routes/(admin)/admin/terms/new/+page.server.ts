@@ -1,87 +1,107 @@
-import { createTerm, createTermSchema } from "@catalyst-v2/core/academics";
-import { fail, redirect } from "@sveltejs/kit";
-import { z } from "zod";
-
-import { feedback, fill } from "#lib/feedback/register.ts";
 import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+  createTerm,
+  createTermSchema,
+  listTermRanges,
+} from "@catalyst-v2/core/academics";
+import { fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
+
+import { formatDate, formatStatus } from "#lib/admin/format.ts";
+import { failWith, formRecord } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { requirePermission } from "#lib/server/permission.ts";
+import {
+  humanizeError,
+  humanizeFieldErrors,
+} from "#lib/server/error-message.server.ts";
+import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<T> {
-  error: string | null;
-  errors?: Partial<Record<keyof T, string[]>> | undefined;
-  values: T;
-}
+const termFieldLabels = {
+  endsAt: "Enter an end date.",
+  semester: "Choose a semester: First Semester, Second Semester, or Mid Year.",
+  startsAt: "Enter a start date.",
+  state: "Choose a state: Planned or Active.",
+} satisfies Record<string, string>;
 
-const isTextField = (value: unknown): value is string =>
-  typeof value === "string";
+const termFieldOrder = ["startsAt", "endsAt", "semester", "state"] as const;
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
+const failWithTermFieldErrors = (cause: unknown) => {
+  const fieldErrors = humanizeFieldErrors(cause, termFieldLabels);
 
-  return isTextField(value) ? value : "";
-};
+  const ordered = termFieldOrder.flatMap((field) => {
+    const sentence = fieldErrors[field];
 
-export const load: PageServerLoad = async ({ request }) => {
-  const { actor } = await requireAdmin(request.headers);
-  await requirePermission({
-    action: "create",
-    actor,
-    resource: "term",
-    targetType: "term",
+    return sentence === undefined || sentence === "" ? [] : [sentence];
   });
 
-  return {
-    values: { code: "", endsAt: "", name: "", startsAt: "" },
-  };
+  const known = new Set<string>(termFieldOrder);
+
+  const extra = Object.entries(fieldErrors)
+    .filter(([field]) => !known.has(field))
+    .map(([, sentence]) => sentence);
+
+  const sentences = [...ordered, ...extra];
+
+  return fail(400, {
+    error: sentences.join(" ") || humanizeError(cause),
+    fieldErrors,
+  });
 };
 
+export const load = (async ({ parent }) => {
+  const { actor } = await parent();
+
+  const result = await runServerEffect(listTermRanges({ actor }));
+
+  return { termRanges: result.ok ? result.value : [] };
+}) satisfies PageServerLoad;
+
 export const actions = {
-  default: async ({ request }) => {
+  default: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    await requirePermission({
-      action: "create",
-      actor,
-      resource: "term",
-      targetType: "term",
-    });
+    const formData = await request.formData();
 
-    const form = await request.formData();
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(createTermSchema, { errors: "all" })(
+        formRecord(formData)
+      )
+    );
 
-    const values = {
-      code: field(form, "code"),
-      endsAt: field(form, "endsAt"),
-      name: field(form, "name"),
-      startsAt: field(form, "startsAt"),
-    };
-
-    const parsed = createTermSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
+    if (!decoded.ok) {
+      return failWithTermFieldErrors(decoded.error);
     }
 
-    const result = await runServerEffect(createTerm({ ...parsed.data, actor }));
+    const result = await runServerEffect(
+      createTerm({
+        actor,
+        endsAt: decoded.value.endsAt,
+        semester: decoded.value.semester,
+        startsAt: decoded.value.startsAt,
+        state: decoded.value.state ?? "planned",
+      })
+    );
 
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(feedback.saveTerm.failure, {
-          "field error": appErrorMessage(result.error),
-        }),
-        values,
-      } satisfies FormError<typeof values>);
+      return failWith(result.error);
     }
 
-    return redirect(303, `/admin/terms/${result.value.id}?saved=1`);
+    setFlash(
+      cookies,
+      `Term ${result.value.name} (${result.value.code}) created.`,
+      {
+        changes: [
+          `Semester: ${formatStatus(result.value.semester)}`,
+          `Start date: ${formatDate(result.value.startsAt)}`,
+          `End date: ${formatDate(result.value.endsAt)}`,
+          `State: ${formatStatus(result.value.state)}`,
+        ],
+        link: { href: `/admin/terms/${result.value.id}`, label: "View term" },
+        title: "Term created",
+      }
+    );
+
+    return redirect(307, "/admin/terms");
   },
 } satisfies Actions;

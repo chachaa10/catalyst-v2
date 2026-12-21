@@ -1,87 +1,208 @@
 import {
+  archiveRecordSchema,
+  archiveSection,
   getSection,
+  restoreRecordSchema,
+  restoreSection,
   updateSection,
   updateSectionSchema,
 } from "@catalyst-v2/core/academics";
-import { error, fail, redirect } from "@sveltejs/kit";
-import { z } from "zod";
+import type {
+  SectionCourseRow,
+  SectionDetail,
+} from "@catalyst-v2/core/academics";
+import { redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<T> {
-  error: string | null;
-  errors?: Partial<Record<keyof T, string[]>> | undefined;
-  values: T;
+interface SectionCourseFact {
+  adviserId: string;
+  adviserName: string;
+  archived: boolean;
+  courseCode: string;
+  courseName: string;
+  id: string;
+  sectionCode: string;
+  sectionId: string;
+  studentCount: number;
 }
 
-const field = (form: FormData, name: string) => {
-  const value = z.string().safeParse(form.get(name));
+interface RosterFact {
+  name: string;
+  studentId: string;
+}
 
-  return value.success ? value.data : "";
+interface SectionFact {
+  archived: boolean;
+  code: string;
+  courseCount: number;
+  courses: SectionCourseFact[];
+  id: string;
+  programCode: string;
+  programName: string;
+  students: RosterFact[];
+  studentCount: number;
+  termCode: string;
+  termId: string;
+}
+
+const courseFactOf = (course: SectionCourseRow) => {
+  const fact: SectionCourseFact = {
+    adviserId: course.adviserId,
+    adviserName: course.adviserName,
+    archived: course.archivedAt !== null,
+    courseCode: course.courseCode,
+    courseName: course.courseName,
+    id: course.id,
+    sectionCode: course.sectionCode,
+    sectionId: course.sectionId,
+    studentCount: course.studentCount,
+  };
+
+  return fact;
 };
 
-const entry = feedback.saveSection;
+const sectionFactOf = (section: SectionDetail) => {
+  const fact: SectionFact = {
+    archived: section.archivedAt !== null,
+    code: section.code,
+    courseCount: section.courseCount,
+    courses: section.courses.map(courseFactOf),
+    id: section.id,
+    programCode: section.programCode,
+    programName: section.programName,
+    students: section.students,
+    studentCount: section.studentCount,
+    termCode: section.termCode,
+    termId: section.termId,
+  };
 
-export const load = (async ({ params, request, url }) => {
-  const { actor, user } = await requireAdmin(request.headers);
+  return fact;
+};
+
+export const load = (async ({ parent, params }) => {
+  const { actor } = await parent();
 
   const result = await runServerEffect(getSection({ actor, id: params.id }));
 
+  let section: ReadResult<SectionFact>;
+
   if (!result.ok) {
-    error(500, appErrorMessage(result.error));
+    section = readOf(result);
+  } else if (result.value === null) {
+    section = { message: "Section not found.", ok: false };
+  } else {
+    section = { ok: true, value: sectionFactOf(result.value) };
   }
 
-  const section = result.value;
-
-  if (!section) {
-    error(404, "Section not found.");
-  }
-
-  return {
-    actor,
-    section,
-    user,
-    values: { code: section.code },
-    notice: url.searchParams.get("notice"),
-  };
+  return { section };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  update: async ({ params, request }) => {
+  update: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
-    const values = { code: field(form, "code") };
-    const parsed = updateSectionSchema.safeParse(values);
+    const formData = await request.formData();
 
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(updateSectionSchema, { errors: "all" })(
+        formRecord(formData)
+      )
+    );
+
+    if (!decoded.ok) {
+      return failWith(decoded.error);
+    }
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSection({ actor, id: params.id })),
+        changes: (before, after) =>
+          before === null ? [] : [field("Code", before.code, after.code)],
+        cookies,
+        noChangesText: (after) =>
+          `Section ${after.code} saved with no changes.`,
+        text: (after) =>
+          `Section ${after.code} updated in ${after.programName} (${after.programCode}) for term ${after.termCode}.`,
+        title: "Section updated",
+        write: updateSection({
+          actor,
+          code: decoded.value.code,
+          id: params.id,
+        }),
+      })
+    );
+
+    if (!outcome.ok) {
+      return failWith(outcome.error);
+    }
+
+    return redirect(307, `/admin/sections/${params.id}`);
+  },
+  archive: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(archiveRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failWith(decoded.error);
     }
 
     const result = await runServerEffect(
-      updateSection({ ...parsed.data, actor, id: params.id })
+      archiveSection({ actor, id: params.id, reason: decoded.value.reason })
     );
 
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(entry.failure, {
-          "field error": appErrorMessage(result.error),
-        }),
-        values,
-      } satisfies FormError<typeof values>);
+      return failWith(result.error);
     }
 
-    return redirect(303, `/admin/sections/${params.id}?notice=saved`);
+    setFlash(
+      cookies,
+      `Section ${result.value.code} archived. It no longer appears in active sections.`,
+      { title: "Section archived" }
+    );
+
+    return redirect(307, `/admin/sections/${params.id}`);
+  },
+  restore: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(restoreRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failWith(decoded.error);
+    }
+
+    const result = await runServerEffect(
+      restoreSection({
+        actor,
+        id: params.id,
+        reason: decoded.value.reason ?? "Restored by an admin.",
+      })
+    );
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(
+      cookies,
+      `Section ${result.value.code} restored. It appears in sections again.`,
+      { title: "Section restored" }
+    );
+
+    return redirect(307, `/admin/sections/${params.id}`);
   },
 } satisfies Actions;

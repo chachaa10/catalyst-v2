@@ -68,3 +68,10 @@ test-results
 
 # The durable agent harness keeps its session database here.
 .pi-durable/
+.vitest/
+
+.pi/*
+
+.playwright-cli/
+
+.orchestration/events.jsonl

@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { isEqualMonth } from '@internationalized/date';
-import type { DateValue } from '@internationalized/date';
+	import { isEqualMonth, type DateValue } from "@internationalized/date";
 	import { Calendar as CalendarPrimitive } from "bits-ui";
-	import { cn } from '#lib/utils.js';
-import type { WithoutChildrenOrChild } from '#lib/utils.js';
+	import { cn } from "#lib/utils.js";
+	import type { HTMLAttributes } from "svelte/elements";
 	import CalendarCaption from "./calendar-caption.svelte";
 	import CalendarCell from "./calendar-cell.svelte";
 	import CalendarDay from "./calendar-day.svelte";
@@ -18,31 +17,53 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	import CalendarNav from "./calendar-nav.svelte";
 	import CalendarNextButton from "./calendar-next-button.svelte";
 	import CalendarPrevButton from "./calendar-prev-button.svelte";
-	import type { ButtonVariant } from "@/lib/components/ui/button/variants.js";
+	import type { ButtonVariant } from "../button/button.svelte";
 	import type { Snippet } from "svelte";
 
-	type Defined<T> = {
-		[K in keyof T]: Exclude<T[K], undefined>;
+	type CalendarOwnProps = {
+		type: "single" | "multiple";
+		value?: DateValue | DateValue[];
+		placeholder?: DateValue;
+		onValueChange?: (value: DateValue | DateValue[] | undefined) => void;
+		onPlaceholderChange?: (value: DateValue) => void;
+		preventDeselect?: boolean;
+		minValue?: DateValue;
+		maxValue?: DateValue;
+		disabled?: boolean;
+		pagedNavigation?: boolean;
+		weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+		weekdayFormat?: Intl.DateTimeFormatOptions["weekday"];
+		isDateDisabled?: (date: DateValue) => boolean;
+		isDateUnavailable?: (date: DateValue) => boolean;
+		fixedWeeks?: boolean;
+		numberOfMonths?: number;
+		calendarLabel?: string;
+		headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+		locale?: string;
+		readonly?: boolean;
+		initialFocus?: boolean;
+		disableDaysOutsideMonth?: boolean;
+		maxDays?: number;
+		monthFormat?: Intl.DateTimeFormatOptions["month"] | ((month: number) => string);
+		yearFormat?: Intl.DateTimeFormatOptions["year"] | ((year: number) => string);
 	};
-
-	function defined<T extends object>(value: T): Defined<T>;
-	function defined<T extends object>(value: T) {
-		const result: Partial<T> = {};
-
-		for (const key in value) {
-			if (Object.hasOwn(value, key) && value[key] !== undefined) {
-				result[key] = value[key];
-			}
-		}
-
-		return result;
-	}
+	type CalendarWrapperProps = CalendarOwnProps &
+		Omit<HTMLAttributes<HTMLDivElement>, keyof CalendarOwnProps | "style" | "id"> & {
+			style?: Exclude<CalendarPrimitive.RootProps["style"], undefined>;
+			id?: Exclude<CalendarPrimitive.RootProps["id"], undefined>;
+			ref?: Exclude<CalendarPrimitive.RootProps["ref"], undefined>;
+			buttonVariant?: ButtonVariant;
+			captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
+			months?: CalendarPrimitive.MonthSelectProps["months"];
+			years?: CalendarPrimitive.YearSelectProps["years"];
+			day?: Snippet<[{ day: DateValue; outsideMonth: boolean }]>;
+		};
 
 	let {
+		type,
 		ref = $bindable(null),
 		value = $bindable(),
 		placeholder = $bindable(),
-		onPlaceholderChange,
 		class: className,
 		weekdayFormat = "short",
 		buttonVariant = "ghost",
@@ -55,48 +76,24 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 		day,
 		disableDaysOutsideMonth = false,
 		...restProps
-	}: WithoutChildrenOrChild<CalendarPrimitive.RootProps> & {
-		buttonVariant?: ButtonVariant;
-		captionLayout?: "dropdown" | "dropdown-months" | "dropdown-years" | "label";
-		months?: CalendarPrimitive.MonthSelectProps["months"];
-		years?: CalendarPrimitive.YearSelectProps["years"];
-		monthFormat?: CalendarPrimitive.MonthSelectProps["monthFormat"];
-		yearFormat?: CalendarPrimitive.YearSelectProps["yearFormat"];
-		day?: Snippet<[{ day: DateValue; outsideMonth: boolean }]>;
-	} = $props();
+	}: CalendarWrapperProps = $props();
 
 	const monthFormat = $derived.by(() => {
-		if (monthFormatProp) {return monthFormatProp;}
-
-		if (captionLayout.startsWith("dropdown")) {return "short";}
-
+		if (monthFormatProp) return monthFormatProp;
+		if (captionLayout.startsWith("dropdown")) return "short";
 		return "long";
-	});
-
-	const forwardedProps = $derived.by(() => {
-		const props: typeof restProps & {
-			placeholder?: DateValue;
-			onPlaceholderChange: (next: DateValue) => void;
-		} = {
-			...restProps,
-			onPlaceholderChange: (next: DateValue) => {
-				placeholder = next;
-				onPlaceholderChange?.(next);
-			},
-		};
-
-		if (placeholder !== undefined) {
-			props.placeholder = placeholder;
-		}
-
-		return defined(props);
 	});
 </script>
 
-
+<!--
+Discriminated Unions + Destructing (required for bindable) do not
+get along, so we shut typescript up by casting `value` to `never`.
+-->
 <CalendarPrimitive.Root
+	type={type as "single"}
 	bind:value={value as never}
 	bind:ref
+	bind:placeholder={placeholder as never}
 	{weekdayFormat}
 	{disableDaysOutsideMonth}
 	class={cn(
@@ -106,7 +103,7 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	{locale}
 	{monthFormat}
 	{yearFormat}
-	{...forwardedProps}
+	{...restProps}
 >
 	{#snippet children({ months, weekdays })}
 		<CalendarMonths>
@@ -139,7 +136,7 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 								{/each}
 							</CalendarGridRow>
 						</CalendarGridHead>
-						<CalendarGridBody class="min-h-[calc(6*var(--cell-size)+3rem)]">
+						<CalendarGridBody>
 							{#each month.weeks as weekDates (weekDates)}
 								<CalendarGridRow class="mt-2 w-full">
 									{#each weekDates as date (date)}

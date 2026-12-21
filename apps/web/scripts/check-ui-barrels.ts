@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { z } from "zod";
+import { Result, Schema } from "effect";
 
 type Baseline = Record<string, string[]>;
 
@@ -26,16 +26,21 @@ const baselinePath = path.join(import.meta.dirname, "ui-barrel-baseline.json");
 const exportPattern =
   /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s*(?<quote>["'])(?<target>\.[^"']+)\k<quote>/gu;
 
-const baselineSchema = z.record(z.string(), z.array(z.string()));
+const baselineSchema = Schema.Record(
+  Schema.String,
+  Schema.Array(Schema.String)
+);
 
 const isBaseline = (value: unknown): value is Baseline =>
-  baselineSchema.safeParse(value).success;
+  Result.isSuccess(Schema.decodeUnknownResult(baselineSchema)(value));
 
 const listBarrels = () =>
-  readdirSync(sourceRoot, { recursive: true })
-    .map((entry) => path.join(sourceRoot, String(entry)))
-    .filter((file) => path.basename(file) === "index.ts")
-    .toSorted();
+  existsSync(sourceRoot)
+    ? readdirSync(sourceRoot, { recursive: true })
+        .map((entry) => path.join(sourceRoot, String(entry)))
+        .filter((file) => path.basename(file) === "index.ts")
+        .toSorted()
+    : [];
 
 const relativePath = (file: string) =>
   path.relative(repoRoot, file).split(path.sep).join("/");

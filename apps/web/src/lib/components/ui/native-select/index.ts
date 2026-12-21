@@ -1,14 +1,12 @@
-export {
-  default as Root,
-  default as NativeSelect,
-} from "./native-select.svelte";
+import OptGroup from "./native-select-opt-group.svelte";
+import Option from "./native-select-option.svelte";
+import Root from "./native-select.svelte";
 
 export {
-  default as Option,
-  default as NativeSelectOption,
-} from "./native-select-option.svelte";
-
-export {
-  default as OptGroup,
-  default as NativeSelectOptGroup,
-} from "./native-select-opt-group.svelte";
+  Root,
+  Option,
+  OptGroup,
+  Root as NativeSelect,
+  Option as NativeSelectOption,
+  OptGroup as NativeSelectOptGroup,
+};

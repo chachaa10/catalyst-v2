@@ -1,130 +1,88 @@
 <script lang="ts">
-  import { createForm } from "@tanstack/svelte-form"
-  import { z } from "zod"
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
+	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+	import UserRoundIcon from "@hugeicons/core-free-icons/UserRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import { formatStatus } from "#lib/admin/format.ts";
+	import { settle } from "#lib/settle.ts";
 
-  import { authClient } from "#lib/auth-client.ts"
-  import { LoadingButton, PageHeader } from "#lib/components/app/index.js"
-  import * as Field from "#lib/components/ui/field/index.js"
-  import { Input } from "#lib/components/ui/input/index.js"
-  import { actionToast } from "#lib/feedback/action-toast.ts"
+	import type { ActionData, PageData } from "./$types";
 
-  import { settle } from "@/lib/settle.ts"
-  import type { PageProps } from "./$types"
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  let { data }: PageProps = $props()
+	let { data, form }: Props = $props();
 
-  const profileSchema = z.object({
-    name: z.string().trim().min(1, "Enter a display name."),
-  })
-
-  const profileForm = createForm(() => ({
-    defaultValues: { name: data.user.name || "" },
-    onSubmit: async ({ value }) => {
-      const result = await settle(() =>
-        authClient.updateUser({ name: value.name.trim() })
-      )
-
-      if (!result.ok) {
-        actionToast({ text: "The service is unavailable. Try again.", tone: "error", title: "Name not saved" })
-      } else if (result.value.error) {
-        actionToast({ text: "The name did not save. Try again.", tone: "error", title: "Name not saved" })
-      } else {
-        actionToast({ text: "The name is saved.", tone: "success", title: "Name saved" })
-      }
-    },
-    validators: { onBlur: profileSchema, onSubmit: profileSchema },
-  }))
-
-  const saving = profileForm.useSelector((state) => state.isSubmitting)
-  const profileValues = profileForm.useSelector((state) => state.values)
-
-  const dirty = $derived(
-    profileValues.current.name.trim() !== (data.user.name || "").trim()
-  )
+	let busy = $state(false);
 </script>
 
 <svelte:head>
-  <title>Profile · Admin · Catalyst</title>
-  <meta name="description" content="Admin profile with name, email, and role." />
+	<title>Profile · Admin · Catalyst</title>
 </svelte:head>
 
-<div class="grid gap-8">
-  <PageHeader
-    description="Update your display name and review the account you are signed in with."
-    title="Profile"
-  />
+<div class="flex max-w-3xl flex-col gap-6">
+	<PageHeader title="Profile" description="Your display name, email, and role. The email stays read-only." />
 
-  <section aria-labelledby="profile-details" class="grid gap-5 rounded-xl border border-border bg-card p-4 pt-5 sm:p-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
-    <div>
-      <h2 id="profile-details" class="text-lg font-semibold text-foreground">Account details</h2>
-      <p class="mt-1 max-w-[38ch] text-muted-foreground">
-        Your email and role are read-only.
-      </p>
-    </div>
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-    <form
-      aria-busy={saving.current}
-      class="grid gap-5"
-      novalidate
-      onsubmit={(event) => {
-        event.preventDefault()
-        void profileForm.handleSubmit()
-      }}
-    >
-      <profileForm.Field name="name">
-        {#snippet children(field)}
-          {@const errors = field.state.meta.errors.map((entry) =>
-            typeof entry === "object" && entry !== null && "message" in entry
-              ? String((entry as { message: unknown }).message ?? "")
-              : String(entry ?? "")
-          ).filter(Boolean)}
-          <Field.Field data-invalid={errors.length ? true : undefined}>
-            <Field.Label for="profile-name">Display name</Field.Label>
-            <Input
-              aria-describedby={errors.length ? "profile-name-error" : undefined}
-              aria-invalid={errors.length ? true : undefined}
-              autocomplete="name"
-              id="profile-name"
-              name={field.name}
-              onblur={field.handleBlur}
-              oninput={(event) => field.handleChange(event.currentTarget.value)}
-              type="text"
-              value={field.state.value}
-            />
-            {#if errors.length}
-              <p class="text-sm font-medium text-danger-ink" id="profile-name-error">
-                {errors[0]}
-              </p>
-            {/if}
-          </Field.Field>
-        {/snippet}
-      </profileForm.Field>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="profile-details-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={UserRoundIcon} class="size-4.5" />
+			</span>
+			<h2 id="profile-details-title" class="text-base font-semibold">Account details</h2>
+		</div>
 
-      <dl class="divide-y divide-border border-y border-border">
-        <div class="grid gap-1 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-          <dt class="text-muted-foreground">Email</dt>
-          <dd class="font-medium wrap-break-word text-foreground" id="profile-email">{data.user.email}</dd>
-        </div>
-        <div class="grid gap-1 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)]">
-          <dt class="text-muted-foreground">Role</dt>
-          <dd class="font-medium text-foreground capitalize" id="profile-role">{data.actor.role}</dd>
-        </div>
-      </dl>
+		<form novalidate method="POST" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }}>
+			<Field>
+				<FieldLabel for="name">Display name</FieldLabel>
+				<Input id="name" name="name" value={data.user.name} required autocomplete="name" placeholder="Display name" />
+			</Field>
 
-      <div class="flex flex-wrap items-center gap-3">
-        {#if !dirty}
-          <span class="text-sm text-muted-foreground">No unsaved changes.</span>
-        {/if}
-        <LoadingButton
-          class="min-h-11"
-          disabled={!dirty}
-          loading={saving.current}
-          loadingLabel="Saving..."
-          type="submit"
-        >
-          Save name
-        </LoadingButton>
-      </div>
-    </form>
-  </section>
+			<div class="flex flex-col gap-1.5">
+				<p class="flex items-center gap-1.5 text-sm font-medium">
+					<HugeiconsIcon icon={Mail01Icon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Email
+				</p>
+				<p class="rounded-lg border border-border bg-muted/60 px-3 py-2 text-sm break-all">{data.user.email}</p>
+				<p class="text-xs text-muted-foreground">The email is the signed-in admin email. It stays read-only.</p>
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<p class="flex items-center gap-1.5 text-sm font-medium">
+					<HugeiconsIcon icon={ShieldCheckIcon} class="size-4 text-muted-foreground" aria-hidden="true" />
+					Role
+				</p>
+				<div><StatusBadge label={formatStatus(data.role)} tone="neutral" /></div>
+			</div>
+
+			<div class="border-t border-border pt-4">
+				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={SaveIcon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Saving name…" : "Save name"}
+				</Button>
+			</div>
+		</form>
+	</section>
 </div>

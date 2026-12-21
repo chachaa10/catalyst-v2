@@ -1,18 +1,17 @@
-import type { PageServerLoad } from "./$types";
-import { loadPostingBoard } from "./postings.server.js";
+import {
+  saveSearchAction,
+  toggleBookmarkAction,
+  updateSearchFromPostingsAction,
+} from "#lib/server/student/recruitment/discovery/actions.server.ts";
+import { loadExploreData } from "#lib/server/student/recruitment/discovery/load.server.ts";
 
-export const load = (async ({ parent, url }) => {
-  const { actor } = await parent();
-  const search = (url.searchParams.get("search") ?? "").trim();
-  const programScope = url.searchParams.get("scope") === "all" ? "all" : "mine";
-  const board = await loadPostingBoard(actor, search, programScope);
+import type { Actions, PageServerLoad } from "./$types";
 
-  return {
-    ...board,
-    scope: {
-      assignmentId: actor.assignmentId,
-      role: actor.role,
-      userId: actor.userId,
-    },
-  };
-}) satisfies PageServerLoad;
+export const load = (async ({ locals, url }) =>
+  await loadExploreData(url, locals)) satisfies PageServerLoad;
+
+export const actions = {
+  saveSearch: async (event) => await saveSearchAction(event),
+  toggleBookmark: async (event) => await toggleBookmarkAction(event),
+  updateSearch: async (event) => await updateSearchFromPostingsAction(event),
+} satisfies Actions;

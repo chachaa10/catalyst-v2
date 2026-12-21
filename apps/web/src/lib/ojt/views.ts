@@ -240,7 +240,7 @@ export interface CompanyCheckView {
 }
 
 export interface ReviewRequestRow {
-  auditorName: string | null;
+  company_managerName: string | null;
   claimedByMe: boolean;
   companyName: string;
   id: string;

@@ -1,140 +1,74 @@
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
+import { auditDatabaseError } from "@core/modules/audit/application/audit-errors";
 import type { AuditRepositoryContract } from "@core/modules/audit/application/ports/audit-repository";
 import type {
   AuditFilter,
-  AuditMetadata,
-  AuditMetadataValue,
   AuditInput,
-  AuditOutcome,
+  AuditPage,
   AuditRow,
 } from "@core/modules/audit/domain/audit";
 import { trimReason } from "@core/modules/audit/domain/audit";
-import { databaseError } from "@core/shared/errors";
-import { DateTime, Effect, Predicate, Schema } from "effect";
+import { isNumericId, toBigIntId } from "@core/shared/keys";
+import type { DatabaseClient } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { Effect, Result, Schema } from "effect";
 
-export type AuditClient = Pick<Database, "auditEvent">;
+import { toAuditRow } from "./audit-row-mappers";
+import type { AuditRowSource } from "./audit-row-mappers";
+import { auditLogRowSchema, auditMetadataSchema } from "./audit-row-schemas";
 
-interface AuditRowSource {
-  action: string;
-  actorId: string | null;
-  actorRole: string | null;
-  archivedAt: Date | null;
-  createdAt: Date;
-  id: string;
-  metadata: unknown;
-  outcome: string;
-  reason: string | null;
-  requestId: string | null;
-  targetId: string | null;
-  targetType: string;
-}
-
-const OUTCOME_ALIASES = {
-  denied: "denied",
-  done: "done",
-  failed: "failed",
-  success: "done",
-} satisfies Record<string, AuditOutcome>;
-
-const isOutcomeAlias = (value: string): value is keyof typeof OUTCOME_ALIASES =>
-  value in OUTCOME_ALIASES;
-
-const toOutcome = (outcome: string) =>
-  (isOutcomeAlias(outcome)
-    ? OUTCOME_ALIASES[outcome]
-    : "done") satisfies AuditOutcome;
-
-const isAuditMetadataValue = (value: unknown): value is AuditMetadataValue => {
-  if (
-    value === null ||
-    value === undefined ||
-    Schema.is(Schema.String)(value) ||
-    Schema.is(Schema.Finite)(value) ||
-    Schema.is(Schema.Boolean)(value)
-  ) {
-    return true;
-  }
-
-  if (Array.isArray(value)) {
-    return value.every(isAuditMetadataValue);
-  }
-
-  return (
-    Predicate.isObject(value) &&
-    Object.values(value).every(isAuditMetadataValue)
-  );
-};
-
-const isAuditMetadata = (value: unknown): value is AuditMetadata =>
-  Predicate.isObject(value) &&
-  !Array.isArray(value) &&
-  Object.values(value).every(isAuditMetadataValue);
-
-const AuditMetadataSchema = Schema.declare<AuditMetadata>(isAuditMetadata);
-
-const jsonMetadata = (metadata: AuditMetadata | null | undefined) =>
-  metadata ?? undefined;
-
-const isText = (value: unknown): value is string =>
-  Schema.is(Schema.String)(value);
+type AuditClient = Pick<Database, "auditLog">;
 
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
 
-export const toAuditRow = (
-  row: AuditRowSource,
-  actorName: string | null = null
-) =>
-  ({
-    action: row.action,
-    actorId: row.actorId,
-    actorName,
-    actorRole: row.actorRole,
-    archivedAt: row.archivedAt,
-    createdAt: row.createdAt,
-    id: row.id,
-    metadata: Schema.is(AuditMetadataSchema)(row.metadata)
-      ? row.metadata
-      : null,
-    outcome: toOutcome(row.outcome),
-    reason: row.reason,
-    requestId: row.requestId,
-    targetId: row.targetId,
-    targetType: row.targetType,
-  }) satisfies AuditRow;
+const auditDataFor = (input: AuditInput) => {
+  const metadata = Schema.is(auditMetadataSchema)(input.metadata)
+    ? input.metadata
+    : null;
+
+  const targetId = input.targetId ?? null;
+
+  const numericTarget =
+    targetId !== null && isNumericId(targetId) ? toBigIntId(targetId) : null;
+
+  return {
+    action: input.action,
+    actorId: toBigIntId(input.actorId),
+    actorRole: input.actorRole,
+    entityId: numericTarget,
+    entitySlug: numericTarget === null ? targetId : null,
+    entityType: input.targetType,
+    newValues: { ...metadata, outcome: input.outcome },
+    reason: trimReason(input.reason),
+    requestId: parseRequestId(input.requestId),
+  };
+};
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+const parseRequestId = (value: string | null | undefined) => {
+  if (!hasText(value) || !uuidPattern.test(value)) {
+    return null;
+  }
+
+  return value;
+};
 
 export const appendAuditRow = async (
   client: AuditClient,
   input: AuditInput
 ) => {
-  const metadata = jsonMetadata(
-    Schema.is(AuditMetadataSchema)(input.metadata) ? input.metadata : undefined
-  );
-
-  const data: Prisma.AuditEventUncheckedCreateInput = {
-    action: input.action,
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    outcome: input.outcome,
-    reason: trimReason(input.reason),
-    requestId: input.requestId ?? null,
-    targetId: input.targetId ?? null,
-    targetType: input.targetType,
-  };
-
-  if (metadata !== undefined) {
-    data.metadata = metadata;
-  }
-
-  await client.auditEvent.create({ data });
+  await client.auditLog.create({ data: auditDataFor(input) });
 };
 
 const actorNameFor = async (
   db: Pick<Database, "user">,
-  actorId: string | null
+  actorId: bigint | null
 ) => {
-  if (actorId === null || actorId.length === 0) {
+  if (actorId === null) {
     return null;
   }
 
@@ -148,10 +82,10 @@ const actorNameFor = async (
 
 const actorNamesFor = async (
   db: Pick<Database, "user">,
-  actorIds: (string | null)[]
+  actorIds: (bigint | null)[]
 ) => {
   const names = new Map<string, string>();
-  const ids = [...new Set(actorIds.filter((id): id is string => id !== null))];
+  const ids = [...new Set(actorIds.filter((id) => id !== null))];
 
   if (ids.length === 0) {
     return names;
@@ -163,8 +97,8 @@ const actorNamesFor = async (
   });
 
   for (const actor of actors) {
-    if (isText(actor.id) && isText(actor.name)) {
-      names.set(actor.id, actor.name);
+    if (hasText(actor.name)) {
+      names.set(String(actor.id), actor.name);
     }
   }
 
@@ -172,26 +106,26 @@ const actorNamesFor = async (
 };
 
 const whereFor = (filter: AuditFilter) => {
-  const where: Prisma.AuditEventWhereInput = {};
+  const where: Prisma.AuditLogWhereInput = {};
 
   if (hasText(filter.action)) {
     where.action = filter.action;
   }
 
   if (hasText(filter.actorId)) {
-    where.actorId = filter.actorId;
-  }
-
-  if (hasText(filter.outcome)) {
-    where.outcome = filter.outcome;
+    where.actorId = toBigIntId(filter.actorId) ?? -1n;
   }
 
   if (hasText(filter.targetType)) {
-    where.targetType = filter.targetType;
+    where.entityType = filter.targetType;
   }
 
   if (hasText(filter.targetId)) {
-    where.targetId = filter.targetId;
+    if (isNumericId(filter.targetId)) {
+      where.entityId = toBigIntId(filter.targetId);
+    } else {
+      where.entitySlug = filter.targetId;
+    }
   }
 
   if (hasText(filter.from) || hasText(filter.to)) {
@@ -211,109 +145,191 @@ const whereFor = (filter: AuditFilter) => {
   return where;
 };
 
-export const createPrismaAuditRepository = (db: Database) =>
+const nameFor = (
+  row: { readonly actorId: bigint | null },
+  names: Map<string, string>
+) => (row.actorId === null ? null : (names.get(String(row.actorId)) ?? null));
+
+const matchesOutcome = (row: AuditRow, outcome: string | null) =>
+  outcome === null || row.outcome === outcome;
+
+type AuditLogRowInput = Awaited<
+  ReturnType<Database["auditLog"]["findMany"]>
+>[number];
+
+const decodeRow = (
+  row: AuditLogRowInput,
+  reason: "append_audit_row" | "read_audit_target" | "read_audit_trail"
+) => {
+  const decoded = Schema.decodeUnknownResult(auditLogRowSchema)(row);
+
+  return Result.isFailure(decoded)
+    ? Effect.fail(auditDatabaseError(reason, decoded.failure))
+    : Effect.succeed(decoded.success);
+};
+
+const decodeRows = (
+  rows: readonly AuditLogRowInput[],
+  reason: "read_audit_target" | "read_audit_trail"
+) =>
+  Effect.gen(function* decodeAuditRows() {
+    const decoded: AuditRowSource[] = [];
+
+    for (const row of rows) {
+      const value = yield* decodeRow(row, reason);
+      const { newValues } = value;
+
+      decoded.push({
+        action: value.action,
+        actorId: value.actorId,
+        actorRole: value.actorRole,
+        createdAt: value.createdAt,
+        entityId: value.entityId,
+        entitySlug: value.entitySlug,
+        entityType: value.entityType,
+        id: value.id,
+        newValues,
+        reason: value.reason,
+        requestId: value.requestId,
+      });
+    }
+
+    return decoded;
+  });
+
+const listAuditRows = (
+  db: DatabaseClient,
+  filter: AuditFilter & { limit: number; page: number }
+) =>
+  Effect.gen(function* listAuditRowsEffect() {
+    const where = whereFor(filter);
+    const outcomeFilter = hasText(filter.outcome) ? filter.outcome : null;
+
+    const [rows, total] = yield* Effect.tryPromise({
+      catch: (cause) => auditDatabaseError("read_audit_trail", cause),
+      try: async () =>
+        await Promise.all([
+          db.auditLog.findMany({
+            orderBy: { createdAt: "desc" },
+            skip: (filter.page - 1) * filter.limit,
+            take: filter.limit * 5,
+            where,
+          }),
+          db.auditLog.count({ where }),
+        ]),
+    });
+
+    const names = yield* Effect.tryPromise({
+      catch: (cause) => auditDatabaseError("read_audit_trail", cause),
+      try: async () =>
+        await actorNamesFor(
+          db,
+          rows.map((row) => row.actorId)
+        ),
+    });
+
+    const decoded = yield* decodeRows(rows, "read_audit_trail");
+
+    const mapped = decoded.map((row) => toAuditRow(row, nameFor(row, names)));
+
+    const filtered = mapped.filter((row) => matchesOutcome(row, outcomeFilter));
+
+    return {
+      rows: filtered.slice(0, filter.limit),
+      total: outcomeFilter === null ? total : filtered.length,
+    } satisfies AuditPage;
+  });
+
+export const createPrismaAuditRepository = () =>
   ({
     append: (input) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not write the audit row."),
-        try: async () => {
-          const metadata = jsonMetadata(
-            Schema.is(AuditMetadataSchema)(input.metadata)
-              ? input.metadata
-              : undefined
-          );
+      withActiveDatabase((db) =>
+        Effect.gen(function* appendAudit() {
+          const { created, actorName } = yield* Effect.tryPromise({
+            catch: (cause) => auditDatabaseError("append_audit_row", cause),
+            try: async () => {
+              const createdRow = await db.auditLog.create({
+                data: auditDataFor(input),
+              });
 
-          const data: Prisma.AuditEventUncheckedCreateInput = {
-            action: input.action,
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            outcome: input.outcome,
-            reason: trimReason(input.reason),
-            requestId: input.requestId ?? null,
-            targetId: input.targetId ?? null,
-            targetType: input.targetType,
-          };
-
-          if (metadata !== undefined) {
-            data.metadata = metadata;
-          }
-
-          const row = await db.auditEvent.create({ data });
-
-          return toAuditRow(row, await actorNameFor(db, row.actorId));
-        },
-      }),
-
-    archiveBefore: (cutoff) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not archive the audit rows."),
-        try: async () => {
-          const result = await db.auditEvent.updateMany({
-            data: { archivedAt: DateTime.toDateUtc(DateTime.nowUnsafe()) },
-            where: { archivedAt: null, createdAt: { lt: cutoff } },
+              return {
+                actorName: await actorNameFor(db, createdRow.actorId),
+                created: createdRow,
+              };
+            },
           });
 
-          return result.count;
-        },
-      }),
+          const decoded = yield* decodeRow(created, "append_audit_row");
 
-    forTarget: (input) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the audit trail."),
-        try: async () =>
-          await db.auditEvent.findMany({
-            orderBy: { createdAt: "desc" },
-            take: 200,
-            where: { targetId: input.targetId, targetType: input.targetType },
-          }),
-      }).pipe(
-        Effect.flatMap((rows) =>
-          Effect.promise(async () => {
-            const names = await actorNamesFor(
-              db,
-              rows.map((row) => row.actorId)
-            );
-
-            return rows.map((row) =>
-              toAuditRow(
-                row,
-                names.get(isText(row.actorId) ? row.actorId : "") ?? null
-              )
-            );
-          })
-        )
+          return toAuditRow(
+            {
+              action: decoded.action,
+              actorId: decoded.actorId,
+              actorRole: decoded.actorRole,
+              createdAt: decoded.createdAt,
+              entityId: decoded.entityId,
+              entitySlug: decoded.entitySlug,
+              entityType: decoded.entityType,
+              id: decoded.id,
+              newValues: decoded.newValues,
+              reason: decoded.reason,
+              requestId: decoded.requestId,
+            },
+            actorName
+          );
+        })
       ),
 
-    list: (filter) =>
-      Effect.tryPromise({
-        catch: () => databaseError("Could not read the audit trail."),
-        try: async () => {
-          const where = whereFor(filter);
+    archiveBefore: (cutoff) =>
+      withActiveDatabase((db) =>
+        Effect.tryPromise({
+          catch: (cause) => auditDatabaseError("archive_audit_rows", cause),
+          try: async () => {
+            const result = await db.auditLog.deleteMany({
+              where: { createdAt: { lt: cutoff } },
+            });
 
-          const [rows, total] = await Promise.all([
-            db.auditEvent.findMany({
-              orderBy: { createdAt: "desc" },
-              skip: (filter.page - 1) * filter.limit,
-              take: filter.limit,
-              where,
-            }),
-            db.auditEvent.count({ where }),
-          ]);
+            return result.count;
+          },
+        })
+      ),
 
-          const names = await actorNamesFor(
-            db,
-            rows.map((row) => row.actorId)
-          );
+    forTarget: (input) =>
+      withActiveDatabase((db) =>
+        Effect.gen(function* auditForTarget() {
+          const numeric = isNumericId(input.targetId)
+            ? toBigIntId(input.targetId)
+            : null;
 
-          return {
-            rows: rows.map((row) =>
-              toAuditRow(
-                row,
-                names.get(isText(row.actorId) ? row.actorId : "") ?? null
-              )
-            ),
-            total,
-          };
-        },
-      }),
+          const rows = yield* Effect.tryPromise({
+            catch: (cause) => auditDatabaseError("read_audit_target", cause),
+            try: async () =>
+              await db.auditLog.findMany({
+                orderBy: { createdAt: "desc" },
+                take: 200,
+                where: {
+                  entityType: input.targetType,
+                  ...(numeric === null
+                    ? { entitySlug: input.targetId }
+                    : { entityId: numeric }),
+                },
+              }),
+          });
+
+          const names = yield* Effect.tryPromise({
+            catch: (cause) => auditDatabaseError("read_audit_target", cause),
+            try: async () =>
+              await actorNamesFor(
+                db,
+                rows.map((row) => row.actorId)
+              ),
+          });
+
+          const decoded = yield* decodeRows(rows, "read_audit_target");
+
+          return decoded.map((row) => toAuditRow(row, nameFor(row, names)));
+        })
+      ),
+
+    list: (filter) => withActiveDatabase((db) => listAuditRows(db, filter)),
   }) satisfies AuditRepositoryContract;

@@ -1,146 +1,232 @@
 import {
+  archiveRecordSchema,
+  archiveSectionCourse,
   getSectionCourse,
   listAdvisers,
   reassignAdviser,
   reassignAdviserSchema,
+  restoreRecordSchema,
+  restoreSectionCourse,
 } from "@catalyst-v2/core/academics";
-import { error, fail, redirect } from "@sveltejs/kit";
-import { Effect } from "effect";
-import { z } from "zod";
+import type {
+  AdviserOption,
+  SectionCourseDetail,
+} from "@catalyst-v2/core/academics";
+import { fail, redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
+import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { decide, field } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<V> {
-  error: string | null;
-  errors?: Partial<Record<keyof V, string[]>>;
-  values?: V;
+const failFor = (cause: unknown) =>
+  Schema.isSchemaError(cause)
+    ? fail(400, { error: appErrorMessage(cause) })
+    : failWith(cause);
+
+interface SectionCourseFact {
+  adviserId: string;
+  adviserName: string;
+  archived: boolean;
+  courseCode: string;
+  courseName: string;
+  id: string;
+  programCode: string;
+  sectionCode: string;
+  sectionId: string;
+  studentCount: number;
+  students: { name: string; studentId: string }[];
+  termCode: string;
 }
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
+const courseFactOf = (course: SectionCourseDetail) => {
+  const fact: SectionCourseFact = {
+    adviserId: course.adviserId,
+    adviserName: course.adviserName,
+    archived: course.archivedAt !== null,
+    courseCode: course.courseCode,
+    courseName: course.courseName,
+    id: course.id,
+    programCode: course.programCode,
+    sectionCode: course.sectionCode,
+    sectionId: course.sectionId,
+    studentCount: course.studentCount,
+    students: course.students,
+    termCode: course.termCode,
+  };
 
-  return value instanceof Blob ? "" : (value ?? "");
+  return fact;
 };
 
-const loadResultSchema = z.object({
-  advisers: z.array(
-    z.object({ email: z.string(), id: z.string(), name: z.string() })
-  ),
-  course: z
-    .object({
-      adviserId: z
-        .string()
-        .nullable()
-        .transform((id) => id ?? ""),
-      adviserName: z.string(),
-      courseCode: z.string(),
-      courseName: z.string(),
-      id: z.string(),
-      programCode: z.string(),
-      sectionCode: z.string(),
-      sectionId: z.string(),
-      studentCount: z.number(),
-      students: z.array(z.object({ name: z.string(), studentId: z.string() })),
-      termCode: z.string(),
-    })
-    .nullable(),
-});
+const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
+  advisers.map((adviser) => ({
+    label: `${adviser.name} (${adviser.email})`,
+    value: adviser.id,
+  }));
 
-const entry = feedback.changeAdviser;
+export const load = (async ({ parent, params }) => {
+  const { actor } = await parent();
 
-export const load = (async ({ params, request, url }) => {
-  const { actor, user } = await requireAdmin(request.headers);
+  const [result, advisersResult] = await Promise.all([
+    runServerEffect(getSectionCourse({ actor, id: params.id })),
+    runServerEffect(listAdvisers({ actor })),
+  ]);
 
-  const result = await runServerEffect(
-    Effect.all(
-      {
-        advisers: listAdvisers({ actor }),
-        course: getSectionCourse({ actor, id: params.id }),
-      },
-      { concurrency: "unbounded" }
-    )
-  );
+  let sectionCourse: ReadResult<SectionCourseFact>;
 
   if (!result.ok) {
-    error(500, appErrorMessage(result.error));
-  }
-
-  const loaded = loadResultSchema.parse(result.value);
-  const { advisers, course } = loaded;
-
-  if (!course) {
-    error(404, "Section course not found.");
+    sectionCourse = readOf(result);
+  } else if (result.value === null) {
+    sectionCourse = { message: "Section course not found.", ok: false };
+  } else {
+    sectionCourse = { ok: true, value: courseFactOf(result.value) };
   }
 
   return {
-    actor,
-    advisers,
-    course,
-    user,
-    values: {
-      adviserId: course.adviserId ?? "",
-      reason: "",
-    },
-    notice: url.searchParams.get("notice"),
+    adviserOptions: advisersResult.ok
+      ? adviserOptionsOf(advisersResult.value)
+      : [],
+    sectionCourse,
   };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  reassign: async ({ params, request }) => {
+  reassign: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    const form = await request.formData();
+    const formData = await request.formData();
 
-    const values = {
-      adviserId: field(form, "adviserId"),
-      reason: field(form, "reason"),
-    };
-
-    const parsed = reassignAdviserSchema.safeParse(values);
-
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
-    }
-
-    if (parsed.data.adviserId === (await currentAdviser(request, params.id))) {
-      return fail(400, {
-        error: "The adviser is already assigned. No change was made.",
-        values,
-      } satisfies FormError<typeof values>);
-    }
-
-    const result = await runServerEffect(
-      reassignAdviser({ ...parsed.data, actor, id: params.id })
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(reassignAdviserSchema, { errors: "all" })(
+        formRecord(formData)
+      )
     );
 
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(entry.failure, { reason: appErrorMessage(result.error) }),
-        values,
-      } satisfies FormError<typeof values>);
+    if (!decoded.ok) {
+      return failFor(decoded.error);
     }
 
-    return redirect(
-      303,
-      `/admin/section-courses/${params.id}?notice=reassigned`
+    const advisersResult = await runServerEffect(listAdvisers({ actor }));
+
+    const nextAdviserName = advisersResult.ok
+      ? (advisersResult.value.find(
+          (adviser) => adviser.id === decoded.value.adviserId
+        )?.name ?? null)
+      : null;
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (
+          before: SectionCourseDetail | null,
+          after: { name: string | null; slug: string } | null
+        ) =>
+          before === null || after === null
+            ? []
+            : [field("Adviser", before.adviserName, after.name)],
+        cookies,
+        noChangesText: () =>
+          "Adviser reassigned for this section course. The new adviser now owns it.",
+        text: () =>
+          "Adviser reassigned for this section course. The new adviser now owns it.",
+        title: "Adviser reassigned",
+        write: Effect.map(
+          reassignAdviser({
+            actor,
+            adviserId: decoded.value.adviserId,
+            id: params.id,
+            reason: decoded.value.reason ?? "",
+          }),
+          (course) => ({ name: nextAdviserName, slug: course.id })
+        ),
+      })
     );
+
+    if (!outcome.ok) {
+      return failFor(outcome.error);
+    }
+
+    return redirect(307, `/admin/section-courses/${outcome.value.slug}`);
+  },
+  archive: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(archiveRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failFor(decoded.error);
+    }
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (before) =>
+          before === null || before.archivedAt !== null
+            ? []
+            : [field("Status", "Active", "Archived")],
+        cookies,
+        noChangesText: () =>
+          "Section course archived. It no longer appears in active section courses.",
+        text: () =>
+          "Section course archived. It no longer appears in active section courses.",
+        title: "Section course archived",
+        write: archiveSectionCourse({
+          actor,
+          id: params.id,
+          reason: decoded.value.reason,
+        }),
+      })
+    );
+
+    if (!outcome.ok) {
+      return failFor(outcome.error);
+    }
+
+    return redirect(307, `/admin/section-courses/${params.id}`);
+  },
+  restore: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(restoreRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failFor(decoded.error);
+    }
+
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getSectionCourse({ actor, id: params.id })),
+        changes: (before) =>
+          before === null || before.archivedAt === null
+            ? []
+            : [field("Status", "Archived", "Active")],
+        cookies,
+        noChangesText: () =>
+          "Section course restored. It appears in section courses again.",
+        text: () =>
+          "Section course restored. It appears in section courses again.",
+        title: "Section course restored",
+        write: restoreSectionCourse({
+          actor,
+          id: params.id,
+          reason: decoded.value.reason ?? "Restored by an admin.",
+        }),
+      })
+    );
+
+    if (!outcome.ok) {
+      return failFor(outcome.error);
+    }
+
+    return redirect(307, `/admin/section-courses/${params.id}`);
   },
 } satisfies Actions;
-
-const currentAdviser = async (request: Request, id: string) => {
-  const { actor } = await requireAdmin(request.headers);
-  const result = await runServerEffect(getSectionCourse({ actor, id }));
-
-  return result.ok ? (result.value?.adviserId ?? "") : "";
-};

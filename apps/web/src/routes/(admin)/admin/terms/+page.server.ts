@@ -1,60 +1,89 @@
 import { listTerms } from "@catalyst-v2/core/academics";
 import type { TermRow } from "@catalyst-v2/core/academics";
-import { error } from "@sveltejs/kit";
 
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "@/lib/server/admin.server";
-import { runServerEffect } from "@/lib/server/effect-result.server";
-import { loadCan, requirePermission } from "@/lib/server/permission.js";
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const states = new Set(["all", "planned", "active", "closed"]);
+interface TermFact {
+  archived: boolean;
+  code: string;
+  courseCount: number;
+  endsAt: string;
+  id: string;
+  name: string;
+  sectionCount: number;
+  startsAt: string;
+  state: string;
+  studentCount: number;
+}
 
-type ReadResult<T> =
-  | { ok: true; value: T }
-  | { failure: { message: string }; ok: false };
+const archiveValues = new Set(["", "archived", "all"]);
+const stateValues = new Set(["", "planned", "active", "closed"]);
 
-const failureOf = (cause: unknown) => {
-  const message = appErrorMessage(cause);
-  const status = appErrorStatus(cause);
+const termFactOf = (term: TermRow) => {
+  const fact: TermFact = {
+    archived: term.archivedAt !== null,
+    code: term.code,
+    courseCount: term.courseCount,
+    endsAt: term.endsAt.toISOString(),
+    id: term.id,
+    name: term.name,
+    sectionCount: term.sectionCount,
+    startsAt: term.startsAt.toISOString(),
+    state: term.state,
+    studentCount: term.studentCount,
+  };
 
-  if (status < 500) {
-    error(status, message);
-  }
-
-  return { message };
+  return fact;
 };
 
-export const load = (async ({ request, url }) => {
-  const { actor } = await requireAdmin(request.headers);
-  await requirePermission({
-    action: "read",
+export const load = (async ({ parent, url }) => {
+  const { actor } = await parent();
+
+  const search = paramOf(url, "search");
+  const archiveParameter = paramOf(url, "status");
+  const archive = archiveValues.has(archiveParameter) ? archiveParameter : "";
+  const stateParameter = paramOf(url, "state");
+  const state = stateValues.has(stateParameter) ? stateParameter : "";
+
+  const filter: Parameters<typeof listTerms>[0] = {
     actor,
-    resource: "term",
-    targetType: "term",
-  });
+    search,
+    state,
+  };
 
-  const search = url.searchParams.get("search") ?? "";
-  const rawState = url.searchParams.get("state") ?? "all";
-  const state = states.has(rawState) ? rawState : "all";
+  if (archive !== "") {
+    filter.archive = archive;
+  }
 
-  const result = await runServerEffect(
-    listTerms({ actor, archive: "active", search, state })
+  const result = await runServerEffect(listTerms(filter));
+
+  const read: ReadResult<TermFact[]> = result.ok
+    ? { ok: true, value: result.value.map(termFactOf) }
+    : readOf(result);
+
+  const rows = read.ok ? read.value : [];
+
+  const sliced = pageSlice(
+    rows,
+    pageOf(url.searchParams.get("page")),
+    sizeOf(url.searchParams.get("size"))
   );
 
-  const can = loadCan(actor);
-
-  const terms: ReadResult<TermRow[]> = result.ok
-    ? { ok: true, value: result.value }
-    : { failure: failureOf(result.error), ok: false };
-
   return {
-    canCreate: can("term", "create"),
-    filter: { search, state },
-    terms,
+    archive,
+    page: sliced,
+    search,
+    state,
+    terms: read,
   };
 }) satisfies PageServerLoad;

@@ -33,6 +33,21 @@ export const acceptsClearanceSubmission = (
   status: ClearanceSubmissionDecision | null
 ) => status === null || status === "returned";
 
+export type ClearanceDecisionProblemReason =
+  | "reason_too_short"
+  | "clearance_dates_required"
+  | "clearance_end_after_start"
+  | "clearance_supervisor_required";
+
+const clearanceProblemCopy: Record<ClearanceDecisionProblemReason, string> = {
+  clearance_dates_required:
+    "Enter the start and end dates from the acceptance form.",
+  clearance_end_after_start: "The end date must follow the start date.",
+  clearance_supervisor_required:
+    "Enter the supervisor name from the acceptance form.",
+  reason_too_short: "Write a reason with 5 characters or more.",
+};
+
 export const clearanceDecisionIsComplete = (input: {
   decision: ClearanceDecision;
   endsAt: Date | null;
@@ -40,180 +55,31 @@ export const clearanceDecisionIsComplete = (input: {
   startsAt: Date | null;
   supervisorName: string;
 }) => {
+  const reason = clearanceDecisionProblemReason(input);
+
+  return reason === null ? null : clearanceProblemCopy[reason];
+};
+
+export const clearanceDecisionProblemReason = (input: {
+  decision: ClearanceDecision;
+  endsAt: Date | null;
+  reason: string;
+  startsAt: Date | null;
+  supervisorName: string;
+}) => {
   if (input.decision === "return") {
-    return input.reason.trim().length >= 5
-      ? null
-      : "Write a reason with 5 characters or more.";
+    return input.reason.trim().length >= 5 ? null : "reason_too_short";
   }
 
   if (!input.startsAt || !input.endsAt) {
-    return "Enter the start and end dates from the acceptance form.";
+    return "clearance_dates_required";
   }
 
   if (input.endsAt.getTime() <= input.startsAt.getTime()) {
-    return "The end date must follow the start date.";
+    return "clearance_end_after_start";
   }
 
   return input.supervisorName.trim().length > 0
     ? null
-    : "Enter the supervisor name from the acceptance form.";
-};
-
-export const journalBodyMaxLength = 4000;
-
-export const journalProblems = (input: { body: string; entryDate: Date }) => {
-  const problems: string[] = [];
-
-  if (input.body.trim().length === 0) {
-    problems.push("Write the note.");
-  }
-
-  if (input.body.length > journalBodyMaxLength) {
-    problems.push(`Keep the note to ${journalBodyMaxLength} characters.`);
-  }
-
-  if (Number.isNaN(input.entryDate.getTime())) {
-    problems.push("Enter the note date.");
-  }
-
-  return problems;
-};
-
-export interface WarDayInput {
-  accomplishments: string;
-  netMinutes: number;
-  ranges: readonly { endMinute: number; startMinute: number }[];
-  workDate: string;
-}
-
-export const warDayMaxMinutes = 1440;
-export const warWeekMaxMinutes = 7 * warDayMaxMinutes;
-
-export const warDayProblems = (day: WarDayInput, weekStart: Date) => {
-  const problems: string[] = [];
-  const workDate = new Date(day.workDate);
-
-  if (Number.isNaN(workDate.getTime())) {
-    problems.push("Enter the day date.");
-
-    return problems;
-  }
-
-  const offset = workDate.getTime() - weekStart.getTime();
-  const dayIndex = Math.round(offset / 86_400_000);
-
-  if (dayIndex < 0 || dayIndex > 6) {
-    problems.push("Each day must fall inside the report week.");
-  }
-
-  if (day.accomplishments.trim().length === 0) {
-    problems.push("Write the work for each day.");
-  }
-
-  if (
-    !Number.isInteger(day.netMinutes) ||
-    day.netMinutes < 0 ||
-    day.netMinutes > warDayMaxMinutes
-  ) {
-    problems.push(`Enter each day between 0 and ${warDayMaxMinutes} minutes.`);
-  }
-
-  for (const range of day.ranges) {
-    if (range.startMinute < 0 || range.endMinute > warDayMaxMinutes) {
-      problems.push("Each time range must fall inside one day.");
-    }
-
-    if (range.endMinute <= range.startMinute) {
-      problems.push("Each time range must end after it starts.");
-    }
-  }
-
-  return problems;
-};
-
-export const weekMinutes = (days: readonly { netMinutes: number }[]) =>
-  days.reduce((total, day) => total + day.netMinutes, 0);
-
-export const weekNumberFor = (startsAt: Date, weekStart: Date) =>
-  Math.max(
-    1,
-    Math.floor(
-      (startOfWeek(weekStart).getTime() - startOfWeek(startsAt).getTime()) /
-        (7 * 86_400_000)
-    ) + 1
-  );
-
-export const startOfWeek = (date: Date) => {
-  const day = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
-  );
-
-  const weekday = (day.getUTCDay() + 6) % 7;
-
-  return new Date(day.getTime() - weekday * 86_400_000);
-};
-
-export const endOfWeek = (weekStart: Date) =>
-  new Date(weekStart.getTime() + 6 * 86_400_000);
-
-const warDecision = ["record", "return"] as const;
-
-export type WarDecision = (typeof warDecision)[number];
-
-export const warSubmissionStatuses = [
-  "in_review",
-  "returned",
-  "recorded",
-] as const;
-
-export type WarSubmissionStatus = (typeof warSubmissionStatuses)[number];
-
-export const contentHashPattern = /^[0-9a-f]{64}$/u;
-
-export const narrativeStatuses = ["in_review", "returned", "accepted"] as const;
-
-export type NarrativeStatus = (typeof narrativeStatuses)[number];
-
-const narrativeDecisions = ["accept", "return"] as const;
-
-export type NarrativeDecision = (typeof narrativeDecisions)[number];
-
-export interface HoursProgress {
-  recordedMinutes: number;
-
-  targetMinutes: number | null;
-}
-
-export interface GateResult {
-  reason: string | null;
-  open: boolean;
-}
-
-export const hoursGate = (progress: HoursProgress) => {
-  if (progress.targetMinutes === null || progress.targetMinutes <= 0) {
-    return {
-      open: false,
-      reason: "The school has not confirmed the hours target for this program.",
-    };
-  }
-
-  if (progress.recordedMinutes < progress.targetMinutes) {
-    return {
-      open: false,
-      reason: "The recorded hours do not reach the program target yet.",
-    };
-  }
-
-  return { open: true, reason: null };
-};
-
-export const minutesLabel = (minutes: number) => {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-
-  if (hours === 0) {
-    return `${rest} min`;
-  }
-
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+    : "clearance_supervisor_required";
 };

@@ -1,55 +1,65 @@
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
-  PASSWORD_POLICY_MESSAGE,
 } from "@catalyst-v2/auth/password-policy";
-import { z } from "zod";
+import { Schema } from "effect";
 
-const passwordField = z
-  .string()
-  .min(PASSWORD_MIN_LENGTH, PASSWORD_POLICY_MESSAGE)
-  .max(PASSWORD_MAX_LENGTH, "Use 128 characters or fewer.")
-  .regex(/[0-9]/u, PASSWORD_POLICY_MESSAGE)
-  .regex(/[^A-Za-z0-9\s]/u, PASSWORD_POLICY_MESSAGE);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
-export const signInSchema = z.object({
-  identifier: z.string().trim().min(1, "Enter your email or student number."),
-  password: z.string().min(1, "Enter your password."),
+const emailSchema = Schema.String.pipe(
+  Schema.check(Schema.isTrimmed(), Schema.isPattern(emailPattern))
+);
+
+const passwordField = Schema.String.pipe(
+  Schema.check(
+    Schema.isMinLength(PASSWORD_MIN_LENGTH),
+    Schema.isMaxLength(PASSWORD_MAX_LENGTH),
+    Schema.isPattern(/[0-9]/u),
+    Schema.isPattern(/[^A-Za-z0-9\s]/u)
+  )
+);
+
+export const signInSchema = Schema.Struct({
+  identifier: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  password: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
 });
 
-export const signUpSchema = z.object({
-  acceptTerms: z
-    .boolean()
-    .refine((value) => value, "Confirm that you can represent this company."),
-  address: z.string().trim().min(5, "Enter the company address."),
-  companyName: z.string().trim().min(2, "Enter the company name."),
-  contactName: z.string().trim().min(2, "Enter the contact person."),
-  email: z.email("Enter a valid work email."),
-  industry: z.string().trim().min(2, "Enter the industry."),
+export const signUpSchema = Schema.Struct({
+  acceptTerms: Schema.Boolean,
+  address: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(5))
+  ),
+  companyName: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(2))
+  ),
+  contactName: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(2))
+  ),
+  email: emailSchema,
+  industry: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(2))
+  ),
   password: passwordField,
 });
 
-export const forgotPasswordSchema = z.object({
-  email: z.email("Enter a valid email."),
+export const forgotPasswordSchema = Schema.Struct({
+  email: emailSchema,
 });
 
-export const resetPasswordSchema = z
-  .object({
-    confirmPassword: z.string().min(1, "Enter the password again."),
-    password: passwordField,
-  })
-  .refine((value) => value.password === value.confirmPassword, {
-    message: "The passwords do not match.",
-    path: ["confirmPassword"],
-  });
+export const resetPasswordSchema = Schema.Struct({
+  confirmPassword: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  password: passwordField,
+});
 
-export type SignInInput = z.infer<typeof signInSchema>;
+export type SignInInput = Schema.Schema.Type<typeof signInSchema>;
 
-export type SignUpInput = z.infer<typeof signUpSchema>;
+export type SignUpInput = Schema.Schema.Type<typeof signUpSchema>;
 
-export type ForgotInput = z.infer<typeof forgotPasswordSchema>;
+export type ForgotInput = Schema.Schema.Type<typeof forgotPasswordSchema>;
 
-export type ResetInput = z.infer<typeof resetPasswordSchema>;
+export type ResetInput = Schema.Schema.Type<typeof resetPasswordSchema>;
 
 export const signInDefaults: SignInInput = { identifier: "", password: "" };
 

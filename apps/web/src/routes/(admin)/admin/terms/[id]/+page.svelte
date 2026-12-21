@@ -1,559 +1,293 @@
 <script lang="ts">
-  import { invalidate } from "$app/navigation";
-  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-  import { updateTermSchema } from "@catalyst-v2/core/academics/contract";
-  import { createForm } from "@tanstack/svelte-form";
-  import { Schema } from "effect";
-  import { tick, untrack } from "svelte";
-  import { z } from "zod";
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import { settle } from "#lib/settle.ts";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+	import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
+	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+	import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
+	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+	import PencilLineIcon from "@hugeicons/core-free-icons/PencilLineIcon";
+	import SaveIcon from "@hugeicons/core-free-icons/SaveIcon";
+	import UsersRoundIcon from "@hugeicons/core-free-icons/UsersRoundIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
 
-  import { formatCount, formatDate, formatDateTime, formatStatus } from "#lib/admin/format.ts";
-  import {
-    Banner,
-    ConfirmDialog,
-    EmptyState,
-    FormActions,
-    LoadingButton,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
-  import type { StatusTone } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
-  import { feedback } from "#lib/feedback/register.ts";
+	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import {
+		initialTermDetailValues,
+		sanitizeTermFormValues,
+		termArchiveConfirmation,
+		termDetailHeading,
+		termDetailSummary,
+		termEditStateOptions,
+		termFormModel,
+		termSemesterOptions,
+		termStateSubmitLabel,
+		termUpdateSubmitLabel,
+	} from "#lib/admin/terms-presentation.ts";
 
-  import * as Field from "#lib/components/ui/field/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { withoutBracketHint } from "#lib/feedback/action-toast.ts";
+	import type { PageData } from "./$types";
 
-  import { postAction } from "@/routes/admin/terms/form-action.js";
-  import type { PageProps } from "./$types";
+	interface Props {
+		data: PageData;
+		form: { error?: string; fieldErrors?: Record<string, string> } | null;
+	}
 
-  let { data, form }: PageProps = $props();
+	let { data, form }: Props = $props();
 
-  type Values = typeof data.values;
+	const loadedTerm = $derived(data.term.ok ? data.term.value : null);
+	const heading = $derived(termDetailHeading(loadedTerm));
 
-  type FieldErrorsInput = readonly unknown[] | null | undefined;
+	let formValues = $state(
+		untrack(() => initialTermDetailValues(loadedTerm))
+	);
 
-  interface FormError<FormValues> {
-    readonly error?: string | null;
-    readonly errors?: Partial<Record<keyof FormValues, string[]>>;
-    readonly message?: string;
-    readonly values: FormValues;
-  }
+	let updateBusy = $state(false);
+	let stateBusy = $state(false);
 
-  const errorTextSchema = z.string();
-  const errorObjectSchema = z.looseObject({ message: z.string() });
+	const model = $derived(
+		termFormModel({
+			excludeTermId: loadedTerm?.id,
+			fieldErrors: form?.fieldErrors,
+			mode: "edit",
+			termRanges: data.termRanges,
+			values: formValues,
+		})
+	);
 
-  const errorMessages = (errors: FieldErrorsInput) => {
-    if (errors === null || errors === undefined) {
-      return [];
-    }
+	$effect(() => {
+		const sanitized = sanitizeTermFormValues(
+			formValues,
+			termEditStateOptions
+		);
 
-    const messages: string[] = [];
+		untrack(() => {
+			if (sanitized.semester !== formValues.semester) {
+				formValues.semester = sanitized.semester;
+			}
 
-    for (const error of errors) {
-      const text = errorTextSchema.safeParse(error);
-      const object = errorObjectSchema.safeParse(error);
-
-      if (text.success) {
-        messages.push(text.data);
-      } else if (object.success) {
-        messages.push(object.data.message);
-      }
-    }
-
-    return messages;
-  };
-
-  const isText = (value: unknown): value is string =>
-    Schema.is(Schema.String)(value);
-
-  const isFormWithValues = (value: unknown): value is FormError<Values> =>
-    typeof value === "object" &&
-    value !== null &&
-    "values" in value &&
-    value.values !== undefined &&
-    value.values !== null;
-
-  const initial = untrack(() => (isFormWithValues(form) ? form : null));
-  let updateError = $state(initial?.error ?? "");
-  let updateNotice = $state("");
-  let updateElement: HTMLFormElement | undefined;
-
-  const rememberUpdate = (element: HTMLFormElement) => {
-    updateElement = element;
-
-    return () => {
-      updateElement = undefined;
-    };
-  };
-
-  const updateForm = createForm(() => ({
-    defaultValues: initial?.values ?? data.values,
-    onSubmit: async ({ value, formApi }) => {
-      updateError = "";
-      updateNotice = "";
-      const result = await postAction("?/update", value);
-
-      if (result?.type === "success" && result.data) {
-        const fields = new Map(Object.entries(result.data));
-        const notice: unknown = fields.get("notice");
-        updateNotice = isText(notice) ? notice : "";
-        await invalidate(`app:term:${term.id}`);
-        formApi.reset(data.values);
-
-        return;
-      }
-
-      updateError =
-        result?.type === "failure"
-          ? failureText(result, "The term was not saved. Try again.")
-          : "The term was not saved. Try again.";
-    },
-    onSubmitInvalid: async () => {
-      await tick();
-      updateElement
-        ?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')
-        ?.focus();
-    },
-    validators: { onBlur: updateTermSchema, onSubmit: updateTermSchema },
-  }));
-
-  const isUpdating = updateForm.useSelector((state) => state.isSubmitting);
-  const updateValues = updateForm.useSelector((state) => state.values);
-
-  const hasChanges = $derived(
-    updateValues.current.code.trim().toUpperCase() !== data.values.code.toUpperCase() ||
-      updateValues.current.name.trim() !== data.values.name ||
-      updateValues.current.startsAt !== data.values.startsAt ||
-      updateValues.current.endsAt !== data.values.endsAt
-  );
-
-  const term = $derived(data.term);
-  const audit = $derived(data.audit);
-
-  let closeOpen = $state(false);
-  let activateOpen = $state(false);
-  let confirmPending = $state(false);
-
-  const noticeText = $derived.by(() => {
-    if (data.notice === "active") {
-      return feedback.setTermActive.success;
-    }
-
-    if (data.notice === "closed") {
-      return feedback.closeTerm.success;
-    }
-
-    if (data.notice === "saved") {
-      return feedback.saveTerm.announce;
-    }
-
-    return null;
-  });
-
-  const outcomeTones = {
-    denied: "danger",
-    done: "success",
-    failed: "danger",
-  } satisfies Record<string, StatusTone>;
-
-  const outcomeTone = (outcome: string) =>
-    Object.entries(outcomeTones).find(([key]) => key === outcome)?.[1] ??
-    "neutral";
-
-  interface ConfirmOutcome {
-    error?: string;
-    ok: boolean;
-  }
-
-  const failureText = (result: Awaited<ReturnType<typeof postAction>>, fallback: string) => {
-    if (!result || result.type !== "failure") {
-      return fallback;
-    }
-
-    const payload = Schema.is(
-      Schema.Record(Schema.String, Schema.Unknown)
-    )(result.data)
-      ? result.data
-      : {};
-
-    const message: unknown = new Map(Object.entries(payload)).get("message");
-
-    return isText(message) && message.trim() !== ""
-      ? withoutBracketHint(message)
-      : fallback;
-  };
-
-  const confirm = async (
-    action: "activate" | "close",
-    values: Record<string, string>
-  ) => {
-    if (confirmPending) {
-      return {
-        error: "Wait for the current change to finish.",
-        ok: false,
-      } satisfies ConfirmOutcome;
-    }
-
-    confirmPending = true;
-    const result = await postAction(`?/${action}`, values);
-    confirmPending = false;
-
-    if (result?.type === "redirect") {
-      return { ok: true } satisfies ConfirmOutcome;
-    }
-
-    if (!result || result.type === "failure" || result.type === "error") {
-      return {
-        error: failureText(result, "The action did not run. Try again."),
-        ok: false,
-      } satisfies ConfirmOutcome;
-    }
-
-    return { ok: true } satisfies ConfirmOutcome;
-  };
-
+			if (sanitized.state !== formValues.state) {
+				formValues.state = sanitized.state;
+			}
+		});
+	});
 </script>
 
 <svelte:head>
-  <title>{term.name} · Catalyst</title>
+	<title>{heading.pageTitle}</title>
 </svelte:head>
 
-<div class="grid min-w-0 gap-6">
-  <PageHeader
-    description={`${term.code.toUpperCase()} / ${formatDate(term.startsAt)} to ${formatDate(term.endsAt)}`}
-    title={term.name}
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/terms" variant="ghost" class="min-h-11 w-fit -ml-3">
-        <ArrowLeft class="size-4" aria-hidden="true" />
-        Back to terms
-      </Button>
-    {/snippet}
-    {#snippet actions()}
-      <StatusBadge
-        label={formatStatus(term.state)}
-        tone={term.state === "active"
-          ? "active"
-          : term.state === "closed"
-            ? "neutral"
-            : "warning"}
-      />
-    {/snippet}
-  </PageHeader>
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title={heading.title}
+		description={heading.description}
+	>
+		<Button href="/admin/terms" variant="outline" class="min-h-11">All terms</Button>
+	</PageHeader>
 
-  <ActionFeedback
-    clearParam="notice"
-    message={updateError || (form && "message" in form ? String(form.message ?? "") : null)}
-    notice={updateNotice || noticeText}
-  />
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-  <dl class="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:grid-cols-4 sm:p-5">
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Audit events</dt>
-      <dd class="mt-1 font-semibold break-words tabular-nums">{formatCount(audit.length, "event")}</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Sections</dt>
-      <dd class="mt-1 font-semibold break-words tabular-nums">{formatCount(term.sectionCount, "section")}</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Students</dt>
-      <dd class="mt-1 font-semibold break-words tabular-nums">{formatCount(term.studentCount, "student")}</dd>
-    </div>
-    <div class="min-w-0">
-      <dt class="text-sm font-medium text-muted-foreground">Courses</dt>
-      <dd class="mt-1 font-semibold break-words tabular-nums">{formatCount(term.courseCount, "course")}</dd>
-    </div>
-  </dl>
+	{#if data.term.ok}
+		{@const term = data.term.value}
+		{@const summary = termDetailSummary(term)}
+		{@const confirmation = termArchiveConfirmation(term.archived)}
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-label="Term summary">
+			<div class="flex flex-wrap items-center gap-3">
+				<StatusBadge label={summary.status.label} tone={summary.status.tone} />
+			</div>
+			<ul class="mt-4 grid gap-3 sm:grid-cols-3">
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={Layers01Icon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.sectionCountLabel}</span>
+				</li>
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={BookOpen01Icon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.courseCountLabel}</span>
+				</li>
+				<li class="flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+					<span class="grid size-8 shrink-0 place-items-center rounded-md bg-state-info-soft text-state-info-ink" aria-hidden="true">
+						<HugeiconsIcon icon={UsersRoundIcon} class="size-4" />
+					</span>
+					<span class="truncate text-sm font-medium tabular-nums">{summary.studentCountLabel}</span>
+				</li>
+			</ul>
+			<p class="mt-4 flex items-start gap-1.5 text-sm text-muted-foreground">
+				<HugeiconsIcon icon={HistoryIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+				<span>
+					{summary.createdUpdatedLabel}
+				</span>
+			</p>
+		</section>
 
-  <div class="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
-    <div class="space-y-6">
-        <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-          <header class="grid gap-1">
-            <h2 class="text-xl leading-snug font-semibold">Edit term</h2>
-            <p class="max-w-prose leading-relaxed text-muted-foreground">
-              Update the code, name, or dates. The audit log records the change.
-            </p>
-          </header>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="edit-term-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={PencilLineIcon} class="size-4.5" />
+				</span>
+				<h2 id="edit-term-title" class="text-base font-semibold">Edit term</h2>
+			</div>
+			<form
+				novalidate
+				method="POST"
+				action="?/update"
+				use:enhance={() => {
+					updateBusy = true;
+					return async ({ update }) => {
+						const outcome = await settle(() => update());
+						updateBusy = false;
+						if (!outcome.ok) {
+							throw outcome.error;
+						}
+					};
+				}}
+				class="mt-5 grid gap-4 sm:grid-cols-2"
+			>
+				<Field>
+					<FieldLabel for="startsAt">Start date</FieldLabel>
+					<Input id="startsAt" name="startsAt" type="date" required bind:value={formValues.startsAt} class="tabular-nums" />
+					{#if model.startsAtError}
+						<FieldError>{model.startsAtError}</FieldError>
+					{/if}
+				</Field>
 
-          <form
-            class="grid gap-4 sm:grid-cols-2"
-            method="post"
-            action="?/update"
-            novalidate
-            {@attach rememberUpdate}
-            onsubmit={(event) => {
-              event.preventDefault();
-              if (!isUpdating.current) {
-                void updateForm.handleSubmit();
-              }
-            }}
-          >
-            <updateForm.Field name="code">
-              {#snippet children(field)}
-                {@const errors =
-                  initial?.errors?.code ??
-                  errorMessages(field.state.meta.errors)}
-                <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="code">Term code</Field.Label>
-                  <Input
-                    aria-describedby={errors.length ? "code-error" : undefined}
-                    aria-invalid={errors.length ? true : undefined}
-                    autocomplete="off"
-                    class="uppercase"
-                    id="code"
-                    name={field.name}
-                    onblur={field.handleBlur}
-                    oninput={(event) => field.handleChange(event.currentTarget.value)}
-                    value={field.state.value}
-                  />
-                  {#if errors.length}
-                    <Field.Error errors={errors.map((message) => ({ message }))} id="code-error" />
-                  {/if}
-                </Field.Field>
-              {/snippet}
-            </updateForm.Field>
+				<Field>
+					<FieldLabel for="endsAt">End date</FieldLabel>
+					<Input id="endsAt" name="endsAt" type="date" required bind:value={formValues.endsAt} class="tabular-nums" aria-describedby={model.dateErrorId} />
+					{#if model.endsAtError}
+						<FieldError id={model.endsAtError.id}>{model.endsAtError.message}</FieldError>
+					{/if}
+				</Field>
 
-            <updateForm.Field name="name">
-              {#snippet children(field)}
-                {@const errors =
-                  initial?.errors?.name ??
-                  errorMessages(field.state.meta.errors)}
-                <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="name">Term name</Field.Label>
-                  <Input
-                    aria-describedby={errors.length ? "name-error" : undefined}
-                    aria-invalid={errors.length ? true : undefined}
-                    autocomplete="off"
-                    id="name"
-                    name={field.name}
-                    onblur={field.handleBlur}
-                    oninput={(event) => field.handleChange(event.currentTarget.value)}
-                    value={field.state.value}
-                  />
-                  {#if errors.length}
-                    <Field.Error errors={errors.map((message) => ({ message }))} id="name-error" />
-                  {/if}
-                </Field.Field>
-              {/snippet}
-            </updateForm.Field>
+				<Field>
+					<FieldLabel for="semester">Semester</FieldLabel>
+					<Select.Root type="single" name="semester" bind:value={formValues.semester} items={termSemesterOptions}>
+						<Select.Trigger id="semester" aria-label="Semester">
+							<Select.Value placeholder="Choose a semester" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each termSemesterOptions as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if model.semesterError}
+						<FieldError>{model.semesterError}</FieldError>
+					{/if}
+				</Field>
 
-            <updateForm.Field name="startsAt">
-              {#snippet children(field)}
-                {@const errors =
-                  initial?.errors?.startsAt ??
-                  errorMessages(field.state.meta.errors)}
-                <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="startsAt">Start date</Field.Label>
-                  <Input
-                    aria-describedby={errors.length ? "startsAt-error" : undefined}
-                    aria-invalid={errors.length ? true : undefined}
-                    class="h-12"
-                    id="startsAt"
-                    name={field.name}
-                    onblur={field.handleBlur}
-                    oninput={(event) => field.handleChange(event.currentTarget.value)}
-                    type="date"
-                    value={field.state.value}
-                  />
-                  {#if errors.length}
-                    <Field.Error errors={errors.map((message) => ({ message }))} id="startsAt-error" />
-                  {/if}
-                </Field.Field>
-              {/snippet}
-            </updateForm.Field>
+				<Field class="sm:col-span-2">
+					<span class="text-sm font-medium">Generated term name</span>
+					{#if model.identity}
+						<p class="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+							<span class="font-medium">{model.identity.name}</span>
+							<span class="text-muted-foreground tabular-nums">· {model.identity.code}</span>
+						</p>
+					{:else}
+						<p class="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
+							{model.identityPlaceholder}
+						</p>
+					{/if}
+				</Field>
 
-            <updateForm.Field name="endsAt">
-              {#snippet children(field)}
-                {@const errors =
-                  initial?.errors?.endsAt ??
-                  errorMessages(field.state.meta.errors)}
-                <Field.Field data-invalid={errors.length ? true : undefined}>
-                  <Field.Label for="endsAt">End date</Field.Label>
-                  <Input
-                    aria-describedby={errors.length ? "endsAt-error" : undefined}
-                    aria-invalid={errors.length ? true : undefined}
-                    class="h-12"
-                    id="endsAt"
-                    name={field.name}
-                    onblur={field.handleBlur}
-                    oninput={(event) => field.handleChange(event.currentTarget.value)}
-                    type="date"
-                    value={field.state.value}
-                  />
-                  {#if errors.length}
-                    <Field.Error errors={errors.map((message) => ({ message }))} id="endsAt-error" />
-                  {/if}
-                </Field.Field>
-              {/snippet}
-            </updateForm.Field>
+				<div class="border-t border-border pt-4 sm:col-span-2">
+					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={updateBusy || model.submitDisabled} aria-busy={updateBusy} aria-describedby={model.dateErrorId}>
+						<HugeiconsIcon icon={SaveIcon} data-icon="inline-start" aria-hidden="true" />
+						{termUpdateSubmitLabel(updateBusy)}
+					</Button>
+				</div>
+			</form>
+		</section>
 
-            <div class="sm:col-span-2">
-              <FormActions>
-                <LoadingButton
-                  class="h-10"
-                  disabled={!hasChanges || isUpdating.current}
-                  loading={isUpdating.current}
-                  loadingLabel="Saving changes"
-                  type="submit"
-                >
-                  Save changes
-                </LoadingButton>
-              </FormActions>
-            </div>
-          </form>
-        </section>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="state-term-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink" aria-hidden="true">
+					<HugeiconsIcon icon={Flag01Icon} class="size-4.5" />
+				</span>
+				<h2 id="state-term-title" class="text-base font-semibold">State</h2>
+			</div>
+			<form
+				novalidate
+				method="POST"
+				action="?/state"
+				use:enhance={() => {
+					stateBusy = true;
+					return async ({ update }) => {
+						const outcome = await settle(() => update());
+						stateBusy = false;
+						if (!outcome.ok) {
+							throw outcome.error;
+						}
+					};
+				}}
+				class="mt-5 flex flex-col gap-4"
+			>
+				<Field>
+					<FieldLabel for="state">State</FieldLabel>
+					<Select.Root type="single" name="state" bind:value={formValues.state} items={termEditStateOptions}>
+						<Select.Trigger id="state" aria-label="State">
+							<Select.Value placeholder="Choose a state" />
+						</Select.Trigger>
+						<Select.Content>
+							{#each termEditStateOptions as option (option.value)}
+								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					{#if model.stateError}
+						<FieldError>{model.stateError}</FieldError>
+					{/if}
+				</Field>
 
-        <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-          <header class="grid gap-1">
-            <h2 class="text-xl leading-snug font-semibold">Term state</h2>
-            <p class="max-w-prose leading-relaxed text-muted-foreground">
-              Only one term can be active. A closed term stays closed.
-            </p>
-          </header>
+				<Field>
+					<FieldLabel for="note">Note (optional)</FieldLabel>
+					<Textarea id="note" name="note" rows={2} placeholder="Optional note for the audit log" />
+				</Field>
 
-          <div class="grid gap-4">
-            {#if data.canActivate || data.canClose}
-              <div class="flex flex-wrap gap-2">
-                {#if data.canActivate}
-                  
-                  <form action="?/activate" method="post">
-                    <Button
-                      class="h-10"
-                      disabled={confirmPending}
-                      onclick={(event) => {
-                        event.preventDefault();
-                        activateOpen = true;
-                      }}
-                      type="submit"
-                    >
-                      Set active
-                    </Button>
-                  </form>
-                {/if}
-                {#if data.canClose}
-                  
-                  <form action="?/close" method="post">
-                    <input name="note" type="hidden" value="" />
-                    <input name="state" type="hidden" value="closed" />
-                    <Button
-                      class="h-10"
-                      disabled={confirmPending}
-                      onclick={(event) => {
-                        event.preventDefault();
-                        closeOpen = true;
-                      }}
-                      type="submit"
-                      variant="secondary"
-                    >
-                      Close term
-                    </Button>
-                  </form>
-                {/if}
-              </div>
-            {:else}
-              <Banner description="This term has no available state change." tone="info" />
-            {/if}
-          </div>
-        </section>
+				<div class="border-t border-border pt-4">
+					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={stateBusy} aria-busy={stateBusy}>
+						<HugeiconsIcon icon={Flag01Icon} data-icon="inline-start" aria-hidden="true" />
+						{termStateSubmitLabel(stateBusy)}
+					</Button>
+				</div>
+			</form>
+		</section>
 
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1">
-          <h2 class="text-xl leading-snug font-semibold">Audit</h2>
-          <p class="max-w-prose leading-relaxed text-muted-foreground">Term state changes are recorded here.</p>
-        </header>
-
-        {#if audit.length === 0}
-          <EmptyState
-            description="State changes will appear after the first update."
-            title="No audit entries."
-          />
-        {:else}
-          <ul class="divide-y divide-border">
-            {#each audit as row (row.id)}
-              <li class="py-4 first:pt-0 last:pb-0">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    <StatusBadge label={formatStatus(row.outcome)} tone={outcomeTone(row.outcome)} />
-                    <span class="text-sm font-medium text-foreground">{formatStatus(row.action)}</span>
-                  </div>
-                  <time class="text-[13px] text-muted-foreground" datetime={new Date(row.createdAt).toISOString()}>
-                    {formatDateTime(row.createdAt)}
-                  </time>
-                </div>
-                {#if row.reason}
-                  <p class="mt-2 text-sm leading-6 text-muted-foreground">{row.reason}</p>
-                {/if}
-                <p class="mt-2 text-[13px] text-muted-foreground">{row.actorRole ?? "System"}</p>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    </div>
-
-    <aside class="space-y-6">
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Record</h2></header>
-        <dl class="divide-y divide-border text-sm">
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Code</dt>
-            <dd class="text-right font-medium uppercase tabular-nums">{term.code}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Starts</dt>
-            <dd class="text-right font-medium">{formatDate(term.startsAt)}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Ends</dt>
-            <dd class="text-right font-medium">{formatDate(term.endsAt)}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Created</dt>
-            <dd class="text-right font-medium">{formatDateTime(term.createdAt)}</dd>
-          </div>
-          <div class="flex items-start justify-between gap-4 py-3">
-            <dt class="text-muted-foreground">Updated</dt>
-            <dd class="text-right font-medium">{formatDateTime(term.updatedAt)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section class="grid min-w-0 content-start gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5">
-        <header class="grid gap-1"><h2 class="text-xl leading-snug font-semibold">Related records</h2></header>
-        <ul class="divide-y divide-border">
-          <li>
-            <a class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link" href={`/admin/sections?term=${encodeURIComponent(term.code)}`}>
-              Sections <span class="text-muted-foreground">Open</span>
-            </a>
-          </li>
-          <li>
-            <a class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm font-medium text-foreground hover:text-link" href="/admin/courses">
-              Course catalog <span class="text-muted-foreground">Open</span>
-            </a>
-          </li>
-        </ul>
-      </section>
-    </aside>
-  </div>
+		<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="archive-term-title">
+			<div class="flex items-center gap-3">
+				<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-warning-soft text-state-warning-ink" aria-hidden="true">
+					<HugeiconsIcon icon={ArchiveIcon} class="size-4.5" />
+				</span>
+				<h2 id="archive-term-title" class="text-base font-semibold">Archive</h2>
+			</div>
+			<p class="mt-2 text-sm text-muted-foreground">
+				Archiving hides the term from active lists. You can restore it later.
+			</p>
+			<div class="mt-4">
+				<ConfirmAction {...confirmation} />
+			</div>
+		</section>
+	{:else}
+		<FeedbackState kind="error" title="Term did not load" description={data.term.message} href="/admin/terms" actionLabel="All terms" />
+	{/if}
 </div>
-
-<ConfirmDialog
-  bind:open={closeOpen}
-  confirmLabel="Close term"
-  danger
-  description="A closed term stays closed. The audit row records the state change."
-  onConfirm={() => confirm("close", { note: "", state: "closed" })}
-  title="Close this term?"
-/>
-
-<ConfirmDialog
-  bind:open={activateOpen}
-  confirmLabel="Set term active"
-  description="The term becomes the active term. Only one term can be active, and the audit row records the change."
-  onConfirm={() => confirm("activate", {})}
-  title="Set this term active?"
-/>

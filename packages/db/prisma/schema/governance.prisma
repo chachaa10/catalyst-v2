@@ -1,0 +1,340 @@
+// announcements_comms_governance — tables from catalyst.dbml TableGroup "announcements_comms_governance".
+// Every model maps to its finalized DBML table; every column maps via @map.
+
+model Announcement {
+  id            BigInt                @id @default(autoincrement()) @map("id")
+  slug          String                @unique @map("slug") @db.VarChar(160)
+  authorId      BigInt                @map("author_id")
+  title         String                @map("title") @db.VarChar(200)
+  body          String                @map("body") @db.Text
+  scopeType     AnnouncementScopeType @map("scope_type")
+  termId        BigInt?               @map("term_id")
+  programId     BigInt?               @map("program_id")
+  yearLevel     Int?                  @map("year_level")
+  sectionId     BigInt?               @map("section_id")
+  publishAt     DateTime              @default(now()) @map("publish_at") @db.Timestamptz(6)
+  expiresAt     DateTime?             @map("expires_at") @db.Timestamptz(6)
+  status        AnnouncementStatus    @default(draft) @map("status")
+  archivedAt    DateTime?             @map("archived_at") @db.Timestamptz(6)
+  archivedById  BigInt?               @map("archived_by_id")
+  archiveReason String?               @map("archive_reason") @db.Text
+  requiresAcknowledgment Boolean       @default(false) @map("requires_acknowledgment")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author            User               @relation("Announcement_author_id", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  term              AcademicTerm?      @relation("Announcement_term_id", fields: [termId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  program           Program?           @relation("Announcement_program_id", fields: [programId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy        User?              @relation("Announcement_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  section           Section?           @relation("Announcement_section_id", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  announcementFiles AnnouncementFile[] @relation("AnnouncementFile_announcement_id")
+  announcementReceipts AnnouncementReceipt[] @relation("AnnouncementReceipt_announcement_id")
+
+  @@index([status, publishAt, expiresAt], map: "announcements_status_publish_at_expires_at_idx")
+  @@index([archivedById], map: "idx_announcements_archived_by_id")
+  @@index([authorId], map: "idx_announcements_author_id")
+  @@index([programId], map: "idx_announcements_program_id")
+  @@index([sectionId], map: "idx_announcements_section_id")
+  @@index([termId], map: "idx_announcements_term_id")
+  @@map("announcements")
+}
+
+model AnnouncementReceipt {
+  id             BigInt    @id @default(autoincrement()) @map("id")
+  announcementId BigInt    @map("announcement_id")
+  userId         BigInt    @map("user_id")
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime? @map("acknowledged_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  announcement Announcement @relation("AnnouncementReceipt_announcement_id", fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user         User         @relation("AnnouncementReceipt_user_id", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([announcementId, userId], map: "uq_announcement_receipt")
+  @@index([userId], map: "idx_announcement_receipts_user_id")
+  @@map("announcement_receipts")
+}
+
+model AnnouncementFile {
+  id             BigInt   @id @default(autoincrement()) @map("id")
+  announcementId BigInt   @map("announcement_id")
+  fileId         BigInt   @map("file_id")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  announcement Announcement @relation("AnnouncementFile_announcement_id", fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file         File         @relation("AnnouncementFile_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([announcementId, fileId], map: "uq_announcement_file")
+  @@index([fileId], map: "idx_announcement_files_file_id")
+  @@map("announcement_files")
+}
+
+model AccountCorrectionRequest {
+  id                 BigInt                @id @default(autoincrement()) @map("id")
+  slug               String                @unique @map("slug") @db.VarChar(160)
+  requesterId        BigInt                @map("requester_id")
+  targetUserId       BigInt                @map("target_user_id")
+  proposedChanges    Json                  @map("proposed_changes") @db.JsonB
+  previousValues     Json?                 @map("previous_values") @db.JsonB
+  appliedValues      Json?                 @map("applied_values") @db.JsonB
+  reason             String                @map("reason") @db.Text
+  evidenceFileId     BigInt?               @map("evidence_file_id")
+  newEmailVerifiedAt DateTime?             @map("new_email_verified_at") @db.Timestamptz(6)
+  reviewerId         BigInt?               @map("reviewer_id")
+  reviewReason       String?               @map("review_reason") @db.Text
+  status             ProtectedChangeStatus @default(pending) @map("status")
+  recordVersion      Int                   @map("record_version")
+  reviewedAt         DateTime?             @map("reviewed_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requester    User  @relation("AccountCorrectionRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  targetUser   User  @relation("AccountCorrectionRequest_target_user_id", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  evidenceFile File? @relation("AccountCorrectionRequest_evidence_file_id", fields: [evidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewer     User? @relation("AccountCorrectionRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([targetUserId, status], map: "account_correction_requests_target_user_id_status_idx")
+  @@index([reviewerId, status], map: "account_correction_requests_reviewer_id_status_idx")
+  @@index([evidenceFileId], map: "idx_account_correction_requests_evidence_file_id")
+  @@index([requesterId], map: "idx_account_correction_requests_requester_id")
+  @@map("account_correction_requests")
+}
+
+model PrivacyRequest {
+  id             BigInt               @id @default(autoincrement()) @map("id")
+  slug           String               @unique @map("slug") @db.VarChar(160)
+  requesterId    BigInt               @map("requester_id")
+  requestType    PrivacyRequestType   @map("request_type")
+  description    String               @map("description") @db.Text
+  status         PrivacyRequestStatus @default(pending) @map("status")
+  handlerId      BigInt?              @map("handler_id")
+  decisionReason String?              @map("decision_reason") @db.Text
+  decidedAt      DateTime?            @map("decided_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requester User  @relation("PrivacyRequest_requester_id", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  handler   User? @relation("PrivacyRequest_handler_id", fields: [handlerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([handlerId], map: "idx_privacy_requests_handler_id")
+  @@index([requesterId], map: "idx_privacy_requests_requester_id")
+  @@map("privacy_requests")
+}
+
+model CommunicationThread {
+  id          BigInt            @id @default(autoincrement()) @map("id")
+  slug        String            @unique @map("slug") @db.VarChar(160)
+  subjectType ThreadSubjectType @map("subject_type")
+  subjectId   BigInt            @map("subject_id")
+  subjectSlug String?           @map("subject_slug") @db.VarChar(160)
+  title       String?           @map("title") @db.VarChar(200)
+  status      ThreadStatus      @default(open) @map("status")
+  createdById BigInt            @map("created_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy          User                @relation("CommunicationThread_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  threadParticipants ThreadParticipant[] @relation("ThreadParticipant_thread_id")
+  threadMessages     ThreadMessage[]     @relation("ThreadMessage_thread_id")
+
+  @@index([subjectType, subjectId], map: "communication_threads_subject_type_subject_id_idx")
+  @@index([createdById], map: "idx_communication_threads_created_by_id")
+  @@map("communication_threads")
+}
+
+model ThreadParticipant {
+  id              BigInt           @id @default(autoincrement()) @map("id")
+  threadId        BigInt           @map("thread_id")
+  userId          BigInt           @map("user_id")
+  participantRole ParticipantRole? @map("participant_role")
+  lastReadAt      DateTime?        @map("last_read_at") @db.Timestamptz(6)
+  joinedAt        DateTime         @default(now()) @map("joined_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  thread CommunicationThread @relation("ThreadParticipant_thread_id", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User                @relation("ThreadParticipant_user_id", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([threadId, userId], map: "uq_thread_participant")
+  @@index([userId, threadId], map: "thread_participants_user_id_thread_id_idx")
+  @@map("thread_participants")
+}
+
+model ThreadMessage {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  slug      String   @unique @map("slug") @db.VarChar(160)
+  threadId  BigInt   @map("thread_id")
+  senderId  BigInt   @map("sender_id")
+  body      String   @map("body") @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  thread             CommunicationThread @relation("ThreadMessage_thread_id", fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  sender             User                @relation("ThreadMessage_sender_id", fields: [senderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  threadMessageFiles ThreadMessageFile[] @relation("ThreadMessageFile_message_id")
+
+  @@index([threadId, createdAt], map: "thread_messages_thread_id_created_at_idx")
+  @@index([senderId], map: "idx_thread_messages_sender_id")
+  @@map("thread_messages")
+}
+
+model ThreadMessageFile {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  messageId BigInt   @map("message_id")
+  fileId    BigInt   @map("file_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message ThreadMessage @relation("ThreadMessageFile_message_id", fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file    File          @relation("ThreadMessageFile_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([messageId, fileId], map: "uq_thread_message_file")
+  @@index([fileId], map: "idx_thread_message_files_file_id")
+  @@map("thread_message_files")
+}
+
+model Notification {
+  id               BigInt           @id @default(autoincrement()) @map("id")
+  slug             String           @unique @map("slug") @db.VarChar(160)
+  recipientId      BigInt           @map("recipient_id")
+  notificationType NotificationType @map("notification_type")
+  title            String           @map("title") @db.VarChar(200)
+  body             String?          @map("body") @db.Text
+  subjectType      String?          @map("subject_type") @db.VarChar(40)
+  subjectId        BigInt?          @map("subject_id")
+  subjectSlug      String?          @map("subject_slug") @db.VarChar(160)
+  isRead           Boolean          @default(false) @map("is_read")
+  readAt           DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  recipient User @relation("Notification_recipient_id", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([recipientId, isRead, createdAt], map: "notifications_recipient_id_is_read_created_at_idx")
+  @@map("notifications")
+}
+
+model Job {
+  id             BigInt    @id @default(autoincrement()) @map("id")
+  jobType        JobType   @map("job_type")
+  status         JobStatus @default(pending) @map("status")
+  idempotencyKey String?   @unique @map("idempotency_key") @db.VarChar(160)
+  subjectType    String    @map("subject_type") @db.VarChar(40)
+  subjectId      BigInt    @map("subject_id")
+  subjectSlug    String?   @map("subject_slug") @db.VarChar(160)
+  payload        Json?     @map("payload") @db.JsonB
+  attempts       Int       @default(0) @map("attempts")
+  nextAttemptAt  DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.Text
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([jobType, status, nextAttemptAt], map: "jobs_type_status_next_attempt_idx")
+  @@index([status, leaseExpiresAt], map: "jobs_status_lease_idx")
+  @@index([subjectType, subjectId], map: "jobs_subject_type_subject_id_idx")
+  @@map("jobs")
+}
+
+model PolicyDocument {
+  id            BigInt     @id @default(autoincrement()) @map("id")
+  slug          String     @unique @map("slug") @db.VarChar(160)
+  policyType    PolicyType @map("policy_type")
+  version       String     @map("version") @db.VarChar(30)
+  title         String     @map("title") @db.VarChar(200)
+  contentUrl    String?    @map("content_url") @db.Text
+  inlineBody    String?    @map("inline_body") @db.Text
+  effectiveAt   DateTime   @map("effective_at") @db.Timestamptz(6)
+  isCurrent     Boolean    @default(false) @map("is_current")
+  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(6)
+  archivedById  BigInt?    @map("archived_by_id")
+  archiveReason String?    @map("archive_reason") @db.Text
+  createdById   BigInt?    @map("created_by_id")
+  updatedById   BigInt?    @map("updated_by_id")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  archivedBy                     User?              @relation("PolicyDocument_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy                      User?              @relation("PolicyDocument_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy                      User?              @relation("PolicyDocument_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  users                          User[]             @relation("User_terms_policy_id")
+  policyAcceptancesTermsPolicy   PolicyAcceptance[] @relation("PolicyAcceptance_terms_policy_id")
+  policyAcceptancesPrivacyPolicy PolicyAcceptance[] @relation("PolicyAcceptance_privacy_policy_id")
+
+  @@unique([policyType, version], map: "uq_policy_type_version")
+  @@index([archivedById], map: "idx_policy_documents_archived_by_id")
+  @@index([createdById], map: "idx_policy_documents_created_by_id")
+  @@index([updatedById], map: "idx_policy_documents_updated_by_id")
+  @@map("policy_documents")
+}
+
+model PolicyAcceptance {
+  id              BigInt   @id @default(autoincrement()) @map("id")
+  userId          BigInt   @map("user_id")
+  termsPolicyId   BigInt   @map("terms_policy_id")
+  privacyPolicyId BigInt   @map("privacy_policy_id")
+  acceptedAt      DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  ipAddress       String?  @map("ip_address") @db.VarChar(45)
+  userAgent       String?  @map("user_agent") @db.Text
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User           @relation("PolicyAcceptance_user_id", fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  termsPolicy   PolicyDocument @relation("PolicyAcceptance_terms_policy_id", fields: [termsPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  privacyPolicy PolicyDocument @relation("PolicyAcceptance_privacy_policy_id", fields: [privacyPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([userId, termsPolicyId, privacyPolicyId], map: "uq_policy_acceptance_once")
+  @@index([privacyPolicyId], map: "idx_policy_acceptances_privacy_policy_id")
+  @@index([termsPolicyId], map: "idx_policy_acceptances_terms_policy_id")
+  @@map("policy_acceptances")
+}
+
+model AuditLog {
+  id             BigInt   @id @default(autoincrement()) @map("id")
+  actorId        BigInt?  @map("actor_id")
+  actorRole      String?  @map("actor_role") @db.VarChar(30)
+  action         String   @map("action") @db.VarChar(80)
+  entityType     String   @map("entity_type") @db.VarChar(50)
+  entityId       BigInt?  @map("entity_id")
+  entitySlug     String?  @map("entity_slug") @db.VarChar(160)
+  previousValues Json?    @map("previous_values") @db.JsonB
+  newValues      Json?    @map("new_values") @db.JsonB
+  reason         String?  @map("reason") @db.Text
+  requestId      String?  @map("request_id") @db.Uuid
+  ipAddress      String?  @map("ip_address") @db.VarChar(45)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation("AuditLog_actor_id", fields: [actorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([entityType, entityId, createdAt], map: "audit_logs_entity_type_entity_id_created_at_idx")
+  @@index([actorId, createdAt], map: "audit_logs_actor_id_created_at_idx")
+  @@index([action, createdAt], map: "audit_logs_action_created_at_idx")
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id           BigInt   @id @default(autoincrement()) @map("id")
+  settingKey   String   @unique @map("setting_key") @db.VarChar(100)
+  settingValue Json     @map("setting_value") @db.JsonB
+  updatedById  BigInt?  @map("updated_by_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("SystemSetting_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([updatedById], map: "idx_system_settings_updated_by_id")
+  @@map("system_settings")
+}
+
+model FeatureFlag {
+  id          BigInt   @id @default(autoincrement()) @map("id")
+  flagKey     String   @unique @map("flag_key") @db.VarChar(100)
+  enabled     Boolean  @default(false) @map("enabled")
+  description String?  @map("description") @db.Text
+  updatedById BigInt?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation("FeatureFlag_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([updatedById], map: "idx_feature_flags_updated_by_id")
+  @@map("feature_flags")
+}

@@ -1,3 +1,29 @@
+export type { Actor } from "@core/shared/actor";
+
+export {
+  DocumentConflictError,
+  DocumentDatabaseError,
+  DocumentForbiddenError,
+  DocumentNotFoundError,
+  DocumentValidationError,
+  documentConflictError,
+  documentDatabaseError,
+  documentErrorFromIdentity,
+  documentForbiddenError,
+  documentNotFoundError,
+  documentValidationError,
+  isDocumentError,
+} from "./application/document-errors";
+
+export type {
+  DocumentConflictReason,
+  DocumentDatabaseReason,
+  DocumentError,
+  DocumentForbiddenReason,
+  DocumentNotFoundReason,
+  DocumentValidationReason,
+} from "./application/document-errors";
+
 export {
   authorizePrivateUpload,
   openPrivateFile,
@@ -7,9 +33,32 @@ export {
 
 export type { PrivateFileGrant, RecordUploadInput } from "./application/files";
 
+export {
+  readDocumentLibrary,
+  recordLibraryUpload,
+  validateLibraryUpload,
+} from "./application/library-files";
+
+export type {
+  LibraryFileKind,
+  LibraryFileRow,
+  LibraryKind,
+  LibraryWorkspaceData,
+  LibraryWorkspaceView,
+} from "./domain/library-policy";
+
+export {
+  libraryAcceptedResumeTypes,
+  libraryAcceptedSupportingTypes,
+  libraryFileKinds,
+  libraryKinds,
+} from "./domain/library-policy";
+
 export { DocumentsRepository } from "./application/ports/documents-repository";
 
 export type {
+  CreateLibraryFileInput,
+  CreateLibraryFileResult,
   DocumentOwnerQuery,
   DocumentUploadInput,
   DocumentsRepositoryContract,
@@ -17,10 +66,30 @@ export type {
   PrivateFile,
 } from "./application/ports/documents-repository";
 
+export {
+  FileStorageError,
+  fileStorageError,
+} from "./application/errors/file-storage";
+
+export type { FileStorageFailureReason } from "./application/errors/file-storage";
+
+export { FileStorage } from "./application/ports/file-storage";
+
+export type {
+  FileDownloadLinkInput,
+  FileStorageContract,
+  FileUploadInput,
+} from "./application/ports/file-storage";
+
+export { createFilesSdkStorage } from "./persistence/files-sdk-storage";
+
+export type { FilesSdkStorageConfig } from "./persistence/files-sdk-storage";
+
 export type {
   DocumentType,
   ScanStatus,
   UploadCheck,
+  UploadProblemCode,
 } from "./domain/file-policy";
 
 export {
@@ -33,6 +102,7 @@ export {
   maxFileBytes,
   scanStatuses,
   signedLinkSeconds,
+  uploadProblemCodes,
 } from "./domain/file-policy";
 
 export {

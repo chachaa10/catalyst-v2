@@ -1,8 +1,30 @@
+export {
+  OrganizationsConflictError,
+  OrganizationsDatabaseError,
+  OrganizationsForbiddenError,
+  OrganizationsNotFoundError,
+  OrganizationsValidationError,
+  isOrganizationsError,
+  organizationsConflictError,
+  organizationsDatabaseError,
+  organizationsErrorFromIdentity,
+  organizationsForbiddenError,
+  organizationsNotFoundError,
+  organizationsValidationError,
+} from "./application/organizations-errors";
+
+export type {
+  OrganizationsConflictReason,
+  OrganizationsDatabaseReason,
+  OrganizationsError,
+  OrganizationsForbiddenReason,
+  OrganizationsNotFoundReason,
+  OrganizationsValidationReason,
+} from "./application/organizations-errors";
+
 export { decideCompany } from "./application/decide-company";
 
 export { decideMembership } from "./application/decide-membership";
-
-export { decideMoa } from "./application/decide-moa";
 
 export {
   findMatchingCompany,
@@ -10,8 +32,6 @@ export {
 } from "./application/find-matching-company";
 
 export { getCompany } from "./application/get-company";
-
-export { getMoa } from "./application/get-moa";
 
 export { listCompanies } from "./application/list-companies";
 
@@ -23,9 +43,9 @@ export {
 
 export { listMemberships } from "./application/list-memberships";
 
-export { listMoas } from "./application/list-moas";
-
 export { resubmitCompany } from "./application/resubmit-company";
+
+export { registerEmployer } from "./application/register-employer";
 
 export { signupEmployer } from "./application/signup-employer";
 
@@ -38,14 +58,11 @@ export type {
   CompanyRow,
   EmployerSignupResult,
   MembershipRow,
-  MoaDetail,
-  MoaRow,
 } from "./application/ports/organizations-repository";
 
 export {
   companyTransition,
   membershipTransition,
-  moaTransition,
   needsReason,
   resubmitTransition,
 } from "./domain/company-policy";
@@ -55,8 +72,6 @@ export type {
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
-  MoaDecision,
-  MoaStatus,
 } from "./domain/company-policy";
 
 export {
@@ -66,14 +81,10 @@ export {
   companyStatusSchema,
   decideCompanySchema,
   decideMembershipSchema,
-  decideMoaSchema,
   membershipDecisionSchema,
   membershipListQuerySchema,
   requestMembershipSchema,
   membershipStatusSchema,
-  moaDecisionSchema,
-  moaListQuerySchema,
-  moaStatusSchema,
   resubmitCompanySchema,
   signupEmployerSchema,
 } from "./organizations.contract";
@@ -83,10 +94,8 @@ export type {
   CompanyProfile,
   DecideCompanyInput,
   DecideMembershipInput,
-  DecideMoaInput,
   MembershipListQuery,
   RequestMembershipInput,
-  MoaListQuery,
   ResubmitCompanyInput,
   SignupEmployerInput,
 } from "./organizations.contract";

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Select as SelectPrimitive } from "bits-ui";
-	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import { cn } from '#lib/utils.js';
-import type { WithoutChildrenOrChild } from '#lib/utils.js';
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {
 		ref = $bindable(null),
@@ -17,5 +17,5 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 	class={cn("bg-popover z-10 flex cursor-default items-center justify-center py-1 [&_svg:not([class*='size-'])]:size-4", className)}
 	{...restProps}
 >
-	<ChevronDownIcon  />
+	<HugeiconsIcon icon={ArrowDown01Icon} strokeWidth={2}  />
 </SelectPrimitive.ScrollDownButton>

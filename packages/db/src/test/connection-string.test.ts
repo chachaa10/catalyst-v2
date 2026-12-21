@@ -1,5 +1,5 @@
 import { normalizeSslMode } from "@db/connection-string";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("Postgres SSL mode normalization", () => {
   it.each(["prefer", "require", "verify-ca"])(

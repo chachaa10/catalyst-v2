@@ -1,5 +1,6 @@
-import type { Database } from "@catalyst-v2/db";
-import { appendAuditRow } from "@core/modules/audit/audit.public";
+import { randomUUID } from "node:crypto";
+
+import type { Prisma } from "@catalyst-v2/db/generated";
 import type {
   DecideRequestInput,
   RecruitmentClearance,
@@ -8,768 +9,905 @@ import type {
   SubmitEvidenceInput,
   SubmitEvidenceResult,
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
-import type {
-  RecruitmentReviewKind,
-  RecruitmentSubmissionStatus,
-  ReviewRequestFacts,
-} from "@core/modules/verification/domain/recruitment-review";
 import {
-  canAssignRequest,
-  canClaimRequest,
-  canDecideRequest,
-  closesRequest,
-  statusForDecision,
-} from "@core/modules/verification/domain/recruitment-review";
-import {
-  AppError,
-  conflictError,
-  databaseError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
-import { shortKey } from "@core/shared/keys";
-import { Effect } from "effect";
+  isVerificationError,
+  verificationConflictError,
+  verificationDatabaseError,
+  verificationNotFoundError,
+  verificationValidationError,
+} from "@core/modules/verification/application/verification-errors";
+import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
+import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
+import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
+import { toBigIntId } from "@core/shared/keys";
+import { decodeRowResult } from "@core/shared/persistence-row";
+import type { DatabaseClient } from "@core/shared/transaction";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { Effect, Result } from "effect";
+import type { Schema } from "effect";
 
-import { auditorReviewReads } from "./prisma-auditor-review-reads";
-import { attachAuditor, holdReview } from "./prisma-recruitment-review-guards";
+import { company_managerReviewReads } from "./prisma-auditor-review-reads.js";
+import {
+  companyClosed,
+  companyFactsSelect,
+  companySubmissionStatus,
+  findCompanyBySlug,
+  latestCompanyDocument,
+  latestProofStatus,
+  latestReviewerId,
+  membershipFor,
+  representativeSubmissionStatus,
+  resolveRecruitmentSubject,
+} from "./prisma-recruitment-review-guards.js";
+import type {
+  CompanyFacts,
+  RecruitmentSubject,
+  RepresentativeFacts,
+} from "./prisma-recruitment-review-guards.js";
+import { audited } from "./verification-audit";
+import {
+  actorIdentityRowSchema,
+  companyDocumentVersionRowSchema,
+  companyFactsSchema,
+  fileRowSchema,
+  idRowSchema,
+  nameRowSchema,
+  representativeCreatedSchema,
+  representativeFactsSchema,
+  slugRowSchema,
+} from "./verification-row-schemas";
+
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+  Result.getOrThrow(decodeRowResult(schema, row));
 
 type RecruitmentReviewRepositoryPort =
   typeof RecruitmentReviewRepositoryKey.Service;
 
-const submissionSummary = {
-  orderBy: { revision: "desc" },
-  select: {
-    companyName: true,
-    decisionReason: true,
-    registrationNumber: true,
-    revision: true,
-    status: true,
-    submittedAt: true,
-  },
-  take: 1,
-} as const;
+type TxClient = DatabaseClient;
 
-const requestInclude = {
-  company: { select: { name: true, status: true } },
-  conflicts: { select: { auditorId: true } },
-  submissions: submissionSummary,
-} as const;
+const asVerificationError = (
+  cause: unknown,
+  reason: VerificationDatabaseReason
+) =>
+  isVerificationError(cause) ? cause : verificationDatabaseError(reason, cause);
 
-const requestSelect = {
-  auditorId: true,
-  closedAt: true,
-  companyId: true,
-  createdAt: true,
-  id: true,
-  kind: true,
-  membershipId: true,
-  ...requestInclude,
-} as const;
-
-interface RequestRecord {
-  auditorId: string | null;
-  closedAt: Date | null;
-  company: { name: string; status: string };
-  companyId: string;
-  conflicts: { auditorId: string }[];
-  createdAt: Date;
-  id: string;
-  kind: RecruitmentReviewKind;
-  membershipId: string | null;
-  submissions: {
-    companyName: string | null;
-    decisionReason: string | null;
-    registrationNumber: string | null;
-    revision: number;
-    status: RecruitmentSubmissionStatus;
-    submittedAt: Date;
-  }[];
-}
-
-const auditorNameFor = async (
-  db: Pick<Database, "user">,
-  auditorId: string | null
-) => {
-  if (auditorId === null || auditorId === "") {
+const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
+  if (reviewerId === null) {
     return null;
   }
 
-  const row = await db.user.findUnique({
+  const reviewer = await client.user.findUnique({
     select: { name: true },
-    where: { id: auditorId },
+    where: { id: reviewerId },
   });
 
-  return row?.name ?? null;
+  return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
 
-const toRow = (
-  record: RequestRecord,
-  auditorName: string | null,
-  auditorId: string | null
-) => {
-  const [latest] = record.submissions;
+const companyRow = async (client: TxClient, company: CompanyFacts) => {
+  const latestDocRow = await client.companyDocument.findFirst({
+    orderBy: { versionNo: "desc" },
+    select: { createdAt: true, versionNo: true },
+    where: { companyId: company.id, documentType: "registration" },
+  });
+
+  const latestDoc =
+    latestDocRow === null
+      ? null
+      : decode(companyDocumentVersionRowSchema, latestDocRow);
+
+  const reviewerId = await latestReviewerId(client, company.id);
 
   return {
-    auditorId: record.auditorId,
-    auditorName,
-    closedAt: record.closedAt?.toISOString() ?? null,
-    companyId: record.companyId,
-    companyName: record.company.name,
-    conflicted: record.conflicts.some((row) => row.auditorId === auditorId),
-    createdAt: record.createdAt.toISOString(),
-    decisionReason: latest?.decisionReason ?? null,
-    id: record.id,
-    kind: record.kind,
-    latestRevision: latest?.revision ?? null,
-    latestStatus: latest?.status ?? null,
-    membershipId: record.membershipId,
-    registrationNumber: latest?.registrationNumber ?? null,
-    submittedAt: latest?.submittedAt.toISOString() ?? null,
+    company_managerId: reviewerId === null ? null : String(reviewerId),
+    company_managerName: await reviewerName(client, reviewerId),
+    closedAt: companyClosed(company) ? company.updatedAt.toISOString() : null,
+    companyId: company.slug,
+    companyName: company.registeredName,
+    conflicted: false,
+    createdAt: company.createdAt.toISOString(),
+    decisionReason: company.statusReason,
+    id: company.slug,
+    kind: "company_registration",
+    latestRevision: latestDoc?.versionNo ?? null,
+    latestStatus: companySubmissionStatus(company),
+    membershipId: null,
+    registrationNumber: company.registrationNumber,
+    submittedAt: latestDoc?.createdAt.toISOString() ?? null,
   } satisfies RecruitmentReviewRow;
 };
 
-const factsFor = (record: RequestRecord, auditorId: string) =>
-  ({
-    auditorId: record.auditorId,
-    conflicted: record.conflicts.some((row) => row.auditorId === auditorId),
-    closedAt: record.closedAt,
-    latestStatus: record.submissions[0]?.status ?? null,
-    requestId: record.id,
-  }) satisfies ReviewRequestFacts;
-
-class RepositoryFailureError extends Error {
-  readonly failure: AppError;
-
-  constructor(failure: AppError) {
-    super("Repository failure.");
-    this.name = "RepositoryFailureError";
-    this.failure = failure;
-  }
-}
-
-const failWith: (failure: AppError) => never = (failure) => {
-  throw new RepositoryFailureError(failure);
-};
-
-const asAppError = (cause: unknown, fallback: string) => {
-  if (cause instanceof RepositoryFailureError) {
-    return cause.failure;
-  }
-
-  return cause instanceof AppError ? cause : databaseError(fallback);
-};
-
-type TransactionClient = Parameters<Parameters<Database["$transaction"]>[0]>[0];
-
-interface ReviewListQuery {
-  actorRole: string;
-  auditorId?: string | null;
-  companyId?: string | null;
-  openOnly: boolean;
-}
-
-interface ReviewListWhere {
-  closedAt?: null;
-  companyId?: string;
-  conflicts?: { none: { auditorId: string } };
-  OR?: { auditorId: string | null }[];
-}
-
-const listWhereFor = (query: ReviewListQuery) => {
-  const where: ReviewListWhere = {};
-
-  if (
-    query.companyId !== null &&
-    query.companyId !== undefined &&
-    query.companyId !== ""
-  ) {
-    where.companyId = query.companyId;
-  }
-
-  if (query.openOnly) {
-    where.closedAt = null;
-  }
-
-  if (
-    query.actorRole === "auditor" &&
-    query.auditorId !== null &&
-    query.auditorId !== undefined &&
-    query.auditorId !== ""
-  ) {
-    where.conflicts = { none: { auditorId: query.auditorId } };
-    where.OR = [{ auditorId: null }, { auditorId: query.auditorId }];
-  }
-
-  return where;
-};
-
-const auditorNameFrom = (
-  auditorId: string | null,
-  names: ReadonlyMap<string, string>
-) =>
-  auditorId !== null && auditorId !== ""
-    ? (names.get(auditorId) ?? null)
-    : null;
-
-const activeMembershipFor = async (
-  tx: TransactionClient,
-  input: SubmitEvidenceInput
+const representativeRow = async (
+  client: TxClient,
+  representative: RepresentativeFacts,
+  company: CompanyFacts
 ) => {
-  const membership = await tx.companyMembership.findFirst({
-    select: { id: true, status: true },
-    where: { companyId: input.companyId, userId: input.actorId },
+  const proof = await latestCompanyDocument(
+    client,
+    company.id,
+    "proof_of_authority"
+  );
+
+  const status = representativeSubmissionStatus(
+    representative,
+    proof?.status ?? null
+  );
+
+  const closed = status === "approved" || status === "rejected";
+
+  return {
+    company_managerId: null,
+    company_managerName: null,
+    closedAt: closed ? representative.updatedAt.toISOString() : null,
+    companyId: company.slug,
+    companyName: company.registeredName,
+    conflicted: false,
+    createdAt: representative.createdAt.toISOString(),
+    decisionReason: proof?.reviewFeedback ?? null,
+    id: representative.slug,
+    kind: "representative_authority",
+    latestRevision: proof?.versionNo ?? null,
+    latestStatus: status,
+    membershipId: representative.slug,
+    registrationNumber: company.registrationNumber,
+    submittedAt: proof === null ? null : proof.updatedAt.toISOString(),
+  } satisfies RecruitmentReviewRow;
+};
+
+const rowForSubject = async (
+  client: TxClient,
+  subject: RecruitmentSubject,
+  managerOverride: string | null = null
+) => {
+  const row =
+    subject.kind === "representative_authority"
+      ? await representativeRow(client, subject.representative, subject.company)
+      : await companyRow(client, subject.company);
+
+  if (managerOverride === null) {
+    return row;
+  }
+
+  return {
+    ...row,
+    company_managerId: managerOverride,
+    company_managerName: await reviewerName(
+      client,
+      toBigIntId(managerOverride)
+    ),
+  };
+};
+
+const requireSubject = async (client: TxClient, requestId: string) => {
+  const subject = await resolveRecruitmentSubject(client, requestId);
+
+  if (subject === null) {
+    throw verificationNotFoundError("review_request_not_found");
+  }
+
+  return subject;
+};
+
+const requireCompany = async (client: TxClient, slug: string) => {
+  const company = await findCompanyBySlug(client, slug);
+
+  if (company === null) {
+    throw verificationNotFoundError("company_not_found");
+  }
+
+  return company;
+};
+
+const requireManager = async (client: TxClient, managerId: string) => {
+  const managerIdBigInt = toBigIntId(managerId);
+
+  const manager =
+    managerIdBigInt === null
+      ? null
+      : await client.user.findFirst({
+          select: { id: true },
+          where: {
+            archivedAt: null,
+            id: managerIdBigInt,
+            role: "company_manager",
+            status: "active",
+          },
+        });
+
+  if (manager === null) {
+    throw verificationValidationError("choose_an_company_manager");
+  }
+
+  return decode(idRowSchema, manager);
+};
+
+const isOpenStatus = (status: RecruitmentSubmissionStatus | null) =>
+  status === "in_review" || status === "returned";
+
+const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
+  const fileRows = await client.file.findMany({
+    select: { id: true, scanStatus: true, slug: true, uploadedById: true },
+    where: { slug: { in: [...input.documentIds] } },
   });
 
-  if (!membership || membership.status !== "active") {
-    failWith(
-      conflictError(
-        "An active company membership is needed to act for the company."
-      )
+  const files = fileRows.map((row) => decode(fileRowSchema, row));
+
+  if (files.length !== new Set(input.documentIds).size) {
+    throw verificationValidationError("choose_the_evidence_files_again");
+  }
+
+  for (const file of files) {
+    if (file.scanStatus !== "clean") {
+      throw verificationValidationError("choose_the_evidence_files_again");
+    }
+
+    if (file.uploadedById !== toBigIntId(input.actorId)) {
+      throw verificationValidationError("attach_only_your_own_evidence_files");
+    }
+  }
+
+  return files;
+};
+
+const ensureRepresentative = async (
+  client: TxClient,
+  company: CompanyFacts,
+  input: SubmitEvidenceInput,
+  membership: Awaited<ReturnType<typeof membershipFor>>
+) => {
+  if (membership.representative !== null) {
+    return membership.representative;
+  }
+
+  const actorId = toBigIntId(input.actorId);
+
+  const actor =
+    actorId === null
+      ? null
+      : await client.user.findUnique({
+          select: { email: true, name: true },
+          where: { id: actorId },
+        });
+
+  if (actor === null || actorId === null) {
+    throw verificationValidationError("the_submitting_account_is_invalid");
+  }
+
+  const decodedActor = decode(actorIdentityRowSchema, actor);
+
+  return decode(
+    representativeCreatedSchema,
+    await client.companyRepresentative.create({
+      data: {
+        companyId: company.id,
+        email: decodedActor.email,
+        fullName: decodedActor.name,
+        slug: randomUUID(),
+        userId: actorId,
+      },
+      select: {
+        companyId: true,
+        createdAt: true,
+        email: true,
+        fullName: true,
+        id: true,
+        isAuthorizedRepresentative: true,
+        slug: true,
+        status: true,
+        updatedAt: true,
+        userId: true,
+      },
+    })
+  );
+};
+
+const linkEvidence = async (
+  client: TxClient,
+  company: CompanyFacts,
+  documentType: "proof_of_authority" | "registration",
+  files: readonly { id: bigint }[]
+) => {
+  const latest = await latestCompanyDocument(client, company.id, documentType);
+  const versionNo = (latest?.versionNo ?? 0) + 1;
+
+  const slugs = await Promise.all(
+    files.map(async (file, index) => {
+      const created = decode(
+        slugRowSchema,
+        await client.companyDocument.create({
+          data: {
+            companyId: company.id,
+            documentType,
+            fileId: file.id,
+            slug: randomUUID(),
+            status: "submitted",
+            versionNo: versionNo + index,
+          },
+          select: { slug: true },
+        })
+      );
+
+      return created.slug;
+    })
+  );
+
+  return {
+    lastSlug: slugs.at(-1) ?? "",
+    revision: versionNo - 1 + slugs.length,
+  };
+};
+
+const revisionFor = async (client: TxClient, subject: RecruitmentSubject) => {
+  const documentType =
+    subject.kind === "representative_authority"
+      ? "proof_of_authority"
+      : "registration";
+
+  const latest = await latestCompanyDocument(
+    client,
+    subject.company.id,
+    documentType
+  );
+
+  return latest?.versionNo ?? 1;
+};
+
+const openSubject = async (client: TxClient, subject: RecruitmentSubject) => {
+  const row = await rowForSubject(client, subject);
+
+  if (!isOpenStatus(row.latestStatus)) {
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
+    );
+  }
+
+  return row;
+};
+
+const companyDbStatusFor = (decision: DecideRequestInput["decision"]) => {
+  if (decision === "approve") {
+    return "verified";
+  }
+
+  if (decision === "reject") {
+    return "rejected";
+  }
+
+  return "needs_revision";
+};
+
+const companyDecisionFor = (decision: DecideRequestInput["decision"]) => {
+  if (decision === "approve") {
+    return "approved";
+  }
+
+  if (decision === "reject") {
+    return "rejected";
+  }
+
+  return "revision_requested";
+};
+
+const proofDbStatusFor = (decision: DecideRequestInput["decision"]) => {
+  if (decision === "approve") {
+    return "accepted";
+  }
+
+  if (decision === "reject") {
+    return "rejected";
+  }
+
+  return "submitted";
+};
+
+const decideCompany = async (
+  client: TxClient,
+  subject: Extract<RecruitmentSubject, { kind: "company_registration" }>,
+  input: DecideRequestInput
+) => {
+  const { company } = subject;
+  const status = statusForDecision(input.decision);
+  const managerId = toBigIntId(input.company_managerId);
+
+  if (managerId === null) {
+    throw verificationValidationError("the_reviewer_account_is_invalid");
+  }
+
+  if (company.status !== "pending_verification") {
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
+    );
+  }
+
+  const newStatus = companyDbStatusFor(input.decision);
+  const dbDecision = companyDecisionFor(input.decision);
+
+  const companyData: Prisma.CompanyUncheckedUpdateInput =
+    newStatus === "verified"
+      ? {
+          status: newStatus,
+          statusReason: input.reason,
+          verifiedAt: new Date(),
+          verifiedById: managerId,
+        }
+      : { status: newStatus, statusReason: input.reason };
+
+  await client.company.update({
+    data: companyData,
+    where: { id: company.id },
+  });
+  await client.companyVerificationReview.create({
+    data: {
+      companyId: company.id,
+      decision: dbDecision,
+      newStatus,
+      previousStatus: company.status,
+      reason: input.reason,
+      reviewerId: managerId,
+      slug: randomUUID(),
+    },
+  });
+
+  return status;
+};
+
+const decideRepresentative = async (
+  client: TxClient,
+  subject: Extract<RecruitmentSubject, { kind: "representative_authority" }>,
+  input: DecideRequestInput
+) => {
+  const { representative } = subject;
+  const status = statusForDecision(input.decision);
+
+  const proof = await latestCompanyDocument(
+    client,
+    subject.company.id,
+    "proof_of_authority"
+  );
+
+  if (representative.status !== "active") {
+    throw verificationConflictError(
+      "this_request_holds_a_decision_reload_the_request_to_read_the_check"
+    );
+  }
+
+  await client.companyRepresentative.update({
+    data: {
+      isAuthorizedRepresentative: input.decision === "approve",
+      status: "active",
+    },
+    where: { id: representative.id },
+  });
+
+  if (proof !== null) {
+    const proofStatus = proofDbStatusFor(input.decision);
+
+    await client.companyDocument.update({
+      data: { reviewFeedback: input.reason, status: proofStatus },
+      where: { id: proof.id },
+    });
+  }
+
+  return status;
+};
+
+const assertCanSubmit = (
+  input: SubmitEvidenceInput,
+  membership: Awaited<ReturnType<typeof membershipFor>>
+) => {
+  if (!membership.active) {
+    throw verificationConflictError(
+      "an_active_company_membership_is_needed_to_act_for_the_company"
     );
   }
 
   if (
     input.kind === "representative_authority" &&
     input.membershipId !== null &&
-    input.membershipId !== membership.id
+    membership.representative !== null &&
+    input.membershipId !== membership.representative.slug
   ) {
-    failWith(conflictError("The request covers another representative."));
+    throw verificationConflictError(
+      "the_request_covers_another_representative"
+    );
   }
-
-  return membership;
 };
 
-const documentsForEvidence = async (
-  tx: TransactionClient,
-  input: SubmitEvidenceInput
+const applySubmission = async (
+  client: TxClient,
+  company: CompanyFacts,
+  input: SubmitEvidenceInput,
+  membership: Awaited<ReturnType<typeof membershipFor>>
 ) => {
-  const documents = await tx.document.findMany({
+  if (input.kind === "representative_authority") {
+    const representative = await ensureRepresentative(
+      client,
+      company,
+      input,
+      membership
+    );
+
+    return representative.slug;
+  }
+
+  const companyData: Prisma.CompanyUpdateInput = {};
+
+  if (input.registrationNumber !== null) {
+    companyData.registrationNumber = input.registrationNumber;
+  }
+
+  if (
+    company.status === "draft" ||
+    company.status === "needs_revision" ||
+    company.status === "rejected"
+  ) {
+    companyData.status = "pending_verification";
+    companyData.statusReason = null;
+  }
+
+  await client.company.update({
+    data: companyData,
+    where: { id: company.id },
+  });
+
+  return company.slug;
+};
+
+const companyRowsFor = async (
+  db: DatabaseClient,
+  companyId: string | null | undefined
+) => {
+  const where: Prisma.CompanyWhereInput = { archivedAt: null };
+
+  if (companyId !== null && companyId !== undefined && companyId !== "") {
+    where.slug = companyId;
+  }
+
+  const companyRows = await db.company.findMany({
+    orderBy: { createdAt: "asc" },
+    select: companyFactsSelect,
+    where,
+  });
+
+  const companies = companyRows.map((row) => decode(companyFactsSchema, row));
+
+  return await Promise.all(
+    companies.map(async (company) => await companyRow(db, company))
+  );
+};
+
+const representativeRowsFor = async (
+  db: DatabaseClient,
+  companyId: string | null | undefined
+) => {
+  const where: Prisma.CompanyRepresentativeWhereInput = {};
+
+  if (companyId !== null && companyId !== undefined && companyId !== "") {
+    where.company = { slug: companyId };
+  }
+
+  const representativeRows = await db.companyRepresentative.findMany({
+    orderBy: { createdAt: "asc" },
     select: {
+      companyId: true,
+      createdAt: true,
+      email: true,
+      fullName: true,
       id: true,
-      ownerId: true,
-      ownerType: true,
-      type: true,
-      uploadedById: true,
+      isAuthorizedRepresentative: true,
+      slug: true,
+      status: true,
+      updatedAt: true,
+      userId: true,
     },
-    where: {
-      archivedAt: null,
-      id: { in: [...input.documentIds] },
-      scanStatus: "ready",
-    },
+    where,
   });
 
-  if (documents.length !== input.documentIds.length) {
-    failWith(validationError("Choose the evidence files again."));
-  }
+  const representatives = representativeRows.map((row) =>
+    decode(representativeFactsSchema, row)
+  );
 
-  for (const document of documents) {
-    if (
-      document.ownerType !== "company" ||
-      document.ownerId !== input.companyId
-    ) {
-      failWith(
-        validationError("Each evidence file must belong to the company.")
-      );
-    }
+  const rows = await Promise.all(
+    representatives.map(async (representative) => {
+      const companyRecord = await db.company.findUnique({
+        select: companyFactsSelect,
+        where: { id: representative.companyId },
+      });
 
-    const allowed =
-      input.kind === "representative_authority"
-        ? document.type === "representative_authority" &&
-          document.uploadedById === input.actorId
-        : document.type === "registration" ||
-          document.type === "business_license";
+      const company =
+        companyRecord === null
+          ? null
+          : decode(companyFactsSchema, companyRecord);
 
-    if (!allowed) {
-      failWith(
-        validationError(
-          "Each evidence file must hold the expected document type."
-        )
-      );
-    }
-  }
+      return company === null
+        ? []
+        : [await representativeRow(db, representative, company)];
+    })
+  );
 
-  return documents;
+  return rows.flat();
 };
 
-const submissionDataFor = (
-  input: SubmitEvidenceInput,
-  requestId: string,
-  revision: number
-) => {
-  const data = {
-    companyName: input.companyName,
-    registrationNumber: input.registrationNumber,
-    requestId,
-    revision,
-    status: "in_review",
-    submittedById: input.actorId,
-  } satisfies {
-    companyName: string | null;
-    registrationNumber: string | null;
-    requestId: string;
-    revision: number;
-    status: "in_review";
-    submittedById: string;
-  };
-
-  if (input.documentIds.length > 0) {
-    return {
-      ...data,
-      evidence: {
-        create: input.documentIds.map((documentId) => ({ documentId })),
-      },
-    };
-  }
-
-  return data;
-};
-
-const submissionForDecision = async (
-  tx: TransactionClient,
-  input: DecideRequestInput,
-  facts: ReviewRequestFacts
-) => {
-  if (!canDecideRequest(facts, input.auditorId)) {
-    failWith(conflictError("Only the assigned auditor decides this request."));
-  }
-
-  const submission = await tx.recruitmentSubmission.findFirst({
-    orderBy: { revision: "desc" },
-    select: { id: true, revision: true, status: true },
-    where: { requestId: input.requestId },
-  });
-
-  if (!submission) {
-    failWith(conflictError("The request holds no evidence to decide."));
-  }
-
-  if (submission.status !== "in_review") {
-    failWith(
-      conflictError(
-        "This request holds a decision. Reload the request to read the check."
-      )
-    );
-  }
-
-  if (submission.revision !== input.expectedRevision) {
-    failWith(
-      conflictError(
-        "The request holds another copy. Reload the request before you decide."
-      )
-    );
-  }
-
-  return submission;
-};
-
-const reviewRequestFor = async (
-  tx: TransactionClient,
-  input: SubmitEvidenceInput,
-  membershipId: string | null
-) => {
-  const open = await tx.recruitmentReviewRequest.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-    where: {
-      closedAt: null,
-      companyId: input.companyId,
-      kind: input.kind,
-      membershipId,
-    },
-  });
-
-  if (open) {
-    return { id: open.id, reopened: true };
-  }
-
-  const created = await tx.recruitmentReviewRequest.create({
-    data: {
-      code: shortKey("rr"),
-      companyId: input.companyId,
-      kind: input.kind,
-      membershipId,
-    },
-    select: { id: true },
-  });
-
-  return { id: created.id, reopened: false };
-};
-
-const auditActionFor = (reopened: boolean) =>
-  reopened ? "recruitment.resubmit" : "recruitment.submit";
-
-const readRequest = async (client: TransactionClient, requestId: string) => {
-  const record = await client.recruitmentReviewRequest.findUnique({
-    select: requestSelect,
-    where: { id: requestId },
-  });
-
-  if (!record) {
-    failWith(notFoundError("Review request not found."));
-  }
-
-  return record;
-};
-
-export const createPrismaRecruitmentReviewRepository = (db: Database) =>
+const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
   ({
-    ...auditorReviewReads(db),
-    assignRequest: (input) =>
+    ...company_managerReviewReads(db),
+
+    assignRequest: (input: {
+      actorId: string;
+      actorRole: string;
+      company_managerId: string;
+      requestId: string;
+    }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not assign the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_assign_the_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await readRequest(tx, input.requestId);
-            const facts = factsFor(current, input.auditorId);
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            await openSubject(db, subject);
+            await requireManager(db, input.company_managerId);
 
-            if (!canAssignRequest(facts)) {
-              failWith(conflictError("The request already holds an auditor."));
-            }
-
-            const auditor = await tx.userRoleAssignment.findFirst({
-              select: { userId: true },
-              where: {
-                revokedAt: null,
-                role: "AUDITOR",
-                userId: input.auditorId,
-              },
-            });
-
-            if (!auditor) {
-              failWith(validationError("Choose an auditor."));
-            }
-
-            await attachAuditor(tx, input);
-            const updated = await readRequest(tx, input.requestId);
-            await appendAuditRow(tx, {
-              action: "recruitment.assign",
-              actorId: input.actorId,
-              actorRole: input.actorRole,
-              metadata: { auditorId: input.auditorId, kind: current.kind },
-              outcome: "done",
-              targetId: current.id,
-              targetType: "recruitment_review",
-            });
-
-            return toRow(
-              updated,
-              await auditorNameFor(tx, input.auditorId),
-              input.auditorId
+            return audited(
+              await rowForSubject(db, subject, input.company_managerId),
+              [
+                {
+                  action: "recruitment.assign",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: {
+                    company_managerId: input.company_managerId,
+                    kind: subject.kind,
+                  },
+                  outcome: "done",
+                  targetId: subject.company.slug,
+                  targetType: "company",
+                },
+              ]
             );
-          }),
+          })(),
       }),
 
-    claimRequest: (input) =>
+    claimRequest: (input: { company_managerId: string; requestId: string }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not claim the request."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_claim_the_request"),
         try: async () =>
-          await db.$transaction(async (tx) => {
-            const current = await readRequest(tx, input.requestId);
-            const facts = factsFor(current, input.auditorId);
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            await openSubject(db, subject);
 
-            if (facts.conflicted) {
-              failWith(
-                conflictError(
-                  "You declared a conflict on this company. The admin assigns another auditor."
-                )
+            return audited(
+              await rowForSubject(db, subject, input.company_managerId),
+              [
+                {
+                  action: "recruitment.claim",
+                  actorId: input.company_managerId,
+                  actorRole: "company_manager",
+                  metadata: { kind: subject.kind },
+                  outcome: "done",
+                  targetId: subject.company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
+          })(),
+      }),
+
+    decideRequest: (input: DecideRequestInput) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_decide_the_request"),
+        try: async () =>
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
+            const row = await openSubject(db, subject);
+            const revision = await revisionFor(db, subject);
+
+            if (revision !== input.expectedRevision) {
+              throw verificationConflictError(
+                "the_request_holds_another_copy_reload_the_request_before_you_decide"
               );
             }
 
-            if (!canClaimRequest(facts, input.auditorId)) {
-              failWith(conflictError("The request already holds an auditor."));
-            }
+            const status =
+              subject.kind === "company_registration"
+                ? await decideCompany(db, subject, input)
+                : await decideRepresentative(db, subject, input);
 
-            await attachAuditor(tx, input);
-            const updated = await readRequest(tx, input.requestId);
-            await appendAuditRow(tx, {
-              action: "recruitment.claim",
-              actorId: input.auditorId,
-              actorRole: "auditor",
-              metadata: { kind: current.kind },
-              outcome: "done",
-              targetId: current.id,
-              targetType: "recruitment_review",
-            });
-
-            return toRow(
-              updated,
-              await auditorNameFor(tx, input.auditorId),
-              input.auditorId
-            );
-          }),
-      }),
-
-    decideRequest: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not decide the request."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            await holdReview(tx, {
-              auditorId: input.auditorId,
-
-              message:
-                "This request holds a decision or another owner. Reload the request to read the check.",
-              requestId: input.requestId,
-              unclaimed: false,
-            });
-            const current = await readRequest(tx, input.requestId);
-            const facts = factsFor(current, input.auditorId);
-            const submission = await submissionForDecision(tx, input, facts);
-
-            const status = statusForDecision(input.decision);
-            await tx.recruitmentSubmission.update({
-              data: {
-                decidedAt: new Date(),
-                decidedById: input.auditorId,
-                decisionItem: input.decisionItem,
-                decisionReason: input.reason,
-                status,
-              },
-              where: { id: submission.id },
-            });
-            const closed = closesRequest(input.decision);
-
-            const updated = await tx.recruitmentReviewRequest.update({
-              data: closed ? { closedAt: new Date() } : {},
-              select: requestSelect,
-              where: { id: input.requestId },
-            });
-
-            await appendAuditRow(tx, {
-              action: "recruitment.decide",
-              actorId: input.auditorId,
-              actorRole: input.actorRole,
-              metadata: {
-                decision: input.decision,
-                kind: current.kind,
-                revision: submission.revision,
-                status,
-              },
-              outcome: "done",
-              reason: input.reason,
-              targetId: current.id,
-              targetType: "recruitment_review",
-            });
-
-            return toRow(
-              updated,
-              await auditorNameFor(tx, input.auditorId),
-              input.auditorId
-            );
-          }),
-      }),
-
-    declareConflict: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not declare the conflict."),
-        try: async () =>
-          await db.$transaction(async (tx) => {
-            await holdReview(tx, {
-              auditorId: input.auditorId,
-              message: "The request is not open for this auditor.",
-              requestId: input.requestId,
-              unclaimed: true,
-            });
-            const current = await readRequest(tx, input.requestId);
-            await tx.recruitmentReviewConflict.upsert({
-              create: {
-                auditorId: input.auditorId,
-                requestId: input.requestId,
-              },
-              update: {},
-              where: {
-                requestId_auditorId: {
-                  auditorId: input.auditorId,
-                  requestId: input.requestId,
+            return audited(await rowForSubject(db, subject), [
+              {
+                action: "recruitment.decide",
+                actorId: input.company_managerId,
+                actorRole: input.actorRole,
+                metadata: {
+                  decision: input.decision,
+                  decisionItem: input.decisionItem,
+                  kind: subject.kind,
+                  revision: row.latestRevision ?? revision,
+                  status,
                 },
+                outcome: "done",
+                reason: input.reason,
+                targetId: subject.company.slug,
+                targetType: "company",
               },
-            });
-            const dropSelf = current.auditorId === input.auditorId;
-
-            const updated = await tx.recruitmentReviewRequest.update({
-              data: dropSelf ? { assignedAt: null, auditorId: null } : {},
-              select: requestSelect,
-              where: { id: input.requestId },
-            });
-
-            await appendAuditRow(tx, {
-              action: "recruitment.conflict",
-              actorId: input.auditorId,
-              actorRole: "auditor",
-              metadata: { kind: current.kind, released: dropSelf },
-              outcome: "done",
-              targetId: current.id,
-              targetType: "recruitment_review",
-            });
-
-            return toRow(
-              updated,
-              await auditorNameFor(tx, updated.auditorId),
-              input.auditorId
-            );
-          }),
+            ]);
+          })(),
       }),
 
-    getRequest: (id) =>
+    declareConflict: (input: {
+      company_managerId: string;
+      requestId: string;
+    }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the request."),
-        try: async () => {
-          const record = await db.recruitmentReviewRequest.findUnique({
-            select: requestSelect,
-            where: { id },
-          });
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_declare_the_conflict"),
+        try: async () =>
+          await (async () => {
+            const subject = await requireSubject(db, input.requestId);
 
-          if (!record) {
+            return audited(await rowForSubject(db, subject), [
+              {
+                action: "recruitment.conflict",
+                actorId: input.company_managerId,
+                actorRole: "company_manager",
+                metadata: { kind: subject.kind },
+                outcome: "done",
+                targetId: subject.company.slug,
+                targetType: "company",
+              },
+            ]);
+          })(),
+      }),
+
+    getRequest: (id: string) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_request"),
+        try: async () => {
+          const subject = await resolveRecruitmentSubject(db, id);
+
+          if (subject === null) {
             return null;
           }
 
-          return toRow(
-            record,
-            await auditorNameFor(db, record.auditorId),
-            null
-          );
+          return await rowForSubject(db, subject);
         },
       }),
 
-    listRequests: (query) =>
+    listRequests: (query: {
+      actorRole: string;
+      company_managerId?: string | null;
+      companyId?: string | null;
+      openOnly: boolean;
+    }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the requests."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_requests"),
         try: async () => {
-          const records = await db.recruitmentReviewRequest.findMany({
-            orderBy: { createdAt: "asc" },
-            select: requestSelect,
-            where: listWhereFor(query),
-          });
+          const companyRows = await companyRowsFor(db, query.companyId);
 
-          const auditorIds = [
-            ...new Set(
-              records
-                .map((record) => record.auditorId)
-                .filter((id): id is string => id !== null)
-            ),
-          ];
-
-          const accounts =
-            auditorIds.length === 0
-              ? []
-              : await db.user.findMany({
-                  select: { id: true, name: true },
-                  where: { id: { in: auditorIds } },
-                });
-
-          const names = new Map(accounts.map((row) => [row.id, row.name]));
-
-          return records.map((record) =>
-            toRow(
-              record,
-              auditorNameFrom(record.auditorId, names),
-              query.auditorId ?? null
-            )
+          const representativeRows = await representativeRowsFor(
+            db,
+            query.companyId
           );
+
+          const rows = [...companyRows, ...representativeRows].toSorted(
+            (a, b) => a.createdAt.localeCompare(b.createdAt)
+          );
+
+          return query.openOnly
+            ? rows.filter((row) => row.closedAt === null)
+            : rows;
         },
       }),
 
-    readClearance: (input) =>
+    readClearance: (input: { companyId: string; userId: string | null }) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not read the clearance."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_read_the_clearance"),
         try: async () => {
-          const company = await db.company.findUnique({
-            select: { status: true },
-            where: { id: input.companyId },
-          });
+          const company = await requireCompany(db, input.companyId);
+          const membership = await membershipFor(db, company, input.userId);
+          let representativeReview: RecruitmentSubmissionStatus | null = null;
 
-          if (!company) {
-            failWith(notFoundError("Company not found."));
+          if (membership.representative !== null) {
+            const proofStatus = await latestProofStatus(db, company.id);
+            representativeReview = representativeSubmissionStatus(
+              membership.representative,
+              proofStatus
+            );
           }
 
-          const membership =
-            input.userId !== null && input.userId !== ""
-              ? await db.companyMembership.findFirst({
-                  select: { id: true, status: true },
-                  where: { companyId: input.companyId, userId: input.userId },
-                })
-              : null;
-
-          const latestStatus = async (where: {
-            kind: RecruitmentReviewKind;
-            membershipId?: string;
-          }) => {
-            const record = await db.recruitmentReviewRequest.findFirst({
-              orderBy: { createdAt: "desc" },
-              select: { submissions: submissionSummary },
-              where: { ...where, companyId: input.companyId },
-            });
-
-            return record?.submissions[0]?.status ?? null;
-          };
-
           return {
-            companyReview: await latestStatus({ kind: "company_registration" }),
+            companyReview: companySubmissionStatus(company),
             companySuspended: company.status === "suspended",
-            membershipActive: membership?.status === "active",
-            representativeReview:
-              membership?.status === "active"
-                ? await latestStatus({
-                    kind: "representative_authority",
-                    membershipId: membership.id,
-                  })
-                : null,
+            membershipActive: membership.active,
+            representativeReview,
           } satisfies RecruitmentClearance;
         },
       }),
 
-    submitEvidence: (input) =>
+    submitEvidence: (input: SubmitEvidenceInput) =>
       Effect.tryPromise({
-        catch: (cause) => asAppError(cause, "Could not submit the evidence."),
+        catch: (cause) =>
+          asVerificationError(cause, "could_not_submit_the_evidence"),
         try: async () =>
-          await db.$transaction(
-            async (tx) => {
-              const membership = await activeMembershipFor(tx, input);
+          await (async () => {
+            const company = await requireCompany(db, input.companyId);
+            const membership = await membershipFor(db, company, input.actorId);
 
-              await documentsForEvidence(tx, input);
+            assertCanSubmit(input, membership);
 
-              const membershipId =
-                input.kind === "representative_authority"
-                  ? membership.id
-                  : null;
+            const files = await resolveFiles(db, input);
 
-              const request = await reviewRequestFor(tx, input, membershipId);
+            const documentType =
+              input.kind === "representative_authority"
+                ? "proof_of_authority"
+                : "registration";
 
-              const last = await tx.recruitmentSubmission.findFirst({
-                orderBy: { revision: "desc" },
-                select: { revision: true },
-                where: { requestId: request.id },
-              });
+            const linked = await linkEvidence(db, company, documentType, files);
 
-              const revision = (last?.revision ?? 0) + 1;
+            const requestId = await applySubmission(
+              db,
+              company,
+              input,
+              membership
+            );
 
-              const submission = await tx.recruitmentSubmission.create({
-                data: submissionDataFor(input, request.id, revision),
-                select: { id: true },
-              });
-
-              await appendAuditRow(tx, {
-                action: auditActionFor(request.reopened),
-                actorId: input.actorId,
-                actorRole: input.actorRole,
-                metadata: {
-                  documentCount: input.documentIds.length,
-                  kind: input.kind,
-                  revision,
-                },
-                outcome: "done",
-                targetId: request.id,
-                targetType: "recruitment_review",
-              });
-
-              return {
-                requestId: request.id,
-                revision,
+            return audited(
+              {
+                requestId,
+                revision: linked.revision,
                 status: "in_review",
-                submissionId: submission.id,
-              } satisfies SubmitEvidenceResult;
-            },
-            { timeout: 20_000 }
-          ),
+                submissionId: linked.lastSlug,
+              } satisfies SubmitEvidenceResult,
+              [
+                {
+                  action: "recruitment.submit",
+                  actorId: input.actorId,
+                  actorRole: input.actorRole,
+                  metadata: {
+                    documentCount: input.documentIds.length,
+                    kind: input.kind,
+                    revision: linked.revision,
+                  },
+                  outcome: "done",
+                  targetId: company.slug,
+                  targetType: "company",
+                },
+              ]
+            );
+          })(),
       }),
   }) satisfies RecruitmentReviewRepositoryPort;
+
+const runOnRepository = <A, E>(
+  use: (repository: RecruitmentReviewRepositoryPort) => Effect.Effect<A, E>
+) => withActiveDatabase((db) => use(createRecruitmentReviewRepositoryFor(db)));
+
+export const createPrismaRecruitmentReviewRepository = () => {
+  const repository: RecruitmentReviewRepositoryPort = {
+    assignRequest: (input) =>
+      runOnRepository((repo) => repo.assignRequest(input)),
+    claimRequest: (input) =>
+      runOnRepository((repo) => repo.claimRequest(input)),
+    decideRequest: (input) =>
+      runOnRepository((repo) => repo.decideRequest(input)),
+    declareConflict: (input) =>
+      runOnRepository((repo) => repo.declareConflict(input)),
+    getRequest: (id) => runOnRepository((repo) => repo.getRequest(id)),
+    listRequests: (query) =>
+      runOnRepository((repo) => repo.listRequests(query)),
+    readClearance: (input) =>
+      runOnRepository((repo) => repo.readClearance(input)),
+    submitEvidence: (input) =>
+      runOnRepository((repo) => repo.submitEvidence(input)),
+    readCompanyManagerDetail: (input) =>
+      runOnRepository((repo) => repo.readCompanyManagerDetail(input)),
+    readCompanyManagerEvidence: (input) =>
+      runOnRepository((repo) => repo.readCompanyManagerEvidence(input)),
+  };
+
+  return repository;
+};

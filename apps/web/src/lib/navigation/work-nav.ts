@@ -1,7 +1,7 @@
 export const roleKeys = [
   "admin",
   "adviser",
-  "auditor",
+  "company_manager",
   "employer",
   "student",
 ] as const;
@@ -11,7 +11,7 @@ export type RoleKey = (typeof roleKeys)[number];
 export const roleLabels: Record<RoleKey, string> = {
   admin: "Admin",
   adviser: "OJT Adviser",
-  auditor: "Company Auditor",
+  company_manager: "Company Manager",
   employer: "Employer",
   student: "Student",
 };
@@ -65,7 +65,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
         page("/admin/terms", "Terms"),
         page("/admin/sections", "Sections"),
         page("/admin/section-courses", "Section courses"),
-        page("/admin/holidays", "Holidays"),
         page("/admin/courses", "Courses"),
       ],
     },
@@ -149,20 +148,20 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [page("/adviser/programs", "Program hours target")],
     },
   ],
-  auditor: [
+  company_manager: [
     {
-      href: "/auditor",
+      href: "/company-manager",
       icon: "layout-dashboard",
       id: "home",
       label: "Home",
-      pages: [page("/auditor", "Home")],
+      pages: [page("/company-manager", "Home")],
     },
     {
-      href: "/auditor/queue",
+      href: "/company-manager/queue",
       icon: "inbox",
       id: "reviews",
       label: "Reviews",
-      pages: [page("/auditor/queue", "Review requests")],
+      pages: [page("/company-manager/queue", "Review requests")],
     },
   ],
   employer: [
@@ -214,30 +213,38 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       href: "/student/postings",
       icon: "briefcase",
       id: "internships",
-      label: "Find a company",
+      label: "Internships",
       pages: [
-        page("/student/postings", "Open postings"),
+        page("/student/postings", "Explore internships"),
+        page("/student/saved", "Saved"),
         page("/student/applications", "My applications"),
+        page("/student/external", "External internship"),
       ],
     },
     {
       href: "/student/placement",
       icon: "clipboard-list",
-      id: "internship",
+      id: "ojt",
       label: "My OJT",
       pages: [
-        page("/student/placement", "Initial folder"),
+        page("/student/placement", "My placement"),
+        page("/student/requirements", "Requirements"),
+        page("/student/journal", "Daily journal"),
+        page("/student/time-records", "Time records"),
         page("/student/war", "Weekly reports"),
-        page("/student/journal", "Journal"),
         page("/student/records", "OJT records"),
       ],
     },
     {
       href: "/student/templates",
       icon: "book-open",
-      id: "forms",
-      label: "Forms",
-      pages: [page("/student/templates", "Forms and instructions")],
+      id: "resources",
+      label: "Resources",
+      pages: [
+        page("/student/templates", "Forms and templates"),
+        page("/student/announcements", "Announcements"),
+        page("/student/requests", "Help and requests"),
+      ],
     },
   ],
 };
@@ -251,7 +258,7 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],
-  auditor: [
+  company_manager: [
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],

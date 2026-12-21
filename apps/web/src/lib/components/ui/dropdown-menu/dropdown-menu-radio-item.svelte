@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { DropdownMenu as DropdownMenuPrimitive } from "bits-ui";
-	import CheckIcon from '@lucide/svelte/icons/check';
-	import { cn } from '#lib/utils.js';
-import type { WithoutChild } from '#lib/utils.js';
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
+	import { cn, type WithoutChild } from "#lib/utils.js";
 
 	let {
 		ref = $bindable(null),
@@ -29,7 +29,7 @@ import type { WithoutChild } from '#lib/utils.js';
 			data-slot="dropdown-menu-radio-item-indicator"
 		>
 			{#if checked}
-				<CheckIcon  />
+				<HugeiconsIcon icon={Tick02Icon} strokeWidth={2}  />
 			{/if}
 		</span>
 		{@render childrenProp?.({ checked })}

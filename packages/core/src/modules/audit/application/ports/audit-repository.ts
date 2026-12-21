@@ -1,23 +1,23 @@
+import type { AuditError } from "@core/modules/audit/application/audit-errors";
 import type {
   AuditFilter,
   AuditInput,
   AuditPage,
   AuditRow,
 } from "@core/modules/audit/domain/audit";
-import type { AppError } from "@core/shared/errors";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
 export interface AuditRepositoryContract {
-  readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AppError>;
+  readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AuditError>;
   readonly list: (
     filter: AuditFilter & { limit: number; page: number }
-  ) => Effect.Effect<AuditPage, AppError>;
+  ) => Effect.Effect<AuditPage, AuditError>;
   readonly forTarget: (input: {
     targetId: string;
     targetType: string;
-  }) => Effect.Effect<AuditRow[], AppError>;
-  readonly archiveBefore: (cutoff: Date) => Effect.Effect<number, AppError>;
+  }) => Effect.Effect<AuditRow[], AuditError>;
+  readonly archiveBefore: (cutoff: Date) => Effect.Effect<number, AuditError>;
 }
 
 export class AuditRepository extends Context.Service<

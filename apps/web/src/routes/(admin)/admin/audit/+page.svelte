@@ -1,465 +1,161 @@
 <script lang="ts">
-  import { afterNavigate, beforeNavigate, goto } from "$app/navigation"
-  import { page } from "$app/state"
-  import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
-  import type { AuditRow } from "@catalyst-v2/core/audit"
+	import { Button } from "#lib/components/ui/button/index.js";
 
-  import {
-    Banner,
-    DataTable,
-    DataTablePagination,
-    DatePicker,
-    EmptyState,
-    FilterBar,
-    FilterSelect,
-    FilterSubmit,
-    LiveRegion,
-    PageHeader,
-    StatusBadge
-  } from "#lib/components/app/index.js";
+	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import FilterBar from "#lib/admin/components/filter-bar.svelte";
+	import FilterInput from "#lib/admin/components/filter-input.svelte";
+	import FilterSelect from "#lib/admin/components/filter-select.svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import {
+		auditFilterValues,
+		auditListView,
+		auditRowKey,
+		syncAuditFilterValues,
+	} from "#lib/admin/audit-presentation.ts";
+	import type { AuditRecord } from "#lib/admin/audit-presentation.ts";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+	import ArchiveIcon from "@hugeicons/core-free-icons/ArchiveIcon";
+	import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
+	import HashIcon from "@hugeicons/core-free-icons/HashIcon";
+	import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
+	import UserIcon from "@hugeicons/core-free-icons/UserIcon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { untrack } from "svelte";
+	import type { PageData } from "./$types";
 
-  import type { DataTableColumn, StatusTone } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { buildOptions } from "#lib/admin/filter-options.ts";
-  import { formatDateTime, formatStatus, matchCount } from "#lib/admin/format.ts";
-  import { isOpaqueId } from "#lib/admin/identifiers.ts";
-  import type { PageProps } from "./$types";
-  import { z } from "zod";
+	interface Props {
+		data: PageData;
+	}
 
-  let { data }: PageProps = $props();
-  const targetTypeOptions = $derived(buildOptions("All target types", data.targetTypes));
-  const outcomeOptions = $derived(buildOptions("All outcomes", data.outcomes));
-  const outcomeTones = { denied: "danger", done: "success", failed: "warning" } as const satisfies Record<string, StatusTone>;
+	let { data }: Props = $props();
 
-  const toneFor = (outcome: string) =>
-    (outcome === "denied" || outcome === "done" || outcome === "failed"
-      ? outcomeTones[outcome]
-      : "neutral") satisfies StatusTone;
+	const view = $derived(auditListView(data));
 
-  const filterForm = createForm(() => ({
-    defaultValues: {
-      action: data.filter.action,
-      actorId: data.filter.actorId,
-      from: data.filter.from,
-      outcome: data.filter.outcome,
-      size: String(data.pageSize),
-      targetId: data.filter.targetId,
-      targetType: data.filter.targetType,
-      to: data.filter.to,
-    },
-    onSubmit: async ({ value }) => {
-      const params = new URLSearchParams();
+	let selectedFilters = $state(untrack(() => auditFilterValues(data)));
 
-      for (const key of ["action", "actorId", "from", "outcome", "targetId", "targetType", "to"] as const) {
-        if (value[key]) {params.set(key, value[key]);}
-      }
-
-      if (Number(value.size) !== 20) {params.set("size", value.size);}
-
-      const query = params.toString();
-      await goto(query ? `/admin/audit?${query}` : "/admin/audit");
-    },
-  }));
-
-  $effect(() => {
-    const current = data.filter;
-    const size = String(data.pageSize);
-    untrack(() => {
-      filterForm.setFieldValue("action", current.action);
-      filterForm.setFieldValue("actorId", current.actorId);
-      filterForm.setFieldValue("from", current.from);
-      filterForm.setFieldValue("outcome", current.outcome);
-      filterForm.setFieldValue("size", size);
-      filterForm.setFieldValue("targetId", current.targetId);
-      filterForm.setFieldValue("targetType", current.targetType);
-      filterForm.setFieldValue("to", current.to);
-    });
-  });
-
-  const rows = $derived(data.rows.ok ? data.rows.value : []);
-  const filterCount = $derived(Object.values(data.filter).filter((entry) => entry !== "").length);
-  const countText = $derived(matchCount(data.total, "row"));
-  const retryHref = $derived(`${page.url.pathname}${page.url.search}`);
-  let announcement = $state("");
-
-  
-  beforeNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type === "form") {
-      announcement = ""
-    }
-  })
-
-  
-  afterNavigate((navigation) => {
-    if (navigation.shallow && navigation.type === "goto") {
-      return;
-    }
-
-    if (navigation.type !== "form") {
-      return
-    }
-
-    announcement = data.rows.ok ? countText : ""
-  })
-
-  
-  
-  const filterChips = $derived([
-    ...data.filter.actorId ? [{ id: "actorId", label: "Actor: one account" }] : [],
-    ...data.filter.targetId
-      ? [
-        {
-          id: "targetId",
-            label: `Target: ${formatStatus(data.filter.targetType || "one record")}`,
-          },
-      ]
-      : []
-  ]);
-
-  const detailFor = (row: AuditRow) => row.metadata
-    ? Object.entries(row.metadata).filter(([key, entry]) => key !== "read" && !isOpaqueId(String(entry).trim())).map(([key, entry]) => `${key}: ${String(entry)}`)
-    : [];
-
-  const readFor = (row: AuditRow) => {
-    const parsed = z.string().safeParse(row.metadata?.["read"]);
-
-    return parsed.success ? parsed.data : "";
-  };
-
-  const targetHref = (row: AuditRow) => row.targetType === "placement" && row.targetId ? `/admin/placements/${row.targetId}` : "";
-  const openLabel = (row: AuditRow) => `Open the ${row.targetType.replaceAll("_", " ")}`;
-
-  const columns: () => DataTableColumn<AuditRow>[] = () => [
-    { cell: timeCell, header: "Time", key: "time" },
-    {
-      cell: actorCell,
-      class: "whitespace-normal",
-      header: "Actor",
-      key: "actor",
-    },
-    {
-      cell: actionCell,
-      class: "whitespace-normal",
-      header: "Action",
-      key: "action",
-    },
-    {
-      cell: targetCell,
-      class: "whitespace-normal",
-      header: "Target",
-      key: "target",
-    },
-    {
-      cell: reasonCell,
-      class: "whitespace-normal",
-      header: "Reason",
-      key: "reason",
-    },
-    { cell: outcomeCell, header: "Outcome", key: "outcome" },
-  ]
-
-  const viewHref = (nextPage: number, size: number) => {
-    const params = new URLSearchParams()
-
-    for (const [key, entry] of Object.entries(data.filter)) {
-      if (entry !== "") {
-        params.set(key, entry)
-      }
-    }
-
-    if (nextPage > 1) {
-      params.set("page", String(nextPage))
-    }
-
-    if (size !== 20) {
-      params.set("size", String(size))
-    }
-
-    const query = params.toString()
-
-    return query ? `/admin/audit?${query}` : "/admin/audit"
-  }
-
-  
-  let pendingSize = 0
-
-  const changePage = (next: number) => {
-    const size = pendingSize || data.pageSize;
-
-    pendingSize = 0;
-    void goto(viewHref(next, size), { reset: false });
-  };
-
-  const changeSize = (size: number) => {
-    pendingSize = size
-  }
-
-  
-  const removeChip = (id: string) => {
-    const params = new URLSearchParams()
-
-    for (const [key, entry] of Object.entries(data.filter)) {
-      if (key !== id && entry !== "") {
-        params.set(key, entry)
-      }
-    }
-
-    if (data.pageSize !== 20) {
-      params.set("size", String(data.pageSize))
-    }
-
-    const query = params.toString()
-    void goto(query ? `/admin/audit?${query}` : "/admin/audit", { reset: false })
-  }
+	$effect(() => {
+		const next = auditFilterValues(data);
+		untrack(() => {
+			selectedFilters = syncAuditFilterValues(selectedFilters, next);
+		});
+	});
 </script>
 
-{#snippet timeCell(row: AuditRow)}
-  <span class="text-muted-foreground tabular-nums">
-    {formatDateTime(row.createdAt)}
-  </span>
-{/snippet}
+<svelte:head>
+	<title>Audit trail · Catalyst</title>
+</svelte:head>
 
-{#snippet actorCell(row: AuditRow)}
-  <div class="grid gap-0.5">
-    <span class="font-medium text-foreground">{row.actorName ?? "No actor"}</span>
-    <span class="text-[13px] text-muted-foreground">
-      {row.actorRole ?? "No role"}
-    </span>
-  </div>
-{/snippet}
+<div class="flex flex-col gap-4">
+	<PageHeader
+		title="Audit trail"
+		description="Recorded actions across the console. Filter by action, actor, target, outcome, or date range."
+	>
+		<Button variant="outline" href="/admin/archive">
+			<HugeiconsIcon icon={ArchiveIcon} class="size-4" aria-hidden="true" />
+			Archived records
+		</Button>
+	</PageHeader>
 
-{#snippet actionCell(row: AuditRow)}
-  <div class="grid gap-0.5">
-    <span class="font-medium text-foreground">{formatStatus(row.action)}</span>
-    {#if readFor(row)}
-      <span class="text-[13px] text-muted-foreground">
-        Sensitive read: {formatStatus(readFor(row))}
-      </span>
-    {/if}
-  </div>
-{/snippet}
+	<FilterBar
+		hasActiveFilters={view.hasActiveFilters}
+	>
+		<FilterInput
+			name="action"
+			label="Action"
+			icon={Activity01Icon}
+			placeholder="placement.end"
+			value={data.action}
+		/>
+		<FilterSelect
+			name="outcome"
+			label="Outcome"
+			icon={Flag01Icon}
+			options={view.outcomeOptions}
+			bind:value={selectedFilters.outcome}
+			triggerId="outcome"
+		/>
+		<FilterSelect
+			name="targetType"
+			label="Target type"
+			icon={Layers01Icon}
+			options={view.targetTypeOptions}
+			bind:value={selectedFilters.targetType}
+			triggerId="targetType"
+		/>
+		<FilterInput name="targetId" label="Target ID" icon={HashIcon} value={data.targetId} />
+		<FilterInput name="actorId" label="Actor ID" icon={UserIcon} value={data.actorId} />
+		<FilterInput name="from" label="From" icon={Calendar01Icon} type="date" value={data.from} />
+		<FilterInput name="to" label="To" icon={Calendar01Icon} type="date" value={data.to} />
+	</FilterBar>
 
-{#snippet targetCell(row: AuditRow)}
-  <div class="grid gap-0.5">
-    <span class="text-[13px] text-muted-foreground">
-      {formatStatus(row.targetType)}
-    </span>
-    {#if targetHref(row)}
-      <a
-        class="text-[13px] text-link underline-offset-4 hover:underline"
-        href={targetHref(row)}
-      >
-        {openLabel(row)}
-      </a>
-    {:else if !row.targetId}
-      <span class="text-[13px] text-muted-foreground">No record</span>
-    {/if}
-    {#if detailFor(row).length > 0}
-      <span class="text-[13px] text-muted-foreground">
-        {detailFor(row).join(", ")}
-      </span>
-    {/if}
-  </div>
-{/snippet}
+	{#if data.audit.ok}
+		{#if view.rows.length === 0}
+			<FeedbackState
+				kind="empty"
+				title="No audit records match"
+				description="Try a different filter."
+			/>
+		{:else}
+			{#snippet cell(row: AuditRecord, columnId: string)}
+				{@const entry = view.cell(row, columnId)}
+				{#if entry.kind === "text"}
+					{entry.text}
+				{:else if entry.kind === "code"}
+					<span class="font-mono text-xs font-medium">{entry.text}</span>
+				{:else if entry.kind === "status"}
+					<StatusBadge label={entry.label} />
+				{:else if entry.kind === "actor"}
+					{entry.name}
+					{#if entry.role}
+						<span class="block text-xs text-muted-foreground">{entry.role}</span>
+					{/if}
+				{:else if entry.kind === "target"}
+					{entry.typeLabel}
+					{#if entry.targetId}
+						<span class="block font-mono text-xs break-all text-muted-foreground">{entry.targetId}</span>
+					{/if}
+				{:else if entry.kind === "reason"}
+					{#if entry.empty}
+						<span class="text-muted-foreground">{entry.text}</span>
+					{:else}
+						{entry.text}
+					{/if}
+				{/if}
+			{/snippet}
 
-{#snippet reasonCell(row: AuditRow)}
-  <span class="text-foreground">{row.reason ?? "None"}</span>
-{/snippet}
+			<FlexibleTable
+				rows={view.rows}
+				columns={view.columns}
+				rowKey={auditRowKey}
+				{cell}
+				label="Audit trail"
+				resultLabel={view.resultLabel}
+				manual
+				statusColumn="outcome"
+			/>
+		{/if}
 
-{#snippet outcomeCell(row: AuditRow)}
-  <StatusBadge label={formatStatus(row.outcome)} tone={toneFor(row.outcome)} />
-{/snippet}
-
-<div class="grid gap-6">
-  <PageHeader
-    description="Read who changed a record, when, and why. The page is read-only."
-    title="Audit trail"
-  />
-
-  <form
-    action="/admin/audit"
-    class="grid gap-3"
-    method="get"
-    onsubmit={(event) => {
-      event.preventDefault();
-      void filterForm.handleSubmit();
-    }}
-  >
-    {#if data.pageSize !== 20}
-      <filterForm.Field name="size">
-        {#snippet children(field)}
-          <input name={field.name} type="hidden" value={field.state.value} />
-        {/snippet}
-      </filterForm.Field>
-    {/if}
-    <FilterBar
-      activeCount={filterCount}
-      chips={filterChips}
-      onRemoveChip={removeChip}
-    >
-      {#if data.filter.actorId}
-        <filterForm.Field name="actorId">
-          {#snippet children(field)}
-            <input name={field.name} type="hidden" value={field.state.value} />
-          {/snippet}
-        </filterForm.Field>
-      {/if}
-      {#if data.filter.targetId}
-        <filterForm.Field name="targetId">
-          {#snippet children(field)}
-            <input name={field.name} type="hidden" value={field.state.value} />
-          {/snippet}
-        </filterForm.Field>
-      {/if}
-
-      <div class="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        <filterForm.Field name="action">
-          {#snippet children(field)}
-        <div class="grid gap-1.5 xl:col-span-2">
-          <Label for="audit-action">Action</Label>
-          <Input
-            class="h-12 w-full"
-            id="audit-action"
-            name={field.name}
-            onblur={field.handleBlur}
-            oninput={(event) => field.handleChange(event.currentTarget.value)}
-            placeholder="For example placement.end"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="targetType">
-          {#snippet children(field)}
-        <div class="grid gap-1.5">
-          <Label for="audit-target">Target type</Label>
-          <FilterSelect
-            class="h-12 w-full"
-            id="audit-target"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={targetTypeOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="outcome">
-          {#snippet children(field)}
-        <div class="grid gap-1.5">
-          <Label for="audit-outcome">Outcome</Label>
-          <FilterSelect
-            class="h-12 w-full"
-            id="audit-outcome"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            options={outcomeOptions}
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="from">
-          {#snippet children(field)}
-        <div class="grid gap-1.5">
-          <Label for="audit-from">From</Label>
-          <DatePicker
-            class="h-12 w-full"
-            id="audit-from"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            placeholder="Any date"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <filterForm.Field name="to">
-          {#snippet children(field)}
-        <div class="grid gap-1.5">
-          <Label for="audit-to">To</Label>
-          <DatePicker
-            class="h-12 w-full"
-            id="audit-to"
-            name={field.name}
-            onValueChange={(value) => {
-              field.handleBlur();
-              field.handleChange(value);
-            }}
-            placeholder="Any date"
-            value={field.state.value}
-          />
-        </div>
-          {/snippet}
-        </filterForm.Field>
-
-        <div class="flex items-center gap-2 sm:col-span-2 xl:col-span-6">
-          <FilterSubmit class="h-12" />
-          {#if filterCount > 0}
-            <Button href="/admin/audit" variant="ghost">Clear all</Button>
-          {/if}
-        </div>
-      </div>
-    </FilterBar>
-  </form>
-
-  {#if !data.rows.ok}
-    <Banner
-      description={data.rows.failure.message}
-      title="The audit trail did not load"
-      tone="error"
-    >
-      {#snippet action()}
-        <Button href={retryHref} size="lg" variant="outline">Try again</Button>
-      {/snippet}
-    </Banner>
-  {:else}
-    <p class="text-[13px] text-muted-foreground">{countText}</p>
-    {#if data.total === 0}
-      <EmptyState
-        description={filterCount > 0
-          ? "No row matches this filter. Clear the filter to read the trail."
-          : "A change appears here after an admin changes a record."}
-        title="No audit rows found"
-      />
-    {:else}
-      <div class="grid gap-3">
-        <DataTable
-          columns={columns()}
-          getRowId={(row) => row.id}
-          rows={rows}
-        />
-        <DataTablePagination
-          page={data.page}
-          pageSize={data.pageSize}
-          total={data.total}
-          pageSizes={[20, 50, 100]}
-          onPageChange={changePage}
-          onPageSizeChange={changeSize}
-        />
-      </div>
-    {/if}
-  {/if}
-
-  <LiveRegion message={announcement} />
+		{#if view.pageCount > 1}
+			<div class="flex flex-wrap items-center gap-3">
+				{#if view.previousHref}
+					<Button variant="outline" href={view.previousHref}>Previous</Button>
+				{/if}
+				<span class="text-sm text-muted-foreground tabular-nums">Page {view.page} of {view.pageCount}</span>
+				{#if view.nextHref}
+					<Button variant="outline" href={view.nextHref}>Next</Button>
+				{/if}
+			</div>
+		{/if}
+	{:else}
+		<FeedbackState
+			kind="error"
+			title="Audit trail did not load"
+			description={data.audit.message}
+			href="/admin/audit"
+			actionLabel="Retry"
+		/>
+	{/if}
 </div>

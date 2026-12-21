@@ -1,0 +1,162 @@
+// postings_recruitment — tables from catalyst.dbml TableGroup "postings_recruitment".
+// Every model maps to its finalized DBML table; every column maps via @map.
+
+model Posting {
+  id                  BigInt          @id @default(autoincrement()) @map("id")
+  slug                String          @unique @map("slug") @db.VarChar(160)
+  companyId           BigInt          @map("company_id")
+  createdById         BigInt          @map("created_by_id")
+  positionTitle       String          @map("position_title") @db.VarChar(200)
+  description         String          @map("description") @db.Text
+  responsibilities    String?         @map("responsibilities") @db.Text
+  qualifications      String?         @map("qualifications") @db.Text
+  location            String          @map("location") @db.VarChar(200)
+  workArrangement     WorkArrangement @map("work_arrangement")
+  schedule            String?         @map("schedule") @db.Text
+  allowanceCentavos   BigInt?         @map("allowance_centavos")
+  availableSlots      Int             @map("available_slots")
+  deadline            DateTime        @map("deadline") @db.Date
+  expectedStartDate   DateTime?       @map("expected_start_date") @db.Date
+  eligibleAllPrograms Boolean         @default(false) @map("eligible_all_programs")
+  allowReapply        Boolean         @default(true) @map("allow_reapply")
+  currentVersionNo    Int             @default(1) @map("current_version_no")
+  status              PostingStatus   @default(draft) @map("status")
+  reviewReason        String?         @map("review_reason") @db.Text
+  reviewerId          BigInt?         @map("reviewer_id")
+  publishedAt         DateTime?       @map("published_at") @db.Timestamptz(6)
+  closedAt            DateTime?       @map("closed_at") @db.Timestamptz(6)
+  archivedAt          DateTime?       @map("archived_at") @db.Timestamptz(6)
+  archivedById        BigInt?         @map("archived_by_id")
+  archiveReason       String?         @map("archive_reason") @db.Text
+  recordVersion       Int             @default(1) @map("record_version")
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company          Company           @relation("Posting_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy        User              @relation("Posting_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer         User?             @relation("Posting_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  archivedBy       User?             @relation("Posting_archived_by_id", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  studentBookmarks StudentBookmark[] @relation("StudentBookmark_posting_id")
+  postingPrograms  PostingProgram[]  @relation("PostingProgram_posting_id")
+  postingSkills    PostingSkill[]    @relation("PostingSkill_posting_id")
+  applications     Application[]     @relation("Application_posting_id")
+  placements       Placement[]       @relation("Placement_posting_id")
+
+  @@index([companyId, status], map: "postings_company_id_status_idx")
+  @@index([deadline], map: "postings_deadline_idx")
+  @@index([archivedById], map: "idx_postings_archived_by_id")
+  @@index([createdById], map: "idx_postings_created_by_id")
+  @@index([reviewerId], map: "idx_postings_reviewer_id")
+  @@map("postings")
+}
+
+model PostingProgram {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  postingId BigInt   @map("posting_id")
+  programId BigInt   @map("program_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  posting Posting @relation("PostingProgram_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  program Program @relation("PostingProgram_program_id", fields: [programId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([postingId, programId], map: "uq_posting_program")
+  @@index([programId], map: "idx_posting_programs_program_id")
+  @@map("posting_programs")
+}
+
+model PostingSkill {
+  id        BigInt           @id @default(autoincrement()) @map("id")
+  postingId BigInt           @map("posting_id")
+  skillId   BigInt           @map("skill_id")
+  skillType PostingSkillType @map("skill_type")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  posting Posting @relation("PostingSkill_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  skill   Skill   @relation("PostingSkill_skill_id", fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([postingId, skillId], map: "uq_posting_skill")
+  @@index([skillId], map: "idx_posting_skills_skill_id")
+  @@map("posting_skills")
+}
+
+model Application {
+  id              BigInt            @id @default(autoincrement()) @map("id")
+  slug            String            @unique @map("slug") @db.VarChar(160)
+  studentId       BigInt            @map("student_id")
+  postingId       BigInt            @map("posting_id")
+  enrollmentId    BigInt?           @map("enrollment_id")
+  resumeFileId    BigInt?           @map("resume_file_id")
+  status          ApplicationStatus @default(submitted) @map("status")
+  coverNote       String?           @map("cover_note") @db.Text
+  rejectionReason String?           @map("rejection_reason") @db.Text
+  decidedById     BigInt?           @map("decided_by_id")
+  decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
+  appliedAt       DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
+  recordVersion   Int               @default(1) @map("record_version")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student    User        @relation("Application_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  posting    Posting     @relation("Application_posting_id", fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollment Enrollment? @relation("Application_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  resumeFile File?       @relation("Application_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  offers     Offer[]     @relation("Offer_application_id")
+  placement  Placement?  @relation("Placement_application_id")
+
+  @@index([studentId, status], map: "applications_student_id_status_idx")
+  @@index([postingId, status], map: "applications_posting_id_status_idx")
+  @@index([decidedById], map: "idx_applications_decided_by_id")
+  @@index([enrollmentId], map: "idx_applications_enrollment_id")
+  @@index([resumeFileId], map: "idx_applications_resume_file_id")
+  @@map("applications")
+}
+
+model Offer {
+  id            BigInt      @id @default(autoincrement()) @map("id")
+  slug          String      @unique @map("slug") @db.VarChar(160)
+  applicationId BigInt      @map("application_id")
+  offeredById   BigInt      @map("offered_by_id")
+  senderNote    String?     @map("sender_note") @db.Text
+  status        OfferStatus @default(pending) @map("status")
+  expiresAt     DateTime?   @map("expires_at") @db.Timestamptz(6)
+  respondedAt   DateTime?   @map("responded_at") @db.Timestamptz(6)
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application Application @relation("Offer_application_id", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  offeredBy   User        @relation("Offer_offered_by_id", fields: [offeredById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, expiresAt], map: "offers_status_expires_at_idx")
+  @@index([offeredById], map: "idx_offers_offered_by_id")
+  @@index([applicationId], map: "idx_offers_application_id")
+  @@map("offers")
+}
+
+model StudentBookmark {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  studentId BigInt   @map("student_id")
+  postingId BigInt   @map("posting_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  student User    @relation("StudentBookmark_student_id", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  posting Posting @relation("StudentBookmark_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([studentId, postingId], map: "uq_student_bookmark")
+  @@index([postingId], map: "idx_student_bookmarks_posting_id")
+  @@map("student_bookmarks")
+}
+
+model StudentSavedSearch {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  studentId BigInt   @map("student_id")
+  name      String?  @map("name") @db.VarChar(100)
+  filters   Json     @map("filters") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student User @relation("StudentSavedSearch_student_id", fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([studentId, createdAt], map: "idx_student_saved_searches_student_id_created_at")
+  @@map("student_saved_searches")
+}

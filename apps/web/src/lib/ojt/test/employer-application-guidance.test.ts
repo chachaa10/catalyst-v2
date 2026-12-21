@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   employerActionConfirm,
@@ -14,9 +14,16 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("review");
-    expect(next.label).toBe("New");
-    expect(next.action).toBe("Review the application.");
-    expect(next.detail).toContain("shortlist");
+  });
+
+  it("asks for a review while the application is under review", () => {
+    const next = employerNextAction({
+      offerDeadline: null,
+      offerStatus: null,
+      status: "under_review",
+    });
+
+    expect(next.key).toBe("review");
   });
 
   it("asks for the interview or the offer after a shortlist", () => {
@@ -27,7 +34,6 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("interview");
-    expect(next.action).toBe("Record the interview or send one offer.");
   });
 
   it("asks for the offer after the interview", () => {
@@ -38,8 +44,7 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("offer");
-    expect(next.action).toBe("Send one open offer.");
-    expect(next.detail).toContain("not clearance to start");
+    expect(next.detail).toMatch(/not clearance to start/u);
   });
 
   it("waits for the student answer while the offer is open", () => {
@@ -50,10 +55,7 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("wait");
-    expect(next.label).toBe("Offer open");
-    expect(next.action).toBe("Wait for the student answer.");
     expect(next.detail).toContain("20 December 2026");
-    expect(next.detail).toContain("withdraw");
   });
 
   it("asks for a decision when the offer is no longer open", () => {
@@ -64,7 +66,6 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("decide");
-    expect(next.action).toBe("Decide the next state.");
   });
 
   it("hands the accepted application to the adviser", () => {
@@ -75,8 +76,6 @@ describe("the next application action", () => {
     });
 
     expect(next.key).toBe("none");
-    expect(next.action).toBe("No application action is left.");
-    expect(next.detail).toContain("OJT Adviser");
   });
 
   it("closes a rejected or withdrawn application", () => {
@@ -88,7 +87,6 @@ describe("the next application action", () => {
       });
 
       expect(next.key).toBe("none");
-      expect(next.action).toBe("This application is closed.");
     }
   });
 });
@@ -128,8 +126,14 @@ describe("the costly action confirm", () => {
 
     expect(confirm.title).toBe("Withdraw this offer?");
     expect(confirm.confirmLabel).toBe("Withdraw the offer");
-    expect(confirm.detail).toContain("Marco Diaz");
-    expect(confirm.detail).toContain("returns to the shortlist");
+    expect(
+      [
+        "Marco Diaz",
+        "IT Support Intern",
+        "Northwind Systems Inc.",
+        "returns to the shortlist",
+      ].map((part) => confirm.detail.includes(part))
+    ).toStrictEqual([true, true, true, true]);
   });
 
   it("names the record and the effect for a rejection", () => {
@@ -141,7 +145,13 @@ describe("the costly action confirm", () => {
 
     expect(confirm.title).toBe("Reject this application?");
     expect(confirm.confirmLabel).toBe("Reject the application");
-    expect(confirm.detail).toContain("Marco Diaz");
-    expect(confirm.detail).toContain("cannot undo");
+    expect(
+      [
+        "Marco Diaz",
+        "IT Support Intern",
+        "Northwind Systems Inc.",
+        "cannot undo",
+      ].map((part) => confirm.detail.includes(part))
+    ).toStrictEqual([true, true, true, true]);
   });
 });

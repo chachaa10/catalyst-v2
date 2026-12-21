@@ -1,8 +1,8 @@
-import { authorize } from "@catalyst-v2/core/identity";
 import type { PlacementStatus } from "@core/modules/placements/domain/placement-policy";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { authorizePlacement as authorize } from "./placement-authorize";
 import { PlacementsRepository } from "./ports/placements-repository";
 
 export const listPlacements = Effect.fn("placements.listPlacements")(

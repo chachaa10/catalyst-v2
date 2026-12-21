@@ -1,202 +1,293 @@
 import {
+  archiveRecordSchema,
+  archiveTerm,
   getTerm,
-  listAudit,
+  listTermRanges,
+  restoreRecordSchema,
+  restoreTerm,
   setTermState,
   setTermStateSchema,
   updateTerm,
   updateTermSchema,
 } from "@catalyst-v2/core/academics";
-import { error, fail, redirect } from "@sveltejs/kit";
-import { Effect } from "effect";
-import { z } from "zod";
+import type { TermDetail, TermSemester } from "@catalyst-v2/core/academics";
+import { fail, redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
-import { feedback, fill } from "#lib/feedback/register.ts";
-import {
-  appErrorMessage,
-  appErrorStatus,
-  requireAdmin,
-} from "#lib/server/admin.server.ts";
+import { formatDate, formatStatus } from "#lib/admin/format.ts";
+import type { ReadResult } from "#lib/server/admin-load.server.ts";
+import { failWith, formRecord, readOf } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { loadCan, requirePermission } from "#lib/server/permission.ts";
+import {
+  humanizeError,
+  humanizeFieldErrors,
+} from "#lib/server/error-message.server.ts";
+import { decide, field, setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-interface FormError<V> {
-  error: string | null;
-  errors?: Partial<Record<keyof V, string[]>>;
-  values?: V;
+interface TermFact {
+  archived: boolean;
+  code: string;
+  courseCount: number;
+  createdAt: string;
+  endsAt: string;
+  endsDate: string;
+  id: string;
+  name: string;
+  sectionCount: number;
+  semester: TermSemester;
+  startsAt: string;
+  startsDate: string;
+  state: string;
+  studentCount: number;
+  updatedAt: string;
 }
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name);
+const termFactOf = (term: TermDetail) => {
+  const fact: TermFact = {
+    archived: term.archivedAt !== null,
+    code: term.code,
+    courseCount: term.courseCount,
+    createdAt: term.createdAt.toISOString(),
+    endsAt: term.endsAt.toISOString(),
+    endsDate: term.endsAt.toISOString().slice(0, 10),
+    id: term.id,
+    name: term.name,
+    sectionCount: term.sectionCount,
+    semester: term.semester,
+    startsAt: term.startsAt.toISOString(),
+    startsDate: term.startsAt.toISOString().slice(0, 10),
+    state: term.state,
+    studentCount: term.studentCount,
+    updatedAt: term.updatedAt.toISOString(),
+  };
 
-  return value !== null && !(value instanceof File) ? value : "";
+  return fact;
 };
 
-const toISODate = (value: Date | string) =>
-  new Date(value).toISOString().slice(0, 10);
+const updateTermFieldLabels = {
+  endsAt: "Enter an end date.",
+  semester: "Choose a semester: First Semester, Second Semester, or Mid Year.",
+  startsAt: "Enter a start date.",
+} satisfies Record<string, string>;
 
-export const load = (async ({ depends, params, request, url }) => {
-  depends(`app:term:${params.id}`);
-  const { actor } = await requireAdmin(request.headers);
-  await requirePermission({
-    action: "read",
-    actor,
-    resource: "term",
-    targetId: params.id,
-    targetType: "term",
+const termStateFieldLabels = {
+  state: "Choose a state: Planned, Active, or Closed.",
+} satisfies Record<string, string>;
+
+const failWithFieldErrors = (
+  cause: unknown,
+  labels: Record<string, string>,
+  order: readonly string[]
+) => {
+  const fieldErrors = humanizeFieldErrors(cause, labels);
+
+  const ordered = order.flatMap((name) => {
+    const sentence = fieldErrors[name];
+
+    return sentence === undefined || sentence === "" ? [] : [sentence];
   });
 
-  const result = await runServerEffect(
-    Effect.all(
-      {
-        audit: listAudit({ actor, targetId: params.id, targetType: "term" }),
-        term: getTerm({ actor, id: params.id }),
-      },
-      { concurrency: "unbounded" }
-    )
-  );
+  const known = new Set(order);
+
+  const extra = Object.entries(fieldErrors)
+    .filter(([name]) => !known.has(name))
+    .map(([, sentence]) => sentence);
+
+  const sentences = [...ordered, ...extra];
+
+  return fail(400, {
+    error: sentences.join(" ") || humanizeError(cause),
+    fieldErrors,
+  });
+};
+
+export const load = (async ({ parent, params }) => {
+  const { actor } = await parent();
+
+  const result = await runServerEffect(getTerm({ actor, id: params.id }));
+
+  let term: ReadResult<TermFact>;
 
   if (!result.ok) {
-    error(appErrorStatus(result.error), appErrorMessage(result.error));
+    term = readOf(result);
+  } else if (result.value === null) {
+    term = { message: "Term not found.", ok: false };
+  } else {
+    term = { ok: true, value: termFactOf(result.value) };
   }
 
-  const { audit, term } = result.value;
-
-  if (!term) {
-    error(404, "Term not found.");
-  }
-
-  const can = loadCan(actor);
+  const ranges = await runServerEffect(listTermRanges({ actor }));
 
   return {
-    audit,
-    canActivate: term.state === "planned",
-    canClose: term.state === "planned" || term.state === "active",
-    canState: can("term", "state"),
-    canUpdate: can("term", "update"),
-    notice: url.searchParams.get("notice"),
     term,
-    values: {
-      code: term.code,
-      endsAt: toISODate(term.endsAt),
-      name: term.name,
-      startsAt: toISODate(term.startsAt),
-    },
+    termRanges: ranges.ok ? ranges.value : [],
   };
 }) satisfies PageServerLoad;
 
-const requireStateWrite = async (request: Request, params: { id: string }) => {
-  const { actor } = await requireAdmin(request.headers);
-  await requirePermission({
-    action: "state",
-    actor,
-    resource: "term",
-    targetId: params.id,
-    targetType: "term",
-  });
-
-  return actor;
-};
-
 export const actions = {
-  activate: async ({ params, request }) => {
-    const actor = await requireStateWrite(request, params);
-
-    const result = await runServerEffect(
-      setTermState({ actor, id: params.id, note: "", state: "active" })
-    );
-
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        message: fill(feedback.setTermActive.failure, {
-          reason: appErrorMessage(result.error),
-        }),
-      });
-    }
-
-    return redirect(303, `/admin/terms/${params.id}?notice=active`);
-  },
-
-  close: async ({ params, request }) => {
-    const actor = await requireStateWrite(request, params);
-    const form = await request.formData();
-
-    const parsed = setTermStateSchema.safeParse({
-      note: field(form, "note"),
-      state: "closed",
-    });
-
-    if (!parsed.success) {
-      return fail(400, {
-        message: parsed.error.issues[0]?.message ?? "Enter a valid note.",
-      });
-    }
-
-    const result = await runServerEffect(
-      setTermState({ ...parsed.data, actor, id: params.id })
-    );
-
-    if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        message: fill(feedback.closeTerm.failure, {
-          reason: appErrorMessage(result.error),
-        }),
-      });
-    }
-
-    return redirect(303, `/admin/terms/${params.id}?notice=closed`);
-  },
-
-  update: async ({ params, request }) => {
+  update: async ({ cookies, params, request }) => {
     const { actor } = await requireAdmin(request.headers);
-    await requirePermission({
-      action: "update",
-      actor,
-      resource: "term",
-      targetId: params.id,
-      targetType: "term",
-    });
+    const formData = await request.formData();
 
-    const form = await request.formData();
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(updateTermSchema, { errors: "all" })(
+        formRecord(formData)
+      )
+    );
 
-    const values = {
-      code: field(form, "code"),
-      endsAt: field(form, "endsAt"),
-      name: field(form, "name"),
-      startsAt: field(form, "startsAt"),
-    };
+    if (!decoded.ok) {
+      return failWithFieldErrors(decoded.error, updateTermFieldLabels, [
+        "startsAt",
+        "endsAt",
+        "semester",
+      ]);
+    }
 
-    const parsed = updateTermSchema.safeParse(values);
+    const outcome = await runServerEffect(
+      decide({
+        before: Effect.option(getTerm({ actor, id: params.id })),
+        changes: (before, after) =>
+          before === null
+            ? []
+            : [
+                field("Name", before.name, after.name),
+                field("Code", before.code, after.code),
+                field(
+                  "Semester",
+                  formatStatus(before.semester),
+                  formatStatus(after.semester)
+                ),
+                field(
+                  "Start date",
+                  formatDate(before.startsAt),
+                  formatDate(after.startsAt)
+                ),
+                field(
+                  "End date",
+                  formatDate(before.endsAt),
+                  formatDate(after.endsAt)
+                ),
+              ],
+        cookies,
+        noChangesText: (after) =>
+          `Term ${after.name} (${after.code}) saved with no changes.`,
+        text: (after) => `Term ${after.name} (${after.code}) updated.`,
+        title: "Term updated",
+        write: updateTerm({
+          actor,
+          endsAt: decoded.value.endsAt,
+          id: params.id,
+          semester: decoded.value.semester,
+          startsAt: decoded.value.startsAt,
+        }),
+      })
+    );
 
-    if (!parsed.success) {
-      return fail(400, {
-        error: null,
-        errors: z.flattenError(parsed.error).fieldErrors,
-        values,
-      } satisfies FormError<typeof values>);
+    if (!outcome.ok) {
+      return failWith(outcome.error);
+    }
+
+    return redirect(307, `/admin/terms/${outcome.value.id}`);
+  },
+  state: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(setTermStateSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failWithFieldErrors(decoded.error, termStateFieldLabels, [
+        "state",
+      ]);
     }
 
     const result = await runServerEffect(
-      updateTerm({ ...parsed.data, actor, id: params.id })
+      setTermState({
+        actor,
+        id: params.id,
+        note: decoded.value.note ?? "",
+        state: decoded.value.state,
+      })
     );
 
     if (!result.ok) {
-      return fail(appErrorStatus(result.error), {
-        error: fill(feedback.saveTerm.failure, {
-          "field error": appErrorMessage(result.error),
-        }),
-        values,
-      } satisfies FormError<typeof values>);
+      return failWith(result.error);
     }
 
-    if (request.headers.get("x-sveltekit-action") === "true") {
-      return {
-        notice: feedback.saveTerm.announce,
-        values: parsed.data,
-      };
+    setFlash(
+      cookies,
+      `Term ${result.value.name} (${result.value.code}) is now ${formatStatus(result.value.state)}.`,
+      {
+        changes: [`State: ${formatStatus(decoded.value.state)}`],
+        title: "Term state updated",
+      }
+    );
+
+    return redirect(307, `/admin/terms/${params.id}`);
+  },
+  archive: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(archiveRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failWith(decoded.error);
     }
 
-    return redirect(303, `/admin/terms/${params.id}?notice=saved`);
+    const result = await runServerEffect(
+      archiveTerm({ actor, id: params.id, reason: decoded.value.reason })
+    );
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(
+      cookies,
+      `Term ${result.value.name} (${result.value.code}) archived. It no longer appears in active terms.`,
+      { title: "Term archived" }
+    );
+
+    return redirect(307, `/admin/terms/${params.id}`);
+  },
+  restore: async ({ cookies, params, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(restoreRecordSchema)(formRecord(formData))
+    );
+
+    if (!decoded.ok) {
+      return failWith(decoded.error);
+    }
+
+    const result = await runServerEffect(
+      restoreTerm({
+        actor,
+        id: params.id,
+        reason: decoded.value.reason ?? "Restored by an admin.",
+      })
+    );
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(
+      cookies,
+      `Term ${result.value.name} (${result.value.code}) restored. It appears in terms again.`,
+      { title: "Term restored" }
+    );
+
+    return redirect(307, `/admin/terms/${params.id}`);
   },
 } satisfies Actions;

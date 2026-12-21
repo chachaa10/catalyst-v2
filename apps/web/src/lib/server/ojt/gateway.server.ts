@@ -42,12 +42,12 @@ export {
 } from "./adviser.server.js";
 
 export {
-  listAuditorQueue,
+  listCompanyManagerQueue,
   getReviewRequest,
   claimReviewRequest,
   decideReviewRequest,
   declareConflict,
-} from "./auditor.server.js";
+} from "./company-manager.server.js";
 
 export { runOjt, requireOjt, ojtFailureStatus } from "./result.server.js";
 

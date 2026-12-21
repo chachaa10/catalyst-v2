@@ -1,3 +1,10 @@
-export { default as Root, default as Kbd } from "./kbd.svelte";
+import Group from "./kbd-group.svelte";
+import Root from "./kbd.svelte";
 
-export { default as Group, default as KbdGroup } from "./kbd-group.svelte";
+export {
+  Root,
+  Group,
+  //
+  Root as Kbd,
+  Group as KbdGroup,
+};

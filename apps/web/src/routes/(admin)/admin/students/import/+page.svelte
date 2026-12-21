@@ -1,477 +1,146 @@
 <script lang="ts">
-  import { csvColumns, importCsvSchema } from "@catalyst-v2/core/students/contract";
-  import type { ImportRowResult } from "@catalyst-v2/core/students/contract";
-  import { createForm } from "@tanstack/svelte-form";
-  import { untrack } from "svelte";
-  import { z } from "zod";
+	import { enhance } from "$app/forms";
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
+	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
+	import FileCheckIcon from "@hugeicons/core-free-icons/FileCheckIcon";
+	import ListChecksIcon from "@hugeicons/core-free-icons/ListChecksIcon";
+	import Upload01Icon from "@hugeicons/core-free-icons/Upload01Icon";
+	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import PageHeader from "#lib/admin/components/page-header.svelte";
+	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
+	import StatusBadge from "#lib/admin/components/status-badge.svelte";
+	import type { RosterCheckRow } from "#lib/admin/roster-checks.ts";
+	import {
+		importRowKey,
+		studentImportView,
+	} from "#lib/admin/student-import-presentation.ts";
+	import { settle } from "#lib/settle.ts";
 
-  import {
-    DataTable,
-    EmptyState,
-    FileUpload,
-    FormActions,
-    PageHeader,
-    StatusBadge,
-  } from "#lib/components/app/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { rosterChecks } from "#lib/admin/roster-checks.ts";
-  import ActionFeedback from "#lib/feedback/action-feedback.svelte";
-  import { fillCounts } from "#lib/feedback/counts.ts";
-  import { feedback } from "#lib/feedback/register.ts";
+	import type { ActionData, PageData } from "./$types";
 
-  import { postAction } from "@/routes/admin/terms/form-action.js";
+	interface Props {
+		data: PageData;
+		form: ActionData;
+	}
 
-  import type { PageProps } from "./$types";
+	let { form }: Props = $props();
 
-  let { data, form }: PageProps = $props();
+	let busy = $state(false);
 
-  type Values = typeof data.values;
-
-  const submitValues = async (action: string, values: Values) => {
-    const result = await postAction(action, values, true);
-
-    if (!result) {
-      return "Could not save. Reopen the page and try again.";
-    }
-
-    if (result.type === "failure" || result.type === "error") {
-      const payload = result.type === "failure" ? result.data : undefined;
-
-      const parsed = z
-        .object({
-          error: z.string().optional(),
-          message: z.string().optional(),
-        })
-        .safeParse(payload);
-
-      if (parsed.success) {
-        if (parsed.data.error) {
-          return parsed.data.error;
-        }
-
-        if (parsed.data.message) {
-          return parsed.data.message;
-        }
-      }
-
-      return "Could not save. Try again.";
-    }
-
-    return null;
-  };
-
-  interface ImportFormState {
-    error?: string;
-    values?: { csv: string };
-  }
-
-  const isImportFormState = (value: unknown): value is ImportFormState =>
-    typeof value === "object" &&
-    value !== null &&
-    "error" in value &&
-    typeof value.error === "string";
-
-  const initial = untrack(() => (isImportFormState(form) ? form : null));
-
-  let file = $state<File | null>(null);
-  
-  
-  let csvText = $state(initial?.values?.csv ?? "");
-  let failure = $state(initial?.error ?? "");
-
-  const preview = $derived(form && "preview" in form ? form.preview : null);
-  const saved = $derived(form && "result" in form ? form.result : null);
-  const notice = $derived(form && "notice" in form ? form.notice : null);
-
-  const step = $derived.by(() => {
-    if (saved) {
-      return 3;
-    }
-
-    if (preview) {
-      return 2;
-    }
-
-    return 1;
-  });
-
-  const steps = [
-    { label: "Choose a file", number: 1 },
-    { label: "Preview the rows", number: 2 },
-    { label: "Result", number: 3 },
-  ] as const;
-
-  const rowsInFile = $derived(
-    csvText.trim() === ""
-      ? 0
-      : Math.max(0, csvText.trim().split(/\r?\n/u).length - 1)
-  );
-
-  const loadedMessage = $derived(
-    rowsInFile === 0
-      ? null
-      : fillCounts(feedback.uploadCsv.success, [rowsInFile])
-  );
-
-  const announcement = $derived.by(() => {
-    if (form?.announce) {
-      return form.announce;
-    }
-
-    if (rowsInFile === 0) {
-      return feedback.importStudents.announce;
-    }
-
-    return fillCounts(feedback.uploadCsv.announce, [rowsInFile]);
-  });
-
-  const rows = $derived<ImportRowResult[]>(
-    saved ? saved.rows : (preview?.rows ?? [])
-  );
-
-  
-  
-  const checks = $derived(rosterChecks(rows));
-  const committed = $derived(saved !== null);
-
-  
-  let savedNote = $state(false);
-
-  
-  $effect(() => {
-    if (!committed) {
-      savedNote = false;
-
-      return;
-    }
-
-    savedNote = true;
-
-    const timer = setTimeout(() => {
-      savedNote = false;
-    }, 3000);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  });
-
-  const previewForm = createForm(() => ({
-    defaultValues: { csv: csvText },
-    onSubmit: async ({ value }) => {
-      failure = (await submitValues("?/preview", value)) ?? "";
-    },
-    validators: { onSubmit: importCsvSchema },
-  }));
-
-  const isPreviewing = previewForm.useSelector((state) => state.isSubmitting);
-
-  const saveForm = createForm(() => ({
-    defaultValues: { csv: csvText },
-    onSubmit: async ({ value }) => {
-      failure = (await submitValues("?/save", value)) ?? "";
-    },
-    validators: { onSubmit: importCsvSchema },
-  }));
-
-  const isSaving = saveForm.useSelector((state) => state.isSubmitting);
-
-  const loadFile = async (next: File | null) => {
-    savedNote = false;
-
-    if (!next) {
-      csvText = "";
-      previewForm.setFieldValue("csv", "");
-      saveForm.setFieldValue("csv", "");
-
-      return;
-    }
-
-    csvText = await next.text();
-    previewForm.setFieldValue("csv", csvText);
-    saveForm.setFieldValue("csv", csvText);
-  };
-
-  
-  const saveRows = () => {
-    if (isSaving.current || isPreviewing.current) {
-      return;
-    }
-
-    saveForm.setFieldValue("csv", csvText);
-    void saveForm.handleSubmit();
-  };
-
-  const downloadTemplate = () => {
-    const blob = new Blob([`${csvColumns.join(",")}\n`], {
-      type: "text/csv;charset=utf-8",
-    });
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "student-import-template.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const statusTone = (status: string) => {
-    if (status === "created" || status === "updated") {
-      return "success";
-    }
-
-    if (status === "skipped") {
-      return "attention";
-    }
-
-    return "danger";
-  };
-
-  const columns = () => [
-    { key: "line", header: "Row", class: "tabular-nums", cell: lineCell, sortable: true },
-    { key: "studentId", header: "Student ID", class: "tabular-nums", cell: studentIdCell, sortable: true },
-    {
-      key: "status",
-      header: "State",
-      cell: stateCell,
-      sortable: true,
-      filterable: true,
-      filterLabel: (value: string) => value.charAt(0).toUpperCase() + value.slice(1),
-    },
-    { key: "error", header: "Error", cell: errorCell, class: "whitespace-normal" },
-  ];
+	const view = $derived(studentImportView(form));
 </script>
 
-{#snippet lineCell(row: ImportRowResult)}
-  {row.line}
-{/snippet}
+<svelte:head>
+	<title>Import students · Admin · Catalyst</title>
+</svelte:head>
 
-{#snippet studentIdCell(row: ImportRowResult)}
-  {row.studentId}
-{/snippet}
+<div class="flex flex-col gap-6">
+	<PageHeader title="Import students" description="Upload a CSV file to preview the rows. Save imports the valid rows.">
+		<Button href="/admin/students" variant="outline" class="min-h-11">
+			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
+			Back to students
+		</Button>
+	</PageHeader>
 
-{#snippet stateCell(row: ImportRowResult)}
-  <StatusBadge
-    label={row.status.charAt(0).toUpperCase() + row.status.slice(1)}
-    tone={statusTone(row.status)}
-  />
-{/snippet}
+	{#if form?.error}
+		<p
+			class="flex items-start gap-2.5 rounded-xl border border-state-danger-ink/40 bg-state-danger-soft px-4 py-3 text-sm font-medium text-state-danger-ink"
+			role="alert"
+		>
+			<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+			<span>{form.error}</span>
+		</p>
+	{/if}
 
-{#snippet errorCell(row: ImportRowResult)}
-  <span class="text-[13px] text-muted-foreground">
-    {row.errors.join(" ") || "No error."}
-  </span>
-{/snippet}
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="upload-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={Upload01Icon} class="size-4.5" />
+			</span>
+			<h2 id="upload-title" class="text-base font-semibold">Student CSV file</h2>
+		</div>
 
-<div class="grid gap-6">
-  <PageHeader
-    title="Import students"
-    description={`The file holds ${csvColumns.length} columns. The import writes records and enrollments, not sign-in accounts.`}
-  >
-    {#snippet breadcrumb()}
-      <Button href="/admin/students" variant="ghost" class="min-h-11 w-fit -ml-3">
-        Back to students
-      </Button>
-    {/snippet}
-    {#snippet actions()}
-      <Button variant="secondary" onclick={downloadTemplate}>Download the template</Button>
-    {/snippet}
-  </PageHeader>
+		<p class="mt-4 rounded-lg bg-muted/60 px-3 py-2.5 text-sm break-all text-muted-foreground">
+			The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email.
+		</p>
 
-  <ol aria-label="Import steps" class="flex flex-wrap items-center gap-2">
-    {#each steps as item (item.number)}
-      {@const done = step > item.number}
-      {@const current = step === item.number}
-      <li
-        aria-current={current ? "step" : undefined}
-        class={[
-          "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm",
-          current
-            ? "border-primary bg-primary-soft text-primary-ink"
-            : "border-border text-muted-foreground",
-        ].join(" ")}
-      >
-        <span
-          class={[
-            "grid size-5 place-items-center rounded-full text-[12px] font-semibold tabular-nums",
-            current || done ? "bg-primary text-primary-foreground" : "bg-muted",
-          ].join(" ")}
-        >
-          {done ? "✓" : item.number}
-        </span>
-        {item.label}
-      </li>
-      {#if item.number < steps.length}
-        <li aria-hidden="true" class="hidden text-muted-foreground sm:block">/</li>
-      {/if}
-    {/each}
-  </ol>
+		<form novalidate method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }}>
+			<Field>
+				<FieldLabel for="file">Student CSV file</FieldLabel>
+				<Input id="file" name="file" type="file" accept=".csv,text/csv" required />
+			</Field>
 
-  <ActionFeedback notice={notice?.tone === "error" ? notice : null} />
-  {#if failure}
-    <p class="text-sm text-destructive" role="alert">{failure}</p>
-  {/if}
-  <p role="status" class="sr-only">{announcement}</p>
+			<div class="flex flex-wrap gap-2 border-t border-border pt-4">
+				<Button type="submit" formaction="?/preview" variant="outline" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Previewing import…" : "Preview import"}
+				</Button>
+				<Button type="submit" formaction="?/save" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+					<HugeiconsIcon icon={FileCheckIcon} data-icon="inline-start" aria-hidden="true" />
+					{busy ? "Saving import…" : "Save import"}
+				</Button>
+			</div>
+		</form>
+	</section>
 
-  {#if loadedMessage}
-    <p class="text-sm text-muted-foreground">{loadedMessage}</p>
-  {/if}
+	{#if view}
+		<section aria-labelledby="import-summary-title" class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-live="polite">
+			<div class="flex items-center gap-3">
+				<span
+					class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
+					aria-hidden="true"
+				>
+					<HugeiconsIcon icon={ListChecksIcon} class="size-4.5" />
+				</span>
+				<div class="min-w-0">
+					<h2 id="import-summary-title" class="text-base font-semibold">{view.heading}</h2>
+					<p class="text-sm text-muted-foreground">{view.summary}</p>
+				</div>
+			</div>
 
-  <form
-    method="post"
-    action="?/preview"
-    novalidate
-    onsubmit={(event) => {
-      event.preventDefault();
-      if (!isPreviewing.current) {
-        void previewForm.handleSubmit();
-      }
-    }}
-    class="grid gap-6"
-  >
-    <input name="csv" type="hidden" value={csvText} />
+			<p class="mt-4 text-sm text-muted-foreground tabular-nums">
+				{view.countsLabel}
+			</p>
 
-    <section
-      class="grid gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
-      aria-labelledby="step-one"
-    >
-      <div class="grid gap-1">
-        <h2 id="step-one" class="text-lg font-semibold text-foreground">
-          Step 1: Choose a file
-        </h2>
-        <p class="text-sm text-muted-foreground">
-          CSV only, up to 5 MB. The first row holds the column names.
-        </p>
-      </div>
+			{#if view.failedLines.length > 0}
+				<ul class="mt-4 flex flex-col gap-1.5 rounded-lg border border-state-danger-ink/40 bg-state-danger-soft px-3 py-2.5 text-sm text-state-danger-ink">
+					{#each view.failedLines as failed (failed.line)}
+						<li class="flex items-start gap-2">
+							<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+							<span>{failed.text}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
 
-      <FileUpload
-        accept=".csv,text/csv"
-        description="The file holds the nine columns in the template."
-        id="student-csv"
-        label="CSV file"
-        maxSizeMb={5}
-        name=""
-        onSelect={(next) => void loadFile(next)}
-        bind:value={file}
-      />
-    </section>
+		{#snippet cell(row: RosterCheckRow, columnId: string)}
+			{@const entry = view.cell(row, columnId)}
+			{#if entry.kind === "numeric"}
+				<span class="tabular-nums">{entry.text}</span>
+			{:else if entry.kind === "primary"}
+				<span class="font-medium tabular-nums">{entry.text}</span>
+			{:else if entry.kind === "status"}
+				<StatusBadge label={entry.label} />
+			{:else if entry.kind === "text"}
+				{entry.text}
+			{/if}
+		{/snippet}
 
-    <FormActions>
-      <Button href="/admin/students" variant="secondary">Cancel</Button>
-      <div class="grid gap-1.5">
-        <Button type="submit" disabled={isPreviewing.current || csvText.trim() === ""}>
-          Preview the rows
-        </Button>
-        {#if csvText.trim() === ""}
-          <p class="text-[13px] text-muted-foreground sm:text-right">
-            Choose a CSV file to preview the rows.
-          </p>
-        {/if}
-      </div>
-    </FormActions>
-  </form>
-
-  {#if rows.length > 0}
-    <section
-      class="grid gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5"
-      aria-labelledby="step-two"
-    >
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <div class="grid gap-1">
-          <h2 id="step-two" class="text-lg font-semibold text-foreground">
-            Step {committed ? 3 : 2}: {committed ? "Result" : "Preview"}
-          </h2>
-          <p class="text-sm text-muted-foreground">
-            {committed
-              ? "The valid rows are written. The failed rows stay below with their reason."
-              : "No row is written until you save."}
-          </p>
-        </div>
-        <div class="grid gap-1">
-          <p class="text-sm text-muted-foreground tabular-nums">
-            {checks.valid} valid · {checks.failed} errors · {checks.duplicate} duplicate
-          </p>
-          {#if savedNote}
-            <p class="text-sm font-medium text-success-ink" role="status">Saved.</p>
-          {/if}
-        </div>
-      </div>
-
-      <DataTable
-        caption="Import rows"
-        captionHidden
-        columns={columns()}
-        frame={false}
-        getRowId={(row) => String(row.line)}
-        rows={rows}
-      />
-
-      <section
-        aria-labelledby="roster-checks-title"
-        class="grid gap-2 rounded-lg border border-border bg-surface-subtle p-3"
-        id="roster-checks"
-      >
-        <h3 id="roster-checks-title" class="text-sm font-semibold text-foreground">
-          {committed ? "Counts after the commit" : "Checks before the import"}
-        </h3>
-        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-          <div><dt class="text-muted-foreground">Rows read</dt><dd class="font-semibold tabular-nums">{checks.rows}</dd></div>
-          <div><dt class="text-muted-foreground">Ready</dt><dd class="font-semibold tabular-nums">{checks.valid}</dd></div>
-          <div><dt class="text-muted-foreground">Failed</dt><dd class="font-semibold tabular-nums">{checks.failed}</dd></div>
-          <div><dt class="text-muted-foreground">Duplicate IDs</dt><dd class="font-semibold tabular-nums">{checks.duplicate}</dd></div>
-        </dl>
-        <p class="text-[13px] text-muted-foreground">{checks.summary}</p>
-
-        {#if checks.failedRows.length > 0}
-          <ul aria-label="Failed checks" class="grid gap-1">
-            {#each checks.failedRows as failure (failure.line)}
-              <li class="text-sm text-foreground">
-                Row {failure.line} · {failure.studentId} · {failure.reason}
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-
-      {#if preview}
-        <form
-          method="post"
-          action="?/save"
-          novalidate
-          onsubmit={(event) => {
-            event.preventDefault();
-            saveRows();
-          }}
-        >
-          <input name="csv" type="hidden" value={csvText} />
-          <FormActions>
-            <Button href="/admin/students" variant="secondary">Choose another file</Button>
-            <div class="grid gap-1.5">
-              <Button
-                type="button"
-                disabled={isSaving.current || isPreviewing.current || preview.valid === 0}
-                onclick={saveRows}
-              >
-                Save valid rows
-              </Button>
-              {#if preview.valid === 0}
-                <p class="text-[13px] text-muted-foreground sm:text-right">
-                  There are no valid rows to save.
-                </p>
-              {/if}
-            </div>
-          </FormActions>
-        </form>
-      {:else}
-        <FormActions>
-          <Button href="/admin/students">Back to students</Button>
-        </FormActions>
-      {/if}
-    </section>
-  {:else if step > 1}
-    <EmptyState
-      title="No row to preview."
-      description="Choose a CSV file that holds the nine columns."
-    />
-  {/if}
+		<FlexibleTable
+			rows={view.rows}
+			columns={view.columns}
+			rowKey={importRowKey}
+			{cell}
+			label="Import preview"
+			statusColumn="status"
+		/>
+	{/if}
 </div>

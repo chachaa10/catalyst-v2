@@ -1,7 +1,6 @@
 <script lang="ts">
 	import * as Sheet from "#lib/components/ui/sheet/index.js";
-	import { cn } from '#lib/utils.js';
-import type { WithElementRef } from '#lib/utils.js';
+	import { cn, type WithElementRef } from "#lib/utils.js";
 	import { SIDEBAR_WIDTH_MOBILE } from "./constants.js";
 	import { useSidebar } from "./context.svelte.js";
 	import type { HTMLAttributes } from "svelte/elements";
@@ -20,32 +19,7 @@ import type { WithElementRef } from '#lib/utils.js';
 		collapsible?: "offcanvas" | "icon" | "none";
 	} = $props();
 
-	interface SidebarContext {
-		isMobile: boolean;
-		openMobile: boolean;
-		setOpenMobile: (value: boolean) => void;
-		state: "expanded" | "collapsed";
-	}
-
-	const isSidebarContext = (value: unknown): value is SidebarContext =>
-		typeof value === "object" &&
-		value !== null &&
-		"isMobile" in value &&
-		typeof value.isMobile === "boolean" &&
-		"openMobile" in value &&
-		typeof value.openMobile === "boolean" &&
-		"setOpenMobile" in value &&
-		typeof value.setOpenMobile === "function" &&
-		"state" in value &&
-		(value.state === "expanded" || value.state === "collapsed");
-
-	const context = useSidebar();
-
-	if (!isSidebarContext(context)) {
-		throw new Error("Sidebar context is missing.");
-	}
-
-	const sidebar = context;
+	const sidebar = useSidebar();
 </script>
 
 {#if collapsible === "none"}
@@ -92,7 +66,7 @@ import type { WithElementRef } from '#lib/utils.js';
 		data-side={side}
 		data-slot="sidebar"
 	>
-		
+		<!-- This is what handles the sidebar gap on desktop -->
 		<div
 			data-slot="sidebar-gap"
 			class={cn(
@@ -109,6 +83,7 @@ import type { WithElementRef } from '#lib/utils.js';
 			data-side={side}
 			class={cn(
 				"fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:start-0 data-[side=left]:group-data-[collapsible=offcanvas]:start-[calc(var(--sidebar-width)_*_-1)] data-[side=right]:end-0 data-[side=right]:group-data-[collapsible=offcanvas]:end-[calc(var(--sidebar-width)_*_-1)] md:flex",
+				// Adjust the padding for floating and inset variants.
 				variant === "floating" || variant === "inset"
 					? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)_+_(--spacing(4))_+_2px)]"
 					: "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-e group-data-[side=right]:border-s",

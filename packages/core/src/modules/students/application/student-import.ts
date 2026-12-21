@@ -1,4 +1,3 @@
-import { authorize } from "@core/modules/identity/identity.public";
 import type {
   CsvRecord,
   ImportPreview,
@@ -13,17 +12,15 @@ import {
   splitSectionCourse,
 } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
-import { AppError } from "@core/shared/errors";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import { studentValidationError } from "./student-errors";
+import { recordStudentAudits } from "./student-event-recording";
+import { authorizeStudent, inStudentTransaction } from "./transaction";
 import { validateProgramYear, validateStudentFields } from "./validation";
 
 type StudentsRepositoryContract = Parameters<typeof StudentsRepository.of>[0];
-
-const csvFailure: (message: string) => Effect.Effect<never, AppError> = (
-  message
-) => Effect.fail(new AppError({ code: "VALIDATION", message }));
 
 const cell = (record: CsvRecord, index: number) =>
   record.cells[index]?.trim() ?? "";
@@ -98,17 +95,46 @@ const resolveExisting = (
       const owner = yield* repository.findStudentByEmail(email);
 
       if (owner && owner.id !== existing?.id) {
-        errors.push("This email belongs to another student.");
+        errors.push("This email is already in use.");
       }
     }
 
     return existing;
   });
 
+const duplicateFailure = (
+  record: CsvRecord,
+  studentId: string,
+  email: string,
+  seen: Set<string>,
+  seenEmails: Set<string>
+) => {
+  if (seen.has(studentId)) {
+    return failedRow(
+      record,
+      studentId,
+      ["This student ID appears twice in the file."],
+      "skipped"
+    );
+  }
+
+  if (email.length > 0 && seenEmails.has(email)) {
+    return failedRow(
+      record,
+      studentId,
+      ["This email appears twice in the file."],
+      "skipped"
+    );
+  }
+
+  return null;
+};
+
 const resolveRow = (
   repository: StudentsRepositoryContract,
   record: CsvRecord,
-  seen: Set<string>
+  seen: Set<string>,
+  seenEmails: Set<string>
 ) =>
   Effect.gen(function* resolveRowEffect() {
     const studentId = cell(record, 0);
@@ -119,18 +145,23 @@ const resolveRow = (
       ]);
     }
 
-    if (seen.has(studentId)) {
-      return failedRow(
-        record,
-        studentId,
-        ["This student ID appears twice in the file."],
-        "skipped"
-      );
+    const email = cell(record, 8).toLowerCase();
+
+    const duplicate = duplicateFailure(
+      record,
+      studentId,
+      email,
+      seen,
+      seenEmails
+    );
+
+    if (duplicate) {
+      return duplicate;
     }
 
     seen.add(studentId);
+    seenEmails.add(email);
 
-    const email = cell(record, 8).toLowerCase();
     const yearLevel = Number(cell(record, 5));
 
     const errors = validateStudentFields({
@@ -198,11 +229,12 @@ const resolveRows = (
 ) =>
   Effect.gen(function* resolveRowsEffect() {
     const seen = new Set<string>();
+    const seenEmails = new Set<string>();
     const results: ImportRowResult[] = [];
     const rows: ImportSaveRow[] = [];
 
     for (const record of records) {
-      const outcome = yield* resolveRow(repository, record, seen);
+      const outcome = yield* resolveRow(repository, record, seen, seenEmails);
       results.push(outcome.result);
 
       if (outcome.row) {
@@ -218,7 +250,7 @@ const countStatus = (results: ImportRowResult[], status: string) =>
 
 export const previewStudentImport = Effect.fn("students.previewStudentImport")(
   function* previewStudentImport(input: { actor: Actor; csv: string }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "import",
       actor: input.actor,
       resource: "student",
@@ -227,7 +259,7 @@ export const previewStudentImport = Effect.fn("students.previewStudentImport")(
     const parsed = parseStudentCsv(input.csv);
 
     if (!parsed.ok) {
-      return yield* csvFailure(parsed.error);
+      return yield* studentValidationError(parsed.reason);
     }
 
     const repository = yield* StudentsRepository;
@@ -246,7 +278,7 @@ export const previewStudentImport = Effect.fn("students.previewStudentImport")(
 
 export const importStudents = Effect.fn("students.importStudents")(
   function* importStudents(input: { actor: Actor; csv: string }) {
-    yield* authorize({
+    yield* authorizeStudent({
       action: "import",
       actor: input.actor,
       resource: "student",
@@ -255,18 +287,28 @@ export const importStudents = Effect.fn("students.importStudents")(
     const parsed = parseStudentCsv(input.csv);
 
     if (!parsed.ok) {
-      return yield* csvFailure(parsed.error);
+      return yield* studentValidationError(parsed.reason);
     }
 
     const repository = yield* StudentsRepository;
     const { results, rows } = yield* resolveRows(repository, parsed.records);
 
     if (rows.length > 0) {
-      yield* repository.saveImportRows({
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        rows,
-      });
+      yield* inStudentTransaction(
+        "could_not_save_the_import_rows",
+        Effect.gen(function* saveImportRowsTransaction() {
+          const auditEvents = yield* repository.saveImportRows({
+            actorId: input.actor.userId,
+            actorRole: input.actor.role,
+            rows,
+          });
+
+          yield* recordStudentAudits(
+            auditEvents,
+            "could_not_save_the_import_rows"
+          );
+        })
+      );
     }
 
     return {

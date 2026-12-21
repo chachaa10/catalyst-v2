@@ -1,91 +1,145 @@
-import { z } from "zod";
+import { Schema } from "effect";
 
-import { ojtTemplateKinds } from "./domain/ojt-template";
+import { ojtTemplateKinds } from "./domain/ojt-template.js";
 
-export const ojtTemplateKindSchema = z.enum(ojtTemplateKinds);
+export const ojtTemplateKindSchema = Schema.Literals(ojtTemplateKinds);
 
-export const placementIdQuerySchema = z.object({
-  placementId: z.string().trim().min(1),
+export const placementIdQuerySchema = Schema.Struct({
+  placementId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const reportIdQuerySchema = z.object({
-  reportId: z.string().trim().min(1),
+export const reportIdQuerySchema = Schema.Struct({
+  reportId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export const openTemplateSchema = z.object({
+export const openTemplateSchema = Schema.Struct({
   kind: ojtTemplateKindSchema,
 });
 
-export const publishTemplateSchema = z.object({
-  documentId: z.string().trim().min(1, "Attach the template file."),
-  instructions: z
-    .string()
-    .trim()
-    .min(10, "Write the instructions with 10 characters or more.")
-    .max(2000),
+export const publishTemplateSchema = Schema.Struct({
+  documentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  instructions: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(10),
+      Schema.isMaxLength(2000)
+    )
+  ),
   kind: ojtTemplateKindSchema,
-  sectionCourseId: z.string().trim().min(1),
+  sectionCourseId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type OpenTemplatePayload = z.infer<typeof openTemplateSchema>;
+export type OpenTemplatePayload = Schema.Schema.Type<typeof openTemplateSchema>;
 
-export type PublishTemplatePayload = z.infer<typeof publishTemplateSchema>;
+export type PublishTemplatePayload = Schema.Schema.Type<
+  typeof publishTemplateSchema
+>;
 
-export const postAnnouncementSchema = z.object({
-  body: z
-    .string()
-    .trim()
-    .min(10, "Write the notice with 10 characters or more.")
-    .max(2000),
-  endsAt: z.string().trim().optional(),
-  sectionCourseId: z.string().trim().min(1),
-  title: z
-    .string()
-    .trim()
-    .min(3, "Write a title with 3 characters or more.")
-    .max(120),
+export const postAnnouncementSchema = Schema.Struct({
+  body: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(10),
+      Schema.isMaxLength(2000)
+    )
+  ),
+  endsAt: Schema.optional(Schema.String.pipe(Schema.check(Schema.isTrimmed()))),
+  requiresAcknowledgment: Schema.optional(Schema.Boolean),
+  sectionCourseId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  title: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(3),
+      Schema.isMaxLength(120)
+    )
+  ),
 });
 
-export const updateAnnouncementSchema = z.object({
-  announcementId: z.string().trim().min(1),
-  body: z.string().trim().min(10).max(2000).optional(),
-  endsAt: z.string().trim().nullable().optional(),
-  title: z.string().trim().min(3).max(120).optional(),
+export const updateAnnouncementSchema = Schema.Struct({
+  announcementId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  body: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(10),
+        Schema.isMaxLength(2000)
+      )
+    )
+  ),
+  endsAt: Schema.optional(
+    Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isTrimmed())))
+  ),
+  requiresAcknowledgment: Schema.optional(Schema.Boolean),
+  title: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(3),
+        Schema.isMaxLength(120)
+      )
+    )
+  ),
 });
 
-export const removeAnnouncementSchema = z.object({
-  announcementId: z.string().trim().min(1),
-  reason: z
-    .string()
-    .trim()
-    .min(5, "Write a reason with 5 characters or more.")
-    .max(500),
+export const removeAnnouncementSchema = Schema.Struct({
+  announcementId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(5),
+      Schema.isMaxLength(500)
+    )
+  ),
 });
 
-export type PostAnnouncementPayload = z.infer<typeof postAnnouncementSchema>;
+export type PostAnnouncementPayload = Schema.Schema.Type<
+  typeof postAnnouncementSchema
+>;
 
-export type RemoveAnnouncementPayload = z.infer<
+export type RemoveAnnouncementPayload = Schema.Schema.Type<
   typeof removeAnnouncementSchema
 >;
 
-export type UpdateAnnouncementPayload = z.infer<
+export type UpdateAnnouncementPayload = Schema.Schema.Type<
   typeof updateAnnouncementSchema
 >;
 
-export const reassignPlacementAdviserSchema = z.object({
-  adviserId: z.string().trim().min(1, "Choose the new adviser."),
-  placementId: z.string().trim().min(1),
-  reason: z
-    .string()
-    .trim()
-    .min(5, "Write a reason with 5 characters or more.")
-    .max(500),
+export const reassignPlacementAdviserSchema = Schema.Struct({
+  adviserId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  placementId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(5),
+      Schema.isMaxLength(500)
+    )
+  ),
 });
 
-export const warSubmissionsQuerySchema = z.object({
-  reportId: z.string().trim().min(1),
+export const warSubmissionsQuerySchema = Schema.Struct({
+  reportId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
-export type ReassignPlacementAdviserPayload = z.infer<
+export type ReassignPlacementAdviserPayload = Schema.Schema.Type<
   typeof reassignPlacementAdviserSchema
 >;

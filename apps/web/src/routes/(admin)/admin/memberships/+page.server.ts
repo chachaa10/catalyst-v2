@@ -1,23 +1,50 @@
 import { listMemberships } from "@catalyst-v2/core/organizations";
 
-import { runtime } from "#lib/server/runtime.server.js";
+import {
+  pageOf,
+  pageSlice,
+  paramOf,
+  readOf,
+  sizeOf,
+} from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const statuses = ["pending", "active", "revoked"] as const;
-
-const toStatus = (value: string) => statuses.find((status) => status === value);
+const membershipStatuses = ["pending", "active", "revoked"] as const;
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
-  const search = (url.searchParams.get("search") ?? "").trim();
-  const status = toStatus(url.searchParams.get("status") ?? "");
 
-  const memberships = await runtime.runPromise(
-    status === undefined
-      ? listMemberships({ actor, search })
-      : listMemberships({ actor, search, status })
+  const search = paramOf(url, "search");
+  const statusParameter = paramOf(url, "status");
+
+  const statusValue = membershipStatuses.find(
+    (value) => value === statusParameter
   );
 
-  return { memberships, search, status: status ?? "" };
+  const status = statusValue ?? "";
+
+  const input: Parameters<typeof listMemberships>[0] = { actor, search };
+
+  if (statusValue !== undefined) {
+    input.status = statusValue;
+  }
+
+  const result = await runServerEffect(listMemberships(input));
+
+  const rows = result.ok ? result.value : [];
+
+  const sliced = pageSlice(
+    rows,
+    pageOf(url.searchParams.get("page")),
+    sizeOf(url.searchParams.get("size"))
+  );
+
+  return {
+    memberships: readOf(result),
+    page: sliced,
+    search,
+    status,
+  };
 }) satisfies PageServerLoad;

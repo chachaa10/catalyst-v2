@@ -13,9 +13,6 @@ jobs:
   static:
     name: Static checks (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     strategy:
       fail-fast: false
       matrix:
@@ -24,17 +21,21 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
+      - name: Read Bun version from package.json
+        id: bun_version
+        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: ${{ steps.bun_version.outputs.version }}
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile
 
-      - name: Patch Oxlint with Effect diagnostics
+      - name: Patch TypeScript and Oxlint with Effect diagnostics
         if: matrix.check == 'lint'
-        run: bunx effect-tsgo patch --no-typescript --oxlint
+        run: bunx effect-tsgo patch --typescript --oxlint
 
       - name: Write the placeholder environment
         run: cp .github/ci.env apps/web/.env.local
@@ -43,13 +44,13 @@ jobs:
         if: matrix.check == 'lint'
         run: bun run db:generate
 
-      - name: Run type-aware Oxlint, Oxfmt, and native tags checks
+      - name: Run Oxlint, Oxfmt, Svelte lint, native tags, and dead-code checks
         if: matrix.check == 'lint'
         run: bun run check
 
       - name: Run TypeScript and Svelte checks
         if: matrix.check == 'types'
-        run: bun run check-types
+        run: bun run typecheck
 
   check:
     name: Lint, format, and types
@@ -67,9 +68,6 @@ jobs:
     name: Unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     services:
       postgres:
         image: postgres:17
@@ -78,16 +76,20 @@ jobs:
           POSTGRES_USER: postgres
         ports:
           - 5432:5432
-        options: "--health-cmd \"pg_isready -U postgres\" --health-interval 5s \
-          --health-timeout 5s --health-retries 10"
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
 
+      - name: Read Bun version from package.json
+        id: bun_version
+        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: ${{ steps.bun_version.outputs.version }}
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile
@@ -101,17 +103,13 @@ jobs:
       - name: Run the unit and integration tests
         env:
           NODE_ENV: test
-          TEST_DATABASE_URL: >-
-            postgresql://postgres:postgres@localhost:5432/postgres
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: bun run test:unit -- --run
 
   e2e-shard:
     name: Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: chalexs-projects-c483198c
     strategy:
       fail-fast: false
       matrix:
@@ -124,16 +122,20 @@ jobs:
           POSTGRES_USER: postgres
         ports:
           - 5432:5432
-        options: "--health-cmd \"pg_isready -U postgres\" --health-interval 5s \
-          --health-timeout 5s --health-retries 10"
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - name: Check out the repository
         uses: actions/checkout@v5
 
+      - name: Read Bun version from package.json
+        id: bun_version
+        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.5
+          bun-version: ${{ steps.bun_version.outputs.version }}
 
       - name: Install the dependencies
         run: bun install --frozen-lockfile
@@ -152,8 +154,7 @@ jobs:
       - name: Run the browser journeys
         env:
           E2E_DATABASE_NAME: catalyst_e2e_ci_${{ matrix.shard }}
-          E2E_DATABASE_URL: >-
-            postgresql://postgres:postgres@localhost:5432/postgres
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: bunx playwright test --shard="$PLAYWRIGHT_SHARD"
 

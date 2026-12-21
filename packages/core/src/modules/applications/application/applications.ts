@@ -3,26 +3,119 @@ import type {
   InterviewMode,
 } from "@core/modules/applications/domain/application-policy";
 import {
-  consentText,
+  coverNoteMaxLength,
   employerReviewStatuses,
+  endorsementMaxBytes,
   offerDeadlineIsValid,
   reasonMaxLength,
   reasonMinLength,
+  resumeMaxBytes,
 } from "@core/modules/applications/domain/application-policy";
+import { recordAuditEvent } from "@core/modules/audit/audit.public";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
-import type { Actor } from "@core/shared/actor";
 import {
-  forbiddenError,
-  notFoundError,
-  validationError,
-} from "@core/shared/errors";
+  queueStudentNotice,
+  studentNoticeTemplates,
+} from "@core/modules/notifications/notifications.public";
+import type { Actor } from "@core/shared/actor";
+import { mapTransactionFailure } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
 
-import { ApplicationsRepository } from "./ports/applications-repository";
+import type {
+  ApplicationDatabaseReason,
+  ApplicationError,
+} from "./application-errors";
+import {
+  applicationDatabaseError,
+  applicationErrorFromIdentity,
+  applicationForbiddenError,
+  applicationNotFoundError,
+  applicationValidationError,
+} from "./application-errors";
+import { ApplicationReviewPort } from "./ports/application-review-port";
+import { ApplicationSubmissionPort } from "./ports/application-submission-port";
+import type { ApplicationAuditEvent } from "./ports/applications-ports";
+import { OfferManagementPort } from "./ports/offer-management-port";
+import { StudentApplicationPort } from "./ports/student-application-port";
+import { StudentDocumentPort } from "./ports/student-document-port";
+import { StudentOfferPort } from "./ports/student-offer-port";
 
-const failWith = <E>(make: (message: string) => E, message: string) =>
-  Effect.fail({ message }).pipe(Effect.mapError(() => make(message)));
+const authorizeApplication = (input: AuthorizeInput) =>
+  authorize(input).pipe(Effect.mapError(applicationErrorFromIdentity));
+
+const inApplicationTransaction = <A, R>(
+  reason: ApplicationDatabaseReason,
+  effect: Effect.Effect<A, ApplicationError, R>
+) =>
+  mapTransactionFailure(effect, (cause) =>
+    applicationDatabaseError(reason, cause)
+  );
+
+const recordApplicationAudits = (
+  events: readonly ApplicationAuditEvent[],
+  reason: ApplicationDatabaseReason
+) =>
+  Effect.forEach(
+    events,
+    (event) =>
+      recordAuditEvent(event).pipe(
+        Effect.mapError((cause) => applicationDatabaseError(reason, cause))
+      ),
+    { discard: true }
+  );
+
+const expireDueOffersInTransaction = (input: {
+  actorId: string | null;
+  actorRole: string | null;
+  now: Date;
+  reason: ApplicationDatabaseReason;
+}) =>
+  Effect.gen(function* expireDueOffersEffect() {
+    const repository = yield* OfferManagementPort;
+
+    const records = yield* repository.expireOffers({
+      actorId: input.actorId ?? "",
+      actorRole: input.actorRole ?? "system",
+      now: input.now,
+    });
+
+    for (const record of records) {
+      yield* recordAuditEvent({
+        action: "offer.expire",
+        actorId: input.actorId,
+        actorRole: input.actorRole ?? "system",
+        metadata: {
+          applicationId: record.applicationId,
+          responseDeadline: record.responseDeadline,
+        },
+        outcome: "done",
+        targetId: record.offerId,
+        targetType: "offer",
+      }).pipe(
+        Effect.mapError((cause) =>
+          applicationDatabaseError(input.reason, cause)
+        )
+      );
+
+      yield* queueStudentNotice({
+        recipient: {
+          email: record.recipientEmail,
+          userId: record.recipientUserId,
+        },
+        relatedId: record.offerId,
+        relatedType: "offer",
+        template: studentNoticeTemplates.offerExpired,
+        variables: { status: "expired" },
+      }).pipe(
+        Effect.mapError((cause) =>
+          applicationDatabaseError(input.reason, cause)
+        )
+      );
+    }
+
+    return records;
+  });
 
 const companyScope = (actor: Actor) =>
   actor.scopeType === "company" &&
@@ -45,11 +138,13 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
   function* applyToPosting(input: {
     actor: Actor;
     consent: boolean;
+    coverNote?: string | null;
     endorsementDocumentId: string;
     postingId: string;
     resumeDocumentId: string;
+    sharingAcknowledged?: boolean;
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "create",
       actor: input.actor,
       resource: "application",
@@ -58,28 +153,51 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
     });
 
     if (!input.consent) {
-      return yield* failWith(validationError, consentText);
+      return yield* applicationValidationError("consent_required");
+    }
+
+    if (input.sharingAcknowledged !== true) {
+      return yield* applicationValidationError(
+        "sharing_acknowledgment_required"
+      );
     }
 
     if (
       input.resumeDocumentId.trim().length === 0 ||
       input.endorsementDocumentId.trim().length === 0
     ) {
-      return yield* failWith(
-        validationError,
-        "Attach the resume and the adviser-signed endorsement letter."
-      );
+      return yield* applicationValidationError("documents_required");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const coverNote = input.coverNote?.trim() ?? "";
 
-    return yield* repository.apply({
-      actorId: input.actor.userId,
-      consent: true,
-      endorsementDocumentId: input.endorsementDocumentId.trim(),
-      postingId: input.postingId.trim(),
-      resumeDocumentId: input.resumeDocumentId.trim(),
-    });
+    if (coverNote.length > coverNoteMaxLength) {
+      return yield* applicationValidationError("cover_note_too_long");
+    }
+
+    const repository = yield* ApplicationSubmissionPort;
+
+    return yield* inApplicationTransaction(
+      "submit_application",
+      Effect.gen(function* submitApplicationEffect() {
+        const outcome = yield* repository.apply({
+          actorId: input.actor.userId,
+          consent: true,
+          coverNote: coverNote.length === 0 ? null : coverNote,
+          endorsementDocumentId: input.endorsementDocumentId.trim(),
+          postingId: input.postingId.trim(),
+          resumeDocumentId: input.resumeDocumentId.trim(),
+          sharingAcknowledged: true,
+        });
+
+        yield* recordApplicationAudits(
+          outcome.auditEvents,
+          "submit_application"
+        );
+
+        return outcome.application;
+      })
+    );
   }
 );
 
@@ -90,20 +208,32 @@ export const withdrawApplication = Effect.fn(
   applicationId: string;
   reason?: string | null;
 }) {
-  yield* authorize({
+  yield* authorizeApplication({
     action: "withdraw",
     actor: input.actor,
     resource: "application",
     targetId: input.applicationId,
     targetType: "application",
   });
-  const repository = yield* ApplicationsRepository;
+  const repository = yield* ApplicationSubmissionPort;
 
-  return yield* repository.withdrawApplication({
-    actor: input.actor,
-    applicationId: input.applicationId,
-    reason: trimmedOrNull(input.reason),
-  });
+  return yield* inApplicationTransaction(
+    "withdraw_application",
+    Effect.gen(function* withdrawApplicationEffect() {
+      const outcome = yield* repository.withdrawApplication({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        reason: trimmedOrNull(input.reason),
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "withdraw_application"
+      );
+
+      return outcome.application;
+    })
+  );
 });
 
 export const reviewApplication = Effect.fn("applications.reviewApplication")(
@@ -123,22 +253,31 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
       targetType: "application",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
     if (!employerReviewStatuses.includes(input.status)) {
-      return yield* failWith(validationError, "Choose a review state.");
+      return yield* applicationValidationError("review_status_invalid");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
-    return yield* repository.reviewApplication({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      note: trimmedOrNull(input.note),
-      status: input.status,
-    });
+    return yield* inApplicationTransaction(
+      "save_review",
+      Effect.gen(function* reviewApplicationEffect() {
+        const outcome = yield* repository.reviewApplication({
+          actor: input.actor,
+          applicationId: input.applicationId,
+          note: trimmedOrNull(input.note),
+          status: input.status,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "save_review");
+
+        return outcome.application;
+      })
+    );
   }
 );
 
@@ -160,29 +299,38 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
       targetType: "application",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
     const parsedScheduledAt = DateTime.make(input.scheduledAt);
 
     if (Option.isNone(parsedScheduledAt)) {
-      return yield* failWith(validationError, "Enter the interview time.");
+      return yield* applicationValidationError("interview_time_invalid");
     }
 
     const scheduledAt = DateTime.toDate(parsedScheduledAt.value);
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
-    return yield* repository.addInterview({
-      actor: input.actor,
-      interview: {
-        applicationId: input.applicationId,
-        mode: input.mode,
-        notes: trimmedOrNull(input.notes),
-        scheduledAt,
-      },
-    });
+    return yield* inApplicationTransaction(
+      "record_interview",
+      Effect.gen(function* scheduleInterviewEffect() {
+        const outcome = yield* repository.addInterview({
+          actor: input.actor,
+          interview: {
+            applicationId: input.applicationId,
+            mode: input.mode,
+            notes: trimmedOrNull(input.notes),
+            scheduledAt,
+          },
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "record_interview");
+
+        return outcome.application;
+      })
+    );
   }
 );
 
@@ -202,7 +350,7 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
       targetType: "offer",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
 
@@ -212,21 +360,29 @@ export const sendOffer = Effect.fn("applications.sendOffer")(
       Option.isNone(parsedDeadline) ||
       !offerDeadlineIsValid(DateTime.toDate(parsedDeadline.value))
     ) {
-      return yield* failWith(
-        validationError,
-        "Enter a response deadline in the future."
+      return yield* applicationValidationError(
+        "offer_deadline_future_required"
       );
     }
 
     const responseDeadline = DateTime.toDate(parsedDeadline.value);
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* OfferManagementPort;
 
-    return yield* repository.sendOffer({
-      actor: input.actor,
-      applicationId: input.applicationId,
-      responseDeadline,
-    });
+    return yield* inApplicationTransaction(
+      "send_offer",
+      Effect.gen(function* sendOfferEffect() {
+        const outcome = yield* repository.sendOffer({
+          actor: input.actor,
+          applicationId: input.applicationId,
+          responseDeadline,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "send_offer");
+
+        return { application: outcome.application, offer: outcome.offer };
+      })
+    );
   }
 );
 
@@ -246,54 +402,99 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
       targetType: "offer",
     };
 
-    yield* authorize(
+    yield* authorizeApplication(
       scope === null ? authorization : { ...authorization, scope }
     );
     const reason = input.reason.trim();
 
     if (reason.length < reasonMinLength) {
-      return yield* failWith(
-        validationError,
-        `Write a reason with ${reasonMinLength} characters or more.`
-      );
+      return yield* applicationValidationError("reason_too_short");
     }
 
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* OfferManagementPort;
 
-    return yield* repository.withdrawOffer({
-      actor: input.actor,
-      offerId: input.offerId,
-      reason: reason.slice(0, reasonMaxLength),
-    });
+    return yield* inApplicationTransaction(
+      "withdraw_offer",
+      Effect.gen(function* withdrawOfferEffect() {
+        const outcome = yield* repository.withdrawOffer({
+          actor: input.actor,
+          offerId: input.offerId,
+          reason: reason.slice(0, reasonMaxLength),
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "withdraw_offer");
+
+        return { application: outcome.application, offer: outcome.offer };
+      })
+    );
   }
 );
 
 export const respondToOffer = Effect.fn("applications.respondToOffer")(
   function* respondToOffer(input: {
+    acknowledged?: boolean;
     actor: Actor;
     offerId: string;
+    reason?: string | null;
     response: "accept" | "decline";
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "respond",
       actor: input.actor,
       resource: "offer",
       targetId: input.offerId,
       targetType: "offer",
     });
-    const repository = yield* ApplicationsRepository;
 
-    return yield* repository.respondOffer({
-      actor: input.actor,
-      offerId: input.offerId,
-      response: input.response,
-    });
+    if (input.response === "accept" && input.acknowledged !== true) {
+      return yield* applicationValidationError(
+        "offer_acceptance_acknowledgment_required"
+      );
+    }
+
+    const reason = input.reason?.trim() ?? "";
+
+    if (reason.length > reasonMaxLength) {
+      return yield* applicationValidationError("reason_too_long");
+    }
+
+    const repository = yield* OfferManagementPort;
+
+    return yield* inApplicationTransaction(
+      "answer_offer",
+      Effect.gen(function* respondToOfferEffect() {
+        const now = yield* DateTime.nowAsDate;
+
+        yield* expireDueOffersInTransaction({
+          actorId: null,
+          actorRole: "system",
+          now,
+          reason: "answer_offer",
+        });
+
+        const outcome = yield* repository.respondOffer({
+          acknowledged: input.acknowledged === true,
+          actor: input.actor,
+          offerId: input.offerId,
+          reason: reason.length === 0 ? null : reason,
+          response: input.response,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "answer_offer");
+
+        return {
+          application: outcome.application,
+          confirmation: outcome.confirmation,
+          offer: outcome.offer,
+        };
+      })
+    );
   }
 );
 
 export const expireOffers = Effect.fn("applications.expireOffers")(
   function* expireOffers(input: { actor: Actor; now?: string | null }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "offer",
@@ -301,10 +502,7 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
     });
 
     if (input.actor.role !== "admin") {
-      return yield* failWith(
-        forbiddenError,
-        "The offer sweep belongs to the Admin job."
-      );
+      return yield* applicationForbiddenError("admin_sweep_only");
     }
 
     const now =
@@ -313,18 +511,29 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
         : DateTime.make(input.now);
 
     if (Option.isNone(now)) {
-      return yield* failWith(validationError, "Enter a valid cutoff time.");
+      return yield* applicationValidationError("cutoff_time_invalid");
     }
 
     const cutoff = DateTime.toDate(now.value);
 
-    const repository = yield* ApplicationsRepository;
+    const expired = yield* inApplicationTransaction(
+      "expire_offers",
+      expireDueOffersInTransaction({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        now: cutoff,
+        reason: "expire_offers",
+      })
+    );
 
-    const offers = yield* repository.expireOffers({
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      now: cutoff,
-    });
+    const expiredRecords = expired ?? [];
+
+    const offers = expiredRecords.map((record) => ({
+      applicationId: record.applicationId,
+      applicationStatus: record.applicationStatus,
+      offerId: record.offerId,
+      responseDeadline: record.responseDeadline,
+    }));
 
     return { expired: offers.length, now: cutoff.toISOString(), offers };
   }
@@ -336,13 +545,13 @@ export const listApplications = Effect.fn("applications.listApplications")(
     search: string;
     status?: ApplicationStatus;
   }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "application",
       targetType: "application",
     });
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     const query: Parameters<typeof repository.listApplications>[0] = {
       actor: input.actor,
@@ -359,14 +568,14 @@ export const listApplications = Effect.fn("applications.listApplications")(
 
 export const getApplication = Effect.fn("applications.getApplication")(
   function* getApplication(input: { actor: Actor; applicationId: string }) {
-    yield* authorize({
+    yield* authorizeApplication({
       action: "read",
       actor: input.actor,
       resource: "application",
       targetId: input.applicationId,
       targetType: "application",
     });
-    const repository = yield* ApplicationsRepository;
+    const repository = yield* ApplicationReviewPort;
 
     const application = yield* repository.getApplication({
       actor: input.actor,
@@ -374,9 +583,385 @@ export const getApplication = Effect.fn("applications.getApplication")(
     });
 
     if (!application) {
-      return yield* failWith(notFoundError, "Application not found.");
+      return yield* applicationNotFoundError("application");
     }
 
     return application;
   }
 );
+
+const requireStudentAccount = (actor: Actor) =>
+  actor.role === "student"
+    ? Effect.void
+    : Effect.fail(applicationForbiddenError("student_account_only"));
+
+export const listStudentApplications = Effect.fn(
+  "applications.listStudentApplications"
+)(function* listStudentApplications(input: { actor: Actor }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetType: "application",
+  });
+  const repository = yield* StudentApplicationPort;
+
+  return yield* inApplicationTransaction(
+    "read_your_applications",
+    Effect.gen(function* listStudentApplicationsEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_your_applications",
+      });
+
+      return yield* repository.listStudentApplications({ actor: input.actor });
+    })
+  );
+});
+
+export const getStudentPublicKey = Effect.fn(
+  "applications.getStudentPublicKey"
+)(function* getStudentPublicKey(input: { actor: Actor }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetType: "application",
+  });
+  const repository = yield* StudentApplicationPort;
+
+  return yield* repository.getStudentPublicKey({ actor: input.actor });
+});
+
+export const getStudentApplicationDetail = Effect.fn(
+  "applications.getStudentApplicationDetail"
+)(function* getStudentApplicationDetail(input: {
+  actor: Actor;
+  applicationId: string;
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.applicationId,
+    targetType: "application",
+  });
+  const repository = yield* StudentApplicationPort;
+
+  return yield* inApplicationTransaction(
+    "read_application",
+    Effect.gen(function* getStudentApplicationDetailEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_application",
+      });
+
+      return yield* repository.getStudentApplicationDetail({
+        actor: input.actor,
+        applicationId: input.applicationId,
+      });
+    })
+  );
+});
+
+export const getStudentApplyContext = Effect.fn(
+  "applications.getStudentApplyContext"
+)(function* getStudentApplyContext(input: { actor: Actor; postingId: string }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "create",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  });
+  const repository = yield* ApplicationSubmissionPort;
+
+  return yield* repository.getStudentApplyContext({
+    actor: input.actor,
+    postingId: input.postingId,
+  });
+});
+
+export const listStudentDocuments = Effect.fn(
+  "applications.listStudentDocuments"
+)(function* listStudentDocuments(input: { actor: Actor }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "document",
+    targetType: "document",
+  });
+  const repository = yield* StudentDocumentPort;
+
+  return yield* repository.listStudentDocuments({ actor: input.actor });
+});
+
+export const confirmInterviewAttendance = Effect.fn(
+  "applications.confirmInterviewAttendance"
+)(function* confirmInterviewAttendance(input: {
+  actor: Actor;
+  applicationId: string;
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.applicationId,
+    targetType: "application",
+  });
+  const repository = yield* StudentApplicationPort;
+
+  return yield* inApplicationTransaction(
+    "confirm_interview",
+    Effect.gen(function* confirmInterviewEffect() {
+      const outcome = yield* repository.confirmInterview({
+        actor: input.actor,
+        applicationId: input.applicationId,
+      });
+
+      yield* recordApplicationAudits(outcome.auditEvents, "confirm_interview");
+
+      return outcome.application;
+    })
+  );
+});
+
+export const requestInterviewReschedule = Effect.fn(
+  "applications.requestInterviewReschedule"
+)(function* requestInterviewReschedule(input: {
+  actor: Actor;
+  applicationId: string;
+  reason: string;
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.applicationId,
+    targetType: "application",
+  });
+  const reason = input.reason.trim();
+
+  if (reason.length < reasonMinLength) {
+    return yield* applicationValidationError("reason_too_short");
+  }
+
+  if (reason.length > reasonMaxLength) {
+    return yield* applicationValidationError("reason_too_long");
+  }
+
+  const repository = yield* StudentApplicationPort;
+
+  return yield* inApplicationTransaction(
+    "request_interview_time",
+    Effect.gen(function* requestInterviewRescheduleEffect() {
+      const outcome = yield* repository.requestInterviewReschedule({
+        actor: input.actor,
+        applicationId: input.applicationId,
+        reason,
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "request_interview_time"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const listStudentOffers = Effect.fn("applications.listStudentOffers")(
+  function* listStudentOffers(input: { actor: Actor }) {
+    yield* requireStudentAccount(input.actor);
+    yield* authorizeApplication({
+      action: "read",
+      actor: input.actor,
+      resource: "offer",
+      targetType: "offer",
+    });
+    const repository = yield* StudentOfferPort;
+
+    return yield* inApplicationTransaction(
+      "read_your_offers",
+      Effect.gen(function* listStudentOffersEffect() {
+        const now = yield* DateTime.nowAsDate;
+
+        yield* expireDueOffersInTransaction({
+          actorId: null,
+          actorRole: "system",
+          now,
+          reason: "read_your_offers",
+        });
+
+        return yield* repository.listStudentOffers({ actor: input.actor });
+      })
+    );
+  }
+);
+
+export const getStudentOfferDetail = Effect.fn(
+  "applications.getStudentOfferDetail"
+)(function* getStudentOfferDetail(input: { actor: Actor; offerId: string }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "offer",
+    targetId: input.offerId,
+    targetType: "offer",
+  });
+  const repository = yield* StudentOfferPort;
+
+  return yield* inApplicationTransaction(
+    "read_offer",
+    Effect.gen(function* getStudentOfferDetailEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "read_offer",
+      });
+
+      return yield* repository.getStudentOfferDetail({
+        actor: input.actor,
+        offerId: input.offerId,
+      });
+    })
+  );
+});
+
+export const compareStudentOffers = Effect.fn(
+  "applications.compareStudentOffers"
+)(function* compareStudentOffers(input: { actor: Actor; offerIds: string[] }) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "offer",
+    targetType: "offer",
+  });
+
+  if (input.offerIds.length > 3) {
+    return yield* applicationValidationError("offer_compare_limit");
+  }
+
+  const repository = yield* StudentOfferPort;
+
+  return yield* inApplicationTransaction(
+    "compare_offers",
+    Effect.gen(function* compareStudentOffersEffect() {
+      const now = yield* DateTime.nowAsDate;
+
+      yield* expireDueOffersInTransaction({
+        actorId: null,
+        actorRole: "system",
+        now,
+        reason: "compare_offers",
+      });
+
+      return yield* repository.compareStudentOffers({
+        actor: input.actor,
+        offerIds: input.offerIds,
+      });
+    })
+  );
+});
+
+export const getStudentApplicationDocument = Effect.fn(
+  "applications.getStudentApplicationDocument"
+)(function* getStudentApplicationDocument(input: {
+  actor: Actor;
+  applicationId: string;
+  documentId: string;
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "download",
+    actor: input.actor,
+    resource: "document",
+    targetId: input.documentId,
+    targetType: "document",
+  });
+  const repository = yield* StudentDocumentPort;
+
+  return yield* repository.getStudentApplicationDocument({
+    actor: input.actor,
+    applicationId: input.applicationId,
+    documentId: input.documentId,
+  });
+});
+
+export const recordStudentDocumentUpload = Effect.fn(
+  "applications.recordStudentDocumentUpload"
+)(function* recordStudentDocumentUpload(input: {
+  actor: Actor;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+  type: "endorsement_letter" | "resume";
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "upload",
+    actor: input.actor,
+    resource: "document",
+    targetType: "document",
+  });
+
+  if (
+    input.fileName.trim().length === 0 ||
+    input.fileName.length > 200 ||
+    input.fileName.includes("/") ||
+    input.fileName.includes("\\")
+  ) {
+    return yield* applicationValidationError("upload_file_name_missing");
+  }
+
+  if (!Number.isInteger(input.sizeBytes) || input.sizeBytes <= 0) {
+    return yield* applicationValidationError("upload_file_empty");
+  }
+
+  const maxBytes =
+    input.type === "resume" ? resumeMaxBytes : endorsementMaxBytes;
+
+  if (input.sizeBytes > maxBytes) {
+    return yield* applicationValidationError(
+      input.type === "resume" ? "resume_too_large" : "endorsement_too_large"
+    );
+  }
+
+  const repository = yield* StudentDocumentPort;
+
+  return yield* inApplicationTransaction(
+    "record_uploaded_file",
+    Effect.gen(function* recordStudentDocumentUploadEffect() {
+      const outcome = yield* repository.recordStudentDocumentUpload(input);
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "record_uploaded_file"
+      );
+
+      return { documentId: outcome.documentId, scanStatus: outcome.scanStatus };
+    })
+  );
+});

@@ -1,571 +1,184 @@
-enum PlacementStatus {
-  active
-  completed
-  ended
+// placements — tables from catalyst.dbml TableGroup "placements".
+// Every model maps to its finalized DBML table; every column maps via @map.
+//
+// NOT expressible in Prisma — migration must carry as raw SQL (pattern:
+// packages/db/prisma/migrations/20261210120000_finalized_catalyst_schema):
+//   - CREATE UNIQUE INDEX uq_one_ongoing_placement ON placements(student_id)
+//       WHERE status IN ('pending_requirements','pending_deployment','active',
+//                        'inactive','pending_completion_review');
+//     PlacementStatus keeps `inactive` (paused); a paused placement still
+//     blocks a new ongoing placement. (Prior migration omitted 'inactive'.)
+//   - CREATE UNIQUE INDEX uq_one_ongoing_external
+//       ON external_placement_requests(student_id)
+//       WHERE status IN ('draft','submitted','under_review','needs_revision','approved');
+//   - CHECK on placements: exactly one of application_id / external_request_id
+//     is set (per DBML relationships note).
+//   - time_records (model in documents.prisma):
+//       ALTER TABLE time_records ADD CONSTRAINT no_overlap_approved
+//         EXCLUDE USING gist (student_id WITH =, tstzrange(time_in, time_out) WITH &&)
+//         WHERE (status = 'approved');  -- requires btree_gist extension.
+//     Guard the ALTER with a pg_constraint DO-block (no IF NOT EXISTS form),
+//     as in the prior finalized-schema migration.
+
+model ExternalPlacementRequest {
+  id                      BigInt                       @id @default(autoincrement()) @map("id")
+  slug                    String                       @unique @map("slug") @db.VarChar(160)
+  studentId               BigInt                       @map("student_id")
+  enrollmentId            BigInt?                      @map("enrollment_id")
+  companyId               BigInt                       @map("company_id")
+  positionTitle           String                       @map("position_title") @db.VarChar(200)
+  responsibilities        String?                      @map("responsibilities") @db.Text
+  workLocation            String?                      @map("work_location") @db.VarChar(200)
+  workArrangement         WorkArrangement?             @map("work_arrangement")
+  schedule                String?                      @map("schedule") @db.Text
+  expectedStartDate       DateTime?                    @map("expected_start_date") @db.Date
+  expectedEndDate         DateTime?                    @map("expected_end_date") @db.Date
+  supervisorName          String?                      @map("supervisor_name") @db.VarChar(150)
+  supervisorContact       String?                      @map("supervisor_contact") @db.VarChar(100)
+  proofOfAcceptanceFileId BigInt                       @map("proof_of_acceptance_file_id")
+  studentNotes            String?                      @map("student_notes") @db.Text
+  status                  ExternalPlacementStatus      @default(draft) @map("status")
+  companyReviewStatus     ExternalCompanyReviewStatus? @map("company_review_status")
+  reviewedByAdviserId     BigInt?                      @map("reviewed_by_adviser_id")
+  adviserReviewReason     String?                      @map("adviser_review_reason") @db.Text
+  reviewedByManagerId     BigInt?                      @map("reviewed_by_manager_id")
+  managerReviewReason     String?                      @map("manager_review_reason") @db.Text
+  submittedAt             DateTime?                    @map("submitted_at") @db.Timestamptz(6)
+  decidedAt               DateTime?                    @map("decided_at") @db.Timestamptz(6)
+  createdAt               DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student               User        @relation("ExternalPlacementRequest_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollment            Enrollment? @relation("ExternalPlacementRequest_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  company               Company     @relation("ExternalPlacementRequest_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  proofOfAcceptanceFile File        @relation("ExternalPlacementRequest_proof_of_acceptance_file_id", fields: [proofOfAcceptanceFileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewedByAdviser     User?       @relation("ExternalPlacementRequest_reviewed_by_adviser_id", fields: [reviewedByAdviserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedByManager     User?       @relation("ExternalPlacementRequest_reviewed_by_manager_id", fields: [reviewedByManagerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  placement             Placement?  @relation("Placement_external_request_id")
+
+  @@index([studentId, status], map: "external_placement_requests_student_id_status_idx")
+  @@index([companyId, status], map: "external_placement_requests_company_id_status_idx")
+  @@index([enrollmentId], map: "idx_external_placement_requests_enrollment_id")
+  @@index([proofOfAcceptanceFileId], map: "idx_external_placement_requests_proof_of_acceptance_file_id")
+  @@index([reviewedByAdviserId], map: "idx_external_placement_requests_reviewed_by_adviser_id")
+  @@index([reviewedByManagerId], map: "idx_external_placement_requests_reviewed_by_manager_id")
+  @@map("external_placement_requests")
 }
 
-enum TimeEntryStatus {
-  draft
-  pending
-  approved
-  rejected
-}
-
-enum WeeklyReportStatus {
-  submitted
-  approved
-  rejected
-  superseded
-}
-
-enum EvaluationRole {
-  employer
-  adviser
-}
-
-enum EvaluationStatus {
-  draft
-  submitted
-  reopened
-}
-
-enum EvaluationCriterion {
-  punctuality
-  quality
-  communication
-  teamwork
-  professionalism
-}
-
-enum CompletionStatus {
-  pending
-  employer_confirmed
-  completed
-}
-
-/// A placement that started. LCC placements link to the clearance record.
 model Placement {
-  id            String  @id @default(cuid())
-  applicationId String? @unique
-  clearanceId   String? @unique
-  profileId     String
-  companyId     String?
+  id                     BigInt           @id @default(autoincrement()) @map("id")
+  slug                   String           @unique @map("slug") @db.VarChar(160)
+  studentId              BigInt           @map("student_id")
+  source                 PlacementSource  @map("source")
+  applicationId          BigInt?          @unique @map("application_id")
+  externalRequestId      BigInt?          @unique @map("external_request_id")
+  postingId              BigInt?          @map("posting_id")
+  companyId              BigInt           @map("company_id")
+  enrollmentId           BigInt?          @map("enrollment_id")
+  programId              BigInt           @map("program_id")
+  sectionId              BigInt?          @map("section_id")
+  adviserId              BigInt?          @map("adviser_id")
+  positionTitle          String           @map("position_title") @db.VarChar(200)
+  workLocation           String?          @map("work_location") @db.VarChar(200)
+  workArrangement        WorkArrangement? @map("work_arrangement")
+  schedule               String?          @map("schedule") @db.Text
+  supervisorName         String?          @map("supervisor_name") @db.VarChar(150)
+  supervisorContact      String?          @map("supervisor_contact") @db.VarChar(100)
+  requiredHoursSnapshot  Int              @map("required_hours_snapshot")
+  carryOverMinutes       Int              @default(0) @map("carry_over_minutes")
+  status                 PlacementStatus  @default(pending_requirements) @map("status")
+  confirmedAt            DateTime         @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+  officialStartDate      DateTime?        @map("official_start_date") @db.Date
+  officialCompletionDate DateTime?        @map("official_completion_date") @db.Date
+  deployedAt             DateTime?        @map("deployed_at") @db.Timestamptz(6)
+  completedAt            DateTime?        @map("completed_at") @db.Timestamptz(6)
+  endedAt                DateTime?        @map("ended_at") @db.Timestamptz(6)
+  endReason              String?          @map("end_reason") @db.Text
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  programId       String
-  sectionCourseId String
-  termId          String
-  adviserId       String
+  student                                   User                      @relation("Placement_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  application                               Application?              @relation("Placement_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  externalRequest                           ExternalPlacementRequest? @relation("Placement_external_request_id", fields: [externalRequestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  posting                                   Posting?                  @relation("Placement_posting_id", fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  company                                   Company                   @relation("Placement_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  enrollment                                Enrollment?               @relation("Placement_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  program                                   Program                   @relation("Placement_program_id", fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  section                                   Section?                  @relation("Placement_section_id", fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  adviser                                   User?                     @relation("Placement_adviser_id", fields: [adviserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  placementChangeRequestsPlacement          PlacementChangeRequest[]  @relation("PlacementChangeRequest_placement_id")
+  placementChangeRequestsResultingPlacement PlacementChangeRequest[]  @relation("PlacementChangeRequest_resulting_placement_id")
+  companyComplaints                         CompanyComplaint[]        @relation("CompanyComplaint_placement_id")
+  documentSubmissions                       DocumentSubmission[]      @relation("DocumentSubmission_placement_id")
+  dailyJournals                             DailyJournal[]            @relation("DailyJournal_placement_id")
+  timeRecords                               TimeRecord[]              @relation("TimeRecord_placement_id")
+  weeklyReports                             WeeklyReport[]            @relation("WeeklyReport_placement_id")
 
-  supervisorName String
-  startsAt       DateTime
-  endsAt         DateTime
-  /// The earlier placement target in hours. LCC reads the current program target.
-  courseHours    Int?
-
-  /// Snapshot of the student name at the placement start (SYS-DD-005).
-  studentName       String
-  /// Snapshot of the company name at the placement start.
-  companyName       String
-  /// Snapshot of the section course code at the placement start.
-  sectionCourseCode String
-
-  status      PlacementStatus @default(active)
-  endedAt     DateTime?
-  endedById   String?
-  endedReason String?
-
-  /// Set when the retention job moves the placement to the archive state.
-  archivedAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The accepted application link from the earlier design.
-  application Application?        @relation(fields: [applicationId], references: [id], onDelete: Restrict)
-  clearance   PlacementClearance? @relation(fields: [clearanceId], references: [id], onDelete: Restrict)
-  /// The student profile.
-  profile     StudentProfile      @relation(fields: [profileId], references: [id])
-  /// The company.
-  company     Company?            @relation(fields: [companyId], references: [id], onDelete: Restrict)
-
-  /// The program.
-  program       Program       @relation(fields: [programId], references: [id])
-  /// The section course.
-  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id])
-  /// The academic term at placement creation.
-  term          Term          @relation(fields: [termId], references: [id])
-
-  timeEntries          TimeEntry[]
-  weeklyReports        WeeklyReport[]
-  evaluations          Evaluation[]
-  completion           Completion?
-  journals             JournalEntry[]
-  wars                 WeeklyAccomplishmentReport[]
-  warSubmissions       WarSubmission[]
-  narrativeSubmissions NarrativeSubmission[]
-
-  @@index([profileId, status])
-  @@index([sectionCourseId, status])
-  @@index([adviserId, status])
-  @@index([companyId, status])
-  @@index([termId, status])
-  @@index([archivedAt])
-  @@map("placement")
+  @@index([studentId, status], map: "placements_student_id_status_idx")
+  @@index([companyId, status], map: "placements_company_id_status_idx")
+  @@index([adviserId, status], map: "placements_adviser_id_status_idx")
+  @@index([enrollmentId], map: "idx_placements_enrollment_id")
+  @@index([postingId], map: "idx_placements_posting_id")
+  @@index([programId], map: "idx_placements_program_id")
+  @@index([sectionId], map: "idx_placements_section_id")
+  @@map("placements")
 }
 
-/// A logged work session.
-model TimeEntry {
-  id          String   @id @default(cuid())
-  placementId String
-  entryDate   DateTime @db.Date
+model PlacementChangeRequest {
+  id                       BigInt                 @id @default(autoincrement()) @map("id")
+  slug                     String                 @unique @map("slug") @db.VarChar(160)
+  placementId              BigInt                 @map("placement_id")
+  requestType              PlacementRequestType   @map("request_type")
+  requestedById            BigInt                 @map("requested_by_id")
+  reason                   String                 @map("reason") @db.Text
+  proposedChanges          Json?                  @map("proposed_changes") @db.JsonB
+  previousValues           Json?                  @map("previous_values") @db.JsonB
+  appliedValues            Json?                  @map("applied_values") @db.JsonB
+  status                   PlacementRequestStatus @default(pending) @map("status")
+  reviewerId               BigInt?                @map("reviewer_id")
+  reviewReason             String?                @map("review_reason") @db.Text
+  carryOverMinutesApproved Int?                   @map("carry_over_minutes_approved")
+  resultingPlacementId     BigInt?                @map("resulting_placement_id")
+  decidedAt                DateTime?              @map("decided_at") @db.Timestamptz(6)
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  startsAt     DateTime
-  endsAt       DateTime
-  breakMinutes Int      @default(0)
-  minutes      Int
-  task         String
+  placement          Placement  @relation("PlacementChangeRequest_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requestedBy        User       @relation("PlacementChangeRequest_requested_by_id", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewer           User?      @relation("PlacementChangeRequest_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  resultingPlacement Placement? @relation("PlacementChangeRequest_resulting_placement_id", fields: [resultingPlacementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
-  status          TimeEntryStatus @default(draft)
-  submittedAt     DateTime?
-  decidedAt       DateTime?
-  decidedById     String?
-  rejectionReason String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The placement that holds this entry.
-  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-
-  @@index([placementId, status, entryDate])
-  @@index([decidedById])
-  @@map("time_entry")
+  @@index([placementId, status], map: "placement_change_requests_placement_id_status_idx")
+  @@index([requestedById], map: "idx_placement_change_requests_requested_by_id")
+  @@index([resultingPlacementId], map: "idx_placement_change_requests_resulting_placement_id")
+  @@index([reviewerId], map: "idx_placement_change_requests_reviewer_id")
+  @@map("placement_change_requests")
 }
 
-/// A weekly accomplishment report.
-model WeeklyReport {
-  id          String   @id @default(cuid())
-  placementId String
-  weekStart   DateTime @db.Date
-  weekEnd     DateTime @db.Date
-  revision    Int      @default(1)
-  documentId  String   @unique
-
-  approvedHours   Int                @default(0)
-  status          WeeklyReportStatus @default(submitted)
-  isLate          Boolean            @default(false)
-
-  submittedAt     DateTime  @default(now())
-  decidedAt       DateTime?
-  decidedById     String?
-  rejectionReason String?
-
-  employerComment       String?
-  employerCommentedAt   DateTime?
-  employerCommentedById String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The placement that holds this report.
-  placement Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  /// The report file.
-  document  Document  @relation(fields: [documentId], references: [id])
-
-  @@unique([placementId, weekStart, revision])
-  @@index([placementId, status])
-  @@index([status, weekEnd])
-  @@map("weekly_report")
-}
-
-/// One evaluator's assessment of a placement.
-model Evaluation {
-  id          String @id @default(cuid())
-  placementId String
-  evaluatorId String
-
-  evaluatorRole EvaluationRole
-  status        EvaluationStatus @default(draft)
-
-  summaryScore Decimal? @db.Decimal(3, 2)
-  comments     String?
-
-  submittedAt  DateTime?
-  reopenedAt   DateTime?
-  reopenedById String?
-  reopenReason String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The placement that holds this evaluation.
-  placement Placement         @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  scores    EvaluationScore[]
-
-  @@unique([placementId, evaluatorRole])
-  @@index([placementId, status])
-  @@map("evaluation")
-}
-
-/// One criterion score inside an evaluation.
-model EvaluationScore {
-  id           String @id @default(cuid())
-  evaluationId String
-
-  criterion EvaluationCriterion
-  score     Int
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The parent evaluation.
-  evaluation Evaluation @relation(fields: [evaluationId], references: [id], onDelete: Cascade)
-
-  @@unique([evaluationId, criterion])
-  @@map("evaluation_score")
-}
-
-/// The final confirmation record for a placement.
-model Completion {
-  id          String           @id @default(cuid())
-  placementId String           @unique
-  status      CompletionStatus @default(pending)
-
-  /// Snapshot of the facts at the adviser confirmation (SYS-DD-005).
-  approvedHours             Int?
-  employerEvaluationSummary String?
-  adviserEvaluationSummary  String?
-  studentName               String?
-  employerName              String?
-  adviserName               String?
-  companyName               String?
-  snapshot                  Json?
-
-  employerConfirmedAt   DateTime?
-  employerConfirmedById String?
-  adviserConfirmedAt    DateTime?
-  adviserConfirmedById  String?
-  formDocumentId        String?   @unique
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  /// The completed placement.
-  placement    Placement @relation(fields: [placementId], references: [id], onDelete: Cascade)
-  /// The signed completion form.
-  formDocument Document? @relation("CompletionForm", fields: [formDocumentId], references: [id], onDelete: SetNull)
-
-  @@map("completion")
-}
-
-enum AnnouncementStatus {
-  posted
-  removed
-  expired
-}
-
-/// One message from one adviser to one section course.
-model Announcement {
-  id              String @id @default(cuid())
-  adviserId       String
-  sectionCourseId String
-
-  title  String
-  body   String
-  endsAt DateTime?
-
-  status    AnnouncementStatus @default(posted)
-  postedAt  DateTime           @default(now())
-  removedAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id], onDelete: Cascade)
-
-  @@index([sectionCourseId, status, postedAt])
-  @@index([adviserId, status])
-  @@map("announcement")
-}
-
-enum PlacementClearanceStatus {
-  pending
-  cleared
-  cancelled
-}
-
-enum FolderDraftRoute {
-  portal
-  outside
-}
-
-/// Private partial work for the initial folder. A draft is not a submission,
-/// so it holds no decision, no revision, and no audit row.
-model FolderDraft {
-  id        String  @id @default(cuid())
-  profileId String  @unique
-
-  route                 FolderDraftRoute?
-  outsideCompanyName    String?
-  outsideCompanyAddress String?
-
-  /// One ready student document for each item of the folder.
-  companyAcceptanceDocumentId            String?
-  memorandumDocumentId                   String?
-  statementOfCoResponsibilityDocumentId  String?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  profile StudentProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
-
-  @@map("folder_draft")
-}
-
-enum PlacementClearanceDecision {
-  in_review
-  returned
-  cleared
-}
-
-enum ClearanceDocumentKind {
-  company_acceptance
-  memorandum_of_agreement
-  statement_of_co_responsibility
-}
-
-enum OjtTemplateKind {
-  endorsement_letter
-  company_acceptance
-  statement_of_co_responsibility
-  memorandum_of_agreement
-  apprentice_ledger
-  weekly_accomplishment_report
-  performance_evaluation_form
-}
-
-enum WarSubmissionStatus {
-  in_review
-  returned
-  recorded
-}
-
-enum NarrativeSubmissionStatus {
-  in_review
-  returned
-  accepted
-}
-
-/// The initial folder for a student. A portal offer is optional.
-model PlacementClearance {
-  id            String  @id @default(cuid())
-  enrollmentId  String
-  adviserId     String
-  applicationId String? @unique
-  companyId     String?
-
-  /// Use the paper host details when the outside host has no company record.
-  outsideCompanyName    String?
-  outsideCompanyAddress String?
-  status                PlacementClearanceStatus @default(pending)
-  cancelledAt           DateTime?
-  createdAt             DateTime                 @default(now())
-  updatedAt             DateTime                 @updatedAt
-
-  enrollment  CourseEnrollment      @relation(fields: [enrollmentId], references: [id])
-  application Application?          @relation(fields: [applicationId], references: [id], onDelete: Restrict)
-  company     Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  revisions   ClearanceSubmission[]
-  placement   Placement?
-
-  @@index([enrollmentId, status])
-  @@index([adviserId, status])
-  @@index([companyId])
-  @@map("placement_clearance")
-}
-
-/// Each delivery of the full folder keeps its own decision.
-model ClearanceSubmission {
-  id            String   @id @default(cuid())
-  clearanceId   String
-  revision      Int
-  submittedById String
-  submittedAt   DateTime @default(now())
-
-  decision     PlacementClearanceDecision @default(in_review)
-  decidedAt    DateTime?
-  decidedById  String?
-  returnReason String?
-
-  clearance PlacementClearance  @relation(fields: [clearanceId], references: [id], onDelete: Restrict)
-  evidence  ClearanceEvidence[]
-
-  @@unique([clearanceId, revision])
-  @@index([decision, submittedAt])
-  @@map("clearance_submission")
-}
-
-/// A portal copy of a paper item. The adviser can check a paper folder without a copy.
-model ClearanceEvidence {
-  submissionId String
-  kind         ClearanceDocumentKind
-  documentId   String
-
-  submission ClearanceSubmission @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  document   Document            @relation(fields: [documentId], references: [id], onDelete: Restrict)
-
-  @@id([submissionId, kind])
-  @@index([documentId])
-  @@map("clearance_evidence")
-}
-
-/// A version of one school form for a section course.
-model OjtTemplate {
-  id              String          @id @default(cuid())
-  sectionCourseId String
-  kind            OjtTemplateKind
-  version         Int
-  documentId      String
-  instructions    String
-  publishedById   String
-  publishedAt     DateTime        @default(now())
-  retiredAt       DateTime?
-
-  sectionCourse SectionCourse @relation(fields: [sectionCourseId], references: [id], onDelete: Restrict)
-  document      Document      @relation(fields: [documentId], references: [id], onDelete: Restrict)
-
-  @@unique([sectionCourseId, kind, version])
-  @@index([documentId])
-  @@map("ojt_template")
-}
-
-/// A private student note. A WAR copies text without a link to this record.
-model JournalEntry {
-  id          String   @id @default(cuid())
-  placementId String
-  entryDate   DateTime @db.Date
-  body        String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  placement Placement @relation(fields: [placementId], references: [id], onDelete: Restrict)
-
-  @@index([placementId, entryDate])
-  @@map("journal_entry")
-}
-
-/// One WAR for a placement and reporting week.
-model WeeklyAccomplishmentReport {
-  id          String   @id @default(cuid())
-  placementId String
-  weekStart   DateTime @db.Date
-  weekEnd     DateTime @db.Date
-  weekNumber  Int
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  placement   Placement       @relation(fields: [placementId], references: [id], onDelete: Restrict)
-  draft       WarDraft?
-  submissions WarSubmission[]
-
-  @@unique([placementId, weekStart])
-  @@unique([placementId, weekNumber])
-  /// Lets a submission carry the placement of its report.
-  @@unique([id, placementId])
-  @@map("weekly_accomplishment_report")
-}
-
-/// Private editable fields. A signed WAR can arrive without a draft.
-model WarDraft {
-  reportId          String   @id
-  department        String?
-  supervisorName    String?
-  supervisorContact String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  report WeeklyAccomplishmentReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
-  days   WarDraftDay[]
-
-  @@map("war_draft")
-}
-
-model WarDraftDay {
-  id              String   @id @default(cuid())
-  draftId         String
-  workDate        DateTime @db.Date
-  accomplishments String
-  netMinutes      Int
-
-  draft      WarDraft            @relation(fields: [draftId], references: [reportId], onDelete: Cascade)
-  timeRanges WarDraftTimeRange[]
-
-  @@unique([draftId, workDate])
-  @@map("war_draft_day")
-}
-
-/// Local time ranges on a WAR day. They do not set its net minutes.
-model WarDraftTimeRange {
-  id          String @id @default(cuid())
-  dayId       String
-  startMinute Int
-  endMinute   Int
-
-  day WarDraftDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
-
-  @@unique([dayId, startMinute, endMinute])
-  @@map("war_draft_time_range")
-}
-
-/// A signed file and its adviser decision. Record the minutes on the signed copy.
-/// The placement copy keeps one signed file from counting hours twice.
-model WarSubmission {
-  id            String   @id @default(cuid())
-  reportId      String
-  placementId   String
-  revision      Int
-  documentId    String   @unique
-  contentSha256 String   @db.Char(64)
-  submittedById String
-  submittedAt   DateTime @default(now())
-
-  status          WarSubmissionStatus @default(in_review)
-  recordedMinutes Int?
-  returnReason    String?
-  decidedById     String?
-  decidedAt       DateTime?
-
-  report    WeeklyAccomplishmentReport @relation(fields: [reportId, placementId], references: [id, placementId], onDelete: Restrict)
-  placement Placement                  @relation(fields: [placementId], references: [id], onDelete: Restrict)
-  document  Document                   @relation(fields: [documentId], references: [id], onDelete: Restrict)
-
-  @@unique([reportId, revision])
-  @@unique([placementId, contentSha256])
-  @@index([status, submittedAt])
-  @@index([placementId, status])
-  @@map("war_submission")
-}
-
-/// One uploaded Narrative Report and its adviser decision.
-model NarrativeSubmission {
-  id            String   @id @default(cuid())
-  placementId   String
-  revision      Int
-  documentId    String   @unique
-  submittedById String
-  submittedAt   DateTime @default(now())
-
-  status          NarrativeSubmissionStatus @default(in_review)
-  returnReason    String?
-  decidedById     String?
-  decidedAt       DateTime?
-  recordedMinutes Int?
-  targetMinutes   Int?
-
-  placement Placement @relation(fields: [placementId], references: [id], onDelete: Restrict)
-  document  Document  @relation(fields: [documentId], references: [id], onDelete: Restrict)
-
-  @@unique([placementId, revision])
-  @@index([status, submittedAt])
-  @@map("narrative_submission")
+model CompanyComplaint {
+  id                BigInt          @id @default(autoincrement()) @map("id")
+  slug              String          @unique @map("slug") @db.VarChar(160)
+  companyId         BigInt          @map("company_id")
+  placementId       BigInt?         @map("placement_id")
+  complainantId     BigInt          @map("complainant_id")
+  subject           String          @map("subject") @db.VarChar(200)
+  details           String          @map("details") @db.Text
+  status            ComplaintStatus @default(submitted) @map("status")
+  assignedManagerId BigInt?         @map("assigned_manager_id")
+  resolutionReason  String?         @map("resolution_reason") @db.Text
+  resolvedAt        DateTime?       @map("resolved_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  company         Company    @relation("CompanyComplaint_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  placement       Placement? @relation("CompanyComplaint_placement_id", fields: [placementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  complainant     User       @relation("CompanyComplaint_complainant_id", fields: [complainantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  assignedManager User?      @relation("CompanyComplaint_assigned_manager_id", fields: [assignedManagerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([companyId, status], map: "company_complaints_company_id_status_idx")
+  @@index([status], map: "company_complaints_status_idx")
+  @@index([assignedManagerId], map: "idx_company_complaints_assigned_manager_id")
+  @@index([complainantId], map: "idx_company_complaints_complainant_id")
+  @@index([placementId], map: "idx_company_complaints_placement_id")
+  @@map("company_complaints")
 }

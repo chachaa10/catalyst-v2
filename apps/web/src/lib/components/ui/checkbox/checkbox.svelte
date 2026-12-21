@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { Checkbox as CheckboxPrimitive } from "bits-ui";
-	import CheckIcon from '@lucide/svelte/icons/check';
-	import MinusIcon from '@lucide/svelte/icons/minus';
-	import { cn } from '#lib/utils.js';
-import type { WithoutChildrenOrChild } from '#lib/utils.js';
+	import { HugeiconsIcon } from "@hugeicons/svelte"
+	import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
+	import MinusSignIcon from '@hugeicons/core-free-icons/MinusSignIcon';
+	import { cn, type WithoutChildrenOrChild } from "#lib/utils.js";
 
 	let {
 		ref = $bindable(null),
@@ -31,9 +31,9 @@ import type { WithoutChildrenOrChild } from '#lib/utils.js';
 			class="[&>svg]:size-3.5 grid place-content-center text-current transition-none"
 		>
 			{#if checked}
-				<CheckIcon  />
+				<HugeiconsIcon icon={Tick02Icon} strokeWidth={2}  />
 			{:else if indeterminate}
-				<MinusIcon  />
+				<HugeiconsIcon icon={MinusSignIcon} strokeWidth={2}  />
 			{/if}
 		</div>
 	{/snippet}
