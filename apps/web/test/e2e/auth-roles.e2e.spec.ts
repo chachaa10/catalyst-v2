@@ -43,6 +43,16 @@ for (const user of allUsers) {
       await expect(
         page.getByRole("heading", { name: "Overview", exact: true })
       ).toBeVisible();
+    } else if (user.role === "student") {
+      await expect(
+        page.getByRole("heading", {
+          name: new RegExp(
+            `^Good (morning|afternoon|evening), ${user.givenName}$`,
+            "u"
+          ),
+        })
+      ).toBeVisible();
+      await expect(page.getByText(user.email, { exact: true })).toBeVisible();
     } else {
       await expect(
         page.getByRole("heading", {
