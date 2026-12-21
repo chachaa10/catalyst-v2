@@ -1,19 +1,5 @@
 {
   "skills": {
-    "ai-sdk": {
-      "commit": "88a4b681da451db05563f47bffb1394441eb492c",
-      "computedHash": "b335eedb778b7e58ac3387a2b2d852a0ae3f723352fbc25169da7eeea7ab06ed",
-      "skillPath": "skills/ai-sdk/SKILL.md",
-      "source": "vercel/ai",
-      "sourceType": "github"
-    },
-    "analyze-logs": {
-      "computedHash": "7eb0c4aa4c517767bec18b858523c9021485d054b7ecae0d4f9fb6e428b0c8ff",
-      "source": "evlog.dev",
-      "sourceType": "well-known",
-      "sourceUrl": "https://www.evlog.dev",
-      "wellKnownDigest": "sha256:9e26882ed5233c01cae6d530b7b3b3c3a8c187ec53e269448d823e0065b06d09"
-    },
     "better-auth-best-practices": {
       "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "2773c3687f2cf96d659049ebf2d8c86058a33541b09360712df0dc6b1404c403",
@@ -28,20 +14,6 @@
       "source": "better-auth/skills",
       "sourceType": "github"
     },
-    "build-audit-logs": {
-      "computedHash": "",
-      "source": "evlog.dev",
-      "sourceType": "well-known",
-      "sourceUrl": "https://www.evlog.dev",
-      "wellKnownDigest": "sha256:b23d47912c43ca0ef77c001186fcefe57133d5872124c368881e1424ae4b9836"
-    },
-    "deploy-to-vercel": {
-      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
-      "computedHash": "66b99dfa063b1c405155e9bffd99c04ca3e312e81b168d540b757bb194b7400a",
-      "skillPath": "skills/deploy-to-vercel/SKILL.md",
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github"
-    },
     "email-and-password-best-practices": {
       "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "407c1244202876daa748818ed41dc55afde1b3f7aec48ae3a1f1c8a7ee40465e",
@@ -49,67 +21,11 @@
       "source": "better-auth/skills",
       "sourceType": "github"
     },
-    "neon-postgres": {
-      "commit": "13b4b84e425757c261eff578f414f3479c8505df",
-      "computedHash": "57d2b7c8f0523bc7e377ade5ab93a3d2ecb9515373df3c94b3b67f9a4ecb5a2e",
-      "skillPath": "skills/neon-postgres/SKILL.md",
-      "source": "neondatabase/agent-skills",
-      "sourceType": "github"
-    },
-    "prisma-cli": {
-      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
-      "computedHash": "4a318f2d0d8b5d2ab63919a7a3a4fd862a323be979fad8dbf27c6ecfb560654f",
-      "skillPath": "prisma-cli/SKILL.md",
-      "source": "prisma/skills",
-      "sourceType": "github"
-    },
-    "prisma-client-api": {
-      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
-      "computedHash": "a4810158b4b436a69e782e6fab95a0ed5e5e0b2786c2ed00322051d29c4c2b64",
-      "skillPath": "prisma-client-api/SKILL.md",
-      "source": "prisma/skills",
-      "sourceType": "github"
-    },
-    "prisma-orm-setup": {
-      "commit": "8bc720f16102b3acce16e789c027f19b26492e87",
-      "computedHash": "16011e6e8047083625107549646be8d16598f5eb34823153ccafc6fcae163afb",
-      "skillPath": "prisma-orm-setup/SKILL.md",
-      "source": "prisma/skills",
-      "sourceType": "github"
-    },
-    "review-logging-patterns": {
-      "computedHash": "d42707471987a8666284ff088978546539407d2183cc3d3669774ceaf9afc3c5",
-      "source": "evlog.dev",
-      "sourceType": "well-known",
-      "sourceUrl": "https://www.evlog.dev",
-      "wellKnownDigest": "sha256:fa3406373bb8bae8cc3a800c6ab1d0d35c222b79c32912b8d66012c80fb5e03a"
-    },
     "shadcn-svelte": {
       "commit": "7da90a37d6d55912dac175b6eac988e6830f0136",
       "computedHash": "22a09d8fa8f7278d23467b167aed562b24810e1fee34da9cb2955375f8613cbf",
       "skillPath": "skills/shadcn-svelte/SKILL.md",
       "source": "huntabyte/shadcn-svelte",
-      "sourceType": "github"
-    },
-    "turborepo": {
-      "commit": "750d47b3c9783a0627c93282f0fd0df937caedfc",
-      "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
-      "skillPath": "skills/turborepo/SKILL.md",
-      "source": "vercel/turborepo",
-      "sourceType": "github"
-    },
-    "ui-sdk": {
-      "commit": "123792385d262fed6243714fc47d47025ed40097",
-      "computedHash": "5538091cb01d665527d95b848318c7653bce8dcbda85875660f8fe1286ca4c27",
-      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
-      "source": "vercel-labs/ui",
-      "sourceType": "github"
-    },
-    "ultracite": {
-      "commit": "3005ae545f33ee7431d6d54524a420ee38eb433f",
-      "computedHash": "3d6db81e34b5bb93ace2a8a39f0c58310e0be607f5fccab19ca27612c8f28e28",
-      "skillPath": "skills/ultracite/SKILL.md",
-      "source": "haydenbleasel/ultracite",
       "sourceType": "github"
     }
   },
