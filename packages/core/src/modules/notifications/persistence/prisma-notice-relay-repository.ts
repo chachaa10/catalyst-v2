@@ -3,6 +3,7 @@ import type {
   NoticeDeliveryOutcome,
   NoticeRelayRepositoryContract,
 } from "@core/modules/notifications/application/ports/notice-relay-repository";
+import { noticeMaxAttempts } from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -15,6 +16,8 @@ import { deliveryJobOf } from "./notification-row-mappers";
 import { asNotificationError } from "./persistence-errors";
 
 type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const maxAttemptsError = "max attempts exceeded";
 
 const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
   Effect.tryPromise({
@@ -34,6 +37,25 @@ const claimDueJobsImpl = (
   Effect.gen(function* claimDueJobsEffect() {
     const { jobs: claimedJobs, notifications: jobNotifications } =
       yield* dbCall("read_notice_queue", async () => {
+        await db.$queryRaw`
+        UPDATE "jobs"
+        SET "status" = 'failed'::"JobStatus",
+            "lease_expires_at" = NULL,
+            "next_attempt_at" = NULL,
+            "last_error" = COALESCE("last_error", ${maxAttemptsError}),
+            "updated_at" = ${input.now}
+        WHERE "job_type" = 'email_notification'::"JobType"
+          AND "subject_type" = 'notification'
+          AND "status" IN (
+            'pending'::"JobStatus",
+            'retry'::"JobStatus",
+            'processing'::"JobStatus"
+          )
+          AND "lease_expires_at" IS NOT NULL
+          AND "lease_expires_at" <= ${input.now}
+          AND "attempts" >= ${noticeMaxAttempts}
+      `;
+
         await db.job.updateMany({
           data: { leaseExpiresAt: null },
           where: {
@@ -58,6 +80,7 @@ const claimDueJobsImpl = (
               'retry'::"JobStatus",
               'processing'::"JobStatus"
             )
+            AND "attempts" < ${noticeMaxAttempts}
             AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${input.now})
             AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${input.now})
           ORDER BY "next_attempt_at" ASC NULLS FIRST, "created_at" ASC

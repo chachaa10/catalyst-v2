@@ -60,17 +60,6 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         continue;
       }
 
-      yield* inNotificationTransaction(
-        "record_notice_delivery",
-        repository.recordJobOutcome({
-          id: job.id,
-          leaseExpiresAt: job.leaseExpiresAt,
-          nextAttemptAt: null,
-          now,
-          status: "completed",
-        })
-      );
-
       const outcome = yield* mailer
         .send(
           {

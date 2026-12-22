@@ -1,7 +1,9 @@
 import type { Database } from "@catalyst-v2/db";
 import {
   NoticeOutboxRepository,
+  noticeMaxAttempts,
   notificationDatabaseError,
+  notificationStatusForJob,
   queueAdminNotice,
 } from "@core/modules/notifications/notifications.public";
 import type { NoticeOutboxRepositoryContract } from "@core/modules/notifications/notifications.public";
@@ -111,6 +113,26 @@ describe("Notifications use case with a fake port", () => {
       reason: "queue_notice",
       tag: "NotificationDatabaseError",
       transient: true,
+    });
+  });
+});
+
+describe("notice delivery status mapping", () => {
+  it("maps an exhausted or failed job to the failed notification status", () => {
+    expect({
+      cap: noticeMaxAttempts,
+      completed: notificationStatusForJob("completed"),
+      failed: notificationStatusForJob("failed"),
+      leased: notificationStatusForJob("processing"),
+      queued: notificationStatusForJob("pending"),
+      retry: notificationStatusForJob("retry"),
+    }).toStrictEqual({
+      cap: 5,
+      completed: "sent",
+      failed: "failed",
+      leased: "queued",
+      queued: "queued",
+      retry: "queued",
     });
   });
 });

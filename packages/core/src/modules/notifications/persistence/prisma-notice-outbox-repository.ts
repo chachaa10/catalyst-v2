@@ -142,37 +142,45 @@ const claimOutboxEventsImpl = (
   const leaseExpiresAt = new Date(input.now.getTime() + 5 * 60_000);
 
   return Effect.gen(function* claimOutboxEventsEffect() {
-    const jobs = yield* dbCall(
-      "read_notice_queue",
-      async () =>
-        await db.job.findMany({
-          orderBy: { createdAt: "asc" },
-          select: { ...jobSelect, subjectId: true },
-          take: input.limit,
-          where: {
-            OR: [
-              { nextAttemptAt: null },
-              { nextAttemptAt: { lte: input.now } },
-            ],
-            jobType: "email_notification",
-            status: { in: ["pending", "retry"] },
-            subjectType: "notification",
-          },
-        })
-    );
+    const jobs = yield* dbCall("read_notice_queue", async () => {
+      const claimed = await db.$queryRaw<{ id: bigint }[]>`
+        UPDATE "jobs"
+        SET "status" = 'processing'::"JobStatus",
+            "lease_expires_at" = ${leaseExpiresAt},
+            "updated_at" = ${input.now}
+        WHERE "id" IN (
+          SELECT "id"
+          FROM "jobs"
+          WHERE "job_type" = 'email_notification'::"JobType"
+            AND "subject_type" = 'notification'
+            AND "status" IN (
+              'pending'::"JobStatus",
+              'retry'::"JobStatus",
+              'processing'::"JobStatus"
+            )
+            AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${input.now})
+            AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${input.now})
+          ORDER BY "created_at" ASC, "id" ASC
+          LIMIT ${input.limit}
+          FOR UPDATE SKIP LOCKED
+        )
+        RETURNING "id"
+      `;
+
+      if (claimed.length === 0) {
+        return [];
+      }
+
+      return await db.job.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { ...jobSelect, subjectId: true },
+        where: { id: { in: claimed.map((row) => row.id) } },
+      });
+    });
 
     if (jobs.length === 0) {
       return [] satisfies NoticeOutboxEvent[];
     }
-
-    yield* dbCall(
-      "read_notice_queue",
-      async () =>
-        await db.job.updateMany({
-          data: { leaseExpiresAt, status: "processing" },
-          where: { id: { in: jobs.map((job) => job.id) } },
-        })
-    );
 
     const notifications = yield* dbCall(
       "read_notice_queue",
@@ -214,7 +222,12 @@ const completeOutboxEventImpl = (db: DatabaseClient, id: string) =>
       async () =>
         await db.job.updateMany({
           data: { leaseExpiresAt: null, status: "pending" },
-          where: { id: jobId, jobType: "email_notification" },
+          where: {
+            id: jobId,
+            jobType: "email_notification",
+            leaseExpiresAt: { not: null },
+            status: "processing",
+          },
         })
     );
   });
@@ -234,6 +247,14 @@ const createNotificationImpl = (
       template: input.template,
       variables: input.variables,
     });
+
+    const lockKey = `notice-dedupe:${String(recipientId)}:${input.relatedType ?? ""}:${input.relatedId ?? ""}:${content.title}:${content.body}`;
+
+    yield* dbCall(
+      "create_notice",
+      async () =>
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-notice-dedupe'), hashtext(${lockKey}))`
+    );
 
     const existing = yield* dbCall(
       "create_notice",
@@ -321,7 +342,7 @@ const updateDeliveryJob = (
   dbCall(
     "record_notice_delivery",
     async () =>
-      await client.job.update({
+      await client.job.updateMany({
         data: {
           attempts: { increment: 1 },
           completedAt: failed ? null : input.now,
@@ -329,7 +350,11 @@ const updateDeliveryJob = (
           leaseExpiresAt: null,
           status: failed ? "failed" : "completed",
         },
-        where: { id: job.id },
+        where: {
+          id: job.id,
+          leaseExpiresAt: job.leaseExpiresAt,
+          status: { in: ["pending", "processing", "retry"] },
+        },
       })
   );
 

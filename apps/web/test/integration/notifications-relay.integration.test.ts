@@ -3,6 +3,7 @@ import {
   NoticeMailer,
   badAddressReason,
   listNoticesByStatus,
+  noticeMaxAttempts,
   noticeRetryDelaysMinutes,
   notificationUnavailableError,
   relayDueNotices,
@@ -468,6 +469,123 @@ describe("notice outbox relay", () => {
     );
   });
 
+  it("does not lose a notice when the relay crashes before the mailer call", async () => {
+    const deliveredKeys = new Set<string>();
+    const receivedKeys: string[] = [];
+    const sentTo: string[] = [];
+    let calls = 0;
+
+    const mailer = Layer.succeed(
+      NoticeMailer,
+      NoticeMailer.of({
+        send: (message, options) =>
+          Effect.sync(() => {
+            calls += 1;
+
+            if (calls === 1) {
+              throw new Error("simulated crash before the mailer call");
+            }
+
+            sentTo.push(message.to);
+            receivedKeys.push(options?.idempotencyKey ?? "");
+            deliveredKeys.add(options?.idempotencyKey ?? "");
+          }).pipe(Effect.as(undefined)),
+      })
+    );
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { actor } = await seedAdmin(db);
+        const now = new Date("2026-06-01T12:00:00.000Z");
+
+        const seeded = await seedNoticeJob(db, actor.userId, {
+          email: "student@test.local",
+          idempotencyKey: "notification:crash-before-send",
+          nextAttemptAt: now,
+          slug: "relay-crash-before-send",
+        });
+
+        const first = await run(relayDueNotices({ now }).pipe(Effect.exit));
+
+        const crashedJob = await db.job.findUniqueOrThrow({
+          where: { id: seeded.job.id },
+        });
+
+        const blocked = await run(relayDueNotices({ now }));
+        const callsWhileLeased = calls;
+        const resumedAt = new Date(now.getTime() + leaseMs + 1000);
+        const resumed = await run(relayDueNotices({ now: resumedAt }));
+
+        const resumedJob = await db.job.findUniqueOrThrow({
+          where: { id: seeded.job.id },
+        });
+
+        const sentRows = await run(
+          listNoticesByStatus({ actor, status: "sent" })
+        );
+
+        expect({
+          blocked,
+          calls,
+          callsWhileLeased,
+          crashed: {
+            attempts: crashedJob.attempts,
+            completedAt: crashedJob.completedAt?.toISOString(),
+            leaseHeld:
+              crashedJob.leaseExpiresAt !== null &&
+              crashedJob.leaseExpiresAt.getTime() > now.getTime(),
+            status: crashedJob.status,
+          },
+          delivered: deliveredKeys.size,
+          firstFailed: Exit.isFailure(first),
+          receivedKeys,
+          resumed,
+          resumedJob: {
+            attempts: resumedJob.attempts,
+            completedAt: resumedJob.completedAt?.toISOString(),
+            leaseExpiresAt: resumedJob.leaseExpiresAt,
+            status: resumedJob.status,
+          },
+          sentTo,
+          sent: sentRows.map((row) => ({
+            id: row.id,
+            status: row.status,
+            attempts: row.attempts,
+          })),
+        }).toStrictEqual({
+          blocked: { failed: 0, sent: 0 },
+          calls: 2,
+          callsWhileLeased: 1,
+          crashed: {
+            attempts: 1,
+            completedAt: undefined,
+            leaseHeld: true,
+            status: "processing",
+          },
+          delivered: 1,
+          firstFailed: true,
+          receivedKeys: ["notification:crash-before-send"],
+          resumed: { failed: 0, sent: 1 },
+          resumedJob: {
+            attempts: 2,
+            completedAt: resumedAt.toISOString(),
+            leaseExpiresAt: null,
+            status: "completed",
+          },
+          sentTo: ["student@test.local"],
+          sent: [
+            {
+              attempts: 2,
+              id: "relay-crash-before-send",
+              status: "sent",
+            },
+          ],
+        });
+      },
+      { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
+    );
+  });
+
   it("does not send twice when the relay crashes after the mailer call", async () => {
     const deliveredKeys = new Set<string>();
     const receivedKeys: string[] = [];
@@ -552,26 +670,140 @@ describe("notice outbox relay", () => {
           })),
         }).toStrictEqual({
           blocked: { failed: 0, sent: 0 },
-          calls: 1,
+          calls: 2,
           callsWhileLeased: 1,
           crashed: {
             attempts: 1,
-            completedAt: now.toISOString(),
+            completedAt: undefined,
             leaseHeld: true,
-            status: "completed",
+            status: "processing",
           },
           delivered: 1,
           firstFailed: true,
-          receivedKeys: ["notification:crash"],
-          resumed: { failed: 0, sent: 0 },
+          receivedKeys: ["notification:crash", "notification:crash"],
+          resumed: { failed: 0, sent: 1 },
           resumedJob: {
-            attempts: 1,
-            completedAt: now.toISOString(),
+            attempts: 2,
+            completedAt: resumedAt.toISOString(),
             leaseExpiresAt: null,
             status: "completed",
           },
-          sentTo: ["student@test.local"],
-          sent: [{ attempts: 1, id: "relay-crash", status: "sent" }],
+          sentTo: ["student@test.local", "student@test.local"],
+          sent: [{ attempts: 2, id: "relay-crash", status: "sent" }],
+        });
+      },
+      { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
+    );
+  });
+
+  it("fails a job that keeps crashing once it reaches the attempt cap", async () => {
+    let calls = 0;
+    const sentTo: string[] = [];
+
+    const mailer = Layer.succeed(
+      NoticeMailer,
+      NoticeMailer.of({
+        send: (message) =>
+          Effect.sync(() => {
+            calls += 1;
+            sentTo.push(message.to);
+            throw new Error("simulated crash before the mailer call");
+          }).pipe(Effect.as(undefined)),
+      })
+    );
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { actor } = await seedAdmin(db);
+        const now = new Date("2026-06-01T12:00:00.000Z");
+
+        const seeded = await seedNoticeJob(db, actor.userId, {
+          email: "student@test.local",
+          idempotencyKey: "notification:crash-cap",
+          nextAttemptAt: now,
+          slug: "relay-crash-cap",
+        });
+
+        const stepMs = leaseMs + 1000;
+
+        const attemptTimes = Array.from(
+          { length: noticeMaxAttempts },
+          (...[, index]) => new Date(now.getTime() + index * stepMs)
+        );
+
+        const afterCapAt = new Date(now.getTime() + noticeMaxAttempts * stepMs);
+
+        const exits = await run(
+          Effect.forEach(
+            attemptTimes,
+            (attemptAt) =>
+              relayDueNotices({ now: attemptAt }).pipe(
+                Effect.exit,
+                Effect.map(Exit.isFailure)
+              ),
+            { concurrency: 1 }
+          )
+        );
+
+        expect(exits).toStrictEqual(
+          Array.from({ length: noticeMaxAttempts }, () => true)
+        );
+
+        const afterCap = await run(relayDueNotices({ now: afterCapAt }));
+
+        const job = await db.job.findUniqueOrThrow({
+          where: { id: seeded.job.id },
+        });
+
+        const failedRows = await run(
+          listNoticesByStatus({ actor, status: "failed" })
+        );
+
+        const later = await run(
+          relayDueNotices({ now: new Date(afterCapAt.getTime() + 86_400_000) })
+        );
+
+        expect({
+          afterCap,
+          calls,
+          failedRows: failedRows.map((row) => ({
+            attempts: row.attempts,
+            error: row.error,
+            id: row.id,
+            status: row.status,
+          })),
+          job: {
+            attempts: job.attempts,
+            lastError: job.lastError,
+            leaseExpiresAt: job.leaseExpiresAt,
+            nextAttemptAt: job.nextAttemptAt,
+            status: job.status,
+          },
+          later,
+          sentTo,
+        }).toStrictEqual({
+          afterCap: { failed: 0, sent: 0 },
+          calls: noticeMaxAttempts,
+          failedRows: [
+            {
+              attempts: noticeMaxAttempts,
+              error: "max attempts exceeded",
+              id: "relay-crash-cap",
+              status: "failed",
+            },
+          ],
+          job: {
+            attempts: noticeMaxAttempts,
+            lastError: "max attempts exceeded",
+            leaseExpiresAt: null,
+            nextAttemptAt: null,
+            status: "failed",
+          },
+          later: { failed: 0, sent: 0 },
+          sentTo: Array.from(
+            { length: noticeMaxAttempts },
+            () => "student@test.local"
+          ),
         });
       },
       { noticeMailer: mailer, noticeMailerPolicy: relayPolicy }
