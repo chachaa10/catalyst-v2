@@ -2,6 +2,8 @@
 
 Proposed dependency order for future delivery. No application changes or runtime verification are recorded here. Use [project status](../../PROJECT_STATUS.md) for the original inventory and the [decision register](DECISION_REGISTER.md) for scope.
 
+Track each phase and its work packages in the [implementation checklist](../../IMPLEMENTATION_CHECKLIST.md). The phase numbers match the table below.
+
 ## Delivery sequence
 
 | Phase | Depends on | Deliver together | Exit evidence |

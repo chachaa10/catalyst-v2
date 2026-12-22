@@ -1,6 +1,18 @@
-# catalyst-v2
+# Catalyst
 
 Catalyst is the La Concepcion College internship and OJT portal. One deployable application serves one school. The app is a Bun and Vite+ monorepo with SvelteKit presentation in `apps/web` and Effect services in `packages/core`.
+
+## Implementation status
+
+The five portal plans and cross-role decisions are documented. Start with [project status](PROJECT_STATUS.md) for the implementation inventory. Use the [two-level checklist](IMPLEMENTATION_CHECKLIST.md) to track verified work and the [roadmap](docs/specification/IMPLEMENTATION_ROADMAP.md) to understand dependencies. The checklist covers both existing functionality that needs verification and new development.
+
+| Portal | Responsibilities | Delivery notes |
+| --- | --- | --- |
+| [Student](docs/plans/student-portal.md) | Apply or register an external host, confirm a placement and submit academic evidence | [Tasks](docs/plans/student-portal-wbs.md) · [Gaps](docs/plans/student-portal-open-gaps.md) |
+| [Company Representative](docs/plans/employer-portal.md) | Manage one company’s postings, applications, offers and internal interns | [Tasks](docs/plans/employer-portal-wbs.md) · [Gaps](docs/plans/employer-portal-open-gaps.md) |
+| [Company Auditor](docs/plans/company-auditor-portal.md) | Review host legitimacy, representative authority and protected changes | [Tasks](docs/plans/company-auditor-portal-wbs.md) · [Gaps](docs/plans/company-auditor-portal-open-gaps.md) |
+| [OJT Adviser](docs/plans/ojt-adviser-portal.md) | Review agreements, hours, evaluations and completion for assigned programs | [Tasks](docs/plans/ojt-adviser-portal-wbs.md) · [Gaps](docs/plans/ojt-adviser-portal-open-gaps.md) |
+| [Admin](docs/plans/admin-portal.md) | Manage accounts, enrollment, academic setup and aggregate oversight | [Tasks](docs/plans/admin-portal-wbs.md) · [Gaps](docs/plans/admin-portal-open-gaps.md) |
 
 ## Getting started
 
@@ -38,11 +50,9 @@ Verify env injection and connectivity separately on any preview deployment.
 
 ## Documentation
 
-- Start with [shared portal workflows](docs/plans/cross-portal-workflows.md) and [superseded requirements](docs/plans/superseded-requirements.md). The portal transport decision lives in [ADR 0002](docs/adr/0002-six-layer-slices.md).
-- [Current domain glossary](GLOSSARY.md) and [student portal](docs/plans/student-portal.md).
-- [Company Representative decisions](docs/plans/employer-portal.md), [work breakdown](docs/plans/employer-portal-wbs.md) and [implementation gaps](docs/plans/employer-portal-open-gaps.md).
+- [System overview](docs/specification/SYSTEM_OVERVIEW.md) indexes the shared specifications. Use the [audit decisions](docs/specification/DECISION_REGISTER.md) to resolve conflicts with earlier interviews.
+- [Glossary](GLOSSARY.md), [domain model](docs/specification/DOMAIN_MODEL.md) and [permissions](docs/specification/ROLE_PERMISSIONS.md) define ownership and access. Some paths still use legacy names.
+- [Architecture decisions](docs/adr/0002-six-layer-slices.md) cover module boundaries. See also [schema sync](docs/adr/0001-incremental-schema-sync.md) and the [design system](docs/adr/0003-design-system.md).
+- [Agent guidance](AGENTS.md) covers development conventions, [issue tracking](docs/agents/issue-tracker.md) and [triage](docs/agents/triage-labels.md).
 
-- [ADR 0001](docs/adr/0001-incremental-schema-sync.md), [ADR 0002](docs/adr/0002-six-layer-slices.md), and [ADR 0003](docs/adr/0003-design-system.md) - architecture decisions.
-- [Local sign-in](docs/agents/dev-login.md) - seed accounts for a local browser check.
-- [Issue tracker](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md) - agent process notes.
-- `docs/requirements/` - frozen finalized specs. Treat them as historical input, not as a description of this branch.
+The [archived policy drafts](docs/requirements/archive) are stale. Use synthetic data for rehearsals. Confirm school-approved policies and operational ownership before live use.

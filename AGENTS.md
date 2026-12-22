@@ -65,15 +65,18 @@ In a fresh worktree, run `bun run prepare:worktree` before checks, builds, or te
 
 Lint and format config lives in the `lint` and `fmt` blocks in the root `vite.config.ts`. Keep `oxlint/plugins/**` in place. The `@effect/tsgo` patch in the `prepare` script stays as it is. Do not change tsgo. Run `vp check` and `vp lint` through `effect-tsgo vp ...` (the `check`, `lint`, and `fix` scripts already do this) so the patched Effect rules load.
 
-## Documentation
+## Documentation and implementation tracking
 
-- `docs/adr/` - architecture decision records. ADR 0002 covers the six layers. ADR 0001 covers schema sync. ADR 0003 covers the design system.
-- `docs/requirements/` - frozen finalized specs. Treat them as historical input, not as a description of this branch.
-- `README.md` - setup, checks, and environment notes.
+1. Find the relevant phase and work package in the [implementation checklist](IMPLEMENTATION_CHECKLIST.md). Check dependencies and exit criteria in the [roadmap](docs/specification/IMPLEMENTATION_ROADMAP.md).
+2. Read the [shared specification](docs/specification/SYSTEM_OVERVIEW.md) and the affected [role plans, work breakdowns and gaps](README.md#implementation-status). For conflicts with older interviews, follow the [audit register](docs/specification/DECISION_REGISTER.md). BSIS evidence IDs and recruitment decision IDs are separate.
+3. Verify current behavior in source, migrations and tests. Treat [project status](PROJECT_STATUS.md) as a dated inventory. Keep existing routes and legacy identifiers separate from approved role permissions.
+4. For a cross-role change, trace the initiating action, recipient visibility, server authorization, notifications and resulting records. Check denied access through direct requests, files and exports. Test both internal and external paths where applicable.
+5. Keep the checklist two levels deep. Preserve phase and package IDs. Link passing evidence to each completed package. Keep partial work unchecked and record outstanding checks in the role gap tracker. Mark a phase complete only after all its packages pass.
+6. Update the owning shared rule and affected portal documents together when a decision changes. Do not mark implementation complete from planning or documentation checks.
 
-Treat source code as the source of truth when you read a document. Check the code before you rely on a description that may be stale.
+Use [ADR 0001](docs/adr/0001-incremental-schema-sync.md) for schema changes, [ADR 0002](docs/adr/0002-six-layer-slices.md) for module boundaries and [ADR 0003](docs/adr/0003-design-system.md) for UI. Read the [development sign-in guide](docs/agents/dev-login.md) for local browser checks.
 
-- Read `docs/agents/dev-login.md` for the seed accounts when you check the app in a browser.
+Historical requirements provide background. Keep applicable [security and quality requirements](docs/requirements/Catalyst-Non-Functional-Requirements-v2.md) in scope. Do not publish stale policy drafts or seed real student records for testing.
 
 ## Testing
 
@@ -87,7 +90,7 @@ Prefer integration tests for use case behaviour and the real transport for brows
 
 Drive the app with `bunx playwright-cli` when you check the app yourself.
 
-The committed Playwright suite is the smoke spec in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
+Find the relevant Playwright specs in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
 ## shadcn-svelte
 
@@ -101,7 +104,7 @@ Check the live catalog at `/design-system` before you build or fix UI.
 
 Several agents work in this repository at the same time. Stage the paths you changed. Do not commit the whole tree.
 
-The pre-commit hook runs `bun run check`. Run `bun run hooks:install` to install it.
+Check the active hooks before relying on automatic validation. See [commands](#commands) for manual checks.
 
 ## Writing
 
