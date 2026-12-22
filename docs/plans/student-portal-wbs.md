@@ -32,13 +32,13 @@ The student should immediately see what they can do, who is acting next and whet
 | new | Two equal paths, “Explore internships” and “Register external internship” | Show readiness beneath the choices. No fabricated placement or hours. |
 | offer | “Review offer” | Show company, position and a real deadline if available. Never accept directly from Home. |
 | external | “View registration” | Company verification is complete. Adviser review is pending. Do not imply approval. |
-| returned | “Correct SCR” | Show the missing guardian signature inline. Keep acceptance and MOA approved. Open the SCR detail in Requirements. |
+| returned | “Correct SCR” | Show the missing guardian signature inline. Keep unaffected folder approvals and institutional MOA coverage intact. Open the SCR detail in Requirements. |
 | cleared | “View placement” | Use 6 January 2027 as the example date. Show the 11 January start and keep attendance locked. |
 | active | “Add time record” | Show 240 of 480 hours, 24 pending and 240 remaining. Today’s work links to attendance, journal and weekly report. |
 | hold | “View hold details” | Keep prior credit visible. Block attendance during the hold and limit sensitive details. |
 | completed | “View OJT records” | Show 480 approved hours and the adviser decision. Keep the certificate distinct from the school record summary. |
 
-A failed placement read replaces dependent actions with “Try again”. An empty result shows both starting paths. A permission denial exposes no record facts. The current Home loader does not supply all eight states. Production reads require the owning services to supply clearance, official dates, application, review and hours facts explicitly.
+A failed placement read replaces dependent actions with “Try again”. An empty result shows both starting paths. A permission denial exposes no record facts. The current Home loader does not supply all eight states. Production reads require the owning services to supply clearance, official start and semester end reference, application, review and hours facts explicitly.
 
 ## Work packages
 
@@ -63,13 +63,13 @@ Each ID has one writer at a time. IDs separated by commas in the dependency colu
 | 3.2 | Company Auditor verification, adviser review and revisions | 3.1 | Stale approvals fail. Reviews alone create no placement. |
 | 3.3 | Join internal and external confirmation paths | 2.2, 2.3, 3.2 | Race both confirmations. One placement wins and neither path grants deployment. If external confirmation wins, verify that a later company claim exposes no placement or documents to the representative. |
 | 4.1 | Scoped requirements, templates, revisions and adviser decisions | 3.3 | Retain approved files and assigned templates. Test late submissions and waivers. |
-| 4.2 | Company suspension and adviser review | 1.5 | Notify affected parties and preserve active placements for individual review. |
-| 4.3 | Clearance, holds, changes, overrides and official date rules | 4.1, 4.2 | Future clearance blocks attendance. Revise Admin authority and test interrupted placements. |
+| 4.2 | Coverage at start | 1.5 | Preserve active students after expiry. Require current coverage for new starts. |
+| 4.3 | Clearance, holds, changes, overrides and official date rules | 4.1, 4.2 | Require notarized MOA coverage for recording and initial clearance for credit. Revise Admin authority and test interrupted placements. |
 | 5.1 | Private journal and attendance intervals | 4.3 | Split shifts survive reload. Overnight, off-schedule and held dates are checked. |
 | 5.2 | WAR generation, signed evidence, weekly decisions and Ledger | 5.1 | Private notes remain untouched. Returned weeks receive no credit until approved. |
-| 5.3 | Transfer provenance, approved corrections and official totals | 5.2 | Reconcile student, adviser and Admin views. No duplicated carry-over. |
-| 6.1 | Certificate, confidential PEF, Narrative Report and final queue | 5.3 | Independent approvals, no confidential export and no premature completion |
-| 6.2 | Adviser completion, history, summary and limited access | 6.1 | Official date differs from processing timestamp. Earlier placements remain accessible. |
+| 5.3 | Evidence provenance, approved corrections and official totals | 5.2 | Reconcile Student and assigned Adviser totals. Exclude individual totals from Admin access. No duplicated carry-over. |
+| 6.1 | Certificate, student-visible PEF, Narrative Report and final queue | 5.3 | Independent approvals, no confidential export and no premature completion |
+| 6.2 | Adviser completion, history, summary and limited access | 6.1 | Use the final Narrative recording date. Deny reopening. Earlier placements remain accessible. |
 | 7.1 | Integrated tests, policy validation and release evidence | 6.2 | Both pathways, denial cases, interrupted journey and production safeguards verified |
 
 ## Parallel dispatch
@@ -99,4 +99,22 @@ The main thread supplies the ID, prerequisites, exact file allowlist, exclusions
 
 Use the [shared acceptance checks](employer-portal-wbs.md#shared-acceptance-checks) for paired evidence. Read the [lifecycle](recruitment-lifecycle.md), [handoffs](cross-portal-workflows.md), [visibility rules](permissions-and-visibility.md) and [notifications](notification-matrix.md) before changing either side. Existing prototype evidence covers the earlier design only. Verify student-entered schedules and supervisor details before clearance. Recheck immediate representative file denial after rejection or withdrawal, draft autosave, the school document minimum, branch selection, independent deadlines and generic competing closures.
 
-For transfers, test approval with a future end date. The student can still browse but cannot submit a new application or external registration until that date takes effect. Verify that prior closed applications stay closed.
+Verify application withdrawal before confirmation and no exit request after confirmation. Preserve official time during holds.
+
+## BSIS work and acceptance
+
+The earlier prototype fixtures illustrate prior states. Use the [current BSIS scenarios](bsis-ojt-cross-role-draft.md#acceptance-walkthroughs) for IS 181.
+
+- 4.1–4.3. Test four external steps, submission modes, reviewed alternative terms, shared coverage and Week 1 with pending SCR.
+- 5.1–5.3. Test Sunday boundaries, net intervals, weekly rest, accumulated signed reports, overtime authorization and segmented Home versus detailed totals. Verify the Ledger has no credit effect.
+- 6.1–6.2. Verify PEF access at 430, student scan and own score before 486. Check monthly DTR, company ID, photographs, pre-check and softbound settings. Reject premature completion. Reuse [Adviser checks](ojt-adviser-portal-wbs.md#bsis-acceptance-checks).
+
+## Round 8 checks
+
+Verify the [paired Adviser scenarios](ojt-adviser-portal-wbs.md#round-8-acceptance) on either placement path. Distinguish the Narrative appendix scan from physical delivery.
+
+## Cross-role acceptance checks
+
+Verify the same deployment date on both paths. When a WAR drops from 435 to 425 credited hours, keep unlocked PEF access and prior signatures. Block final completion below the target. Cancel vacancy-affected interviews without rejecting the application. Show Ask a question only on Adviser notices.
+
+See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).

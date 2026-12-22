@@ -1,5 +1,7 @@
 # Student portal delivery plan
 
+Use the [cross-role specification](../specification/SYSTEM_OVERVIEW.md) for shared behavior. [Audit D1–D22](../specification/DECISION_REGISTER.md) supersede conflicting interview answers.
+
 **Status** Rounds 1–13 approved, including all nine [Round 13 decisions](#round-13-decisions). See the [route and screen inventory](#route-and-screen-inventory), [delivery order](#delivery-order) and [evidence and decisions](#evidence-and-decisions). [student-portal-wbs.md](student-portal-wbs.md) tracks execution.
 
 Use the [shared handoffs](cross-portal-workflows.md) and [recruitment lifecycle](recruitment-lifecycle.md) for rules that affect both portals. The [Company Representative plan](employer-portal.md) describes the other side. The [open gaps](student-portal-open-gaps.md) distinguish approved decisions from current implementation.
@@ -31,7 +33,7 @@ The sidebar has 14 destinations in this order. Home stands alone above the three
 | Internships | Saved | Bookmarks and named searches that rerun against current postings |
 | Internships | My applications | Applications, interviews, offers, withdrawals and history |
 | Internships | External internship | Registration, verification, review, corrections and confirmation |
-| My OJT | My placement | Company, supervisor, adviser, clearance, official dates and links to requirements and placement requests |
+| My OJT | My placement | Company, adviser, clearance, official start and semester end reference and links to requirements and OJT inquiries |
 | My OJT | Requirements | Initial folder, additional and final requirements, returned work, revisions and approval history |
 | My OJT | Daily journal | Private notes and accomplishments |
 | My OJT | Time records | Enter attendance and breaks once. Review calculated hours and approval status. |
@@ -39,13 +41,13 @@ The sidebar has 14 destinations in this order. Home stands alone above the three
 | My OJT | OJT records | Hours summary, completion, prior placements and links to final evidence in Requirements |
 | Resources | Forms and templates | Download school documents and read instructions |
 | Resources | Announcements | School and adviser announcements |
-| Resources | Help and requests | Account and academic corrections, OJT inquiries, cancellation, termination, transfer, general support and request history |
+| Resources | Help and requests | Account and academic corrections, OJT inquiries, general support and request history |
 
 **Header** includes breadcrumbs, Inbox and Notifications. Inbox groups authorized record conversations with unread indicators and links to the original records. It has no unrestricted direct messages. Notifications link to events and required actions.
 
-**Account dropdown** contains My profile, Résumé and documents, Account security, Notification preferences, Data privacy requests, Privacy statement, Terms and conditions and Sign out.
+**Account dropdown** contains My profile, Résumé and documents, Account security, Notification preferences, Privacy statement, Terms and conditions and Sign out.
 
-Home and Explore internships link to External internship. My placement links to the same placement requests tracked in Help and requests. Preserve these destinations as the student's stage changes.
+Home and Explore internships link to External internship. My placement links to the same OJT inquiries tracked in Help and requests. Preserve these destinations as the student's stage changes.
 
 Test the labels in the prototype. A student should be able to find an external request, correct returned work, see approved hours and request help without relying on a notification.
 
@@ -54,7 +56,7 @@ Test the labels in the prototype. A student should be able to find an external r
 All eight decisions are approved. These describe the target experience.
 
 1. After activation and sign-in, require current Terms acceptance and privacy acknowledgment. Show a short, prefilled, resumable welcome flow without the sidebar. Review school details, personal information and internship preferences in order. After onboarding, send returning students to Home once policy checks pass.
-2. Require school information review and a phone number. Address, postal code, photo, skills, preferred location, résumé and endorsement are optional during onboarding. Recruitment documents do not block browsing or external registration.
+2. Verify the activation link, set a permanent password and complete first-login email OTP before onboarding. Require school information review, one-time completion of missing birthday and gender, and a phone number. Protect birthday and gender afterward. Address, postal code, photo, skills, preferences, résumé and endorsement are optional during onboarding. Recruitment documents do not block browsing or external registration.
 3. Let students request a correction during review and continue onboarding. Show pending requests. Restrict only transactions whose eligibility depends on the disputed information.
 4. Use Overview, Personal information and Skills & preferences sections with independent edits and saves. Students can edit their photo, phone, residential address, postal code, skills and preferences. Student ID, legal name, birthday, gender and account email changes require Admin approval. Verify a new email address. Show program, year, section, enrollment, assigned adviser and official hours as read-only. Route corrections through Help and requests.
 5. Provide a personal résumé and supporting document library with upload, preview, download and replacement. Allow selection or new uploads when applying. Preserve the submitted version for each application when the student replaces a file.
@@ -68,10 +70,10 @@ Use a basic applicant profile with name, optional photo, program, year, LCC hour
 
 All ten decisions are approved.
 
-1. Keep one adaptive Home at `/student`. Show readiness and both paths after onboarding, recommendations while exploring, interviews and offers while applying, and review progress for external registration. After confirmation show initial requirements, then clearance status, active work, final review and completion. Interrupted placements show resolution and transfer options.
+1. Keep one adaptive Home at `/student`. Show readiness and both paths after onboarding, recommendations while exploring, interviews and offers while applying, and review progress for external registration. After confirmation show initial requirements, then clearance status, active work, final review and completion. Interrupted placements show hold details and support contacts.
 2. Choose one primary next action with a reason and any real deadline. Keep other tasks accessible. Default priority runs from critical restrictions to expiring offers and imminent deadlines, returned work, mandatory requirements, daily and weekly work, then readiness and discovery.
-3. Show a horizontal journey tracker with completed, current and upcoming milestones linked to relevant details. Distinguish internal offer confirmation from external registration and verification. Both paths require explicit adviser clearance before deployment.
-4. Show the required, approved, pending and remaining hours separately. Only approved minutes plus authorized carry-over counted once contribute to progress. Explain a missing target and omit the percentage.
+3. Show a horizontal journey tracker with completed, current and upcoming milestones linked to relevant details. Distinguish internal offer confirmation from external registration and verification. Both paths distinguish MOA recording access from initial clearance for credit.
+4. Show segmented progress on Home and separate rendered and verified bars in OJT records. Label held, pending, excluded and officially credited minutes separately. Show remaining official credit against the locked target. Omit percentages when the target is missing.
 5. Give active students direct links to today's attendance, private journal and current weekly report, with the state of each. Use manual attendance and keep journal entries optional.
 6. Show up to five upcoming offer expirations, interviews and submission deadlines in chronological order. Link to the complete schedule. Use only recorded dates or configured school rules.
 7. Show up to three recommended internships with plain reasons based on program, skills and preferred location. Keep all available postings accessible. Remove recommendations from primary Home after confirmation.
@@ -101,7 +103,7 @@ All fourteen decisions are approved.
 10. Show logo, registered name, verification, overview, industry, business location, website, active internship postings and public recruitment information. Restrict representative details, evidence and internal assessments. Defer ratings and reviews.
 11. Separate available and unavailable bookmarks. Explain closed intake and restrictions where authorized. Allow removal and respect archive restrictions.
 12. Let students create, rename, update, rerun and delete named searches. Store criteria only and fetch live results. Use the opt-in digests in Round 11.
-13. Include a published posting while at least one branch accepts applications and the company remains verified and unsuspended. Allow submissions throughout the seven-day grace period after the posted deadline or branch target. Use the earliest effective cutoff. Reflect extension, Keep open, cancellation and reopening using the [shared intake rules](recruitment-lifecycle.md#two-independent-clocks). Preserve history after closure. Existing offers retain their own expiry.
+13. Include a published posting while at least one branch accepts applications and the company remains verified. Allow submissions throughout the seven-day grace period after the posted deadline or branch target. Use the earliest effective cutoff. Reflect extension, Keep open, cancellation and reopening using the [shared intake rules](recruitment-lifecycle.md#two-independent-clocks). Preserve history after closure. Existing offers retain their own expiry.
 14. Paginate at 20 results. Preserve selection, keywords, filters, sort, page and tab in the URL. Restore browsing context after leaving a result. Show loading placeholders while results change.
 
 ### Discovery acceptance checks
@@ -123,13 +125,13 @@ All sixteen decisions are approved.
 7. Show each attempt’s original terms, documents, message, posting link, chronological timeline, next actor, authorized conversation and withdrawal action when allowed. Keep previous attempts distinct. Rejection or withdrawal immediately limits the representative to a summary and outcome. The student retains their own authorized history. Exclude ratings and private recruiter notes.
 8. Distinguish Submitted, Under review, Shortlisted, Offer received, Offer accepted, Offer declined, Offer expired, Rejected, Withdrawn and Closed. Show Interview scheduled as an event and indicator alongside the application state.
 9. Keep each interview’s mode, time, duration, location or link, instructions and changes. Support individual onsite, phone and video meetings. RSVP is optional. Students can attend without replying. No automatic rejection for absence. Withdrawal, rejection or competing closure cancels upcoming interviews, pending schedule requests and reminders. Notify both parties. Keep the original appointment pending the company representative’s decision on a reschedule request. Ask for confirmation again when a meeting changes.
-10. Allow withdrawal of an ongoing application before placement confirmation. Confirm the consequence, accept an optional reason, withdraw its pending offer and preserve history. After confirmation use placement cancellation or termination.
+10. Allow withdrawal of an ongoing application before placement confirmation. Confirm the consequence, accept an optional reason, withdraw its pending offer and preserve history. No withdrawal after confirmation.
 11. Apply the posting's reapplication setting after rejection or voluntary withdrawal. A permitted new attempt preserves previous attempts and requires an open posting and current eligibility. Prevent duplicate ongoing submissions. Declined and expired offers allow another offer on the same application. Under the [renewal rules](company-verification-policy.md#restrictions), students may attend existing interviews during an evidence restriction. Block new applications and offer acceptance. Explain the restriction without disclosing private company documents.
 12. Allow concurrent offers across applications. Compare up to three by role, offered branch, allowance classification, expected start and response deadline. Flag any location change and require explicit consent to that branch.
 13. Show each offer’s original terms, duties, exact expiry in Philippine time, requirements, optional message, downloadable offer letter and optional company PDF. Request extensions in the application conversation. Enforce expiry at the exact deadline on the server. Only a granted extension changes it. Retain all versions.
 14. Confirm a decline with an optional reason. Record the decline and keep the application available for a subsequent offer.
 15. Preview the actual number of affected applications, offers, interviews and external requests. Require explicit acknowledgment. Recheck eligibility, authorization, offer validity and single-placement rules. Honor valid offers above target and after ordinary intake closure. Confirm one placement, close competing paths and cancel competing interviews atomically. Other companies see only “This student is no longer available for this internship.”
-16. Redirect to My placement with confirmation, company, role, adviser, target hours, initial requirements, clearance status and links to affected records. Guide the student to prepare the initial folder. Attendance requires separate adviser clearance.
+16. Redirect to My placement with confirmation, company, role, adviser, target hours, initial requirements, clearance status and links to affected records. Guide the student to prepare the initial folder. Attendance requires confirmed notarized MOA coverage and recording eligibility.
 
 ### Recruitment acceptance checks
 
@@ -141,18 +143,18 @@ All sixteen decisions are approved.
 
 All seventeen decisions are approved.
 
-1. Keep external registration separate from recruitment and the initial folder. No company representative account, posting, synthetic application, internal offer or default recruitment document requirement. Both paths join after placement confirmation.
-2. Use five steps covering company, internship, supervisor, documents and final review. Validate each step and use a vertical desktop stepper with compact mobile progress.
-3. Search before proposing a company. Reuse approved details as read-only and flag discrepancies for the Company Auditor. The representative submits protected corrections. The path for hosts without a representative remains open. Reuse current verification unless reverification is required.
+1. Keep external registration separate from recruitment and the initial folder. Students can propose hosts without a representative account. The student registers the host details in the same proposal under [Q83](company-auditor-portal.md#round-7-decisions). No second company form is required. No posting, synthetic application, internal offer or default recruitment documents are required. Both paths join after placement confirmation.
+2. Use four steps covering company, internship, documents and final review. Validate each step and use a vertical desktop stepper with compact mobile progress.
+3. Search before proposing a company. Reuse approved details as read-only and flag discrepancies for the Company Auditor. The representative submits protected corrections. For hosts without a representative, students may propose corrections with evidence for Auditor approval. Keep approved details unchanged until approval. Reuse current verification unless reverification is required.
 4. Check normalized names, address, domain, contacts and available registration identifiers. Suggest authorized matches and send possible duplicates for Company Auditor review. Never merge automatically or expose private submissions.
 5. Require registered name, industry, address, city or municipality, business email and phone, representative name, position and at least one contact channel. Allow an exception process for missing official channels. Never substitute student contacts. Website and description are optional.
-6. Require position, responsibilities, onsite work location and schedule. Support copying the business address. Proposed dates, allowance and notes are optional. Only deployment clearance establishes the official start.
-7. Distinguish supervisor from representative with a same-person shortcut. Require supervisor name, position and email or phone before confirmation. Department and additional contacts are optional. Allow incomplete drafts.
+6. Require position, responsibilities, onsite work location and schedule. Support copying the business address. Proposed start, allowance and notes are optional. Verified Week 1 establishes the official start.
+7. Collect paper signatory details only where the form requires them. Do not require a supervisor profile.
 8. Require at least one school-approved acceptance document before submission. Capture the type and version for adviser verification. The school configures acceptable evidence.
-9. For unavailable company verification papers, allow an explanation or direct company delivery to school. The Company Auditor may coordinate externally and record evidence. Approval still requires completed verification.
+9. For unavailable company verification papers, allow an explanation or direct company delivery to school. The Auditor can record evidence. The Auditor can verify the student-submitted company record without a representative account. Approval still requires completed verification.
 10. Autosave incomplete steps privately, including before company selection or proof upload. Allow resume and discard. Enforce one ongoing request including drafts and validate fully on submission. Adapt storage to support partial drafts without placeholder data.
 11. Allow parallel internal recruitment until the first successful placement confirmation closes the competing path.
-12. Require Company Auditor verification when needed, followed by adviser review of suitability, supervision and acceptance evidence. Record independent outcomes and review history. Route valid existing verification directly to adviser review.
+12. Require Company Auditor verification when needed, followed by adviser review of supervision and acceptance evidence without a program relevance test. Record independent outcomes and review history. Route valid existing verification directly to adviser review.
 13. Needs revision continues the request with field-specific feedback. Rejection ends the attempt with reasons. Allow a new attempt when permitted. Preserve versions and reconsider only approvals affected by changed facts.
 14. Lock submitted information during review. Allow requested corrections, reviewer-mediated change requests and confirmed withdrawal with optional explanation before confirmation. Preserve history.
 15. After approvals, require explicit student acknowledgment of approved terms and competing records affected. Atomically recheck verification, eligibility, current approvals and one ongoing placement. Create the external placement only then, preserve source and terms, close competing applications, withdraw competing offers and cancel upcoming competing interviews. Use the same generic unavailability notice as internal confirmation. Exclude external confirmations from posting target counts. Require separate deployment clearance.
@@ -162,7 +164,7 @@ All seventeen decisions are approved.
 ### External registration acceptance checks
 
 - Resume a partial draft, detect an ambiguous company match without leaking contacts and test direct school verification when company papers are unavailable.
-- Test both review paths, changed evidence, withdrawal, stale approval and a suspension before confirmation. No review alone creates a placement.
+- Test both review paths, changed evidence, withdrawal, stale approval and failed eligibility before confirmation. No review alone creates a placement.
 - Race both confirmation paths and verify one placement. Test qualifying and non-equivalent evidence in the shared initial folder.
 
 ## Round 8 — Requirements, templates, revisions and deployment clearance
@@ -170,29 +172,29 @@ All seventeen decisions are approved.
 All eighteen decisions are approved for the product plan. Validate school policy defaults with the institution before production.
 
 1. Group Requirements by Initial requirements, During OJT and Final requirements. Link to Time records and Weekly reports for structured work. Explain upcoming prerequisites.
-2. Default the initial folder to Company acceptance form, Memorandum of Agreement (MOA) and Statement of Co-Responsibility (SCR). Résumé and endorsement remain recruitment documents unless separately required. Reuse qualifying evidence from either pathway. For internal placements, offer a matching representative-supplied acceptance form or MOA in the private draft with its original source and version. The student submits the complete folder. Upload alone cannot grant approval or access to the rest of the folder.
-3. Authorized advisers configure scoped requirements with name, instructions, academic scope, stage, mandatory status, deadline, frequency, file formats and size, template version and deployment or completion effects. Protect school-wide mandates.
-4. The OJT Adviser manages all MOA records and checks coverage and validity for each placement. Default to a company representative signature on acceptance, school and company signatures plus notarization on the MOA, and student and parent or guardian signatures plus the required attorney seal on the SCR. Retain originals for school presentation as required. No electronic signing in this release.
+2. Follow the [initial requirements](ojt-adviser-portal.md#initial-requirements). Submit five items. Include the Acceptance Form, signed and notarized MOA, signed and notarized SCR, both valid ID copies together on one sheet and the fourth-year first-semester COM copy. Use short bond paper for the MOA, SCR, combined student and parent or guardian IDs, and COM copy. Use the résumé and endorsement for company applications. Include the résumé again in the final Narrative. Reuse qualifying acceptance evidence from either path. Only the student submits the complete folder.
+3. Advisers configure requirements for all their assigned sections with name, instructions, stage, mandatory status, deadline, frequency, file formats and size, template version and deployment or completion effects. Protect school-wide mandates.
+4. Download the blank MOA template from account activation. The Adviser checks applicable institutional coverage for the folder. Follow the [school template process](ojt-adviser-portal.md#school-and-company-agreement) for a new agreement. Default to a company representative signature on acceptance, school and company signatures plus notarization on the MOA, and student and parent or guardian signatures plus the required attorney seal on the SCR. Retain originals for school presentation as required. No electronic signing in this release.
 5. Use a desktop side panel and full-screen mobile view for instructions, status, deadline, constraints, assigned template, preview, upload, previous versions and feedback.
 6. Standardize drag and drop, file selection, permitted mobile capture, progress, preview, replacement, removal and validation feedback. Default to PDF only, 10 MB per initial document. Convert captured pages to PDF before submission. Enforce purpose-specific limits, server checks, scanning, private storage and authorized downloads.
 7. Autosave completed uploads to a private cross-device draft. Require explicit submission for adviser access and confirmation to discard the folder.
-8. Adopt option C. Submit a complete folder, review documents individually and resubmit a complete revision with only affected files changed. Carry forward unchanged valid approvals and document versions.
+8. Follow the Adviser’s physical, digital, both or either setting per item. Record physical receipt separately. Accept linked MOA coverage and avoid duplicate uploads. Submit a complete folder, review documents individually and resubmit a complete revision with only affected files changed. Carry forward unchanged valid approvals and document versions.
 9. Use Missing, Draft, Ready, Submitted, Under review, Needs revision, Rejected, Approved, Superseded, Waived and Not yet available. Show accessible labels, feedback and next actions.
 10. Require actionable per-document feedback for revision or rejection. Preserve every submitted version, reviewer, decision and timestamp. Keep discussions separate from official decisions.
 11. Adopt configurable deadline enforcement, option C. Default to allowing late submission with a late marker, option B. Strict deadlines support documented exceptions.
 12. Support requirement-specific extension and exemption requests where permitted. Capture reason, proposed deadline when relevant and optional evidence. Record the authorized decision and protect mandatory school rules.
-13. Forms and templates lists endorsement, acceptance, MOA, SCR, Apprentice Ledger, Weekly Accomplishment Report and Performance Evaluation Form. Show applicable versions, publication dates, instructions, downloads and locked prerequisites. Link from requirements. Gate the evaluation form on required hours.
+13. Forms and templates lists endorsement, acceptance, MOA, SCR, Apprentice Ledger, Weekly Accomplishment Report and Performance Evaluation Form. Show applicable versions, publication dates, instructions, downloads and locked prerequisites. Link from requirements. Use the BSIS 430-credit threshold. Offer general and named endorsement letters.
 14. Assign the latest applicable template to a new requirement. Preserve assigned versions for drafts, submissions and approvals. Critical replacement requires explicit reassignment, a reason and notification.
-15. Require confirmed placement, verified unsuspended company, approved or validly exempted mandatory initial documents, assigned adviser, confirmed supervisor, official start and end dates, confirmed hours target and no unresolved deployment blockers. Only explicit authorized adviser clearance permits deployment. Capture supervisor details on the placement without requiring a supervisor account. During pre-deployment, the student provides the actual schedule and supervisor details for the OJT Adviser to approve. Reuse confirmed external details where applicable.
-16. Distinguish Pending requirements, Awaiting clearance, Cleared to start, Active and On hold. Enforce clearance and official dates on the server in Philippine time. Future clearance keeps attendance locked until the official start.
+15. On a confirmed, eligible placement, enable attendance and signed WAR submission with Adviser-confirmed notarized MOA coverage, including an applicable linked agreement. Enforce assignment, schedule, authorized dates and holds. Do not wait for the complete initial folder or a verified Week 1 date.
+16. Show recording eligibility separately from official credit. The first valid duty date in verified Week 1 establishes the official start. Withhold all credit until mandatory initial checks pass, then count eligible verified time once without resubmission.
 17. Correct approved evidence through a reasoned request and proposed replacement. Preserve prior decisions and versions. The adviser assesses clearance impact. A request alone never revokes an active placement.
-18. Announce clearance on Home and My placement with official dates, company, supervisor, adviser, hours target, first-day checklist and instructions. Send in-app and important email notifications.
+18. Show recording access, outstanding credit blockers, proposed and verified dates, semester reference, company, Adviser, target and next action on Home and My placement.
 
 ### Deployment acceptance checks
 
-- Submit all three documents, return only the SCR and verify the next complete revision retains the other two approvals. Check history and privacy of draft replacements.
+- Submit the Q44 folder, return only the SCR and verify the next revision retains all unaffected approvals. Check history and privacy of draft replacements.
 - Exercise template changes during signing, strict and late deadlines, authorized extensions, exemptions and corrections after approval.
-- Verify that a complete folder alone cannot unlock attendance. Check a future clearance immediately before and on its official start date in Philippine time, plus holds and company suspension.
+- With an approved notarized MOA and pending SCR, record work and submit Week 1. Verify the start and hold credit until the SCR clears. Without coverage block entry. Test duplicate releases and held dates.
 
 ## Round 9 — Daily journal, time records, Ledger, weekly reports and official hours
 
@@ -209,7 +211,7 @@ All 26 decisions are approved. Use Philippine calendar dates and integer minutes
 4. Use manual attendance entry with signed weekly evidence (option A). Omit live timers, GPS and location tracking for this release.
 5. Support up to six non-overlapping work intervals per day. Validate on the server.
 6. Offer a simple start, end and break duration or multiple intervals. Calculate net minutes automatically. Exclude gaps once and never deduct them again as breaks.
-7. Default to 480 minutes per day, configurable by school (option B). Require an explanation for excess time. Withhold excess credit until expressly authorized by the adviser. Whole-week approval still applies.
+7. For BSIS aggregate net intervals by Philippine day. The first eight hours are regular. Record excess as overtime even while pending. Submit a student-written letter signed by the company or supervisor with dates or placement-wide coverage and optional conditions. Show the decision and covered hours.
 8. Respect the approved schedule on weekends and holidays. Flag off-schedule entries for adviser review and require explanations when applicable.
 9. Permit backdating inside authorized periods under the applicable late-entry rules. Reject future dates and unfinished future intervals. Lock submitted and approved records except through authorized revisions.
 10. Split overnight work at Philippine midnight. Attribute minutes to the correct calendar dates and validate both dates, including across reporting weeks.
@@ -217,33 +219,33 @@ All 26 decisions are approved. Use Philippine calendar dates and integer minutes
 
 ### Weekly Accomplishment Reports (WAR)
 
-12. Use Monday through Sunday weeks numbered from the official start. Limit the first and last weeks to authorized dates.
+12. Use Sunday–Saturday weeks starting with the first eligible duty week. Mark Worked, Absent, No Duty or Day Off. Require a rest day or nonworking holiday/company closure per full week. Absence and blanks do not qualify. Flag seven duty days for Adviser resolution. Exempt partial first and last weeks.
 13. Derive editable report drafts from structured time records. Derive hours once. Allow manual accomplishments or deliberate copies from the journal.
 14. Require meaningful accomplishments for each worked day before finalizing. Allow incomplete drafts and omit that obligation on days without attendance.
 15. Generate and preserve a printable PDF using the assigned school template version. Include school, student name and ID, program, section, company, supervisor, week, daily attendance and accomplishments, total and signature fields.
 16. Print, obtain a physical supervisor signature, scan or photograph and upload the signed PDF. Require signed evidence for submission. Defer electronic signatures.
 17. Bind the submission to the exact structured version and generated PDF. Material edits invalidate the prior version for submission and require regeneration and a new signature. Preserve prior versions. The adviser checks the signed copy against the structured report.
 18. Require corresponding time records, accomplishments, signed WAR and student accuracy acknowledgment in one review package. Lock submitted records during review.
-19. Allow day-specific feedback but award credit only for the complete approved week (option A). A disputed day holds the week. Reported, credited and notified totals must reconcile with the approved rows.
+19. Submit one or several signed weeks for announced or voluntary checking. Preserve individual decisions and day feedback. A disputed report can be returned independently. Verify regular time while overtime awaits authorization. Exclude denied excess only. Apply newly covered verified minutes once.
 20. Preserve evidence, feedback, decisions and time record versions on return. Require fresh signatures for material changes. Allow a clearer scan of an unchanged signed report without another signature.
 
 ### Apprentice Ledger
 
-21. Handle the Ledger as a separate document in Requirements → During OJT. Provide template, signature instructions, upload, review and corrections. Never credit hours from the Ledger.
+21. Prefill the Apprentice Ledger with available authorized student and placement fields. Student completes private details and dated department rotations on the form only. Preserve separate review and correction. Neither Ledger nor DTR supplies additional hours.
 22. Allow authorized advisers to configure applicable frequency and deadline (option D). No universal frequency is assumed.
 
 ### Official hours and history
 
-23. Official minutes equal approved time records plus authorized carry-over counted once. Exclude drafts and pending records. Remaining minutes equal the greater of zero and target minus official minutes. Use the placement target snapshot. Derive progress from official minutes divided by a positive target. Do not expose a separately editable official total.
-24. Preserve approved excess hours and show them separately. Cap visual progress at 100% and remaining time at a minimum of zero. Reaching the target unlocks completion requirements only.
-25. For approved corrections, capture affected records, current and proposed values, mandatory reason and evidence when required. Require adviser review and replacement evidence for affected signed reports. Preserve versions, recalculate credit and reassess completion eligibility.
+23. Apply the [BSIS credit rules](bsis-ojt-cross-role-draft.md#credit-and-eligibility) to eligible verified minutes and authorized carry-over counted once. Preserve the [locked target](ojt-adviser-portal.md#round-4-decisions). Compute remaining minutes as max(0, target minus credit). No individually editable total.
+24. Preserve actual work above the 500-hour BSIS credit ceiling. Show excess credit above 486 separately. Cap visual completion at 100%. The 430-hour PEF threshold is independent of final submission.
+25. Before completion message the Adviser on the approved WAR. Adviser can reopen it directly. Resubmit corrected evidence and recalculate credit once. A wrong printed total requires correction. Mark late only against an explicit deadline.
 26. Show totals and source records in OJT records with weekly breakdown, daily records, corrections and carry-over linked to prior placements.
 
 ### Hours acceptance checks
 
 - Confirm journal isolation and optionality. Round-trip split shifts and break deductions. Test overnight work across Sunday, the placement boundary, overlapping and future intervals, off-schedule work and overtime review.
 - Reject signed reports without matching records. Test stale print versions, duplicate submission, clearer scans, corrected weeks and day-level returns. Credit a week once and only after approval.
-- Reconcile totals across student, adviser and admin views. With 240 approved hours, 40 carried and 24 pending against 480 required, show 280 official and 200 remaining. Test excess hours, missing targets and corrections across the completion threshold.
+- Reconcile totals across student and assigned Adviser views. With 240 approved hours, 40 carried and 24 pending against 480 required in a separate example program, show 280 official and 200 remaining. Test excess hours, missing targets and corrections across the completion threshold.
 
 ## Round 10 — Completion requirements, final clearance and historical records
 
@@ -251,24 +253,24 @@ All 24 decisions are approved for the product plan.
 
 ### Eligibility and certificate
 
-1. Show instructions early. Unlock formal final submissions when approved hours plus authorized carry-over reach the confirmed target. Completion still requires an adviser decision.
+1. Show instructions early. For BSIS open the PEF at 430 credited hours and remaining formal final submissions at 486. Completion still requires an Adviser decision.
 2. Default to three independently reviewed mandatory items, the Certificate of Completion, Performance Evaluation Form (PEF) and Narrative Report. Allow additional scoped requirements. Copies in the compilation do not replace individual approvals.
 3. Show a linked checklist of unresolved mandatory obligations across stages, including required Ledger, returned reports, eligibility-affecting corrections and placement restrictions. Optional work never blocks clearance.
 4. Continue accepting authorized attendance and weekly reports after the target until the authorized period ends or the placement closes.
-5. Students may submit company-issued certificates on either path. Allow direct representative submission or an approved company channel for internal placements only. Preserve source, uploader, time and review history across both paths.
-6. Let advisers compare identity, company, period and hours against official records. Record issue date, certified hours, issuer and position as applicable. Resolve material discrepancies before approval. Defer automated extraction.
+5. Student personally submits the company-issued physical certificate for internal and external placements. No portal upload substitutes for delivery. A scan remains part of the Narrative.
+6. Adviser records receipt and certified hours. Automatically accept the certificate at 486 or more BSIS hours. Keep official credit independent.
 
 ### Evaluation
 
-7. Offer PEF instructions early. Gate access to the authorized template on required approved hours.
-8. Support all three school-approved channels (option D). Accept company representative submission (internal only), student upload of a company-completed PEF or adviser-recorded receipt of a sealed physical evaluation. Use an authorized confidential handoff when required, including for companies without accounts.
-9. Apply school visibility policy. Restrict confidential evaluations by default. Show receipt and review status without exposing protected files or scores.
-10. Use the school PDF and document review workflow (option A). Defer digital questionnaires and scoring.
+7. Automatically unlock the PEF and notify the student at 430 officially credited BSIS hours. Student prints it. Adviser signs physically and marks it signed.
+8. Student takes the signed form to the company for physical evaluation and uploads the completed scan. Require the Adviser signature and company score before recording. Return unreadable or incomplete scans for correction.
+9. Student can view their own evaluated document and recorded score. Keep protected content out of unrelated accounts, emails and general exports. Only assigned Adviser masterlist and PEF exports may include scores.
+10. Adviser may record and directly correct the score out of 100 before the remaining hours are finished. No second evaluation or online questionnaire by default.
 
 ### Narrative Report
 
 11. Students prepare the compilation externally. Support PDF preview, download, replacement before submission and immutable submitted versions. Default the configurable limit to 25 MB.
-12. Provide school-defined, versioned instructions and a preparation checklist. Do not hardcode unconfirmed sections.
+12. Use the [BSIS assembly instructions](bsis-ojt-gap-review.md#preparation-details-to-preserve). Require company ID and monthly DTR scans only in the compilation. Use company-issued DTR or externally student-prepared DTR signed by the company. Any photographs are accepted. Adviser may turn digital pre-check off, leave it optional or require it before binding. Default final submission to mandatory physical softbound and optional digital copy.
 13. Let students download selected authorized supporting documents together. Recheck access to each item. Exclude confidential evaluations, reviewer notes and private journal content from automatic inclusion.
 14. Preserve submissions, feedback and timestamps. Corrections require explicit resubmission under the versioned review workflow.
 
@@ -277,22 +279,22 @@ All 24 decisions are approved for the product plan.
 15. Submit and review final documents independently as they arrive. Aggregate approved items into one checklist.
 16. Automatically enter the adviser completion queue once all conditions are satisfied. Tell the student that final approval is pending. No student clearance request is required.
 17. Require an explicit authorized adviser action separate from Narrative Report approval. Revalidate official hours, carry-over, mandatory documents, evaluation, corrections, exceptions and eligibility in the final transaction.
-18. Record the adviser-validated official completion date separately from the automatic approval timestamp. Preserve both.
+18. Use the date the Adviser records the submitted final Narrative as official completion date. Preserve the separate confirmation timestamp. Never substitute the last duty date.
 19. Show completion on Home with a summary and links to retained records and authorized documents. Notify the student in-app and by email.
-20. Keep grades outside Catalyst. Report completion and evaluation receipt without calculating, publishing or inferring grades.
+20. Show the student their PEF score and completion status. Leave academic grading outside Catalyst.
 
 ### History and continuing access
 
-21. Provide a placement history picker for all authorized completed, cancelled, terminated and transferred records, with prior company, dates, hours, carry-over and decisions understandable independently.
-22. Offer a downloadable Catalyst OJT summary PDF with student and program, placement and supervisor, adviser, official dates, target, approved hours, carry-over and requirement statuses. Label it separately from the company-issued certificate.
-23. Keep completed placements read-only in normal use. Require reasoned correction requests, evidence where needed, authorized review, preserved versions and reassessment of completion when affected.
-24. Subject to school account and retention policy, retain limited access after graduation or term closure to records, authorized documents, summaries, account security, support, corrections and privacy requests. Disable ineligible actions. Term closure alone must not interrupt an authorized ongoing placement.
+21. Provide a placement history picker for all authorized completed, historical records, with prior company, dates, hours, carry-over and decisions understandable independently.
+22. Offer a downloadable Catalyst OJT summary PDF with student and program, placement, adviser, official start and semester end reference, target, approved hours, carry-over and requirement statuses. Label it separately from the company-issued certificate.
+23. Completed records are permanently read-only. No reopening or academic edits after confirmation.
+24. Block graduation while required OJT is incomplete. Automatically deactivate the account six calendar months after official graduation. Until then, retain limited access after graduation or term closure to records, authorized documents, summaries, account security, support and corrections. Disable ineligible actions. Term closure alone must not interrupt an authorized ongoing placement.
 
 ### Completion acceptance checks
 
-- Test each evaluation channel and enforce confidentiality across previews, downloads, bulk exports, summaries, messages and notifications.
+- Test student scan upload, correction, own-score access and denial of direct representative submission or access to a different student’s file.
 - Accept a Narrative Report before the certificate arrives. Verify that the placement remains unfinished. Queue once when eligible and block stale approval if an hours correction or returned requirement changes eligibility.
-- Verify distinct completion and approval dates, prior placement isolation, read-only access, term closure and traceable post-completion corrections.
+- Verify final Narrative recording date, read-only access and denial of all attempts to reopen a completed placement.
 
 ## Round 11 — Inbox, notifications, announcements and contextual communication
 
@@ -301,7 +303,7 @@ All 25 decisions are approved. Inbox holds discussions, Notifications reports pe
 ### Inbox
 
 1. Open a full-page Inbox from the header within the student shell. Show a desktop conversation list and selected thread side by side. Use separate list and detail screens on mobile.
-2. Require an authorized record for every discussion. Scope applications, interviews and offers to the authorized representative of the company. Scope documents, weekly reports and time corrections to the assigned adviser. Limit external registration, termination, corrections and support to their authorized participants. No unrestricted messaging or global directory.
+2. Require an authorized record for every discussion. Scope applications, interviews and offers to the authorized representative of the company. Scope documents, weekly reports and time corrections to the assigned adviser. Limit external registration, corrections and support to their authorized participants. No unrestricted messaging or global directory.
 3. Start or resume a conversation from its record. Reuse threads by record and authorized audience. Separate discussions when confidentiality or permissions differ.
 4. Route general OJT questions through Help and requests as inquiry records for the assigned adviser.
 5. Provide All, Unread and Closed views, category filters for Applications, My OJT and Support, and search by company, participant, title or record.
@@ -322,7 +324,7 @@ Use the [shared matrix](notification-matrix.md) for both recipients. In this stu
 
 | Email behavior | Events |
 | --- | --- |
-| Required delivery attempt | Interview scheduled or changed, offer received or expiring, application rejection, placement confirmation, external registration decision, document correction, deployment clearance, returned weekly report, target reached, completion, account correction decision, important announcement, suspension or termination |
+| Required delivery attempt | Interview scheduled or changed, offer received or expiring, application rejection, placement confirmation, external registration decision, document correction, deployment clearance, returned weekly report, target reached, completion, account correction decision, important announcement |
 | Optional | Application submission, document approval, weekly report approval, routine announcement |
 | Configurable | Authorized conversation reply |
 | In-app only | Application under review |
@@ -334,7 +336,7 @@ Use the [shared matrix](notification-matrix.md) for both recipients. In this stu
 | Offer expiry | 24 hours and 2 hours |
 | Interview | 24 hours and 1 hour |
 | Initial or additional requirement | 3 days and 1 day |
-| Weekly report | 1 day |
+| Weekly report | 1 day before an assigned deadline only |
 | Final requirement | 7 days, 3 days and 1 day |
 
 16. Add Notification preferences to the account dropdown. Allow optional email settings. Keep essential academic and security communications enabled under school policy.
@@ -347,15 +349,15 @@ Use the [shared matrix](notification-matrix.md) for both recipients. In this stu
 
 21. Admin publishes school-wide or within authorized academic audiences. Advisers publish only to assigned scopes. Resolve eligibility by enrollment even before placement. Students read broadcasts. Company Representatives and Company Auditors have no general publishing rights.
 22. Provide School and My adviser filters, search, pins, importance, dates, author, audience, attachments, read indicators, scheduled publication, expiry and authorized shareable links. Show up to three relevant announcements on Home.
-23. Allow publishers to request explicit acknowledgment for important notices and track outstanding acknowledgments. Separate acknowledgment from read state, attendance and legal consent.
-24. Keep broadcasts one-way. Ask a question opens a linked private inquiry to the appropriate adviser or school office.
+23. Mark changed announcements Edited. No acknowledgment step, publisher read tracking or acknowledgment reminders. Keep personal unread indicators.
+24. Only Adviser announcements offer Ask a question through a linked private inquiry. Admin broadcasts are one-way.
 25. Hide scheduled items until publication. Remove expired items from active feeds. Preserve authorized archives under retention policy and recheck access to content and attachments.
 
 ### Communication acceptance checks
 
 - Test recipient isolation, reassigned advisers, ownership changes, closed records, confidential cases and unauthorized attachment links.
 - Test failed sends, concurrent delivery workers, retries, short deadlines, rescheduling, cancelled tasks and paused digests. No duplicate delivery or premature read state.
-- Verify audience changes, scheduled and expired notices, acknowledgment independent of reading and private replies.
+- Verify audience changes, scheduled and expired notices, personal unread status without acknowledgment tracking and private replies.
 
 ## Round 12 — Placement changes, complaints and academic exceptions
 
@@ -363,31 +365,15 @@ All 26 decisions are approved for the product plan. School policy determines the
 
 ### Requests
 
-1. Track requests centrally in Help and requests with a reference, status, date, responsible office and authorized conversation. Route account and academic corrections to Admin, OJT inquiries and placement changes to the assigned adviser and exemptions to authorized reviewers. Keep privacy requests separately restricted.
+1. Track requests centrally in Help and requests with a reference, status, date, responsible office and authorized conversation. Route account and academic corrections to Admin, OJT inquiries to the assigned adviser and exemptions to authorized reviewers.
 2. Reuse a request detail layout for context, reason, evidence, progress, messages and available actions. Enforce the specific fields, permissions and decisions for each request type.
 3. Allow supplemental information and withdrawal before a final decision where permitted. Preserve submissions and reasons.
 
-### Placement changes
+### Placement continuity
 
-4. Cancel before deployment, including clearance before a future start. Terminate after deployment. Use transfer for a replacement company and hold for a temporary interruption. Show only applicable actions and explain consequences.
-5. Collect placement, reason category, explanation, requested effective date, applicable evidence and acknowledgment for cancellation. Require adviser approval and retain the placement and documents.
-6. Students may request termination on either path. Authorized representatives may request it only for internal placements. The adviser evaluates evidence, effective date, responses, outstanding reports, hours, carry-over and next steps. Show authorized information to the student. Submission alone never ends a placement.
-7. Continue existing authorizations during review unless an authorized reviewer imposes a protective hold. Never imply that a student must attend an unsafe workplace while waiting.
-8. Route ordinary cancellation, termination and transfer decisions to the authorized adviser. Restrict administrative overrides to explicitly authorized exceptions with mandatory reasons, audit and notifications.
-
-### Transfers
-
-9. Accept transfer requests before a replacement is secured. Show the current company, approved and required hours. Collect reason, explanation, replacement readiness and optional evidence.
-10. Keep browsing and saving available. Restore applications and external registration only when the previous placement actually ends. A future end date delays restoration even after approval. Keep closed applications closed. A held placement still occupies the single ongoing slot.
-11. The adviser may authorize full, partial or zero carry-over with recorded academic justification. Never exceed eligible approved hours. Show the decision, explanation and remaining obligation.
-12. Trace each credit to its original approved time, student and transfer decision. Prevent duplicate credit across successive placements and aggregate reports. For 100 hours at A, 80 at B and 300 at C with full transfer, the final total is 480.
-13. Clear each replacement separately. Require new acceptance and an applicable agreement. Reuse SCR, résumé or endorsement only when valid. Preserve earlier weekly reports and associate the transfer decision with the replacement.
-
-### Holds and suspension
-
-14. Record hold dates, reason, reviewer and resumption decision. Block attendance for held dates. Preserve authorized history and corrections. Limit disclosure of sensitive reasons.
-15. Company suspension hides postings, blocks new applications, offers and confirmations, notifies affected students and advisers and creates a review task per placement. Show a warning. Evaluate continuation, protective hold or transfer individually. Suspension alone never terminates a placement.
-16. Require explicit authorized resumption after checking company eligibility, conditions, supervisor, schedule and any revised end date. Preserve approved credit and enforce historical hold periods.
+4. Confirmation closes the option to back out. No cancellation, transfer or termination request is available after confirmation. Exceptional situations go to school staff outside Catalyst. Keep urgent support contacts accessible.
+5. Preserve agreement evidence valid at the actual start. Later normal expiry does not interrupt attendance or credit or require resubmission. Check current coverage for new starters.
+6. Record ordinary absences in attendance. Only formal school or company restrictions justify holds. Preserve reason, reviewer, dates, prior work and resumption decision. Block held dates and limit sensitive details.
 
 ### Confidential concerns
 
@@ -396,7 +382,7 @@ Future release only under [Auditor Q6](company-auditor-portal.md#round-1-decisio
 17. Offer Report a concern in Help and requests, My placement and related recruitment or company records. Use a separate restricted case for safety, harassment, misleading information, duties, scheduling, misconduct and other concerns.
 18. Explain access before submission. Limit student access to their complaint and authorized updates. Restrict investigation details to assigned case staff. Advisers receive necessary authorized information and Admin receives authorized oversight only. Company Representatives and other students have no automatic access.
 19. Require an authenticated complainant with restricted identity disclosure. Defer anonymous reporting. Do not promise absolute confidentiality.
-20. Track Submitted, Under investigation, Resolved and Dismissed. Support clarification, evidence and coordinated protection. Record reasons and share authorized outcomes. Keep internal notes private. Decide company suspension and academic placement changes separately.
+20. Track Submitted, Under investigation, Resolved and Dismissed. Support clarification, evidence and coordinated protection. Record reasons and share authorized outcomes. Keep internal notes private.
 ### First-release assistance
 
 21. Show school-configured urgent assistance contacts in Help and requests. Keep these available without a complaint form.
@@ -404,15 +390,15 @@ Future release only under [Auditor Q6](company-auditor-portal.md#round-1-decisio
 ### Academic and account exceptions
 
 22. Term closure preserves ongoing placements, enrollment snapshots, hours and documents. Ensure continuing supervision and explicit cross-term access.
-23. Preserve historical enrollment, placement and hours targets across academic changes. Update profile and permissions, transfer pending reviews and notify students. Review material effects explicitly. Require an approved correction to change a target.
-24. At the authorized end date, block work outside the period. Allow outstanding earlier records under applicable rules. Offer extension, transfer or adviser contact. Require approval for a revised period with company confirmation, schedule and evidence as applicable.
+23. Preserve historical enrollment, placement and hours targets across academic changes. Update profile and permissions, transfer pending reviews and notify students. Review material effects explicitly. Preserve the locked target through later semesters.
+24. Use semester end as the official academic reference. There is no company internship end date. Continue authorized attendance and weekly submissions after semester end without an extension request or hours reset.
 25. Deactivation revokes access immediately and creates an Admin and adviser review task. Preserve the placement and records until independently decided.
 26. Allow school-authorized reconsideration linked to the original decision. Require an explanation, applicable new evidence and authorized review. Configure eligible decisions, windows and escalation authority. Prevent duplicate appeals.
 
 ### Exception acceptance checks
 
-- Race withdrawal against approval. Test cancellation before a future start, termination after deployment, effective dates, exceptional overrides and suspended companies with several placements.
-- Verify hold boundaries across a split shift, historical corrections, delayed submissions and denied extensions. Test successive transfers with partial credit and prevent reuse by another student.
+- Verify withdrawal before confirmation only. After confirmation deny placement exit actions.
+- Test hold boundaries, historical corrections, delayed submissions and ordinary MOA expiry.
 - Verify that deactivation revokes sessions and term closure preserves ongoing placements.
 
 ## Round 13 — Consolidation and delivery decisions
@@ -437,21 +423,21 @@ Check current routes under `apps/web/src/routes/(student)/student/`. Paths below
 | Weekly reports | `/war`, `/war/[week]` | Preparation, generation, evidence, revisions and decisions |
 | OJT records | `/records`, `/records/[placement]` | Hours, carry-over, completion, prior placements and summary export |
 | Forms and templates | `/templates` | Applicable versions, restrictions and secure downloads |
-| Announcements | `/announcements`, `/announcements/[announcement]` | Active and archived notices, acknowledgment and private inquiries |
+| Announcements | `/announcements`, `/announcements/[announcement]` | Active and archived notices and private inquiries |
 | Help and requests | `/requests`, `/requests/new`, `/requests/[request]` | Request selection, tracking and reconsideration |
 
 | Other entry | Pages |
 | --- | --- |
 | First session | `/onboarding` without the sidebar. Reuse shared login, recovery and policy pages. |
 | Header | `/inbox`, `/inbox/[thread]`, `/notifications` |
-| Account | `/profile`, `/documents`, `/security`, `/notification-preferences`, `/data-requests`. Reuse shared privacy, terms and sign-out routes. |
+| Account | `/profile`, `/documents`, `/security`, `/notification-preferences`. Reuse shared privacy, terms and sign-out routes. |
 | Protected files | Retain authorized file and template link conventions in the student server bridge. Recheck the owning record for every preview, export and download. |
 
 ### Lifecycle and implementation boundaries
 
 - Keep eligibility, recruitment, deployment, document review and completion facts separate. Derive Home and action permissions from the same server decisions. A failed lookup cannot unlock an action.
 - Internal and external confirmation share one transaction rule. Check eligibility, company status and competing records. Create one placement with snapshots, close competitors, audit and enqueue notices together. Recruitment targets never block a valid acceptance.
-- Confirmed → pending requirements → awaiting clearance → cleared for a future date → active → pending completion review → completed. A return reopens affected work. Hold and resume preserve authorized date ranges. Cancellation or termination ends the placement. A replacement has its own clearance and linked credit.
+- Confirmed → awaiting notarized MOA → recording enabled → pending completion review → completed. Track initial requirements and credit eligibility independently. Preserve returns and formal holds.
 - Use the student route guard and policy gate. Resolve the actor for every server operation. Keep routes thin, student presentation state in `lib/features/student`, shared UI in the design system and authorization in the owning Effect use case. Use Effect Schema, public facades, scoped transactions, safe errors and browser-safe imports.
 - [ADR 0002](../adr/0002-six-layer-slices.md) records server loads and named form actions as the portal transport. New student work follows that convention. Remote functions stay limited to the two existing modules. No repository-wide migration is needed.
 - Compare the existing Prisma schema and migration chain against each use case. Reuse existing records where viable. Add incremental migrations for missing history, partial drafts, access constraints and credit provenance. Rehearse on disposable data. Preserve prior decisions without inventing missing signatures, review evidence or dates.
@@ -460,14 +446,14 @@ Check current routes under `apps/web/src/routes/(student)/student/`. Paths below
 
 | Delivery step | Core and persistence work | Required counterpart |
 | --- | --- | --- |
-| 2. Entry | Identity, students, reporting, documents and notifications. Policy version pairing, editable profile, skills, private file versions, correction requests, permission checks and durable delivery. | Admin correction decisions and policy settings, authorized privacy review and school announcement publishing |
+| 2. Entry | Identity, students, reporting, documents and notifications. Policy version pairing, editable profile, skills, private file versions, correction requests, permission checks and durable delivery. | Admin correction decisions and policy settings, and school announcement publishing |
 | 3. Recruitment | Internships, organizations and applications. Branch intake, saved criteria, drafts, interview history, consent, offer expiry and confirmation shared with step 4. | Company Representative review, scheduling, offers and messages. Company Auditor handles exceptional takedowns. Verified representatives publish directly. |
-| 4. External | Organizations, verification and placements. Separate incomplete requests, review revisions, company matching and explicit confirmation. | Company Auditor verification, adviser suitability decisions and shared confirmation checks |
-| 5. Deployment | Placements, academics and documents. Scoped requirement versions, per-file reviews, controlled clearances, holds and date enforcement. | Adviser queue, templates, waiver and extension decisions, company suspension review. Restrict the existing Admin termination action. |
-| 6. Work | Placements and documents. Journal isolation, durable intervals, signed report versions, corrections, transfer credit and Ledger. | Adviser day feedback, weekly approval, overtime, transfers and corrections. Company Representative termination requests. |
-| 7. Completion | Placements, documents and reporting. Independent evidence, confidential evaluation access, queue, official date and historical exports. | Company Representative evidence submission, adviser receipt and final approval, Admin continuing access controls |
+| 4. External | Organizations, verification and placements. Separate incomplete requests, review revisions, company matching and explicit confirmation. | Company Auditor verification, adviser evidence review and shared confirmation checks |
+| 5. Deployment | Placements, academics and documents. Scoped requirement versions, per-file reviews, controlled clearances, holds and date enforcement. | Adviser queue, templates, waiver and extension decisions, formal hold review. Exclude the existing Admin termination action. |
+| 6. Work | Placements and documents. Journal isolation, durable intervals, signed report versions, corrections, verified credit and Ledger. | Adviser day feedback, weekly approval, overtime and corrections. |
+| 7. Completion | Placements, documents and reporting. Independent evidence, confidential evaluation access, queue, official date and historical exports. | Student delivers the company certificate physically. Adviser records receipt and approves completion. Admin sees aggregate counts only. |
 
-Build communication, permissions and exceptions alongside their owning records. Keep placement changes and adviser support available independently of the deferred complaint feature. Never release either confirmation path before both enforce the single-placement invariant.
+Build communication, permissions and exceptions alongside their owning records. Keep formal hold review and Adviser support available independently of the deferred complaint feature. Never release either confirmation path before both enforce the single-placement invariant.
 
 ### Prototype and collaboration
 
@@ -483,9 +469,9 @@ Build communication, permissions and exceptions alongside their owning records. 
 | 1 | Use the route inventory and build the clickable desktop journey first, then complete desktop and mobile review before production integration. |
 | 2 | Deliver by verified student and reviewer handoff, with shared confirmation and exception controls before real use. |
 | 3 | Use server loads and named actions for the student portal and document the ADR change before implementation. |
-| 4 | During transfer, allow browsing while pending. Approval can schedule a future end. Restore applications and external registration when the prior placement actually ends. Keep closed applications closed. |
+| 4 | Keep the confirmed placement through completion. No replacement application or transfer workflow. |
 | 5 | Preserve submissions and reviews for work inside authorized dates during holds or after ending. Split partial weeks at boundaries and require review of disputed intervals. |
-| 6 | Trace corrections through every dependent transfer. Flag affected credit and completion for authorized review. Preserve original decisions and block new approvals that depend on disputed credit. |
+| 6 | Recheck affected credit and completion after approved corrections. Preserve time history. |
 | 7 | Defer complaint routing and reviewer access decisions to a future release. |
 | 8 | Restrict only decisions dependent on disputed account or academic facts. Block affected submissions and confirmations while allowing browsing, drafts and unrelated work. |
 | 9 | Keep a separate school sign-off list for production. Confirm evidence and signature rules, hours and exceptions, authority and escalation, confidential evaluation channels, privacy documents, minors, retention, contacts and secure file handling. |
@@ -499,16 +485,16 @@ Line references point to [Functional Requirements v6](../requirements/Catalyst-F
 | Area | Written requirement | Current behavior | Decision |
 | --- | --- | --- | --- |
 | Entry and account, 7–94, 429–452, 784–815 | Current policies, editable personal profile, protected school data | Terms gate exists. The policy repository checks pending terms and records the current privacy version. Student self-service pages are missing. | Verify the exact policy versions shown. Apply the approved Round 3 onboarding and correction rules. Route protected changes to Admin. |
-| Home, 337–403 | Distinguish confirmation, deployment and completion | The earlier home summary could substitute confirmation for the official start date. | Use explicit clearance and official start facts. Show a retry when a read fails. Never infer permission to start. |
+| Home, 337–403 | Distinguish confirmation, deployment and completion | The earlier home summary could substitute confirmation for the official start date. | Use automatic clearance and official start facts. Show a retry when a read fails. Never infer permission to start. |
 | Discovery, 9–19, 521–529 | Browse all available internship postings and save live searches | Student queries require enrollment. Search covers title, company and location. The schema has bookmarks and searches. | Apply Round 5 visibility, ranking and search decisions to list and detail reads. |
 | Recruitment, 521–536 | Browse all available postings, rank matches separately, preserve attempts and offers | Applying requires both a résumé and an endorsement file. Some offer outcomes share a summary status. | Replace the fixed endorsement check with the approved school policy. Keep offer history visible. Show eligibility separately from ranking. Warn about competing applications before confirming. |
 | Interviews and offers, 337–350, 521–536, 547 and glossary | Keep distinct offer outcomes and close competing paths | Scheduling is audit-only. Declined and expired map to shortlisted, closed maps to withdrawn. Recheck external request closure and notification privacy under concurrent confirmation. | Apply Round 6 interview persistence, history, expiry and atomic confirmation rules. |
-| Outside company, 351–366, 537–552 | Verify company and suitability before student confirmation | The outside folder path creates a company, request and placement together. It sets company review to not required. | Reuse verified companies. Keep a pending request separate through review and explicit confirmation. Converge on one initial folder after confirmation. |
-| Documents, 564–573 | Version requirements by scope and stage | The folder expects acceptance, MOA and SCR. Returned folders can be resubmitted. | Start with these three defaults. Preserve file versions and decisions. Submit complete revisions and review only changed or affected documents. |
+| Outside company, 351–366, 537–552 | Verify the host and acceptance evidence before student confirmation | The outside folder path creates a company, request and placement together. It sets company review to not required. | Reuse verified companies. Keep a pending request separate through review and explicit confirmation. Converge on one initial folder after confirmation. |
+| Documents, 564–573 | Version requirements by scope and stage | The folder expects acceptance, MOA and SCR. Returned folders can be resubmitted. | Apply the updated five-item folder and track physical receipt per item. Preserve file versions and decisions. Submit complete revisions and review only changed or affected documents. |
 | Hours, 574–584 | Approve time records and count authorized carry-over once | Weekly draft saves can overwrite notes and lose split shifts on reload. Signed reports can lack time rows. Carry-over display varies across reads. | Enter time once, derive the weekly report, retain signed evidence and show pending and approved totals separately. Keep journals private. |
 | Completion, 397–403, 585–592 | Mandatory documents and adviser approval after required hours | Narrative acceptance can complete the placement. The hours gate controls access to the evaluation form. | Review the three final items independently, queue eligible placements automatically and require explicit adviser completion with an official date. |
 | Communication, 585–639 | Scoped messages, announcements and notifications | Thread tables exist. Some notices and section announcements work. The personal Inbox, attachment flows and automatic delivery need implementation. | Build authorized record threads and reliable delivery with each handoff. |
-| Exceptions, 386–395, 489–518, 561, 699 | Adviser decisions, traceable transfers and suspension | Admin can end active placements directly. Request and complaint tables exist without the full decision workflow. | Apply Round 12 permissions, history and credit controls to both paths. |
+| Exceptions, 386–395, 489–518, 561, 699 | Adviser decisions and formal holds | Admin can end active placements directly. Request and complaint tables exist without the full decision workflow. | Apply Round 12 permissions, history and credit controls to both paths. |
 
 ### Source checkpoints
 
@@ -525,13 +511,13 @@ Line references point to [Functional Requirements v6](../requirements/Catalyst-F
 | Step | Student outcome | Acceptance check |
 | --- | --- | --- |
 | 1. Visual review | See a common desktop layout for a new student, a student waiting for clearance and an active intern. Include competing tasks and completed or interrupted placements. Then review mobile layouts. | Both entry paths are easy to find. Each state explains the next action, who acts and any blocker. |
-| 2. Entry and home | Sign in, review policies, resume onboarding, edit profile, manage documents, check readiness and request corrections or data access. | Students see only their records. A failed read never appears as an empty state. No dead navigation links ship. |
+| 2. Entry and home | Sign in, review policies, resume onboarding, edit profile, manage documents, check readiness and request account corrections. | Students see only their records. A failed read never appears as an empty state. No dead navigation links ship. |
 | 3. Recruitment | Browse postings and verified companies, search, filter, sort, save searches, bookmark, draft and submit applications, manage interviews, withdraw, reapply, compare and answer offers. | Test both endorsement settings and preserve submitted files. An expired or competing offer cannot create a second placement. Students can still read their history. |
 | 4. Outside placement | Find or propose a company, submit evidence, follow both reviews, correct, withdraw or confirm. | Test both confirmation orders against an open internal offer. Preserve review history and reuse qualifying evidence. |
-| 5. Deployment | Download templates, save a folder draft, submit, revise and see the adviser's clearance and start date. | Verify targeted corrections, retained approvals and future-dated clearance. Block premature time entry on the server. |
+| 5. Deployment | Download templates, save a folder draft, submit, revise and see automatic clearance and start date. | Verify targeted corrections, retained approvals and future-dated clearance. Block premature time entry on the server. |
 | 6. Daily and weekly work | Keep optional private notes, enter attendance, submit the Ledger and signed weekly reports, correct returns and track progress. | Check overlap, dates, limits, duplicate uploads, returned weeks and carry-over. Only authorized approved minutes count. |
-| 7. Completion and history | Submit final evidence, track review, see completion date and reopen historical records. | Verify independent document approvals, automatic queue entry, explicit clearance, confidential evaluation access and historical summaries. |
-| 8. Full journey verification | Exercise both paths through completion and interruption. | Verify cancellation before deployment, termination, transfer, suspension, preserved history and single-use credit. |
+| 7. Completion and history | Submit final evidence, track review, see completion date and view historical records. | Verify independent document approvals, automatic queue entry, explicit completion approval, confidential evaluation access and historical summaries. |
+| 8. Full journey verification | Exercise both paths through completion. | Verify coverage at start, holds, resumption and single-use credit. |
 
 Build announcements, notifications, record-specific conversations and relevant exception actions with the step that creates each record. Include the smallest necessary reviewer action whenever a student would otherwise be stranded. Verify each handoff before declaring a step complete.
 
@@ -542,3 +528,11 @@ Build announcements, notifications, record-specific conversations and relevant e
 3. Use public module facades, server-side authorization and Effect use cases. Test ownership, transitions and concurrency against the integration database. Exercise changed browser journeys through the real transport.
 4. Check private downloads, version history, consent and notification recipients. Confirm institutional policy text, retention and scanning safeguards before using real student data.
 5. Record accepted decisions here. Keep unresolved items visible and run the repository checks for implementation changes.
+
+## Round 8 handoff
+
+Follow [Adviser review decisions](ojt-adviser-portal.md#round-8-decisions). Receive week-specific returns and section-level Narrative feedback. A changed WAR needs new signatures. A clearer copy alone does not. Physical softbound receipt and approval can be recorded together. Check all mandatory evidence before final confirmation.
+
+## Cross-role handoffs
+
+Use personal Account email. A representative vacancy cancels scheduled interviews without rejecting applications. The successor can reschedule. Verified Week 1 establishes deployment independently of full credit clearance. Before completion keep previously unlocked milestones, signatures, scans and evaluation scores after WAR corrections. Recompute progress and require sufficient current credit for completion. Preserve ordinary account corrections and policy pages. Exclude dedicated privacy request actions.

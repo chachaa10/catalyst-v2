@@ -4,11 +4,11 @@ These role and recruitment terms replace the corresponding terms in the frozen r
 
 **Admin** manages accounts, school configuration and governance.
 
-**OJT Adviser** is the school official responsible for deployment clearance, official hours, placement changes and completion.
+**OJT Adviser** is the school official responsible for MOA records, deployment clearance, official hours, formal holds and completion.
 
 **Student** is the learner who applies for or independently arranges an internship and completes the academic requirements.
 
-**Company Auditor** is the school reviewer for business legitimacy, representative authority, replacement and suspension.
+**Company Auditor** is the school reviewer for business legitimacy, representative authority, replacement and posting takedowns.
 
 **Company Representative** is the one person authorized to manage a company's recruitment in Catalyst.
 
@@ -18,9 +18,15 @@ These role and recruitment terms replace the corresponding terms in the frozen r
 
 **Target slots** are the intended number of interns at one workplace. A valid accepted offer counts toward that target. Offers never reserve capacity.
 
-**Confirmation** occurs when a student accepts a valid offer or confirms an approved external placement. **Deployment** requires separate OJT Adviser clearance and the official start date.
+**Confirmation** occurs when a student accepts a valid offer or confirms an approved external placement. For BSIS track attendance access, official start and credit clearance separately.
 
 ## Company and authority
+
+**External host registration** occurs when the student supplies company details in an external proposal. The Auditor can verify the host without a representative account.
+
+**Representative vacancy** occurs when a representative loses access without an approved successor. Recruitment stops while verification and existing placements remain intact.
+
+**Verification assignment** gives one eligible Auditor responsibility for a request. Release or reassignment preserves review history and ends the previous reviewer's access to restricted evidence.
 
 **Company Claim** is a request for authority to represent an existing organization.
 
@@ -54,18 +60,38 @@ These role and recruitment terms replace the corresponding terms in the frozen r
 
 ## Academic placement
 
-**Deployment Clearance** is the OJT Adviser's authorization for a confirmed student to start within the official dates.
+**Deployment Clearance** records completion of mandatory placement and initial checks. In BSIS credit becomes eligible automatically at clearance. Earlier attendance and WARs require confirmed notarized MOA coverage on an eligible placement.
 
-**Cancellation** ends a confirmed placement before deployment after approval.
+**Withdrawal** applies before placement confirmation. Confirmed placements have no cancellation action.
 
-**Termination** ends a deployed placement early after approval.
+**Termination** is deferred. Critical situations go to the school outside Catalyst.
 
-**Transfer** moves the student to a separately confirmed and cleared replacement placement.
+**Transfer** between host companies is outside first-release scope.
 
 **Hold** interrupts attendance temporarily while preserving the ongoing placement.
 
 **Official Credited Hours** combine approved work and authorized carry-over counted once.
 
-**Certificate of Completion** is the company's evidence of completed work. The adviser decides academic completion.
+**Certificate of Completion** is the company's evidence of completed work. The student delivers it physically. The Adviser confirms completion after all checks. The official completion date is the date the Adviser records the final submitted Narrative. Completed records cannot be reopened.
 
-**Performance Evaluation Form (PEF)** records the company's assessment of an intern under the school's confidentiality rules.
+**Performance Evaluation Form (PEF)** records company evaluation. BSIS unlocks it at 430 official hours. The student sees their own scan and recorded score. The score is separate from academic grading.
+
+## BSIS IS 181 terms
+
+- **Official start** is the first valid duty date established by verified Week 1.
+- **Rendered time** records actual net work. **Verified work** has passed Adviser review but may await clearance or overtime authorization. **Official credit** counts eligible verified minutes and authorized carry-over once up to 500 hours. The locked target is 486.
+- **Weekly Accomplishment Report (WAR)** is signed weekly evidence from Sunday to Saturday. **Overtime** is net work above eight hours per day. A signed letter and Adviser authorization govern credit.
+- **Daily Time Record (DTR)** is company-issued or student-prepared outside Catalyst and company-signed. Monthly scans belong in the Narrative. **Apprentice Ledger** describes the trainee and assignment history. Neither adds credit.
+- **Supervisor** identifies a workplace signatory on paper. Catalyst has no supervisor account, profile or assignment workflow.
+
+See the [BSIS decision record](docs/plans/bsis-ojt-gap-review.md) for the program-specific scope.
+
+## Cross-role definitions
+
+- **Account email** is the verified account address. See [address eligibility](docs/specification/ROLE_PERMISSIONS.md).
+- **Program assignment** binds one Adviser to all sections of one program in one term, including future sections.
+- **With Placement** counts confirmed internal and external placements by distinct student. **Deployed** requires verified Week 1 establishing official start. **Completed** requires an explicit Adviser decision. Attribute all three to the original OJT enrollment.
+- **Recording eligibility** permits attendance and WAR submission with confirmed notarized coverage. **Credit eligibility** requires full mandatory initial checks.
+- **Deactivation** revokes account access. **Archive** preserves historical records under existing permissions. **Verification restriction** limits recruitment independently of academic status.
+
+Use the [domain model](docs/specification/DOMAIN_MODEL.md) for ownership and legacy role migration.

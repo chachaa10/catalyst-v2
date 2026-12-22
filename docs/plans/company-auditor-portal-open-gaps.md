@@ -24,6 +24,31 @@ Verify that neither review kind can grant partial approval on a new registration
 
 ## Round 4 checks
 
-Trace directory and export access separately from assigned verification access. Check that company creation and protected corrections originate with authorized submitters. Verify manual duplicate resolution and archive guards across both placement sources. Confirm the correction path for unrepresented hosts, returned renewals after day 30 and compliance follow-up before closing these gaps.
+Trace directory and export access separately from assigned verification access. Check that company creation and protected corrections originate with authorized submitters. Verify manual duplicate resolution and archive guards across both placement sources. Verify separate compliance requests for existing companies.
+
+## Round 5 checks
+
+Trace student correction proposals, the one-time renewal window, posting correction review through the owning services. Check cancellation notices, restricted sessions and adviser tasks across both portals. Apply Round 6 rules to offer deadlines and timely corrections.
+
+## Round 6 checks
+
+Use Q83 for student proposals and Q84–87 for dashboard coverage. Verify the six card queries, report filters, CSV scope, digest scheduling, message access, audit links and checklist versions. Test expiry with invalid verification and compare eligibility across portals.
+
+## Round 7 checks
+
+- The [evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) requests download permission. The role defaults also grant downloads. Separate authorized preview from original file delivery. Test direct access and revoked links. Removing a button alone cannot enforce Q92.
+- Verify the last-active-Auditor guard across every deactivation path and concurrent requests. Check for stale assignments and resubmissions after loss of access.
+- Test representative vacancy separately from external host verification. Check that global search and exports cannot disclose external placements, business files or reviewer performance.
+- Reconcile chart definitions before implementation, especially the processing-time clock, comparison baselines and the measure for most active companies. Test filtered reports against dashboard totals and verify full mobile workflows.
 
 Keep school policy questions on renewal exceptions, sensitive cases, retention and official contacts separate from software delivery.
+
+## BSIS review boundary
+
+Trace company views, reports, downloads and queue creation against the [isolation checks](company-auditor-portal-wbs.md#bsis-isolation-checks). Maintain authorized agreement status visibility only.
+
+## Cross-role verification backlog
+
+Verify company_manager maps to the school Auditor. Test the last active Auditor guard, the three-day invitation window and queue access after activation. Confirm Admin reassignment cannot expose evidence or approve changes.
+
+See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).

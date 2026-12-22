@@ -48,3 +48,17 @@ The [representative delivery plan](employer-portal-wbs.md) tracks these changes 
 - Automated tests, typecheck, and lint were not run for these slices. Verification used Playwright browser checks and database assertions.
 - The Placement office synthetic fixtures are documented in `scripts/dev-fixtures/README.md`.
 - Final merged-branch browser smoke verified the announcement inquiry flow on the main dev server and restored the main local database to its prior table-count baseline.
+
+## BSIS verification backlog
+
+Compare existing forms, fixtures and server checks against [BSIS acceptance](student-portal-wbs.md#bsis-work-and-acceptance). Check for supervisor profile dependencies, premature full-folder restrictions, fixed week starts, unbounded credit, late PEF access and duplicate evidence. These are verification tasks, not confirmed defects.
+
+## Round 9 scope
+
+The acknowledgment fields above describe earlier implementation evidence. Omit announcement acknowledgment and publisher tracking from the release. Verify personal unread state, Edited labels and automatic PEF availability notices.
+
+## Cross-role verification backlog
+
+Check first-login OTP, one-time birthday and gender entry, corrected WAR history, and external deployment counts. Remove any remaining dedicated privacy request links and actions. Verify important notices attempt email even when routine email is disabled.
+
+See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).
