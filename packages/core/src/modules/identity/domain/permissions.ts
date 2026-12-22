@@ -236,18 +236,22 @@ export const blocksAdminLockout = (
     role: string;
   }[]
 ) => {
-  const admin = new Set(
-    grants.flatMap((grant) =>
-      grant.role.toLowerCase() === "admin" &&
-      grant.allowed &&
-      isPermissionResource(grant.resource) &&
-      isPermissionAction(grant.action)
-        ? [`${grant.resource}:${grant.action}`]
-        : []
-    )
-  );
+  const admin = new Map<string, boolean>();
 
-  return lockoutCriticalGrants.some((grant) => !admin.has(grant));
+  for (const grant of grants) {
+    const resource = grant.resource.toLowerCase();
+    const action = grant.action.toLowerCase();
+
+    if (
+      grant.role.toLowerCase() === "admin" &&
+      isPermissionResource(resource) &&
+      isPermissionAction(action)
+    ) {
+      admin.set(`${resource}:${action}`, grant.allowed);
+    }
+  }
+
+  return lockoutCriticalGrants.some((grant) => admin.get(grant) !== true);
 };
 
 export const isPermissionResource = (

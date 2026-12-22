@@ -19,7 +19,10 @@ import {
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
-import { inIdentityTransaction } from "./transaction";
+import {
+  inIdentityAdminLimitTransaction,
+  inIdentityTransaction,
+} from "./transaction";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -68,26 +71,6 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       );
     }
 
-    if (input.role === "admin") {
-      const admins = yield* repository.countActiveAdmins;
-
-      if (admins >= activeAdminCap) {
-        return yield* identityConflictError("two_active_admins_already_exist");
-      }
-    }
-
-    if (yield* repository.hasUserWithEmail(email)) {
-      return yield* identityConflictError(
-        "an_account_with_this_email_already_exists"
-      );
-    }
-
-    if (yield* repository.hasPendingInvitation(email)) {
-      return yield* identityConflictError(
-        "an_invitation_for_this_email_already_waits"
-      );
-    }
-
     const { token, tokenHash } = invitationToken();
 
     const now = yield* DateTime.nowAsDate;
@@ -96,9 +79,31 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       DateTime.makeUnsafe(now.getTime() + invitationTtlHours * 60 * 60 * 1000)
     );
 
-    const invitation = yield* inIdentityTransaction(
+    const invitation = yield* inIdentityAdminLimitTransaction(
       "could_not_create_the_invitation",
       Effect.gen(function* createInvitationTransaction() {
+        if (input.role === "admin") {
+          const admins = yield* repository.countActiveAdmins;
+
+          if (admins >= activeAdminCap) {
+            return yield* identityConflictError(
+              "two_active_admins_already_exist"
+            );
+          }
+        }
+
+        if (yield* repository.hasUserWithEmail(email)) {
+          return yield* identityConflictError(
+            "an_account_with_this_email_already_exists"
+          );
+        }
+
+        if (yield* repository.hasPendingInvitation(email)) {
+          return yield* identityConflictError(
+            "an_invitation_for_this_email_already_waits"
+          );
+        }
+
         const outcome = yield* repository.createInvitation({
           email,
           expiresAt,
@@ -188,19 +193,19 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
       );
     }
 
-    if (account.roles.includes("admin")) {
-      const admins = yield* repository.countActiveAdmins;
-
-      if (admins <= 1) {
-        return yield* identityConflictError(
-          "you_cannot_deactivate_the_last_active_admin"
-        );
-      }
-    }
-
-    yield* inIdentityTransaction(
+    return yield* inIdentityAdminLimitTransaction(
       "could_not_change_the_account",
       Effect.gen(function* deactivateAccountTransaction() {
+        if (account.roles.includes("admin")) {
+          const admins = yield* repository.countActiveAdmins;
+
+          if (admins <= 1) {
+            return yield* identityConflictError(
+              "you_cannot_deactivate_the_last_active_admin"
+            );
+          }
+        }
+
         const outcome = yield* repository.setAccountActive({
           active: false,
           actorId: input.actor.userId,
@@ -213,17 +218,17 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
           outcome.auditEvents,
           "could_not_change_the_account"
         );
+
+        return { active: false, userId: input.userId };
       })
     );
-
-    return { active: false, userId: input.userId };
   }
 );
 
 export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
   function* reactivateAccount(input: AccountTargetInput) {
     yield* authorize({
-      action: "update",
+      action: "deactivate",
       actor: input.actor,
       resource: "account",
       targetId: input.userId,

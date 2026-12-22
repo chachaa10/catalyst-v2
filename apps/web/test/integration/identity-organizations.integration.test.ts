@@ -30,6 +30,7 @@ import {
   reopenCase,
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -316,6 +317,185 @@ describe("identity staff lifecycle", () => {
         result: { active: true, userId: String(staff.id) },
         rows: [{ deactivatedAt: null, state: "active" }],
         status: "active",
+      });
+    });
+  });
+
+  it("rejects reactivation by a non-admin actor", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const staff = await seedUser(db, BigInt(institutionId), {
+        email: "adviser-reactivate@test.local",
+        givenName: "Adviser",
+        name: "Adviser Reactivate",
+        role: "adviser",
+        slug: "adviser-reactivate",
+        surname: "Reactivate",
+      });
+
+      await run(
+        deactivateAccount({
+          actor,
+          reason: "Role changed to another school.",
+          userId: String(staff.id),
+        })
+      );
+
+      const adviserActor = {
+        ...actor,
+        assignmentId: staff.slug,
+        role: "adviser" as const,
+        userId: String(staff.id),
+      };
+
+      const outcome = await run(
+        outcomeOf(
+          reactivateAccount({ actor: adviserActor, userId: String(staff.id) })
+        )
+      );
+
+      expect(outcome).toStrictEqual({
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      });
+    });
+  });
+
+  it("keeps at least one active admin when two admins deactivate each other concurrently", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor: firstActor } = await seedAdmin(db);
+
+      const otherInstitution = await db.institution.create({
+        data: {
+          name: "Concurrent Admin Institution",
+          slug: "concurrent-admin-institution",
+        },
+      });
+
+      const second = await seedUser(db, otherInstitution.id, {
+        email: "concurrent-admin@test.local",
+        givenName: "Second",
+        name: "Second Admin",
+        role: "admin",
+        slug: "concurrent-admin",
+        surname: "Admin",
+      });
+
+      const secondActor = {
+        ...firstActor,
+        assignmentId: second.slug,
+        scopeId: String(otherInstitution.id),
+        userId: String(second.id),
+      };
+
+      const reason = "Concurrent admin deactivation test reason.";
+
+      const outcomes = await run(
+        Effect.all(
+          [
+            outcomeOf(
+              deactivateAccount({
+                actor: firstActor,
+                reason,
+                userId: secondActor.userId,
+              })
+            ),
+            outcomeOf(
+              deactivateAccount({
+                actor: secondActor,
+                reason,
+                userId: firstActor.userId,
+              })
+            ),
+          ],
+          { concurrency: 2 }
+        )
+      );
+
+      const activeAdmins = await db.user.count({
+        where: { role: "admin", status: "active" },
+      });
+
+      expect({
+        activeAdmins,
+        conflicts: outcomes.filter((outcome) => outcome.code === "CONFLICT"),
+        successes: outcomes.filter((outcome) => outcome.code === "ok"),
+      }).toStrictEqual({
+        activeAdmins: 1,
+        conflicts: [
+          {
+            code: "CONFLICT",
+            message: "You cannot deactivate the last active admin.",
+          },
+        ],
+        successes: [{ code: "ok", message: "" }],
+      });
+    });
+  });
+
+  it("keeps the active admin cap when admins are invited concurrently", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const otherInstitution = await db.institution.create({
+        data: { name: "Cap Admin Institution", slug: "cap-admin-institution" },
+      });
+
+      await seedUser(db, otherInstitution.id, {
+        email: "cap-admin@test.local",
+        givenName: "Second",
+        name: "Second Admin",
+        role: "admin",
+        slug: "cap-admin",
+        surname: "Admin",
+      });
+
+      const outcomes = await run(
+        Effect.all(
+          [
+            outcomeOf(
+              inviteStaff({
+                actor,
+                email: "concurrent-admin-one@test.local",
+                name: "Concurrent Admin One",
+                role: "admin",
+              })
+            ),
+            outcomeOf(
+              inviteStaff({
+                actor,
+                email: "concurrent-admin-two@test.local",
+                name: "Concurrent Admin Two",
+                role: "admin",
+              })
+            ),
+          ],
+          { concurrency: 2 }
+        )
+      );
+
+      const activeAdmins = await db.user.count({
+        where: { role: "admin", status: "active" },
+      });
+
+      expect({
+        activeAdmins,
+        adminAccounts: await db.user.count({ where: { role: "admin" } }),
+        outcomes,
+      }).toStrictEqual({
+        activeAdmins: 2,
+        adminAccounts: 2,
+        outcomes: [
+          {
+            code: "CONFLICT",
+            message: "Two active admins already exist.",
+          },
+          {
+            code: "CONFLICT",
+            message: "Two active admins already exist.",
+          },
+        ],
       });
     });
   });
