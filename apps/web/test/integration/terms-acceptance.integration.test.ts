@@ -322,6 +322,223 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
     });
   });
 
+  it("holds and records both current versions when only the privacy notice is updated", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const first = await seedPolicies(db, {
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-01-02T00:00:00.000Z"),
+        version: "7",
+      });
+
+      const initial = await run(termsAcknowledgement(actor.userId));
+
+      const firstAck = await run(
+        acknowledgeTerms({
+          actor,
+          requestId,
+          token: initial.hold?.token ?? "",
+        })
+      );
+
+      expect(firstAck).toStrictEqual({ version: first.terms.version });
+
+      const privacy2 = await db.policyDocument.create({
+        data: {
+          createdAt: new Date("2020-02-01T00:00:00.000Z"),
+          effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
+          inlineBody: completeBody,
+          isCurrent: true,
+          policyType: "data_privacy_notice",
+          slug: "privacy-8",
+          title: "Privacy 8",
+          version: "8",
+        },
+      });
+
+      await db.policyDocument.update({
+        data: { isCurrent: false },
+        where: { id: first.privacy.id },
+      });
+
+      const pending = await run(termsAcknowledgement(actor.userId));
+
+      expect({
+        holdVersion: pending.hold?.version,
+        passes: pending.passes,
+        token: pending.hold?.token,
+        version: pending.copy.version,
+      }).toStrictEqual({
+        holdVersion: "8",
+        passes: false,
+        token: termsHoldToken(
+          actor.userId,
+          privacy2.version,
+          privacy2.effectiveAt
+        ),
+        version: "8",
+      });
+
+      const stale = await run(
+        outcomeOf(
+          acknowledgeTerms({
+            actor,
+            requestId,
+            token: initial.hold?.token ?? "",
+          })
+        )
+      );
+
+      expect(stale).toStrictEqual({
+        code: "CONFLICT",
+        message: "The Terms changed. Read the current Terms.",
+      });
+
+      const accepted = await run(
+        acknowledgeTerms({
+          actor,
+          requestId,
+          token: pending.hold?.token ?? "",
+        })
+      );
+
+      const acceptances = await db.policyAcceptance.findMany({
+        orderBy: { id: "asc" },
+        where: { userId: BigInt(actor.userId) },
+      });
+
+      expect({
+        accepted,
+        rows: acceptances.map((row) => ({
+          privacyPolicyId: row.privacyPolicyId,
+          termsPolicyId: row.termsPolicyId,
+        })),
+      }).toStrictEqual({
+        accepted: { version: privacy2.version },
+        rows: [
+          {
+            privacyPolicyId: first.privacy.id,
+            termsPolicyId: first.terms.id,
+          },
+          {
+            privacyPolicyId: privacy2.id,
+            termsPolicyId: first.terms.id,
+          },
+        ],
+      });
+
+      const after = await run(termsAcknowledgement(actor.userId));
+
+      expect({ hold: after.hold, passes: after.passes }).toStrictEqual({
+        hold: null,
+        passes: true,
+      });
+    });
+  });
+
+  it("does not hold when a backfilled acceptance of a newer policy has an older acceptedAt", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const first = await seedPolicies(db, {
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-01-02T00:00:00.000Z"),
+        version: "7",
+      });
+
+      const second = await seedPolicies(db, {
+        createdAt: new Date("2020-02-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
+        version: "8",
+      });
+
+      await db.policyDocument.update({
+        data: { isCurrent: false },
+        where: { id: first.terms.id },
+      });
+      await db.policyDocument.update({
+        data: { isCurrent: false },
+        where: { id: first.privacy.id },
+      });
+
+      await db.policyAcceptance.createMany({
+        data: [
+          {
+            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+            privacyPolicyId: second.privacy.id,
+            termsPolicyId: second.terms.id,
+            userId: BigInt(actor.userId),
+          },
+          {
+            acceptedAt: new Date("2020-04-01T00:00:00.000Z"),
+            privacyPolicyId: first.privacy.id,
+            termsPolicyId: first.terms.id,
+            userId: BigInt(actor.userId),
+          },
+        ],
+      });
+
+      const result = await run(termsAcknowledgement(actor.userId));
+
+      expect({ hold: result.hold, passes: result.passes }).toStrictEqual({
+        hold: null,
+        passes: true,
+      });
+    });
+  });
+
+  it("does not hold when two accepted policy versions share an acceptedAt", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const first = await seedPolicies(db, {
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-01-02T00:00:00.000Z"),
+        version: "7",
+      });
+
+      const second = await seedPolicies(db, {
+        createdAt: new Date("2020-02-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
+        version: "8",
+      });
+
+      await db.policyDocument.update({
+        data: { isCurrent: false },
+        where: { id: first.terms.id },
+      });
+      await db.policyDocument.update({
+        data: { isCurrent: false },
+        where: { id: first.privacy.id },
+      });
+
+      await db.policyAcceptance.createMany({
+        data: [
+          {
+            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+            privacyPolicyId: first.privacy.id,
+            termsPolicyId: first.terms.id,
+            userId: BigInt(actor.userId),
+          },
+          {
+            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+            privacyPolicyId: second.privacy.id,
+            termsPolicyId: second.terms.id,
+            userId: BigInt(actor.userId),
+          },
+        ],
+      });
+
+      const result = await run(termsAcknowledgement(actor.userId));
+
+      expect({ hold: result.hold, passes: result.passes }).toStrictEqual({
+        hold: null,
+        passes: true,
+      });
+    });
+  });
+
   it("fails with a typed IdentityError when the repository fails", async () => {
     const repository = createInMemoryTermsRepository();
     repository.failWith(identityDatabaseError("could_not_read_the_terms"));

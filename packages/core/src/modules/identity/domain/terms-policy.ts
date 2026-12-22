@@ -11,13 +11,17 @@ import type { BuiltInCopy, TermsSection } from "./built-in-copy.js";
 
 export { builtInUpdated, builtInVersion } from "./built-in-copy.js";
 
-interface PublishedTerms {
+export interface PublishedTerms {
   readonly effectiveAt: Date;
   readonly publishedAt: Date;
   readonly version: string;
 }
 
-const compareTerms = (left: PublishedTerms, right: PublishedTerms) =>
+export interface PublishedCopy extends PublishedTerms {
+  readonly body: string | null;
+}
+
+export const compareTerms = (left: PublishedTerms, right: PublishedTerms) =>
   left.effectiveAt.getTime() - right.effectiveAt.getTime() ||
   left.publishedAt.getTime() - right.publishedAt.getTime() ||
   left.version.localeCompare(right.version, "en");
@@ -115,39 +119,55 @@ export const termsHoldToken = (
     .digest("hex");
 
 export interface AcknowledgementSnapshot {
-  readonly effective: {
-    readonly body: string | null;
-    readonly effectiveAt: Date;
-    readonly publishedAt: Date;
-    readonly version: string;
-  } | null;
+  readonly effective: PublishedCopy | null;
   readonly accepted: PublishedTerms | null;
+  readonly privacy?: PublishedCopy | null;
+  readonly acceptedPrivacy?: PublishedTerms | null;
 }
+
+const pendingFor = (
+  current: PublishedCopy | null,
+  accepted: PublishedTerms | null
+) =>
+  current === null || termsToAccept(current, current, accepted) === null
+    ? null
+    : current;
+
+export const pendingTermsPolicy = (snapshot: AcknowledgementSnapshot) => {
+  const terms = pendingFor(snapshot.effective, snapshot.accepted);
+
+  const privacy = pendingFor(
+    snapshot.privacy ?? null,
+    snapshot.acceptedPrivacy ?? null
+  );
+
+  if (terms === null) {
+    return privacy;
+  }
+
+  return privacy !== null && compareTerms(privacy, terms) > 0 ? privacy : terms;
+};
 
 export const buildTermsAcknowledgement = (
   snapshot: AcknowledgementSnapshot,
   userId: string | null
 ) => {
-  const { effective } = snapshot;
+  const pending = userId === null ? null : pendingTermsPolicy(snapshot);
+  const displayed = pending ?? snapshot.effective ?? snapshot.privacy ?? null;
 
   const copy =
-    effective === null
+    displayed === null
       ? builtInCopy
       : {
-          ...stampCopy(builtInTerms, effective.version, effective.effectiveAt),
-          body: isCompleteCopy(effective.body) ? effective.body : null,
+          ...stampCopy(builtInTerms, displayed.version, displayed.effectiveAt),
+          body: isCompleteCopy(displayed.body) ? displayed.body : null,
         };
 
-  const pending =
-    effective === null || userId === null
-      ? null
-      : termsToAccept(effective, effective, snapshot.accepted);
-
   const hold: TermsHold | null =
-    pending === null || effective === null || userId === null
+    pending === null || userId === null
       ? null
       : {
-          token: termsHoldToken(userId, copy.version, effective.effectiveAt),
+          token: termsHoldToken(userId, copy.version, pending.effectiveAt),
           version: copy.version,
         };
 

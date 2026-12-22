@@ -1,5 +1,7 @@
+import type { AcknowledgementSnapshot } from "@core/modules/identity/domain/terms-policy";
 import {
   buildTermsAcknowledgement,
+  pendingTermsPolicy,
   termsHoldToken,
 } from "@core/modules/identity/domain/terms-policy";
 import type { Actor } from "@core/shared/actor";
@@ -24,7 +26,7 @@ const termsChanged: Effect.Effect<never, IdentityError> = Effect.fail(
 export const termsAcknowledgement = Effect.fn("identity.termsAcknowledgement")(
   function* termsAcknowledgement(userId: string | null) {
     const repository = yield* TermsRepository;
-    const snapshot = yield* repository.load(userId);
+    const snapshot: AcknowledgementSnapshot = yield* repository.load(userId);
 
     return buildTermsAcknowledgement(snapshot, userId);
   }
@@ -33,17 +35,21 @@ export const termsAcknowledgement = Effect.fn("identity.termsAcknowledgement")(
 export const acknowledgeTerms = Effect.fn("identity.acknowledgeTerms")(
   function* acknowledgeTerms(input: AcknowledgeTermsInput) {
     const repository = yield* TermsRepository;
-    const snapshot = yield* repository.load(input.actor.userId);
-    const { effective } = snapshot;
 
-    if (effective === null) {
+    const snapshot: AcknowledgementSnapshot = yield* repository.load(
+      input.actor.userId
+    );
+
+    const pending = pendingTermsPolicy(snapshot);
+
+    if (pending === null) {
       return yield* termsChanged;
     }
 
     const expected = termsHoldToken(
       input.actor.userId,
-      effective.version,
-      effective.effectiveAt
+      pending.version,
+      pending.effectiveAt
     );
 
     if (expected !== input.token) {
@@ -57,7 +63,7 @@ export const acknowledgeTerms = Effect.fn("identity.acknowledgeTerms")(
           actorRole: input.actor.role,
           requestId: input.requestId,
           userId: input.actor.userId,
-          version: effective.version,
+          version: pending.version,
         });
 
         yield* recordIdentityAudits(
@@ -73,6 +79,6 @@ export const acknowledgeTerms = Effect.fn("identity.acknowledgeTerms")(
       return yield* termsChanged;
     }
 
-    return { version: effective.version };
+    return { version: pending.version };
   }
 );

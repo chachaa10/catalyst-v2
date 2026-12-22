@@ -322,6 +322,51 @@ describe("Built-in copy", () => {
     expect(repository.acceptances()).toStrictEqual([]);
   });
 
+  it("reflects the pending privacy notice in the copy and hold token", async () => {
+    const privacyEffectiveAt = new Date(Date.UTC(2026, 10, 30));
+    const privacyPublishedAt = new Date(Date.UTC(2026, 10, 20));
+
+    const snapshot = {
+      accepted: { effectiveAt, publishedAt, version: "7" },
+      acceptedPrivacy: { effectiveAt, publishedAt, version: "7" },
+      effective: { body: completeBody, effectiveAt, publishedAt, version: "7" },
+      privacy: {
+        body: completeBody,
+        effectiveAt: privacyEffectiveAt,
+        publishedAt: privacyPublishedAt,
+        version: "8",
+      },
+    };
+
+    const pending = await Effect.runPromise(
+      termsAcknowledgement("42").pipe(
+        Effect.provide(termsLayer(createInMemoryTermsRepository(snapshot)))
+      )
+    );
+
+    expect({
+      copyVersion: pending.copy.version,
+      holdVersion: pending.hold?.version,
+      passes: pending.passes,
+    }).toStrictEqual({ copyVersion: "8", holdVersion: "8", passes: false });
+    expect(pending.hold?.token).toBe(
+      termsHoldToken("42", "8", privacyEffectiveAt)
+    );
+    expect(pending.copy.body).toBe(completeBody);
+
+    const recorded = await Effect.runPromise(
+      acknowledgeTerms({
+        actor,
+        requestId: "request-privacy",
+        token: pending.hold?.token ?? "",
+      }).pipe(
+        Effect.provide(termsLayer(createInMemoryTermsRepository(snapshot)))
+      )
+    );
+
+    expect(recorded).toStrictEqual({ version: "8" });
+  });
+
   it("records the actor role and request id on acceptance", async () => {
     const repository = createInMemoryTermsRepository(
       snapshotWith("7", completeBody, oldAccepted.version)
