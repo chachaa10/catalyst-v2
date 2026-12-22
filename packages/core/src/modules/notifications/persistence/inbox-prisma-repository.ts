@@ -349,10 +349,14 @@ const markInboxThreadReadImpl = (
         return;
       }
 
-      await db.threadParticipant.updateMany({
-        data: { lastReadAt: input.now },
-        where: { threadId, userId },
-      });
+      await db.$executeRaw`
+        UPDATE "thread_participants"
+        SET "last_read_at" = GREATEST(
+          COALESCE("last_read_at", ${input.now}::timestamptz),
+          ${input.now}::timestamptz
+        )
+        WHERE "thread_id" = ${threadId} AND "user_id" = ${userId}
+      `;
     },
   }).pipe(Effect.asVoid);
 
@@ -1015,27 +1019,17 @@ const createInboxMessageFiles = async (
 const threadMessageDataFor = (input: {
   actorId: bigint;
   body: string;
-  fileIds: readonly bigint[];
   now: Date;
   slug: string;
   threadId: bigint;
-}) => {
-  const data: Prisma.ThreadMessageUncheckedCreateInput = {
+}) =>
+  ({
     body: input.body,
     createdAt: input.now,
     senderId: input.actorId,
     slug: input.slug,
     threadId: input.threadId,
-  };
-
-  if (input.fileIds.length > 0) {
-    data.threadMessageFiles = {
-      create: input.fileIds.map((fileId) => ({ fileId })),
-    };
-  }
-
-  return data;
-};
+  }) satisfies Prisma.ThreadMessageUncheckedCreateInput;
 
 const createInboxMessageInTransaction = async (
   tx: DatabaseClient,
@@ -1068,6 +1062,10 @@ const createInboxMessageInTransaction = async (
     throw notificationConflictError("conversation_closed");
   }
 
+  const lockKey = `inbox-message:${input.slug}`;
+
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-inbox-message'), hashtext(${lockKey}))`;
+
   const existing = await tx.threadMessage.findUnique({
     select: messageCheckSelect,
     where: { slug: input.slug },
@@ -1085,19 +1083,51 @@ const createInboxMessageInTransaction = async (
     throw notificationConflictError("message_save_conflict");
   }
 
+  const data = threadMessageDataFor({
+    actorId,
+    body: input.body,
+    now: input.now,
+    slug: input.slug,
+    threadId: thread.id,
+  });
+
+  const inserted = await tx.threadMessage.createMany({
+    data: [
+      {
+        body: data.body,
+        createdAt: data.createdAt,
+        senderId: data.senderId,
+        slug: data.slug,
+        threadId: data.threadId,
+      },
+    ],
+    skipDuplicates: true,
+  });
+
+  const created = await tx.threadMessage.findUniqueOrThrow({
+    select: messageCheckSelect,
+    where: { slug: input.slug },
+  });
+
+  if (inserted.count === 0) {
+    if (created.threadId !== thread.id || created.senderId !== actorId) {
+      throw notificationConflictError("message_save_conflict");
+    }
+
+    return {
+      auditEvents: [],
+      duplicate: true,
+      message: inboxMessageRecordOf(created),
+    };
+  }
+
   const fileIds = await createInboxMessageFiles(tx, actorId, input.attachments);
 
-  const created = await tx.threadMessage.create({
-    data: threadMessageDataFor({
-      actorId,
-      body: input.body,
-      fileIds,
-      now: input.now,
-      slug: input.slug,
-      threadId: thread.id,
-    }),
-    select: messageSelect,
-  });
+  if (fileIds.length > 0) {
+    await tx.threadMessageFile.createMany({
+      data: fileIds.map((fileId) => ({ fileId, messageId: created.id })),
+    });
+  }
 
   await tx.communicationThread.update({
     data: { updatedAt: input.now },

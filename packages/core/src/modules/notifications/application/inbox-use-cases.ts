@@ -33,7 +33,7 @@ import type {
   InboxView,
 } from "@core/modules/notifications/domain/inbox-types";
 import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import {
   notificationConflictError,
@@ -267,17 +267,23 @@ export const readInboxThread = Effect.fn("notifications.readInboxThread")(
       return yield* notificationNotFoundError("conversation");
     }
 
-    const [messages] = yield* Effect.all(
-      [
-        repository.listInboxMessages({ threadId: candidate.id }),
-        writes.markInboxThreadRead({
-          now: input.now,
-          threadId: candidate.id,
-          userId: input.actor.userId,
-        }),
-      ],
-      { concurrency: "unbounded" }
-    );
+    const messages = yield* repository.listInboxMessages({
+      threadId: candidate.id,
+    });
+
+    let readWatermarkIso = "1970-01-01T00:00:00.000Z";
+
+    for (const message of messages) {
+      if (message.createdAt > readWatermarkIso) {
+        readWatermarkIso = message.createdAt;
+      }
+    }
+
+    yield* writes.markInboxThreadRead({
+      now: DateTime.toDateUtc(DateTime.makeUnsafe(readWatermarkIso)),
+      threadId: candidate.id,
+      userId: input.actor.userId,
+    });
 
     const closedReason = threadClosedReason(candidate.status);
 

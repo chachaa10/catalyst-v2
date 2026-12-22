@@ -62,7 +62,6 @@ const listStudentNotificationsImpl = (
         await db.notification.findMany({
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           select: notificationSelect,
-          take: 500,
           where: { recipientId: userId },
         })
     );
