@@ -15,6 +15,7 @@ import { Deferred, Effect, Layer, ManagedRuntime } from "effect";
 import { afterAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
+import { truncateTestDatabase } from "./truncate";
 
 const leaseMs = 5 * 60_000;
 
@@ -25,23 +26,6 @@ const secondClient = createPrismaClient({ DATABASE_URL: databaseUrl });
 
 const firstRuntime = ManagedRuntime.make(createAppLayer(firstClient));
 const secondRuntime = ManagedRuntime.make(createAppLayer(secondClient));
-
-const truncateAll = async (client: Database) => {
-  const tables = await client.$queryRaw<{ table_name: string }[]>`
-    SELECT table_name FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-  `;
-
-  if (tables.length === 0) {
-    return;
-  }
-
-  const names = tables.map((row) => `"public"."${row.table_name}"`).join(", ");
-
-  await client.$executeRawUnsafe(
-    `TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`
-  );
-};
 
 const seedRecipient = async (db: Database) => {
   const institution = await db.institution.create({
@@ -153,7 +137,7 @@ const callClaimOutboxEvents = (input: { limit: number; now: Date }) =>
 
 describe("notice outbox concurrency and recovery", () => {
   beforeEach(async () => {
-    await truncateAll(seedClient);
+    await truncateTestDatabase(seedClient);
   });
 
   afterAll(async () => {

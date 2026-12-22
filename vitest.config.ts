@@ -93,6 +93,7 @@ export default defineConfig({
           globalSetup: ["apps/web/test/integration/global-setup.ts"],
           include: integrationTests,
           name: "integration",
+          setupFiles: ["apps/web/test/integration/setup.ts"],
         },
       },
       {

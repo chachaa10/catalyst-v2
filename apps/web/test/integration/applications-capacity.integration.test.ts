@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
 import { outcomeOf, seedAdmin } from "./harness";
+import { truncateTestDatabase } from "./truncate";
 
 const databaseUrl = testDatabaseUrl();
 const seedClient = createPrismaClient({ DATABASE_URL: databaseUrl });
@@ -16,23 +17,6 @@ const secondClient = createPrismaClient({ DATABASE_URL: databaseUrl });
 
 const firstRuntime = ManagedRuntime.make(createAppLayer(firstClient));
 const secondRuntime = ManagedRuntime.make(createAppLayer(secondClient));
-
-const truncateAll = async (client: Database) => {
-  const tables = await client.$queryRaw<{ table_name: string }[]>`
-    SELECT table_name FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-  `;
-
-  if (tables.length === 0) {
-    return;
-  }
-
-  const names = tables.map((row) => `"public"."${row.table_name}"`).join(", ");
-
-  await client.$executeRawUnsafe(
-    `TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`
-  );
-};
 
 const seedCapacityScenario = async (db: Database) => {
   const { institutionId } = await seedAdmin(db);
@@ -198,7 +182,7 @@ describe("concurrent sendOffer capacity enforcement", () => {
   });
 
   it("grants only one pending offer when two offers race for the last slot", async () => {
-    await truncateAll(seedClient);
+    await truncateTestDatabase(seedClient);
     const seeded = await seedCapacityScenario(seedClient);
 
     const outcomes = await Effect.runPromise(
