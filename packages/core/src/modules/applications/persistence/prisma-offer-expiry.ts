@@ -70,7 +70,7 @@ const expireOffersInTransaction = async (
 
   const records: ExpiredOfferRecord[] = due.map((row) => ({
     applicationId: row.application.slug,
-    applicationStatus: "shortlisted",
+    applicationStatus: "expired",
     offerId: row.slug,
     recipientEmail: row.application.student.email,
     recipientUserId: String(row.application.student.id),

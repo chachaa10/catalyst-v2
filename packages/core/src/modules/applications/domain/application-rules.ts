@@ -163,7 +163,7 @@ export const offerResponseConflictFor = (input: {
 }) => {
   const expiredByTime =
     input.offerExpiresAt !== null &&
-    input.offerExpiresAt.getTime() <= input.now.getTime();
+    input.offerExpiresAt.getTime() < input.now.getTime();
 
   if (
     input.offerStatus === "expired" ||
@@ -308,7 +308,7 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
 
   if (
     input.offerExpiresAt !== null &&
-    input.offerExpiresAt.getTime() <= input.now.getTime()
+    input.offerExpiresAt.getTime() < input.now.getTime()
   ) {
     blockedReasons.push("offer_expired");
   }

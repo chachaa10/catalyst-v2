@@ -5,6 +5,7 @@ export const applicationStatuses = [
   "interview",
   "offered",
   "accepted",
+  "expired",
   "rejected",
   "withdrawn",
 ] as const;
@@ -39,8 +40,9 @@ export const isActiveApplication = (status: ApplicationStatus) =>
 
 const transitions: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
   accepted: [],
+  expired: ["offered"],
   interview: ["offered", "rejected", "withdrawn"],
-  offered: ["accepted", "shortlisted", "rejected", "withdrawn"],
+  offered: ["accepted", "expired", "shortlisted", "rejected", "withdrawn"],
   rejected: [],
   shortlisted: ["interview", "offered", "rejected", "withdrawn"],
   submitted: [
@@ -138,7 +140,7 @@ export const isExpiredOffer = (offer: ExpirableOffer, now: Date) =>
   offer.applicationStatus === "offered";
 
 export const statusAfterExpiry = (status: ApplicationStatus) =>
-  canTransition(status, "shortlisted") ? "shortlisted" : status;
+  canTransition(status, "expired") ? "expired" : status;
 
 export const reasonMinLength = 5;
 export const reasonMaxLength = 500;

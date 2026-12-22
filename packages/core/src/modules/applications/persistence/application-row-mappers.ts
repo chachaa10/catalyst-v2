@@ -101,6 +101,7 @@ const databaseStatusesByApplicationStatus: Record<
   DbApplicationStatus[]
 > = {
   accepted: ["offer_accepted"],
+  expired: ["expired"],
   interview: [],
   offered: ["offered"],
   rejected: ["rejected"],

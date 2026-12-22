@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { canTransition, statusAfterExpiry } from "./application-policy";
 import {
   eligibilityProblemRecordsFor,
   nextActorFor,
@@ -96,6 +97,24 @@ describe("eligibility rule", () => {
 describe("offer response rule", () => {
   it("accepts an open pending offer for an offered application", () => {
     expect(offerResponseConflictFor({ ...offer, now })).toBeNull();
+  });
+
+  it("accepts a response exactly at the offer deadline", () => {
+    expect(
+      offerResponseConflictFor({
+        ...offer,
+        now: offer.offerExpiresAt,
+      })
+    ).toBeNull();
+  });
+
+  it("rejects a response strictly after the offer deadline", () => {
+    expect(
+      offerResponseConflictFor({
+        ...offer,
+        now: new Date(offer.offerExpiresAt.getTime() + 1),
+      })
+    ).toBe("offer_expired");
   });
 
   it("prefers the expired result over the answered result", () => {
@@ -195,6 +214,14 @@ describe("offer acceptance preview rule", () => {
       "enrollment_required",
       "program_required_hours_missing",
     ]);
+  });
+});
+
+describe("offer expiry status rule", () => {
+  it("moves an offered application to expired and allows a new offer", () => {
+    expect(statusAfterExpiry("offered")).toBe("expired");
+    expect(canTransition("offered", "expired")).toBeTruthy();
+    expect(canTransition("expired", "offered")).toBeTruthy();
   });
 });
 
