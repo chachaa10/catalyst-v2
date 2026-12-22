@@ -19,9 +19,15 @@ import { inOjtRecordsTransaction } from "./transaction";
 const weekStartOf = (value: string) => {
   const parsed = DateTime.make(value);
 
-  return Option.isNone(parsed)
-    ? null
-    : startOfWeek(DateTime.toDateUtc(parsed.value));
+  if (
+    Option.isNone(parsed) ||
+    !/^\d{4}-\d{2}-\d{2}$/u.test(value) ||
+    DateTime.toDateUtc(parsed.value).toISOString().slice(0, 10) !== value
+  ) {
+    return null;
+  }
+
+  return startOfWeek(DateTime.toDateUtc(parsed.value));
 };
 
 const trimmedOrNull = (value: string | null | undefined) => {

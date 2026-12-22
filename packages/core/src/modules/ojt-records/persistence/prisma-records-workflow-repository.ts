@@ -1,7 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
+import { FileStorage } from "@core/modules/documents/documents.public";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type { StudentNoticeInput } from "@core/modules/notifications/notifications.public";
 import {
@@ -34,7 +35,7 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result } from "effect";
 
 import {
   draftTimeRowSchema,
@@ -973,31 +974,6 @@ const decideWarTx = async (
         workDate: { gte: record.weekStartDate, lte: record.weekEndDate },
       },
     });
-    events.audits.push({
-      action: "weekly_report.record",
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      metadata: { recordedMinutes: input.recordedMinutes },
-      outcome: "done",
-      targetId: record.slug,
-      targetType: "weekly_report",
-    });
-    recordStudentNotice(events, {
-      relatedId: record.slug,
-      relatedType: "weekly_report",
-      student: record.placement.student,
-      template: studentNoticeTemplates.warRecorded,
-      variables: {
-        minutes: String(input.recordedMinutes ?? 0),
-        status: "recorded",
-        week: String(
-          weekNumberFor(
-            record.placement.officialStartDate ?? record.placement.confirmedAt,
-            record.weekStartDate
-          )
-        ),
-      },
-    });
   }
 
   const updatedDecoded = decodeRowResult(
@@ -1022,6 +998,34 @@ const decideWarTx = async (
 
   if (Result.isFailure(minutesResult)) {
     return Result.fail(minutesResult.failure);
+  }
+
+  if (input.decision === "record") {
+    events.audits.push({
+      action: "weekly_report.record",
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      metadata: { recordedMinutes: minutesResult.success },
+      outcome: "done",
+      targetId: record.slug,
+      targetType: "weekly_report",
+    });
+    recordStudentNotice(events, {
+      relatedId: record.slug,
+      relatedType: "weekly_report",
+      student: record.placement.student,
+      template: studentNoticeTemplates.warRecorded,
+      variables: {
+        minutes: String(minutesResult.success),
+        status: "recorded",
+        week: String(
+          weekNumberFor(
+            record.placement.officialStartDate ?? record.placement.confirmedAt,
+            record.weekStartDate
+          )
+        ),
+      },
+    });
   }
 
   return warRowOf({
@@ -1277,6 +1281,44 @@ const reconcileSignedFile = async (
     });
   }
 };
+
+const verifiedSha256Of = (file: {
+  mimeType: string;
+  originalFilename: string;
+  storageKey: string;
+}) =>
+  Effect.gen(function* verifiedSha256OfEffect() {
+    const storage = yield* Effect.serviceOption(FileStorage);
+
+    if (Option.isNone(storage)) {
+      return yield* validationError("hash_mismatch");
+    }
+
+    const link = yield* storage.value
+      .downloadLink({
+        contentType: file.mimeType,
+        expiresInSeconds: 60,
+        fileName: file.originalFilename,
+        inline: false,
+        key: file.storageKey,
+      })
+      .pipe(Effect.mapError(() => validationError("hash_mismatch")));
+
+    const bytes = yield* Effect.tryPromise({
+      catch: () => validationError("hash_mismatch"),
+      try: async () => {
+        const response = await fetch(link);
+
+        if (!response.ok) {
+          throw new Error("Could not read the stored file.");
+        }
+
+        return new Uint8Array(await response.arrayBuffer());
+      },
+    });
+
+    return createHash("sha256").update(bytes).digest("hex");
+  });
 
 const submitSignedWarTx = async (
   tx: TransactionClient,
@@ -2275,15 +2317,60 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
         );
       }),
     submitSignedWar: (input) =>
-      dbResultCall("submit_signed_report", async () => {
+      Effect.gen(function* submitSignedWarEffect() {
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
+
+        const file = yield* dbResultCall("submit_signed_report", async () => {
+          const row = await db.file.findUnique({
+            select: {
+              mimeType: true,
+              originalFilename: true,
+              scanStatus: true,
+              storageKey: true,
+              uploadedById: true,
+            },
+            where: { slug: input.documentId },
+          });
+
+          if (row === null) {
+            throw validationError("file_choose_again");
+          }
+
+          return Result.succeed(row);
+        });
+
+        if (file.uploadedById !== studentId) {
+          return yield* validationError("file_not_owned");
+        }
+
+        if (file.scanStatus !== "clean") {
+          return yield* conflictError("file_not_ready_review");
+        }
+
+        const verifiedHash = yield* verifiedSha256Of(file);
+
+        if (verifiedHash !== input.contentSha256) {
+          return yield* validationError("hash_mismatch");
+        }
+
         const events = createRecordedEvents();
 
-        return Result.map(
-          await runOnClient(
-            db,
-            async (tx) => await submitSignedWarTx(tx, input, events)
-          ),
-          (report) => ({ auditEvents: events.audits, report })
+        return yield* dbResultCall("submit_signed_report", async () =>
+          Result.map(
+            await runOnClient(
+              db,
+              async (tx) =>
+                await submitSignedWarTx(
+                  tx,
+                  { ...input, contentSha256: verifiedHash },
+                  events
+                )
+            ),
+            (report) => ({ auditEvents: events.audits, report })
+          )
         );
       }),
     submitNarrative: (input) =>

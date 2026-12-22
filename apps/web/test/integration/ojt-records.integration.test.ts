@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+
+import { FileStorage, fileStorageError } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   OjtRecordsConflictError,
@@ -29,7 +32,7 @@ import {
   voidTimeRecord,
 } from "@catalyst-v2/core/ojt-records";
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -42,6 +45,37 @@ import {
 const forbidden = {
   code: "FORBIDDEN",
   message: "You do not have permission for this action.",
+};
+
+const hasRecordedMinutes = (
+  value: unknown
+): value is { recordedMinutes?: number } =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  "recordedMinutes" in value &&
+  typeof value.recordedMinutes === "number";
+
+const hasNoticeMinutes = (
+  value: unknown
+): value is { variables?: { minutes?: string } } => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  if (!("variables" in value)) {
+    return false;
+  }
+
+  const { variables } = value;
+
+  return (
+    typeof variables === "object" &&
+    variables !== null &&
+    !Array.isArray(variables) &&
+    "minutes" in variables &&
+    typeof variables.minutes === "string"
+  );
 };
 
 interface BaseSeed {
@@ -240,6 +274,7 @@ const makeCleanFile = async (
   input: {
     fileName: string;
     slug: string;
+    storageKey?: string;
     uploaderId: bigint;
   }
 ) =>
@@ -250,10 +285,34 @@ const makeCleanFile = async (
       scanStatus: "clean",
       sizeBytes: 2048n,
       slug: input.slug,
-      storageKey: `test/${input.slug}.pdf`,
+      storageKey: input.storageKey ?? `test/${input.slug}.pdf`,
       uploadedById: input.uploaderId,
     },
   });
+
+const storedBytes = new Map<string, Uint8Array>();
+
+const testFileStorage = Layer.succeed(
+  FileStorage,
+  FileStorage.of({
+    delete: () => Effect.void,
+    downloadLink: (input) => {
+      const bytes = storedBytes.get(input.key);
+
+      return bytes === undefined
+        ? Effect.fail(
+            fileStorageError({
+              reason: "storage_failed",
+              transient: false,
+            })
+          )
+        : Effect.succeed(
+            `data:application/pdf;base64,${Buffer.from(bytes).toString("base64")}`
+          );
+    },
+    upload: () => Effect.void,
+  })
+);
 
 describe("OJT records through the ojt-records facade", () => {
   afterAll(async () => {
@@ -1079,290 +1138,313 @@ describe("OJT records through the ojt-records facade", () => {
   });
 
   it("runs weekly report draft, submit, return and record decisions with role denials", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const base = await seedBase(db);
-      const student = await makeStudent(db, base);
-      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
-      const officialStart = addDaysToDateOnly(weekStart, -21);
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+        const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+        const officialStart = addDaysToDateOnly(weekStart, -21);
 
-      await makePlacement(db, base, student, {
-        officialStartDate: officialStart,
-        slug: "placement-war-lifecycle",
-      });
+        await makePlacement(db, base, student, {
+          officialStartDate: officialStart,
+          slug: "placement-war-lifecycle",
+        });
 
-      const firstFile = await makeCleanFile(db, {
-        fileName: "signed-week-1.pdf",
-        slug: "war-file-1",
-        uploaderId: student.id,
-      });
+        const firstFile = await makeCleanFile(db, {
+          fileName: "signed-week-1.pdf",
+          slug: "war-file-1",
+          uploaderId: student.id,
+        });
 
-      const secondFile = await makeCleanFile(db, {
-        fileName: "signed-week-1-revised.pdf",
-        slug: "war-file-2",
-        uploaderId: student.id,
-      });
+        const secondFile = await makeCleanFile(db, {
+          fileName: "signed-week-1-revised.pdf",
+          slug: "war-file-2",
+          uploaderId: student.id,
+        });
 
-      const firstHash = "a".repeat(64);
-      const secondHash = "b".repeat(64);
+        const firstBytes = new Uint8Array(
+          Buffer.from("%PDF-1.4\nfirst signed report\n%%EOF\n")
+        );
 
-      const draft = await run(
-        saveWarDraft({
-          actor: student.actor,
-          days: [
+        const secondBytes = new Uint8Array(
+          Buffer.from("%PDF-1.4\nsecond signed report\n%%EOF\n")
+        );
+
+        storedBytes.set("test/war-file-1.pdf", firstBytes);
+        storedBytes.set("test/war-file-2.pdf", secondBytes);
+
+        const firstHash = createHash("sha256").update(firstBytes).digest("hex");
+
+        const secondHash = createHash("sha256")
+          .update(secondBytes)
+          .digest("hex");
+
+        const draft = await run(
+          saveWarDraft({
+            actor: student.actor,
+            days: [
+              {
+                accomplishments: "Built the onboarding flow.",
+                netMinutes: 120,
+                ranges: [{ endMinute: 660, startMinute: 540 }],
+                workDate: weekStart,
+              },
+            ],
+            department: "IT",
+            supervisorContact: "supervisor@records.test",
+            supervisorName: "Sam Supervisor",
+            weekStart,
+          })
+        );
+
+        const submitted = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: firstHash,
+            documentId: firstFile.slug,
+            weekStart,
+          })
+        );
+
+        const { reportId } = submitted;
+
+        const queueAfterSubmit = await run(
+          listWarQueue({ actor: base.adviser })
+        );
+
+        const roleDenials = {
+          adviserSaveDraft: await run(
+            outcomeOf(
+              saveWarDraft({
+                actor: base.adviser,
+                days: [
+                  {
+                    accomplishments: "Adviser draft attempt",
+                    netMinutes: 120,
+                    ranges: [{ endMinute: 660, startMinute: 540 }],
+                    workDate: weekStart,
+                  },
+                ],
+                department: "IT",
+                supervisorContact: "supervisor@records.test",
+                supervisorName: "Sam Supervisor",
+                weekStart,
+              })
+            )
+          ),
+          adviserSubmit: await run(
+            outcomeOf(
+              submitSignedWar({
+                actor: base.adviser,
+                contentSha256: firstHash,
+                documentId: firstFile.slug,
+                weekStart,
+              })
+            )
+          ),
+          studentDecide: await run(
+            outcomeOf(
+              decideWar({
+                actor: student.actor,
+                decision: "record",
+                recordedMinutes: 120,
+                submissionId: reportId,
+              })
+            )
+          ),
+        };
+
+        const returned = await run(
+          decideWar({
+            actor: base.adviser,
+            decision: "return",
+            reason: "Add more detail on the testing work.",
+            submissionId: reportId,
+          })
+        );
+
+        const queueAfterReturn = await run(
+          listWarQueue({ actor: base.adviser })
+        );
+
+        const weekAfterReturn = await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: weekStart,
+          })
+        );
+
+        const revisedDraft = await run(
+          saveWarDraft({
+            actor: student.actor,
+            days: [
+              {
+                accomplishments: "Built and tested the onboarding flow.",
+                netMinutes: 120,
+                ranges: [{ endMinute: 660, startMinute: 540 }],
+                workDate: weekStart,
+              },
+            ],
+            department: "IT",
+            supervisorContact: "supervisor@records.test",
+            supervisorName: "Sam Supervisor",
+            weekStart,
+          })
+        );
+
+        const resubmitted = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: secondHash,
+            documentId: secondFile.slug,
+            weekStart,
+          })
+        );
+
+        const recorded = await run(
+          decideWar({
+            actor: base.adviser,
+            decision: "record",
+            recordedMinutes: 120,
+            submissionId: reportId,
+          })
+        );
+
+        const queueAfterRecord = await run(
+          listWarQueue({ actor: base.adviser })
+        );
+
+        const weekAfterRecord = await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: weekStart,
+          })
+        );
+
+        expect({
+          draft: {
+            days: draft.days.length,
+            weekStart: draft.weekStart,
+            weeklyMinutes: draft.weeklyMinutes,
+          },
+          queueAfterRecord: queueAfterRecord.length,
+          queueAfterReturn: queueAfterReturn.length,
+          queueAfterSubmit: queueAfterSubmit.map((row) => ({
+            reportId: row.reportId,
+            status: row.status,
+            studentName: row.studentName,
+          })),
+          recorded: {
+            recordedMinutes: recorded.recordedMinutes,
+            reportId: recorded.reportId,
+            returnReason: recorded.returnReason,
+            status: recorded.status,
+          },
+          resubmitted: {
+            contentSha256: resubmitted.contentSha256,
+            documentId: resubmitted.documentId,
+            reportId: resubmitted.reportId,
+            status: resubmitted.status,
+          },
+          returned: {
+            recordedMinutes: returned.recordedMinutes,
+            reportId: returned.reportId,
+            returnReason: returned.returnReason,
+            status: returned.status,
+          },
+          revisedDraft: {
+            days: revisedDraft.days.length,
+            weeklyMinutes: revisedDraft.weeklyMinutes,
+          },
+          roleDenials,
+          submitted: {
+            contentSha256: submitted.contentSha256,
+            documentId: submitted.documentId,
+            reportId: submitted.reportId,
+            status: submitted.status,
+            studentName: submitted.studentName,
+          },
+          weekAfterRecord:
+            weekAfterRecord.kind === "ready"
+              ? {
+                  editable: weekAfterRecord.editable,
+                  kind: weekAfterRecord.kind,
+                  status: weekAfterRecord.status,
+                }
+              : { kind: weekAfterRecord.kind },
+          weekAfterReturn:
+            weekAfterReturn.kind === "ready"
+              ? {
+                  editable: weekAfterReturn.editable,
+                  kind: weekAfterReturn.kind,
+                  status: weekAfterReturn.status,
+                }
+              : { kind: weekAfterReturn.kind },
+        }).toStrictEqual({
+          draft: {
+            days: 1,
+            weekStart: new Date(weekStart).toISOString(),
+            weeklyMinutes: 120,
+          },
+          queueAfterRecord: 0,
+          queueAfterReturn: 0,
+          queueAfterSubmit: [
             {
-              accomplishments: "Built the onboarding flow.",
-              netMinutes: 120,
-              ranges: [{ endMinute: 660, startMinute: 540 }],
-              workDate: weekStart,
+              reportId,
+              status: "in_review",
+              studentName: "Mika Records",
             },
           ],
-          department: "IT",
-          supervisorContact: "supervisor@records.test",
-          supervisorName: "Sam Supervisor",
-          weekStart,
-        })
-      );
-
-      const submitted = await run(
-        submitSignedWar({
-          actor: student.actor,
-          contentSha256: firstHash,
-          documentId: firstFile.slug,
-          weekStart,
-        })
-      );
-
-      const { reportId } = submitted;
-
-      const queueAfterSubmit = await run(listWarQueue({ actor: base.adviser }));
-
-      const roleDenials = {
-        adviserSaveDraft: await run(
-          outcomeOf(
-            saveWarDraft({
-              actor: base.adviser,
-              days: [
-                {
-                  accomplishments: "Adviser draft attempt",
-                  netMinutes: 120,
-                  ranges: [{ endMinute: 660, startMinute: 540 }],
-                  workDate: weekStart,
-                },
-              ],
-              department: "IT",
-              supervisorContact: "supervisor@records.test",
-              supervisorName: "Sam Supervisor",
-              weekStart,
-            })
-          )
-        ),
-        adviserSubmit: await run(
-          outcomeOf(
-            submitSignedWar({
-              actor: base.adviser,
-              contentSha256: firstHash,
-              documentId: firstFile.slug,
-              weekStart,
-            })
-          )
-        ),
-        studentDecide: await run(
-          outcomeOf(
-            decideWar({
-              actor: student.actor,
-              decision: "record",
-              recordedMinutes: 120,
-              submissionId: reportId,
-            })
-          )
-        ),
-      };
-
-      const returned = await run(
-        decideWar({
-          actor: base.adviser,
-          decision: "return",
-          reason: "Add more detail on the testing work.",
-          submissionId: reportId,
-        })
-      );
-
-      const queueAfterReturn = await run(listWarQueue({ actor: base.adviser }));
-
-      const weekAfterReturn = await run(
-        readStudentWarWeek({
-          actor: student.actor,
-          copyJournalSlug: null,
-          week: weekStart,
-        })
-      );
-
-      const revisedDraft = await run(
-        saveWarDraft({
-          actor: student.actor,
-          days: [
-            {
-              accomplishments: "Built and tested the onboarding flow.",
-              netMinutes: 120,
-              ranges: [{ endMinute: 660, startMinute: 540 }],
-              workDate: weekStart,
-            },
-          ],
-          department: "IT",
-          supervisorContact: "supervisor@records.test",
-          supervisorName: "Sam Supervisor",
-          weekStart,
-        })
-      );
-
-      const resubmitted = await run(
-        submitSignedWar({
-          actor: student.actor,
-          contentSha256: secondHash,
-          documentId: secondFile.slug,
-          weekStart,
-        })
-      );
-
-      const recorded = await run(
-        decideWar({
-          actor: base.adviser,
-          decision: "record",
-          recordedMinutes: 120,
-          submissionId: reportId,
-        })
-      );
-
-      const queueAfterRecord = await run(listWarQueue({ actor: base.adviser }));
-
-      const weekAfterRecord = await run(
-        readStudentWarWeek({
-          actor: student.actor,
-          copyJournalSlug: null,
-          week: weekStart,
-        })
-      );
-
-      expect({
-        draft: {
-          days: draft.days.length,
-          weekStart: draft.weekStart,
-          weeklyMinutes: draft.weeklyMinutes,
-        },
-        queueAfterRecord: queueAfterRecord.length,
-        queueAfterReturn: queueAfterReturn.length,
-        queueAfterSubmit: queueAfterSubmit.map((row) => ({
-          reportId: row.reportId,
-          status: row.status,
-          studentName: row.studentName,
-        })),
-        recorded: {
-          recordedMinutes: recorded.recordedMinutes,
-          reportId: recorded.reportId,
-          returnReason: recorded.returnReason,
-          status: recorded.status,
-        },
-        resubmitted: {
-          contentSha256: resubmitted.contentSha256,
-          documentId: resubmitted.documentId,
-          reportId: resubmitted.reportId,
-          status: resubmitted.status,
-        },
-        returned: {
-          recordedMinutes: returned.recordedMinutes,
-          reportId: returned.reportId,
-          returnReason: returned.returnReason,
-          status: returned.status,
-        },
-        revisedDraft: {
-          days: revisedDraft.days.length,
-          weeklyMinutes: revisedDraft.weeklyMinutes,
-        },
-        roleDenials,
-        submitted: {
-          contentSha256: submitted.contentSha256,
-          documentId: submitted.documentId,
-          reportId: submitted.reportId,
-          status: submitted.status,
-          studentName: submitted.studentName,
-        },
-        weekAfterRecord:
-          weekAfterRecord.kind === "ready"
-            ? {
-                editable: weekAfterRecord.editable,
-                kind: weekAfterRecord.kind,
-                status: weekAfterRecord.status,
-              }
-            : { kind: weekAfterRecord.kind },
-        weekAfterReturn:
-          weekAfterReturn.kind === "ready"
-            ? {
-                editable: weekAfterReturn.editable,
-                kind: weekAfterReturn.kind,
-                status: weekAfterReturn.status,
-              }
-            : { kind: weekAfterReturn.kind },
-      }).toStrictEqual({
-        draft: {
-          days: 1,
-          weekStart: new Date(weekStart).toISOString(),
-          weeklyMinutes: 120,
-        },
-        queueAfterRecord: 0,
-        queueAfterReturn: 0,
-        queueAfterSubmit: [
-          {
+          recorded: {
+            recordedMinutes: 120,
+            reportId,
+            returnReason: null,
+            status: "recorded",
+          },
+          resubmitted: {
+            contentSha256: secondHash,
+            documentId: secondFile.slug,
+            reportId,
+            status: "in_review",
+          },
+          returned: {
+            recordedMinutes: null,
+            reportId,
+            returnReason: "Add more detail on the testing work.",
+            status: "returned",
+          },
+          revisedDraft: {
+            days: 1,
+            weeklyMinutes: 120,
+          },
+          roleDenials: {
+            adviserSaveDraft: forbidden,
+            adviserSubmit: forbidden,
+            studentDecide: forbidden,
+          },
+          submitted: {
+            contentSha256: firstHash,
+            documentId: firstFile.slug,
             reportId,
             status: "in_review",
             studentName: "Mika Records",
           },
-        ],
-        recorded: {
-          recordedMinutes: 120,
-          reportId,
-          returnReason: null,
-          status: "recorded",
-        },
-        resubmitted: {
-          contentSha256: secondHash,
-          documentId: secondFile.slug,
-          reportId,
-          status: "in_review",
-        },
-        returned: {
-          recordedMinutes: null,
-          reportId,
-          returnReason: "Add more detail on the testing work.",
-          status: "returned",
-        },
-        revisedDraft: {
-          days: 1,
-          weeklyMinutes: 120,
-        },
-        roleDenials: {
-          adviserSaveDraft: forbidden,
-          adviserSubmit: forbidden,
-          studentDecide: forbidden,
-        },
-        submitted: {
-          contentSha256: firstHash,
-          documentId: firstFile.slug,
-          reportId,
-          status: "in_review",
-          studentName: "Mika Records",
-        },
-        weekAfterRecord: {
-          editable: false,
-          kind: "ready",
-          status: "approved",
-        },
-        weekAfterReturn: {
-          editable: true,
-          kind: "ready",
-          status: "needs_revision",
-        },
-      });
-    });
+          weekAfterRecord: {
+            editable: false,
+            kind: "ready",
+            status: "approved",
+          },
+          weekAfterReturn: {
+            editable: true,
+            kind: "ready",
+            status: "needs_revision",
+          },
+        });
+      },
+      { fileStorage: testFileStorage }
+    );
   });
 
   it("returns typed ojt-records errors for invalid and duplicate time records", async () => {
@@ -1465,6 +1547,230 @@ describe("OJT records through the ojt-records facade", () => {
           tag: "OjtRecordsConflictError",
           transient: false,
         },
+      });
+    });
+  });
+
+  it("verifies the signed WAR hash against stored file bytes before recording it", async () => {
+    storedBytes.clear();
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+        const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+        const officialStart = addDaysToDateOnly(weekStart, -14);
+
+        const placement = await makePlacement(db, base, student, {
+          officialStartDate: officialStart,
+          slug: "placement-war-hash",
+        });
+
+        const bytes = new Uint8Array(
+          Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+        );
+
+        const storageKey = "test/war-hash-check.pdf";
+
+        storedBytes.set(storageKey, bytes);
+
+        const file = await makeCleanFile(db, {
+          fileName: "signed-hash-check.pdf",
+          slug: "war-hash-check",
+          storageKey,
+          uploaderId: student.id,
+        });
+
+        const realHash = createHash("sha256").update(bytes).digest("hex");
+        const fakeHash = "c".repeat(64);
+
+        const fabricated = await run(
+          outcomeOf(
+            submitSignedWar({
+              actor: student.actor,
+              contentSha256: fakeHash,
+              documentId: file.slug,
+              weekStart,
+            })
+          )
+        );
+
+        const afterFabrication = await db.file.findUniqueOrThrow({
+          where: { id: file.id },
+        });
+
+        const reportsAfterFabrication = await db.weeklyReport.count({
+          where: { placementId: placement.id },
+        });
+
+        const submitted = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: realHash,
+            documentId: file.slug,
+            weekStart,
+          })
+        );
+
+        const afterSubmit = await db.file.findUniqueOrThrow({
+          where: { id: file.id },
+        });
+
+        expect({
+          afterFabrication: afterFabrication.checksumSha256,
+          afterSubmit: afterSubmit.checksumSha256,
+          fabricated,
+          reportsAfterFabrication,
+          submitted: {
+            contentSha256: submitted.contentSha256,
+            documentId: submitted.documentId,
+            status: submitted.status,
+          },
+        }).toStrictEqual({
+          afterFabrication: null,
+          afterSubmit: realHash,
+          fabricated: {
+            code: "VALIDATION",
+            message: "The file hash does not match the signed report.",
+          },
+          reportsAfterFabrication: 0,
+          submitted: {
+            contentSha256: realHash,
+            documentId: file.slug,
+            status: "in_review",
+          },
+        });
+      },
+      { fileStorage: testFileStorage }
+    );
+  });
+
+  it("audits and notifies the recorded week minutes instead of adviser supplied minutes", async () => {
+    storedBytes.clear();
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+        const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+        const officialStart = addDaysToDateOnly(weekStart, -21);
+
+        await makePlacement(db, base, student, {
+          officialStartDate: officialStart,
+          slug: "placement-war-minutes",
+        });
+
+        const bytes = new Uint8Array(Buffer.from("%PDF-1.4\n%%EOF\n"));
+        const storageKey = "test/war-minutes.pdf";
+
+        storedBytes.set(storageKey, bytes);
+
+        const file = await makeCleanFile(db, {
+          fileName: "signed-minutes.pdf",
+          slug: "war-minutes-file",
+          storageKey,
+          uploaderId: student.id,
+        });
+
+        const realHash = createHash("sha256").update(bytes).digest("hex");
+
+        await run(
+          saveWarDraft({
+            actor: student.actor,
+            days: [
+              {
+                accomplishments: "Built the onboarding flow.",
+                netMinutes: 120,
+                ranges: [{ endMinute: 660, startMinute: 540 }],
+                workDate: weekStart,
+              },
+            ],
+            department: "IT",
+            supervisorContact: "supervisor@records.test",
+            supervisorName: "Sam Supervisor",
+            weekStart,
+          })
+        );
+
+        const submitted = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: realHash,
+            documentId: file.slug,
+            weekStart,
+          })
+        );
+
+        const recorded = await run(
+          decideWar({
+            actor: base.adviser,
+            decision: "record",
+            recordedMinutes: 480,
+            submissionId: submitted.reportId,
+          })
+        );
+
+        const audit = await db.auditLog.findFirstOrThrow({
+          where: { action: "weekly_report.record" },
+        });
+
+        const noticeJob = await db.job.findFirstOrThrow({
+          where: { jobType: "email_notification" },
+        });
+
+        expect({
+          auditMinutes: hasRecordedMinutes(audit.newValues)
+            ? audit.newValues.recordedMinutes
+            : undefined,
+          noticeMinutes: hasNoticeMinutes(noticeJob.payload)
+            ? noticeJob.payload.variables?.minutes
+            : undefined,
+          recordedMinutes: recorded.recordedMinutes,
+        }).toStrictEqual({
+          auditMinutes: 120,
+          noticeMinutes: "120",
+          recordedMinutes: 120,
+        });
+      },
+      { fileStorage: testFileStorage }
+    );
+  });
+
+  it("rejects rolled calendar dates when saving a weekly report draft", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const officialStart = addDaysToDateOnly(weekStart, -14);
+
+      await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-war-date",
+      });
+
+      const rolled = await run(
+        outcomeOf(
+          saveWarDraft({
+            actor: student.actor,
+            days: [
+              {
+                accomplishments: "Built the onboarding flow.",
+                netMinutes: 120,
+                ranges: [{ endMinute: 660, startMinute: 540 }],
+                workDate: "2026-02-28",
+              },
+            ],
+            department: "IT",
+            supervisorContact: "supervisor@records.test",
+            supervisorName: "Sam Supervisor",
+            weekStart: "2026-02-31",
+          })
+        )
+      );
+
+      expect(rolled).toStrictEqual({
+        code: "VALIDATION",
+        message: "Enter the week start date.",
       });
     });
   });
