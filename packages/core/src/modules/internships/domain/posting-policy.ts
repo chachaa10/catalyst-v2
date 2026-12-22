@@ -65,7 +65,7 @@ const publishBlockCodeOf = (facts: PostingFacts, now: Date) => {
     return "term_not_active" satisfies PublishBlockCode;
   }
 
-  if (facts.applicationDeadline.getTime() <= now.getTime()) {
+  if (facts.applicationDeadline.getTime() < now.getTime()) {
     return "deadline_passed" satisfies PublishBlockCode;
   }
 
@@ -179,7 +179,7 @@ export const postingFieldProblems = (input: PostingFields) => {
     errors.push("the_end_date_must_follow_the_start_date");
   }
 
-  if (input.applicationDeadline.getTime() > input.startsAt.getTime()) {
+  if (input.applicationDeadline.getTime() >= input.startsAt.getTime()) {
     errors.push("the_deadline_must_fall_before_the_start_date");
   }
 
