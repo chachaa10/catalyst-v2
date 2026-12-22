@@ -1042,6 +1042,8 @@ const sendOfferInTransaction = async (
 
   const posting = decodedPosting.success;
 
+  await tx.$queryRaw`SELECT id FROM postings WHERE id = ${posting.id} FOR UPDATE`;
+
   if ((await slotsFreeFor(tx, posting, new Date())) < 1) {
     throw applicationConflictError("posting_no_free_slot");
   }
