@@ -8,6 +8,7 @@ import {
   toRangeFields,
 } from "@/lib/ojt/war-ranges";
 import { schemaIssues, warDraftSchema } from "@/lib/ojt/war-schema";
+import { isValidIsoDate } from "@/lib/ojt/week";
 
 const parseDraft = (input: (typeof warDraftSchema)["Encoded"]) =>
   Schema.decodeResult(warDraftSchema)(input);
@@ -30,7 +31,9 @@ const day = (timeRanges: DraftDay["timeRanges"]) => {
   return result;
 };
 
-const draft = (overrides: { days?: ReturnType<typeof day>[] } = {}) => ({
+const draft = (
+  overrides: { days?: ReturnType<typeof day>[]; weekStart?: string } = {}
+) => ({
   department: "IT",
   days: [day([{ end: "17:00", start: "08:00" }])],
   reportId: "",
@@ -182,6 +185,23 @@ describe("the day range parser", () => {
     });
   });
 
+  it("fails a day with more than the allowed number of ranges", () => {
+    const ranges = [
+      { end: "01:00", start: "00:00" },
+      { end: "03:00", start: "02:00" },
+      { end: "05:00", start: "04:00" },
+      { end: "07:00", start: "06:00" },
+      { end: "09:00", start: "08:00" },
+      { end: "11:00", start: "10:00" },
+      { end: "13:00", start: "12:00" },
+    ];
+
+    expect(parseDayRanges(ranges)).toStrictEqual({
+      issues: [{ index: 6, message: "Keep to 6 ranges a day." }],
+      ok: false,
+    });
+  });
+
   it("accepts two ranges that touch", () => {
     const result = parseDayRanges([
       { end: "12:00", start: "08:00" },
@@ -310,5 +330,34 @@ describe("the draft schema with split shifts", () => {
     expect(issues.map((entry) => entry.path)).toStrictEqual([
       ["days", 0, "timeRanges"],
     ]);
+  });
+});
+
+describe("the ISO date validator", () => {
+  it("accepts real calendar dates", () => {
+    expect(isValidIsoDate("2026-01-12")).toBeTruthy();
+    expect(isValidIsoDate("2024-02-29")).toBeTruthy();
+    expect(isValidIsoDate("2026-02-28")).toBeTruthy();
+  });
+
+  it("rejects dates that roll into another month", () => {
+    expect(isValidIsoDate("2026-02-31")).toBeFalsy();
+    expect(isValidIsoDate("2026-04-31")).toBeFalsy();
+    expect(isValidIsoDate("2026-02-29")).toBeFalsy();
+  });
+
+  it("rejects malformed dates", () => {
+    expect(isValidIsoDate("2026-13-01")).toBeFalsy();
+    expect(isValidIsoDate("2026-1-01")).toBeFalsy();
+    expect(isValidIsoDate("")).toBeFalsy();
+  });
+
+  it("keeps rolled dates out of the draft schema", () => {
+    const result = parseDraft(draft({ weekStart: "2026-02-31" }));
+
+    expect(Result.isFailure(result)).toBeTruthy();
+    expect(
+      result._tag === "Failure" ? schemaIssues(result.failure) : []
+    ).toStrictEqual([{ message: "Pick the week start.", path: ["weekStart"] }]);
   });
 });

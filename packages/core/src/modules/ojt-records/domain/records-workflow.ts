@@ -101,7 +101,8 @@ export type WarDayProblemReason =
   | "war_day_minutes_invalid"
   | "war_day_outside_week"
   | "war_day_range_order"
-  | "war_day_range_outside";
+  | "war_day_range_outside"
+  | "war_day_range_overlap";
 
 export interface WarDayProblem {
   readonly reason: WarDayProblemReason;
@@ -114,6 +115,7 @@ const warDayProblemCopy: Record<WarDayProblemReason, string> = {
   war_day_outside_week: "Each day must fall inside the report week.",
   war_day_range_order: "Each time range must end after it starts.",
   war_day_range_outside: "Each time range must fall inside one day.",
+  war_day_range_overlap: "Each time range must not overlap another range.",
 };
 
 export const warDayProblems = (day: WarDayInput, weekStart: Date) =>
@@ -132,7 +134,7 @@ export const warDayProblemReasons = (day: WarDayInput, weekStart: Date) => {
   }
 
   const offset = workDate.getTime() - weekStart.getTime();
-  const dayIndex = Math.round(offset / 86_400_000);
+  const dayIndex = Math.floor(offset / 86_400_000);
 
   if (dayIndex < 0 || dayIndex > 6) {
     problems.push({ reason: "war_day_outside_week" });
@@ -158,6 +160,20 @@ export const warDayProblemReasons = (day: WarDayInput, weekStart: Date) => {
     if (range.endMinute <= range.startMinute) {
       problems.push({ reason: "war_day_range_order" });
     }
+  }
+
+  const overlaps = day.ranges.some((left, index) =>
+    day.ranges
+      .slice(index + 1)
+      .some(
+        (right) =>
+          left.startMinute < right.endMinute &&
+          right.startMinute < left.endMinute
+      )
+  );
+
+  if (overlaps) {
+    problems.push({ reason: "war_day_range_overlap" });
   }
 
   return problems;

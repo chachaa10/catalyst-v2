@@ -34,6 +34,12 @@ export const nextMonday = (value: string) => addDays(mondayOf(value), 7);
 
 export const todayIso = (now = new Date()) => isoDate(now);
 
-export const isValidIsoDate = (value: string) =>
-  /^\d{4}-\d{2}-\d{2}$/u.test(value) &&
-  !Number.isNaN(parseIsoDate(value).getTime());
+export const isValidIsoDate = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+    return false;
+  }
+
+  const date = parseIsoDate(value);
+
+  return !Number.isNaN(date.getTime()) && isoDate(date) === value;
+};

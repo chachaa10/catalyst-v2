@@ -54,6 +54,7 @@ export type OjtRecordsValidationReason =
   | "war_day_outside_week"
   | "war_day_range_order"
   | "war_day_range_outside"
+  | "war_day_range_overlap"
   | "war_days_required"
   | "war_draft_invalid"
   | "war_hash_invalid"

@@ -53,9 +53,45 @@ const hasHalfPair = (range: TimeRangeFields) => {
   return hasStart !== hasEnd;
 };
 
+const parseRangeRow = (
+  index: number,
+  issues: RangeIssue[],
+  range: TimeRangeFields
+) => {
+  if (hasHalfPair(range)) {
+    issues.push({
+      index,
+      message: "Add both the time in and the time out for this range.",
+    });
+
+    return null;
+  }
+
+  const startMinute = parseClockTime(range.start.trim());
+  const endMinute = parseClockTime(range.end.trim());
+
+  if (startMinute === null || endMinute === null) {
+    issues.push({ index, message: "Use a time like 08:30." });
+
+    return null;
+  }
+
+  if (endMinute <= startMinute) {
+    issues.push({
+      index,
+      message: "The time out must be after the time in.",
+    });
+
+    return null;
+  }
+
+  return { endMinute, startMinute };
+};
+
 export const parseDayRanges = (fields: readonly TimeRangeFields[]) => {
   const issues: RangeIssue[] = [];
   const parsed: TimeRangeMinutes[] = [];
+  let nonEmptyCount = 0;
 
   for (const [index, range] of fields.entries()) {
     const startText = range.start.trim();
@@ -65,32 +101,26 @@ export const parseDayRanges = (fields: readonly TimeRangeFields[]) => {
       continue;
     }
 
-    if (hasHalfPair(range)) {
+    nonEmptyCount += 1;
+
+    if (nonEmptyCount > maxRangesPerDay) {
       issues.push({
         index,
-        message: "Add both the time in and the time out for this range.",
+        message: `Keep to ${maxRangesPerDay} ranges a day.`,
       });
       continue;
     }
 
-    const startMinute = parseClockTime(startText);
-    const endMinute = parseClockTime(endText);
+    const candidate = parseRangeRow(index, issues, range);
 
-    if (startMinute === null || endMinute === null) {
-      issues.push({ index, message: "Use a time like 08:30." });
-      continue;
-    }
-
-    if (endMinute <= startMinute) {
-      issues.push({
-        index,
-        message: "The time out must be after the time in.",
-      });
+    if (candidate === null) {
       continue;
     }
 
     const overlap = parsed.find(
-      (kept) => startMinute < kept.endMinute && kept.startMinute < endMinute
+      (kept) =>
+        candidate.startMinute < kept.endMinute &&
+        kept.startMinute < candidate.endMinute
     );
 
     if (overlap) {
@@ -101,7 +131,7 @@ export const parseDayRanges = (fields: readonly TimeRangeFields[]) => {
       continue;
     }
 
-    parsed.push({ endMinute, startMinute });
+    parsed.push(candidate);
   }
 
   if (issues.length > 0) {

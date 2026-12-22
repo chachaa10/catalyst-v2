@@ -474,6 +474,8 @@ const ojtRecordsValidationCopy: OjtRecordsValidationCopy = {
   war_day_outside_week: () => "Each day must fall inside the report week.",
   war_day_range_order: () => "Each time range must end after it starts.",
   war_day_range_outside: () => "Each time range must fall inside one day.",
+  war_day_range_overlap: () =>
+    "Each time range must not overlap another range.",
   war_days_required: () => "Enter at least one day.",
   war_draft_invalid: () => "Check the report before submitting.",
   war_hash_invalid: () => "The file hash is not valid.",
