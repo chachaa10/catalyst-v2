@@ -315,6 +315,28 @@ type DecodedEnrollment = Result.Result.Success<
   Awaited<ReturnType<typeof latestEnrollmentFor>>
 >;
 
+const adviserScopeWhere = (input: {
+  programId: bigint | null;
+  sectionId: bigint | null;
+  termId: bigint | null;
+}) => {
+  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
+
+  if (input.programId !== null && input.termId !== null) {
+    ors.push({
+      programId: input.programId,
+      sectionId: null,
+      termId: input.termId,
+    });
+  }
+
+  if (input.sectionId !== null) {
+    ors.push({ sectionId: input.sectionId });
+  }
+
+  return ors;
+};
+
 const adviserIdForScope = async (
   client: TransactionClient,
   input: {
@@ -323,19 +345,7 @@ const adviserIdForScope = async (
     termId: bigint | null;
   }
 ) => {
-  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
-
-  if (input.sectionId !== null) {
-    ors.push({ sectionId: input.sectionId });
-  }
-
-  if (input.programId !== null) {
-    ors.push({ programId: input.programId });
-  }
-
-  if (input.termId !== null) {
-    ors.push({ termId: input.termId });
-  }
+  const ors = adviserScopeWhere(input);
 
   if (ors.length === 0) {
     return Result.succeed<bigint | null>(null);
@@ -364,19 +374,7 @@ const adviserHasScopeAssignment = async (
     termId: bigint | null;
   }
 ) => {
-  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
-
-  if (input.sectionId !== null) {
-    ors.push({ sectionId: input.sectionId });
-  }
-
-  if (input.programId !== null) {
-    ors.push({ programId: input.programId });
-  }
-
-  if (input.termId !== null) {
-    ors.push({ termId: input.termId });
-  }
+  const ors = adviserScopeWhere(input);
 
   if (ors.length === 0) {
     return false;

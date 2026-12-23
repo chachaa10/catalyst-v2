@@ -382,6 +382,18 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
+      const storedAssignment = await db.adviserAssignment.findUnique({
+        where: { slug: created.id },
+      });
+
+      const storedProgram = await db.program.findFirst({
+        where: { slug: "bsce" },
+      });
+
+      const storedTerm = await db.academicTerm.findFirst({
+        where: { slug: term.code },
+      });
+
       expect({
         adviserId: created.adviserId,
         adviserName: created.adviserName,
@@ -391,18 +403,24 @@ describe("sections, section courses, and course and program settings through the
         sectionCode: created.sectionCode,
         sectionId: created.sectionId,
         termCode: created.termCode,
+        storedProgramId: storedAssignment?.programId?.toString(),
+        storedSectionId: storedAssignment?.sectionId,
+        storedTermId: storedAssignment?.termId?.toString(),
       }).toStrictEqual({
         adviserId: String(firstAdviser.id),
         adviserName: "Ana Adviser",
         archivedAt: null,
         courseCode: "OJT",
         programCode: "bsce",
-        sectionCode: "BSCE3A",
-        sectionId: section.id,
+        sectionCode: "All sections",
+        sectionId: "",
         termCode: term.code,
+        storedProgramId: storedProgram?.id.toString(),
+        storedSectionId: null,
+        storedTermId: storedTerm?.id.toString(),
       });
 
-      const listed = await run(listSectionCourses({ actor, search: "BSCE3A" }));
+      const listed = await run(listSectionCourses({ actor, search: "bsce" }));
 
       const reassigned = await run(
         reassignAdviser({
@@ -432,7 +450,7 @@ describe("sections, section courses, and course and program settings through the
         listed: [created.id],
         readBackAdviserId: String(secondAdviser.id),
         readBackId: reassigned.id,
-        sectionCode: "BSCE3A",
+        sectionCode: "All sections",
       });
 
       const archived = await run(
@@ -444,7 +462,7 @@ describe("sections, section courses, and course and program settings through the
       );
 
       const afterArchiveList = await run(
-        listSectionCourses({ actor, search: "BSCE3A" })
+        listSectionCourses({ actor, search: "bsce" })
       );
 
       const archivedDetail = await run(
@@ -470,7 +488,7 @@ describe("sections, section courses, and course and program settings through the
       );
 
       const afterRestoreList = await run(
-        listSectionCourses({ actor, search: "BSCE3A" })
+        listSectionCourses({ actor, search: "bsce" })
       );
 
       expect({

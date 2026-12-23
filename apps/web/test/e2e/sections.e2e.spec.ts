@@ -2,8 +2,11 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
+  E2E_PROGRAM_CODE,
   E2E_PROGRAM_NAME,
   E2E_SECTION_CODE,
+  E2E_TERM_CODE,
+  E2E_TERM_NAME,
   gotoSettled,
   signInAsAdmin,
 } from "./admin.fixture";
@@ -107,8 +110,8 @@ test("admin creates a section and assigns its OJT section course", async ({
     page.getByRole("heading", { name: "New section course", exact: true })
   ).toBeVisible();
 
-  await pickOption(page, "Section", new RegExp(NEW_SECTION_CODE, "u"));
-  await pickOption(page, "Course", /OJT/u);
+  await pickOption(page, "Program", E2E_PROGRAM_NAME);
+  await pickOption(page, "Term", E2E_TERM_NAME);
 
   await page.getByLabel("Adviser", { exact: true }).click();
   const adviserOption = page.getByRole("option").first();
@@ -131,9 +134,15 @@ test("admin creates a section and assigns its OJT section course", async ({
   await page.waitForLoadState("networkidle");
 
   await expect(
-    page.getByRole("heading", { name: NEW_SECTION_CODE, exact: true })
+    page.getByRole("heading", {
+      name: `${E2E_PROGRAM_CODE} · ${E2E_TERM_CODE}`,
+      exact: true,
+    })
   ).toBeVisible();
   await expect(page.getByText(/On-the-Job Training \(OJT\)/u)).toBeVisible();
+  await expect(
+    page.getByText(/All current and future sections/u)
+  ).toBeVisible();
   await expect(
     page.getByText(`Adviser ${adviserName}`, { exact: true })
   ).toBeVisible();
