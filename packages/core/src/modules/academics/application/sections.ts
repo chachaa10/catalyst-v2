@@ -2,7 +2,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { academicsValidationError } from "./academics-errors";
-import { authorizeAcademics } from "./authorize";
+import { assertAdviserScope, authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
 
@@ -32,7 +32,21 @@ export const listSections = Effect.fn("academics.listSections")(
       filter.archive = input.archive;
     }
 
-    return yield* repository.listSections(filter);
+    const rows = yield* repository.listSections(filter);
+
+    if (input.actor.role !== "adviser") {
+      return rows;
+    }
+
+    const scope = yield* repository.adviserScopeFor(input.actor.userId);
+
+    const allowed = new Set(
+      scope.map((key) => `${key.programCode}::${key.termCode}`)
+    );
+
+    return rows.filter((row) =>
+      allowed.has(`${row.programCode}::${row.termCode}`)
+    );
   }
 );
 
@@ -47,7 +61,17 @@ export const getSection = Effect.fn("academics.getSection")(
     });
     const repository = yield* AcademicsRepository;
 
-    return yield* repository.getSection(input.id);
+    const section = yield* repository.getSection(input.id);
+
+    if (section !== null) {
+      yield* assertAdviserScope({
+        actor: input.actor,
+        programCode: section.programCode,
+        termCode: section.termCode,
+      });
+    }
+
+    return section;
   }
 );
 
@@ -95,6 +119,18 @@ export const updateSection = Effect.fn("academics.updateSection")(
       targetType: "section",
     });
     const repository = yield* AcademicsRepository;
+
+    if (input.actor.role === "adviser") {
+      const section = yield* repository.getSection(input.id);
+
+      if (section !== null) {
+        yield* assertAdviserScope({
+          actor: input.actor,
+          programCode: section.programCode,
+          termCode: section.termCode,
+        });
+      }
+    }
 
     return yield* inAcademicsTransaction(
       "update_section",

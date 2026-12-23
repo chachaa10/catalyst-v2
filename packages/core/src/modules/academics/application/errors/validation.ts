@@ -3,6 +3,7 @@ import { Data } from "effect";
 export type AcademicsValidationReason =
   | "actor_invalid"
   | "course_hours_invalid"
+  | "handoff_reason_required"
   | "hours_out_of_range"
   | "minutes_invalid"
   | "ojt_start_year_invalid"

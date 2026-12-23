@@ -6,17 +6,27 @@ import {
 } from "@core/modules/identity/domain/staff";
 import type { StaffRole } from "@core/modules/identity/domain/staff";
 import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
+import { toBigIntId } from "@core/shared/keys";
+import { withActiveDatabase } from "@core/shared/transaction";
+import { Data, Effect } from "effect";
 
 import { authorize } from "./authorize";
 import {
   identityConflictError,
+  identityDatabaseError,
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityAdminLimitTransaction } from "./transaction";
+
+class AdviserDeactivationBlockedError extends Data.TaggedError(
+  "AdviserDeactivationBlockedError"
+)<{
+  readonly code: "CONFLICT";
+  readonly message: string;
+}> {}
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -158,6 +168,53 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
       return yield* identityConflictError(
         "this_account_is_already_deactivated"
       );
+    }
+
+    if (account.roles.includes("adviser")) {
+      const adviserId = toBigIntId(input.userId);
+
+      if (adviserId !== null) {
+        const blockers = yield* withActiveDatabase((db) =>
+          Effect.tryPromise({
+            catch: (cause) =>
+              identityDatabaseError("could_not_change_the_account", cause),
+            try: async () => {
+              const [activeAssignments, unfinishedPlacements] =
+                await Promise.all([
+                  db.adviserAssignment.count({
+                    where: { adviserId, status: "active" },
+                  }),
+                  db.placement.count({
+                    where: {
+                      adviserId,
+                      status: {
+                        in: [
+                          "pending_requirements",
+                          "pending_deployment",
+                          "active",
+                          "pending_completion_review",
+                        ],
+                      },
+                    },
+                  }),
+                ]);
+
+              return { activeAssignments, unfinishedPlacements };
+            },
+          })
+        );
+
+        if (
+          blockers.activeAssignments > 0 ||
+          blockers.unfinishedPlacements > 0
+        ) {
+          return yield* new AdviserDeactivationBlockedError({
+            code: "CONFLICT",
+            message:
+              "Assign a replacement adviser and transfer unfinished placements before deactivating this account.",
+          });
+        }
+      }
     }
 
     return yield* inIdentityAdminLimitTransaction(

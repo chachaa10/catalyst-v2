@@ -26,6 +26,7 @@ export {
   createTermSchema,
   createSectionSchema,
   createSectionCourseSchema,
+  assignProgramAdviserSchema,
   assignSectionCourseSchema,
   setProgramHoursTargetSchema,
   setProgramOjtStartSchema,
@@ -45,6 +46,7 @@ export type {
   BulkReassignAdvisersPayload,
   CreateSectionPayload,
   CreateSectionCoursePayload,
+  AssignProgramAdviserPayload,
   AssignSectionCoursePayload,
   SetProgramHoursTargetPayload,
   SetProgramOjtStartPayload,
@@ -82,9 +84,12 @@ export {
 
 export {
   archiveSectionCourse,
+  assignProgramAdviser,
   createSectionCourse,
   getSectionCourse,
+  handoffProgramAdviser,
   listAdvisers,
+  listProgramAdvisers,
   listSectionCourses,
   reassignAdviser,
   reassignAdvisers,
@@ -126,6 +131,12 @@ export {
 } from "./domain/school-days";
 
 export type { SchoolCalendar, SchoolTermRange } from "./domain/school-days";
+
+export type {
+  AdviserScopeKey,
+  AssignProgramAdviserInput,
+  ProgramAdviserAssignment,
+} from "./application/ports/academics-repository";
 
 export type {
   AdviserOption,

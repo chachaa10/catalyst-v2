@@ -12,7 +12,7 @@
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import { settle } from "#lib/settle.ts";
 	import {
-		initialSectionCourseCreateValues,
+		initialProgramAdviserCreateValues,
 		sectionCourseCreateSubmitLabel,
 	} from "#lib/admin/section-courses-presentation.ts";
 
@@ -25,10 +25,10 @@
 
 	let { data, form }: Props = $props();
 
-	const initialValues = untrack(() => initialSectionCourseCreateValues(data));
+	const initialValues = untrack(() => initialProgramAdviserCreateValues(data));
 
-	let selectedSectionId = $state(initialValues.sectionId);
-	let selectedCourseCode = $state(initialValues.courseCode);
+	let selectedProgramCode = $state(initialValues.programCode);
+	let selectedTermCode = $state(initialValues.termCode);
 	let selectedAdviserId = $state(initialValues.adviserId);
 	let busy = $state(false);
 </script>
@@ -38,7 +38,7 @@
 </svelte:head>
 
 <div class="flex w-full max-w-3xl flex-col gap-6">
-	<PageHeader title="New section course" description="Assign an adviser to a practicum course for a section.">
+	<PageHeader title="New section course" description="Assign one adviser to all sections of a program and term.">
 		<Button href="/admin/section-courses" variant="outline" class="min-h-11">
 			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 			All section courses
@@ -56,7 +56,7 @@
 	{/if}
 
 	<section class="max-w-2xl rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="new-section-course-title">
-		<h2 id="new-section-course-title" class="text-base font-semibold">Section course details</h2>
+		<h2 id="new-section-course-title" class="text-base font-semibold">Program adviser details</h2>
 
 		<form
 			novalidate
@@ -76,13 +76,13 @@
 			class="mt-5 flex flex-col gap-4"
 		>
 			<Field>
-				<FieldLabel for="sectionId">Section</FieldLabel>
-				<Select.Root type="single" name="sectionId" bind:value={selectedSectionId} items={data.sections}>
-					<Select.Trigger id="sectionId" aria-label="Section">
+				<FieldLabel for="programCode">Program</FieldLabel>
+				<Select.Root type="single" name="programCode" bind:value={selectedProgramCode} items={data.programs}>
+					<Select.Trigger id="programCode" aria-label="Program">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						{#each data.sections as option (option.value)}
+						{#each data.programs as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
@@ -90,13 +90,13 @@
 			</Field>
 
 			<Field>
-				<FieldLabel for="courseCode">Course</FieldLabel>
-				<Select.Root type="single" name="courseCode" bind:value={selectedCourseCode} items={data.courses}>
-					<Select.Trigger id="courseCode" aria-label="Course">
+				<FieldLabel for="termCode">Term</FieldLabel>
+				<Select.Root type="single" name="termCode" bind:value={selectedTermCode} items={data.terms}>
+					<Select.Trigger id="termCode" aria-label="Term">
 						<Select.Value />
 					</Select.Trigger>
 					<Select.Content>
-						{#each data.courses as option (option.value)}
+						{#each data.terms as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>

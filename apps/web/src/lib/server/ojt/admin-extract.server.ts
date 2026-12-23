@@ -2,7 +2,6 @@ import {
   bulkReassignAdvisersSchema,
   listCourses,
   listPrograms,
-  listSectionCourses,
   listTerms,
   reassignAdvisers,
   updateCourseHours,
@@ -282,29 +281,11 @@ export const bulkReassignSectionCourseAdvisers = async (
     return { ok: false as const, error: parsed.error };
   }
 
-  if ((parsed.value.reason ?? "").trim() === "") {
-    const current = await runServerEffect(
-      listSectionCourses({ actor, search: "" })
-    );
-
-    if (current.ok) {
-      const selected = new Set(parsed.value.ids);
-
-      const unchanged = current.value
-        .filter((row) => selected.has(row.id))
-        .every((row) => row.adviserId === parsed.value.adviserId);
-
-      if (unchanged && current.value.some((row) => selected.has(row.id))) {
-        return { changed: false, ok: true as const };
-      }
-    }
-  }
-
   const result = await runServerEffect(
     reassignAdvisers({
       ...parsed.value,
       actor,
-      reason: parsed.value.reason ?? "",
+      reason: parsed.value.reason,
     })
   );
 

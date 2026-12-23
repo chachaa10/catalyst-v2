@@ -54,7 +54,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-4">
-	<PageHeader title="Section courses" description="Practicum courses by section, with their advisers.">
+	<PageHeader title="Section courses" description="One adviser per program and term for all current and future sections.">
 		<Button href="/admin/section-courses/new" class="min-h-11">
 			<HugeiconsIcon icon={Add01Icon} data-icon="inline-start" aria-hidden="true" />
 			New section course
@@ -141,7 +141,7 @@
 						</span>
 						<div class="min-w-0">
 							<h2 id="bulk-reassign-title" class="text-base font-semibold">Reassign selected</h2>
-							<p class="text-sm text-muted-foreground">Choose a new adviser for the selected section courses.</p>
+							<p class="text-sm text-muted-foreground">Choose a new adviser and give a handoff reason for the selected assignments.</p>
 						</div>
 					</div>
 					<div class="mt-5 flex flex-col gap-4">
@@ -164,8 +164,8 @@
 							</Field>
 
 							<Field>
-								<FieldLabel for="reason">Reason (optional)</FieldLabel>
-								<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
+								<FieldLabel for="reason">Reason</FieldLabel>
+								<Textarea id="reason" name="reason" rows={2} placeholder="Reason for the handoff" />
 								{#if bulkErrors.reason}
 									<FieldError>{bulkErrors.reason}</FieldError>
 								{/if}

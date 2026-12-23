@@ -129,9 +129,9 @@ export const actions = {
             : [field("Adviser", before.adviserName, after.name)],
         cookies,
         noChangesText: () =>
-          "Adviser reassigned for this section course. The new adviser now owns it.",
+          "Adviser reassigned. The new adviser now owns all sections of this program and term, and dependent placements were transferred.",
         text: () =>
-          "Adviser reassigned for this section course. The new adviser now owns it.",
+          "Adviser reassigned. The new adviser now owns all sections of this program and term, and dependent placements were transferred.",
         title: "Adviser reassigned",
         write: Effect.map(
           reassignAdviser({
