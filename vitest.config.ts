@@ -7,7 +7,15 @@ import { svelteTesting } from "@testing-library/svelte/vite";
 import { configDefaults, defineConfig } from "vite-plus";
 import type { Plugin } from "vite-plus";
 
+const cloudflareWorkersMock = fileURLToPath(
+  new URL(
+    "apps/web/test/component/mocks/cloudflare-workers.ts",
+    import.meta.url
+  )
+);
+
 const aliases = {
+  "cloudflare:workers": cloudflareWorkersMock,
   "@": fileURLToPath(new URL("apps/web/src", import.meta.url)),
   "@auth": fileURLToPath(new URL("packages/auth/src", import.meta.url)),
   "@core": fileURLToPath(new URL("packages/core/src", import.meta.url)),
@@ -23,6 +31,10 @@ const componentResolve = {
       find,
       replacement,
     })),
+    {
+      find: /^cloudflare:workers$/u,
+      replacement: cloudflareWorkersMock,
+    },
     {
       find: /^\$app\/forms$/u,
       replacement: fileURLToPath(
