@@ -1928,13 +1928,15 @@ const archiveSectionCourseInTransaction = async (
     placementWhere.programId = existing.programId;
   }
 
-  const [enrollments, placements] = await Promise.all([
-    tx.enrollment.count({ where: enrollmentWhere }),
-    tx.placement.count({ where: placementWhere }),
-  ]);
+  if (existing.sectionId !== null) {
+    const [enrollments, placements] = await Promise.all([
+      tx.enrollment.count({ where: enrollmentWhere }),
+      tx.placement.count({ where: placementWhere }),
+    ]);
 
-  if (enrollments > 0 || placements > 0) {
-    throw academicsConflictError("section_course_in_use");
+    if (enrollments > 0 || placements > 0) {
+      throw academicsConflictError("section_course_in_use");
+    }
   }
 
   await tx.adviserAssignment.update({
