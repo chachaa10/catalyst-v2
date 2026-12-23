@@ -5,10 +5,7 @@ vi.mock(import("@/lib/server/effect-result.server"), () => ({
   runServerEffect: async () => {
     await Promise.resolve();
 
-    return {
-      error: new Error("Unused in this test."),
-      ok: false as const,
-    };
+    return { error: new Error("Unused in this test."), ok: false as const };
   },
 }));
 
