@@ -60,7 +60,15 @@ APP_ENV=production bun run deploy:prod
 
 Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local during `bun run dev`, so uploads need no cloud credentials in development. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
 
-For Cloudflare Workers Builds, set the deploy command to `bunx varlock-wrangler deploy`. The build uses `bun run build`.
+Pushes to `main` deploy production automatically through the [Check workflow](.github/workflows/check.yml). The deploy job runs after static checks, the Worker size guard, unit and integration tests, and browser journeys pass. It builds the production Worker, applies pending production migrations, and deploys with `varlock-wrangler deploy`.
+
+Add these GitHub Actions secrets before the first automatic deploy:
+
+- `CLOUDFLARE_API_TOKEN` with account permissions Account Settings Read, Workers Scripts Write, and Workers R2 Storage Write.
+- `CLOUDFLARE_ACCOUNT_ID`.
+- `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `NEON_BRANCH`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_FUNCTION_HOST_SUFFIX`, `NEON_BRANCH_ID`, `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, `NEON_REALTIME_URL`, and `NEON_REALTIME_SECRET`.
+
+The automatic migration step does not create a Neon snapshot. Take a snapshot before you push a commit that includes a migration, per [ADR 0001](docs/adr/0001-incremental-schema-sync.md).
 
 Run `bun run check:worker-size` before deployment to build the Worker and enforce the Cloudflare Free plan limits. The check covers the 64 MiB Worker upload limit, the 20,000 static asset file count, the 25 MiB per-file limit, the generated assets binding, and unexpected KV, D1, Durable Objects, Queue, Hyperdrive, or cron trigger entries. The Worker upload check warns above 50 MiB and fails above 60 MiB. See the [Cloudflare Free plan runbook](docs/agents/cloudflare-free-tier.md) for limits, dashboard guardrails, and usage checks. The CI workflow runs the same check on every pull request.
 

@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   static:
@@ -208,3 +208,66 @@ jobs:
         env:
           SHARD_RESULT: ${{ needs.e2e-shard.result }}
         run: test "$SHARD_RESULT" = success
+
+  deploy:
+    name: Production deploy
+    needs: [check, test, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      APP_ENV: production
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
+      NEON_BRANCH: ${{ secrets.NEON_BRANCH }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      NEON_FUNCTION_HOST_SUFFIX: ${{ secrets.NEON_FUNCTION_HOST_SUFFIX }}
+      NEON_BRANCH_ID: ${{ secrets.NEON_BRANCH_ID }}
+      NEON_AI_GATEWAY_BASE_URL: ${{ secrets.NEON_AI_GATEWAY_BASE_URL }}
+      NEON_AI_GATEWAY_TOKEN: ${{ secrets.NEON_AI_GATEWAY_TOKEN }}
+      NEON_REALTIME_URL: ${{ secrets.NEON_REALTIME_URL }}
+      NEON_REALTIME_SECRET: ${{ secrets.NEON_REALTIME_SECRET }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Verify deployment secrets
+        run: |
+          for name in \
+            CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN \
+            BETTER_AUTH_SECRET BETTER_AUTH_URL NEON_BRANCH \
+            DATABASE_URL DATABASE_URL_UNPOOLED NEON_FUNCTION_HOST_SUFFIX \
+            NEON_BRANCH_ID NEON_AI_GATEWAY_BASE_URL NEON_AI_GATEWAY_TOKEN \
+            NEON_REALTIME_URL NEON_REALTIME_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+
+      - name: Read Bun version from package.json
+        id: bun_version
+        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun_version.outputs.version }}
+
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Write a CI Varlock key
+        run: printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain)" > apps/web/.env.varlock-key
+
+      - name: Build the production Worker and enforce the size limit
+        run: bun run check:worker-size
+
+      - name: Apply production database migrations
+        run: bun run db:migrate:prod
+
+      - name: Deploy the production Worker
+        run: bun run --cwd apps/web deploy

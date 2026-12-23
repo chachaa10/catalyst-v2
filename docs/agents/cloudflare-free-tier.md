@@ -50,6 +50,7 @@ What is billed and what is hard-stopped:
 - No Workers spend policy exists. The account subscription listing exposes R2 only, so confirm the Workers plan in the dashboard before adding a Workers spend policy.
 - The R2 bucket `catalyst-v2-files` uses Standard storage.
 - Current Cloudflare CLI auth can read notification and Observability settings. It cannot read billing usage totals. Use Billing and then Billable Usage for the current cycle totals.
+- GitHub Actions deploys `main` with the account-owned API token `catalyst-v2 GitHub Actions deploy`. Its permissions are Account Settings Read, Workers Scripts Write, and Workers R2 Storage Write. Rotate or revoke it on the Cloudflare API Tokens page.
 
 ## Dashboard guardrails
 
@@ -112,6 +113,8 @@ Better Auth credential flows use scrypt for password hashing. Sign-in, registrat
 - Do not add an R2 lifecycle rule that deletes objects still required by database records. The application purge deletes the object and metadata row as a pair.
 
 ## Commands
+
+Pushes to `main` deploy production through GitHub Actions after all checks pass. Take a Neon snapshot before pushing a commit that includes a production migration because the workflow applies pending migrations without creating a snapshot.
 
 Run the Worker size and config guard from the repository root:
 
