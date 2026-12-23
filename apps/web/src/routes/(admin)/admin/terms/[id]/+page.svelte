@@ -92,6 +92,9 @@
 		description={heading.description}
 	>
 		<Button href="/admin/terms" variant="outline" class="min-h-11">All terms</Button>
+		{#if loadedTerm}
+			<Button href={`/admin/terms/${loadedTerm.id}/setup`} class="min-h-11">Cohort lock and copy</Button>
+		{/if}
 	</PageHeader>
 
 	{#if form?.error}
