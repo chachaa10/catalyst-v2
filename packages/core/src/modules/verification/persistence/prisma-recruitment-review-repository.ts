@@ -209,7 +209,7 @@ const requireManager = async (client: TxClient, managerId: string) => {
           where: {
             archivedAt: null,
             id: managerIdBigInt,
-            role: "company_manager",
+            role: "auditor",
             status: "active",
           },
         });
@@ -682,7 +682,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
                 {
                   action: "recruitment.claim",
                   actorId: input.company_managerId,
-                  actorRole: "company_manager",
+                  actorRole: "auditor",
                   metadata: { kind: subject.kind },
                   outcome: "done",
                   targetId: subject.company.slug,
@@ -750,7 +750,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
               {
                 action: "recruitment.conflict",
                 actorId: input.company_managerId,
-                actorRole: "company_manager",
+                actorRole: "auditor",
                 metadata: { kind: subject.kind },
                 outcome: "done",
                 targetId: subject.company.slug,

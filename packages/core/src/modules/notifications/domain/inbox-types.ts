@@ -125,12 +125,12 @@ export const inboxParticipantRoleFor = (role: string) => {
     return "admin";
   }
 
-  if (role === "company_manager") {
-    return "company_manager";
+  if (role === "auditor") {
+    return "auditor";
   }
 
-  if (role === "employer") {
-    return "employer";
+  if (role === "company_representative") {
+    return "company_representative";
   }
 
   return "reviewer";

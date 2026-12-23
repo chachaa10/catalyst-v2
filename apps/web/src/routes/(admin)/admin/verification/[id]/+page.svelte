@@ -78,7 +78,7 @@
 
 			<dl class="grid gap-3 sm:grid-cols-2">
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
-					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Company manager</dt>
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Company Auditor</dt>
 					<dd class="mt-1 text-sm">{data.verificationCase.value.company_managerName ?? "Unassigned"}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
@@ -144,9 +144,9 @@
 					>
 						<input type="hidden" name="caseId" value={data.verificationCase.value.id} />
 						<Field>
-							<FieldLabel for="companyManagerId">Company manager</FieldLabel>
+							<FieldLabel for="companyManagerId">Company Auditor</FieldLabel>
 							<Select.Root type="single" name="company_managerId" required bind:value={selectedCompanyManagerId} items={managerOptions}>
-								<Select.Trigger id="companyManagerId" aria-label="Company manager">
+								<Select.Trigger id="companyManagerId" aria-label="Company Auditor">
 									<Select.Value placeholder="Choose a company manager" />
 								</Select.Trigger>
 								<Select.Content>
@@ -204,7 +204,7 @@
 		{:else}
 			<FeedbackState
 				kind="error"
-				title="Company managers did not load"
+				title="Company Auditors did not load"
 				description={data.managers.message}
 			/>
 		{/if}

@@ -177,24 +177,24 @@ export const recruitmentGateMessage = (code: RecruitmentGateCode) => {
   const messages: Record<RecruitmentGateCode, string> = {
     allowed: "The company can recruit.",
     company_review_missing:
-      "The Company Manager has not seen the company registration evidence.",
+      "The Company Auditor has not seen the company registration evidence.",
     company_review_open:
-      "The Company Manager is still reviewing the company registration.",
+      "The Company Auditor is still reviewing the company registration.",
     company_review_rejected:
-      "The Company Manager rejected the company registration. Correct the evidence.",
+      "The Company Auditor rejected the company registration. Correct the evidence.",
     company_review_returned:
-      "The Company Manager returned the company registration. Correct the evidence.",
+      "The Company Auditor returned the company registration. Correct the evidence.",
     company_suspended: "The school suspended recruitment for this company.",
     membership_inactive:
       "An active company membership is needed to act for the company.",
     representative_review_missing:
-      "The Company Manager has not seen this representative's authority.",
+      "The Company Auditor has not seen this representative's authority.",
     representative_review_open:
-      "The Company Manager is still reviewing this representative's authority.",
+      "The Company Auditor is still reviewing this representative's authority.",
     representative_review_rejected:
-      "The Company Manager rejected this representative's authority.",
+      "The Company Auditor rejected this representative's authority.",
     representative_review_returned:
-      "The Company Manager returned this representative's authority. Correct the evidence.",
+      "The Company Auditor returned this representative's authority. Correct the evidence.",
   };
 
   return messages[code];

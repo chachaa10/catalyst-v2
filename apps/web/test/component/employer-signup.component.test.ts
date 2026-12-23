@@ -83,7 +83,7 @@ vi.mock(import("$app/forms"), () => ({
 }));
 
 const { default: Page } =
-  await import("../../src/routes/(auth)/sign-up/employer/+page.svelte");
+  await import("../../src/routes/(auth)/sign-up/company-representative/+page.svelte");
 
 interface FieldErrors {
   acceptTerms: string | undefined;

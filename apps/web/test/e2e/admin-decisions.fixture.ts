@@ -43,7 +43,7 @@ const userFields = (input: {
   email: string;
   givenName: string;
   institutionId: bigint;
-  role: "company_manager" | "employer" | "student";
+  role: "auditor" | "company_representative" | "student";
   slug: string;
   surname: string;
 }) => ({
@@ -108,7 +108,7 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         email: input.email,
         givenName: input.givenName,
         institutionId: institution.id,
-        role: "employer",
+        role: "company_representative",
         slug: input.slug,
         surname: input.surname,
       });
@@ -150,7 +150,7 @@ export const seedAdminDecisionsFixture = async (databaseUrl: string) => {
         email: input.email,
         givenName: "Dec",
         institutionId: institution.id,
-        role: "company_manager",
+        role: "auditor",
         slug: input.slug,
         surname: input.surname,
       });

@@ -42,7 +42,7 @@
 </script>
 
 <svelte:head>
-	<title>Company Manager home · Catalyst</title>
+	<title>Company Auditor home · Catalyst</title>
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={ShieldCheckIcon}>

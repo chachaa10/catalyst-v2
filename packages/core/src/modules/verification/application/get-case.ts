@@ -17,7 +17,7 @@ export const getCase = Effect.fn("verification.getCase")(
     const repository = yield* VerificationRepository;
 
     const company_managerId =
-      input.actor.role === "company_manager" ? input.actor.userId : undefined;
+      input.actor.role === "auditor" ? input.actor.userId : undefined;
 
     const query: Parameters<typeof repository.getCase>[0] = {};
 

@@ -1,7 +1,5 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
-  PlacementConflictError,
-  PlacementValidationError,
   decideClearance,
   endPlacement,
   getPlacement,
@@ -16,7 +14,6 @@ import {
   saveFolderDraft,
 } from "@catalyst-v2/core/requirements";
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -469,7 +466,7 @@ describe("placement lifecycle through the placements facade", () => {
 
       const placement = await run(
         getPlacement({
-          actor: base.actor,
+          actor: student.actor,
           placementId: cleared.placementId ?? "",
         })
       );
@@ -746,7 +743,7 @@ describe("placement lifecycle through the placements facade", () => {
       );
 
       const placements = await run(
-        listPlacements({ actor: base.actor, search: "" })
+        listPlacements({ actor: student.actor, search: "" })
       );
 
       expect({
@@ -1279,418 +1276,57 @@ describe("placement lifecycle through the placements facade", () => {
     });
   });
 
-  it("reassigns an active placement adviser and rejects invalid reassignments", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const base = await seedBase(db);
-
-      const oldAdviser = await makeAdviser(db, base, {
-        email: "adviser-old@test.local",
-        name: "Olga Oldadviser",
-        slug: "adviser-old",
-      });
-
-      const newAdviser = await makeAdviser(db, base, {
-        email: "adviser-new@test.local",
-        name: "Nathan Newadviser",
-        slug: "adviser-new",
-      });
-
-      const outsideAdviser = await makeAdviser(db, base, {
-        assigned: false,
-        email: "adviser-outside@test.local",
-        name: "Oscar Outsider",
-        slug: "adviser-outside",
-      });
-
-      const student = await makeStudent(db, base, {
-        name: "Rita Reassign",
-        n: 10,
-        studentCode: "20260010",
-      });
-
-      const completedStudent = await makeStudent(db, base, {
-        name: "Carl Completed",
-        n: 11,
-        studentCode: "20260011",
-      });
-
-      const placement = await makePlacement(db, base, {
-        adviserId: oldAdviser.id,
-        slug: "placement-reassign",
-        status: "active",
-        student,
-      });
-
-      const completedPlacement = await makePlacement(db, base, {
-        adviserId: oldAdviser.id,
-        slug: "placement-reassign-completed",
-        status: "completed",
-        student: completedStudent,
-      });
-
-      const blankAdviser = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: "   ",
-            placementId: placement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const shortReason = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: placement.slug,
-            reason: "abc",
-          })
-        )
-      );
-
-      const outside = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(outsideAdviser.id),
-            placementId: placement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const reassigned = await run(
-        reassignPlacementAdviser({
-          actor: base.actor,
-          adviserId: String(newAdviser.id),
-          placementId: placement.slug,
-          reason: "Adviser load rebalance",
-        })
-      );
-
-      const detail = await run(
-        getPlacement({ actor: base.actor, placementId: placement.slug })
-      );
-
-      const sameAdviser = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: placement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const moveCompleted = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: completedPlacement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const missing = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: "placement-missing",
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      expect({
-        blankAdviser,
-        detail: {
-          adviserId: detail.adviserId,
-          adviserName: detail.adviserName,
-        },
-        missing,
-        moveCompleted,
-        outside,
-        reassigned: {
-          adviserId: reassigned.adviserId,
-          adviserName: reassigned.adviserName,
-          id: reassigned.id,
-          status: reassigned.status,
-        },
-        sameAdviser,
-        shortReason,
-      }).toStrictEqual({
-        blankAdviser: {
-          code: "VALIDATION",
-          message: "Choose the new adviser.",
-        },
-        detail: {
-          adviserId: String(newAdviser.id),
-          adviserName: "Nathan Newadviser",
-        },
-        missing: {
-          code: "NOT_FOUND",
-          message: "Placement not found.",
-        },
-        moveCompleted: {
-          code: "CONFLICT",
-          message: "Only an active placement moves.",
-        },
-        outside: {
-          code: "VALIDATION",
-          message: "Choose an adviser of this school.",
-        },
-        reassigned: {
-          adviserId: String(newAdviser.id),
-          adviserName: "Nathan Newadviser",
-          id: placement.slug,
-          status: "active",
-        },
-        sameAdviser: {
-          code: "CONFLICT",
-          message: "The placement already holds this adviser.",
-        },
-        shortReason: {
-          code: "VALIDATION",
-          message: "Write a reason with 5 characters or more.",
-        },
-      });
-    });
-  });
-
-  it("ends an active placement and rejects invalid end transitions", async () => {
+  it("blocks Admin placement reads, reassignment and termination without changing the student record", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
       const student = await makeStudent(db, base, {
-        name: "Ella Endable",
-        n: 12,
-        studentCode: "20260012",
-      });
-
-      const completedStudent = await makeStudent(db, base, {
-        name: "Carl Completed",
-        n: 13,
-        studentCode: "20260013",
-      });
-
-      const placement = await makePlacement(db, base, {
-        slug: "placement-to-end",
-        status: "active",
-        student,
-      });
-
-      const completedPlacement = await makePlacement(db, base, {
-        slug: "placement-already-completed",
-        status: "completed",
-        student: completedStudent,
-      });
-
-      const blankReason = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: placement.slug,
-            reason: "   ",
-          })
-        )
-      );
-
-      const badDate = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "not-a-date",
-            placementId: placement.slug,
-            reason: "Student withdrew from OJT",
-          })
-        )
-      );
-
-      const endMissing = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: "placement-missing",
-            reason: "Student withdrew from OJT",
-          })
-        )
-      );
-
-      const endCompleted = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: completedPlacement.slug,
-            reason: "Student withdrew from OJT",
-          })
-        )
-      );
-
-      const ended = await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-01",
-          placementId: placement.slug,
-          reason: "Student withdrew from OJT",
-        })
-      );
-
-      const detail = await run(
-        getPlacement({ actor: base.actor, placementId: placement.slug })
-      );
-
-      const secondEnd = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-02",
-            placementId: placement.slug,
-            reason: "Ending again",
-          })
-        )
-      );
-
-      expect({
-        badDate,
-        blankReason,
-        detail: { endsAt: detail.endsAt, status: detail.status },
-        endCompleted,
-        endMissing,
-        ended: {
-          endedAt: ended.endedAt,
-          endedReason: ended.endedReason,
-          id: ended.id,
-          status: ended.status,
-        },
-        secondEnd,
-      }).toStrictEqual({
-        badDate: {
-          code: "VALIDATION",
-          message: "An effective date is needed.",
-        },
-        blankReason: {
-          code: "VALIDATION",
-          message: "A reason is needed to end a placement.",
-        },
-        detail: {
-          endsAt: "2026-12-01T00:00:00.000Z",
-          status: "ended",
-        },
-        endCompleted: {
-          code: "CONFLICT",
-          message: "Only an active placement can end.",
-        },
-        endMissing: {
-          code: "NOT_FOUND",
-          message: "Placement not found.",
-        },
-        ended: {
-          endedAt: "2026-12-01T00:00:00.000Z",
-          endedReason: "Student withdrew from OJT",
-          id: placement.slug,
-          status: "ended",
-        },
-        secondEnd: {
-          code: "CONFLICT",
-          message: "Only an active placement can end.",
-        },
-      });
-    });
-  });
-
-  it("returns typed placement errors for invalid and repeated actions", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const base = await seedBase(db);
-
-      const student = await makeStudent(db, base, {
-        name: "Tess Typed",
+        name: "Tess Protected",
         n: 19,
         studentCode: "20260019",
       });
 
       const placement = await makePlacement(db, base, {
-        slug: "placement-typed-errors",
+        slug: "placement-protected",
         status: "active",
         student,
       });
 
-      const invalid = await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-01",
-          placementId: placement.slug,
-          reason: "   ",
-        }).pipe(
-          Effect.match({
-            onFailure: (error) => error,
-            onSuccess: () => null,
-          })
+      const input = { actor: base.actor, placementId: placement.slug };
+      await expect(
+        run(outcomeOf(listPlacements({ actor: base.actor, search: "" })))
+      ).resolves.toStrictEqual(forbidden);
+      await expect(run(outcomeOf(getPlacement(input)))).resolves.toStrictEqual(
+        forbidden
+      );
+      await expect(
+        run(
+          outcomeOf(
+            reassignPlacementAdviser({
+              ...input,
+              adviserId: "1",
+              reason: "Attempted transfer",
+            })
+          )
         )
-      );
-
-      if (!(invalid instanceof PlacementValidationError)) {
-        throw new TypeError("Expected a placement validation error.");
-      }
-
-      await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-01",
-          placementId: placement.slug,
-          reason: "Student withdrew from OJT",
-        })
-      );
-
-      const repeated = await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-02",
-          placementId: placement.slug,
-          reason: "Ending again",
-        }).pipe(
-          Effect.match({
-            onFailure: (error) => error,
-            onSuccess: () => null,
-          })
+      ).resolves.toStrictEqual(forbidden);
+      await expect(
+        run(
+          outcomeOf(
+            endPlacement({
+              ...input,
+              effectiveDate: "2026-12-01",
+              reason: "Attempted termination",
+            })
+          )
         )
+      ).resolves.toStrictEqual(forbidden);
+
+      const unchanged = await run(
+        getPlacement({ ...input, actor: student.actor })
       );
 
-      if (!(repeated instanceof PlacementConflictError)) {
-        throw new TypeError("Expected a placement conflict error.");
-      }
-
-      expect({
-        invalid: {
-          reason: invalid.reason,
-          tag: invalid._tag,
-          transient: invalid.transient,
-        },
-        repeated: {
-          reason: repeated.reason,
-          tag: repeated._tag,
-          transient: repeated.transient,
-        },
-      }).toStrictEqual({
-        invalid: {
-          reason: "end_reason_required",
-          tag: "PlacementValidationError",
-          transient: false,
-        },
-        repeated: {
-          reason: "placement_not_active_end",
-          tag: "PlacementConflictError",
-          transient: false,
-        },
-      });
+      expect(unchanged.status).toBe("active");
     });
   });
 });

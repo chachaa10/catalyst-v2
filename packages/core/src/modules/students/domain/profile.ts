@@ -1,6 +1,7 @@
 import { Data } from "effect";
 
 export type ProfileFieldErrorReason =
+  | "enter_gender"
   | "bytes_mismatch"
   | "file_empty"
   | "choose_50_skills_or_fewer"

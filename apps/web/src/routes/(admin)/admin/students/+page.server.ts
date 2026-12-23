@@ -2,7 +2,6 @@ import { listStudents } from "@catalyst-v2/core/students";
 import type { StudentRow } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
 
-import { sendMail } from "#lib/mail.server.ts";
 import {
   allOf,
   failWith,
@@ -16,8 +15,8 @@ import { requireAdmin } from "#lib/server/admin.server.ts";
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
+import { deliverInvitation } from "#lib/server/invitation-delivery.server.ts";
 import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.server.ts";
-import { settle } from "#lib/settle.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 import { studentBatchSummary } from "./student-batch-summary.ts";
@@ -31,32 +30,8 @@ interface StudentsPage {
   total: number;
 }
 
-const studentMailer = async (input: {
-  email: string;
-  name: string;
-  password: string;
-  studentId: string;
-}) => {
-  const sent = await settle(
-    async () =>
-      await sendMail({
-        subject: "Your Catalyst account",
-        text: [
-          `Hello ${input.name},`,
-          "",
-          "Your Catalyst student account is ready.",
-          `Student ID: ${input.studentId}`,
-          `Email: ${input.email}`,
-          `Temporary password: ${input.password}`,
-          "",
-          "Sign in and change your password.",
-        ].join("\n"),
-        to: input.email,
-      })
-  );
-
-  return sent.ok;
-};
+const studentMailer = async (input: { email: string }) =>
+  (await deliverInvitation(input.email)) === "accepted";
 
 const matchesSearch = (row: StudentRow, search: string) => {
   const query = search.trim().toLowerCase();

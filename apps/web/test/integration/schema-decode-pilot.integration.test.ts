@@ -68,10 +68,10 @@ const seedStudentApplication = async (db: Database) => {
       givenName: "Evan",
       institutionId: institution,
       name: "Evan Employer",
-      role: "employer",
+      role: "company_representative",
       slug: "employer-1",
       status: "active",
-      surname: "Employer",
+      surname: "Company Representative",
     },
   });
 

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, ThreadSubjectType } from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
+  ReviewResult,
+  ReviewCorrectionInput,
   AuditOutcome,
   CreateAccountCorrectionInput,
   CreateAccountCorrectionResult,
@@ -169,12 +171,12 @@ const staffParticipantRole = (role: string) => {
     return "admin";
   }
 
-  if (role === "company_manager") {
-    return "company_manager";
+  if (role === "auditor") {
+    return "auditor";
   }
 
-  if (role === "employer") {
-    return "employer";
+  if (role === "company_representative") {
+    return "company_representative";
   }
 
   return "reviewer";
@@ -603,7 +605,7 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
       id: row.slug,
       isOpen: statusGroup === "open",
       kind: "concern",
-      office: "Company Manager",
+      office: "Company Auditor",
       reference: row.slug,
       status: row.status,
       statusGroup,
@@ -964,7 +966,7 @@ const readConcernDetailImpl = async (
     createdAt: iso(complaint.createdAt),
     details: complaint.details,
     kind: "concern",
-    office: "Company Manager",
+    office: "Company Auditor",
     placementTitle: complaint.placement?.positionTitle ?? null,
     resolutionReason: complaint.resolutionReason,
     resolvedAt: isoOrNull(complaint.resolvedAt),
@@ -1408,6 +1410,12 @@ const createAccountCorrectionImpl = async (
     throw requestNotFoundError("student_record_not_found");
   }
 
+  const admin = await db.user.findFirst({
+    orderBy: { id: "asc" },
+    select: { id: true, role: true },
+    where: { archivedAt: null, role: "admin", status: "active" },
+  });
+
   const createdRow = await db.accountCorrectionRequest.create({
     data: {
       previousValues: input.previousValues,
@@ -1415,6 +1423,7 @@ const createAccountCorrectionImpl = async (
       reason: input.reason,
       recordVersion: 1,
       requesterId: actorBig,
+      reviewerId: admin?.id ?? null,
       slug: `account-correction-${randomUUID()}`,
       status: "pending",
       targetUserId: actorBig,
@@ -1441,12 +1450,6 @@ const createAccountCorrectionImpl = async (
       targetType: "account_correction_request",
     },
   ];
-
-  const admin = await db.user.findFirst({
-    orderBy: { id: "asc" },
-    select: { id: true, role: true },
-    where: { archivedAt: null, role: "admin", status: "active" },
-  });
 
   if (admin !== null) {
     const decodedAdminResult = decodeRowResult(adminUserRowSchema, admin);
@@ -1824,6 +1827,180 @@ const withdrawRequestImpl = async (
   );
 };
 
+const reviewScope = (id: bigint, role: "admin" | "auditor") =>
+  ({
+    reviewerId: id,
+    reviewer: { status: "active", archivedAt: null, role },
+    targetUserId: { not: id },
+    requesterId: { not: id },
+    targetUser: {
+      role:
+        role === "admin"
+          ? { in: ["student", "adviser", "auditor"] }
+          : "company_representative",
+    },
+    status: { in: ["pending", "under_review"] },
+  }) satisfies Prisma.AccountCorrectionRequestWhereInput;
+
+type CorrectionUser = Prisma.UserGetPayload<{
+  include: { studentProfile: true };
+}>;
+
+const identityValues = (user: CorrectionUser) => ({
+  studentId: user.studentProfile?.studentId ?? "",
+  givenName: user.givenName,
+  surname: user.surname,
+  middleName: user.middleName ?? "",
+  extensionName: user.extensionName ?? "",
+  birthday: dateOnlyOrNull(user.birthday) ?? "",
+  gender: user.gender ?? "",
+  email: user.email,
+});
+
+const applyCorrection = async (
+  db: DatabaseClient,
+  user: CorrectionUser,
+  proposed: Record<string, string>
+) => {
+  const values = { ...identityValues(user), ...proposed };
+
+  const data: Prisma.UserUpdateInput = {
+    givenName: values.givenName,
+    surname: values.surname,
+    middleName: values.middleName || null,
+    extensionName: values.extensionName || null,
+    name: [
+      values.givenName,
+      values.middleName,
+      values.surname,
+      values.extensionName,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    gender: values.gender || null,
+    birthday: values.birthday.length > 0 ? new Date(values.birthday) : null,
+  };
+
+  if (proposed["email"] !== undefined) {
+    data.email = proposed["email"];
+    data.emailVerified = true;
+  }
+
+  if (proposed["studentId"] !== undefined) {
+    data.studentProfile = { update: { studentId: proposed["studentId"] } };
+  }
+
+  await db.user.update({
+    where: { id: user.id, updatedAt: user.updatedAt },
+    data,
+  });
+
+  if (proposed["email"] !== undefined) {
+    await db.session.deleteMany({ where: { userId: user.id } });
+  }
+};
+
+const reviewCorrection = async (
+  db: DatabaseClient,
+  input: ReviewCorrectionInput
+) => {
+  const id = toBigIntId(input.actorId);
+  const unavailable = Result.succeed(audited<ReviewResult>("unavailable", []));
+
+  if (id === null) {
+    return unavailable;
+  }
+
+  const where = { ...reviewScope(id, input.role), slug: input.slug };
+
+  const row = await db.accountCorrectionRequest.findFirst({
+    where,
+    include: { targetUser: { include: { studentProfile: true } } },
+  });
+
+  if (!row) {
+    return unavailable;
+  }
+
+  const user = row.targetUser;
+  const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
+  const previous = stringRecordOf(storedJsonOf(row.previousValues)) ?? {};
+  const approve = input.decision === "approved";
+
+  if (approve && proposed["email"] !== undefined && !row.newEmailVerifiedAt) {
+    return Result.succeed(audited<ReviewResult>("verification_required", []));
+  }
+
+  const current = new Map(Object.entries(identityValues(user)));
+
+  if (
+    approve &&
+    (Object.keys(proposed).length === 0 ||
+      Object.keys(proposed).some(
+        (key) => !current.has(key) || current.get(key) !== previous[key]
+      ))
+  ) {
+    return unavailable;
+  }
+
+  const data: Prisma.AccountCorrectionRequestUpdateManyMutationInput = {
+    status: input.decision,
+    reviewReason: input.reason,
+    reviewedAt: input.now,
+    recordVersion: { increment: 1 },
+  };
+
+  if (approve) {
+    data.appliedValues = proposed;
+  }
+
+  const updated = await db.accountCorrectionRequest.updateMany({
+    where: { ...where, recordVersion: row.recordVersion },
+    data,
+  });
+
+  if (updated.count === 0) {
+    return unavailable;
+  }
+
+  if (approve) {
+    await applyCorrection(db, user, proposed);
+  }
+
+  const title =
+    input.decision === "under_review"
+      ? "Account correction needs clarification"
+      : `Account correction ${input.decision}`;
+
+  await db.notification.create({
+    data: {
+      slug: randomUUID(),
+      recipientId: user.id,
+      notificationType: "correction_request",
+      subjectType: "account_correction",
+      subjectId: row.id,
+      subjectSlug: row.slug,
+      title,
+      body: input.reason,
+    },
+  });
+
+  return Result.succeed(
+    audited<ReviewResult>(input.decision, [
+      {
+        actorId: input.actorId,
+        actorRole: input.role,
+        action: `account_correction_request.${input.decision}`,
+        outcome: "done",
+        reason: input.reason,
+        targetType: "account_correction_request",
+        targetId: row.slug,
+        metadata: { fields: Object.keys(proposed) },
+      },
+    ])
+  );
+};
+
 const createRequestsRepositoryFor = (db: DatabaseClient) =>
   ({
     createAccountCorrection: (input) =>
@@ -1841,6 +2018,52 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
         "could_not_submit_the_placement_request",
         async () => await createPlacementRequestImpl(db, input)
       ),
+    reviewAccountCorrection: (input) =>
+      dbResultCall(
+        "could_not_submit_the_correction_request",
+        async () => await reviewCorrection(db, input)
+      ),
+    listAssignedCorrections: (input) =>
+      dbResultCall("could_not_read_your_requests", async () => {
+        const id = toBigIntId(input.actorId);
+
+        if (id === null) {
+          return Result.succeed([]);
+        }
+
+        const rows = await db.accountCorrectionRequest.findMany({
+          where: reviewScope(id, input.role),
+          select: {
+            targetUser: { select: { name: true } },
+            reason: true,
+            id: true,
+            createdAt: true,
+            previousValues: true,
+            proposedChanges: true,
+            slug: true,
+            status: true,
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+
+        return Result.all(
+          rows.map((row) =>
+            Result.map(
+              decodeRowResult(correctionListRowSchema, row),
+              (item) => ({
+                name: row.targetUser.name,
+                reason: row.reason,
+                slug: item.slug,
+                createdAt: item.createdAt.toISOString(),
+                changes: correctionChangesOf(
+                  stringRecordOf(storedJsonOf(item.previousValues)),
+                  stringRecordOf(storedJsonOf(item.proposedChanges)) ?? {}
+                ),
+              })
+            )
+          )
+        );
+      }),
     listOwnRequests: (input) =>
       dbResultCall(
         "could_not_read_your_requests",
@@ -1923,6 +2146,10 @@ export const createPrismaRequestsRepository = () => {
       runOnRepository((repo) => repo.createConcern(input)),
     createPlacementRequest: (input) =>
       runOnRepository((repo) => repo.createPlacementRequest(input)),
+    reviewAccountCorrection: (input) =>
+      runOnRepository((repo) => repo.reviewAccountCorrection(input)),
+    listAssignedCorrections: (input) =>
+      runOnRepository((repo) => repo.listAssignedCorrections(input)),
     listOwnRequests: (input) =>
       runOnRepository((repo) => repo.listOwnRequests(input)),
     readConcernDetail: (input) =>

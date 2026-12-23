@@ -556,7 +556,7 @@ const visibleDetailFor = async (
       : Result.succeed(null);
   }
 
-  if (actor.role === "employer") {
+  if (actor.role === "company_representative") {
     if (
       actor.scopeType !== "company" ||
       actor.scopeId === null ||
@@ -594,7 +594,7 @@ const listWhereFor = async (
     where.studentId = studentId;
   }
 
-  if (query.actor.role === "employer") {
+  if (query.actor.role === "company_representative") {
     if (
       query.actor.scopeType !== "company" ||
       query.actor.scopeId === null ||

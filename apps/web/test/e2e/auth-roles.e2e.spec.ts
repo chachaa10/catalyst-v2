@@ -240,7 +240,9 @@ test("forgot password validation rejects blank and malformed email", async ({
 test("employer registration validation reports every blank field", async ({
   page,
 }) => {
-  await page.goto("/sign-up/employer", { waitUntil: "domcontentloaded" });
+  await page.goto("/sign-up/company-representative", {
+    waitUntil: "domcontentloaded",
+  });
   await page
     .getByRole("button", { name: "Create company account", exact: true })
     .click();
@@ -275,7 +277,7 @@ test("employer registration validation reports every blank field", async ({
       exact: true,
     })
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/sign-up\/employer$/u);
+  await expect(page).toHaveURL(/\/sign-up\/company-representative$/u);
 });
 
 test("reset password without a link asks for a new link", async ({ page }) => {

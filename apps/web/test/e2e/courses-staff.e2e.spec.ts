@@ -104,12 +104,15 @@ test("course OJT start year saves and restores through the edit dialog", async (
   ).toBeVisible();
 });
 
-test("staff invite creates an invitation with a token", async ({ page }) => {
+test("staff invite queues an invitation without exposing a token", async ({
+  page,
+}) => {
   await signInAsAdmin(page);
 
   await gotoSettled(page, "/admin/staff/invite");
   await page.waitForLoadState("networkidle");
 
+  await page.getByLabel("Release after, Philippine time (optional)").fill("2099-01-01T10:00");
   await page.getByLabel("Name", { exact: true }).fill("Probe Invitee");
   await page
     .getByLabel("Email", { exact: true })
@@ -133,11 +136,12 @@ test("staff invite creates an invitation with a token", async ({ page }) => {
   await expect(created).toContainText("probe.invitee.e2e@example.com");
   await expect(created).toContainText("Adviser");
 
-  const token = created.locator("p").last();
-
-  await expect(token).toBeVisible();
-  await expect(token).toHaveText(/^[A-Za-z0-9_-]{43}$/u);
-
+  await expect(created).not.toContainText(/[A-Za-z0-9_-]{43}/u);
+  await expect(created).toContainText("queued for delivery");
+  await page.getByLabel("Current invitation email").fill("probe.invitee.e2e@example.com");
+  await page.getByLabel("Corrected email (optional)").fill("corrected.invitee.e2e@example.com");
+  await page.getByRole("button",{name:"Replace invitation"}).click();
+  await expect(page.getByText("Previous link revoked for probe.invitee.e2e@example.com.")).toContainText("corrected.invitee.e2e@example.com");
   await gotoSettled(page, "/admin/staff");
   await page.waitForLoadState("networkidle");
 
@@ -146,16 +150,16 @@ test("staff invite creates an invitation with a token", async ({ page }) => {
     { exact: true }
   );
 
-  await staffSearch.fill("probe.invitee.e2e@example.com");
+  await staffSearch.fill("corrected.invitee.e2e@example.com");
   await staffSearch.press("Enter");
   await page.waitForURL(
-    (url) => url.searchParams.get("search") === "probe.invitee.e2e@example.com"
+    (url) => url.searchParams.get("search") === "corrected.invitee.e2e@example.com"
   );
   await page.waitForLoadState("networkidle");
 
   const inviteeRow = page
     .getByRole("row")
-    .filter({ hasText: "probe.invitee.e2e@example.com" });
+    .filter({ hasText: "corrected.invitee.e2e@example.com" });
 
   await expect(inviteeRow).toBeVisible();
   await expect(inviteeRow).toContainText("Probe Invitee");

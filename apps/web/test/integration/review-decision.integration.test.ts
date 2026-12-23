@@ -36,7 +36,7 @@ const seedReviewRequest = async (
       givenName: "Mia",
       institutionId: institution,
       name: "Mia Manager",
-      role: "company_manager",
+      role: "auditor",
       slug: "review-manager",
       status: "active",
       surname: "Manager",
@@ -45,7 +45,7 @@ const seedReviewRequest = async (
 
   const managerActor: Actor = {
     assignmentId: manager.slug,
-    role: "company_manager",
+    role: "auditor",
     scopeId: institutionId,
     scopeType: "institution",
     userId: String(manager.id),
@@ -270,7 +270,7 @@ describe("decideReviewRequest through the verification facade", () => {
 
       expect(forbidden).toStrictEqual({
         code: "FORBIDDEN",
-        message: "Only a Company Manager can decide a request.",
+        message: "Only a Company Auditor can decide a request.",
       });
     });
   });

@@ -112,7 +112,6 @@ const matrix: Record<
     application: ["read"],
     interview: ["read"],
     offer: ["read"],
-    placement: ["read", "end", "move"],
     time_entry: ["read"],
     weekly_report: ["read"],
     evaluation: readOnly,
@@ -172,7 +171,7 @@ const matrix: Record<
     report: readOnly,
     data_request: ["read", "create"],
   },
-  employer: {
+  company_representative: {
     account: ["read", "update"],
     term: readOnly,
     company: ["read", "create", "update"],
@@ -187,7 +186,7 @@ const matrix: Record<
     document: ["read", "download", "upload"],
     report: ["read", "export"],
   },
-  company_manager: {
+  auditor: {
     account: ["read", "update"],
     term: readOnly,
     company: readOnly,

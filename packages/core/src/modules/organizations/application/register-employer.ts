@@ -44,7 +44,7 @@ export const registerEmployer = Effect.fn("organizations.registerEmployer")(
 
         const outcome = yield* repository.registerEmployer({
           actorId: input.userId,
-          actorRole: "employer",
+          actorRole: "company_representative",
           company: { ...input.company, address, name },
         });
 

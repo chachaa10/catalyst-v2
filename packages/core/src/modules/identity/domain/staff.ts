@@ -1,15 +1,16 @@
 import type { Role, ScopeType } from "@core/shared/roles";
 
-export const staffRoles = ["admin", "adviser", "company_manager"] as const;
+export const invitationRoles = ["adviser", "auditor"] as const;
+export const staffRoles = ["admin", ...invitationRoles] as const;
 
 export type StaffRole = (typeof staffRoles)[number];
 
 export const isStaffRole = (value: string): value is StaffRole =>
   staffRoles.some((role) => role === value);
 
-export const invitationTtlHours = 48;
+export const invitationTtlHours = 72;
 
-export const activeAdminCap = 2;
+export const activeAdminCap = 1;
 
 export const reasonMinLength = 10;
 export const reasonMaxLength = 500;
@@ -37,16 +38,14 @@ export interface StaffAccountDetail {
 
 export interface NewInvitation {
   email: string;
-  expiresAt: Date;
   invitedBy: string;
   name: string;
   role: StaffRole;
-  tokenHash: string;
+  releaseAt: Date | null;
 }
 
 export interface StaffInvitation {
   email: string;
-  expiresAt: Date;
   id: string;
   name: string;
   role: Role;

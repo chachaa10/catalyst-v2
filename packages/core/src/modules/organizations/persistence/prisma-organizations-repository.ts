@@ -237,7 +237,7 @@ const companyWhereFor: (viewer: {
     return { placements: { some: { adviserId: userId ?? -1n } } };
   }
 
-  if (viewer.role === "employer") {
+  if (viewer.role === "company_representative") {
     return {
       OR: [
         { employerUserId: userId ?? -1n },
@@ -255,7 +255,7 @@ const companyWhereFor: (viewer: {
     };
   }
 
-  if (viewer.role === "company_manager" || viewer.role === "admin") {
+  if (viewer.role === "auditor" || viewer.role === "admin") {
     return {};
   }
 
@@ -1322,7 +1322,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             });
 
             await tx.user.update({
-              data: { role: DatabaseUserRole.employer },
+              data: { role: DatabaseUserRole.company_representative },
               where: { id: actorId },
             });
 

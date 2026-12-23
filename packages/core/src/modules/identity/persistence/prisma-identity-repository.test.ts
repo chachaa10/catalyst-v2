@@ -241,14 +241,14 @@ const companyManagerAccountDeactivateOn: PermissionGrantRow = {
   action: "deactivate",
   allowed: true,
   resource: "account",
-  role: "company_manager",
+  role: "auditor",
 };
 
 const companyManagerDocumentDecideOff: PermissionGrantRow = {
   action: "decide",
   allowed: false,
   resource: "company_document",
-  role: "company_manager",
+  role: "auditor",
 };
 
 describe("Prisma identity repository permission grants", () => {
@@ -477,7 +477,7 @@ describe("Prisma identity repository permission grants", () => {
     ).toBeTruthy();
   });
 
-  it("stores company_manager grants under the underscored role", async () => {
+  it("stores auditor grants under the underscored role", async () => {
     const { repository, stored } = makeRepository();
 
     await Effect.runPromise(
@@ -491,16 +491,15 @@ describe("Prisma identity repository permission grants", () => {
     );
 
     expect(
-      stored.get(grantId("company_manager", "account", "deactivate"))?.allowed
+      stored.get(grantId("auditor", "account", "deactivate"))?.allowed
     ).toBeTruthy();
 
     expect(
-      stored.get(grantId("company_manager", "company_document", "decide"))
-        ?.allowed
+      stored.get(grantId("auditor", "company_document", "decide"))?.allowed
     ).toBeFalsy();
   });
 
-  it("reads company_manager grants back through listGrants and grantsForRole", async () => {
+  it("reads auditor grants back through listGrants and grantsForRole", async () => {
     const { repository } = makeRepository();
 
     await Effect.runPromise(
@@ -516,14 +515,14 @@ describe("Prisma identity repository permission grants", () => {
     const listed = await Effect.runPromise(repository.listGrants);
 
     const managerGrants = await Effect.runPromise(
-      repository.grantsForRole("company_manager")
+      repository.grantsForRole("auditor")
     );
 
     expect(
-      rowFor(listed, "company_manager", "account", "deactivate")?.allowed
+      rowFor(listed, "auditor", "account", "deactivate")?.allowed
     ).toBeTruthy();
     expect(
-      rowFor(listed, "company_manager", "company_document", "decide")?.allowed
+      rowFor(listed, "auditor", "company_document", "decide")?.allowed
     ).toBeFalsy();
     expect(
       managerGrants.some(

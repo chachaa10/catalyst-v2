@@ -22,8 +22,8 @@
 		{ id: "company", label: "Company", value: (row: VerificationRow) => row.companyName },
 		{ id: "status", label: "Status", value: (row: VerificationRow) => formatStatus(row.status) },
 		{
-			id: "company_manager",
-			label: "Company manager",
+			id: "auditor",
+			label: "Company Auditor",
 			value: (row: VerificationRow) => row.company_managerName ?? "Unassigned",
 		},
 		{ id: "program", label: "Program", value: (row: VerificationRow) => row.programCode },
@@ -82,7 +82,7 @@
 					</a>
 				{:else if columnId === "status"}
 					<StatusBadge label={formatStatus(verificationCase.status)} />
-				{:else if columnId === "company_manager"}
+				{:else if columnId === "auditor"}
 					{#if verificationCase.company_managerName}
 						{verificationCase.company_managerName}
 					{:else}

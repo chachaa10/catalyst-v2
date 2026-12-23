@@ -24,7 +24,17 @@ export const termsGate: Handle = async ({ event, resolve }) => {
     });
   }
 
-  if (state.value.hold === null) {
+  const needsOnboarding =
+    access.role === "student" &&
+    event.route.id !== "/(student)/student/onboarding" &&
+    ((session.user.birthday ?? null) === null ||
+      (session.user.gender ?? "").trim() === "" ||
+      (session.user.phoneNumber ?? "").trim() === "");
+
+  const location =
+    state.value.hold === null ? "/student/onboarding" : termsPath;
+
+  if (state.value.hold === null && !needsOnboarding) {
     return await resolve(event);
   }
 
@@ -34,7 +44,7 @@ export const termsGate: Handle = async ({ event, resolve }) => {
   ) {
     return Response.json(
       {
-        location: termsPath,
+        location,
         status: 303,
         type: "redirect",
       } satisfies ActionResult,
@@ -43,7 +53,7 @@ export const termsGate: Handle = async ({ event, resolve }) => {
   }
 
   return new Response(null, {
-    headers: { ...noStoreHeaders, location: termsPath },
+    headers: { ...noStoreHeaders, location },
     status: 303,
   });
 };

@@ -66,7 +66,7 @@
 </script>
 
 <svelte:head>
-	<title>Employer sign up · Catalyst</title>
+	<title>Company Representative sign up · Catalyst</title>
 	<meta
 		name="description"
 		content="Register a company account for the Catalyst Internship Portal."
@@ -74,7 +74,7 @@
 </svelte:head>
 
 <AuthShell
-	title="Create an employer account"
+	title="Create a Company Representative account"
 	lead="Use your work email to receive a verification link."
 	wide
 >

@@ -153,57 +153,6 @@ test("sections term filter applies and clears through the URL", async ({
   ).toBeVisible();
 });
 
-test("placements ending filter applies and clears through the URL", async ({
-  page,
-}) => {
-  await signInAsAdmin(page);
-  await gotoSettled(page, "/admin/placements");
-  await page.waitForLoadState("networkidle");
-
-  const endingTrigger = page.getByRole("button", {
-    name: /Ending within/u,
-  });
-
-  await expectIconOnly(endingTrigger);
-
-  await endingTrigger.click();
-  const endingInput = page.getByPlaceholder("Any time");
-
-  await expect(endingInput).toBeVisible();
-  await endingInput.fill("7");
-  await endingInput.press("Enter");
-  await page.waitForURL((url) => url.searchParams.get("ending") === "7");
-  await page.waitForLoadState("networkidle");
-  expect(page.url()).toContain("ending=7");
-  await page.keyboard.press("Escape");
-  await expect(endingTrigger).toHaveAttribute(
-    "aria-label",
-    "Ending within (days): 7"
-  );
-  await expectIconOnly(endingTrigger);
-
-  await endingTrigger.click();
-  const clearedInput = page.getByPlaceholder("Any time");
-
-  await expect(clearedInput).toBeVisible();
-  await clearedInput.fill("");
-  await clearedInput.press("Enter");
-  await expect
-    .poll(() => new URL(page.url()).searchParams.get("ending") !== "7")
-    .toBe(true);
-  await page.waitForLoadState("networkidle");
-
-  const clearedEnding = new URL(page.url()).searchParams.get("ending");
-
-  expect(clearedEnding === null || clearedEnding === "").toBe(true);
-  await page.keyboard.press("Escape");
-  await expect(endingTrigger).toHaveAttribute(
-    "aria-label",
-    "Ending within (days)"
-  );
-  await expectIconOnly(endingTrigger);
-});
-
 test("companies search shows the empty result for an unknown company", async ({
   page,
 }) => {

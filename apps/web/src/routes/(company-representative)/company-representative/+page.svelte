@@ -26,7 +26,7 @@
 </script>
 
 <svelte:head>
-	<title>Employer home · Catalyst</title>
+	<title>Company Representative home · Catalyst</title>
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>

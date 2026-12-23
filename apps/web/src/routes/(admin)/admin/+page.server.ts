@@ -19,6 +19,7 @@ import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
+import { deliverInvitation } from "#lib/server/invitation-delivery.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -115,6 +116,8 @@ export const actions = {
     if (!delivered.ok) {
       return failWith(delivered.error);
     }
+
+    await deliverInvitation();
 
     const purged = await runServerEffect(purgeExpiredFiles({ limit: 10, now }));
 

@@ -128,7 +128,7 @@ const detailInputOf: (
 ) => ReportDetailInput = (overrides = {}) => ({
   adviser: "",
   company: "",
-  company_manager: "",
+  auditor: "",
   definition: definitionOf(),
   exportQuery: "term=term-1",
   from: "",
@@ -232,7 +232,7 @@ describe("the report filter helpers", () => {
     const base = {
       adviser: "",
       company: "",
-      company_manager: "",
+      auditor: "",
       from: "",
       program: "",
       sectionCourse: "",
@@ -247,7 +247,7 @@ describe("the report filter helpers", () => {
       company: hasReportDetailFilters({ ...base, company: "co-1" }),
       companyManager: hasReportDetailFilters({
         ...base,
-        company_manager: "mgr-1",
+        auditor: "mgr-1",
       }),
       from: hasReportDetailFilters({ ...base, from: "2026-01-01" }),
       program: hasReportDetailFilters({ ...base, program: "bsce" }),
@@ -512,7 +512,7 @@ describe("the report detail view", () => {
       detailInputOf({
         adviser: "",
         company: "",
-        company_manager: "",
+        auditor: "",
         exportQuery: "",
         from: "",
         page: {

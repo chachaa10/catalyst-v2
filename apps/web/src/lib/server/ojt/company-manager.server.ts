@@ -70,7 +70,7 @@ const toDetail = (detail: CompanyManagerReviewDetail, actor: Actor) => {
     evidence: detail.evidence.map((evidence) => ({
       file: {
         fileName: evidence.fileName,
-        href: `/company-manager/queue/${encodeURIComponent(row.id)}/evidence/${encodeURIComponent(evidence.id)}`,
+        href: `/auditor/queue/${encodeURIComponent(row.id)}/evidence/${encodeURIComponent(evidence.id)}`,
         sizeBytes: evidence.sizeBytes,
       },
       label: `Revision ${evidence.revision}`,

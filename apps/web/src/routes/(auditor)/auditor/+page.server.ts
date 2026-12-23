@@ -9,10 +9,7 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
-  const { account, actor } = await loadRoleHome(
-    locals.session,
-    "company_manager"
-  );
+  const { account, actor } = await loadRoleHome(locals.session, "auditor");
 
   const result = await runServerEffect(
     listReviewRequests({ actor, openOnly: true })

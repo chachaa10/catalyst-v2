@@ -1,4 +1,3 @@
-import { generateTemporaryPassword } from "@catalyst-v2/auth/password-policy";
 import type {
   StudentAccountBatch,
   StudentAccountCandidate,
@@ -64,10 +63,6 @@ export const createStudentAccounts = Effect.fn(
     return { created: [], skipped } satisfies StudentAccountBatch;
   }
 
-  const passwords = new Map(
-    ready.map((candidate) => [candidate.profileId, generateTemporaryPassword()])
-  );
-
   yield* inStudentTransaction(
     "could_not_create_the_accounts",
     Effect.gen(function* createAccountsTransaction() {
@@ -75,7 +70,7 @@ export const createStudentAccounts = Effect.fn(
         accounts: ready.map((candidate) => ({
           email: (candidate.email ?? "").toLowerCase(),
           name: candidate.name,
-          password: passwords.get(candidate.profileId) ?? "",
+
           profileId: candidate.profileId,
           programId: candidate.programId,
           studentId: candidate.studentId,
@@ -95,7 +90,7 @@ export const createStudentAccounts = Effect.fn(
     created: ready.map((candidate) => ({
       email: (candidate.email ?? "").toLowerCase(),
       name: candidate.name,
-      password: passwords.get(candidate.profileId) ?? "",
+
       profileId: candidate.profileId,
       studentId: candidate.studentId,
     })),

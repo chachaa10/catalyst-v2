@@ -18,9 +18,10 @@ describe(accessForRouteId, () => {
       kind: "private",
       role: "admin",
     });
-    expect(
-      accessForRouteId("/(admin)/admin/reports/[slug]/export")
-    ).toStrictEqual({ kind: "private", role: "admin" });
+    expect(accessForRouteId("/(admin)/admin/students/[id]")).toStrictEqual({
+      kind: "private",
+      role: "admin",
+    });
   });
 
   it("classifies the other workspace prefixes by exact role", () => {
@@ -32,13 +33,13 @@ describe(accessForRouteId, () => {
       kind: "private",
       role: "adviser",
     });
-    expect(accessForRouteId("/company-manager/queue")).toStrictEqual({
+    expect(accessForRouteId("/auditor/queue")).toStrictEqual({
       kind: "private",
-      role: "company_manager",
+      role: "auditor",
     });
-    expect(accessForRouteId("/employer/postings")).toStrictEqual({
+    expect(accessForRouteId("/company-representative/postings")).toStrictEqual({
       kind: "private",
-      role: "employer",
+      role: "company_representative",
     });
   });
 
@@ -48,7 +49,8 @@ describe(accessForRouteId, () => {
       "/(auth)/login",
       "/(auth)/forgot-password",
       "/(auth)/reset-password",
-      "/(auth)/sign-up/employer",
+      "/(auth)/activate",
+      "/(auth)/sign-up/company-representative",
       "/terms-and-conditions",
       "/privacy",
       "/logout",

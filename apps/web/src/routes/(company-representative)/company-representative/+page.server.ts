@@ -9,7 +9,10 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
-  const { account, actor } = await loadRoleHome(locals.session, "employer");
+  const { account, actor } = await loadRoleHome(
+    locals.session,
+    "company_representative"
+  );
 
   const result = await runServerEffect(listOwnMemberships({ actor }));
 

@@ -87,6 +87,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       enabled: true,
       maxPasswordLength: 128,
       minPasswordLength: 8,
+      revokeSessionsOnPasswordReset: true,
       requireEmailVerification: Boolean(sendEmail),
       ...(sendEmail && {
         sendResetPassword: async ({ user, url }) => {

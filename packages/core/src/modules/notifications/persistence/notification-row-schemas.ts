@@ -111,9 +111,9 @@ const participantRoleSchema = Schema.NullOr(
     "requester",
     "reviewer",
     "adviser",
-    "employer",
+    "company_representative",
     "student",
-    "company_manager",
+    "auditor",
     "admin",
   ])
 );

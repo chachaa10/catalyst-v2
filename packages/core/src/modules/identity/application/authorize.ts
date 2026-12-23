@@ -58,6 +58,10 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
       );
     });
 
+  if (input.actor.role === "admin" && input.resource === "placement") {
+    return yield* deny("no permission");
+  }
+
   const grants = yield* repository.grantsForRole(input.actor.role);
 
   const allowed = grants.some(

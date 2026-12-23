@@ -4,15 +4,14 @@ import { auditForTarget, listAudit } from "@catalyst-v2/core/audit";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   NoticeMailer,
+  listStudentNotices,
   listNoticesByStatus,
   sendQueuedNotices,
 } from "@catalyst-v2/core/notifications";
 import {
   endPlacement,
   getPlacement,
-  listAdvisers,
   listPlacements,
-  reassignPlacementAdviser,
 } from "@catalyst-v2/core/placements";
 import {
   decideDataRequest,
@@ -24,6 +23,12 @@ import {
   readOjtAggregate,
   submitDataRequest,
 } from "@catalyst-v2/core/reporting";
+import {
+  createAccountCorrection,
+  reviewAccountCorrection,
+  readNewRequestOptions,
+  listAssignedCorrections,
+} from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
@@ -119,7 +124,7 @@ const makeUser = async (
   input: {
     email: string;
     name: string;
-    role: "adviser" | "employer" | "student";
+    role: "adviser" | "company_representative" | "student";
     slug: string;
   }
 ) =>
@@ -229,10 +234,56 @@ describe("placements through the placements facade", () => {
     await closeTestDatabase();
   });
 
+  it("does not disclose completed placements in the Admin archive or via a direct record lookup", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Dana Completed",
+        n: 3,
+        studentCode: "20260003",
+      });
+
+      const placement = await makePlacement(db, base, {
+        slug: "private-placement",
+        status: "completed",
+        student,
+      });
+
+      const archive = await run(
+        listArchive({ actor: base.actor, filter: { type: "all" } })
+      );
+
+      const direct = await run(
+        outcomeOf(
+          readArchiveRecord({
+            actor: base.actor,
+            id: placement.slug,
+            type: "placement",
+          })
+        )
+      );
+
+      expect({
+        listed: archive.rows.some((row) => row.type === "placement"),
+        code: direct.code,
+      }).toStrictEqual({ listed: false, code: "NOT_FOUND" });
+    });
+  });
+
   it("lists placements by search and filters placements by status", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
       const now = new Date();
+
+      const adviser = await makeUser(db, base, {
+        email: "assigned@test.local",
+        slug: "assigned",
+        name: "Assigned Adviser",
+        role: "adviser",
+      });
+
+      const actor = actorFor(base, adviser, "adviser");
 
       const farCompany = await db.company.create({
         data: {
@@ -267,6 +318,7 @@ describe("placements through the placements facade", () => {
       });
 
       await makePlacement(db, base, {
+        adviserId: adviser.id,
         officialCompletionDate: new Date(now.getTime() + 5 * dayMs),
         slug: "placement-ending-soon",
         status: "active",
@@ -274,6 +326,7 @@ describe("placements through the placements facade", () => {
       });
 
       await makePlacement(db, base, {
+        adviserId: adviser.id,
         companyId: farCompany.id,
         officialCompletionDate: new Date(now.getTime() + 90 * dayMs),
         slug: "placement-far-future",
@@ -282,6 +335,7 @@ describe("placements through the placements facade", () => {
       });
 
       await makePlacement(db, base, {
+        adviserId: adviser.id,
         officialCompletionDate: new Date(now.getTime() + 2 * dayMs),
         slug: "placement-completed-soon",
         status: "completed",
@@ -289,23 +343,23 @@ describe("placements through the placements facade", () => {
       });
 
       const byCompany = await run(
-        listPlacements({ actor: base.actor, search: "Acme Ending" })
+        listPlacements({ actor, search: "Acme Ending" })
       );
 
       const byStudentName = await run(
-        listPlacements({ actor: base.actor, search: "Nora" })
+        listPlacements({ actor, search: "Nora" })
       );
 
       const byStudentCode = await run(
-        listPlacements({ actor: base.actor, search: "20260002" })
+        listPlacements({ actor, search: "20260002" })
       );
 
       const active = await run(
-        listPlacements({ actor: base.actor, search: "", status: "active" })
+        listPlacements({ actor, search: "", status: "active" })
       );
 
       const completed = await run(
-        listPlacements({ actor: base.actor, search: "", status: "completed" })
+        listPlacements({ actor, search: "", status: "completed" })
       );
 
       expect({
@@ -348,12 +402,15 @@ describe("placements through the placements facade", () => {
       });
 
       const detail = await run(
-        getPlacement({ actor: base.actor, placementId: ending.slug })
+        getPlacement({ actor: endingStudent.actor, placementId: ending.slug })
       );
 
       const missing = await run(
         outcomeOf(
-          getPlacement({ actor: base.actor, placementId: "placement-missing" })
+          getPlacement({
+            actor: endingStudent.actor,
+            placementId: "placement-missing",
+          })
         )
       );
 
@@ -376,326 +433,124 @@ describe("placements through the placements facade", () => {
       });
     });
   });
+});
 
-  it("ends an active placement with reason and date, reads it back, and rejects invalid ends", async () => {
+describe("account correction review", () => {
+  it("applies a reviewed name once and leaves unverified email changes pending", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
       const student = await makeStudent(db, base, {
-        name: "Ella Endable",
-        n: 11,
-        studentCode: "20260011",
+        name: "Dana Student",
+        n: 4,
+        studentCode: "20260004",
       });
 
-      const doneStudent = await makeStudent(db, base, {
-        name: "Carl Completed",
-        n: 12,
-        studentCode: "20260012",
-      });
+      const draft = {
+        studentId: "20260004",
+        givenName: "Dana",
+        email: "student-4@test.local",
+        surname: "Corrected",
+        reason: "School record updated",
+      };
 
-      const placement = await makePlacement(db, base, {
-        slug: "placement-to-end",
-        status: "active",
-        student,
-      });
+      const created = await run(
+        createAccountCorrection({ actor: student.actor, draft })
+      );
 
-      const completed = await makePlacement(db, base, {
-        slug: "placement-already-completed",
-        status: "completed",
-        student: doneStudent,
-      });
+      const approval = {
+        actor: base.actor,
+        slug: created.slug,
+        decision: "approved" as const,
+        reason: "Verified school record",
+      };
 
-      const blankReason = await run(
+      const denied = await run(
         outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: placement.slug,
-            reason: "   ",
-          })
+          reviewAccountCorrection({ ...approval, actor: student.actor })
         )
       );
 
-      const ended = await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-01",
-          placementId: placement.slug,
-          reason: "Student withdrew from OJT",
+      await run(reviewAccountCorrection(approval));
+      const repeat = await run(outcomeOf(reviewAccountCorrection(approval)));
+
+      const email = await run(
+        createAccountCorrection({
+          actor: student.actor,
+          draft: { ...draft, email: "changed@test.local" },
         })
       );
 
-      const detail = await run(
-        getPlacement({ actor: base.actor, placementId: placement.slug })
+      const blocked = await run(
+        reviewAccountCorrection({ ...approval, slug: email.slug })
       );
 
-      const stored = await db.placement.findUniqueOrThrow({
-        where: { slug: placement.slug },
-      });
-
-      const secondEnd = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-02",
-            placementId: placement.slug,
-            reason: "Ending again",
-          })
-        )
+      const options = await run(
+        readNewRequestOptions({ actor: student.actor })
       );
 
-      const endCompleted = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: completed.slug,
-            reason: "Ending a completed placement",
-          })
-        )
-      );
-
-      const endMissing = await run(
-        outcomeOf(
-          endPlacement({
-            actor: base.actor,
-            effectiveDate: "2026-12-01",
-            placementId: "placement-missing",
-            reason: "Ending a missing placement",
-          })
-        )
+      const notices = await run(
+        listStudentNotices({
+          actor: student.actor,
+          category: null,
+          from: null,
+          to: null,
+          view: null,
+          search: null,
+        })
       );
 
       expect({
-        blankReason,
-        detail: {
-          endsAt: detail.endsAt,
-          status: detail.status,
-        },
-        endCompleted,
-        endMissing,
-        ended: {
-          endedAt: ended.endedAt,
-          endedReason: ended.endedReason,
-          id: ended.id,
-          status: ended.status,
-        },
-        secondEnd,
-        stored: { endReason: stored.endReason, status: stored.status },
+        denied: denied.code,
+        repeat: repeat.code,
+        blocked,
+        surname: options.correction?.surname,
+        email: options.correction?.email,
+        notices: notices.items.map((item) => item.title),
       }).toStrictEqual({
-        blankReason: {
-          code: "VALIDATION",
-          message: "A reason is needed to end a placement.",
-        },
-        detail: {
-          endsAt: "2026-12-01T00:00:00.000Z",
-          status: "ended",
-        },
-        endCompleted: {
-          code: "CONFLICT",
-          message: "Only an active placement can end.",
-        },
-        endMissing: {
-          code: "NOT_FOUND",
-          message: "Placement not found.",
-        },
-        ended: {
-          endedAt: "2026-12-01T00:00:00.000Z",
-          endedReason: "Student withdrew from OJT",
-          id: "placement-to-end",
-          status: "ended",
-        },
-        secondEnd: {
-          code: "CONFLICT",
-          message: "Only an active placement can end.",
-        },
-        stored: {
-          endReason: "Student withdrew from OJT",
-          status: "terminated",
-        },
+        denied: "FORBIDDEN",
+        repeat: "CONFLICT",
+        blocked: "verification_required",
+        surname: "Corrected",
+        email: "student-4@test.local",
+        notices: ["Account correction approved"],
       });
     });
   });
 
-  it("reassigns the adviser of an active placement and rejects invalid reassignments", async () => {
+  it("routes student corrections to the active Admin and denies the requester access to the review queue", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
 
-      const oldAdviser = await makeUser(db, base, {
-        email: "old-adviser@test.local",
-        name: "Olga Oldadviser",
-        role: "adviser",
-        slug: "adviser-old",
-      });
-
-      const newAdviser = await makeUser(db, base, {
-        email: "new-adviser@test.local",
-        name: "Nathan Newadviser",
-        role: "adviser",
-        slug: "adviser-new",
-      });
-
-      const outsideAdviser = await makeUser(db, base, {
-        email: "outside-adviser@test.local",
-        name: "Oscar Outsider",
-        role: "adviser",
-        slug: "adviser-outside",
-      });
-
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: oldAdviser.id,
-          assignedById: base.adminId,
-          createdAt: new Date("2026-01-01T00:00:00.000Z"),
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-old",
-          termId: base.termId,
-        },
-      });
-
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: newAdviser.id,
-          assignedById: base.adminId,
-          createdAt: new Date("2026-01-02T00:00:00.000Z"),
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-new",
-          termId: base.termId,
-        },
-      });
-
       const student = await makeStudent(db, base, {
-        name: "Rita Reassign",
-        n: 21,
-        studentCode: "20260021",
+        name: "Dana Student",
+        n: 4,
+        studentCode: "20260004",
       });
 
-      const doneStudent = await makeStudent(db, base, {
-        name: "Victor Finished",
-        n: 22,
-        studentCode: "20260022",
-      });
-
-      const placement = await makePlacement(db, base, {
-        adviserId: oldAdviser.id,
-        slug: "placement-reassign",
-        status: "active",
-        student,
-      });
-
-      const completed = await makePlacement(db, base, {
-        adviserId: oldAdviser.id,
-        slug: "placement-reassign-done",
-        status: "completed",
-        student: doneStudent,
-      });
-
-      const advisers = await run(listAdvisers({ actor: base.actor }));
-
-      const shortReason = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: placement.slug,
-            reason: "abc",
-          })
-        )
-      );
-
-      const outside = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(outsideAdviser.id),
-            placementId: placement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const reassigned = await run(
-        reassignPlacementAdviser({
-          actor: base.actor,
-          adviserId: String(newAdviser.id),
-          placementId: placement.slug,
-          reason: "Adviser load rebalance",
+      const created = await run(
+        createAccountCorrection({
+          actor: student.actor,
+          draft: {
+            studentId: "20260004",
+            givenName: "Dana",
+            email: "student-4@test.local",
+            surname: "Corrected",
+            reason: "School record updated",
+          },
         })
       );
 
-      const detail = await run(
-        getPlacement({ actor: base.actor, placementId: placement.slug })
-      );
+      const queue = await run(listAssignedCorrections({ actor: base.actor }));
 
-      const sameAdviser = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: placement.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
-      );
-
-      const moveCompleted = await run(
-        outcomeOf(
-          reassignPlacementAdviser({
-            actor: base.actor,
-            adviserId: String(newAdviser.id),
-            placementId: completed.slug,
-            reason: "Adviser load rebalance",
-          })
-        )
+      const denied = await run(
+        outcomeOf(listAssignedCorrections({ actor: student.actor }))
       );
 
       expect({
-        adviserIds: advisers.map((row) => row.id).toSorted(),
-        detail: {
-          adviserId: detail.adviserId,
-          adviserName: detail.adviserName,
-        },
-        moveCompleted,
-        outside,
-        reassigned: {
-          adviserId: reassigned.adviserId,
-          adviserName: reassigned.adviserName,
-          id: reassigned.id,
-        },
-        sameAdviser,
-        shortReason,
-      }).toStrictEqual({
-        adviserIds: [oldAdviser.id, newAdviser.id, outsideAdviser.id]
-          .map(String)
-          .toSorted(),
-        detail: {
-          adviserId: String(newAdviser.id),
-          adviserName: "Nathan Newadviser",
-        },
-        moveCompleted: {
-          code: "CONFLICT",
-          message: "Only an active placement moves.",
-        },
-        outside: {
-          code: "VALIDATION",
-          message: "Choose an adviser of this school.",
-        },
-        reassigned: {
-          adviserId: String(newAdviser.id),
-          adviserName: "Nathan Newadviser",
-          id: "placement-reassign",
-        },
-        sameAdviser: {
-          code: "CONFLICT",
-          message: "The placement already holds this adviser.",
-        },
-        shortReason: {
-          code: "VALIDATION",
-          message: "Write a reason with 5 characters or more.",
-        },
-      });
+        slugs: queue.map((row) => row.slug),
+        denied: denied.code,
+      }).toStrictEqual({ slugs: [created.slug], denied: "FORBIDDEN" });
     });
   });
 });
@@ -890,12 +745,14 @@ describe("audit and archive reads through the facades", () => {
       });
 
       await run(
-        endPlacement({
-          actor: base.actor,
-          effectiveDate: "2026-12-01",
-          placementId: placement.slug,
-          reason: "Student withdrew from OJT",
-        })
+        outcomeOf(
+          endPlacement({
+            actor: base.actor,
+            effectiveDate: "2026-12-01",
+            placementId: placement.slug,
+            reason: "Student withdrew from OJT",
+          })
+        )
       );
 
       const page = await run(
@@ -945,8 +802,8 @@ describe("audit and archive reads through the facades", () => {
         row: {
           action: "placement.end",
           actorName: "Ada Admin",
-          outcome: "done",
-          reason: "Student withdrew from OJT",
+          outcome: "denied",
+          reason: "no permission",
           targetId: "placement-audit",
           targetType: "placement",
         },
@@ -1042,7 +899,7 @@ describe("home jobs through the applications and notifications facades", () => {
       const employer = await makeUser(db, base, {
         email: "employer@test.local",
         name: "Evan Employer",
-        role: "employer",
+        role: "company_representative",
         slug: "employer-1",
       });
 

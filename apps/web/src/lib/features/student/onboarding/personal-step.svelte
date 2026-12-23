@@ -67,7 +67,7 @@
 			</div>
 		</div>
 		<p class="text-xs text-muted-foreground">
-			Legal name and account email are protected. You can request a correction in the review
+			Your legal name and account email are protected. After you save your birthday and gender, you need a correction request to change them. You can request a correction in the review
 			step.
 		</p>
 
@@ -87,7 +87,20 @@
 				};
 			}}
 		>
-			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">
+			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">{#if !profile.birthday}
+<Field.Field data-invalid={fieldErrors["birthday"] !== undefined}>
+<Field.FieldLabel for="onboarding-birthday">Birthday</Field.FieldLabel>
+<Input id="onboarding-birthday" name="birthday" type="date" required aria-invalid={fieldErrors["birthday"] !== undefined}/>
+{#if fieldErrors["birthday"]}<Field.FieldError>{fieldErrors["birthday"]}</Field.FieldError>{/if}
+</Field.Field>
+{/if}
+{#if !profile.gender}
+<Field.Field data-invalid={fieldErrors["gender"] !== undefined}>
+<Field.FieldLabel for="onboarding-gender">Gender</Field.FieldLabel>
+<Input id="onboarding-gender" name="gender" type="text" required aria-invalid={fieldErrors["gender"] !== undefined}/>
+{#if fieldErrors["gender"]}<Field.FieldError>{fieldErrors["gender"]}</Field.FieldError>{/if}
+</Field.Field>
+{/if}
 				<Field.Field
 					class="sm:col-span-2"
 					data-invalid={fieldErrors["phoneNumber"] !== undefined}

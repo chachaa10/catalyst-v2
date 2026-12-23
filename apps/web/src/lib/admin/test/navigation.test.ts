@@ -39,7 +39,7 @@ describe("admin navigation", () => {
   it("tints the section that holds the open screen", () => {
     expect(groupForPath("/admin/terms")).toBe("setup");
     expect(groupForPath("/admin/verification")).toBe("companies");
-    expect(groupForPath("/admin/reports")).toBe("records");
+    expect(groupForPath("/admin/audit")).toBe("records");
   });
 
   it("builds a breadcrumb for a list route", () => {

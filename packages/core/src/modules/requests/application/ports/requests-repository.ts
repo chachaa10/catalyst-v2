@@ -1,6 +1,7 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { RequestError } from "@core/modules/requests/application/request-errors";
 import type {
+  AccountCorrectionChange,
   ConcernDetail,
   CorrectionPrefill,
   NewRequestOptions,
@@ -80,7 +81,26 @@ export type WithdrawRepositoryResult =
       readonly subjectLabel: string;
     };
 
+export type CorrectionDecision = "approved" | "rejected" | "under_review";
+
+export interface ReviewCorrectionInput {
+  actorId: string;
+  role: "admin" | "auditor";
+  decision: CorrectionDecision;
+  now: Date;
+  slug: string;
+  reason: string;
+}
+
+export type ReviewResult =
+  | CorrectionDecision
+  | "verification_required"
+  | "unavailable";
+
 export interface RequestsRepositoryContract {
+  readonly reviewAccountCorrection: (
+    input: ReviewCorrectionInput
+  ) => Effect.Effect<AuditOutcome<ReviewResult>, RequestError>;
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
   ) => Effect.Effect<AuditOutcome<CreateAccountCorrectionResult>, RequestError>;
@@ -90,6 +110,19 @@ export interface RequestsRepositoryContract {
   readonly createPlacementRequest: (
     input: CreatePlacementRequestInput
   ) => Effect.Effect<AuditOutcome<CreatePlacementRequestResult>, RequestError>;
+  readonly listAssignedCorrections: (input: {
+    actorId: string;
+    role: "admin" | "auditor";
+  }) => Effect.Effect<
+    {
+      slug: string;
+      name: string;
+      reason: string;
+      createdAt: string;
+      changes: AccountCorrectionChange[];
+    }[],
+    RequestError
+  >;
   readonly listOwnRequests: (input: {
     actorId: string;
   }) => Effect.Effect<RequestListRow[], RequestError>;

@@ -208,10 +208,10 @@ const seedOrganizationFacts = async (db: Database) => {
       givenName: "Evan",
       institutionId: institution,
       name: "Evan Employer",
-      role: "employer",
+      role: "company_representative",
       slug: "employer-rollout",
       status: "active",
-      surname: "Employer",
+      surname: "Company Representative",
     },
   });
 
@@ -244,7 +244,7 @@ const seedOrganizationFacts = async (db: Database) => {
   return {
     actor: {
       assignmentId: employer.slug,
-      role: "employer",
+      role: "company_representative",
       scopeId: institutionId,
       scopeType: "institution",
       userId: String(employer.id),

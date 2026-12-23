@@ -2,7 +2,7 @@ import { Data } from "effect";
 
 export type IdentityValidationReason =
   | "choose_a_session_to_sign_out"
-  | "choose_an_adviser_company_manager_or_admin_role"
+  | "choose_an_invitation_role"
   | "enter_a_valid_email"
   | "enter_the_name"
   | "global_scope_does_not_take_a_scope_id"

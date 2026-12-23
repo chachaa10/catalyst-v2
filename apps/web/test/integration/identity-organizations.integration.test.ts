@@ -1,11 +1,12 @@
-import { createHash } from "node:crypto";
-
 import {
+  activateInvitation,
+  dispatchInvitation,
   deactivateAccount,
   inviteStaff,
   listPermissionMatrix,
   listStaffAccounts,
   reactivateAccount,
+  reissueInvitation,
   roles,
   savePermissionGroup,
   savePermissionMatrix,
@@ -40,7 +41,7 @@ import {
   withTestDatabase,
 } from "./harness";
 
-type SeedRole = "admin" | "adviser" | "company_manager" | "employer";
+type SeedRole = "admin" | "adviser" | "auditor" | "company_representative";
 
 const seedUser = async (
   db: Database,
@@ -98,7 +99,7 @@ describe("identity staff invitations", () => {
     await closeTestDatabase();
   });
 
-  it("invites staff with a plaintext token in the return only and a pending user stored", async () => {
+  it("invites staff with a queued activation link and consumes it only once", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
@@ -113,64 +114,158 @@ describe("identity staff invitations", () => {
         })
       );
 
-      const ttlMs = invitation.expiresAt.getTime() - before;
+      expect(invitation).not.toHaveProperty("token");
+      expect(invitation.email).toBe("new.adviser@test.local");
+      const messages: { token: string; expiresAt: Date; email: string }[] = [];
 
+      const dispatch = () =>
+        dispatchInvitation({
+          secret: "integration-secret",
+          send: (message) =>
+            Effect.sync(() => {
+              messages.push(message);
+
+              return "accepted" as const;
+            }),
+        });
+
+      expect([
+        await run(dispatch()),
+        await run(dispatch()),
+        messages.length,
+      ]).toStrictEqual(["accepted", "idle", 1]);
+      const [message] = messages;
       expect({
-        email: invitation.email,
-        hasId: invitation.id.length > 0,
-        name: invitation.name,
-        role: invitation.role,
-        tokenLengthAtLeast32: invitation.token.length >= 32,
-        ttlHoursAtLeast47: ttlMs >= 47 * 60 * 60 * 1000,
-        ttlHoursAtMost49: ttlMs <= 49 * 60 * 60 * 1000,
-      }).toStrictEqual({
-        email: "new.adviser@test.local",
-        hasId: true,
-        name: "New Adviser",
-        role: "adviser",
-        tokenLengthAtLeast32: true,
-        ttlHoursAtLeast47: true,
-        ttlHoursAtMost49: true,
-      });
+        email: message?.email,
+        valid:
+          message !== undefined &&
+          message.expiresAt.getTime() - before >= 259_200_000 &&
+          message.expiresAt.getTime() - Date.now() <= 259_200_000,
+      }).toStrictEqual({ email: invitation.email, valid: true });
 
-      expect(invitation).not.toHaveProperty("tokenHash");
+      const credentials = {
+        token: message?.token ?? "",
+        password: "Secure-test-123!",
+      };
 
-      const stored = await db.user.findUnique({
-        where: { email: "new.adviser@test.local" },
-      });
+      expect([
+        await run(activateInvitation({ ...credentials, password: "weak" })),
+        await run(activateInvitation(credentials)),
+        await run(activateInvitation(credentials)),
+      ]).toStrictEqual([false, true, false]);
+    });
+  });
 
-      expect({
-        idMatches: invitation.id === String(stored?.id),
-        role: stored?.role,
-        status: stored?.status,
-      }).toStrictEqual({
-        idMatches: true,
-        role: "adviser",
-        status: "pending_activation",
-      });
+  it("defers dispatch and shares provider pauses and the daily limit across invitations", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+      const start = Date.UTC(2030, 0, 1, 1);
+      const email = "deferred@test.local";
+      await run(
+        inviteStaff({
+          actor,
+          email,
+          role: "adviser",
+          name: "Deferred Adviser",
+          releaseAt: new Date(start),
+        })
+      );
+      await run(
+        inviteStaff({
+          actor,
+          email: "other@test.local",
+          role: "adviser",
+          name: "Another Adviser",
+        })
+      );
+      const sent: { token: string; expiresAt: Date }[] = [];
 
-      const tokenHash = createHash("sha256")
-        .update(invitation.token)
-        .digest("hex");
+      const deliver = async (
+        delay: number,
+        outcome: "quota" | "transient" | "accepted",
+        address = email
+      ) =>
+        await run(
+          dispatchInvitation({
+            now: new Date(start + delay),
+            dailyLimit: 1,
+            email: address,
+            secret: "integration-secret",
+            send: (message) =>
+              Effect.sync(() => {
+                sent.push(message);
 
-      expect({
-        invitationTokenExpiresAtMatches:
-          stored?.invitationTokenExpiresAt?.getTime() ===
-          invitation.expiresAt.getTime(),
-        invitationTokenHashMatches: stored?.invitationTokenHash === tokenHash,
-        invitationTokenHashNotPlaintext:
-          stored?.invitationTokenHash !== invitation.token,
-      }).toStrictEqual({
-        invitationTokenExpiresAtMatches: true,
-        invitationTokenHashMatches: true,
-        invitationTokenHashNotPlaintext: true,
-      });
+                return outcome;
+              }),
+          })
+        );
 
-      const storedTokens = await db.verification.findMany({
-        where: { value: { in: [invitation.token, tokenHash] } },
-      });
+      expect([
+        await deliver(-1, "accepted"),
+        await deliver(0, "quota"),
+        await deliver(1000, "accepted", "other@test.local"),
+      ]).toStrictEqual(["idle", "quota", "idle"]);
+      expect([
+        await deliver(3_600_000, "transient"),
+        await deliver(3_600_001, "accepted"),
+        await deliver(3_720_000, "accepted"),
+      ]).toStrictEqual(["transient", "idle", "accepted"]);
+      expect([
+        await deliver(3_800_000, "accepted", "other@test.local"),
+        await deliver(86_400_000, "accepted", "other@test.local"),
+      ]).toStrictEqual(["idle", "accepted"]);
+      expect(sent.slice(0, 3)).toStrictEqual([sent[0], sent[0], sent[0]]);
+      expect(sent[0]?.expiresAt.getTime()).toBe(start + 259_200_000);
+    });
+  });
 
-      expect(storedTokens).toHaveLength(0);
+  it("reissues a corrected invitation and rejects the previous link", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+      const email = "initial@test.local";
+      const corrected = "corrected@test.local";
+      await run(
+        inviteStaff({
+          actor,
+          email,
+          role: "adviser",
+          name: "Corrected Adviser",
+        })
+      );
+      const sent: { token: string; email: string }[] = [];
+
+      const deliver = async () =>
+        await run(
+          dispatchInvitation({
+            secret: "integration-secret",
+            send: (message) =>
+              Effect.sync(() => {
+                sent.push(message);
+
+                return "accepted" as const;
+              }),
+          })
+        );
+
+      expect([
+        await deliver(),
+        await run(
+          reissueInvitation({ actor, email, correctedEmail: corrected })
+        ),
+        await deliver(),
+        await deliver(),
+      ]).toStrictEqual(["accepted", true, "accepted", "idle"]);
+      expect(sent.map((item) => item.email)).toStrictEqual([email, corrected]);
+
+      const consume = async (index: number) =>
+        await run(
+          activateInvitation({
+            token: sent[index]?.token ?? "",
+            password: "Secure-test-123!",
+          })
+        );
+
+      expect([await consume(0), await consume(1)]).toStrictEqual([false, true]);
     });
   });
 
@@ -194,7 +289,7 @@ describe("identity staff invitations", () => {
 
       expect(outcome).toStrictEqual({
         code: "VALIDATION",
-        message: "Choose an adviser, company manager, or admin role.",
+        message: "Choose an OJT Adviser or Company Auditor.",
       });
 
       const stored = await db.user.findUnique({
@@ -434,22 +529,9 @@ describe("identity staff lifecycle", () => {
     });
   });
 
-  it("keeps the active admin cap when admins are invited concurrently", async () => {
+  it("rejects concurrent Admin invitations even with one active Admin", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
-
-      const otherInstitution = await db.institution.create({
-        data: { name: "Cap Admin Institution", slug: "cap-admin-institution" },
-      });
-
-      await seedUser(db, otherInstitution.id, {
-        email: "cap-admin@test.local",
-        givenName: "Second",
-        name: "Second Admin",
-        role: "admin",
-        slug: "cap-admin",
-        surname: "Admin",
-      });
 
       const outcomes = await run(
         Effect.all(
@@ -484,16 +566,16 @@ describe("identity staff lifecycle", () => {
         adminAccounts: await db.user.count({ where: { role: "admin" } }),
         outcomes,
       }).toStrictEqual({
-        activeAdmins: 2,
-        adminAccounts: 2,
+        activeAdmins: 1,
+        adminAccounts: 1,
         outcomes: [
           {
-            code: "CONFLICT",
-            message: "Two active admins already exist.",
+            code: "VALIDATION",
+            message: "Choose an OJT Adviser or Company Auditor.",
           },
           {
-            code: "CONFLICT",
-            message: "Two active admins already exist.",
+            code: "VALIDATION",
+            message: "Choose an OJT Adviser or Company Auditor.",
           },
         ],
       });
@@ -652,9 +734,9 @@ describe("organizations companies", () => {
         email: "employer-owner@test.local",
         givenName: "Paula",
         name: "Paula Employer",
-        role: "employer",
+        role: "company_representative",
         slug: "employer-owner",
-        surname: "Employer",
+        surname: "Company Representative",
       });
 
       const registered = await run(
@@ -762,7 +844,7 @@ describe("organizations memberships", () => {
         email: "claimant-one@test.local",
         givenName: "Clara",
         name: "Clara Claimant",
-        role: "employer",
+        role: "company_representative",
         slug: "claimant-one",
         surname: "Claimant",
       });
@@ -771,7 +853,7 @@ describe("organizations memberships", () => {
         email: "claimant-two@test.local",
         givenName: "Carlos",
         name: "Carlos Claimant",
-        role: "employer",
+        role: "company_representative",
         slug: "claimant-two",
         surname: "Claimant",
       });
@@ -914,7 +996,7 @@ describe("verification cases", () => {
         email: "manager-one@test.local",
         givenName: "Mina",
         name: "Mina Manager",
-        role: "company_manager",
+        role: "auditor",
         slug: "manager-one",
         surname: "Manager",
       });
@@ -923,7 +1005,7 @@ describe("verification cases", () => {
         email: "manager-two@test.local",
         givenName: "Marco",
         name: "Marco Manager",
-        role: "company_manager",
+        role: "auditor",
         slug: "manager-two",
         surname: "Manager",
       });
@@ -954,7 +1036,7 @@ describe("verification cases", () => {
         managerIds: [String(managerOne.id), String(managerTwo.id)].toSorted(),
         wrongRoleOutcome: {
           code: "VALIDATION",
-          message: "Choose an company_manager account.",
+          message: "Choose an auditor account.",
         },
       });
 

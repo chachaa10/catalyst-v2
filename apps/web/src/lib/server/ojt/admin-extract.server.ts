@@ -187,7 +187,7 @@ const accountBatchSchema = Schema.Struct({
     Schema.Struct({
       email: Schema.String,
       name: Schema.String,
-      password: Schema.String,
+
       studentId: Schema.String,
     })
   ),
@@ -197,7 +197,7 @@ const accountBatchSchema = Schema.Struct({
 export type StudentAccountMailer = (input: {
   email: string;
   name: string;
-  password: string;
+
   studentId: string;
 }) => Promise<boolean>;
 
@@ -240,7 +240,7 @@ export const createStudentAccountsWithMail = async (
       mailed: await mailer({
         email: row.email,
         name: row.name,
-        password: row.password,
+
         studentId: row.studentId,
       }),
       studentId: row.studentId,

@@ -22,7 +22,7 @@
 	let { children }: Props = $props();
 
 	const isRegister = $derived(
-		page.url.pathname.endsWith("/sign-up/employer")
+		page.url.pathname.endsWith("/sign-up/company-representative")
 	);
 
 	let ready = $state(false);

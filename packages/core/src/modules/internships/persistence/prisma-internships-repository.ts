@@ -557,7 +557,7 @@ const listPostingsWith = async (
 ) => {
   const where = postingWhereFor(query);
 
-  if (query.role === "employer") {
+  if (query.role === "company_representative") {
     return await findEmployerPostings(client, query.companyId, where);
   }
 

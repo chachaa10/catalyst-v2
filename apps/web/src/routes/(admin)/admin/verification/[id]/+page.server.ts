@@ -65,12 +65,12 @@ export const actions = {
         changes: (before: VerificationCaseDetail, after: string | null) =>
           after === null
             ? []
-            : [field("Company manager", before.company_managerName, after)],
+            : [field("Company Auditor", before.company_managerName, after)],
         cookies,
         noChangesText: () =>
-          "Company manager assigned to this case. The manager now owns the case.",
+          "Company Auditor assigned to this case. The manager now owns the case.",
         text: () =>
-          "Company manager assigned to this case. The manager now owns the case.",
+          "Company Auditor assigned to this case. The manager now owns the case.",
         title: "Case assigned",
         write: Effect.as(
           assignCase({
@@ -119,12 +119,12 @@ export const actions = {
         changes: (before: VerificationCaseDetail, after: string | null) =>
           after === null
             ? []
-            : [field("Company manager", before.company_managerName, after)],
+            : [field("Company Auditor", before.company_managerName, after)],
         cookies,
         noChangesText: () =>
-          "Company manager reassigned for this case. The new manager now owns the case.",
+          "Company Auditor reassigned for this case. The new manager now owns the case.",
         text: () =>
-          "Company manager reassigned for this case. The new manager now owns the case.",
+          "Company Auditor reassigned for this case. The new manager now owns the case.",
         title: "Case reassigned",
         write: Effect.as(
           reassignCase({

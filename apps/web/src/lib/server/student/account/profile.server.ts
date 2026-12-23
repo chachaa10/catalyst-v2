@@ -224,7 +224,15 @@ export const savePersonalFromForm = async (input: {
   includeBio: boolean;
   intent: string;
 }) => {
-  if (protectedFieldAttempt(input.formData)) {
+  const onboarding = input.intent === "personal" && !input.includeBio;
+
+  if (
+    profileProtectedFields.some(
+      (field) =>
+        input.formData.has(field) &&
+        !(onboarding && (field === "birthday" || field === "gender"))
+    )
+  ) {
     return protectedFieldFailure(input.intent);
   }
 
@@ -251,6 +259,14 @@ export const savePersonalFromForm = async (input: {
   const result = await runServerEffect(
     saveStudentPersonal({
       actor: input.actor,
+      birthday:
+        onboarding && input.formData.has("birthday")
+          ? formText(input.formData, "birthday")
+          : undefined,
+      gender:
+        onboarding && input.formData.has("gender")
+          ? formText(input.formData, "gender")
+          : undefined,
       address: decoded.value.address,
       bio: input.includeBio ? decoded.value.bio : undefined,
       phoneNumber: decoded.value.phoneNumber,

@@ -133,12 +133,12 @@ export const roleLabel = (role: string | null | undefined) => {
       return "School office";
     }
 
-    case "company_manager": {
-      return "Company manager";
+    case "auditor": {
+      return "Company Auditor";
     }
 
-    case "employer": {
-      return "Employer";
+    case "company_representative": {
+      return "Company Representative";
     }
 
     case "student": {

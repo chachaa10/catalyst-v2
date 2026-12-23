@@ -17,7 +17,7 @@ export const readCompanyManagerReviewDetail = Effect.fn(
   actor: Actor;
   requestId: string;
 }) {
-  if (input.actor.role !== "company_manager") {
+  if (input.actor.role !== "auditor") {
     return yield* verificationForbiddenError(
       "only_the_company_manager_can_read_the_review_evidence"
     );
@@ -53,7 +53,7 @@ export const readCompanyManagerReviewEvidence = Effect.fn(
   documentId: string;
   requestId: string;
 }) {
-  if (input.actor.role !== "company_manager") {
+  if (input.actor.role !== "auditor") {
     return yield* verificationForbiddenError(
       "only_the_company_manager_can_read_the_review_evidence"
     );

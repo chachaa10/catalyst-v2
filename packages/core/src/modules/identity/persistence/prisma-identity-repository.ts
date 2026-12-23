@@ -55,23 +55,23 @@ import {
 const roleToDomain: Record<UserRole, Role> = {
   admin: "admin",
   adviser: "adviser",
-  company_manager: "company_manager",
-  employer: "employer",
+  auditor: "auditor",
+  company_representative: "company_representative",
   student: "student",
 };
 
 const roleToDatabase: Record<Role, UserRole> = {
   admin: DatabaseUserRole.admin,
   adviser: DatabaseUserRole.adviser,
-  company_manager: DatabaseUserRole.company_manager,
-  employer: DatabaseUserRole.employer,
+  auditor: DatabaseUserRole.auditor,
+  company_representative: DatabaseUserRole.company_representative,
   student: DatabaseUserRole.student,
 };
 
 const staffRoleValues: UserRole[] = [
   DatabaseUserRole.admin,
   DatabaseUserRole.adviser,
-  DatabaseUserRole.company_manager,
+  DatabaseUserRole.auditor,
 ];
 
 const asIdentityError = (cause: unknown, reason: IdentityDatabaseReason) =>
@@ -258,7 +258,7 @@ const scopeFor: (
     } satisfies UserScope);
   }
 
-  if (role === "employer") {
+  if (role === "company_representative") {
     return await companyScope(db, user);
   }
 
@@ -306,7 +306,7 @@ const staffScope: (user: IdentityUser) => UserScope = (user) => {
     return { scopeId: null, scopeType: "global" };
   }
 
-  if (role === "employer") {
+  if (role === "company_representative") {
     return { scopeId: null, scopeType: "company" };
   }
 
@@ -524,7 +524,7 @@ const assignRoleInRepository = async (
 
   const updated = updatedResult.success;
 
-  if (input.role === "adviser" || input.role === "company_manager") {
+  if (input.role === "adviser" || input.role === "auditor") {
     await db.staffProfile.upsert({
       create: {
         slug: randomUUID(),
@@ -774,10 +774,8 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
             data: {
               email: input.email,
               givenName,
-              invitationTokenExpiresAt: input.expiresAt,
-              invitationTokenHash: input.tokenHash,
               middleName: parsed?.middleName ?? null,
-              mustChangePassword: true,
+              mustChangePassword: false,
               name: input.name,
               role: roleToDatabase[input.role],
               slug: randomUUID(),
@@ -793,8 +791,17 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         }
 
         const user = decoded.success;
+        await db.job.create({
+          data: {
+            jobType: "email_notification",
+            subjectType: "activation",
+            subjectId: user.id,
+            idempotencyKey: `activation:${String(user.id)}`,
+            nextAttemptAt: input.releaseAt,
+          },
+        });
 
-        if (input.role === "adviser" || input.role === "company_manager") {
+        if (input.role === "adviser" || input.role === "auditor") {
           await db.staffProfile.create({
             data: { slug: randomUUID(), userId: user.id },
           });
@@ -814,7 +821,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           ] satisfies AuditInput[],
           invitation: {
             email: user.email,
-            expiresAt: input.expiresAt,
+
             id: String(user.id),
             name: user.name ?? user.email,
             role: roleToDomain[user.role],

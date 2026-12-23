@@ -144,8 +144,8 @@
 	</form>
 
 	<p class="auth-secondary">
-		New employer?
-		<a href={resolve(toAppPath("sign-up/employer"))}>
+		New Company Representative?
+		<a href={resolve(toAppPath("sign-up/company-representative"))}>
 			Create an account
 		</a>
 	</p>

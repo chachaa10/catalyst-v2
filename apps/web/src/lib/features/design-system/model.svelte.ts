@@ -1084,8 +1084,8 @@ export class DesignSystemCatalogModel {
 
   roles = [
     { label: "Admin", slug: "admin" },
-    { label: "Company Manager", slug: "company-manager" },
-    { label: "Employer", slug: "employer" },
+    { label: "Company Auditor", slug: "auditor" },
+    { label: "Company Representative", slug: "company_representative" },
     { label: "Student", slug: "student" },
     { label: "Adviser", slug: "adviser" },
   ];

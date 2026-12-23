@@ -1,15 +1,12 @@
-import { createHash, randomBytes } from "node:crypto";
-
 import {
   activeAdminCap,
-  invitationTtlHours,
   isStaffRole,
   reasonMaxLength,
   reasonMinLength,
 } from "@core/modules/identity/domain/staff";
 import type { StaffRole } from "@core/modules/identity/domain/staff";
 import type { Actor } from "@core/shared/actor";
-import { DateTime, Effect } from "effect";
+import { Effect } from "effect";
 
 import { authorize } from "./authorize";
 import {
@@ -19,23 +16,14 @@ import {
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
 import { IdentityRepository } from "./ports/identity-repository";
-import {
-  inIdentityAdminLimitTransaction,
-  inIdentityTransaction,
-} from "./transaction";
+import { inIdentityAdminLimitTransaction } from "./transaction";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
-const invitationToken = () => {
-  const token = randomBytes(32).toString("base64url");
-  const tokenHash = createHash("sha256").update(token).digest("hex");
-
-  return { token, tokenHash };
-};
-
 export interface InviteStaffInput {
+  releaseAt?: Date | undefined;
   actor: Actor;
   email: string;
   name: string;
@@ -65,33 +53,13 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       return yield* identityValidationError("enter_the_name");
     }
 
-    if (!isStaffRole(input.role)) {
-      return yield* identityValidationError(
-        "choose_an_adviser_company_manager_or_admin_role"
-      );
+    if (!isStaffRole(input.role) || input.role === "admin") {
+      return yield* identityValidationError("choose_an_invitation_role");
     }
-
-    const { token, tokenHash } = invitationToken();
-
-    const now = yield* DateTime.nowAsDate;
-
-    const expiresAt = DateTime.toDate(
-      DateTime.makeUnsafe(now.getTime() + invitationTtlHours * 60 * 60 * 1000)
-    );
 
     const invitation = yield* inIdentityAdminLimitTransaction(
       "could_not_create_the_invitation",
       Effect.gen(function* createInvitationTransaction() {
-        if (input.role === "admin") {
-          const admins = yield* repository.countActiveAdmins;
-
-          if (admins >= activeAdminCap) {
-            return yield* identityConflictError(
-              "two_active_admins_already_exist"
-            );
-          }
-        }
-
         if (yield* repository.hasUserWithEmail(email)) {
           return yield* identityConflictError(
             "an_account_with_this_email_already_exists"
@@ -106,11 +74,10 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
 
         const outcome = yield* repository.createInvitation({
           email,
-          expiresAt,
+          releaseAt: input.releaseAt ?? null,
           invitedBy: input.actor.userId,
           name,
           role: input.role,
-          tokenHash,
         });
 
         yield* recordIdentityAudits(
@@ -122,7 +89,7 @@ export const inviteStaff = Effect.fn("identity.inviteStaff")(
       })
     );
 
-    return { ...invitation, token };
+    return invitation;
   }
 );
 
@@ -246,9 +213,16 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
       return yield* identityConflictError("this_account_is_already_active");
     }
 
-    yield* inIdentityTransaction(
+    return yield* inIdentityAdminLimitTransaction(
       "could_not_change_the_account",
       Effect.gen(function* reactivateAccountTransaction() {
+        if (
+          account.roles.includes("admin") &&
+          (yield* repository.countActiveAdmins) >= activeAdminCap
+        ) {
+          return yield* identityConflictError("an_active_admin_already_exists");
+        }
+
         const outcome = yield* repository.setAccountActive({
           active: true,
           actorId: input.actor.userId,
@@ -261,9 +235,9 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
           outcome.auditEvents,
           "could_not_change_the_account"
         );
+
+        return { active: true, userId: input.userId };
       })
     );
-
-    return { active: true, userId: input.userId };
   }
 );

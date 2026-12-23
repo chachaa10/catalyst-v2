@@ -133,18 +133,7 @@ const sidebarLinks = [
     href: "/admin/verification",
     label: "Verification cases",
   },
-  {
-    heading: "Placements",
-    href: "/admin/placements",
-    label: "Placements",
-  },
   { heading: "Audit trail", href: "/admin/audit", label: "Audit trail" },
-  { heading: "Reports", href: "/admin/reports", label: "Reports" },
-  {
-    heading: "Data requests",
-    href: "/admin/data-requests",
-    label: "Data requests",
-  },
 ] as const;
 
 test.describe("admin import, security, and shell", () => {

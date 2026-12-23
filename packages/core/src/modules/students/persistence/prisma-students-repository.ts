@@ -53,7 +53,6 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Predicate, Result, Schema } from "effect";
 
-import { hashPassword } from "./password-hash.js";
 import {
   accountCandidateRowSchema,
   activeStudentRowSchema,
@@ -264,7 +263,7 @@ const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
   }
 
   if (
-    viewer.role === "employer" &&
+    viewer.role === "company_representative" &&
     viewer.companyId !== null &&
     viewer.companyId.length > 0
   ) {
@@ -652,7 +651,14 @@ const createAccount = async (
 ) => {
   const user = await tx.user.findFirst({
     select: { id: true, slug: true },
-    where: { archivedAt: null, role: "student", slug: account.profileId },
+    where: {
+      archivedAt: null,
+      banned: false,
+      status: "pending_activation",
+      accounts: { none: {} },
+      role: "student",
+      slug: account.profileId,
+    },
   });
 
   if (user === null) {
@@ -667,31 +673,12 @@ const createAccount = async (
 
   const decodedUser = decodedUserResult.success;
 
-  const password = await hashPassword(account.password);
-  await tx.user.update({
+  await tx.job.create({
     data: {
-      banned: false,
-      email: account.email,
-      emailVerified: true,
-      mustChangePassword: true,
-      name: account.name,
-      status: "active",
-    },
-    where: { id: decodedUser.id },
-  });
-  await tx.account.upsert({
-    create: {
-      accountId: String(decodedUser.id),
-      password,
-      providerId: "credential",
-      userId: decodedUser.id,
-    },
-    update: { password },
-    where: {
-      providerId_accountId: {
-        accountId: String(decodedUser.id),
-        providerId: "credential",
-      },
+      jobType: "email_notification",
+      subjectType: "activation",
+      subjectId: decodedUser.id,
+      idempotencyKey: `activation:${String(decodedUser.id)}`,
     },
   });
 
@@ -973,6 +960,28 @@ const profileChangeOf = (
       } satisfies ProfileChange);
 };
 
+interface InitialIdentity {
+  birthday?: Date;
+  gender?: string;
+}
+
+const initialIdentity = (
+  user: { birthday: Date | null; gender: string | null },
+  input: SaveStudentPersonalInput
+) => {
+  const data: InitialIdentity = {};
+
+  if (user.birthday === null && input.birthday !== undefined) {
+    data.birthday = new Date(input.birthday);
+  }
+
+  if ((user.gender ?? "").trim() === "" && input.gender !== undefined) {
+    data.gender = input.gender;
+  }
+
+  return data;
+};
+
 const saveStudentPersonalRecord = async (
   db: DatabaseClient,
   input: SaveStudentPersonalInput
@@ -986,6 +995,8 @@ const saveStudentPersonalRecord = async (
   const user = await db.user.findFirst({
     select: {
       address: true,
+      birthday: true,
+      gender: true,
       id: true,
       phoneNumber: true,
       postalCode: true,
@@ -1015,7 +1026,15 @@ const saveStudentPersonalRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
+  const identity = initialIdentity(user, input);
+
   const changes = [
+    identity.birthday === undefined
+      ? null
+      : profileChangeOf("Birthday", null, dateOnlyOf(identity.birthday)),
+    identity.gender === undefined
+      ? null
+      : profileChangeOf("Gender", null, identity.gender),
     profileChangeOf("Phone number", decodedUser.phoneNumber, input.phoneNumber),
     profileChangeOf("Address", decodedUser.address, input.address),
     profileChangeOf("Postal code", decodedUser.postalCode, input.postalCode),
@@ -1027,11 +1046,16 @@ const saveStudentPersonalRecord = async (
   if (changes.length > 0) {
     await db.user.update({
       data: {
+        ...identity,
         address: input.address,
         phoneNumber: input.phoneNumber,
         postalCode: input.postalCode,
       },
-      where: { id: decodedUser.id },
+      where: {
+        id: decodedUser.id,
+        birthday: user.birthday,
+        gender: user.gender,
+      },
     });
 
     if (input.bio !== undefined) {
@@ -1350,6 +1374,23 @@ const createAccountCorrectionRecord = async (
 
   const decodedUser = decodedUserResult.success;
 
+  const adminRow = await db.user.findFirst({
+    orderBy: { id: "asc" },
+    select: { id: true },
+    where: { archivedAt: null, role: "admin", status: "active" },
+  });
+
+  const adminResult =
+    adminRow === null
+      ? Result.succeed(null)
+      : decodeRowResult(idRowSchema, adminRow);
+
+  if (Result.isFailure(adminResult)) {
+    return Result.fail(adminResult.failure);
+  }
+
+  const admin = adminResult.success;
+
   const createdRowResult = decodeRowResult(
     createdCorrectionRowSchema,
     await db.accountCorrectionRequest.create({
@@ -1359,6 +1400,7 @@ const createAccountCorrectionRecord = async (
         reason: input.reason,
         recordVersion: input.recordVersion,
         requesterId: decodedUser.id,
+        reviewerId: admin?.id ?? null,
         slug: `account-correction-${randomUUID()}`,
         status: "pending",
         targetUserId: decodedUser.id,
@@ -1396,23 +1438,6 @@ const createAccountCorrectionRecord = async (
       targetType: "account_correction_request",
     },
   ];
-
-  const adminRow = await db.user.findFirst({
-    orderBy: { id: "asc" },
-    select: { id: true },
-    where: { archivedAt: null, role: "admin", status: "active" },
-  });
-
-  const adminResult =
-    adminRow === null
-      ? Result.succeed(null)
-      : decodeRowResult(idRowSchema, adminRow);
-
-  if (Result.isFailure(adminResult)) {
-    return Result.fail(adminResult.failure);
-  }
-
-  const admin = adminResult.success;
 
   if (admin !== null) {
     const threadResult = decodeRowResult(
@@ -2045,6 +2070,9 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           try: async () =>
             await db.user.findMany({
               select: {
+                id: true,
+                banned: true,
+                status: true,
                 accounts: { select: { id: true }, take: 1 },
                 email: true,
                 enrollments: {
@@ -2068,6 +2096,20 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             }),
         });
 
+        const queued = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_students"),
+          try: async () =>
+            await db.job.findMany({
+              where: {
+                subjectType: "activation",
+                subjectId: { in: rows.map((r) => r.id) },
+              },
+              select: { subjectId: true },
+            }),
+        });
+
+        const pending = new Set(queued.map((entry) => entry.subjectId));
+
         return yield* decode(
           "could_not_read_the_students",
           Result.all(
@@ -2077,7 +2119,11 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
                 (row) =>
                   ({
                     email: isPlaceholderEmail(row.email) ? null : row.email,
-                    hasAccount: row.accounts.length > 0,
+                    hasAccount:
+                      row.accounts.length > 0 ||
+                      pending.has(rowInput.id) ||
+                      rowInput.banned ||
+                      rowInput.status !== "pending_activation",
                     name: fullName(row),
                     profileId: row.slug,
                     programId: row.enrollments[0]?.program.slug ?? "",

@@ -229,3 +229,49 @@ export const withdrawRequest = Effect.fn("requests.withdrawRequest")(
     return result;
   }
 );
+
+export const reviewAccountCorrection = Effect.fn(
+  "requests.reviewAccountCorrection"
+)(function* reviewAccountCorrection(input: {
+  actor: Actor;
+  decision: "approved" | "rejected" | "under_review";
+  slug: string;
+  reason: string;
+}) {
+  const { actor, decision, slug } = input;
+
+  if (actor.role !== "admin" && actor.role !== "auditor") {
+    return yield* requestForbiddenError("action_not_allowed");
+  }
+
+  const reason = input.reason.trim();
+
+  if (
+    reason.length < 10 ||
+    reason.length > 1000 ||
+    !["approved", "rejected", "under_review"].includes(decision)
+  ) {
+    return yield* requestValidationError("check_the_request_and_try_again");
+  }
+
+  const repository = yield* RequestsRepository;
+  const now = yield* DateTime.nowAsDate;
+
+  const result = yield* inRequestTransaction(
+    "could_not_submit_the_correction_request",
+    repository.reviewAccountCorrection({
+      actorId: actor.userId,
+      role: actor.role,
+      now,
+      decision,
+      slug,
+      reason,
+    })
+  );
+
+  if (result === "unavailable") {
+    return yield* requestConflictError("request_already_final");
+  }
+
+  return result;
+});

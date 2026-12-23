@@ -256,7 +256,6 @@ export interface StudentAccountCandidate {
 export interface StudentAccountCreated {
   email: string;
   name: string;
-  password: string;
   profileId: string;
   studentId: string;
 }
@@ -275,7 +274,6 @@ export interface StudentAccountBatch {
 export interface NewStudentAccount {
   email: string;
   name: string;
-  password: string;
   profileId: string;
   programId: string;
   studentId: string;

@@ -1,7 +1,8 @@
 import {
   inviteStaff,
+  reissueInvitation,
   inviteStaffSchema,
-  staffRoles,
+  invitationRoles,
 } from "@catalyst-v2/core/identity";
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
@@ -10,10 +11,11 @@ import { formatStatus } from "#lib/admin/format.ts";
 import { failWith, textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { deliverInvitation } from "#lib/server/invitation-delivery.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const roleItems = staffRoles.map((role) => ({
+const roleItems = invitationRoles.map((role) => ({
   label: formatStatus(role),
   value: role,
 }));
@@ -30,11 +32,59 @@ export const actions = {
 
     const formData = await request.formData();
 
-    const role = staffRoles.find((value) => value === textOf(formData, "role"));
+    if (textOf(formData, "operation") === "reissue") {
+      const email = textOf(formData, "originalEmail").trim().toLowerCase();
+
+      const correctedEmail =
+        textOf(formData, "correctedEmail").trim().toLowerCase() || email;
+
+      const reissued = await runServerEffect(
+        reissueInvitation({ actor, email, correctedEmail })
+      );
+
+      if (!reissued.ok) {
+        return failWith(reissued.error);
+      }
+
+      if (!reissued.value) {
+        return fail(400, {
+          error:
+            "Check the invitation address and delivery status. Only pending accounts with a confirmed delivery outcome can receive a replacement.",
+        });
+      }
+
+      return {
+        error: undefined,
+        replacement: {
+          email,
+          correctedEmail,
+          delivery: await deliverInvitation(correctedEmail),
+        },
+      };
+    }
+
+    const release = textOf(formData, "releaseAt");
+    const releaseAt = release === "" ? undefined : new Date(`${release}+08:00`);
+
+    if (
+      releaseAt !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(release) ||
+        !Number.isFinite(releaseAt.getTime()) ||
+        releaseAt.getTime() <= Date.now())
+    ) {
+      return fail(400, {
+        error:
+          "Choose a future release time in Philippine time or leave it blank to send now.",
+      });
+    }
+
+    const role = invitationRoles.find(
+      (value) => value === textOf(formData, "role")
+    );
 
     if (role === undefined) {
       return fail(400, {
-        error: "Choose an adviser, company manager, or admin role.",
+        error: "Choose an OJT Adviser or Company Auditor.",
       });
     }
 
@@ -53,6 +103,7 @@ export const actions = {
     const result = await runServerEffect(
       inviteStaff({
         actor,
+        releaseAt,
         email: decoded.value.email,
         name: decoded.value.name,
         role: decoded.value.role,
@@ -67,10 +118,9 @@ export const actions = {
       error: undefined,
       invitation: {
         email: result.value.email,
-        expiresAt: result.value.expiresAt.toISOString(),
+        delivery: await deliverInvitation(result.value.email),
         name: result.value.name,
         role: result.value.role,
-        token: result.value.token,
       },
     };
   },

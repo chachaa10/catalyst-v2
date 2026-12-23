@@ -1,3 +1,4 @@
+import {activateInvitation,dispatchInvitation} from "@catalyst-v2/core/identity";
 import {
   createSection,
   createSectionCourse,
@@ -598,8 +599,10 @@ describe("students through the students facade", () => {
         })
       );
 
+      const releaseAt=new Date(Date.now()+86400000);
       const batch = await suite.run(
         createStudentAccounts({
+          releaseAt,
           actor: setup.actor,
           profileIds: [created.id],
         })
@@ -624,13 +627,20 @@ describe("students through the students facade", () => {
         ],
         skipped: [],
       });
-      expect(batch.created[0]?.password.length).toBeGreaterThan(0);
+      expect(batch.created[0]).not.toHaveProperty("password");
 
       const detail = await suite.run(
         getStudent({ actor: setup.actor, id: created.id })
       );
 
-      expect(detail.accountState).toBe("active");
+      let token="";
+      const deliver=(now:Date)=>dispatchInvitation({now,secret:"student-integration",send:(message)=>Effect.sync(()=>{token=message.token;return "accepted" as const;})});
+      const before=await suite.run(deliver(new Date()));
+      const after=await suite.run(deliver(releaseAt));
+      expect([detail.accountState,before,after]).toStrictEqual(["none","idle","accepted"]);
+      const activated=await suite.run(activateInvitation({token,password:"Student-test-123!"}));
+      const active=await suite.run(getStudent({actor:setup.actor,id:created.id}));
+      expect([activated,active.accountState]).toStrictEqual([true,"active"]);
 
       const repeat = await suite.run(
         createStudentAccounts({

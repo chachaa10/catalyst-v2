@@ -51,7 +51,7 @@ vi.mock(import(servicesModuleSpecifier), () => ({
 }));
 
 const { actions } =
-  await import("@/routes/(auth)/sign-up/employer/+page.server.ts");
+  await import("@/routes/(auth)/sign-up/company-representative/+page.server.ts");
 
 type EmployerSignUpEvent = Parameters<typeof actions.default>[0];
 
@@ -93,7 +93,7 @@ const signupRequest = () => {
   form.set("industry", "Logistics");
   form.set("password", "Str0ng!Pass1");
 
-  return new Request("http://localhost/sign-up/employer", {
+  return new Request("http://localhost/sign-up/company-representative", {
     body: form,
     method: "POST",
   });
@@ -119,7 +119,7 @@ describe("employer sign-up duplicate email", () => {
           givenName: "Dana",
           institutionId: BigInt(institutionId),
           name: "Dana Duplicate",
-          role: "employer",
+          role: "company_representative",
           slug: "duplicate-employer",
           status: "active",
           surname: "Duplicate",
@@ -153,14 +153,14 @@ describe("employer sign-up duplicate email", () => {
         params: {},
         platform: undefined,
         request: signupRequest(),
-        route: { id: "/(auth)/sign-up/employer" },
+        route: { id: "/(auth)/sign-up/company-representative" },
         setHeaders() {},
         tracing: {
           current: {},
           enabled: false,
           root: {},
         },
-        url: new URL("http://localhost/sign-up/employer"),
+        url: new URL("http://localhost/sign-up/company-representative"),
       };
 
       const rawResult: unknown = await actions.default(event);
@@ -205,7 +205,7 @@ describe("employer sign-up duplicate email", () => {
       expect(matchingUsers).toStrictEqual([
         {
           email: duplicateEmail,
-          role: "employer",
+          role: "company_representative",
           slug: "duplicate-employer",
         },
       ]);

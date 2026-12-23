@@ -25,6 +25,7 @@ export type {
 } from "./application/request-errors";
 
 export {
+  listAssignedCorrections,
   listOwnRequests,
   readConcernDetail,
   readNewRequestOptions,
@@ -32,6 +33,7 @@ export {
 } from "./application/requests-read";
 
 export {
+  reviewAccountCorrection,
   createAccountCorrection,
   createConcern,
   createPlacementRequest,
