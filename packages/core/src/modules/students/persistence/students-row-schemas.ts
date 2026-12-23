@@ -90,6 +90,7 @@ export const studentRecordSchema = Schema.Struct({
           slug: Schema.String,
         })
       ),
+      status: enrollmentStatusSchema,
       yearLevel: Schema.Finite,
     })
   ),
@@ -117,6 +118,24 @@ export const sectionCourseOptionRowSchema = Schema.Struct({
   slug: Schema.String,
   term: Schema.Struct({ slug: Schema.String }),
   yearLevel: Schema.Finite,
+});
+
+export const termRefRowSchema = Schema.Struct({
+  code: Schema.String,
+  slug: Schema.String,
+});
+
+export const sectionForTermRowSchema = Schema.Struct({
+  generatedName: Schema.String,
+  program: Schema.Struct({ slug: Schema.String }),
+  sectionIdentifier: Schema.String,
+  slug: Schema.String,
+  term: Schema.Struct({ slug: Schema.String }),
+  yearLevel: Schema.Finite,
+});
+
+export const enrollmentStatusRowSchema = Schema.Struct({
+  status: enrollmentStatusSchema,
 });
 
 export const programRefRowSchema = Schema.Struct({
@@ -233,8 +252,11 @@ export const institutionSlugRowSchema = Schema.Struct({
 
 export const activeStudentRowSchema = Schema.Struct({
   user: Schema.Struct({
+    email: Schema.String,
+    givenName: Schema.String,
     id: Schema.BigInt,
     slug: Schema.String,
+    surname: Schema.String,
   }),
 });
 

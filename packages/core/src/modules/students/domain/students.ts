@@ -18,6 +18,22 @@ export const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 export const studentYearLevels = [3, 4] as const;
 
+export const importStatuses = [
+  "enrolled",
+  "inactive",
+  "graduated",
+  "withdrawn",
+] as const;
+
+export type EnrollmentStatus = (typeof importStatuses)[number];
+
+export type ImportRowClassification =
+  | "new"
+  | "returning"
+  | "invalid"
+  | "duplicate"
+  | "missing_section";
+
 export const dataRequestTypes = ["access", "correction", "deletion"] as const;
 
 export type DataRequestType = (typeof dataRequestTypes)[number];
@@ -161,6 +177,7 @@ export interface StudentRow {
 }
 
 export interface StudentDetail extends StudentRow {
+  enrollmentStatus: EnrollmentStatus;
   extensionName: string;
   firstName: string;
   middleName: string;
@@ -200,6 +217,7 @@ export interface SaveStudentRecord {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  status: EnrollmentStatus;
   studentId: string;
   surname: string;
   termId: string;
@@ -215,6 +233,30 @@ export interface ImportSaveRow {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  status: EnrollmentStatus;
+  studentId: string;
+  surname: string;
+  termId: string;
+  yearLevel: number;
+}
+
+export interface ImportCommitRow {
+  email: string;
+  existingProfileId: string | null;
+  extensionName: string;
+  firstName: string;
+  line: number;
+  middleName: string;
+  newSection: {
+    generatedName: string;
+    letter: string;
+    programId: string;
+    termId: string;
+    yearLevel: number;
+  } | null;
+  programId: string;
+  sectionId: string;
+  status: EnrollmentStatus;
   studentId: string;
   surname: string;
   termId: string;
@@ -224,22 +266,41 @@ export interface ImportSaveRow {
 export type ImportRowStatus = "created" | "updated" | "failed" | "skipped";
 
 export interface ImportRowResult {
+  classification: ImportRowClassification;
   errors: string[];
   line: number;
+  newSectionName?: string | undefined;
   status: ImportRowStatus;
   studentId: string;
 }
 
+export type ImportClassificationCounts = Record<
+  ImportRowClassification,
+  number
+>;
+
 export interface ImportPreview {
+  classifications: ImportClassificationCounts;
+  digest: string;
   failed: number;
+  gateReason: string | null;
+  newSections: string[];
+  requiresSectionConfirmation: boolean;
   rows: ImportRowResult[];
+  termCode: string;
   valid: number;
 }
 
 export interface ImportResult {
+  activationJobs: number;
+  classifications: ImportClassificationCounts;
+  committed: boolean;
   created: number;
   failed: number;
+  gateReason: string | null;
+  newSections: string[];
   rows: ImportRowResult[];
+  sectionsCreated: string[];
   skipped: number;
   updated: number;
 }

@@ -39,6 +39,7 @@
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "fflate": "^0.8.4"
   }
 }

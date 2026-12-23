@@ -1,7 +1,9 @@
 import { recordSensitiveRead } from "@core/modules/audit/audit.public";
+import type { EnrollmentStatus } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { studentEnrollmentRuleError } from "./errors/enrollment-rule";
 import { StudentsRepository } from "./ports/students-repository";
 import {
   studentConflictError,
@@ -110,10 +112,30 @@ export interface SaveStudentInput {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  status?: EnrollmentStatus | undefined;
   studentId: string;
   surname: string;
   yearLevel: number;
 }
+
+const isGraduationAllowed = (input: {
+  id: string | null | undefined;
+  repository: typeof StudentsRepository.Service;
+  status: EnrollmentStatus;
+}) =>
+  Effect.gen(function* isGraduationAllowedEffect() {
+    if (input.status !== "graduated") {
+      return true;
+    }
+
+    const { id } = input;
+
+    if (id === null || id === undefined || id.length === 0) {
+      return false;
+    }
+
+    return yield* input.repository.hasCompletedOjt(id);
+  });
 
 export const saveStudent = Effect.fn("students.saveStudent")(
   function* saveStudent(input: SaveStudentInput) {
@@ -136,6 +158,20 @@ export const saveStudent = Effect.fn("students.saveStudent")(
     }
 
     const repository = yield* StudentsRepository;
+    const status = input.status ?? "enrolled";
+
+    const graduationAllowed = yield* isGraduationAllowed({
+      id: input.id,
+      repository,
+      status,
+    });
+
+    if (!graduationAllowed) {
+      return yield* studentEnrollmentRuleError(
+        "Complete the required OJT before marking the student graduated."
+      );
+    }
+
     const options = yield* repository.listOptions;
     const program = options.programs.find((row) => row.id === input.programId);
 
@@ -194,6 +230,7 @@ export const saveStudent = Effect.fn("students.saveStudent")(
           middleName: input.middleName,
           programId: program.id,
           sectionCourseId: sectionCourse.id,
+          status,
           studentId: input.studentId.trim(),
           surname: input.surname,
           termId: sectionCourse.termId,
