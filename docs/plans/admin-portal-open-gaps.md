@@ -26,3 +26,7 @@ The existing portal has 33 page routes. A route count does not establish that pe
 Reconcile one-Admin provisioning, Account email, invitation timing and inherited program coverage. Test archive and dashboard access without exposing placement rows. Verify legacy placement, privacy intake and dedicated Reports actions are unreachable.
 
 See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).
+
+## Identity and delivery verification
+
+Follow [the cutover inventory](legacy-identity-inventory.md) before production migration. Reconcile disputed ownership and stored links. Exercise direct requests to retired pages, exports and files after revocation. Verify authenticator enrollment, recovery codes, reauthentication and school-authorized recovery. Check dispatch priority across message types and reconciliation after a worker stops during a provider request.

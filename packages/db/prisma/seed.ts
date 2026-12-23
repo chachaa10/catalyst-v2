@@ -9,6 +9,7 @@ import {
 } from "@db/index";
 import { Cause, Data, Effect, Exit } from "effect";
 
+import { deployAdmin } from "../src/deployment-admin";
 import { seedAcademics } from "./seed-parts/seed-academics";
 import { seedGovernance } from "./seed-parts/seed-governance";
 import { seedScenario } from "./seed-parts/seed-scenario";
@@ -205,27 +206,39 @@ const main = async () => {
   const startedAt = performance.now();
   log(`Seeding ${target} database (reference data, idempotent)`);
 
-  const envAdminPasswordHash = process.env["SEED_ADMIN_PASSWORD_HASH"];
+  const configuredHash = readEnv("SEED_ADMIN_PASSWORD_HASH");
 
-  let adminPasswordHash: string | undefined;
+  if (isProduction) {
+    const deployedAdmin = await Effect.runPromise(
+      deployAdmin(db, {
+        authorization: args.has("--handover")
+          ? (readEnv("ADMIN_HANDOVER_AUTHORIZATION") ?? "")
+          : undefined,
+        email: readEnv("SEED_ADMIN_EMAIL"),
+        givenName: readEnv("SEED_ADMIN_GIVEN_NAME"),
+        passwordHash: configuredHash,
+        replaces: args.has("--handover")
+          ? (readEnv("ADMIN_HANDOVER_FROM") ?? "")
+          : undefined,
+        surname: readEnv("SEED_ADMIN_SURNAME"),
+      })
+    );
 
-  if (envAdminPasswordHash !== undefined && envAdminPasswordHash.length > 0) {
-    adminPasswordHash = envAdminPasswordHash;
-  } else if (!isProduction) {
-    adminPasswordHash = await hashPassword(SEED_PASSWORD);
+    log(`Current Admin ID: ${deployedAdmin.slug}`);
+
+    if (args.has("--handover")) {
+      return;
+    }
+
+    await seedGovernance(db, { deployedAdmin });
+  } else {
+    const adminPasswordHash =
+      configuredHash ?? (await hashPassword(SEED_PASSWORD));
+
+    await seedGovernance(db, { adminPasswordHash });
+    log("Development Admin and policies seeded.");
   }
 
-  const admin = await seedGovernance(
-    db,
-    adminPasswordHash === undefined ? {} : { adminPasswordHash }
-  );
-
-  log(
-    `Admin: ${admin.slug} (${admin.email}, credential ${
-      adminPasswordHash === undefined ? "not seeded" : "seeded"
-    })`
-  );
-  log("Policies: terms_and_conditions + data_privacy_notice v1.0 (current)");
   log("Feature flags: AI flags seeded disabled");
   log("System settings: canonical inventory upserted");
 

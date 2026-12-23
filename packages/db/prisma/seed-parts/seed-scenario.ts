@@ -155,7 +155,7 @@ export const seedScenario = async (prisma: Database) => {
     email: string;
     givenName: string;
     institutionId?: bigint;
-    role: "adviser" | "employer" | "student";
+    role: "adviser" | "company_representative" | "student";
     slug: string;
     surname: string;
   }) => {
@@ -196,7 +196,7 @@ export const seedScenario = async (prisma: Database) => {
   const employer = await createUser({
     email: "employer.scenario@catalyst.seed",
     givenName: "Marco",
-    role: "employer",
+    role: "company_representative",
     slug: "scenario-employer",
     surname: "Reyes",
   });

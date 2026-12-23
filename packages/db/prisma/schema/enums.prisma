@@ -175,9 +175,9 @@ enum ParticipantRole {
   requester       @map("requester")
   reviewer        @map("reviewer")
   adviser         @map("adviser")
-  employer        @map("employer")
+  company_representative @map("company_representative")
   student         @map("student")
-  company_manager @map("company_manager")
+  auditor @map("auditor")
   admin           @map("admin")
 }
 
@@ -344,8 +344,8 @@ enum TimeRecordStatus {
 
 enum UserRole {
   admin           @map("admin")
-  company_manager @map("company_manager")
-  employer        @map("employer")
+  auditor @map("auditor")
+  company_representative @map("company_representative")
   student         @map("student")
   adviser         @map("adviser")
 }
