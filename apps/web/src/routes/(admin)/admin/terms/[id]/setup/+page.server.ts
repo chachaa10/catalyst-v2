@@ -1,27 +1,23 @@
-import { getTerm, listTerms } from "@catalyst-v2/core/academics";
 import {
-  listCohortSettings,
-  lockCohortSettings,
-  setRequiredHours,
-} from "@core/modules/academics/application/cohort-settings";
-import { CohortError } from "@core/modules/academics/application/errors/cohort-errors";
-import {
+  CohortError,
   copyTerm,
-  previewTermCopy,
-} from "@core/modules/academics/application/term-copy";
-import {
+  getTerm,
+  listCohortSettings,
+  listTerms,
+  lockCohortSettings,
   overrideTermState,
+  previewTermCopy,
   scheduleTermTransitions,
-} from "@core/modules/academics/application/term-scheduler";
-import { withCohortSettingsRepository } from "@core/modules/academics/persistence/prisma-cohort-settings-repository";
+  setRequiredHours,
+} from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 
 import { cohortLockLabel } from "#lib/admin/terms-presentation.ts";
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
-import { textOf } from "#lib/server/admin-load.server.ts";
+import { failWith, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { humanizeError } from "#lib/server/error-message.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -43,11 +39,7 @@ export const load = (async ({ parent, params }) => {
 
   const [termResult, cohortResult, termsResult] = await Promise.all([
     runServerEffect(getTerm({ actor, id: params.id })),
-    runServerEffect(
-      withCohortSettingsRepository(
-        listCohortSettings({ actor, termId: params.id })
-      )
-    ),
+    runServerEffect(listCohortSettings({ actor, termId: params.id })),
     runServerEffect(listTerms({ actor, search: "", state: "planned" })),
   ]);
 
@@ -95,17 +87,21 @@ export const load = (async ({ parent, params }) => {
 }) satisfies PageServerLoad;
 
 const cohortFailure = (cause: unknown) => {
-  const fieldErrors =
-    cause instanceof CohortError && cause.fields !== undefined
-      ? Object.fromEntries(
-          cause.fields.map((issue) => [issue.field, issue.message])
-        )
-      : {};
+  if (cause instanceof CohortError && cause.code === "VALIDATION") {
+    const fieldErrors =
+      cause.fields === undefined
+        ? {}
+        : Object.fromEntries(
+            cause.fields.map((issue) => [issue.field, issue.message])
+          );
 
-  return fail(400, {
-    error: humanizeError(cause),
-    fieldErrors,
-  });
+    return fail(400, {
+      error: diagnose(cause).message,
+      fieldErrors,
+    });
+  }
+
+  return failWith(cause);
 };
 
 export const actions = {
@@ -116,14 +112,12 @@ export const actions = {
     const close = textOf(formData, "autoCloseAt");
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        scheduleTermTransitions({
-          actor,
-          autoActivateAt: activate === "" ? null : activate,
-          autoCloseAt: close === "" ? null : close,
-          termId: params.id,
-        })
-      )
+      scheduleTermTransitions({
+        actor,
+        autoActivateAt: activate === "" ? null : activate,
+        autoCloseAt: close === "" ? null : close,
+        termId: params.id,
+      })
     );
 
     if (!result.ok) {
@@ -148,9 +142,7 @@ export const actions = {
     const { actor } = await requireAdmin(request.headers);
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        lockCohortSettings({ actor, termId: params.id })
-      )
+      lockCohortSettings({ actor, termId: params.id })
     );
 
     if (!result.ok) {
@@ -185,9 +177,7 @@ export const actions = {
     }
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        overrideTermState({ actor, note, state, termId: params.id })
-      )
+      overrideTermState({ actor, note, state, termId: params.id })
     );
 
     if (!result.ok) {
@@ -225,14 +215,12 @@ export const actions = {
     }
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        setRequiredHours({
-          actor,
-          programId,
-          requiredHours: Number(rawHours),
-          termId: params.id,
-        })
-      )
+      setRequiredHours({
+        actor,
+        programId,
+        requiredHours: Number(rawHours),
+        termId: params.id,
+      })
     );
 
     if (!result.ok) {
@@ -260,13 +248,11 @@ export const actions = {
     const targetTermId = textOf(formData, "targetTermId");
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        previewTermCopy({
-          actor,
-          sourceTermId: params.id,
-          targetTermId,
-        })
-      )
+      previewTermCopy({
+        actor,
+        sourceTermId: params.id,
+        targetTermId,
+      })
     );
 
     if (!result.ok) {
@@ -281,13 +267,11 @@ export const actions = {
     const targetTermId = textOf(formData, "targetTermId");
 
     const result = await runServerEffect(
-      withCohortSettingsRepository(
-        copyTerm({
-          actor,
-          sourceTermId: params.id,
-          targetTermId,
-        })
-      )
+      copyTerm({
+        actor,
+        sourceTermId: params.id,
+        targetTermId,
+      })
     );
 
     if (!result.ok) {

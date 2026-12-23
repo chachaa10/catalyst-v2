@@ -89,6 +89,7 @@ export {
   getSectionCourse,
   handoffProgramAdviser,
   listAdvisers,
+  listAssignedCohorts,
   listProgramAdvisers,
   listSectionCourses,
   reassignAdviser,

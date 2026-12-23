@@ -23,6 +23,33 @@ export const listAdvisers = Effect.fn("academics.listAdvisers")(
   }
 );
 
+export const listAssignedCohorts = Effect.fn("academics.listAssignedCohorts")(
+  function* listAssignedCohorts(input: { actor: Actor }) {
+    yield* authorizeAcademics({
+      action: "read",
+      actor: input.actor,
+      resource: "program_hours_target",
+      targetType: "program",
+    });
+    const repository = yield* AcademicsRepository;
+    const scope = yield* repository.adviserScopeFor(input.actor.userId);
+
+    const seen = new Set<string>();
+
+    return scope.filter((key) => {
+      const identity = `${key.programCode}::${key.termCode}`;
+
+      if (seen.has(identity)) {
+        return false;
+      }
+
+      seen.add(identity);
+
+      return true;
+    });
+  }
+);
+
 export const listSectionCourses = Effect.fn("academics.listSectionCourses")(
   function* listSectionCourses(input: { actor: Actor; search: string }) {
     yield* authorizeAcademics({

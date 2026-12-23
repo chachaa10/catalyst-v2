@@ -1,5 +1,6 @@
 import type {
   AcademicsConflictError,
+  CohortError,
   AcademicsConflictReason,
   AcademicsDatabaseReason,
   AcademicsError,
@@ -31,6 +32,19 @@ import { requirementReasonCopyFor } from "#lib/features/student/requirements/cop
 
 import { unreachable } from "./shared.server.js";
 import type { ModuleFailure } from "./shared.server.js";
+
+export const mapCohortFailure = (cause: CohortError) =>
+  ({
+    code: cause.code,
+    fieldErrors:
+      cause.fields === undefined
+        ? {}
+        : Object.fromEntries(
+            cause.fields.map((issue) => [issue.field, issue.message])
+          ),
+    logCause: cause.code === "DATABASE" ? cause : undefined,
+    message: cause.message,
+  }) satisfies ModuleFailure;
 
 const academicsValidationCopy: Record<AcademicsValidationReason, string> = {
   actor_invalid: "The actor account is invalid.",

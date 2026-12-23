@@ -170,6 +170,10 @@ export {
   revokeOtherAccountSessions,
 } from "./application/security-account";
 
+export { AdviserDeactivationGuard } from "./application/ports/adviser-deactivation-guard";
+
+export type { AdviserDeactivationGuardContract } from "./application/ports/adviser-deactivation-guard";
+
 export { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 
 export type { DenialAuditWriterContract } from "./application/ports/denial-audit-writer";

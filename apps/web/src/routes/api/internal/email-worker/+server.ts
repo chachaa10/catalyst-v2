@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
+import { runAcademicTransitions } from "#lib/server/term-transition-worker.server.ts";
 import { ENV } from "@/env.server";
 
 const hashSecret = (value: string) =>
@@ -33,5 +34,10 @@ export const POST = async ({ request }: { request: Request }) => {
     );
   }
 
-  return Response.json(result.value);
+  const transitions = await runAcademicTransitions();
+
+  return Response.json({
+    ...result.value,
+    transitions,
+  });
 };

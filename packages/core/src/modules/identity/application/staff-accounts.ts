@@ -7,17 +7,16 @@ import {
 import type { StaffRole } from "@core/modules/identity/domain/staff";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { withActiveDatabase } from "@core/shared/transaction";
 import { Data, Effect } from "effect";
 
 import { authorize } from "./authorize";
 import {
   identityConflictError,
-  identityDatabaseError,
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
+import { AdviserDeactivationGuard } from "./ports/adviser-deactivation-guard";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityAdminLimitTransaction } from "./transaction";
 
@@ -174,35 +173,8 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
       const adviserId = toBigIntId(input.userId);
 
       if (adviserId !== null) {
-        const blockers = yield* withActiveDatabase((db) =>
-          Effect.tryPromise({
-            catch: (cause) =>
-              identityDatabaseError("could_not_change_the_account", cause),
-            try: async () => {
-              const [activeAssignments, unfinishedPlacements] =
-                await Promise.all([
-                  db.adviserAssignment.count({
-                    where: { adviserId, status: "active" },
-                  }),
-                  db.placement.count({
-                    where: {
-                      adviserId,
-                      status: {
-                        in: [
-                          "pending_requirements",
-                          "pending_deployment",
-                          "active",
-                          "pending_completion_review",
-                        ],
-                      },
-                    },
-                  }),
-                ]);
-
-              return { activeAssignments, unfinishedPlacements };
-            },
-          })
-        );
+        const guard = yield* AdviserDeactivationGuard;
+        const blockers = yield* guard.blockersFor(input.userId);
 
         if (
           blockers.activeAssignments > 0 ||
