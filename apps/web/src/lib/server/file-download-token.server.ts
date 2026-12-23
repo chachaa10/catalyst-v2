@@ -11,6 +11,8 @@ const fileDownloadGrantSchema = Schema.Struct({
   fileName: Schema.String,
   inline: Schema.Boolean,
   key: Schema.String,
+  role: Schema.optional(Schema.String),
+  userId: Schema.optional(Schema.String),
 });
 
 export type FileDownloadGrant = typeof fileDownloadGrantSchema.Type;
@@ -21,6 +23,8 @@ export interface FileDownloadGrantInput {
   readonly fileName: string;
   readonly inline: boolean;
   readonly key: string;
+  readonly role?: string;
+  readonly userId?: string;
 }
 
 export type FileDownloadGrantFailure = "expired" | "invalid";
@@ -39,6 +43,8 @@ export const signFileDownloadGrant = (
     fileName: input.fileName,
     inline: input.inline,
     key: input.key,
+    ...(input.userId === undefined ? {} : { userId: input.userId }),
+    ...(input.role === undefined ? {} : { role: input.role }),
   };
 
   const encoded = Buffer.from(JSON.stringify(payload), "utf-8").toString(
@@ -106,6 +112,17 @@ export const verifyFileDownloadGrant = (
     grant.contentType.length === 0 ||
     grant.fileName.length === 0 ||
     grant.key.length === 0
+  ) {
+    return Result.fail("invalid");
+  }
+
+  if (
+    (grant.userId !== undefined && grant.userId.length === 0) ||
+    (grant.userId !== undefined &&
+      (grant.role === undefined || grant.role.length === 0)) ||
+    (grant.userId === undefined &&
+      grant.role !== undefined &&
+      grant.role.length === 0)
   ) {
     return Result.fail("invalid");
   }

@@ -20,6 +20,8 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 
   return await privateDownload({
     fileName: result.value.fileName,
+    role: actor.role,
     storageKey: result.value.storageKey,
+    userId: actor.userId,
   });
 };

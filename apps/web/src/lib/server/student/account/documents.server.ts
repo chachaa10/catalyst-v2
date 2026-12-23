@@ -1,5 +1,4 @@
 import {
-  FileStorage,
   openPrivateFile,
   readDocumentLibrary,
   recordLibraryUpload,
@@ -10,8 +9,6 @@ import type {
   LibraryKind,
   LibraryWorkspaceView,
 } from "@catalyst-v2/core/documents";
-import { error } from "@sveltejs/kit";
-import { Effect } from "effect";
 
 import type {
   DocumentActionData,
@@ -20,6 +17,7 @@ import type {
 } from "#lib/features/student/account/documents/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { privateFileLink } from "#lib/server/ojt/private-download.server.ts";
 import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 
 import { newStorageKey, storeBytes } from "./profile.server.ts";
@@ -42,8 +40,6 @@ export interface DocumentBridgeFailure {
 export type DocumentOutcome<Value> =
   | { ok: true; value: Value }
   | DocumentBridgeFailure;
-
-const downloadSeconds = 300;
 
 const fileFailure = (
   cause: unknown,
@@ -260,33 +256,7 @@ export const openLibraryFile = async (input: {
 export const inlinePrivatePreview = async (document: {
   contentType: string;
   fileName: string;
+  role: string;
   storageKey: string;
-}) => {
-  const result = await runServerEffect(
-    Effect.gen(function* preparePrivatePreview() {
-      const storage = yield* FileStorage;
-
-      return yield* storage.downloadLink({
-        contentType: document.contentType,
-        expiresInSeconds: downloadSeconds,
-        fileName: document.fileName,
-        inline: true,
-        key: document.storageKey,
-      });
-    })
-  );
-
-  if (!result.ok) {
-    error(503, "Could not prepare the document preview.");
-  }
-
-  return new Response(null, {
-    headers: {
-      "Cache-Control": "private, no-store",
-      Location: result.value,
-      "Referrer-Policy": "no-referrer",
-      "X-Content-Type-Options": "nosniff",
-    },
-    status: 303,
-  });
-};
+  userId: string;
+}) => await privateFileLink({ ...document, inline: true });

@@ -1,3 +1,4 @@
+import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
@@ -20,7 +21,11 @@ const encodeFileName = (fileName: string) =>
 const contentDisposition = (grant: { fileName: string; inline: boolean }) =>
   `${grant.inline ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodeFileName(grant.fileName)}`;
 
-const respondWithFile = async (token: string, includeBody: boolean) => {
+const respondWithFile = async (
+  token: string,
+  includeBody: boolean,
+  session: App.Locals["session"]
+) => {
   const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
 
   if (Result.isFailure(verified)) {
@@ -28,6 +33,29 @@ const respondWithFile = async (token: string, includeBody: boolean) => {
   }
 
   const grant = verified.success;
+
+  if (grant.userId !== undefined) {
+    if (
+      session === null ||
+      !session.user.emailVerified ||
+      session.user.id !== grant.userId
+    ) {
+      error(404, "The file is not available.");
+    }
+
+    const loaded = await runServerEffect(
+      getActor({ userId: session.user.id })
+    );
+
+    if (!loaded.ok) {
+      error(503, "The file is not available.");
+    }
+
+    if (loaded.value === null || loaded.value.role !== grant.role) {
+      error(404, "The file is not available.");
+    }
+  }
+
   const stored = await runServerEffect(readStoredFile(grant.key));
 
   if (!stored.ok) {
@@ -53,8 +81,8 @@ const respondWithFile = async (token: string, includeBody: boolean) => {
   return new Response(includeBody ? object.body : null, { headers });
 };
 
-export const GET: RequestHandler = async ({ params }) =>
-  await respondWithFile(params.token, true);
+export const GET: RequestHandler = async ({ locals, params }) =>
+  await respondWithFile(params.token, true, locals.session);
 
-export const HEAD: RequestHandler = async ({ params }) =>
-  await respondWithFile(params.token, false);
+export const HEAD: RequestHandler = async ({ locals, params }) =>
+  await respondWithFile(params.token, false, locals.session);

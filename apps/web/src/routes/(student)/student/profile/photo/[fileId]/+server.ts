@@ -18,6 +18,8 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     contentType: result.value.mimeType,
     fileName: result.value.fileName,
     inline: true,
+    role: actor.role,
     storageKey: result.value.storageKey,
+    userId: actor.userId,
   });
 };

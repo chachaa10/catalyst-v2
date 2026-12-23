@@ -1,42 +1,50 @@
-import { FileStorage } from "@catalyst-v2/core/documents";
-import { error } from "@sveltejs/kit";
-import { Effect } from "effect";
-
-import { runServerEffect } from "@/lib/server/effect-result.server";
+import { signFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
+import { ENV } from "@/env.server";
 
 const downloadSeconds = 300;
 
-export const privateDownload = async (document: {
-  contentType?: string;
+export const privateFileLink = (document: {
+  contentType: string;
   fileName: string;
-  inline?: boolean;
+  inline: boolean;
+  role: string;
   storageKey: string;
-}) => {
-  const result = await runServerEffect(
-    Effect.gen(function* preparePrivateDownload() {
-      const storage = yield* FileStorage;
-
-      return yield* storage.downloadLink({
-        contentType: document.contentType ?? "application/octet-stream",
-        expiresInSeconds: downloadSeconds,
-        fileName: document.fileName,
-        inline: document.inline ?? false,
-        key: document.storageKey,
-      });
-    })
-  );
-
-  if (!result.ok) {
-    error(503, "Could not prepare the document download.");
-  }
-
-  return new Response(null, {
+  userId: string;
+}) =>
+  new Response(null, {
     headers: {
       "Cache-Control": "private, no-store",
-      Location: result.value,
+      Location: `/files/${signFileDownloadGrant(
+        {
+          contentType: document.contentType,
+          expiresInSeconds: downloadSeconds,
+          fileName: document.fileName,
+          inline: document.inline,
+          key: document.storageKey,
+          role: document.role,
+          userId: document.userId,
+        },
+        ENV.BETTER_AUTH_SECRET
+      )}`,
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     },
     status: 303,
   });
-};
+
+export const privateDownload = async (document: {
+  contentType?: string;
+  fileName: string;
+  inline?: boolean;
+  role: string;
+  storageKey: string;
+  userId: string;
+}) =>
+  privateFileLink({
+    contentType: document.contentType ?? "application/octet-stream",
+    fileName: document.fileName,
+    inline: document.inline ?? false,
+    role: document.role,
+    storageKey: document.storageKey,
+    userId: document.userId,
+  });

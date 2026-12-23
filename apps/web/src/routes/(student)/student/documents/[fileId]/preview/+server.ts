@@ -25,6 +25,8 @@ export const GET: RequestHandler = async ({ locals, params }) => {
   return await inlinePrivatePreview({
     contentType: result.value.declaredType,
     fileName: result.value.fileName,
+    role: actor.role,
     storageKey: result.value.storageKey,
+    userId: actor.userId,
   });
 };
