@@ -77,7 +77,9 @@ BEGIN
       UNION
       SELECT user_id, company_id
       FROM company_representatives
-      WHERE status = 'active' AND is_authorized_representative
+      WHERE status = 'active'
+        AND is_authorized_representative
+        AND user_id IS NOT NULL
     )
     SELECT 1
     FROM ownership o
@@ -95,7 +97,9 @@ BEGIN
       UNION
       SELECT user_id, company_id
       FROM company_representatives
-      WHERE status = 'active' AND is_authorized_representative
+      WHERE status = 'active'
+        AND is_authorized_representative
+        AND user_id IS NOT NULL
     )
     SELECT 1
     FROM ownership
@@ -108,7 +112,9 @@ BEGIN
   IF EXISTS (
     SELECT 1
     FROM company_representatives
-    WHERE status = 'active' AND is_authorized_representative
+    WHERE status = 'active'
+      AND is_authorized_representative
+      AND user_id IS NOT NULL
     GROUP BY company_id
     HAVING count(DISTINCT user_id) > 1
   ) THEN
@@ -121,6 +127,7 @@ BEGIN
     JOIN companies c ON c.id = r.company_id
     WHERE r.status = 'active'
       AND r.is_authorized_representative
+      AND r.user_id IS NOT NULL
       AND c.employer_user_id IS NOT NULL
       AND r.user_id <> c.employer_user_id
   ) THEN

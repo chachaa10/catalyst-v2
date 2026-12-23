@@ -477,7 +477,7 @@ CREATE TABLE companies (
 );
 CREATE TABLE company_representatives (
   company_id bigint NOT NULL REFERENCES companies(id),
-  user_id bigint NOT NULL REFERENCES users(id),
+  user_id bigint REFERENCES users(id),
   status text NOT NULL,
   is_authorized_representative boolean NOT NULL
 );
@@ -1380,6 +1380,20 @@ describe("identity preflight inventory", () => {
         "sessions.affected=2",
       ]);
     });
+  });
+
+  it("ignores unlinked representative placeholders when checking ownership", async () => {
+    await runFixture(
+      `INSERT INTO users VALUES (4, 'employer', NULL), (5, 'employer', NULL);
+       INSERT INTO companies VALUES (8, 4, 2), (9, 5, 2);
+       INSERT INTO company_representatives VALUES
+         (8, NULL, 'active', true),
+         (9, NULL, 'active', true);`,
+      (result) => {
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+      }
+    );
   });
 
   it.each([
