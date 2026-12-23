@@ -301,7 +301,7 @@ const scopeFor = async (db: Database, viewer: PlacementViewer) => {
     );
   }
 
-  if (viewer.role === "employer") {
+  if (viewer.role === "company_representative") {
     return await companyScopeFor(db, viewer.companyId);
   }
 

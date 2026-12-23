@@ -111,6 +111,35 @@ If you did not request this, ignore this email. Your password will not change.${
   };
 };
 
+const renderTwoFactorOtpEmail = (input: {
+  code?: string | undefined;
+  name?: string | undefined;
+}) => {
+  const subject = "Your Catalyst OJT verification code";
+  const code = escapeHtml(input.code ?? "");
+
+  const body = `<p style="margin:0 0 16px;">${greeting(input.name)}</p>
+<p style="margin:0;">Use this code to finish signing in to Catalyst OJT. It expires in 5 minutes.</p>
+<p style="margin:24px 0 0;font-size:28px;font-weight:700;letter-spacing:0.2em;color:${COBALT_DEEP};">${code}</p>
+<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:${STONE};">If you did not try to sign in, change your password and contact the OJT office.</p>`;
+
+  const text = `${textGreeting(input.name)}
+
+Use this code to finish signing in to Catalyst OJT: ${input.code ?? ""}
+
+This code expires in 5 minutes. If you did not try to sign in, change your password and contact the OJT office.${textFooter}`;
+
+  return {
+    html: renderLayout({
+      body,
+      preview: "Your Catalyst OJT verification code.",
+      title: "Your verification code",
+    }),
+    subject,
+    text,
+  };
+};
+
 const renderVerifyEmail = (input: { name?: string; url: string }) => {
   const subject = "Verify your Catalyst OJT email";
 
@@ -140,10 +169,18 @@ If you did not create this account, ignore this email.${textFooter}`;
 };
 
 export const renderAuthEmail = (input: {
+  code?: string | undefined;
   kind: AuthEmailKind;
   name: string;
   url: string;
-}) =>
-  input.kind === "password-reset"
-    ? renderPasswordResetEmail(input)
-    : renderVerifyEmail(input);
+}) => {
+  if (input.kind === "password-reset") {
+    return renderPasswordResetEmail({ name: input.name, url: input.url });
+  }
+
+  if (input.kind === "two-factor-otp") {
+    return renderTwoFactorOtpEmail(input);
+  }
+
+  return renderVerifyEmail({ name: input.name, url: input.url });
+};

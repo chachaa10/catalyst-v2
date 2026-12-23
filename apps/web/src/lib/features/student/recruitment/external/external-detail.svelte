@@ -469,7 +469,7 @@
 						{#each request.feedback as entry, index (entry.source + index)}
 							<li class="rounded-lg border border-border bg-card p-3 text-foreground">
 								<p class="text-xs font-semibold tracking-wide uppercase">
-									{entry.source === "adviser" ? "Adviser" : "Company Manager"}
+									{entry.source === "adviser" ? "Adviser" : "Company Auditor"}
 								</p>
 								<p class="mt-1 text-sm">{entry.message}</p>
 								{#if !feedbackIsPositive}

@@ -32,10 +32,11 @@
 
 	interface Props {
 		form: SecurityActionData | undefined;
+		roleLabel?: string;
 		security: AccountSecurityView;
 	}
 
-	let { form, security }: Props = $props();
+	let { form, roleLabel = "Student", security }: Props = $props();
 
 	let passwordBusy = $state(false);
 
@@ -131,31 +132,44 @@
 				</div>
 			</dl>
 
-			<Alert.Root class="border-state-info-ink/25 bg-state-info-soft text-state-info-ink">
-				<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
-				<Alert.Title>Two-factor sign-in is not available in this release</Alert.Title>
-				<Alert.Description class="text-foreground/80">
-					Student sign-in uses your email and password only. Two-factor authentication cannot
-					be turned on here. Ask Admin if your school requires it.
-				</Alert.Description>
-			</Alert.Root>
+			{#if security.twoFactorEnabled}
+				<Alert.Root class="border-state-success-ink/30 bg-state-success-soft text-state-success-ink">
+					<HugeiconsIcon icon={CheckmarkCircle01Icon} aria-hidden="true" />
+					<Alert.Title>Email verification is required</Alert.Title>
+					<Alert.Description class="text-foreground/80">
+						At every sign-in, we email a 6-digit code to your verified address. Keep access
+						to that inbox. Email verification cannot be turned off.
+					</Alert.Description>
+				</Alert.Root>
+			{:else}
+				<Alert.Root class="border-state-warning-ink/30 bg-state-warning-soft text-state-warning-ink">
+					<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
+					<Alert.Title>Email verification activates at your next sign-in</Alert.Title>
+					<Alert.Description class="text-foreground/80">
+						Sign in again to activate required email verification codes. You cannot turn
+						email verification off.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
 
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
-			>
-				<p class="max-w-2xl text-sm text-muted-foreground">
-					To change your sign-in email, send a correction request from My profile. Admin
-					reviews the request. Verification of a new address is outside this release.
-				</p>
-				<Button
-					href="/student/profile?section=personal"
-					variant="outline"
-					class="min-h-11"
+			{#if roleLabel === "Student"}
+				<div
+					class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
 				>
-					<HugeiconsIcon icon={UserRoundIcon} data-icon="inline-start" aria-hidden="true" />
-					Request email correction
-				</Button>
-			</div>
+					<p class="max-w-2xl text-sm text-muted-foreground">
+						To change your sign-in email, send a correction request from My profile. Admin
+						reviews the request. Verification of a new address is outside this release.
+					</p>
+					<Button
+						href="/student/profile?section=personal"
+						variant="outline"
+						class="min-h-11"
+					>
+						<HugeiconsIcon icon={UserRoundIcon} data-icon="inline-start" aria-hidden="true" />
+						Request email correction
+					</Button>
+				</div>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 

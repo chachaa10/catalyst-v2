@@ -124,6 +124,7 @@ export type {
 
 export {
   activeAdminCap,
+  invitationRoles,
   invitationTtlHours,
   isStaffRole,
   reasonMaxLength,
@@ -186,3 +187,33 @@ export type {
   PasswordChangeReady,
   PasswordChangeResult,
 } from "./application/security-password";
+
+export { activateInvitation } from "./application/activation";
+
+export { dispatchInvitation } from "./application/invitation-delivery";
+
+export { reissueInvitation } from "./application/reissue-invitation";
+
+export {
+  issueRecovery,
+  replaceRecoveryPassword,
+} from "./application/assisted-recovery";
+
+export { DeploymentFailed, deployAdmin } from "./application/deployment-admin";
+
+export type { DeployAdminInput } from "./application/deployment-admin";
+
+export { updateDisplayName } from "./application/account-profile";
+
+export type { UpdateDisplayNameInput } from "./application/account-profile";
+
+export {
+  clearMfaEnrollmentSetup,
+  loadMfaEnrollmentSetup,
+  saveMfaEnrollmentSetup,
+} from "./application/mfa-enrollment-setup";
+
+export type {
+  LoadMfaEnrollmentSetupInput,
+  SaveMfaEnrollmentSetupInput,
+} from "./application/mfa-enrollment-setup";

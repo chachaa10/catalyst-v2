@@ -5,6 +5,7 @@ import type { Prisma } from "../generated/client";
 
 export interface SeedGovernanceOptions {
   adminPasswordHash?: string;
+  deployedAdmin?: { email: string; id: bigint; slug: string };
 
   institutionId?: bigint;
 }
@@ -120,41 +121,43 @@ export const seedGovernance = async (
     surname: DEFAULT_ADMIN.surname,
   });
 
-  const admin = await prisma.user.upsert({
-    where: { slug: DEFAULT_ADMIN.slug },
-    create: {
-      slug: DEFAULT_ADMIN.slug,
-      email: DEFAULT_ADMIN.email,
-      emailVerified: true,
-      name: adminName,
-      givenName: DEFAULT_ADMIN.givenName,
-      surname: DEFAULT_ADMIN.surname,
-      role: "admin",
-      status: "active",
-      mustChangePassword: true,
-      ...(options.institutionId !== undefined && {
-        institutionId: options.institutionId,
-      }),
-    },
-    update: {
-      email: DEFAULT_ADMIN.email,
-      emailVerified: true,
-      name: adminName,
-      givenName: DEFAULT_ADMIN.givenName,
-      surname: DEFAULT_ADMIN.surname,
-      role: "admin",
-      status: "active",
-
-      ...(options.adminPasswordHash !== undefined && {
+  const admin =
+    options.deployedAdmin ??
+    (await prisma.user.upsert({
+      where: { slug: DEFAULT_ADMIN.slug },
+      create: {
+        slug: DEFAULT_ADMIN.slug,
+        email: DEFAULT_ADMIN.email,
+        emailVerified: true,
+        name: adminName,
+        givenName: DEFAULT_ADMIN.givenName,
+        surname: DEFAULT_ADMIN.surname,
+        role: "admin",
+        status: "active",
         mustChangePassword: true,
-      }),
-      ...(options.institutionId !== undefined && {
-        institutionId: options.institutionId,
-      }),
-    },
-  });
+        ...(options.institutionId !== undefined && {
+          institutionId: options.institutionId,
+        }),
+      },
+      update: {
+        email: DEFAULT_ADMIN.email,
+        emailVerified: true,
+        name: adminName,
+        givenName: DEFAULT_ADMIN.givenName,
+        surname: DEFAULT_ADMIN.surname,
+        role: "admin",
+        status: "active",
 
-  if (options.adminPasswordHash !== undefined) {
+        ...(options.adminPasswordHash !== undefined && {
+          mustChangePassword: true,
+        }),
+        ...(options.institutionId !== undefined && {
+          institutionId: options.institutionId,
+        }),
+      },
+    }));
+
+  if (!options.deployedAdmin && options.adminPasswordHash !== undefined) {
     await prisma.account.upsert({
       where: {
         providerId_accountId: {
@@ -174,7 +177,7 @@ export const seedGovernance = async (
 
   let policyChain: Promise<null> = Promise.resolve(null);
 
-  for (const policy of POLICY_SEEDS) {
+  for (const policy of options.deployedAdmin ? [] : POLICY_SEEDS) {
     policyChain = policyChain.then(async () => {
       await prisma.policyDocument.updateMany({
         where: {

@@ -72,7 +72,7 @@ const decideFailureMessage = (error: Schema.SchemaError) => {
 export type ReviewFieldErrors = Partial<Record<keyof DecideValues, string[]>>;
 
 export const unchangedMessages = [
-  "The request already holds an company_manager.",
+  "The request already holds an auditor.",
   "The request holds another copy. Reload the request before you decide.",
   "This request holds a decision or another owner. Reload the request to read the check.",
   "This request holds a decision. Reload the request to read the check.",

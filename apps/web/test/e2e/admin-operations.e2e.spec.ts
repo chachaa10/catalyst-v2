@@ -2,13 +2,10 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import {
-  OPS_ADVISER_NAME,
   OPS_COMPANY_NAME,
   OPS_COMPANY_SLUG,
-  OPS_STUDENT_CODE,
-  makeE2eAdviserAssignmentLatest,
+  readAdminOperationsRetainedRecords,
   seedAdminOperationsFixture,
-  seedOpsPagerPlacements,
 } from "./admin-operations.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
@@ -272,170 +269,53 @@ test.describe("admin operations", () => {
     await expect(auditRow).toContainText("Ops e2e seeded verification.");
   });
 
-  test("placement adviser reassigns both ways and the placement ends", async ({
+  test("Admin cannot open retired routes or submit placement decisions", async ({
     page,
   }) => {
     await seedAdminOperationsFixture(e2eDatabaseUrl());
     await signInAsAdmin(page);
-    await gotoSettled(page, "/admin/placements");
-    await page.waitForLoadState("networkidle");
+    const before = await readAdminOperationsRetainedRecords(e2eDatabaseUrl());
 
-    const search = page.getByLabel("Search placements (optional)", {
-      exact: true,
+    const paths = [
+      "/admin/placements",
+      "/admin/placements/ops-placement",
+      "/admin/reports",
+      "/admin/reports/export",
+      "/admin/reports/student-progress",
+      "/admin/reports/student-progress/export",
+      "/admin/data-requests",
+    ];
+
+    const responses = await Promise.all(
+      paths.map(async (href) => await page.request.get(href))
+    );
+
+    for (const response of responses) {
+      expect(response.status()).toBe(404);
+    }
+
+    const path = "/admin/placements/ops-placement?/terminate";
+
+    const submission = await page.request.post(path, {
+      form: { reason: "Retired route check" },
+      headers: { origin: new URL(page.url()).origin },
     });
 
-    await search.fill(OPS_STUDENT_CODE);
-    await search.press("Enter");
-    await page.waitForURL(
-      (url) => url.searchParams.get("search") === OPS_STUDENT_CODE
-    );
-    await page.waitForLoadState("networkidle");
+    expect(submission.status()).toBe(404);
 
-    await page
-      .getByRole("link", { name: OPS_STUDENT_CODE, exact: true })
-      .click();
-    await page.waitForURL("**/admin/placements/ops-placement");
-    await page.waitForLoadState("networkidle");
-
-    const facts = page.getByRole("region", { name: "Placement facts" });
-    const reassign = page.getByRole("region", { name: "Reassign adviser" });
-
-    await expect(
-      page.getByRole("heading", { name: OPS_STUDENT_CODE, exact: true })
-    ).toBeVisible();
-    await expect(facts.getByText("Active", { exact: true })).toBeVisible();
-    await expect(
-      facts.getByText(OPS_COMPANY_NAME, { exact: true })
-    ).toBeVisible();
-    await expect(facts.getByText("E2E Adviser", { exact: true })).toBeVisible();
-    await expect(facts.getByText("8 hours of 300 course hours")).toBeVisible();
-
-    await reassign
-      .getByRole("combobox", { name: "New adviser", exact: true })
-      .click();
-    await page
-      .getByRole("option", { name: OPS_ADVISER_NAME, exact: true })
-      .click();
-    await reassign
-      .getByLabel("Reason", { exact: true })
-      .fill("Ops e2e adviser handover probe.");
-    await reassign
-      .getByRole("button", { name: "Reassign adviser", exact: true })
-      .click();
-
-    await expect(page.locator("body")).toContainText(
-      `Adviser: E2E Adviser → ${OPS_ADVISER_NAME}`
-    );
-    await expect(
-      facts.getByText(OPS_ADVISER_NAME, { exact: true })
-    ).toBeVisible();
-    await expect(facts.getByText("E2E Adviser", { exact: true })).toHaveCount(
-      0
-    );
-
-    await makeE2eAdviserAssignmentLatest(e2eDatabaseUrl());
-
-    await reassign
-      .getByRole("combobox", { name: "New adviser", exact: true })
-      .click();
-    await page
-      .getByRole("option", { name: "E2E Adviser", exact: true })
-      .click();
-    await reassign
-      .getByLabel("Reason", { exact: true })
-      .fill("Ops e2e adviser handover back probe.");
-    await reassign
-      .getByRole("button", { name: "Reassign adviser", exact: true })
-      .click();
-
-    await expect(page.locator("body")).toContainText(
-      `Adviser: ${OPS_ADVISER_NAME} → E2E Adviser`
-    );
-    await expect(facts.getByText("E2E Adviser", { exact: true })).toBeVisible();
-    await expect(
-      facts.getByText(OPS_ADVISER_NAME, { exact: true })
-    ).toHaveCount(0);
-
-    const endPlacement = page.getByRole("region", { name: "End placement" });
-
-    await expect(endPlacement).toBeVisible();
-    await endPlacement
-      .getByLabel("Effective date", { exact: true })
-      .fill("2026-09-15");
-    await endPlacement
-      .getByLabel("Reason", { exact: true })
-      .fill("Ops e2e ended placement probe reason.");
-    await endPlacement
-      .getByRole("button", { name: "End placement", exact: true })
-      .click();
-
-    await expect(page.locator("body")).toContainText(
-      /End date: .+ → Sep 15, 2026/u
-    );
-    await expect(facts.getByText("Ended", { exact: true })).toBeVisible();
-    await expect(
-      facts.getByText("Sep 15, 2026", { exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "End placement" })
-    ).toHaveCount(0);
-  });
-
-  test("placements pager moves to the second page and back through the URL", async ({
-    page,
-  }) => {
-    await seedAdminOperationsFixture(e2eDatabaseUrl());
-    await seedOpsPagerPlacements(e2eDatabaseUrl());
-    await signInAsAdmin(page);
-    await gotoSettled(page, "/admin/placements");
-    await page.waitForLoadState("networkidle");
-
-    const search = page.getByLabel("Search placements (optional)", {
-      exact: true,
+    const companyPage = await page.request.get("/admin/companies");
+    expect(companyPage.status()).toBe(200);
+    expect(
+      await readAdminOperationsRetainedRecords(e2eDatabaseUrl())
+    ).toStrictEqual(before);
+    expect(before).toStrictEqual({
+      company: {
+        archivedAt: null,
+        registeredName: OPS_COMPANY_NAME,
+        status: "verified",
+      },
+      placement: { endReason: null, endedAt: null, status: "active" },
+      timeRecord: { renderedMinutes: 480, status: "approved" },
     });
-
-    await search.fill("Ops Pager");
-    await search.press("Enter");
-    await page.waitForURL(
-      (url) => url.searchParams.get("search") === "Ops Pager"
-    );
-    await page.waitForLoadState("networkidle");
-
-    await expect(page.getByText("Page 1 of 2", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "OP0021", exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "OP0001", exact: true })
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Previous", exact: true })
-    ).toHaveCount(0);
-
-    await page.getByRole("link", { name: "Next", exact: true }).click();
-    await page.waitForURL((url) => url.searchParams.get("page") === "2");
-    await page.waitForLoadState("networkidle");
-    expect(new URL(page.url()).searchParams.get("page")).toBe("2");
-
-    await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "OP0001", exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "OP0021", exact: true })
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("link", { name: "Next", exact: true })
-    ).toHaveCount(0);
-
-    await page.getByRole("link", { name: "Previous", exact: true }).click();
-    await page.waitForURL((url) => url.searchParams.get("page") === "1");
-    await page.waitForLoadState("networkidle");
-    expect(new URL(page.url()).searchParams.get("page")).toBe("1");
-
-    await expect(page.getByText("Page 1 of 2", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "OP0021", exact: true })
-    ).toBeVisible();
   });
 });

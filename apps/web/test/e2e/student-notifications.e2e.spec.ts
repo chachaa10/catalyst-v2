@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { gotoSettled } from "./admin.fixture";
+import { gotoSettled, signInWithMfa } from "./admin.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import {
   STUDENT_NOTICE_EMAIL,
@@ -15,15 +15,12 @@ test.beforeAll(async () => {
 });
 
 const signInAsStudent = async (page: Page) => {
-  await page.goto("/login", { waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("Email", { exact: true }).fill(STUDENT_NOTICE_EMAIL);
-  await page
-    .getByLabel("Password", { exact: true })
-    .fill(STUDENT_NOTICE_PASSWORD);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/student");
-  await page.waitForLoadState("networkidle");
+  await signInWithMfa(page, {
+    email: STUDENT_NOTICE_EMAIL,
+    home: "/student",
+    password: STUDENT_NOTICE_PASSWORD,
+    role: "student",
+  });
 };
 
 test("student notification filters load and marking a notice read updates the row", async ({

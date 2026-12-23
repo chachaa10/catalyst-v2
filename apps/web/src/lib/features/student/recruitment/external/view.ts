@@ -316,8 +316,8 @@ const submittedProgress = (
     stage(
       "Company verification",
       revision
-        ? "Company Manager requested corrections to the company record."
-        : "Company Manager reviews the company record.",
+        ? "Company Auditor requested corrections to the company record."
+        : "Company Auditor reviews the company record.",
       revision ? "attention" : "current",
       true
     ),
@@ -339,7 +339,7 @@ const needsRevisionProgress = (
         "Company verification",
         companyReview === "rejected"
           ? "Company verification was rejected."
-          : "Company Manager requested corrections. Update the company step and resubmit.",
+          : "Company Auditor requested corrections. Update the company step and resubmit.",
         "attention",
         true
       ),
@@ -353,7 +353,7 @@ const needsRevisionProgress = (
       submittedStage,
       stage(
         "Company verification",
-        "Company Manager reviews the company record.",
+        "Company Auditor reviews the company record.",
         "current",
         true
       ),
@@ -451,7 +451,7 @@ const rejectedProgress = (
     stage(
       "Company verification",
       pendingOrRevision
-        ? "Company Manager reviews the company record."
+        ? "Company Auditor reviews the company record."
         : "Review did not reach company approval.",
       pendingOrRevision ? "attention" : "upcoming"
     ),
@@ -696,13 +696,13 @@ export const nextStepFor = (input: {
   if (input.companyReviewStatus === "pending") {
     return {
       action: "Verify the proposed company",
-      actor: "Company Manager",
+      actor: "Company Auditor",
     };
   }
 
   if (input.companyReviewStatus === "revision_requested") {
     return {
-      action: "Review the company corrections requested by the Company Manager",
+      action: "Review the company corrections requested by the Company Auditor",
       actor: "You",
     };
   }
@@ -710,7 +710,7 @@ export const nextStepFor = (input: {
   if (input.companyReviewStatus === "rejected") {
     return {
       action: "Company verification was rejected",
-      actor: "Company Manager",
+      actor: "Company Auditor",
     };
   }
 

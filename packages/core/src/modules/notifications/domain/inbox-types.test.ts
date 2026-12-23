@@ -17,8 +17,10 @@ describe("Inbox rules", () => {
   it("classifies staff roles for thread participants", () => {
     expect(inboxParticipantRoleFor("adviser")).toBe("adviser");
     expect(inboxParticipantRoleFor("admin")).toBe("admin");
-    expect(inboxParticipantRoleFor("company_manager")).toBe("company_manager");
-    expect(inboxParticipantRoleFor("employer")).toBe("employer");
+    expect(inboxParticipantRoleFor("auditor")).toBe("auditor");
+    expect(inboxParticipantRoleFor("company_representative")).toBe(
+      "company_representative"
+    );
     expect(inboxParticipantRoleFor("unknown")).toBe("reviewer");
   });
 

@@ -100,13 +100,13 @@ const blockedReason = (input: {
   }
 
   if (input.clearance.companyReview !== "approved") {
-    return "The Company Manager has not approved the company registration. You cannot publish a posting yet.";
+    return "The Company Auditor has not approved the company registration. You cannot publish a posting yet.";
   }
 
   if (input.clearance.representativeReview !== "approved") {
     return input.representativeStatus === "rejected"
-      ? "The Company Manager rejected your access to this company. Ask the school which evidence to send."
-      : "The Company Manager has not approved your access to this company. You cannot publish a posting yet.";
+      ? "The Company Auditor rejected your access to this company. Ask the school which evidence to send."
+      : "The Company Auditor has not approved your access to this company. You cannot publish a posting yet.";
   }
 
   return null;

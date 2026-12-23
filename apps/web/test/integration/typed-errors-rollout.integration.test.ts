@@ -231,16 +231,16 @@ describe("typed errors rollout through the public facades", () => {
           givenName: "Evan",
           institutionId: institution,
           name: "Evan Employer",
-          role: "employer",
+          role: "company_representative",
           slug: "rollout-employer",
           status: "active",
-          surname: "Employer",
+          surname: "Company Representative",
         },
       });
 
       const actor: Actor = {
         assignmentId: employer.slug,
-        role: "employer",
+        role: "company_representative",
         scopeId: company.slug,
         scopeType: "company",
         userId: String(employer.id),
@@ -664,7 +664,7 @@ describe("typed errors rollout through the public facades", () => {
           givenName: "Mia",
           institutionId: institution,
           name: "Mia Manager",
-          role: "company_manager",
+          role: "auditor",
           slug: "typed-manager",
           status: "active",
           surname: "Manager",
@@ -673,7 +673,7 @@ describe("typed errors rollout through the public facades", () => {
 
       const managerActor: Actor = {
         assignmentId: manager.slug,
-        role: "company_manager",
+        role: "auditor",
         scopeId: String(institution),
         scopeType: "institution",
         userId: String(manager.id),

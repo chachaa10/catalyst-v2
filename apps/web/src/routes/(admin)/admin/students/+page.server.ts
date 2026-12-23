@@ -2,7 +2,6 @@ import { listStudents } from "@catalyst-v2/core/students";
 import type { StudentRow } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
 
-import { sendMail } from "#lib/mail.server.ts";
 import {
   allOf,
   failWith,
@@ -11,13 +10,13 @@ import {
   paramOf,
   readOf,
   sizeOf,
+  textOf,
 } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.server.ts";
-import { settle } from "#lib/settle.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 import { studentBatchSummary } from "./student-batch-summary.ts";
@@ -30,33 +29,6 @@ interface StudentsPage {
   size: number;
   total: number;
 }
-
-const studentMailer = async (input: {
-  email: string;
-  name: string;
-  password: string;
-  studentId: string;
-}) => {
-  const sent = await settle(
-    async () =>
-      await sendMail({
-        subject: "Your Catalyst account",
-        text: [
-          `Hello ${input.name},`,
-          "",
-          "Your Catalyst student account is ready.",
-          `Student ID: ${input.studentId}`,
-          `Email: ${input.email}`,
-          `Temporary password: ${input.password}`,
-          "",
-          "Sign in and change your password.",
-        ].join("\n"),
-        to: input.email,
-      })
-  );
-
-  return sent.ok;
-};
 
 const matchesSearch = (row: StudentRow, search: string) => {
   const query = search.trim().toLowerCase();
@@ -107,10 +79,25 @@ export const actions = {
       return fail(400, { error: "Select at least one student." });
     }
 
+    const release = textOf(formData, "releaseAt");
+    const releaseAt = release === "" ? undefined : new Date(`${release}+08:00`);
+
+    if (
+      releaseAt !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(release) ||
+        !Number.isFinite(releaseAt.getTime()) ||
+        releaseAt.getTime() <= Date.now())
+    ) {
+      return fail(400, {
+        error:
+          "Choose a future release time in Philippine time or leave it blank to send now.",
+      });
+    }
+
     const result = await createStudentAccountsWithMail(
       actor,
       profileIds,
-      studentMailer
+      releaseAt
     );
 
     if (!result.ok) {
@@ -123,14 +110,22 @@ export const actions = {
         tone: "warning",
       });
 
-      return redirect(307, "/admin/students");
+      return redirect(303, "/admin/students");
     }
 
-    setFlash(cookies, studentBatchSummary(result.batch), {
-      surface: "alert",
-      title: "Student accounts processed",
-      tone: result.batch.skipped > 0 ? "warning" : "success",
-    });
+    setFlash(
+      cookies,
+      releaseAt === undefined
+        ? studentBatchSummary(result.batch)
+        : `${result.batch.created} invitations queued for release after ${
+            release
+          } (Philippine time). ${result.batch.skipped} skipped.`,
+      {
+        surface: "alert",
+        title: "Student accounts processed",
+        tone: result.batch.skipped > 0 ? "warning" : "success",
+      }
+    );
 
     return redirect(307, "/admin/students");
   },

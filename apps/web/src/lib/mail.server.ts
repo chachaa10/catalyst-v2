@@ -27,6 +27,35 @@ const TRANSIENT_CODES = new Set([
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
+const QUOTA_PATTERN =
+  /quota|daily.?limit|rate.?limit|sending.?limit|too many (?:messages|emails)/iu;
+
+const AUTH_PATTERN =
+  /auth(?:entication)?|credential|username and password|\b(?:530|535)\b/iu;
+
+export type MailDeliveryClass =
+  | "transient"
+  | "quota"
+  | "auth"
+  | "uncertain"
+  | "failed";
+
+export const classifyMailError = (error: MailError) => {
+  if (QUOTA_PATTERN.test(error.message)) {
+    return "quota";
+  }
+
+  if (error.code === "EAUTH" || AUTH_PATTERN.test(error.message)) {
+    return "auth";
+  }
+
+  if (["ETIMEDOUT", "ECONNRESET", "EPIPE", "ESOCKET"].includes(error.code)) {
+    return "uncertain";
+  }
+
+  return error.retryable ? "transient" : "failed";
+};
+
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value !== "";
 

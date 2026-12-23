@@ -4,7 +4,11 @@ import { hashPassword } from "better-auth/crypto";
 import { E2E_ADMIN_EMAIL, E2E_ADMIN_PASSWORD } from "./admin.fixture";
 import { guardE2eDatabase } from "./env";
 
-export type AuthRole = "adviser" | "company_manager" | "employer" | "student";
+export type AuthRole =
+  | "adviser"
+  | "auditor"
+  | "company_representative"
+  | "student";
 
 export interface AuthRoleUser {
   email: string;
@@ -49,20 +53,20 @@ export const AUTH_ROLE_USERS: AuthRoleUser[] = [
   {
     email: "rafael.mendoza@catalyst.seed",
     givenName: "Rafael",
-    home: "/employer",
+    home: "/company-representative",
     name: "Rafael Mendoza",
     password: "RoleEmployer1234!",
-    role: "employer",
+    role: "company_representative",
     slug: "e2e-role-employer",
     surname: "Mendoza",
   },
   {
     email: "denise.villanueva@catalyst.seed",
     givenName: "Denise",
-    home: "/company-manager",
+    home: "/auditor",
     name: "Denise Villanueva",
     password: "RoleManager1234!",
-    role: "company_manager",
+    role: "auditor",
     slug: "e2e-role-company-manager",
     surname: "Villanueva",
   },
@@ -98,6 +102,9 @@ export const seedAuthRolesFixture = async (databaseUrl: string) => {
 
       const fields = {
         archivedAt: null,
+        birthday: new Date("2003-04-05"),
+        gender: "Female",
+        phoneNumber: "09171234567",
         banned: false,
         email: entry.email,
         emailVerified: true,

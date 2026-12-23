@@ -27,13 +27,22 @@ export const completeStudentOnboarding = Effect.fn(
 
   const summary = onboardingSummaryOf(snapshot);
 
+  const fieldErrors: ProfileValidationError["fieldErrors"] = {};
+
+  if (snapshot.account.birthday === null) {
+    fieldErrors["birthday"] = "enter_valid_birthday";
+  }
+
+  if ((snapshot.account.gender ?? "").trim() === "") {
+    fieldErrors["gender"] = "enter_gender";
+  }
+
   if (summary.phoneNumber.length === 0) {
-    return yield* new ProfileValidationError({
-      fieldErrors: {
-        phoneNumber: "phone_number_required_onboarding",
-      },
-      transient: false,
-    });
+    fieldErrors["phoneNumber"] = "phone_number_required_onboarding";
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    return yield* new ProfileValidationError({ fieldErrors, transient: false });
   }
 
   return summary;

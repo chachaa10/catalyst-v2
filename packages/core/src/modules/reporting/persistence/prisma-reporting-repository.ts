@@ -64,8 +64,6 @@ import {
   accreditationCompanySchema,
   archiveAuditEventSchema,
   archivedAuditRecordSchema,
-  archivedPlacementItemSchema,
-  archivedPlacementRecordSchema,
   archivedSectionItemSchema,
   archivedSectionRecordSchema,
   archivedTermItemSchema,
@@ -127,9 +125,6 @@ const terminalPlacementStatuses = [
   "cancelled",
 ] as const;
 
-const isTerminalStatus = (status: string) =>
-  status === "completed" || status === "terminated" || status === "cancelled";
-
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
 
@@ -169,26 +164,6 @@ const dateRange = (
   }
 
   return lte === undefined ? undefined : { lte };
-};
-
-const inRange = (value: Date | null, range: DateRange | undefined) => {
-  if (range === undefined) {
-    return true;
-  }
-
-  if (value === null) {
-    return false;
-  }
-
-  if (range.gte !== undefined && value < range.gte) {
-    return false;
-  }
-
-  if (range.lte !== undefined && value > range.lte) {
-    return false;
-  }
-
-  return true;
 };
 
 const maxIso = (values: readonly (Date | null)[]) => {
@@ -1050,7 +1025,7 @@ interface AccreditationCompanyLike {
 
 interface AccreditationRow {
   accreditationEndsAt: string | null;
-  company_manager: string;
+  auditor: string;
   caseStatus: string;
   company: string;
   moaEndsAt: string | null;
@@ -1111,7 +1086,7 @@ const accreditationRowsFor = (
     for (const combo of accreditationCombosFor(company).values()) {
       rows.push({
         accreditationEndsAt: isoDay(company.verifiedAt),
-        company_manager: managerName,
+        auditor: managerName,
         caseStatus,
         company: company.registeredName,
         moaEndsAt: null,
@@ -1927,47 +1902,6 @@ const archiveSectionItems = async (db: Db, range: DateRange | undefined) => {
   );
 };
 
-const placementArchiveDate = (placement: {
-  completedAt: Date | null;
-  endedAt: Date | null;
-  updatedAt: Date;
-}) => placement.completedAt ?? placement.endedAt ?? placement.updatedAt;
-
-const archivePlacementItems = async (db: Db, range: DateRange | undefined) => {
-  const placements = await db.placement.findMany({
-    include: {
-      company: { select: { registeredName: true } },
-      student: {
-        select: {
-          name: true,
-          studentProfile: { select: { studentId: true } },
-        },
-      },
-    },
-    orderBy: { updatedAt: "desc" },
-    where: { status: { in: [...terminalPlacementStatuses] } },
-  });
-
-  const decodedPlacements = Result.all(
-    placements.map((row) => decodeRowResult(archivedPlacementItemSchema, row))
-  );
-
-  return decodedPlacements.pipe(
-    Result.map((decoded) =>
-      decoded
-        .filter((placement) => inRange(placementArchiveDate(placement), range))
-        .map((placement) => ({
-          archivedAt: placementArchiveDate(placement).toISOString(),
-          href: `/admin/placements/${placement.slug}`,
-          id: placement.slug,
-          subtitle: `${placement.student.studentProfile?.studentId ?? ""} · ${placement.company.registeredName}`,
-          title: placement.student.name,
-          type: "placement" as const,
-        }))
-    )
-  );
-};
-
 const archiveAuditItems = async (db: Db, range: DateRange | undefined) => {
   const where: Prisma.AuditLogWhereInput = {};
 
@@ -2015,10 +1949,6 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
       type === "all" || type === "audit"
         ? await archiveAuditItems(db, range)
         : Result.succeed([] satisfies ArchiveItem[]),
-    placement:
-      type === "all" || type === "placement"
-        ? await archivePlacementItems(db, range)
-        : Result.succeed([] satisfies ArchiveItem[]),
     section:
       type === "all" || type === "section"
         ? await archiveSectionItems(db, range)
@@ -2034,7 +1964,6 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
       const rows: ArchiveItem[] = [
         ...archiveItems.term,
         ...archiveItems.section,
-        ...archiveItems.placement,
         ...archiveItems.audit,
       ];
 
@@ -2045,128 +1974,6 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
       return { rowCount: rows.length, rows };
     })
   );
-};
-
-interface ArchivedPlacementLike {
-  readonly company: { readonly registeredName: string };
-  readonly completedAt: Date | null;
-  readonly documentSubmissions: readonly {
-    readonly approvedVersionId: bigint | null;
-  }[];
-  readonly endedAt: Date | null;
-  readonly enrollment: { readonly term: TermLike } | null;
-  readonly officialCompletionDate: Date | null;
-  readonly officialStartDate: Date | null;
-  readonly program: { readonly abbreviation: string };
-  readonly requiredHoursSnapshot: number;
-  readonly slug: string;
-  readonly status: string;
-  readonly student: {
-    readonly name: string;
-    readonly studentProfile: { readonly studentId: string } | null;
-  };
-  readonly updatedAt: Date;
-  readonly weeklyReports: readonly {
-    readonly supportingFileId: bigint | null;
-  }[];
-}
-
-const toArchivedPlacementRecord = (placementInput: ArchivedPlacementLike) =>
-  Result.map(
-    decodeRowResult(archivedPlacementRecordSchema, placementInput),
-    (placement) => {
-      const documents =
-        placement.weeklyReports.filter(
-          (report) => report.supportingFileId !== null
-        ).length +
-        placement.documentSubmissions.filter(
-          (submission) => submission.approvedVersionId !== null
-        ).length;
-
-      return {
-        archivedAt: placementArchiveDate(placement).toISOString(),
-        children: [
-          {
-            label: "Document submissions",
-            value: `${placement.documentSubmissions.length} on file`,
-          },
-          {
-            label: "Weekly reports",
-            value: `${placement.weeklyReports.length} on file`,
-          },
-          { label: "Documents", value: `${documents} on file` },
-        ],
-        fields: [
-          { label: "Student", value: placement.student.name },
-          {
-            label: "Student ID",
-            value: placement.student.studentProfile?.studentId ?? "",
-          },
-          { label: "Company", value: placement.company.registeredName },
-          {
-            label: "Program",
-            value: placement.program.abbreviation.toUpperCase(),
-          },
-          {
-            label: "Term",
-            value: placement.enrollment?.term
-              ? termCodeFor(placement.enrollment.term)
-              : "",
-          },
-          {
-            label: "Period",
-            value: `${isoDayOrEmpty(placement.officialStartDate)} to ${isoDayOrEmpty(placement.officialCompletionDate ?? placement.endedAt)}`,
-          },
-          {
-            label: "Course hours",
-            value: String(placement.requiredHoursSnapshot),
-          },
-          { label: "Status", value: humanLabel(placement.status) },
-        ],
-        id: placement.slug,
-        title: `${placement.student.name} at ${placement.company.registeredName}`,
-        type: "placement",
-      } satisfies ArchiveRecord;
-    }
-  );
-
-const readArchivedPlacement = async (db: Db, id: string) => {
-  const placementRow = await db.placement.findUnique({
-    include: {
-      company: { select: { registeredName: true } },
-      documentSubmissions: { select: { approvedVersionId: true } },
-      enrollment: {
-        select: {
-          term: { select: { academicYear: true, semester: true } },
-        },
-      },
-      program: { select: { abbreviation: true } },
-      student: {
-        select: {
-          name: true,
-          studentProfile: { select: { studentId: true } },
-        },
-      },
-      weeklyReports: { select: { supportingFileId: true } },
-    },
-    where: { slug: id },
-  });
-
-  if (placementRow === null) {
-    return Result.succeed(null);
-  }
-
-  const decoded = decodeRowResult(archivedPlacementRecordSchema, placementRow);
-
-  if (Result.isFailure(decoded)) {
-    return Result.fail(decoded.failure);
-  }
-
-  if (!isTerminalStatus(decoded.success.status)) {
-    return Result.succeed(null);
-  }
-
-  return toArchivedPlacementRecord(decoded.success);
 };
 
 const readArchivedTerm = async (db: Db, id: string) => {
@@ -2315,9 +2122,7 @@ const readArchiveRecordData = async (
 ) => {
   let result: Result.Result<ArchiveRecord | null, RowDecodeError>;
 
-  if (input.type === "placement") {
-    result = await readArchivedPlacement(db, input.id);
-  } else if (input.type === "term") {
+  if (input.type === "term") {
     result = await readArchivedTerm(db, input.id);
   } else if (input.type === "section") {
     result = await readArchivedSection(db, input.id);

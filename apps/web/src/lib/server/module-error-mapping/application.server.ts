@@ -380,6 +380,9 @@ const notificationUnavailableCopy: Record<
   string
 > = {
   mail_delivery_failed: "The email was not sent. Try again later.",
+  mail_auth_failed:
+    "The email service could not sign in. Ask an administrator to check the mail settings.",
+  mail_quota_exceeded: "The email sending limit was reached. Try again later.",
   mailer_not_configured:
     "The email service is not configured. Ask an administrator to check the mail settings.",
 };
@@ -448,8 +451,7 @@ export const mapNotificationFailure = (error: NotificationError) => {
 
 const identityValidationCopy: Record<IdentityValidationReason, string> = {
   choose_a_session_to_sign_out: "Choose a session to sign out.",
-  choose_an_adviser_company_manager_or_admin_role:
-    "Choose an adviser, company manager, or admin role.",
+  choose_an_invitation_role: "Choose an OJT Adviser or Company Auditor.",
   enter_a_valid_email: "Enter a valid email.",
   enter_the_name: "Enter the name.",
   global_scope_does_not_take_a_scope_id:
@@ -491,7 +493,7 @@ const identityConflictCopy: Record<IdentityConflictReason, string> = {
   this_account_is_already_active: "This account is already active.",
   this_account_is_already_deactivated: "This account is already deactivated.",
   this_role_is_already_active: "This role is already active.",
-  two_active_admins_already_exist: "Two active admins already exist.",
+  an_active_admin_already_exists: "An active Admin already exists.",
   you_cannot_deactivate_the_last_active_admin:
     "You cannot deactivate the last active admin.",
 };

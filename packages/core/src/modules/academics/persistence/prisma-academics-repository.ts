@@ -300,7 +300,7 @@ const ensurePrograms = async (client: Client, institutionId: bigint) => {
             status: "active",
             totalYearLevels: 4,
           },
-          update: { name: program.name },
+          update: {},
           where: { slug: program.code },
         })
     )

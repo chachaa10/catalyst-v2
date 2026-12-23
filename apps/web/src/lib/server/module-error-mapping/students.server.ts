@@ -139,6 +139,7 @@ const studentProfileFieldCopy: Record<ProfileFieldErrorReason, string> = {
   enter_given_name: "Enter the given name.",
   enter_phone_number: "Enter your phone number.",
   enter_surname: "Enter the surname.",
+  enter_gender: "Enter your gender.",
   enter_valid_birthday: "Enter a valid birthday in YYYY-MM-DD format.",
   enter_valid_email_address: "Enter a valid email address.",
   enter_valid_phone_number: "Enter a valid phone number. Use 7 to 15 digits.",
@@ -306,13 +307,13 @@ const internshipNotFoundCopy: Record<InternshipNotFoundReason, string> = {
 const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
   action_not_allowed: "You do not have permission for this action.",
   company_review_missing:
-    "The Company Manager has not seen the company registration evidence.",
+    "The Company Auditor has not seen the company registration evidence.",
   company_review_open:
-    "The Company Manager is still reviewing the company registration.",
+    "The Company Auditor is still reviewing the company registration.",
   company_review_rejected:
-    "The Company Manager rejected the company registration. Correct the evidence.",
+    "The Company Auditor rejected the company registration. Correct the evidence.",
   company_review_returned:
-    "The Company Manager returned the company registration. Correct the evidence.",
+    "The Company Auditor returned the company registration. Correct the evidence.",
   company_suspended: "The school suspended recruitment for this company.",
   internship_discovery_belongs_to_the_student_account:
     "Internship discovery belongs to the student account.",
@@ -320,13 +321,13 @@ const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
     "An active company membership is needed to act for the company.",
   recruitment_not_allowed: "Recruitment is not allowed.",
   representative_review_missing:
-    "The Company Manager has not seen this representative's authority.",
+    "The Company Auditor has not seen this representative's authority.",
   representative_review_open:
-    "The Company Manager is still reviewing this representative's authority.",
+    "The Company Auditor is still reviewing this representative's authority.",
   representative_review_rejected:
-    "The Company Manager rejected this representative's authority.",
+    "The Company Auditor rejected this representative's authority.",
   representative_review_returned:
-    "The Company Manager returned this representative's authority. Correct the evidence.",
+    "The Company Auditor returned this representative's authority. Correct the evidence.",
   the_posting_belongs_to_another_company:
     "The posting belongs to another company.",
 };
@@ -633,6 +634,8 @@ const requestDatabaseCopy: Record<RequestDatabaseReason, string> = {
     "Could not submit the correction request.",
   could_not_submit_the_placement_request:
     "Could not submit the placement request.",
+  could_not_verify_the_email_address:
+    "Could not verify your new email address.",
   could_not_withdraw_the_request: "Could not withdraw the request.",
 };
 
@@ -681,14 +684,14 @@ const verificationValidationCopy: Record<VerificationValidationReason, string> =
     attach_at_least_one_evidence_file: "Attach at least one evidence file.",
     attach_only_your_own_evidence_files: "Attach only your own evidence files.",
     attach_too_many_evidence_files: "Attach 5 files or fewer.",
-    choose_an_company_manager: "Choose an company_manager.",
-    choose_an_company_manager_account: "Choose an company_manager account.",
+    choose_an_company_manager: "Choose an auditor.",
+    choose_an_company_manager_account: "Choose an auditor account.",
     choose_the_evidence_files_again: "Choose the evidence files again.",
     missing_revision:
       "Reload the request. The decision needs the copy that waits for a check.",
     the_account_holds_no_company_scope: "The account holds no company scope.",
     the_case_already_holds_this_company_manager:
-      "The case already holds this company_manager.",
+      "The case already holds this auditor.",
     the_reason_is_needed: "The reason is needed.",
     the_reviewer_account_is_invalid: "The reviewer account is invalid.",
     the_submitting_account_is_invalid: "The submitting account is invalid.",
@@ -707,35 +710,35 @@ const verificationNotFoundCopy: Record<VerificationNotFoundReason, string> = {
 const verificationForbiddenCopy: Record<VerificationForbiddenReason, string> = {
   action_not_allowed: "You do not have permission for this action.",
   company_review_missing:
-    "The Company Manager has not seen the company registration evidence.",
+    "The Company Auditor has not seen the company registration evidence.",
   company_review_open:
-    "The Company Manager is still reviewing the company registration.",
+    "The Company Auditor is still reviewing the company registration.",
   company_review_rejected:
-    "The Company Manager rejected the company registration. Correct the evidence.",
+    "The Company Auditor rejected the company registration. Correct the evidence.",
   company_review_returned:
-    "The Company Manager returned the company registration. Correct the evidence.",
+    "The Company Auditor returned the company registration. Correct the evidence.",
   company_suspended: "The school suspended recruitment for this company.",
   membership_inactive:
     "An active company membership is needed to act for the company.",
   only_a_company_manager_can_claim_a_request:
-    "Only a Company Manager can claim a request.",
+    "Only a Company Auditor can claim a request.",
   only_a_company_manager_can_decide_a_request:
-    "Only a Company Manager can decide a request.",
+    "Only a Company Auditor can decide a request.",
   only_a_company_manager_can_declare_a_conflict:
-    "Only a Company Manager can declare a conflict.",
+    "Only a Company Auditor can declare a conflict.",
   only_an_admin_can_assign_a_request: "Only an Admin can assign a request.",
   only_the_company_manager_can_read_the_review_evidence:
-    "Only the Company Manager can read the review evidence.",
+    "Only the Company Auditor can read the review evidence.",
   recruitment_is_not_allowed: "Recruitment is not allowed.",
   recruitment_not_allowed: "Recruitment is not allowed.",
   representative_review_missing:
-    "The Company Manager has not seen this representative's authority.",
+    "The Company Auditor has not seen this representative's authority.",
   representative_review_open:
-    "The Company Manager is still reviewing this representative's authority.",
+    "The Company Auditor is still reviewing this representative's authority.",
   representative_review_rejected:
-    "The Company Manager rejected this representative's authority.",
+    "The Company Auditor rejected this representative's authority.",
   representative_review_returned:
-    "The Company Manager returned this representative's authority. Correct the evidence.",
+    "The Company Auditor returned this representative's authority. Correct the evidence.",
 };
 
 const verificationConflictCopy: Record<VerificationConflictReason, string> = {
@@ -763,7 +766,7 @@ const verificationDatabaseCopy: Record<VerificationDatabaseReason, string> = {
   could_not_read_the_case: "Could not read the case.",
   could_not_read_the_clearance: "Could not read the clearance.",
   could_not_read_the_company_manager_accounts:
-    "Could not read the company_manager accounts.",
+    "Could not read the auditor accounts.",
   could_not_read_the_evidence_file: "Could not read the evidence file.",
   could_not_read_the_request: "Could not read the request.",
   could_not_read_the_requests: "Could not read the requests.",

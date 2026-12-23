@@ -38,8 +38,10 @@ export const GET = (async ({ locals, params, url }) => {
     error(503, failure.message);
   }
 
-  return await privateFileDownload({
+  return privateFileDownload({
     fileName: result.value.fileName,
+    role: actor.role,
     storageKey: result.value.storageKey,
+    userId: actor.userId,
   });
 }) satisfies RequestHandler;

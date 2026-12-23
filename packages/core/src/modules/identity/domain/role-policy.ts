@@ -3,8 +3,8 @@ import type { Role, ScopeType } from "@core/shared/roles";
 const scopesByRole: Record<Role, readonly ScopeType[]> = {
   admin: ["global"],
   adviser: ["institution"],
-  company_manager: ["institution", "program"],
-  employer: ["company"],
+  auditor: ["institution", "program"],
+  company_representative: ["company"],
   student: ["program"],
 };
 

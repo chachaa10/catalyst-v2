@@ -124,7 +124,7 @@ export default defineConfig({
             ...componentTests,
           ],
           include: tests,
-          isolate: false,
+          isolate: true,
           name: "unit",
           pool: "threads",
         },

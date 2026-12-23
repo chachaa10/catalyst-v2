@@ -2,8 +2,8 @@ import { Schema } from "effect";
 
 const userRoleSchema = Schema.Literals([
   "admin",
-  "company_manager",
-  "employer",
+  "auditor",
+  "company_representative",
   "student",
   "adviser",
 ]);

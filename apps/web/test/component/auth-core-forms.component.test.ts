@@ -97,6 +97,7 @@ interface LoginPageData {
 }
 
 interface ResetPageData {
+  assisted: boolean;
   token: string;
 }
 
@@ -125,7 +126,7 @@ interface ResetFormData {
 
 const loginData: LoginPageData = { reset: false, verify: false };
 
-const resetData: ResetPageData = { token: "a-token" };
+const resetData: ResetPageData = { assisted: false, token: "a-token" };
 
 const policyMessage =
   "Use at least 8 characters with one number and one symbol.";
@@ -232,7 +233,7 @@ const renderForgotWithEmailError = () =>
 
 const renderResetWithBothErrors = () =>
   render(ResetPasswordPage, {
-    props: { data: resetData, form: resetBothErrorsForm() },
+    props: { data: resetData, form: resetBothErrorsForm(), params: {} },
   });
 
 describe("auth core form field errors", () => {

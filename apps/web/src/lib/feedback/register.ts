@@ -252,15 +252,15 @@ export const feedback = {
     success: "The file opens in the viewer.",
   },
   assignCompanyManager: {
-    action: "Assign an company_manager",
+    action: "Assign an auditor",
     announce: "Case assigned.",
     failure: "The case was not assigned. `<reason>`. [Retry]",
     id: "ADM-AF-034",
     screen: "ADM-SC-018",
-    success: "Case assigned to `<name>`. The company_manager is told.",
+    success: "Case assigned to `<name>`. The auditor is told.",
   },
   reassignCompanyManager: {
-    action: "Reassign an company_manager",
+    action: "Reassign an auditor",
     announce: "Case reassigned.",
     failure: "The case was not reassigned. `<reason>`. [Retry]",
     id: "ADM-AF-035",
@@ -274,7 +274,7 @@ export const feedback = {
       "The case was not reopened. The case is not submitted. [View the case]",
     id: "ADM-AF-036",
     screen: "ADM-SC-018",
-    success: "Case reopened. The company_manager is told.",
+    success: "Case reopened. The auditor is told.",
   },
   endPlacement: {
     action: "End a placement",

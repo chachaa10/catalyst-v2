@@ -1,8 +1,8 @@
 export const roleKeys = [
   "admin",
   "adviser",
-  "company_manager",
-  "employer",
+  "auditor",
+  "company_representative",
   "student",
 ] as const;
 
@@ -11,8 +11,8 @@ export type RoleKey = (typeof roleKeys)[number];
 export const roleLabels: Record<RoleKey, string> = {
   admin: "Admin",
   adviser: "OJT Adviser",
-  company_manager: "Company Manager",
-  employer: "Employer",
+  auditor: "Company Auditor",
+  company_representative: "Company Representative",
   student: "Student",
 };
 
@@ -77,6 +77,7 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [
         page("/admin/students", "Students"),
         page("/admin/staff", "Staff accounts"),
+        page("/admin/corrections", "Account corrections"),
         page("/admin/permissions", "Permission matrix"),
       ],
     },
@@ -92,16 +93,11 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       ],
     },
     {
-      href: "/admin/placements",
+      href: "/admin/audit",
       icon: "clipboard-list",
       id: "records",
       label: "Records",
-      pages: [
-        page("/admin/placements", "Placements"),
-        page("/admin/audit", "Audit trail"),
-        page("/admin/reports", "Reports"),
-        page("/admin/data-requests", "Data requests"),
-      ],
+      pages: [page("/admin/audit", "Audit trail")],
     },
   ],
   adviser: [
@@ -148,57 +144,60 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [page("/adviser/programs", "Program hours target")],
     },
   ],
-  company_manager: [
+  auditor: [
     {
-      href: "/company-manager",
+      href: "/auditor",
       icon: "layout-dashboard",
       id: "home",
       label: "Home",
-      pages: [page("/company-manager", "Home")],
+      pages: [page("/auditor", "Home")],
     },
     {
-      href: "/company-manager/queue",
+      href: "/auditor/queue",
       icon: "inbox",
       id: "reviews",
       label: "Reviews",
-      pages: [page("/company-manager/queue", "Review requests")],
+      pages: [
+        page("/auditor/queue", "Review requests"),
+        page("/auditor/corrections", "Account corrections"),
+      ],
     },
   ],
-  employer: [
+  company_representative: [
     {
-      href: "/employer",
+      href: "/company-representative",
       icon: "layout-dashboard",
       id: "home",
       label: "Home",
-      pages: [page("/employer", "Home")],
+      pages: [page("/company-representative", "Home")],
     },
     {
-      href: "/employer/company",
+      href: "/company-representative/company",
       icon: "building",
       id: "company",
       label: "Company",
-      pages: [page("/employer/company", "Company record")],
+      pages: [page("/company-representative/company", "Company record")],
     },
     {
-      href: "/employer/postings",
+      href: "/company-representative/postings",
       icon: "briefcase",
       id: "openings",
       label: "Openings",
-      pages: [page("/employer/postings", "Openings")],
+      pages: [page("/company-representative/postings", "Openings")],
     },
     {
-      href: "/employer/applications",
+      href: "/company-representative/applications",
       icon: "file-text",
       id: "applications",
       label: "Applications",
-      pages: [page("/employer/applications", "Applications")],
+      pages: [page("/company-representative/applications", "Applications")],
     },
     {
-      href: "/employer/placements",
+      href: "/company-representative/placements",
       icon: "users",
       id: "hosted",
       label: "Hosted students",
-      pages: [page("/employer/placements", "Hosted students")],
+      pages: [page("/company-representative/placements", "Hosted students")],
     },
   ],
   student: [
@@ -258,11 +257,11 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],
-  company_manager: [
+  auditor: [
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],
-  employer: [
+  company_representative: [
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
   ],
@@ -273,7 +272,31 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
   ],
 };
 
-export const accountUtilities = (role: RoleKey) => utilitiesForRole[role];
+const accountPaths: Record<RoleKey, { profile: string; security: string }> = {
+  admin: {
+    profile: "/admin/settings/profile",
+    security: "/admin/settings/security",
+  },
+  adviser: { profile: "/adviser/profile", security: "/adviser/security" },
+  auditor: { profile: "/auditor/profile", security: "/auditor/security" },
+  company_representative: {
+    profile: "/company-representative/profile",
+    security: "/company-representative/security",
+  },
+  student: { profile: "/student/profile", security: "/student/security" },
+};
+
+export const accountPathsFor = (role: RoleKey) => accountPaths[role];
+
+export const accountUtilities = (role: RoleKey) => {
+  const paths = accountPathsFor(role);
+
+  return [
+    page(paths.profile, "Profile"),
+    page(paths.security, "Account security"),
+    ...utilitiesForRole[role],
+  ];
+};
 
 const isWithin = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);

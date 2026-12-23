@@ -187,24 +187,16 @@ const accountBatchSchema = Schema.Struct({
     Schema.Struct({
       email: Schema.String,
       name: Schema.String,
-      password: Schema.String,
       studentId: Schema.String,
     })
   ),
   skipped: Schema.Array(Schema.Struct({ reason: Schema.String })),
 });
 
-export type StudentAccountMailer = (input: {
-  email: string;
-  name: string;
-  password: string;
-  studentId: string;
-}) => Promise<boolean>;
-
 export const createStudentAccountsWithMail = async (
   actor: Actor,
   profileIds: readonly string[],
-  mailer: StudentAccountMailer
+  releaseAt?: Date
 ) => {
   if (profileIds.length === 0) {
     return {
@@ -215,7 +207,7 @@ export const createStudentAccountsWithMail = async (
   }
 
   const result = await runServerEffect(
-    createStudentAccounts({ actor, profileIds: [...profileIds] })
+    createStudentAccounts({ actor, profileIds: [...profileIds], releaseAt })
   );
 
   if (!result.ok) {
@@ -234,23 +226,15 @@ export const createStudentAccountsWithMail = async (
     };
   }
 
-  const created = await Promise.all(
-    parsed.value.created.map(async (row) => ({
-      email: row.email,
-      mailed: await mailer({
-        email: row.email,
-        name: row.name,
-        password: row.password,
-        studentId: row.studentId,
-      }),
-      studentId: row.studentId,
-    }))
-  );
+  const created = parsed.value.created.map((row) => ({
+    email: row.email,
+    studentId: row.studentId,
+  }));
 
   return {
     batch: {
       created: created.length,
-      mailed: created.filter((row) => row.mailed).length,
+      mailed: releaseAt === undefined ? created.length : 0,
       rows: created,
       skipped: parsed.value.skipped.length,
       total: created.length + parsed.value.skipped.length,

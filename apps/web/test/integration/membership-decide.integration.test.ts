@@ -20,7 +20,7 @@ const seedUser = async (
       givenName: input.name,
       institutionId,
       name: input.name,
-      role: "employer",
+      role: "company_representative",
       slug: input.slug,
       status: "active",
       surname: "Claimant",

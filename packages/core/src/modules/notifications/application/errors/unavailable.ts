@@ -2,7 +2,9 @@ import { Data } from "effect";
 
 export type NotificationUnavailableReason =
   | "mailer_not_configured"
-  | "mail_delivery_failed";
+  | "mail_auth_failed"
+  | "mail_delivery_failed"
+  | "mail_quota_exceeded";
 
 export class NotificationUnavailableError extends Data.TaggedError(
   "NotificationUnavailableError"

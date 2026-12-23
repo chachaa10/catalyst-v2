@@ -1,5 +1,6 @@
 import { fail, redirect } from "@sveltejs/kit";
 
+import { saveDisplayNameFromForm } from "#lib/features/account/settings.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import {
   removePhotoFromForm,
@@ -19,14 +20,31 @@ const sectionOf = (value: string | null) =>
   sections.find((section) => section === value) ?? "overview";
 
 export const load = (async ({ parent, url }) => {
-  const { actor } = await parent();
+  const { account, actor } = await parent();
   const section = sectionOf(url.searchParams.get("section"));
   const profile = await readProfilePage({ actor });
 
-  return { profile, section };
+  return { account, profile, section };
 }) satisfies PageServerLoad;
 
 export const actions = {
+  default: async ({ locals, request }) => {
+    await requireStudent(locals);
+
+    const outcome = await saveDisplayNameFromForm({
+      formData: await request.formData(),
+      headers: request.headers,
+    });
+
+    if (!outcome.ok) {
+      return fail(outcome.status, {
+        error: outcome.error,
+        fieldErrors: outcome.fieldErrors,
+      });
+    }
+
+    return { saved: outcome.value };
+  },
   removePhoto: async ({ cookies, locals }) => {
     const actor = await requireStudent(locals);
     const outcome = await removePhotoFromForm({ actor });

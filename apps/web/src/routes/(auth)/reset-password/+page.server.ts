@@ -1,10 +1,12 @@
 import { PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy";
+import { replaceRecoveryPassword } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
 import { Schema } from "effect";
 
 import { resetPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { settle } from "#lib/settle.ts";
 import { auth } from "@/services";
 
@@ -21,7 +23,10 @@ export const load: ServerLoad = ({ locals, url }) => {
     redirect(307, "/");
   }
 
-  return { token: url.searchParams.get("token") ?? "" };
+  return {
+    assisted: url.searchParams.get("assisted") === "1",
+    token: url.searchParams.get("token") ?? "",
+  };
 };
 
 export const actions = {
@@ -54,6 +59,36 @@ export const actions = {
         error: undefined,
         errors: { confirmPassword: confirmError, password: passwordError },
       });
+    }
+
+    if (formData.has("temporaryPassword")) {
+      const result = await runServerEffect(
+        replaceRecoveryPassword({
+          temporaryPassword: valueOf(formData, "temporaryPassword"),
+          password,
+        })
+      );
+
+      if (!result.ok) {
+        return fail(500, {
+          done: false,
+          error: "The password could not be changed. Try again later.",
+          errors: undefined,
+        });
+      }
+
+      if (!result.value) {
+        return fail(400, {
+          done: false,
+          error: undefined,
+          errors: {
+            temporaryPassword:
+              "Enter a valid, unused temporary password and choose a different new password.",
+          },
+        });
+      }
+
+      return { done: true, error: undefined, errors: undefined };
     }
 
     if (!token) {

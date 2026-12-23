@@ -74,7 +74,7 @@ export const syncReportFilterValues = (
 export interface ReportDetailFilterFields {
   adviser: string;
   company: string;
-  company_manager: string;
+  auditor: string;
   from: string;
   program: string;
   sectionCourse: string;
@@ -93,7 +93,7 @@ export const hasReportDetailFilters = (input: ReportDetailFilterFields) =>
   Boolean(input.adviser) ||
   Boolean(input.company) ||
   Boolean(input.sectionCourse) ||
-  Boolean(input.company_manager) ||
+  Boolean(input.auditor) ||
   Boolean(input.from) ||
   Boolean(input.to);
 

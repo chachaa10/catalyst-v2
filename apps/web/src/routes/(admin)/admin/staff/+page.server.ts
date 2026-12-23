@@ -73,7 +73,7 @@ const matchesSearch = (row: StaffFact, search: string) => {
 
 const isException = (row: StaffFact) =>
   row.state === "deactivated" &&
-  (row.role === "adviser" || row.role === "company_manager");
+  (row.role === "adviser" || row.role === "auditor");
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();

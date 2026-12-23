@@ -17,7 +17,7 @@ import { inOrganizationsTransaction } from "./transaction";
 
 const requireEmployer = Effect.fn("organizations.requireEmployer")(
   function* requireEmployer(actor: Actor) {
-    if (actor.role !== "employer") {
+    if (actor.role !== "company_representative") {
       return yield* organizationsForbiddenError("employer_account_only");
     }
 

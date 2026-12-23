@@ -85,8 +85,8 @@ const threadSubjectTypeSchema = Schema.Literals([
 
 const userRoleSchema = Schema.Literals([
   "admin",
-  "company_manager",
-  "employer",
+  "auditor",
+  "company_representative",
   "student",
   "adviser",
 ]);
@@ -133,6 +133,10 @@ export const prefillUserRowSchema = Schema.Struct({
   gender: Schema.NullOr(Schema.String),
   givenName: Schema.String,
   middleName: Schema.NullOr(Schema.String),
+  role: userRoleSchema,
+  staffProfile: Schema.NullOr(
+    Schema.Struct({ employeeId: Schema.NullOr(Schema.String) })
+  ),
   studentProfile: Schema.NullOr(Schema.Struct({ studentId: Schema.String })),
   surname: Schema.String,
 });
@@ -293,6 +297,12 @@ export const studentUserRowSchema = Schema.Struct({
 export const adminUserRowSchema = Schema.Struct({
   id: Schema.BigInt,
   role: userRoleSchema,
+});
+
+export const correctionActorRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  role: userRoleSchema,
+  studentProfile: Schema.NullOr(Schema.Struct({ id: Schema.BigInt })),
 });
 
 export const complaintCreatedRowSchema = Schema.Struct({

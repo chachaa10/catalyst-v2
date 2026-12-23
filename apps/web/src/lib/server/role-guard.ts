@@ -32,8 +32,8 @@ export const guardRole = <User extends GuardUser>(
 const roleHome = {
   admin: "/admin",
   adviser: "/adviser",
-  company_manager: "/company-manager",
-  employer: "/employer",
+  auditor: "/auditor",
+  company_representative: "/company-representative",
   student: "/student",
 } as const satisfies Record<Role, string>;
 
@@ -56,18 +56,22 @@ const publicRoutes = new Set([
   "/files/[token]",
   "/forgot-password",
   "/login",
+  "/login/mfa",
   "/logout",
   "/privacy",
   "/reset-password",
-  "/sign-up/employer",
+  "/activate",
+  "/api/internal/email-worker",
+  "/sign-up/company-representative",
   "/terms-and-conditions",
+  "/verify-email",
 ]);
 
 const privatePrefixes = new Map<string, Role>([
   ["admin", "admin"],
   ["adviser", "adviser"],
-  ["company-manager", "company_manager"],
-  ["employer", "employer"],
+  ["auditor", "auditor"],
+  ["company-representative", "company_representative"],
   ["student", "student"],
 ]);
 

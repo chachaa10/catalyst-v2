@@ -14,7 +14,7 @@
 	import PasswordRequirements from "./password-requirements.svelte";
 
 	interface Props {
-		autocomplete: "current-password" | "new-password";
+		autocomplete: "current-password" | "new-password" | "one-time-code";
 		error?: string | undefined;
 		hideLabel?: string;
 		id: string;

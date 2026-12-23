@@ -123,3 +123,18 @@ export const readNewRequestOptions = Effect.fn(
 
   return options satisfies NewRequestOptions;
 });
+
+export const listAssignedCorrections = Effect.fn(
+  "requests.listAssignedCorrections"
+)(function* listAssignedCorrections(input: { actor: Actor }) {
+  if (input.actor.role !== "admin" && input.actor.role !== "auditor") {
+    return yield* requestForbiddenError("action_not_allowed");
+  }
+
+  const repository = yield* RequestsRepository;
+
+  return yield* repository.listAssignedCorrections({
+    actorId: input.actor.userId,
+    role: input.actor.role,
+  });
+});

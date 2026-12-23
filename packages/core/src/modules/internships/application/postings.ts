@@ -421,7 +421,10 @@ export const listPostings = Effect.fn("internships.listPostings")(
     const repository = yield* InternshipsRepository;
 
     const query: Parameters<typeof repository.listPostings>[0] = {
-      companyId: input.actor.role === "employer" ? input.actor.scopeId : null,
+      companyId:
+        input.actor.role === "company_representative"
+          ? input.actor.scopeId
+          : null,
       role: input.actor.role,
       scope: input.scope ?? "mine",
       search: input.search.trim(),
@@ -453,7 +456,7 @@ export const getPosting = Effect.fn("internships.getPosting")(
     }
 
     if (
-      input.actor.role === "employer" &&
+      input.actor.role === "company_representative" &&
       posting.companyId !== input.actor.scopeId
     ) {
       return yield* internshipForbiddenError(

@@ -4,7 +4,6 @@ import { expireOffers } from "@catalyst-v2/core/applications";
 import { purgeExpiredFiles } from "@catalyst-v2/core/documents";
 import {
   noticeRetrySchema,
-  relayDueNotices,
   retryNotice,
 } from "@catalyst-v2/core/notifications";
 import { readAdminHome } from "@catalyst-v2/core/reporting";
@@ -17,6 +16,7 @@ import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { readAdminSetup } from "#lib/server/admin/setup-facts.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { runEmailWorker } from "#lib/server/email-worker.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
@@ -110,7 +110,7 @@ export const actions = {
       return failWith(expired.error);
     }
 
-    const delivered = await runServerEffect(relayDueNotices({ now }));
+    const delivered = await runEmailWorker({ now });
 
     if (!delivered.ok) {
       return failWith(delivered.error);

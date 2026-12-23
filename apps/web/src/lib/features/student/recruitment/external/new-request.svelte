@@ -899,7 +899,7 @@
 						<Alert.Description>
 							{#each stepFeedback as entry, index (entry.source + index)}
 								<span class="block">
-									{entry.source === "adviser" ? "Adviser" : "Company Manager"}:
+									{entry.source === "adviser" ? "Adviser" : "Company Auditor"}:
 									{entry.message}
 									<span class="block text-xs text-muted-foreground">
 										Affected sections:
@@ -919,7 +919,7 @@
 							<h2 class="text-lg font-semibold">Step 1 · Company</h2>
 							<p class="mt-1 text-sm text-muted-foreground">
 								Search verified companies first. Choose an existing verified company
-								or propose a new one for Company Manager verification.
+								or propose a new one for Company Auditor verification.
 							</p>
 						</div>
 
@@ -1992,7 +1992,7 @@
 											{#each currentRequest.feedback as entry, index (entry.source + index)}
 												<li class="rounded-lg border border-state-warning-ink/30 bg-state-warning-soft p-3 text-sm">
 													<p class="font-medium">
-														{entry.source === "adviser" ? "Adviser" : "Company Manager"}
+														{entry.source === "adviser" ? "Adviser" : "Company Auditor"}
 													</p>
 													<p class="mt-0.5">{entry.message}</p>
 													<p class="mt-1 text-xs text-muted-foreground">

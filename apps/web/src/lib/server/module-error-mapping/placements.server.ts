@@ -159,7 +159,7 @@ const placementConflictCopy: Record<
   external_company_unavailable: () =>
     "The verified company is no longer available. Choose a verified company or propose a new one.",
   external_company_verification_invalid: () =>
-    "The company verification is no longer valid. Ask your adviser or Company Manager to review it again.",
+    "The company verification is no longer valid. Ask your adviser or Company Auditor to review it again.",
   external_concurrent_confirmation: () =>
     "Another placement or registration was confirmed at the same time. Reload and check your records.",
   external_draft_only_discardable: () =>

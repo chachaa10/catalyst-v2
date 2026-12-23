@@ -12,6 +12,7 @@ export type RequestDatabaseReason =
   | "could_not_submit_the_concern"
   | "could_not_submit_the_correction_request"
   | "could_not_submit_the_placement_request"
+  | "could_not_verify_the_email_address"
   | "could_not_withdraw_the_request";
 
 export class RequestDatabaseError extends Data.TaggedError(

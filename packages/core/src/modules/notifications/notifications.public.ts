@@ -35,6 +35,10 @@ export { sendQueuedNotices } from "./application/deliver-notices";
 
 export { relayDueNotices } from "./application/relay-notices";
 
+export { relayEmailJobs } from "./application/relay-email-jobs";
+
+export type { EmailJobSendResult } from "./application/relay-email-jobs";
+
 export type { NoticeSendResult } from "./application/deliver-notices";
 
 export { queueStudentNotice } from "./application/notice-outbox";
@@ -165,6 +169,29 @@ export type {
   StudentNotificationRecord,
   StudentNoticeView,
 } from "./domain/student-notices-types";
+
+export {
+  EmailQueue,
+  emailOutcomeLastError,
+  emailQueueRetryDecision,
+} from "./application/email-queue";
+
+export type {
+  EmailDeliveryOutcome,
+  EmailQueueServiceContract,
+  EmailRetryClass,
+} from "./application/email-queue";
+
+export { EmailQueueRepository } from "./application/ports/email-queue-repository";
+
+export type {
+  EmailQueueClaimInput,
+  EmailQueueJobRecord,
+  EmailQueueJobStatus,
+  EmailQueueOutcomeInput,
+  EmailQueueReleaseInput,
+  EmailQueueRepositoryContract,
+} from "./application/ports/email-queue-repository";
 
 export { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
 

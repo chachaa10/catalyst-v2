@@ -455,7 +455,7 @@ const isAllowed = async (
     return false;
   }
 
-  if (actor.role === "company_manager") {
+  if (actor.role === "auditor") {
     return owner.ownerType === "company";
   }
 
@@ -467,7 +467,7 @@ const isAllowed = async (
     return await adviserAllows(db, actorId, owner);
   }
 
-  if (actor.role === "employer") {
+  if (actor.role === "company_representative") {
     return await employerAllows(db, actorId, owner);
   }
 

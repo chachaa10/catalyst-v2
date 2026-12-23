@@ -3,12 +3,13 @@ import {
   notificationAddressPattern,
   noticeLeaseExpiresAt,
   noticeMaxAttempts,
-  noticeRetryAt,
 } from "@core/modules/notifications/domain/notification";
 import { Effect } from "effect";
 
+import { emailQueueRetryDecision } from "./email-queue";
 import { NoticeMailer } from "./ports/notice-mailer";
 import { NoticeRelayRepository } from "./ports/notice-relay-repository";
+import type { NoticeRelayRepositoryContract } from "./ports/notice-relay-repository";
 import { inNotificationTransaction } from "./transaction";
 
 export interface NoticeSendResult {
@@ -21,29 +22,43 @@ const noticeSendLimit = 50;
 
 const reasonMaxLength = 200;
 
+const quotaPattern = /quota|daily.?limit|rate.?limit|sending.?limit/iu;
+
 export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
-  function* relayDueNotices(input: { limit?: number; now: Date }) {
+  function* relayDueNotices(input: {
+    dailyLimit?: number;
+    limit?: number;
+    now: Date;
+  }) {
     const repository = yield* NoticeRelayRepository;
     const mailer = yield* NoticeMailer;
     const { now } = input;
     const leaseExpiresAt = noticeLeaseExpiresAt(now);
 
+    const claimInput: Parameters<
+      NoticeRelayRepositoryContract["claimDueJobs"]
+    >[0] = {
+      leaseExpiresAt,
+      limit: Math.min(
+        Math.max(input.limit ?? noticeSendLimit, 1),
+        noticeSendLimit
+      ),
+      now,
+    };
+
+    if (input.dailyLimit !== undefined) {
+      claimInput.dailyLimit = input.dailyLimit;
+    }
+
     const jobs = yield* inNotificationTransaction(
       "read_notice_queue",
-      repository.claimDueJobs({
-        leaseExpiresAt,
-        limit: Math.min(
-          Math.max(input.limit ?? noticeSendLimit, 1),
-          noticeSendLimit
-        ),
-        now,
-      })
+      repository.claimDueJobs(claimInput)
     );
 
     let sent = 0;
     let failed = 0;
 
-    for (const job of jobs) {
+    for (const [index, job] of jobs.entries()) {
       if (!notificationAddressPattern.test(job.recipientEmail)) {
         yield* inNotificationTransaction(
           "record_notice_delivery",
@@ -71,12 +86,18 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         )
         .pipe(
           Effect.match({
-            onFailure: (error) =>
-              ({
-                error: (error.detail ?? error.reason).slice(0, reasonMaxLength),
+            onFailure: (error) => {
+              const errorText = error.detail ?? error.reason;
+
+              return {
+                error: errorText.slice(0, reasonMaxLength),
                 ok: false,
+                quota:
+                  error.reason === "mail_quota_exceeded" ||
+                  quotaPattern.test(errorText),
                 transient: error.transient,
-              }) as const,
+              } as const;
+            },
             onSuccess: () => ({ ok: true }) as const,
           })
         );
@@ -97,21 +118,53 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         continue;
       }
 
-      if (outcome.transient && job.attempts < noticeMaxAttempts) {
+      if (outcome.quota) {
+        const decision = emailQueueRetryDecision({
+          attempt: job.attempts,
+          maxAttempts: noticeMaxAttempts,
+          now,
+          outcome: "quota",
+          retryClass: "notice",
+        });
+
         yield* inNotificationTransaction(
           "record_notice_delivery",
           repository.recordJobOutcome({
-            error: outcome.error,
+            error: "quota",
             id: job.id,
             leaseExpiresAt: job.leaseExpiresAt,
-            nextAttemptAt: noticeRetryAt({ attempt: job.attempts, now }),
+            nextAttemptAt: decision.nextAttemptAt,
             now,
-            status: "retry",
+            status: decision.status,
           })
         );
+
+        const remaining = jobs
+          .slice(index + 1)
+          .map((remainingJob) => remainingJob.id);
+
+        if (remaining.length > 0) {
+          yield* inNotificationTransaction(
+            "record_notice_delivery",
+            repository.releaseClaimed({
+              ids: remaining,
+              leaseExpiresAt,
+              now,
+            })
+          );
+        }
+
         failed += 1;
-        continue;
+        break;
       }
+
+      const decision = emailQueueRetryDecision({
+        attempt: job.attempts,
+        maxAttempts: noticeMaxAttempts,
+        now,
+        outcome: outcome.transient ? "transient" : "failed",
+        retryClass: "notice",
+      });
 
       yield* inNotificationTransaction(
         "record_notice_delivery",
@@ -119,9 +172,9 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
           error: outcome.error,
           id: job.id,
           leaseExpiresAt: job.leaseExpiresAt,
-          nextAttemptAt: null,
+          nextAttemptAt: decision.nextAttemptAt,
           now,
-          status: "failed",
+          status: decision.status,
         })
       );
       failed += 1;

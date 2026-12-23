@@ -1,13 +1,19 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 import { consumeRateLimit, parseFullName, RATE_LIMITS } from "@catalyst-v2/db";
 import type { Database } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { Cause, Data, Effect, Result, Schema } from "effect";
+import { twoFactor } from "better-auth/plugins/two-factor";
+import { Cause, Data, Effect, Option, Predicate, Result, Schema } from "effect";
 
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy.js";
 
-export type AuthEmailKind = "password-reset" | "verification";
+export type AuthEmailKind =
+  | "password-reset"
+  | "verification"
+  | "two-factor-otp";
 
 export interface AuthEmailContent {
   html: string;
@@ -16,6 +22,7 @@ export interface AuthEmailContent {
 }
 
 export type RenderAuthEmail = (input: {
+  code?: string | undefined;
   kind: AuthEmailKind;
   name: string;
   to: string;
@@ -31,6 +38,129 @@ const passwordBodySchema = Schema.Struct({
   password: Schema.optional(Schema.String),
 });
 
+const emailBodySchema = Schema.Struct({
+  email: Schema.String,
+});
+
+const twoFactorMethodBodySchema = Schema.Struct({
+  method: Schema.optional(Schema.String),
+});
+
+export const MFA_ENROLLMENT_HEADER = "x-catalyst-mfa-enrollment";
+
+const MFA_SETUP_IDENTIFIER_PREFIX = "catalyst-mfa-setup:";
+
+export const mfaEnrollmentToken = (secret: string) =>
+  createHmac("sha256", secret)
+    .update("catalyst-admin-totp-enrollment-v1")
+    .digest("hex");
+
+const tokensMatch = (left: string, right: string) => {
+  const a = Buffer.from(left, "utf-8");
+  const b = Buffer.from(right, "utf-8");
+
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+interface HookContext {
+  context: {
+    authCookies: {
+      sessionToken: { name: string };
+    };
+    createAuthCookie: (name: string) => { name: string };
+    secret: string;
+  };
+  getSignedCookie: (
+    name: string,
+    secret: string
+  ) => Promise<string | false | null>;
+}
+
+interface HookUser {
+  email: string;
+  id: bigint;
+  role: "admin" | "adviser" | "auditor" | "company_representative" | "student";
+}
+
+interface AuthHookContext extends HookContext {
+  body: unknown;
+  headers?: { get: (name: string) => string | null } | null | undefined;
+  path: string;
+}
+
+type BeforeHandler = (ctx: AuthHookContext) => Promise<void> | void;
+
+const passwordPaths = new Set([
+  "/sign-up/email",
+  "/reset-password",
+  "/change-password",
+]);
+
+const rejectNonRoleMethod = (role: HookUser["role"], method = "totp") => {
+  if (role === "admin" && method !== "totp") {
+    throw new APIError("BAD_REQUEST", {
+      code: "TOTP_REQUIRED",
+      message: "Admin accounts must use an authenticator app.",
+    });
+  }
+
+  if (role !== "admin" && method !== "otp") {
+    throw new APIError("BAD_REQUEST", {
+      code: "EMAIL_OTP_REQUIRED",
+      message: "This account must use email verification codes.",
+    });
+  }
+};
+
+const rejectAdminEmailOtp = (user: HookUser | null) => {
+  if (user?.role === "admin") {
+    throw new APIError("BAD_REQUEST", {
+      code: "TOTP_REQUIRED",
+      message: "Admin accounts must use an authenticator app.",
+    });
+  }
+};
+
+const rejectAdminRecovery = (user: HookUser | null) => {
+  if (user !== null && user.role !== "admin") {
+    throw new APIError("BAD_REQUEST", {
+      code: "EMAIL_OTP_REQUIRED",
+      message: "This account must use email verification codes.",
+    });
+  }
+};
+
+const stripNameFromUpdateUser = (ctx: AuthHookContext) => {
+  const inputBody: unknown = ctx.body;
+
+  const parsedBody = Schema.decodeUnknownResult(
+    Schema.Record(Schema.String, Schema.Unknown)
+  )(inputBody);
+
+  if (Result.isSuccess(parsedBody)) {
+    ctx.body = Object.fromEntries(
+      Object.entries(parsedBody.success).filter(([key]) => key !== "name")
+    );
+  }
+};
+
+const enforcePasswordPolicy = (ctx: AuthHookContext) => {
+  const inputBody: unknown = ctx.body;
+  const body = Schema.decodeUnknownResult(passwordBodySchema)(inputBody);
+
+  const password = Result.isSuccess(body)
+    ? (body.success.newPassword ?? body.success.password)
+    : undefined;
+
+  const candidate = Schema.decodeUnknownResult(Schema.String)(password);
+
+  if (Result.isSuccess(candidate) && !isPasswordValid(candidate.success)) {
+    throw new APIError("BAD_REQUEST", {
+      message: PASSWORD_POLICY_MESSAGE,
+    });
+  }
+};
+
 export type SendEmail = (message: {
   html?: string;
   to: string;
@@ -45,8 +175,249 @@ export interface AuthConfig {
   sendEmail?: SendEmail;
 }
 
+const sessionTokenOf: (ctx: HookContext) => Promise<string | null> = async (
+  ctx
+) => {
+  const token = await ctx.getSignedCookie(
+    ctx.context.authCookies.sessionToken.name,
+    ctx.context.secret
+  );
+
+  return Predicate.isString(token) && token !== "" ? token : null;
+};
+
 export const createAuth = (env: AuthConfig, database: Database) => {
   const { renderEmail, sendEmail } = env;
+
+  const sessionUserOf: (ctx: HookContext) => Promise<HookUser | null> = async (
+    ctx
+  ) => {
+    const token = await sessionTokenOf(ctx);
+
+    if (token === null) {
+      return null;
+    }
+
+    const session = await database.session.findUnique({
+      select: {
+        user: {
+          select: { email: true, id: true, role: true },
+        },
+      },
+      where: { token },
+    });
+
+    return session?.user ?? null;
+  };
+
+  const challengeUserOf: (
+    ctx: HookContext
+  ) => Promise<HookUser | null> = async (ctx) => {
+    const cookie = ctx.context.createAuthCookie("two_factor");
+    const token = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+
+    if (!Predicate.isString(token) || token === "") {
+      return null;
+    }
+
+    const verification = await database.verification.findFirst({
+      orderBy: { id: "desc" },
+      select: { expiresAt: true, value: true },
+      where: { identifier: token },
+    });
+
+    if (
+      verification === null ||
+      verification.expiresAt.getTime() <= Date.now() ||
+      !/^\d+$/u.test(verification.value)
+    ) {
+      return null;
+    }
+
+    return await database.user.findUnique({
+      select: { email: true, id: true, role: true },
+      where: { id: BigInt(verification.value) },
+    });
+  };
+
+  const mfaUserOf: (ctx: HookContext) => Promise<HookUser | null> = async (
+    ctx
+  ) => {
+    const challengeUser = await challengeUserOf(ctx);
+
+    if (challengeUser !== null) {
+      return challengeUser;
+    }
+
+    return await sessionUserOf(ctx);
+  };
+
+  const assertAdminTotpEnrollment = (
+    user: {
+      twoFactorEnabled: boolean;
+      twoFactors: readonly { verified: boolean }[];
+    },
+    ctx: AuthHookContext
+  ) => {
+    const hasTotp = user.twoFactorEnabled && user.twoFactors.length > 0;
+
+    if (hasTotp) {
+      return;
+    }
+
+    const provided = ctx.headers?.get(MFA_ENROLLMENT_HEADER) ?? "";
+    const expected = mfaEnrollmentToken(env.BETTER_AUTH_SECRET);
+
+    if (!tokensMatch(provided, expected)) {
+      throw new APIError("FORBIDDEN", {
+        code: "TOTP_ENROLLMENT_REQUIRED",
+        message: "Set up an authenticator app before signing in.",
+      });
+    }
+  };
+
+  const beforeHandlers = new Map<string, BeforeHandler>([
+    [
+      "/get-session",
+      async (ctx) => {
+        const user = await sessionUserOf(ctx);
+
+        if (user?.role !== "admin") {
+          return;
+        }
+
+        const enrolled = await database.twoFactor.findFirst({
+          select: { id: true },
+          where: { userId: user.id, verified: true },
+        });
+
+        const setup = await database.verification.findFirst({
+          select: { id: true },
+          where: {
+            expiresAt: { gt: new Date() },
+            identifier: { startsWith: MFA_SETUP_IDENTIFIER_PREFIX },
+          },
+        });
+
+        if (enrolled === null && setup === null) {
+          const token = await sessionTokenOf(ctx);
+
+          if (token !== null) {
+            await database.session.deleteMany({ where: { token } });
+          }
+        }
+      },
+    ],
+    [
+      "/sign-in/email",
+      async (ctx) => {
+        const inputBody: unknown = ctx.body;
+        const body = Schema.decodeUnknownOption(emailBodySchema)(inputBody);
+
+        if (Option.isNone(body)) {
+          return;
+        }
+
+        const email = body.value.email.toLowerCase();
+
+        const user = await database.user.findUnique({
+          include: {
+            twoFactors: {
+              select: { verified: true },
+              where: { verified: true },
+            },
+          },
+          where: { email },
+        });
+
+        if (user === null) {
+          return;
+        }
+
+        if (user.role === "admin") {
+          assertAdminTotpEnrollment(user, ctx);
+
+          return;
+        }
+
+        if (sendEmail && !user.twoFactorEnabled) {
+          await database.user.update({
+            data: { twoFactorEnabled: true },
+            where: { id: user.id },
+          });
+        }
+      },
+    ],
+    [
+      "/two-factor/enable",
+      async (ctx) => {
+        const user = await sessionUserOf(ctx);
+        const inputBody: unknown = ctx.body;
+
+        const body = Schema.decodeUnknownOption(twoFactorMethodBodySchema)(
+          inputBody
+        );
+
+        if (user !== null) {
+          rejectNonRoleMethod(
+            user.role,
+            body._tag === "Some" ? body.value.method : undefined
+          );
+        }
+      },
+    ],
+    [
+      "/two-factor/disable",
+      async (ctx) => {
+        const user = await sessionUserOf(ctx);
+
+        if (user !== null) {
+          throw new APIError("BAD_REQUEST", {
+            code: "MFA_REQUIRED",
+            message: "Two-factor authentication is required for this account.",
+          });
+        }
+      },
+    ],
+    [
+      "/two-factor/send-otp",
+      async (ctx) => {
+        rejectAdminEmailOtp(await mfaUserOf(ctx));
+      },
+    ],
+    [
+      "/two-factor/verify-otp",
+      async (ctx) => {
+        rejectAdminEmailOtp(await mfaUserOf(ctx));
+      },
+    ],
+    [
+      "/two-factor/verify-totp",
+      async (ctx) => {
+        const user = await mfaUserOf(ctx);
+        rejectAdminRecovery(user);
+      },
+    ],
+    [
+      "/two-factor/verify-backup-code",
+      async (ctx) => {
+        rejectAdminRecovery(await mfaUserOf(ctx));
+      },
+    ],
+    [
+      "/two-factor/get-totp-uri",
+      async (ctx) => {
+        rejectAdminRecovery(await sessionUserOf(ctx));
+      },
+    ],
+    [
+      "/two-factor/generate-backup-codes",
+      async (ctx) => {
+        rejectAdminRecovery(await sessionUserOf(ctx));
+      },
+    ],
+    ["/update-user", stripNameFromUpdateUser],
+  ]);
 
   return betterAuth({
     advanced: {
@@ -87,6 +458,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       enabled: true,
       maxPasswordLength: 128,
       minPasswordLength: 8,
+      revokeSessionsOnPasswordReset: true,
       requireEmailVerification: Boolean(sendEmail),
       ...(sendEmail && {
         sendResetPassword: async ({ user, url }) => {
@@ -106,50 +478,17 @@ export const createAuth = (env: AuthConfig, database: Database) => {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        const inputBody: unknown = ctx.body;
+        const handler = beforeHandlers.get(ctx.path);
 
-        if (ctx.path === "/update-user") {
-          const parsedBody = Schema.decodeUnknownResult(
-            Schema.Record(Schema.String, Schema.Unknown)
-          )(inputBody);
-
-          if (Result.isSuccess(parsedBody)) {
-            ctx.body = Object.fromEntries(
-              Object.entries(parsedBody.success).filter(
-                ([key]) => key !== "name"
-              )
-            );
-          }
+        if (handler !== undefined) {
+          await handler(ctx);
 
           return;
         }
 
-        if (
-          ctx.path !== "/sign-up/email" &&
-          ctx.path !== "/reset-password" &&
-          ctx.path !== "/change-password"
-        ) {
-          return;
+        if (passwordPaths.has(ctx.path)) {
+          enforcePasswordPolicy(ctx);
         }
-
-        const body = Schema.decodeUnknownResult(passwordBodySchema)(inputBody);
-
-        const password = Result.isSuccess(body)
-          ? (body.success.newPassword ?? body.success.password)
-          : undefined;
-
-        const candidate = Schema.decodeUnknownResult(Schema.String)(password);
-
-        if (
-          Result.isSuccess(candidate) &&
-          !isPasswordValid(candidate.success)
-        ) {
-          throw new APIError("BAD_REQUEST", {
-            message: PASSWORD_POLICY_MESSAGE,
-          });
-        }
-
-        await Promise.resolve();
       }),
     },
     ...(sendEmail && {
@@ -170,7 +509,48 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         },
       },
     }),
-    plugins: [],
+    plugins: [
+      twoFactor({
+        accountLockout: {
+          durationSeconds: 15 * 60,
+          enabled: true,
+          maxFailedAttempts: 10,
+        },
+        backupCodeOptions: {
+          amount: 10,
+          length: 10,
+          storeBackupCodes: "encrypted",
+        },
+        issuer: "Catalyst OJT",
+        ...(sendEmail && {
+          otpOptions: {
+            allowedAttempts: 5,
+            digits: 6,
+            period: 5,
+            sendOTP: async ({ otp, user }) => {
+              const content = renderEmail?.({
+                code: otp,
+                kind: "two-factor-otp",
+                name: user.name,
+                to: user.email,
+                url: "",
+              }) ?? {
+                subject: "Your Catalyst OJT verification code",
+                text: `Use this code to finish signing in to Catalyst OJT: ${otp}\n\nThis code expires in 5 minutes. If you did not try to sign in, change your password and contact the OJT office.`,
+              };
+
+              await sendEmail({ ...content, to: user.email });
+            },
+          },
+        }),
+        totpOptions: {
+          digits: 6,
+          period: 30,
+        },
+        trustDeviceMaxAge: 0,
+        twoFactorCookieMaxAge: 10 * 60,
+      }),
+    ],
     rateLimit: {
       customStorage: {
         consume: async (key, rule) =>
@@ -201,6 +581,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       window: RATE_LIMITS.auth.window,
     },
     secret: env.BETTER_AUTH_SECRET,
+    session: {
+      freshAge: 15 * 60,
+    },
     trustedOrigins: [env.BETTER_AUTH_URL],
     user: {
       additionalFields: {

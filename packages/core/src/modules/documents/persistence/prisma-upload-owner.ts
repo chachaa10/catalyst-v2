@@ -182,7 +182,7 @@ const lookupFor = (input: DocumentOwnerQuery) => {
     return adviserTemplateFile;
   }
 
-  if (actor.role === "employer" && ownerType === "company") {
+  if (actor.role === "company_representative" && ownerType === "company") {
     return companyFiles.has(type) ? employerCompanyFile : null;
   }
 

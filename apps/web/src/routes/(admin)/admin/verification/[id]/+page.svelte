@@ -5,6 +5,7 @@
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { settle } from "#lib/settle.ts";
+	import { roleVocabulary } from "#lib/features/account/role-vocabulary.ts";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -30,6 +31,7 @@
 	let selectedNewCompanyManagerId = $state("");
 	let busyAssign = $state(false);
 	let busyReassign = $state(false);
+	const auditorRole = roleVocabulary.auditor;
 
 	const managerOptions = $derived(
 		data.managers.ok ? data.managers.value.map((manager) => ({ label: manager.name, value: manager.id })) : [],
@@ -78,7 +80,7 @@
 
 			<dl class="grid gap-3 sm:grid-cols-2">
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
-					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Company manager</dt>
+					<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{auditorRole.label}</dt>
 					<dd class="mt-1 text-sm">{data.verificationCase.value.company_managerName ?? "Unassigned"}</dd>
 				</div>
 				<div class="rounded-lg bg-muted/40 px-3 py-2.5">
@@ -121,8 +123,9 @@
 					</span>
 					<h2 class="text-base font-semibold">Assign</h2>
 				</div>
+				<p class="text-sm text-muted-foreground">{auditorRole.description}</p>
 				{#if managerOptions.length === 0}
-					<p class="text-sm text-muted-foreground">No company manager accounts are available.</p>
+					<p class="text-sm text-muted-foreground">No {auditorRole.label} accounts are available.</p>
 				{:else}
 					<form
 						novalidate
@@ -144,10 +147,10 @@
 					>
 						<input type="hidden" name="caseId" value={data.verificationCase.value.id} />
 						<Field>
-							<FieldLabel for="companyManagerId">Company manager</FieldLabel>
+							<FieldLabel for="companyManagerId">{auditorRole.label}</FieldLabel>
 							<Select.Root type="single" name="company_managerId" required bind:value={selectedCompanyManagerId} items={managerOptions}>
-								<Select.Trigger id="companyManagerId" aria-label="Company manager">
-									<Select.Value placeholder="Choose a company manager" />
+								<Select.Trigger id="companyManagerId" aria-label={auditorRole.label}>
+									<Select.Value placeholder={`Choose a ${auditorRole.label}`} />
 								</Select.Trigger>
 								<Select.Content>
 									{#each managerOptions as option (option.value)}
@@ -179,10 +182,10 @@
 					>
 						<input type="hidden" name="caseId" value={data.verificationCase.value.id} />
 						<Field>
-							<FieldLabel for="newCompanyManagerId">New company manager</FieldLabel>
+							<FieldLabel for="newCompanyManagerId">New {auditorRole.label}</FieldLabel>
 							<Select.Root type="single" name="company_managerId" required bind:value={selectedNewCompanyManagerId} items={managerOptions}>
-								<Select.Trigger id="newCompanyManagerId" aria-label="New company manager">
-									<Select.Value placeholder="Choose a company manager" />
+								<Select.Trigger id="newCompanyManagerId" aria-label={`New ${auditorRole.label}`}>
+									<Select.Value placeholder={`Choose a ${auditorRole.label}`} />
 								</Select.Trigger>
 								<Select.Content>
 									{#each managerOptions as option (option.value)}
@@ -204,7 +207,7 @@
 		{:else}
 			<FeedbackState
 				kind="error"
-				title="Company managers did not load"
+				title={`${auditorRole.label}s did not load`}
 				description={data.managers.message}
 			/>
 		{/if}

@@ -52,7 +52,7 @@ vi.doMock(import(servicesPath), () => ({
 const { actions } =
   await import("@/routes/(admin)/admin/settings/security/+page.server.ts");
 
-type DefaultActionEvent = Parameters<typeof actions.default>[0];
+type SaveActionEvent = Parameters<typeof actions.save>[0];
 
 const isPasswordFailure = (value: unknown): value is PasswordFailure =>
   typeof value === "object" &&
@@ -67,7 +67,7 @@ const submit = async (fields: readonly (readonly [string, string])[]) => {
     formData.append(key, value);
   }
 
-  const event: DefaultActionEvent = {
+  const event: SaveActionEvent = {
     cookies: {
       delete() {},
       get: () => "",
@@ -101,7 +101,7 @@ const submit = async (fields: readonly (readonly [string, string])[]) => {
     url: new URL("http://localhost/admin/settings/security"),
   };
 
-  const result: unknown = await actions.default(event);
+  const result: unknown = await actions.save(event);
 
   if (!isPasswordFailure(result)) {
     throw new Error("Unexpected password action result.");
@@ -199,7 +199,24 @@ const renderFailure = (form: PasswordForm) =>
         },
         failedNotices: 0,
         flash: null,
+        mfa: {
+          enabled: true,
+          recoveryCodesRemaining: 10,
+          recoveryCodesTotal: 10,
+          role: "admin",
+          totpConfigured: true,
+        },
         role: "admin",
+        security: {
+          kind: "ready",
+          value: {
+            email: "admin@example.com",
+            emailVerified: true,
+            sessions: [],
+            status: "active",
+            twoFactorEnabled: true,
+          },
+        },
         term: null,
         unreadNotices: 0,
         user: { email: "admin@example.com", name: "Admin" },

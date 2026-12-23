@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { signInWithMfa } from "./admin.fixture";
 import {
   AUTH_ROLE_ADMIN,
   AUTH_ROLE_USERS,
@@ -21,14 +22,19 @@ if (student === undefined) {
 
 const signInAs = async (
   page: Page,
-  user: { email: string; password: string; home: string }
+  user: { email: string; password: string; home: string; role: string }
 ) => {
-  await page.goto("/login", { waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("Email", { exact: true }).fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL(`**${user.home}`);
+  if (
+    user.role !== "admin" &&
+    user.role !== "adviser" &&
+    user.role !== "auditor" &&
+    user.role !== "company_representative" &&
+    user.role !== "student"
+  ) {
+    throw new Error(`Unsupported e2e role: ${user.role}`);
+  }
+
+  await signInWithMfa(page, { ...user, role: user.role });
 };
 
 for (const user of allUsers) {
@@ -240,7 +246,9 @@ test("forgot password validation rejects blank and malformed email", async ({
 test("employer registration validation reports every blank field", async ({
   page,
 }) => {
-  await page.goto("/sign-up/employer", { waitUntil: "domcontentloaded" });
+  await page.goto("/sign-up/company-representative", {
+    waitUntil: "domcontentloaded",
+  });
   await page
     .getByRole("button", { name: "Create company account", exact: true })
     .click();
@@ -275,7 +283,7 @@ test("employer registration validation reports every blank field", async ({
       exact: true,
     })
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/sign-up\/employer$/u);
+  await expect(page).toHaveURL(/\/sign-up\/company-representative$/u);
 });
 
 test("reset password without a link asks for a new link", async ({ page }) => {

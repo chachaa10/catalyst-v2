@@ -6,6 +6,7 @@ import {
   permissionResources,
 } from "./domain/permissions.js";
 import {
+  invitationRoles,
   reasonMaxLength,
   reasonMinLength,
   staffRoles,
@@ -64,7 +65,7 @@ export const inviteStaffSchema = Schema.Struct({
   name: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(2))
   ),
-  role: staffRoleSchema,
+  role: Schema.Literals(invitationRoles),
 });
 
 export const deactivateAccountSchema = Schema.Struct({

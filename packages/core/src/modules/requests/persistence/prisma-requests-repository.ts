@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma, ThreadSubjectType } from "@catalyst-v2/db/generated";
+import type {
+  Prisma,
+  ThreadSubjectType,
+  UserRole,
+} from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
+  ReviewOutcome,
+  ReviewCorrectionInput,
+  VerifyCorrectionEmailInput,
   AuditOutcome,
   CreateAccountCorrectionInput,
   CreateAccountCorrectionResult,
@@ -18,6 +25,7 @@ import {
   isRequestError,
   requestConflictError,
   requestDatabaseError,
+  requestForbiddenError,
   requestNotFoundError,
   requestValidationError,
 } from "@core/modules/requests/application/request-errors";
@@ -26,9 +34,11 @@ import type {
   RequestValidationReason,
 } from "@core/modules/requests/application/request-errors";
 import {
+  accountCorrectionRoles,
   canWithdrawRequest,
   concernContactsFromSetting,
   correctionChangesOf,
+  isAccountCorrectionRole,
   isPlacementChangeType,
   placementChangeTypeLabelOf,
   placementEligibleTypesForStatus,
@@ -54,6 +64,12 @@ import type {
   RequestListRow,
   RequestThreadLink,
 } from "@core/modules/requests/domain/requests";
+import {
+  correctionEmailIdentifierFor,
+  correctionEmailIdentifierPrefix,
+  createCorrectionEmailVerification,
+  isCorrectionEmailToken,
+} from "@core/modules/students/students.public";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import {
@@ -71,6 +87,7 @@ import {
   complaintCreatedRowSchema,
   complaintDetailRowSchema,
   complaintListRowSchema,
+  correctionActorRowSchema,
   correctionDetailRowSchema,
   correctionListRowSchema,
   idRowSchema,
@@ -85,7 +102,6 @@ import {
   privacyListRowSchema,
   settingValueRowSchema,
   slugRowSchema,
-  studentUserRowSchema,
   threadLinkRowSchema,
   threadRowSchema,
   withdrawComplaintRowSchema,
@@ -161,6 +177,10 @@ const dateOnlyOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString().slice(0, 10);
 
 const staffParticipantRole = (role: string) => {
+  if (role === "student") {
+    return "student";
+  }
+
   if (role === "adviser") {
     return "adviser";
   }
@@ -169,12 +189,12 @@ const staffParticipantRole = (role: string) => {
     return "admin";
   }
 
-  if (role === "company_manager") {
-    return "company_manager";
+  if (role === "auditor") {
+    return "auditor";
   }
 
-  if (role === "employer") {
-    return "employer";
+  if (role === "company_representative") {
+    return "company_representative";
   }
 
   return "reviewer";
@@ -285,7 +305,7 @@ const createThreadForSubject = async (
         create: [
           {
             lastReadAt: input.now,
-            participantRole: "student",
+            participantRole: staffParticipantRole(input.actorRole),
             userId: input.actorId,
           },
           {
@@ -339,22 +359,30 @@ const prefillOfUser = (userInput: {
   gender: string | null;
   givenName: string;
   middleName: string | null;
+  role: "admin" | "auditor" | "company_representative" | "student" | "adviser";
+  staffProfile: { employeeId: string | null } | null;
   studentProfile: { studentId: string } | null;
   surname: string;
 }) =>
   Result.map(decodeRowResult(prefillUserRowSchema, userInput), (user) => {
-    if (user.studentProfile === null) {
+    const student = user.role === "student";
+
+    if (student && user.studentProfile === null) {
       return null;
     }
 
     return {
-      birthday: dateOnlyOrNull(user.birthday) ?? "",
+      birthday: student ? (dateOnlyOrNull(user.birthday) ?? "") : "",
       email: user.email,
+      employeeId:
+        user.role === "adviser" || user.role === "auditor"
+          ? (user.staffProfile?.employeeId ?? "")
+          : "",
       extensionName: user.extensionName ?? "",
-      gender: user.gender ?? "",
+      gender: student ? (user.gender ?? "") : "",
       givenName: user.givenName,
       middleName: user.middleName ?? "",
-      studentId: user.studentProfile.studentId,
+      studentId: student ? (user.studentProfile?.studentId ?? "") : "",
       surname: user.surname,
     } satisfies CorrectionPrefill;
   });
@@ -603,7 +631,7 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
       id: row.slug,
       isOpen: statusGroup === "open",
       kind: "concern",
-      office: "Company Manager",
+      office: "Company Auditor",
       reference: row.slug,
       status: row.status,
       statusGroup,
@@ -964,7 +992,7 @@ const readConcernDetailImpl = async (
     createdAt: iso(complaint.createdAt),
     details: complaint.details,
     kind: "concern",
-    office: "Company Manager",
+    office: "Company Auditor",
     placementTitle: complaint.placement?.positionTitle ?? null,
     resolutionReason: complaint.resolutionReason,
     resolvedAt: isoOrNull(complaint.resolvedAt),
@@ -996,10 +1024,16 @@ const readCorrectionPrefillImpl = async (
       gender: true,
       givenName: true,
       middleName: true,
+      role: true,
+      staffProfile: { select: { employeeId: true } },
       studentProfile: { select: { studentId: true } },
       surname: true,
     },
-    where: { archivedAt: null, id: actorBig, role: "student" },
+    where: {
+      archivedAt: null,
+      id: actorBig,
+      role: { in: [...accountCorrectionRoles] },
+    },
   });
 
   return user === null ? Result.succeed(null) : prefillOfUser(user);
@@ -1051,6 +1085,8 @@ const readNewRequestOptionsImpl = async (
           gender: true,
           givenName: true,
           middleName: true,
+          role: true,
+          staffProfile: { select: { employeeId: true } },
           studentProfile: { select: { studentId: true } },
           surname: true,
         },
@@ -1378,6 +1414,66 @@ const createPlacementRequestImpl = async (
     );
   })();
 
+const activeAuditorManager = (manager: {
+  archivedAt: Date | null;
+  id: bigint;
+  role: string;
+  status: string;
+}) =>
+  manager.archivedAt === null &&
+  manager.role === "auditor" &&
+  manager.status === "active";
+
+const reviewerForCorrection = async (
+  db: DatabaseClient,
+  targetUserId: bigint,
+  targetRole: "student" | "adviser" | "auditor" | "company_representative"
+) => {
+  if (targetRole === "company_representative") {
+    const representative = await db.companyRepresentative.findFirst({
+      orderBy: { id: "asc" },
+      select: {
+        company: {
+          select: {
+            assignedManager: {
+              select: { archivedAt: true, id: true, role: true, status: true },
+            },
+          },
+        },
+      },
+      where: { status: "active", userId: targetUserId },
+    });
+
+    const manager = representative?.company.assignedManager ?? null;
+
+    if (manager !== null && activeAuditorManager(manager)) {
+      return { id: manager.id, role: "auditor" as const };
+    }
+
+    const company = await db.company.findFirst({
+      orderBy: { id: "asc" },
+      select: {
+        assignedManager: {
+          select: { archivedAt: true, id: true, role: true, status: true },
+        },
+      },
+      where: { assignedManagerId: { not: null }, employerUserId: targetUserId },
+    });
+
+    const employerManager = company?.assignedManager ?? null;
+
+    return employerManager !== null && activeAuditorManager(employerManager)
+      ? { id: employerManager.id, role: "auditor" as const }
+      : null;
+  }
+
+  return await db.user.findFirst({
+    orderBy: { id: "asc" },
+    select: { id: true, role: true },
+    where: { archivedAt: null, role: "admin", status: "active" },
+  });
+};
+
 const createAccountCorrectionImpl = async (
   db: DatabaseClient,
   input: CreateAccountCorrectionInput
@@ -1388,15 +1484,23 @@ const createAccountCorrectionImpl = async (
   );
 
   const user = await db.user.findFirst({
-    select: { id: true, studentProfile: { select: { id: true } } },
-    where: { archivedAt: null, id: actorBig, role: "student" },
+    select: {
+      id: true,
+      role: true,
+      studentProfile: { select: { id: true } },
+    },
+    where: {
+      archivedAt: null,
+      id: actorBig,
+      role: { in: [...accountCorrectionRoles] },
+    },
   });
 
   if (user === null) {
     throw requestNotFoundError("student_record_not_found");
   }
 
-  const decodedUserResult = decodeRowResult(studentUserRowSchema, user);
+  const decodedUserResult = decodeRowResult(correctionActorRowSchema, user);
 
   if (Result.isFailure(decodedUserResult)) {
     return Result.fail(decodedUserResult.failure);
@@ -1404,9 +1508,22 @@ const createAccountCorrectionImpl = async (
 
   const decodedUser = decodedUserResult.success;
 
-  if (decodedUser.studentProfile === null) {
+  if (
+    !isAccountCorrectionRole(decodedUser.role) ||
+    decodedUser.role !== input.actorRole
+  ) {
+    throw requestForbiddenError("action_not_allowed");
+  }
+
+  if (decodedUser.role === "student" && decodedUser.studentProfile === null) {
     throw requestNotFoundError("student_record_not_found");
   }
+
+  const reviewer = await reviewerForCorrection(
+    db,
+    decodedUser.id,
+    decodedUser.role
+  );
 
   const createdRow = await db.accountCorrectionRequest.create({
     data: {
@@ -1415,6 +1532,7 @@ const createAccountCorrectionImpl = async (
       reason: input.reason,
       recordVersion: 1,
       requesterId: actorBig,
+      reviewerId: reviewer?.id ?? null,
       slug: `account-correction-${randomUUID()}`,
       status: "pending",
       targetUserId: actorBig,
@@ -1442,26 +1560,20 @@ const createAccountCorrectionImpl = async (
     },
   ];
 
-  const admin = await db.user.findFirst({
-    orderBy: { id: "asc" },
-    select: { id: true, role: true },
-    where: { archivedAt: null, role: "admin", status: "active" },
-  });
+  if (reviewer !== null) {
+    const decodedReviewerResult = decodeRowResult(adminUserRowSchema, reviewer);
 
-  if (admin !== null) {
-    const decodedAdminResult = decodeRowResult(adminUserRowSchema, admin);
-
-    if (Result.isFailure(decodedAdminResult)) {
-      return Result.fail(decodedAdminResult.failure);
+    if (Result.isFailure(decodedReviewerResult)) {
+      return Result.fail(decodedReviewerResult.failure);
     }
 
-    const decodedAdmin = decodedAdminResult.success;
+    const decodedReviewer = decodedReviewerResult.success;
 
     const threadResult = await createThreadForSubject(db, {
       actorId: actorBig,
       actorRole: input.actorRole,
-      audienceId: decodedAdmin.id,
-      audienceRole: decodedAdmin.role,
+      audienceId: decodedReviewer.id,
+      audienceRole: decodedReviewer.role,
       now: input.now,
       subjectId: request.id,
       subjectSlug: request.slug,
@@ -1824,6 +1936,589 @@ const withdrawRequestImpl = async (
   );
 };
 
+const reviewTargetRolesByRole: Record<"admin" | "auditor", UserRole[]> = {
+  admin: ["student", "adviser", "auditor"],
+  auditor: ["company_representative"],
+};
+
+const reviewTargetRoles = (role: "admin" | "auditor") =>
+  reviewTargetRolesByRole[role];
+
+interface CorrectionReviewerRow {
+  readonly archivedAt: Date | null;
+  readonly id: bigint;
+  readonly role: string;
+  readonly status: string;
+}
+
+interface CorrectionUser {
+  readonly birthday: Date | null;
+  readonly email: string;
+  readonly extensionName: string | null;
+  readonly gender: string | null;
+  readonly givenName: string;
+  readonly id: bigint;
+  readonly middleName: string | null;
+  readonly role: UserRole;
+  readonly staffProfile: { readonly employeeId: string | null } | null;
+  readonly studentProfile: { readonly studentId: string } | null;
+  readonly surname: string;
+  readonly updatedAt: Date;
+}
+
+interface CorrectionReviewRow {
+  readonly id: bigint;
+  readonly newEmailVerifiedAt: Date | null;
+  readonly previousValues: Prisma.JsonValue | null;
+  readonly proposedChanges: Prisma.JsonValue;
+  readonly reason: string;
+  readonly recordVersion: number;
+  readonly requesterId: bigint;
+  readonly reviewer: CorrectionReviewerRow | null;
+  readonly reviewerId: bigint | null;
+  readonly slug: string;
+  readonly status: string;
+  readonly targetUser: CorrectionUser & {
+    readonly name: string;
+  };
+  readonly targetUserId: bigint;
+}
+
+const activeReviewActor = async (
+  db: DatabaseClient,
+  id: bigint,
+  role: "admin" | "auditor"
+) =>
+  await db.user.findFirst({
+    select: { id: true },
+    where: { archivedAt: null, id, role, status: "active" },
+  });
+
+const activeAssignedReviewer = (
+  reviewer: CorrectionReviewerRow | null,
+  role: "admin" | "auditor"
+) =>
+  reviewer !== null &&
+  reviewer.archivedAt === null &&
+  reviewer.role === role &&
+  reviewer.status === "active";
+
+const activeCompanyManagerIds = async (
+  db: DatabaseClient,
+  targetUserId: bigint
+) => {
+  const companies = await db.company.findMany({
+    select: { assignedManagerId: true },
+    where: {
+      assignedManager: { archivedAt: null, role: "auditor", status: "active" },
+      OR: [
+        { employerUserId: targetUserId },
+        { companyRepresentatives: { some: { userId: targetUserId } } },
+      ],
+    },
+  });
+
+  return companies.flatMap((company) =>
+    company.assignedManagerId === null ? [] : [company.assignedManagerId]
+  );
+};
+
+const assignedReviewerAllows = (
+  row: CorrectionReviewRow,
+  actorId: bigint,
+  role: "admin" | "auditor"
+) => {
+  const assigned = row.reviewer;
+
+  return (
+    assigned === null ||
+    !activeAssignedReviewer(assigned, role) ||
+    assigned.id === actorId
+  );
+};
+
+const correctionReviewerAllowed = async (
+  db: DatabaseClient,
+  row: CorrectionReviewRow,
+  actorId: bigint,
+  role: "admin" | "auditor"
+) => {
+  if (row.requesterId === actorId || row.targetUserId === actorId) {
+    return false;
+  }
+
+  if (!reviewTargetRoles(role).includes(row.targetUser.role)) {
+    return false;
+  }
+
+  if (role === "admin") {
+    return assignedReviewerAllows(row, actorId, role);
+  }
+
+  const managers = await activeCompanyManagerIds(db, row.targetUserId);
+
+  if (managers.length > 0) {
+    return managers.includes(actorId);
+  }
+
+  return assignedReviewerAllows(row, actorId, role);
+};
+
+const identityValues = (user: CorrectionUser) => ({
+  studentId: user.studentProfile?.studentId ?? "",
+  employeeId: user.staffProfile?.employeeId ?? "",
+  givenName: user.givenName,
+  surname: user.surname,
+  middleName: user.middleName ?? "",
+  extensionName: user.extensionName ?? "",
+  birthday: dateOnlyOrNull(user.birthday) ?? "",
+  gender: user.gender ?? "",
+  email: user.email,
+});
+
+const applyCorrection = async (
+  db: DatabaseClient,
+  user: CorrectionUser,
+  proposed: Record<string, string>
+) => {
+  const values = { ...identityValues(user), ...proposed };
+
+  const fullName = [
+    values.givenName,
+    values.middleName,
+    values.surname,
+    values.extensionName,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const data: Prisma.UserUpdateInput = {
+    givenName: values.givenName,
+    surname: values.surname,
+    middleName: values.middleName || null,
+    extensionName: values.extensionName || null,
+    name: fullName,
+    gender: values.gender || null,
+    birthday: values.birthday.length > 0 ? new Date(values.birthday) : null,
+  };
+
+  if (proposed["email"] !== undefined) {
+    data.email = proposed["email"];
+    data.emailVerified = true;
+  }
+
+  if (proposed["studentId"] !== undefined) {
+    data.studentProfile = { update: { studentId: proposed["studentId"] } };
+  }
+
+  await db.user.update({
+    where: { id: user.id, updatedAt: user.updatedAt },
+    data,
+  });
+
+  if (proposed["employeeId"] !== undefined) {
+    const employeeId = proposed["employeeId"].trim();
+
+    await db.staffProfile.upsert({
+      create: {
+        employeeId: employeeId.length > 0 ? employeeId : null,
+        slug: `staff-${randomUUID()}`,
+        userId: user.id,
+      },
+      update: { employeeId: employeeId.length > 0 ? employeeId : null },
+      where: { userId: user.id },
+    });
+  }
+
+  const proposedEmail = proposed["email"];
+
+  const nameChanged = [
+    "givenName",
+    "middleName",
+    "surname",
+    "extensionName",
+  ].some((field) => proposed[field] !== undefined);
+
+  const profileData: Prisma.CompanyRepresentativeUpdateManyMutationInput = {};
+
+  if (proposedEmail !== undefined) {
+    profileData.email = proposedEmail;
+  }
+
+  if (nameChanged) {
+    profileData.fullName = fullName;
+  }
+
+  if (
+    user.role === "company_representative" &&
+    (proposedEmail !== undefined || nameChanged)
+  ) {
+    await db.companyRepresentative.updateMany({
+      data: profileData,
+      where: { userId: user.id },
+    });
+  }
+
+  if (proposedEmail !== undefined) {
+    await db.session.deleteMany({ where: { userId: user.id } });
+  }
+};
+
+const correctionApprovalMatchesCurrent = (
+  user: CorrectionUser,
+  proposed: Record<string, string>,
+  previous: Record<string, string>
+) => {
+  const current = new Map(Object.entries(identityValues(user)));
+
+  return (
+    Object.keys(proposed).length > 0 &&
+    Object.keys(proposed).every(
+      (key) => current.has(key) && current.get(key) === previous[key]
+    )
+  );
+};
+
+const reviewUnavailable = () =>
+  Result.succeed(
+    audited<ReviewOutcome>(
+      { noticeEmail: null, result: "unavailable", verification: null },
+      []
+    )
+  );
+
+const findReviewableCorrection = async (
+  db: DatabaseClient,
+  id: bigint,
+  input: ReviewCorrectionInput
+) => {
+  const actor = await activeReviewActor(db, id, input.role);
+
+  if (actor === null) {
+    return null;
+  }
+
+  const row = await db.accountCorrectionRequest.findFirst({
+    include: {
+      reviewer: {
+        select: { archivedAt: true, id: true, role: true, status: true },
+      },
+      targetUser: {
+        include: { staffProfile: true, studentProfile: true },
+      },
+    },
+    where: {
+      requesterId: { not: id },
+      slug: input.slug,
+      status: { in: ["pending", "under_review"] },
+      targetUserId: { not: id },
+      targetUser: { role: { in: reviewTargetRoles(input.role) } },
+    },
+  });
+
+  if (
+    row === null ||
+    !(await correctionReviewerAllowed(db, row, id, input.role))
+  ) {
+    return null;
+  }
+
+  return row;
+};
+
+const requestCorrectionVerification = async (
+  db: DatabaseClient,
+  id: bigint,
+  input: ReviewCorrectionInput,
+  row: CorrectionReviewRow,
+  proposed: Record<string, string>
+) => {
+  const email = proposed["email"]?.trim() ?? "";
+
+  if (email.length === 0) {
+    return null;
+  }
+
+  const claimed = await db.accountCorrectionRequest.updateMany({
+    data: { recordVersion: { increment: 1 }, reviewerId: id },
+    where: {
+      id: row.id,
+      recordVersion: row.recordVersion,
+      status: { in: ["pending", "under_review"] },
+    },
+  });
+
+  if (claimed.count === 0) {
+    return null;
+  }
+
+  const issued = createCorrectionEmailVerification({
+    email,
+    now: input.now,
+    requestId: String(row.id),
+  });
+
+  await db.verification.deleteMany({
+    where: {
+      identifier: { startsWith: correctionEmailIdentifierPrefix },
+      value: String(row.id),
+    },
+  });
+
+  await db.verification.create({ data: issued.record });
+
+  return audited<ReviewOutcome>(
+    {
+      noticeEmail: null,
+      result: "verification_required",
+      verification: issued.verification,
+    },
+    [
+      {
+        actorId: input.actorId,
+        actorRole: input.role,
+        action: "account_correction_request.email_verification_requested",
+        outcome: "done",
+        reason: input.reason,
+        targetType: "account_correction_request",
+        targetId: row.slug,
+        metadata: { fields: ["email"] },
+      },
+    ]
+  );
+};
+
+const correctionDecisionTitle = (decision: ReviewCorrectionInput["decision"]) =>
+  decision === "under_review"
+    ? "Account correction needs clarification"
+    : `Account correction ${decision}`;
+
+const finalizeCorrectionReview = async (
+  db: DatabaseClient,
+  id: bigint,
+  input: ReviewCorrectionInput,
+  row: CorrectionReviewRow,
+  user: CorrectionUser,
+  proposed: Record<string, string>
+) => {
+  const approve = input.decision === "approved";
+
+  const data: Prisma.AccountCorrectionRequestUncheckedUpdateManyInput = {
+    status: input.decision,
+    reviewReason: input.reason,
+    reviewedAt: input.now,
+    reviewerId: id,
+    recordVersion: { increment: 1 },
+  };
+
+  if (approve) {
+    data.appliedValues = proposed;
+  }
+
+  const updated = await db.accountCorrectionRequest.updateMany({
+    where: {
+      id: row.id,
+      recordVersion: row.recordVersion,
+      status: { in: ["pending", "under_review"] },
+    },
+    data,
+  });
+
+  if (updated.count === 0) {
+    return false;
+  }
+
+  if (approve) {
+    await applyCorrection(db, user, proposed);
+  }
+
+  if (input.decision !== "under_review") {
+    await db.verification.deleteMany({
+      where: {
+        identifier: { startsWith: correctionEmailIdentifierPrefix },
+        value: String(row.id),
+      },
+    });
+  }
+
+  await db.notification.create({
+    data: {
+      slug: randomUUID(),
+      recipientId: user.id,
+      notificationType: "correction_request",
+      subjectType: "account_correction",
+      subjectId: row.id,
+      subjectSlug: row.slug,
+      title: correctionDecisionTitle(input.decision),
+      body: input.reason,
+    },
+  });
+
+  return true;
+};
+
+const reviewCorrection = async (
+  db: DatabaseClient,
+  input: ReviewCorrectionInput
+) => {
+  const id = toBigIntId(input.actorId);
+
+  if (id === null) {
+    return reviewUnavailable();
+  }
+
+  const row = await findReviewableCorrection(db, id, input);
+
+  if (row === null) {
+    return reviewUnavailable();
+  }
+
+  const user = row.targetUser;
+  const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
+  const previous = stringRecordOf(storedJsonOf(row.previousValues)) ?? {};
+  const approve = input.decision === "approved";
+
+  if (approve && !correctionApprovalMatchesCurrent(user, proposed, previous)) {
+    return reviewUnavailable();
+  }
+
+  if (approve && proposed["email"] !== undefined && !row.newEmailVerifiedAt) {
+    const verification = await requestCorrectionVerification(
+      db,
+      id,
+      input,
+      row,
+      proposed
+    );
+
+    return verification === null
+      ? reviewUnavailable()
+      : Result.succeed(verification);
+  }
+
+  const finalized = await finalizeCorrectionReview(
+    db,
+    id,
+    input,
+    row,
+    user,
+    proposed
+  );
+
+  if (!finalized) {
+    return reviewUnavailable();
+  }
+
+  const noticeEmail =
+    approve && proposed["email"] !== undefined ? proposed["email"] : user.email;
+
+  return Result.succeed(
+    audited<ReviewOutcome>(
+      { noticeEmail, result: input.decision, verification: null },
+      [
+        {
+          actorId: input.actorId,
+          actorRole: input.role,
+          action: `account_correction_request.${input.decision}`,
+          outcome: "done",
+          reason: input.reason,
+          targetType: "account_correction_request",
+          targetId: row.slug,
+          metadata: { fields: Object.keys(proposed) },
+        },
+      ]
+    )
+  );
+};
+
+const verifyCorrectionEmailImpl = async (
+  db: DatabaseClient,
+  input: VerifyCorrectionEmailInput
+) => {
+  const token = input.token.trim();
+
+  if (!isCorrectionEmailToken(token)) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const identifier = correctionEmailIdentifierFor(token);
+
+  const match = await db.verification.findFirst({
+    select: { id: true, value: true },
+    where: { expiresAt: { gt: input.now }, identifier },
+  });
+
+  if (match === null) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const requestId = toBigIntId(match.value);
+
+  if (requestId === null) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const row = await db.accountCorrectionRequest.findFirst({
+    include: { targetUser: true },
+    where: { id: requestId },
+  });
+
+  if (
+    row === null ||
+    (row.status !== "pending" && row.status !== "under_review") ||
+    row.newEmailVerifiedAt !== null
+  ) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
+  const previous = stringRecordOf(storedJsonOf(row.previousValues)) ?? {};
+  const email = proposed["email"]?.trim() ?? "";
+
+  if (
+    email.length === 0 ||
+    row.targetUser.email === email ||
+    (previous["email"] !== undefined &&
+      row.targetUser.email !== previous["email"])
+  ) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const updated = await db.accountCorrectionRequest.updateMany({
+    data: { newEmailVerifiedAt: input.now, recordVersion: { increment: 1 } },
+    where: {
+      id: row.id,
+      newEmailVerifiedAt: null,
+      status: { in: ["pending", "under_review"] },
+    },
+  });
+
+  if (updated.count === 0) {
+    return Result.succeed(audited(false, []));
+  }
+
+  await db.verification.deleteMany({
+    where: {
+      identifier: { startsWith: correctionEmailIdentifierPrefix },
+      value: String(row.id),
+    },
+  });
+
+  return Result.succeed(
+    audited(true, [
+      {
+        actorId: String(row.targetUserId),
+        actorRole: row.targetUser.role,
+        action: "account_correction_request.email_verified",
+        outcome: "done",
+        targetType: "account_correction_request",
+        targetId: row.slug,
+        metadata: { fields: ["email"] },
+      },
+    ])
+  );
+};
+
 const createRequestsRepositoryFor = (db: DatabaseClient) =>
   ({
     createAccountCorrection: (input) =>
@@ -1841,6 +2536,82 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
         "could_not_submit_the_placement_request",
         async () => await createPlacementRequestImpl(db, input)
       ),
+    reviewAccountCorrection: (input) =>
+      dbResultCall(
+        "could_not_submit_the_correction_request",
+        async () => await reviewCorrection(db, input)
+      ),
+    verifyCorrectionEmail: (input) =>
+      dbResultCall(
+        "could_not_verify_the_email_address",
+        async () => await verifyCorrectionEmailImpl(db, input)
+      ),
+    listAssignedCorrections: (input) =>
+      dbResultCall("could_not_read_your_requests", async () => {
+        const id = toBigIntId(input.actorId);
+
+        if (id === null) {
+          return Result.succeed([]);
+        }
+
+        const actor = await activeReviewActor(db, id, input.role);
+
+        if (actor === null) {
+          return Result.succeed([]);
+        }
+
+        const rows = await db.accountCorrectionRequest.findMany({
+          include: {
+            reviewer: {
+              select: {
+                archivedAt: true,
+                id: true,
+                role: true,
+                status: true,
+              },
+            },
+            targetUser: {
+              include: { staffProfile: true, studentProfile: true },
+            },
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          where: {
+            requesterId: { not: id },
+            status: { in: ["pending", "under_review"] },
+            targetUserId: { not: id },
+            targetUser: { role: { in: reviewTargetRoles(input.role) } },
+          },
+        });
+
+        const decisions = await Promise.all(
+          rows.map(async (row) => ({
+            allowed: await correctionReviewerAllowed(db, row, id, input.role),
+            row,
+          }))
+        );
+
+        const authorized = decisions
+          .filter((decision) => decision.allowed)
+          .map((decision) => decision.row);
+
+        return Result.all(
+          authorized.map((row) =>
+            Result.map(
+              decodeRowResult(correctionListRowSchema, row),
+              (item) => ({
+                name: row.targetUser.name,
+                reason: row.reason,
+                slug: item.slug,
+                createdAt: item.createdAt.toISOString(),
+                changes: correctionChangesOf(
+                  stringRecordOf(storedJsonOf(item.previousValues)),
+                  stringRecordOf(storedJsonOf(item.proposedChanges)) ?? {}
+                ),
+              })
+            )
+          )
+        );
+      }),
     listOwnRequests: (input) =>
       dbResultCall(
         "could_not_read_your_requests",
@@ -1923,6 +2694,12 @@ export const createPrismaRequestsRepository = () => {
       runOnRepository((repo) => repo.createConcern(input)),
     createPlacementRequest: (input) =>
       runOnRepository((repo) => repo.createPlacementRequest(input)),
+    reviewAccountCorrection: (input) =>
+      runOnRepository((repo) => repo.reviewAccountCorrection(input)),
+    verifyCorrectionEmail: (input) =>
+      runOnRepository((repo) => repo.verifyCorrectionEmail(input)),
+    listAssignedCorrections: (input) =>
+      runOnRepository((repo) => repo.listAssignedCorrections(input)),
     listOwnRequests: (input) =>
       runOnRepository((repo) => repo.listOwnRequests(input)),
     readConcernDetail: (input) =>

@@ -174,6 +174,7 @@ const claimOutboxEventsImpl = (
       return await db.job.findMany({
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { ...jobSelect, subjectId: true },
+        take: input.limit,
         where: { id: { in: claimed.map((row) => row.id) } },
       });
     });

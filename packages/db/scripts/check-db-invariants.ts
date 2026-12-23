@@ -22,7 +22,7 @@ interface GuardResult {
 }
 
 const student = `(SELECT "id" FROM "users" WHERE "role" = 'student' ORDER BY "id" LIMIT 1)`;
-const employer = `(SELECT "id" FROM "users" WHERE "role" = 'employer' ORDER BY "id" LIMIT 1)`;
+const employer = `(SELECT "id" FROM "users" WHERE "role" = 'company_representative' ORDER BY "id" LIMIT 1)`;
 const company = `(SELECT "id" FROM "companies" ORDER BY "id" LIMIT 1)`;
 const program = `(SELECT "id" FROM "programs" ORDER BY "id" LIMIT 1)`;
 const proofFile = `(SELECT "id" FROM "files" ORDER BY "id" LIMIT 1)`;

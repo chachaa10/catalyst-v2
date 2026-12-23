@@ -10,7 +10,7 @@
 	import MailPlusIcon from "@hugeicons/core-free-icons/MailPlusIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
-	import { formatDate, formatStatus } from "#lib/admin/format.ts";
+	import { formatStatus } from "#lib/admin/format.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { ActionData, PageData } from "./$types";
@@ -25,6 +25,7 @@
 	let selectedRole = $state("");
 
 	let busy = $state(false);
+	let replacing = $state(false);
 </script>
 
 <svelte:head>
@@ -32,7 +33,7 @@
 </svelte:head>
 
 <div class="flex w-full max-w-3xl flex-col gap-6">
-	<PageHeader title="Invite staff" description="Create an invitation for a new adviser, company manager, or admin.">
+	<PageHeader title="Invite staff" description="Invite an OJT Adviser or Company Auditor.">
 		<Button href="/admin/staff" variant="outline" class="min-h-11">
 			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 			Back to staff accounts
@@ -58,11 +59,14 @@
 				<h2 id="invitation-created-title" class="text-base font-semibold">Invitation created</h2>
 			</div>
 			<p class="mt-3 text-sm text-state-success-ink">
-				Copy the invitation token and send it to {form.invitation.name} ({form.invitation.email}). Role:
-				{formatStatus(form.invitation.role)}. The token expires on {formatDate(form.invitation.expiresAt)}.
-			</p>
-			<p class="mt-3 overflow-x-auto rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm break-all text-foreground">
-				{form.invitation.token}
+				{form.invitation.name} ({form.invitation.email}) · {formatStatus(form.invitation.role)}.
+        {#if form.invitation.delivery === "accepted"}
+          The email provider accepted the invitation. The activation link expires in three days.
+        {:else if form.invitation.delivery === "failed" || form.invitation.delivery === "uncertain"}
+          Delivery needs review. Check the provider before sending another invitation.
+        {:else}
+          The invitation is queued for delivery.
+        {/if}
 			</p>
 		</section>
 	{/if}
@@ -95,12 +99,47 @@
 				</Select.Root>
 			</Field>
 
+			<Field class="sm:col-span-2">
+				<FieldLabel for="releaseAt">Release after, Philippine time (optional)</FieldLabel>
+				<Input id="releaseAt" name="releaseAt" type="datetime-local" />
+				<p class="text-sm text-muted-foreground">Leave blank to send now. Run daily jobs after the selected time to release queued mail.</p>
+			</Field>
 			<div class="border-t border-border pt-4 sm:col-span-2">
 				<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 					<HugeiconsIcon icon={MailPlusIcon} data-icon="inline-start" aria-hidden="true" />
 					{busy ? "Creating invitation…" : "Create invitation"}
 				</Button>
 			</div>
+		</form>
+	</section>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="reissue-title">
+		<h2 id="reissue-title" class="text-base font-semibold">Replace a student or staff invitation</h2>
+		<p class="mt-2 text-sm text-muted-foreground">The previous link will stop working. Leave the corrected email blank to keep the current address.</p>
+		{#if form?.replacement}
+			<p class="mt-3 text-sm" role="status">
+				Previous link revoked for {form.replacement.email}.
+				{#if form.replacement.delivery === "accepted"}
+					The provider accepted the replacement for {form.replacement.correctedEmail}.
+				{:else if form.replacement.delivery === "uncertain" || form.replacement.delivery === "failed"}
+					Check delivery to {form.replacement.correctedEmail} before trying again.
+				{:else}
+					The replacement is queued for {form.replacement.correctedEmail}.
+				{/if}
+			</p>
+		{/if}
+		<form method="POST" class="mt-5 grid gap-4 sm:grid-cols-2" use:enhance={() => { replacing = true; return async ({ update }) => { const outcome = await settle(() => update()); replacing = false; if (!outcome.ok) { throw outcome.error; } }; }}>
+			<input type="hidden" name="operation" value="reissue" />
+			<Field>
+				<FieldLabel for="originalEmail">Current invitation email</FieldLabel>
+				<Input id="originalEmail" name="originalEmail" type="email" required />
+			</Field>
+			<Field>
+				<FieldLabel for="correctedEmail">Corrected email (optional)</FieldLabel>
+				<Input id="correctedEmail" name="correctedEmail" type="email" />
+			</Field>
+			<Button type="submit" variant="outline" class="min-h-11 sm:w-fit" disabled={replacing} aria-busy={replacing}>
+				{replacing ? "Replacing invitation…" : "Replace invitation"}
+			</Button>
 		</form>
 	</section>
 </div>

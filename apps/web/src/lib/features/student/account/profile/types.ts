@@ -5,14 +5,14 @@ export interface ProfileChangeData {
 }
 
 export interface ProfileSavedData {
-  changes?: readonly ProfileChangeData[];
+  changes?: readonly ProfileChangeData[] | undefined;
   text: string;
   title: string;
 }
 
 export interface ProfileActionData {
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  intent?: string;
-  saved?: ProfileSavedData;
+  error?: string | undefined;
+  fieldErrors?: Record<string, string> | undefined;
+  intent?: string | undefined;
+  saved?: ProfileSavedData | undefined;
 }

@@ -62,7 +62,7 @@ export interface AdviserWorkloadRow {
 
 export interface AccreditationComplianceRow {
   accreditationEndsAt: string | null;
-  company_manager: string;
+  auditor: string;
   caseStatus: string;
   company: string;
   moaEndsAt: string | null;

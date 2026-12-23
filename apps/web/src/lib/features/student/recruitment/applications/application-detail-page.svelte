@@ -61,8 +61,8 @@
 			return "You";
 		}
 
-		if (role === "employer") {
-			return "Employer";
+		if (role === "company_representative") {
+			return "Company Representative";
 		}
 
 		if (role === "adviser") {

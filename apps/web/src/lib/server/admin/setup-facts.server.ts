@@ -14,7 +14,7 @@ interface BlockedStaffRow {
   name: string;
   placementIds: string[];
   reviewRequestIds: string[];
-  role: "adviser" | "company_manager";
+  role: "adviser" | "auditor";
   userId: string;
 }
 
@@ -57,9 +57,9 @@ const blockedRowOf = (input: {
   row: SetupStaffRow;
 }) => {
   const { courses, placements, reviews, row } = input;
-  const role = row.role === "company_manager" ? "company_manager" : "adviser";
+  const role = row.role === "auditor" ? "auditor" : "adviser";
 
-  if (row.role !== "adviser" && row.role !== "company_manager") {
+  if (row.role !== "adviser" && row.role !== "auditor") {
     return null;
   }
 
@@ -78,7 +78,7 @@ const blockedRowOf = (input: {
       : [];
 
   const reviewRequestIds =
-    role === "company_manager"
+    role === "auditor"
       ? idsOf(reviews, (review) => review.company_managerId === row.id)
       : [];
 
@@ -140,9 +140,8 @@ export const readAdminSetup = async (input: {
     value: {
       blocked,
       facts: {
-        blockedCompanyManagers: blocked.filter(
-          (row) => row.role === "company_manager"
-        ).length,
+        blockedCompanyManagers: blocked.filter((row) => row.role === "auditor")
+          .length,
         blockedCourses: sum(blocked.map((row) => row.courseIds.length)),
         blockedPlacements: sum(blocked.map((row) => row.placementIds.length)),
         blockedReviews: sum(blocked.map((row) => row.reviewRequestIds.length)),

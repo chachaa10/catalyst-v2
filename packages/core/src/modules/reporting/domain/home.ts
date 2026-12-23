@@ -56,18 +56,6 @@ export const adminHomeCards = (counts: AdminQueueCounts) => [
     value: counts.failedNotices,
   },
   {
-    href: "/admin/data-requests?status=submitted",
-    key: "data-requests",
-    label: "Data requests",
-    value: counts.dataRequests,
-  },
-  {
-    href: "/admin/placements?ending=14",
-    key: "placements-near-end",
-    label: "Placements near end",
-    value: counts.placementsNearEnd,
-  },
-  {
     href: "/admin/audit?action=override",
     key: "open-overrides",
     label: "Open overrides",

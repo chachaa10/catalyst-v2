@@ -62,3 +62,7 @@ The acknowledgment fields above describe earlier implementation evidence. Omit a
 Check first-login OTP, one-time birthday and gender entry, corrected WAR history, and external deployment counts. Remove any remaining dedicated privacy request links and actions. Verify important notices attempt email even when routine email is disabled.
 
 See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).
+
+## Account verification
+
+The [onboarding test](../../apps/web/test/e2e/student-onboarding.e2e.spec.ts) covers a student who already accepted both policies. Verify the full path from invitation through email OTP, policy replacement and onboarding. Check clarification, changed email ownership and notice delivery after correction.

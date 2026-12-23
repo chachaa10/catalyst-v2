@@ -25,7 +25,7 @@ import type { VerificationValidationReason } from "./verification-errors";
 
 const companyScopeOf = (actor: Actor) => {
   if (
-    actor.role !== "employer" ||
+    actor.role !== "company_representative" ||
     actor.scopeType !== "company" ||
     actor.scopeId === null ||
     actor.scopeId.length === 0
@@ -191,7 +191,7 @@ export const submitRepresentativeEvidence = Effect.fn(
 
 export const claimReviewRequest = Effect.fn("verification.claimReviewRequest")(
   function* claimReviewRequest(input: { actor: Actor; requestId: string }) {
-    if (input.actor.role !== "company_manager") {
+    if (input.actor.role !== "auditor") {
       return yield* verificationForbiddenError(
         "only_a_company_manager_can_claim_a_request"
       );
@@ -266,7 +266,7 @@ export const decideReviewRequest = Effect.fn(
   reason: string;
   requestId: string;
 }) {
-  if (input.actor.role !== "company_manager") {
+  if (input.actor.role !== "auditor") {
     return yield* verificationForbiddenError(
       "only_a_company_manager_can_decide_a_request"
     );
@@ -326,7 +326,7 @@ export const decideReviewRequest = Effect.fn(
 export const declareReviewConflict = Effect.fn(
   "verification.declareReviewConflict"
 )(function* declareReviewConflict(input: { actor: Actor; requestId: string }) {
-  if (input.actor.role !== "company_manager") {
+  if (input.actor.role !== "auditor") {
     return yield* verificationForbiddenError(
       "only_a_company_manager_can_declare_a_conflict"
     );
@@ -365,14 +365,14 @@ export const listReviewRequests = Effect.fn("verification.listReviewRequests")(
     const repository = yield* RecruitmentReviewRepository;
 
     const companyId =
-      input.actor.role === "employer"
+      input.actor.role === "company_representative"
         ? input.actor.scopeId
         : (input.companyId ?? null);
 
     return yield* repository.listRequests({
       actorRole: input.actor.role,
       company_managerId:
-        input.actor.role === "company_manager" ? input.actor.userId : null,
+        input.actor.role === "auditor" ? input.actor.userId : null,
       companyId,
       openOnly: input.openOnly ?? false,
     });

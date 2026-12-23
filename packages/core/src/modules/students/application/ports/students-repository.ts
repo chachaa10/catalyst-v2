@@ -67,6 +67,8 @@ export interface CreateDataRequestInput {
 }
 
 export interface SaveStudentPersonalInput {
+  birthday?: string | undefined;
+  gender?: string | undefined;
   actorId: string;
   actorRole: string;
   address: string | null;

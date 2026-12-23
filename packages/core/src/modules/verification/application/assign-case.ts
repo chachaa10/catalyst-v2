@@ -26,11 +26,11 @@ export const assignCase = Effect.fn("verification.assignCase")(
       targetType: "case",
     });
 
-    const company_manager = yield* getActor({
+    const auditor = yield* getActor({
       userId: input.company_managerId,
     }).pipe(Effect.mapError(verificationErrorFromIdentity));
 
-    if (company_manager?.role !== "company_manager") {
+    if (auditor?.role !== "auditor") {
       return yield* verificationValidationError(
         "choose_an_company_manager_account"
       );

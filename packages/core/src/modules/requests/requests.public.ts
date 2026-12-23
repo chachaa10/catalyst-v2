@@ -25,6 +25,7 @@ export type {
 } from "./application/request-errors";
 
 export {
+  listAssignedCorrections,
   listOwnRequests,
   readConcernDetail,
   readNewRequestOptions,
@@ -32,6 +33,8 @@ export {
 } from "./application/requests-read";
 
 export {
+  reviewAccountCorrection,
+  verifyCorrectionEmail,
   createAccountCorrection,
   createConcern,
   createPlacementRequest,
@@ -49,10 +52,14 @@ export type {
   CreatePlacementRequestResult,
   PlacementContextRecord,
   RequestsRepositoryContract,
+  ReviewOutcome,
+  VerifyCorrectionEmailInput,
   WithdrawRepositoryResult,
 } from "./application/ports/requests-repository";
 
 export {
+  accountCorrectionRoles,
+  buildAccountCorrectionRequest,
   canWithdrawRequest,
   concernContactsFromSetting,
   concernDetailsMaxLength,
@@ -63,6 +70,7 @@ export {
   correctionFieldLabelOf,
   correctionFieldLabels,
   correctionFieldOrder,
+  isAccountCorrectionRole,
   isPlacementChangeType,
   isPlacementReasonCategory,
   isReplacementReadiness,
@@ -99,9 +107,17 @@ export {
   validatePlacementRequestDraft,
 } from "./domain/requests";
 
+export {
+  correctionDecisionMessage,
+  correctionEmailVerificationLink,
+  correctionEmailVerificationMessage,
+} from "./domain/correction-email";
+
 export type {
   AccountCorrectionChange,
   AccountCorrectionDetail,
+  AccountCorrectionDraftValues,
+  AccountCorrectionRole,
   ConcernDetail,
   ConcernDraftInput,
   ConcernNormalized,

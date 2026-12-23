@@ -13,13 +13,7 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const archiveTypes = [
-  "term",
-  "section",
-  "section_course",
-  "placement",
-  "audit",
-] as const;
+const archiveTypes = ["term", "section", "section_course", "audit"] as const;
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();

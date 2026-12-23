@@ -481,7 +481,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
             select: { id: true, name: true },
             where: {
               archivedAt: null,
-              role: "company_manager",
+              role: "auditor",
               status: "active",
             },
           }),

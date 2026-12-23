@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  accountPathsFor,
   accountUtilities,
   roleKeys,
   roleLabels,
@@ -12,8 +13,14 @@ import type { RoleKey } from "@/lib/navigation/work-nav";
 const specLabels: Record<RoleKey, string[]> = {
   admin: ["Home", "School setup", "People", "Companies", "Records"],
   adviser: ["Home", "Reviews", "Students", "School forms", "Hours targets"],
-  company_manager: ["Home", "Reviews"],
-  employer: ["Home", "Company", "Openings", "Applications", "Hosted students"],
+  auditor: ["Home", "Reviews"],
+  company_representative: [
+    "Home",
+    "Company",
+    "Openings",
+    "Applications",
+    "Hosted students",
+  ],
   student: ["Home", "Internships", "My OJT", "Resources"],
 };
 
@@ -34,6 +41,17 @@ describe("the role navigation for issue 42", () => {
       ).toContain(section.href);
     }
   });
+
+  it.each(["admin", "auditor"] as const)(
+    "opens assigned account corrections for %s",
+    (role) => {
+      expect(
+        workSections[role].flatMap((section) =>
+          section.pages.map((page) => page.href)
+        )
+      ).toContain(`/${role}/corrections`);
+    }
+  );
 
   it("marks School setup destinations", () => {
     expect(sectionOfPath("admin", "/admin/courses")?.label).toBe(
@@ -77,6 +95,16 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
+  it.each(roles)(
+    "offers the role profile and security links as account utilities",
+    (role) => {
+      const hrefs = accountUtilities(role).map((item) => item.href);
+
+      expect(hrefs).toContain(accountPathsFor(role).profile);
+      expect(hrefs).toContain(accountPathsFor(role).security);
+    }
+  );
+
   it("offers privacy and terms to every role", () => {
     for (const role of roles) {
       const hrefs = accountUtilities(role).map((item) => item.href);
@@ -85,16 +113,16 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it("keeps the admin Data requests screen in Records", () => {
-    expect(sectionOfPath("admin", "/admin/data-requests")?.label).toBe(
-      "Records"
-    );
-    expect(
-      accountUtilities("admin").some(
-        (item) => item.href === "/admin/data-requests"
-      )
-    ).toBeFalsy();
-  });
+  it.each(["placements", "reports", "data-requests"])(
+    "excludes %s from Admin navigation",
+    (path) => {
+      expect(
+        workSections.admin.flatMap((section) =>
+          section.pages.map((page) => page.href)
+        )
+      ).not.toContain(`/admin/${path}`);
+    }
+  );
 
   it("keeps the student Data requests screen in the account utilities", () => {
     const sectionPages = workSections.student.flatMap((section) =>
@@ -111,8 +139,8 @@ describe("the role navigation for issue 42", () => {
     expect(roleLabels).toStrictEqual({
       admin: "Admin",
       adviser: "OJT Adviser",
-      company_manager: "Company Manager",
-      employer: "Employer",
+      auditor: "Company Auditor",
+      company_representative: "Company Representative",
       student: "Student",
     });
   });

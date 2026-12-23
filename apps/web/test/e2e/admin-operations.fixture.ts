@@ -44,7 +44,7 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     const opsUser = async (parts: {
       email: string;
       givenName: string;
-      role: "adviser" | "employer" | "student";
+      role: "adviser" | "company_representative" | "student";
       slug: string;
       surname: string;
     }) => {
@@ -77,9 +77,9 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     const employer = await opsUser({
       email: "ops.employer@catalyst.seed",
       givenName: "Ops",
-      role: "employer",
+      role: "company_representative",
       slug: "ops-employer",
-      surname: "Employer",
+      surname: "Company Representative",
     });
 
     const secondAdviser = await opsUser({
@@ -328,6 +328,34 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     });
 
     return { adviser, company, employer, placement, secondAdviser, student };
+  } finally {
+    await db.$disconnect();
+  }
+};
+
+export const readAdminOperationsRetainedRecords = async (
+  databaseUrl: string
+) => {
+  const url = guardE2eDatabase(databaseUrl);
+  const db = createPrismaClient({ DATABASE_URL: url });
+
+  try {
+    const [company, placement, timeRecord] = await Promise.all([
+      db.company.findUniqueOrThrow({
+        select: { archivedAt: true, registeredName: true, status: true },
+        where: { slug: OPS_COMPANY_SLUG },
+      }),
+      db.placement.findUniqueOrThrow({
+        select: { endReason: true, endedAt: true, status: true },
+        where: { slug: "ops-placement" },
+      }),
+      db.timeRecord.findUniqueOrThrow({
+        select: { renderedMinutes: true, status: true },
+        where: { slug: "ops-time-record" },
+      }),
+    ]);
+
+    return { company, placement, timeRecord };
   } finally {
     await db.$disconnect();
   }

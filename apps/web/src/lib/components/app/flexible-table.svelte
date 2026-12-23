@@ -148,7 +148,7 @@
 		},
 		{
 			icon: Building02Icon,
-			includes: ["company", "employer"],
+			includes: ["company", "company_representative"],
 			exact: ["industry"],
 			suffix: "",
 		},

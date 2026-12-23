@@ -18,9 +18,10 @@ describe(accessForRouteId, () => {
       kind: "private",
       role: "admin",
     });
-    expect(
-      accessForRouteId("/(admin)/admin/reports/[slug]/export")
-    ).toStrictEqual({ kind: "private", role: "admin" });
+    expect(accessForRouteId("/(admin)/admin/students/[id]")).toStrictEqual({
+      kind: "private",
+      role: "admin",
+    });
   });
 
   it("classifies the other workspace prefixes by exact role", () => {
@@ -32,23 +33,63 @@ describe(accessForRouteId, () => {
       kind: "private",
       role: "adviser",
     });
-    expect(accessForRouteId("/company-manager/queue")).toStrictEqual({
+    expect(accessForRouteId("/auditor/queue")).toStrictEqual({
       kind: "private",
-      role: "company_manager",
+      role: "auditor",
     });
-    expect(accessForRouteId("/employer/postings")).toStrictEqual({
+    expect(accessForRouteId("/company-representative/postings")).toStrictEqual({
       kind: "private",
-      role: "employer",
+      role: "company_representative",
     });
+  });
+
+  it("classifies every role profile, security and home path as private", () => {
+    const cases = [
+      ["/(admin)/admin/settings/profile", { kind: "private", role: "admin" }],
+      ["/(admin)/admin/settings/security", { kind: "private", role: "admin" }],
+      ["/(adviser)/adviser/profile", { kind: "private", role: "adviser" }],
+      ["/(adviser)/adviser/security", { kind: "private", role: "adviser" }],
+      ["/(auditor)/auditor/profile", { kind: "private", role: "auditor" }],
+      ["/(auditor)/auditor/security", { kind: "private", role: "auditor" }],
+      [
+        "/(company-representative)/company-representative/profile",
+        { kind: "private", role: "company_representative" },
+      ],
+      [
+        "/(company-representative)/company-representative/security",
+        { kind: "private", role: "company_representative" },
+      ],
+      ["/(student)/student/profile", { kind: "private", role: "student" }],
+      ["/(student)/student/security", { kind: "private", role: "student" }],
+    ] as const;
+
+    expect(cases.map(([routeId]) => accessForRouteId(routeId))).toStrictEqual(
+      cases.map(([, expected]) => expected)
+    );
+  });
+
+  it("fails closed for retired role route segments", () => {
+    for (const routeId of [
+      "/(employer)/employer",
+      "/(company-manager)/company-manager",
+      "/(auth)/sign-up/employer",
+      "/employer",
+      "/company-manager",
+      "/sign-up/employer",
+    ]) {
+      expect(accessForRouteId(routeId)).toStrictEqual({ kind: "unknown" });
+    }
   });
 
   it("keeps public auth, legal, root, logout and design system routes public", () => {
     for (const routeId of [
       "/",
       "/(auth)/login",
+      "/(auth)/login/mfa",
       "/(auth)/forgot-password",
       "/(auth)/reset-password",
-      "/(auth)/sign-up/employer",
+      "/(auth)/activate",
+      "/(auth)/sign-up/company-representative",
       "/terms-and-conditions",
       "/privacy",
       "/logout",

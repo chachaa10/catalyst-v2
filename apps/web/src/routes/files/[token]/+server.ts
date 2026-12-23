@@ -1,7 +1,9 @@
+import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { authorizeFileDownload } from "#lib/server/file-download-access.server.ts";
 import { verifyFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { readStoredFile } from "#lib/server/file-storage.server.ts";
 import { ENV } from "@/env.server";
@@ -20,7 +22,11 @@ const encodeFileName = (fileName: string) =>
 const contentDisposition = (grant: { fileName: string; inline: boolean }) =>
   `${grant.inline ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodeFileName(grant.fileName)}`;
 
-const respondWithFile = async (token: string, includeBody: boolean) => {
+const respondWithFile = async (
+  token: string,
+  includeBody: boolean,
+  session: App.Locals["session"]
+) => {
   const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
 
   if (Result.isFailure(verified)) {
@@ -28,6 +34,27 @@ const respondWithFile = async (token: string, includeBody: boolean) => {
   }
 
   const grant = verified.success;
+
+  const access = await authorizeFileDownload({
+    grant,
+    loadActor: async (userId) => {
+      const loaded = await runServerEffect(getActor({ userId }));
+
+      return loaded.ok
+        ? { ok: true as const, value: loaded.value }
+        : { error: loaded.error, ok: false as const };
+    },
+    session,
+  });
+
+  if (access === "unavailable") {
+    error(503, "The file is not available.");
+  }
+
+  if (access === "not_found") {
+    error(404, "The file is not available.");
+  }
+
   const stored = await runServerEffect(readStoredFile(grant.key));
 
   if (!stored.ok) {
@@ -53,8 +80,8 @@ const respondWithFile = async (token: string, includeBody: boolean) => {
   return new Response(includeBody ? object.body : null, { headers });
 };
 
-export const GET: RequestHandler = async ({ params }) =>
-  await respondWithFile(params.token, true);
+export const GET: RequestHandler = async ({ locals, params }) =>
+  await respondWithFile(params.token, true, locals.session);
 
-export const HEAD: RequestHandler = async ({ params }) =>
-  await respondWithFile(params.token, false);
+export const HEAD: RequestHandler = async ({ locals, params }) =>
+  await respondWithFile(params.token, false, locals.session);

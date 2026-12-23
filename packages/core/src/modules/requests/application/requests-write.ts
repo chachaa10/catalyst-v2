@@ -1,16 +1,24 @@
+import { NoticeMailer } from "@core/modules/notifications/notifications.public";
+import type { NoticeMessage } from "@core/modules/notifications/notifications.public";
 import {
+  correctionDecisionMessage,
+  correctionEmailVerificationMessage,
+} from "@core/modules/requests/domain/correction-email";
+import {
+  buildAccountCorrectionRequest,
   correctionFieldLabelOf,
+  isAccountCorrectionRole,
   manilaDateOnly,
   validateConcernDraft,
   validatePlacementRequestDraft,
   RequestValidationError,
 } from "@core/modules/requests/domain/requests";
 import type {
+  AccountCorrectionDraftValues,
   ConcernDraftInput,
   PlacementRequestDraftInput,
 } from "@core/modules/requests/domain/requests";
-import { buildCorrectionRequest } from "@core/modules/students/students.public";
-import type { CorrectionDraftValues } from "@core/modules/students/students.public";
+import { isCorrectionEmailToken } from "@core/modules/students/students.public";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
@@ -35,6 +43,13 @@ const validationFailure = (fieldErrors: Record<string, string>) =>
   new RequestValidationError({
     fieldErrors,
     transient: false,
+  });
+
+const sendCorrectionNotice = (message: NoticeMessage) =>
+  Effect.gen(function* sendCorrectionNoticeEffect() {
+    const mailer = yield* NoticeMailer;
+
+    yield* mailer.send(message).pipe(Effect.ignore);
   });
 
 export const createPlacementRequest = Effect.fn(
@@ -91,9 +106,12 @@ export const createAccountCorrection = Effect.fn(
   "requests.createAccountCorrection"
 )(function* createAccountCorrection(input: {
   actor: Actor;
-  draft: CorrectionDraftValues;
+  draft: AccountCorrectionDraftValues;
 }) {
-  yield* ensureStudent(input.actor);
+  if (!isAccountCorrectionRole(input.actor.role)) {
+    return yield* requestForbiddenError("action_not_allowed");
+  }
+
   const repository = yield* RequestsRepository;
 
   const current = yield* repository.readCorrectionPrefill({
@@ -104,7 +122,11 @@ export const createAccountCorrection = Effect.fn(
     return yield* requestNotFoundError("student_record_not_found");
   }
 
-  const built = buildCorrectionRequest(current, input.draft);
+  const built = buildAccountCorrectionRequest({
+    current,
+    draft: input.draft,
+    role: input.actor.role,
+  });
 
   if (Object.keys(built.fieldErrors).length > 0) {
     return yield* validationFailure(built.fieldErrors);
@@ -229,3 +251,94 @@ export const withdrawRequest = Effect.fn("requests.withdrawRequest")(
     return result;
   }
 );
+
+export const reviewAccountCorrection = Effect.fn(
+  "requests.reviewAccountCorrection"
+)(function* reviewAccountCorrection(input: {
+  actor: Actor;
+  baseUrl?: string;
+  decision: "approved" | "rejected" | "under_review";
+  slug: string;
+  reason: string;
+}) {
+  const { actor, decision, slug } = input;
+
+  if (actor.role !== "admin" && actor.role !== "auditor") {
+    return yield* requestForbiddenError("action_not_allowed");
+  }
+
+  const reason = input.reason.trim();
+
+  if (
+    reason.length < 10 ||
+    reason.length > 1000 ||
+    !["approved", "rejected", "under_review"].includes(decision)
+  ) {
+    return yield* requestValidationError("check_the_request_and_try_again");
+  }
+
+  const repository = yield* RequestsRepository;
+  const now = yield* DateTime.nowAsDate;
+
+  const outcome = yield* inRequestTransaction(
+    "could_not_submit_the_correction_request",
+    repository.reviewAccountCorrection({
+      actorId: actor.userId,
+      role: actor.role,
+      now,
+      decision,
+      slug,
+      reason,
+    })
+  );
+
+  if (outcome.result === "unavailable") {
+    return yield* requestConflictError("request_already_final");
+  }
+
+  if (outcome.verification !== null) {
+    yield* sendCorrectionNotice(
+      correctionEmailVerificationMessage({
+        baseUrl: input.baseUrl,
+        email: outcome.verification.email,
+        token: outcome.verification.token,
+      })
+    );
+
+    return "verification_required" as const;
+  }
+
+  if (outcome.result === "verification_required") {
+    return outcome.result;
+  }
+
+  if (outcome.noticeEmail !== null) {
+    yield* sendCorrectionNotice(
+      correctionDecisionMessage({
+        decision: outcome.result,
+        email: outcome.noticeEmail,
+        reason,
+      })
+    );
+  }
+
+  return outcome.result;
+});
+
+export const verifyCorrectionEmail = Effect.fn(
+  "requests.verifyCorrectionEmail"
+)(function* verifyCorrectionEmail(input: { token: string; now?: Date }) {
+  const token = input.token.trim();
+
+  if (!isCorrectionEmailToken(token)) {
+    return false;
+  }
+
+  const repository = yield* RequestsRepository;
+  const now = input.now ?? (yield* DateTime.nowAsDate);
+
+  return yield* inRequestTransaction(
+    "could_not_verify_the_email_address",
+    repository.verifyCorrectionEmail({ token, now })
+  );
+});

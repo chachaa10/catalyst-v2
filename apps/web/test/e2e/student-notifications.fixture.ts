@@ -43,6 +43,9 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
 
     const userFields = {
       archivedAt: null,
+      birthday: new Date("2003-04-05"),
+      gender: "Female",
+      phoneNumber: "09171234567",
       banned: false,
       email: STUDENT_NOTICE_EMAIL,
       emailVerified: true,

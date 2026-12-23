@@ -2,6 +2,7 @@
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
+	import ProfileSettings from "#lib/features/account/profile-settings.svelte";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import Overview from "#lib/features/student/account/profile/overview.svelte";
 	import Personal from "#lib/features/student/account/profile/personal.svelte";
@@ -72,6 +73,14 @@
 		{:else if data.section === "skills"}
 			<Skills {profile} form={actionForm} />
 		{:else}
+			<div class="mb-6">
+				<ProfileSettings
+					account={data.account}
+					form={actionForm}
+					profileHref="/student/profile"
+					securityHref="/student/security"
+				/>
+			</div>
 			<Overview {profile} />
 		{/if}
 	{/if}

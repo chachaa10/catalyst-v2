@@ -67,10 +67,10 @@ const seedCapacityScenario = async (db: Database) => {
       givenName: "Evan",
       institutionId: institution,
       name: "Evan Employer",
-      role: "employer",
+      role: "company_representative",
       slug: "employer-capacity",
       status: "active",
-      surname: "Employer",
+      surname: "Company Representative",
     },
   });
 
@@ -106,7 +106,7 @@ const seedCapacityScenario = async (db: Database) => {
 
   const employerActor: Actor = {
     assignmentId: employer.slug,
-    role: "employer",
+    role: "company_representative",
     scopeId: company.slug,
     scopeType: "company",
     userId: String(employer.id),

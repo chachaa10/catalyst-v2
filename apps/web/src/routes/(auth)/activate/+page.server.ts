@@ -1,0 +1,73 @@
+import { PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy";
+import { activateInvitation } from "@catalyst-v2/core/identity";
+import { fail, redirect } from "@sveltejs/kit";
+import type { Actions, ServerLoad } from "@sveltejs/kit";
+import { Schema } from "effect";
+
+import { resetPasswordSchema } from "#lib/auth/forms.ts";
+import { textOf } from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+
+const INVALID = "This invitation is invalid or expired. Request a new link.";
+
+const valueOf = (formData: FormData, name: string) => {
+  const value = formData.get(name);
+
+  return value instanceof File || value === null ? "" : value;
+};
+
+export const load: ServerLoad = ({ locals, url }) => {
+  if (locals.session) {
+    redirect(307, "/");
+  }
+
+  return { token: url.searchParams.get("token") ?? "" };
+};
+
+export const actions = {
+  default: async ({ request }) => {
+    const formData = await request.formData();
+    const token = textOf(formData, "token");
+    const password = valueOf(formData, "password");
+    const confirmPassword = valueOf(formData, "confirmPassword");
+
+    const decoded = Schema.decodeResult(resetPasswordSchema.fields.password)(
+      password
+    );
+
+    const passwordError =
+      decoded._tag === "Failure" ? PASSWORD_POLICY_MESSAGE : undefined;
+
+    let confirmError: string | undefined;
+
+    if (confirmPassword.length === 0) {
+      confirmError = "Repeat the new password.";
+    } else if (confirmPassword === password) {
+      confirmError = undefined;
+    } else {
+      confirmError = "Passwords do not match.";
+    }
+
+    if (passwordError !== undefined || confirmError !== undefined) {
+      return fail(400, {
+        done: false,
+        error: undefined,
+        errors: { confirmPassword: confirmError, password: passwordError },
+      });
+    }
+
+    if (!token) {
+      return fail(400, { done: false, error: INVALID, errors: undefined });
+    }
+
+    const result = await runServerEffect(
+      activateInvitation({ token, password })
+    );
+
+    if (!result.ok || !result.value) {
+      return fail(400, { done: false, error: INVALID, errors: undefined });
+    }
+
+    return { done: true, error: undefined, errors: undefined };
+  },
+} satisfies Actions;

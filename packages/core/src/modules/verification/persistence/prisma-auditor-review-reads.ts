@@ -480,7 +480,7 @@ const evidenceFileFor = async (
     {
       action: "company_document.read",
       actorId: company_managerId,
-      actorRole: "company_manager",
+      actorRole: "auditor",
       metadata: { reviewRequestId: requestId },
       outcome: "done",
       targetId: file.slug,

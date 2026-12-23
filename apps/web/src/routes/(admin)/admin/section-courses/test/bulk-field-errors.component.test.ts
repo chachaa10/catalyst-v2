@@ -62,6 +62,7 @@ vi.doMock(import("#lib/server/admin.server.ts"), () => ({
         phoneNumber: "",
         postalCode: "",
         status: "active",
+        twoFactorEnabled: false,
         updatedAt: new Date(0),
       },
     };

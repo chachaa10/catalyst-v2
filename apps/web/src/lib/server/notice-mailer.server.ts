@@ -4,7 +4,19 @@ import {
 } from "@catalyst-v2/core/notifications";
 import { Effect, Layer } from "effect";
 
-import { MailError, sendMail } from "#lib/mail.server.js";
+import { MailError, classifyMailError, sendMail } from "#lib/mail.server.js";
+
+const reasonOf = (deliveryClass: ReturnType<typeof classifyMailError>) => {
+  if (deliveryClass === "quota") {
+    return "mail_quota_exceeded" as const;
+  }
+
+  if (deliveryClass === "auth") {
+    return "mail_auth_failed" as const;
+  }
+
+  return "mail_delivery_failed" as const;
+};
 
 export const GmailNoticeMailer = Layer.succeed(
   NoticeMailer,
@@ -17,11 +29,14 @@ export const GmailNoticeMailer = Layer.succeed(
               ? cause.message
               : undefined;
 
+          const deliveryClass =
+            cause instanceof MailError ? classifyMailError(cause) : "transient";
+
           return notificationUnavailableError({
             cause,
             detail,
-            reason: "mail_delivery_failed",
-            transient: cause instanceof MailError ? cause.retryable : true,
+            reason: reasonOf(deliveryClass),
+            transient: deliveryClass === "transient",
           });
         },
         try: async () => await sendMail(message, options),
