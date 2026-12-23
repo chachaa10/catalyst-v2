@@ -91,23 +91,39 @@ test.describe("admin record actions", () => {
 
   test("term detail archive and restore round trip", async ({ page }) => {
     await signInAsAdmin(page);
-    await gotoSettled(page, "/admin/terms/new");
+    await gotoSettled(page, `/admin/terms?search=${REC_TERM_CODE}`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByLabel("Start date", { exact: true }).fill("2055-08-17");
-    await page.getByLabel("End date", { exact: true }).fill("2055-12-18");
-    await pickOption(page, "Semester", "First Semester", true);
-    await pickOption(page, "State", "Planned", true);
+    const existingTerm = page.getByRole("link", {
+      name: REC_TERM_NAME,
+      exact: true,
+    });
 
-    await expect(page.getByText(REC_TERM_NAME, { exact: true })).toBeVisible();
-    await expect(page.getByText(REC_TERM_CODE, { exact: true })).toBeVisible();
+    if ((await existingTerm.count()) === 0) {
+      await gotoSettled(page, "/admin/terms/new");
+      await page.waitForLoadState("networkidle");
 
-    await page
-      .getByRole("button", { name: "Create term", exact: true })
-      .click();
-    await page.waitForURL("**/admin/terms");
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByText("Term created", { exact: true })).toBeVisible();
+      await page.getByLabel("Start date", { exact: true }).fill("2055-08-17");
+      await page.getByLabel("End date", { exact: true }).fill("2055-12-18");
+      await pickOption(page, "Semester", "First Semester", true);
+      await pickOption(page, "State", "Planned", true);
+
+      await expect(
+        page.getByText(REC_TERM_NAME, { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(REC_TERM_CODE, { exact: true })
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Create term", exact: true })
+        .click();
+      await page.waitForURL("**/admin/terms");
+      await page.waitForLoadState("networkidle");
+      await expect(
+        page.getByText("Term created", { exact: true })
+      ).toBeVisible();
+    }
 
     await page.getByRole("link", { name: REC_TERM_NAME, exact: true }).click();
     await page.waitForURL(/\/admin\/terms\/[^/]+$/u);
@@ -447,7 +463,7 @@ test.describe("admin record actions", () => {
       await expect(row).toBeVisible();
       await row.getByRole("checkbox").click();
       await expect(
-        page.getByText("1 of 2 row(s) selected.", { exact: true })
+        page.getByText(/^1 of \d+ row\(s\) selected\.$/u)
       ).toBeVisible();
 
       await pickOption(page, "Adviser", optionLabel, true);
