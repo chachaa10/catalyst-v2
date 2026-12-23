@@ -36,13 +36,31 @@ On a local migrated `neondb` database, `bun run db:seed` also loads the demo vol
 
 See [the command list](AGENTS.md#commands) for the checks and [package scripts](package.json) for the full list.
 
-The integration setup creates one migrated template database and clones it per Vitest worker. The e2e setup creates a guarded `catalyst_e2e_` database, runs migrations, and starts a storage stub on port 9000. Never point Playwright at the development database. Do not run the full e2e suite for local changes.
+The integration setup creates one migrated template database and clones it per Vitest worker. The e2e setup creates a guarded `catalyst_e2e_` database, runs migrations, and serves the app with the Vite dev server and emulated Cloudflare bindings. Never point Playwright at the development database. Do not run the full e2e suite for local changes.
 
 ## Environment and deployment
 
 Varlock generates typed accessors from each package `.env.schema` file. Do not commit secret values. Run `bun run env:generate` after a schema change. A standalone tool that needs app values must load that package schema and environment. Code generation alone does not initialize values for later commands. Bun automatic env loading is disabled in [bunfig.toml](bunfig.toml).
 
-The [Vercel config](vercel.json) defines the deployment. Before the first deploy, link the project and sync environment values for the intended target. Use the scripts in [package.json](package.json). Preview and production need a configured `_VARLOCK_ENV_KEY`. For a local production build, use an ignored `apps/web/.env.varlock-key` with a locally generated key.
+The [Wrangler config](apps/web/wrangler.jsonc) defines the Cloudflare Workers deployment. The app deploys with [`@sveltejs/adapter-cloudflare`](https://svelte.dev/docs/kit/adapter-cloudflare) and stores uploads in the `FILES` R2 bucket binding. Uploads and downloads use short-lived HMAC-signed URLs served by the app; the bucket stays private.
+
+Before the first deploy, sign in to Cloudflare, create the R2 bucket, and configure the production environment:
+
+```sh
+cd apps/web
+bunx wrangler login
+bunx wrangler r2 bucket create catalyst-v2-files
+```
+
+Varlock resolves and uploads vars and secrets through `varlock-wrangler deploy`. Provide production values in `.env.production.local` (ignored) or as process environment variables, then deploy from the repository root:
+
+```sh
+APP_ENV=production bun run deploy:prod
+```
+
+Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local during `bun run dev`, so uploads need no cloud credentials in development. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
+
+For Cloudflare Workers Builds, set the deploy command to `bunx varlock-wrangler deploy`. The build uses `bun run build`.
 
 Use the pooled `DATABASE_URL` for app traffic and the direct `DATABASE_URL_UNPOOLED` for migrations. The [production migration script](scripts/migrate-prod.ts) and the [database guard](scripts/prod-database.ts) define accepted targets and configuration. **The production seed empties tables.** Do not use it for deployment, migration, or ordinary setup.
 

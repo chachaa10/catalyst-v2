@@ -11,7 +11,6 @@ import {
   e2eDatabaseUrl,
   guardE2eDatabase,
 } from "./env";
-import { startStorageStub, stopStorageStub } from "./storage-stub";
 
 const warmHydration = async (page: Page, attempt: number) => {
   if (attempt >= 240) {
@@ -65,8 +64,6 @@ const warmDesignSystem = async () => {
 const globalSetup = async () => {
   prepareE2eDatabase();
 
-  const storage = await startStorageStub();
-
   await seedE2eAdminFixture(guardE2eDatabase(e2eDatabaseUrl()));
 
   await warmDesignSystem();
@@ -74,10 +71,6 @@ const globalSetup = async () => {
   process.stdout.write(
     `The e2e database ${databaseNameOf(e2eDatabaseUrl())} is ready.\n`
   );
-
-  return async () => {
-    await stopStorageStub(storage);
-  };
 };
 
 export default globalSetup;

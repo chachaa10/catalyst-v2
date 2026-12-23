@@ -1,4 +1,6 @@
-import adapter from "@sveltejs/adapter-vercel";
+import path from "node:path";
+
+import adapter from "@sveltejs/adapter-cloudflare";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
@@ -18,16 +20,22 @@ const isVitePlugin = (value: unknown): value is Plugin =>
 const isVitePluginList = (value: unknown): value is Plugin[] =>
   Array.isArray(value) && value.every(isVitePlugin);
 
-const varlockPlugins: unknown = varlockVitePlugin({
-  ssrInjectMode: "resolved-env",
-});
+const varlockPlugins: unknown = varlockVitePlugin();
 
 if (!isVitePluginList(varlockPlugins)) {
   throw new Error("The varlock Vite plugins have an unexpected shape.");
 }
 
 export default defineConfig({
-  resolve: { alias: aliases },
+  resolve: {
+    alias: {
+      ...aliases,
+      "@catalyst-v2/db/generated": path.resolve(
+        import.meta.dirname,
+        "../../packages/db/prisma/generated-cloudflare/client.ts"
+      ),
+    },
+  },
   ssr: {
     noExternal: ["@tanstack/svelte-table"],
   },
@@ -35,7 +43,7 @@ export default defineConfig({
     ...varlockPlugins,
     tailwindcss(),
     sveltekit({
-      adapter: adapter({ runtime: "nodejs24.x" }),
+      adapter: adapter(),
       preprocess: vitePreprocess(),
       experimental: { remoteFunctions: true },
       compilerOptions: { experimental: { async: true } },

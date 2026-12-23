@@ -53,6 +53,7 @@ export type AccessDecision =
 const publicRoutes = new Set([
   "/",
   "/design-system",
+  "/files/[token]",
   "/forgot-password",
   "/login",
   "/logout",

@@ -4,6 +4,13 @@ generator client {
   moduleFormat = "esm"
 }
 
+generator cloudflareClient {
+  provider     = "prisma-client"
+  runtime      = "cloudflare"
+  output       = "../generated-cloudflare"
+  moduleFormat = "esm"
+}
+
 datasource db {
   provider = "postgresql"
 }

@@ -34,15 +34,6 @@ const services: ServiceDef[] = [
     unit: "catalyst-orch-dashboard.service",
   },
   {
-    command: [bun, "scripts/orch/storage-stub.ts"],
-    cwd: repoRoot,
-    description: "Catalyst storage stub",
-    healthUrl: "http://127.0.0.1:9000/",
-    log: "unit-storage.log",
-    restartSec: 3,
-    unit: "catalyst-orch-storage.service",
-  },
-  {
     command: [bun, ".orchestration/supervise.ts"],
     cwd: repoRoot,
     description: "Catalyst manager supervision watch",

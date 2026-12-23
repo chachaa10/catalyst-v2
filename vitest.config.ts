@@ -1,9 +1,11 @@
 import { availableParallelism } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { configDefaults, defineConfig } from "vite-plus";
+import type { Plugin } from "vite-plus";
 
 const aliases = {
   "@": fileURLToPath(new URL("apps/web/src", import.meta.url)),
@@ -51,6 +53,32 @@ const componentResolve = {
   ],
 };
 
+const wasmModulePlugin: Plugin = {
+  enforce: "pre",
+  load(id) {
+    if (!id.startsWith("\0wasm-module:")) {
+      return null;
+    }
+
+    const file = id.slice("\0wasm-module:".length);
+
+    return `import { readFileSync } from "node:fs";\nexport default new WebAssembly.Module(readFileSync(${JSON.stringify(file)}));`;
+  },
+  name: "vitest-wasm-module-query",
+  resolveId(source, importer) {
+    if (!source.endsWith(".wasm?module")) {
+      return null;
+    }
+
+    const file = path.resolve(
+      path.dirname(importer ?? ""),
+      source.slice(0, -"?module".length)
+    );
+
+    return `\0wasm-module:${file}`;
+  },
+};
+
 const roots = [
   "apps/web/src",
   "apps/web/test",
@@ -76,6 +104,7 @@ export default defineConfig({
     maxWorkers: Math.min(4, availableParallelism()),
     projects: [
       {
+        plugins: [wasmModulePlugin],
         test: {
           exclude: [
             ...configDefaults.exclude,
@@ -89,6 +118,7 @@ export default defineConfig({
         },
       },
       {
+        plugins: [wasmModulePlugin],
         test: {
           globalSetup: ["apps/web/test/integration/global-setup.ts"],
           include: integrationTests,
@@ -98,6 +128,7 @@ export default defineConfig({
       },
       {
         plugins: [
+          wasmModulePlugin,
           svelte({ configFile: false, preprocess: vitePreprocess() }),
           svelteTesting(),
         ],

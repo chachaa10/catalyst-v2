@@ -27,6 +27,8 @@ class SeedFailed extends Data.TaggedError("SeedFailed")<{
 const seedFailed = (cause: unknown) =>
   cause instanceof SeedFailed ? cause : new SeedFailed({ cause });
 
+const readEnv = (name: string) => process.env[name];
+
 const args = new Set(process.argv.slice(2));
 const isProduction = args.has("--prod");
 const isDevelopment = args.has("--dev");
@@ -36,7 +38,7 @@ if (isProduction && isDevelopment) {
 }
 
 const target = isProduction ? "production" : "development";
-const connectionString = process.env["DATABASE_URL"];
+const connectionString = readEnv("DATABASE_URL");
 
 if (connectionString === undefined || connectionString.length === 0) {
   throw new Error("DATABASE_URL is not set");
@@ -44,10 +46,10 @@ if (connectionString === undefined || connectionString.length === 0) {
 
 if (
   !pointsToLocalDatabase(connectionString) &&
-  process.env["NEON_BRANCH"] !== target
+  readEnv("NEON_BRANCH") !== target
 ) {
   process.stderr.write(
-    `Refuse to seed ${target}: NEON_BRANCH is ${process.env["NEON_BRANCH"] ?? "missing"}.\n`
+    `Refuse to seed ${target}: NEON_BRANCH is ${readEnv("NEON_BRANCH") ?? "missing"}.\n`
   );
   process.exit(1);
 }

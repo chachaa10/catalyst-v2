@@ -9,7 +9,10 @@
   "scripts": {
     "dev": "vp dev",
     "build": "bun scripts/run-vite.ts build",
-    "preview": "bun scripts/run-vite.ts preview",
+    "preview": "varlock-wrangler dev",
+    "cf:typegen": "varlock-wrangler types --include-runtime=false",
+    "deploy": "varlock-wrangler deploy",
+    "deploy:dry": "varlock-wrangler deploy --dry-run",
     "prepare": "svelte-kit sync || echo ''",
     "typecheck": "svelte-kit sync && bun check --no-script && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
     "check": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --diagnostic-sources 'svelte,js,css' --fail-on-warnings",
@@ -24,9 +27,6 @@
   "dependencies": {
     "@ai-sdk/devtools": "^1.0.92",
     "@ai-sdk/openai-compatible": "^3.0.98",
-    "@aws-sdk/client-s3": "^3.1184.0",
-    "@aws-sdk/s3-presigned-post": "^3.1184.0",
-    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/core": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
@@ -56,7 +56,7 @@
     "@eslint/js": "^10.0.1",
     "@internationalized/date": "^3.12.0",
     "@shadcn-svelte/primitives": "^0.0.1",
-    "@sveltejs/adapter-vercel": "^7.0.5",
+    "@sveltejs/adapter-cloudflare": "9.1.0",
     "@sveltejs/kit": "^3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
@@ -64,6 +64,7 @@
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
     "@typescript/native": "npm:typescript@7.0.2",
+    "@varlock/cloudflare-integration": "1.6.5",
     "embla-carousel-svelte": "^8.6.0",
     "eslint": "^10.17.0",
     "eslint-plugin-svelte": "^3.24.1",
@@ -80,7 +81,8 @@
     "vaul-svelte": "^1.0.0-next.7",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": "24.x"

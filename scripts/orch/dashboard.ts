@@ -427,7 +427,6 @@ const readServices = async (now: number) => {
 
   const defs = [
     { id: "dashboard", label: "Dashboard", url: "http://127.0.0.1:4317/" },
-    { id: "storage", label: "Storage stub", url: "http://127.0.0.1:9000/" },
   ];
 
   const value = await Promise.all(

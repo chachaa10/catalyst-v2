@@ -75,3 +75,5 @@ test-results
 .playwright-cli/
 
 .orchestration/events.jsonl
+.cloudflare
+.dev.vars*

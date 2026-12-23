@@ -1,12 +1,12 @@
 import { createAuth } from "@catalyst-v2/auth";
 import type { RenderAuthEmail } from "@catalyst-v2/auth";
-import { createPrismaClient } from "@catalyst-v2/db";
 
 import { ENV } from "./env.server";
 import { renderAuthEmail } from "./lib/email-templates.server";
 import { MailError, sendMail } from "./lib/mail.server";
+import { db as database } from "./lib/server/database.server";
 
-export const db = createPrismaClient(ENV);
+export const db = database;
 
 const renderEmail: RenderAuthEmail = ({ kind, name, url }) =>
   renderAuthEmail({ kind, name, url });

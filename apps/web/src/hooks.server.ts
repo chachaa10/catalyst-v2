@@ -16,6 +16,10 @@ import {
   rateLimitKindFor,
   tooManyRequests,
 } from "./lib/rate-limit.server";
+import {
+  createRequestDatabase,
+  withRequestDatabase,
+} from "./lib/server/database.server";
 import { runServerEffect } from "./lib/server/effect-result.server";
 import {
   describeRequest,
@@ -178,7 +182,14 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
   return await resolve(event);
 };
 
+const databaseHandle: Handle = async ({ event, resolve }) => {
+  const client = createRequestDatabase();
+
+  return await withRequestDatabase(client, async () => await resolve(event));
+};
+
 export const handle = sequence(
+  databaseHandle,
   evlogKitHandle,
   payloadHandle,
   evlogAuthHandle,

@@ -265,6 +265,8 @@ export const readSeedState = <E>(db: Database, fail: Fail<E>) =>
     return { baseComplete, demo };
   });
 
+const readEnv = (name: string) => process.env[name];
+
 const isProductionValue = (value: string | undefined) =>
   value !== undefined &&
   (value.toLowerCase() === "prod" || value.toLowerCase() === "production");
@@ -279,9 +281,10 @@ export const isLocalVolumeDatabase = (connectionString: string) => {
   }
 
   return ![
-    process.env["NODE_ENV"],
-    process.env["VERCEL_ENV"],
-    process.env["ENVIRONMENT"],
+    readEnv("NODE_ENV"),
+    readEnv("APP_ENV"),
+    readEnv("VARLOCK_ENV"),
+    readEnv("ENVIRONMENT"),
   ].some(isProductionValue);
 };
 
