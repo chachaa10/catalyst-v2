@@ -25,6 +25,10 @@ export type { Actor } from "@core/shared/actor";
 
 export { ProfileValidationError } from "./domain/profile";
 
+export { studentEnrollmentRuleError } from "./application/errors/enrollment-rule";
+
+export type { StudentEnrollmentRuleError } from "./application/errors/enrollment-rule";
+
 export {
   StudentConflictError,
   StudentDatabaseError,
@@ -138,8 +142,12 @@ export type {
   CsvRecord,
   DataRequestRow,
   DataRequestType,
+  EnrollmentStatus,
+  ImportClassificationCounts,
+  ImportCommitRow,
   ImportPreview,
   ImportResult,
+  ImportRowClassification,
   ImportRowResult,
   ImportRowStatus,
   ImportSaveRow,
@@ -161,12 +169,30 @@ export {
   csvColumns,
   dataRequestTypes,
   emailPattern,
+  importStatuses,
   maxCsvBytes,
   parseStudentCsv,
   splitSectionCourse,
   studentIdPattern,
   studentYearLevels,
 } from "./domain/students";
+
+export type {
+  ImportFormat,
+  ImportTemplate,
+  ParsedImportResult,
+  ParsedSectionValue,
+} from "./domain/student-import-file";
+
+export {
+  buildStudentImportXlsx,
+  importDigest,
+  parseSectionValue,
+  parseStudentImport,
+  studentImportTemplate,
+} from "./domain/student-import-file";
+
+export type { StudentImportRequest } from "./application/student-import";
 
 export {
   dataRequestSchema,

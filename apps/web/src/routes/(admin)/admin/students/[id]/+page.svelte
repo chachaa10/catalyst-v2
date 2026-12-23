@@ -53,6 +53,7 @@
 						programs={view.form.programs}
 						sectionCourses={view.form.sectionCourses}
 						values={view.form.values}
+						status={data.student.ok ? data.student.value.enrollmentStatus : "enrolled"}
 						submitLabel="Save changes"
 						error={form?.error}
 					/>

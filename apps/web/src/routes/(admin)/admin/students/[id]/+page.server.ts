@@ -4,6 +4,7 @@ import type {
 } from "@catalyst-v2/core/students";
 import {
   getStudent,
+  importStatuses,
   listStudentOptions,
   saveStudent,
   studentFormSchema,
@@ -36,6 +37,15 @@ export const actions = {
 
     const formData = await request.formData();
 
+    const rawStatus = textOf(formData, "status") || "enrolled";
+    const status = importStatuses.find((item) => item === rawStatus);
+
+    if (status === undefined) {
+      return fail(400, {
+        error: "Choose Enrolled, Inactive, Graduated or Withdrawn.",
+      });
+    }
+
     const decoded = await runServerEffect(
       Schema.decodeEffect(studentFormSchema, { errors: "all" })({
         email: textOf(formData, "email"),
@@ -63,6 +73,12 @@ export const actions = {
           field("Student ID", before.studentId, after.studentId),
           field("Email", before.email, after.email),
           field("Year level", before.yearLevel, after.yearLevel),
+          field("Enrollment status", before.enrollmentStatus, status),
+          field(
+            "Section course",
+            before.sectionCourseId,
+            after.sectionCourseId
+          ),
         ],
         cookies,
         noChangesText: (after: StudentFormPayload) =>
@@ -80,6 +96,7 @@ export const actions = {
             middleName: decoded.value.middleName ?? "",
             programId: decoded.value.programId,
             sectionCourseId: decoded.value.sectionCourseId,
+            status,
             studentId: decoded.value.studentId,
             surname: decoded.value.surname,
             yearLevel: decoded.value.yearLevel,

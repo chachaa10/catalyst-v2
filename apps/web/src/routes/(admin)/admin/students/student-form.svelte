@@ -41,16 +41,25 @@
 		error?: string | undefined;
 		programs: ProgramOptionItem[];
 		sectionCourses: SectionCourseOptionItem[];
+		status?: string | undefined;
 		submitLabel: string;
 		values: StudentValues;
 	}
 
-	let { error, programs, sectionCourses, submitLabel, values }: Props = $props();
+	let { error, programs, sectionCourses, status = "enrolled", submitLabel, values }: Props = $props();
 
 	let busy = $state(false);
 	let selectedProgramId = $state(untrack(() => values.programId));
 	let selectedYearLevel = $state(untrack(() => values.yearLevel));
 	let selectedSectionCourseId = $state(untrack(() => values.sectionCourseId));
+	let selectedStatus = $state(untrack(() => status));
+
+	const statusItems = [
+		{ value: "enrolled", label: "Enrolled" },
+		{ value: "inactive", label: "Inactive" },
+		{ value: "graduated", label: "Graduated" },
+		{ value: "withdrawn", label: "Withdrawn" },
+	];
 
 	const yearItems = [
 		{ value: "3", label: "Year 3" },
@@ -247,6 +256,25 @@
 				{#if !selectedProgramId}
 					<FieldDescription id="sectionCourseId-hint">Choose a program first.</FieldDescription>
 				{/if}
+			</Field>
+
+			<Field class="sm:col-span-2">
+				<FieldLabel for="status">Enrollment status</FieldLabel>
+				<Select.Root
+					type="single"
+					name="status"
+					bind:value={selectedStatus}
+					items={statusItems}
+				>
+					<Select.Trigger id="status" aria-label="Enrollment status">
+						<Select.Value placeholder="Choose an enrollment status" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each statusItems as item (item.value)}
+							<Select.Item value={item.value}>{item.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
 			</Field>
 		</div>
 	</fieldset>

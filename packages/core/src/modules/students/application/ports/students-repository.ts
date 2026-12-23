@@ -8,6 +8,8 @@ import type {
 import type {
   DataRequestRow,
   DataRequestType,
+  EnrollmentStatus,
+  ImportCommitRow,
   ImportSaveRow,
   NewStudentAccount,
   ProgramOption,
@@ -37,6 +39,40 @@ interface SaveImportInput {
   actorId: string;
   actorRole: string;
   rows: ImportSaveRow[];
+}
+
+interface SaveImportBatchInput {
+  actorId: string;
+  actorRole: string;
+  releaseAt: Date | null;
+  rows: ImportCommitRow[];
+}
+
+export interface TermRef {
+  readonly code: string;
+  readonly slug: string;
+}
+
+export interface ActiveStudentRef {
+  readonly email: string;
+  readonly firstName: string;
+  readonly id: string;
+  readonly surname: string;
+  readonly userId: string | null;
+}
+
+export interface SectionForTerm {
+  readonly generatedName: string;
+  readonly id: string;
+  readonly programId: string;
+  readonly sectionIdentifier: string;
+  readonly termId: string;
+  readonly yearLevel: number;
+}
+
+export interface ImportBatchOutcome extends AuditEvents {
+  readonly activationJobs: number;
+  readonly sectionsCreated: string[];
 }
 
 interface NewStudentAccounts {
@@ -146,12 +182,25 @@ export interface StudentsRepositoryPort {
   readonly findSectionCourse: (
     input: FindSectionCourseInput
   ) => Effect.Effect<SectionCourseOption | null, StudentError>;
+  readonly findTerm: (
+    code: string
+  ) => Effect.Effect<TermRef | null, StudentError>;
+  readonly findSectionForTerm: (input: {
+    programSlug: string;
+    sectionName: string;
+    termSlug: string;
+    yearLevel: number;
+  }) => Effect.Effect<SectionForTerm | null, StudentError>;
+  readonly hasCompletedOjt: (
+    profileId: string
+  ) => Effect.Effect<boolean, StudentError>;
+  readonly findEnrollmentInTerm: (input: {
+    profileId: string;
+    termSlug: string;
+  }) => Effect.Effect<{ status: EnrollmentStatus } | null, StudentError>;
   readonly findActiveStudent: (
     studentId: string
-  ) => Effect.Effect<
-    { id: string; userId: string | null } | null,
-    StudentError
-  >;
+  ) => Effect.Effect<ActiveStudentRef | null, StudentError>;
   readonly findStudentByEmail: (
     email: string
   ) => Effect.Effect<{ id: string } | null, StudentError>;
@@ -164,6 +213,9 @@ export interface StudentsRepositoryPort {
   readonly saveImportRows: (
     input: SaveImportInput
   ) => Effect.Effect<readonly AuditInput[], StudentError>;
+  readonly saveImportBatch: (
+    input: SaveImportBatchInput
+  ) => Effect.Effect<ImportBatchOutcome, StudentError>;
   readonly selectAccountCandidates: (
     profileIds: string[]
   ) => Effect.Effect<StudentAccountCandidate[], StudentError>;

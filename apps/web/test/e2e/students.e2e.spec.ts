@@ -191,3 +191,31 @@ test("admin cannot create a student with a duplicate student ID", async ({
     page.getByRole("row", { name: /E2EStudentDuplicate/u })
   ).toHaveCount(0);
 });
+
+test("admin cannot graduate a student with incomplete OJT", async ({
+  page,
+}) => {
+  await signInAsAdmin(page);
+  await searchForStudent(page);
+
+  const row = page.getByRole("row", { name: /Probe E2EStudentEdited/u });
+  await expect(row).toBeVisible();
+  await row
+    .getByRole("link", { name: "Edit Probe E2EStudentEdited", exact: true })
+    .click();
+  await page.waitForLoadState("networkidle");
+
+  await expect(
+    page.getByLabel("Enrollment status", { exact: true })
+  ).toContainText("Enrolled");
+
+  await page.getByLabel("Enrollment status", { exact: true }).click();
+  await page.getByRole("option", { name: "Graduated", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await page.waitForLoadState("networkidle");
+
+  await expect(page.getByRole("alert")).toContainText(
+    "Complete the required OJT before marking the student graduated."
+  );
+  await expect(page).toHaveURL(/\/admin\/students\//u);
+});

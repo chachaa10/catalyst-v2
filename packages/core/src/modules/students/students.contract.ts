@@ -67,8 +67,16 @@ export const importCsvSchema = Schema.Struct({
 });
 
 export const previewRowSchema = Schema.Struct({
+  classification: Schema.Literals([
+    "new",
+    "returning",
+    "invalid",
+    "duplicate",
+    "missing_section",
+  ]),
   errors: Schema.Array(Schema.String),
   line: Schema.Finite,
+  newSectionName: Schema.optional(Schema.String),
   status: Schema.Literals(["created", "updated", "failed", "skipped"]),
   studentId: Schema.String,
 });
