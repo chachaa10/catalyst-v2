@@ -98,6 +98,41 @@ export {
 
 export { getCatalog } from "./application/catalog";
 
+export {
+  CohortError,
+  cohortConflictError,
+  cohortDatabaseError,
+  cohortForbiddenError,
+  cohortNotFoundError,
+  cohortValidationError,
+  isCohortError,
+  validateCohortHours,
+} from "./application/errors/cohort-errors";
+
+export type {
+  CohortField,
+  CohortFieldIssue,
+} from "./application/errors/cohort-errors";
+
+export {
+  CohortSettingsRepository,
+  getCohortSettings,
+  listCohortSettings,
+  lockCohortSettings,
+  setAdviserCohortSettings,
+  setRequiredHours,
+  snapshotPlacementCohort,
+  validateCohortSchedule,
+} from "./application/cohort-settings";
+
+export { copyTerm, previewTermCopy } from "./application/term-copy";
+
+export {
+  overrideTermState,
+  runScheduledTransitions,
+  scheduleTermTransitions,
+} from "./application/term-scheduler";
+
 export { assignSectionCourse } from "./application/enrollment";
 
 export {
