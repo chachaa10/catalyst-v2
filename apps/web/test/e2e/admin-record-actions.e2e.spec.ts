@@ -451,7 +451,9 @@ test.describe("admin record actions", () => {
       ).toBeVisible();
 
       await pickOption(page, "Adviser", optionLabel, true);
-      await page.getByLabel("Reason", { exact: true }).fill(HANDOFF_REASON);
+      await page
+        .getByLabel("Reason (optional)", { exact: true })
+        .fill(HANDOFF_REASON);
       await page
         .getByRole("button", {
           name: "Reassign selected advisers",
