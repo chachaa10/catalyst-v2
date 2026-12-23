@@ -141,6 +141,42 @@ describe("sections, section courses, and course and program settings through the
     });
   });
 
+  it("keeps an existing program name and abbreviation when creating a section", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+      const term = await makeFirstTerm(run, actor);
+
+      await makeBsceSection(run, actor, term.code);
+
+      await db.program.update({
+        data: {
+          abbreviation: "BSCE",
+          name: "Bachelor of Science in Civil Engineering",
+        },
+        where: { slug: "bsce" },
+      });
+
+      await run(
+        createSection({
+          actor,
+          programCode: "bsce",
+          sectionLetter: "b",
+          termCode: term.code,
+        })
+      );
+
+      const program = await db.program.findUniqueOrThrow({
+        select: { abbreviation: true, name: true },
+        where: { slug: "bsce" },
+      });
+
+      expect(program).toStrictEqual({
+        abbreviation: "BSCE",
+        name: "Bachelor of Science in Civil Engineering",
+      });
+    });
+  });
+
   it("rejects a duplicate letter for the same program and term and allows the same letter in a different term", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
