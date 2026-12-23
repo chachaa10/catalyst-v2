@@ -62,6 +62,8 @@ Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local duri
 
 For Cloudflare Workers Builds, set the deploy command to `bunx varlock-wrangler deploy`. The build uses `bun run build`.
 
+Run `bun run check:worker-size` before deployment to build the Worker and enforce the 64 MiB Cloudflare upload limit. The check warns above 50 MiB and fails above 60 MiB. The CI workflow runs the same check on every pull request.
+
 Use the pooled `DATABASE_URL` for app traffic and the direct `DATABASE_URL_UNPOOLED` for migrations. The [production migration script](scripts/migrate-prod.ts) and the [database guard](scripts/prod-database.ts) define accepted targets and configuration. **The production seed empties tables.** Do not use it for deployment, migration, or ordinary setup.
 
 Verify env injection and connectivity separately on any preview deployment.

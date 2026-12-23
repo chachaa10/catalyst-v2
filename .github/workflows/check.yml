@@ -53,16 +53,45 @@ jobs:
         run: bun run typecheck
 
   check:
-    name: Lint, format, and types
-    needs: static
+    name: Lint, format, types, and Worker size
+    needs: [static, worker-size]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check lint and types passed
+      - name: Check lint, types, and Worker size passed
         env:
           STATIC_RESULT: ${{ needs.static.result }}
-        run: test "$STATIC_RESULT" = success
+          WORKER_SIZE_RESULT: ${{ needs.worker-size.result }}
+        run: test "$STATIC_RESULT" = success && test "$WORKER_SIZE_RESULT" = success
+
+  worker-size:
+    name: Worker size guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Read Bun version from package.json
+        id: bun_version
+        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ steps.bun_version.outputs.version }}
+
+      - name: Install the dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Write the placeholder environment and a CI Varlock key
+        run: |
+          cp .github/ci.env apps/web/.env.local
+          printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain)" > apps/web/.env.varlock-key
+
+      - name: Build the Worker and enforce the size limit
+        run: bun run check:worker-size
 
   test:
     name: Unit tests
