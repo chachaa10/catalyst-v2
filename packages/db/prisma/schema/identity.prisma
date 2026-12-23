@@ -254,7 +254,7 @@ model File {
   uploadedById       BigInt         @map("uploaded_by_id")
   visibility         FileVisibility @default(private) @map("visibility")
   scanStatus         ScanStatus     @default(pending) @map("scan_status")
-  retentionExpiresAt DateTime?      @map("retention_expires_at") @db.Timestamptz(6)
+  retentionExpiresAt DateTime?      @default(dbgenerated("(CURRENT_TIMESTAMP + INTERVAL '365 days')")) @map("retention_expires_at") @db.Timestamptz(6)
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

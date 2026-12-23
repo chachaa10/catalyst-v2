@@ -1,0 +1,1 @@
+ALTER TABLE "files" ALTER COLUMN "retention_expires_at" SET DEFAULT (CURRENT_TIMESTAMP + INTERVAL '365 days');

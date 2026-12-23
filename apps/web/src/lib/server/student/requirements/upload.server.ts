@@ -1,20 +1,21 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  FileStorage,
   authorizePrivateUpload,
   checkUpload,
   detectFileType,
   recordCheckedUpload,
+  uploadStoredFile,
 } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { AppError } from "@catalyst-v2/core/shared/errors";
-import {
-  databaseError,
-  validationError,
-} from "@catalyst-v2/core/shared/errors";
-import { Effect, Result } from "effect";
+import { validationError } from "@catalyst-v2/core/shared/errors";
+import { Effect } from "effect";
 
+import {
+  deleteStoredFile,
+  removeStoredFileOnFailure,
+} from "#lib/server/storage-cleanup.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 export interface RequirementUploadInput {
@@ -34,18 +35,8 @@ const newFileKey = () => {
   return `files/${prefix}/${randomUUID()}`;
 };
 
-const deleteStoredObject = (storageKey: string) =>
-  Effect.gen(function* deleteRequirementObject() {
-    const storage = yield* FileStorage;
-
-    return yield* storage.delete(storageKey);
-  }).pipe(
-    Effect.mapError(() => databaseError("Could not remove the uploaded file.")),
-    Effect.ignore
-  );
-
 export const removeRequirementStoredObject = (storageKey: string) =>
-  deleteStoredObject(storageKey);
+  deleteStoredFile(storageKey);
 
 export const storeRequirementUpload = Effect.fn("web.storeRequirementUpload")(
   function* storeRequirementUpload(input: RequirementUploadInput) {
@@ -86,38 +77,28 @@ export const storeRequirementUpload = Effect.fn("web.storeRequirementUpload")(
 
     const ownerId = yield* authorizePrivateUpload(owner);
     const storageKey = newFileKey();
-    const storage = yield* FileStorage;
 
-    yield* storage
-      .upload({
-        bytes: input.bytes,
-        contentType: declaredType,
-        key: storageKey,
-      })
-      .pipe(
-        Effect.mapError(() =>
-          databaseError("Could not store the uploaded file.")
-        )
-      );
-
-    const recordResult = yield* recordCheckedUpload({
-      actor: input.actor,
+    yield* uploadStoredFile({
       bytes: input.bytes,
-      declaredType,
-      fileName: input.fileName,
-      ownerId,
-      ownerType: "placement",
-      sizeBytes: input.sizeBytes,
+      contentType: declaredType,
+      key: storageKey,
+    });
+
+    return yield* removeStoredFileOnFailure(
       storageKey,
-      type: "other",
-    }).pipe(Effect.result);
-
-    if (Result.isFailure(recordResult)) {
-      yield* deleteStoredObject(storageKey);
-
-      return yield* recordResult.failure;
-    }
-
-    return { documentId: recordResult.success.id, storageKey };
+      recordCheckedUpload({
+        actor: input.actor,
+        bytes: input.bytes,
+        declaredType,
+        fileName: input.fileName,
+        ownerId,
+        ownerType: "placement",
+        sizeBytes: input.sizeBytes,
+        storageKey,
+        type: "other",
+      }).pipe(
+        Effect.map((recorded) => ({ documentId: recorded.id, storageKey }))
+      )
+    );
   }
 );

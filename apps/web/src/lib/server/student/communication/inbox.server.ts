@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
-  FileStorage,
   checkUpload,
   detectFileType,
   maxFileBytes,
+  uploadStoredFile,
 } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
@@ -29,11 +29,8 @@ import type {
   InboxStartResult,
   InboxThreadView,
 } from "@catalyst-v2/core/notifications";
-import {
-  unavailableError,
-  validationError,
-} from "@catalyst-v2/core/shared/errors";
-import { Effect, Option, Schema } from "effect";
+import { validationError } from "@catalyst-v2/core/shared/errors";
+import { Effect, Option, Result, Schema } from "effect";
 
 import type {
   InboxContextData,
@@ -46,6 +43,7 @@ import type {
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { deleteStoredFiles } from "#lib/server/storage-cleanup.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import {
@@ -521,26 +519,43 @@ export type InboxSendOutcome =
       readonly status: number;
     };
 
+const attachmentFailure = (cause: unknown) => {
+  const outcome = failureOf(cause, "send");
+
+  return {
+    failure: {
+      ...outcome.failure,
+      fieldErrors: {
+        ...outcome.failure.fieldErrors,
+        attachments: outcome.failure.error,
+      },
+    },
+    ok: false as const,
+    status: outcome.status,
+  } satisfies InboxSendOutcome;
+};
+
 const uploadPrepared = (prepared: readonly PreparedUpload[]) =>
   Effect.gen(function* uploadInboxAttachments() {
-    const storage = yield* FileStorage;
+    const uploaded: string[] = [];
 
-    return yield* Effect.forEach(
-      prepared,
-      (upload) =>
-        storage
-          .upload({
-            bytes: upload.bytes,
-            contentType: upload.meta.mimeType,
-            key: upload.meta.storageKey,
-          })
-          .pipe(
-            Effect.mapError(() =>
-              unavailableError("Could not store the attached file. Try again.")
-            )
-          ),
-      { concurrency: 1 }
-    );
+    for (const upload of prepared) {
+      const stored = yield* uploadStoredFile({
+        bytes: upload.bytes,
+        contentType: upload.meta.mimeType,
+        key: upload.meta.storageKey,
+      }).pipe(Effect.result);
+
+      if (Result.isFailure(stored)) {
+        yield* deleteStoredFiles(uploaded);
+
+        return yield* stored.failure;
+      }
+
+      uploaded.push(upload.meta.storageKey);
+    }
+
+    return uploaded;
   });
 
 const attachmentSuffix = (count: number) => (count === 1 ? "" : "s");
@@ -628,11 +643,7 @@ export const sendMessageFromForm = async (input: {
     const uploaded = await runServerEffect(uploadPrepared(prepared.value));
 
     if (!uploaded.ok) {
-      return fieldFailure(
-        diagnose(uploaded.error).message,
-        "send",
-        "attachments"
-      ) satisfies InboxSendOutcome;
+      return attachmentFailure(uploaded.error);
     }
   }
 
@@ -648,6 +659,14 @@ export const sendMessageFromForm = async (input: {
   );
 
   if (!result.ok) {
+    if (prepared.value.length > 0) {
+      await runServerEffect(
+        deleteStoredFiles(
+          prepared.value.map((upload) => upload.meta.storageKey)
+        )
+      );
+    }
+
     return failureOf(result.error, "send", {
       body: "message",
     }) satisfies InboxSendOutcome;

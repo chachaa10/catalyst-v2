@@ -20,6 +20,7 @@ import type {
 } from "#lib/features/student/account/documents/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 
 import { newStorageKey, storeBytes } from "./profile.server.ts";
 
@@ -198,15 +199,10 @@ export const uploadLibraryFromForm = async (input: {
     validated.value.declaredType
   );
 
-  if (!stored) {
-    return {
-      failure: {
-        error: "We could not store the uploaded file. Try again.",
-        intent: input.intent,
-      },
-      ok: false,
-      status: 503,
-    } satisfies DocumentBridgeFailure;
+  if (!stored.ok) {
+    return fileFailure(stored.error, input.intent, input.field, {
+      [input.field]: input.kind === "resume" ? "résumé" : "supporting document",
+    });
   }
 
   const recorded = await runServerEffect(
@@ -222,6 +218,8 @@ export const uploadLibraryFromForm = async (input: {
   );
 
   if (!recorded.ok) {
+    await runServerEffect(deleteStoredFile(storageKey));
+
     return fileFailure(recorded.error, input.intent, input.field);
   }
 

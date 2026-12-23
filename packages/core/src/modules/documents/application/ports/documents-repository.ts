@@ -66,6 +66,11 @@ export interface CreateLibraryFileResult {
   replacedResume: LibraryFileRow | null;
 }
 
+export interface ExpiredFileCandidate {
+  readonly id: string;
+  readonly storageKey: string;
+}
+
 export interface DocumentsRepositoryContract {
   readonly createDocument: (input: DocumentUploadInput) => Effect.Effect<
     {
@@ -92,6 +97,15 @@ export interface DocumentsRepositoryContract {
   readonly createLibraryFile: (
     input: CreateLibraryFileInput
   ) => Effect.Effect<CreateLibraryFileResult, DocumentError>;
+  readonly sumStoredBytes: Effect.Effect<number, DocumentError>;
+  readonly listExpiredUnreferencedFiles: (input: {
+    limit: number;
+    now: Date;
+  }) => Effect.Effect<readonly ExpiredFileCandidate[], DocumentError>;
+  readonly deleteExpiredUnreferencedFile: (input: {
+    id: string;
+    now: Date;
+  }) => Effect.Effect<boolean, DocumentError>;
 }
 
 export class DocumentsRepository extends Context.Service<

@@ -84,3 +84,12 @@ export const profileResumeIdRowSchema = Schema.Struct({
 export const userIdRowSchema = Schema.Struct({
   userId: Schema.BigInt,
 });
+
+export const storedBytesRowSchema = Schema.Struct({
+  _sum: Schema.Struct({ sizeBytes: Schema.NullOr(Schema.BigInt) }),
+});
+
+export const expiredFileCandidateRowSchema = Schema.Struct({
+  slug: Schema.String,
+  storageKey: Schema.String,
+});

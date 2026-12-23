@@ -36,6 +36,7 @@ import {
   companyDocumentOwnerRowSchema,
   createdFileRowSchema,
   entitySlugRowSchema,
+  expiredFileCandidateRowSchema,
   fileRecordSchema,
   idRowSchema,
   libraryCreatedFileRowSchema,
@@ -45,6 +46,7 @@ import {
   profileResumeRowSchema,
   profileUserIdRowSchema,
   slugRowSchema,
+  storedBytesRowSchema,
   submissionVersionOwnerRowSchema,
 } from "./documents-row-schemas";
 import { getUploadOwner } from "./prisma-upload-owner.js";
@@ -637,6 +639,28 @@ const librarySupportingFiles = async (
   );
 };
 
+const expiredUnreferencedWhere = (now: Date) => {
+  const where = {
+    accountCorrectionRequests: { none: {} },
+    announcementFiles: { none: {} },
+    applications: { none: {} },
+    companies: { none: {} },
+    companyChangeRequests: { none: {} },
+    companyDocuments: { none: {} },
+    documentSubmissionVersions: { none: {} },
+    employerClaims: { none: {} },
+    externalPlacementRequests: { none: {} },
+    requirementTemplates: { none: {} },
+    retentionExpiresAt: { lte: now },
+    studentProfiles: { none: {} },
+    threadMessageFiles: { none: {} },
+    timeRecords: { none: {} },
+    weeklyReports: { none: {} },
+  } satisfies Prisma.FileWhereInput;
+
+  return where;
+};
+
 interface ResumeState {
   profile: {
     id: bigint;
@@ -1095,6 +1119,51 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
         "save_library_file",
         async () => await createLibraryFileInRepository(db, input)
       ),
+
+    sumStoredBytes: dbResultCall("load_documents", async () => {
+      const row = await db.file.aggregate({
+        _sum: { sizeBytes: true },
+      });
+
+      return Result.map(decodeRowResult(storedBytesRowSchema, row), (decoded) =>
+        Number(decoded._sum.sizeBytes ?? 0n)
+      );
+    }),
+
+    listExpiredUnreferencedFiles: (input) =>
+      dbResultCall("load_documents", async () => {
+        const rows = await db.file.findMany({
+          orderBy: [{ retentionExpiresAt: "asc" }, { id: "asc" }],
+          select: { slug: true, storageKey: true },
+          take: Math.max(0, Math.trunc(input.limit)),
+          where: expiredUnreferencedWhere(input.now),
+        });
+
+        return Result.map(
+          Result.all(
+            rows.map((row) =>
+              decodeRowResult(expiredFileCandidateRowSchema, row)
+            )
+          ),
+          (candidates) =>
+            candidates.map((candidate) => ({
+              id: candidate.slug,
+              storageKey: candidate.storageKey,
+            }))
+        );
+      }),
+
+    deleteExpiredUnreferencedFile: (input) =>
+      dbResultCall("check_file", async () => {
+        const deleted = await db.file.deleteMany({
+          where: {
+            ...expiredUnreferencedWhere(input.now),
+            slug: input.id,
+          },
+        });
+
+        return Result.succeed(deleted.count === 1);
+      }),
   }) satisfies DocumentsRepositoryContract;
 
 const runOnRepository = <A, E>(
@@ -1114,6 +1183,11 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.listLibrary(actorId)),
     createLibraryFile: (input) =>
       runOnRepository((repo) => repo.createLibraryFile(input)),
+    sumStoredBytes: runOnRepository((repo) => repo.sumStoredBytes),
+    listExpiredUnreferencedFiles: (input) =>
+      runOnRepository((repo) => repo.listExpiredUnreferencedFiles(input)),
+    deleteExpiredUnreferencedFile: (input) =>
+      runOnRepository((repo) => repo.deleteExpiredUnreferencedFile(input)),
   };
 
   return repository;

@@ -446,6 +446,8 @@ const fileStorageCopy: Record<FileStorageFailureReason, string> = {
   storage_failed: "Could not save or retrieve the file. Try again later.",
   storage_not_configured:
     "File storage is not configured. Ask an administrator to check the file settings.",
+  storage_quota_exceeded:
+    "File storage is full. Ask an administrator to free space.",
   storage_timeout: "The file service took too long. Try again later.",
 };
 

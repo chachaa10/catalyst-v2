@@ -3,6 +3,7 @@ import { Data } from "effect";
 export type FileStorageFailureReason =
   | "storage_not_configured"
   | "storage_failed"
+  | "storage_quota_exceeded"
   | "storage_timeout";
 
 export class FileStorageError extends Data.TaggedError("FileStorageError")<{

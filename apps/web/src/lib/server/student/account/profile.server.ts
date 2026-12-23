@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { FileStorage } from "@catalyst-v2/core/documents";
+import { uploadStoredFile } from "@catalyst-v2/core/documents";
 import { createAccountCorrection } from "@catalyst-v2/core/requests";
-import { databaseError } from "@catalyst-v2/core/shared/errors";
 import {
   openProfilePhoto,
   profileCorrectionSchema,
@@ -17,7 +16,7 @@ import {
   validateProfilePhotoUpload,
 } from "@catalyst-v2/core/students";
 import type { Actor, StudentProfileView } from "@catalyst-v2/core/students";
-import { Effect, Predicate, Schema } from "effect";
+import { Predicate, Schema } from "effect";
 
 import type {
   ProfileActionData,
@@ -26,6 +25,7 @@ import type {
 } from "#lib/features/student/account/profile/types.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 
 export type ProfileReadResult =
   | { kind: "error"; message: string }
@@ -200,20 +200,10 @@ export const storeBytes = async (
   storageKey: string,
   bytes: Uint8Array,
   contentType: string
-) => {
-  const stored = await runServerEffect(
-    Effect.gen(function* storeProfileBytes() {
-      const storage = yield* FileStorage;
-
-      return yield* storage.upload({ bytes, contentType, key: storageKey });
-    }).pipe(
-      Effect.as(true),
-      Effect.mapError(() => databaseError("Could not store the uploaded file."))
-    )
+) =>
+  await runServerEffect(
+    uploadStoredFile({ bytes, contentType, key: storageKey })
   );
-
-  return stored.ok;
-};
 
 export const readProfilePage = async (input: { actor: Actor }) => {
   const result = await runServerEffect(readStudentProfile(input));
@@ -491,14 +481,26 @@ export const uploadPhotoFromForm = async (input: {
   const storageKey = newStorageKey();
   const stored = await storeBytes(storageKey, bytes, validated.value.mimeType);
 
-  if (!stored) {
+  if (!stored.ok) {
+    const failure = actionFailure(stored.error, input.intent, {
+      photo: "photo",
+    });
+
+    const message = failure.failure.error;
+
+    if (message === undefined) {
+      return failure;
+    }
+
     return {
+      ...failure,
       failure: {
-        error: "We could not store the profile photo. Try again.",
-        intent: input.intent,
+        ...failure.failure,
+        fieldErrors: {
+          ...failure.failure.fieldErrors,
+          photo: message,
+        },
       },
-      ok: false,
-      status: 503,
     } satisfies BridgeFailure;
   }
 
@@ -514,6 +516,8 @@ export const uploadPhotoFromForm = async (input: {
   );
 
   if (!saved.ok) {
+    await runServerEffect(deleteStoredFile(storageKey));
+
     return actionFailure(saved.error, input.intent, { photo: "photo" });
   }
 

@@ -1,6 +1,7 @@
 import { getActiveTerm } from "@catalyst-v2/core/academics";
 import type { TermDetail } from "@catalyst-v2/core/academics";
 import { expireOffers } from "@catalyst-v2/core/applications";
+import { purgeExpiredFiles } from "@catalyst-v2/core/documents";
 import {
   noticeRetrySchema,
   relayDueNotices,
@@ -99,24 +100,38 @@ export const actions = {
   },
   runJobs: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
+    const now = new Date();
 
-    const expired = await runServerEffect(expireOffers({ actor }));
+    const expired = await runServerEffect(
+      expireOffers({ actor, now: now.toISOString() })
+    );
 
     if (!expired.ok) {
       return failWith(expired.error);
     }
 
-    const delivered = await runServerEffect(
-      relayDueNotices({ now: new Date() })
-    );
+    const delivered = await runServerEffect(relayDueNotices({ now }));
 
     if (!delivered.ok) {
       return failWith(delivered.error);
     }
 
+    const purged = await runServerEffect(purgeExpiredFiles({ limit: 10, now }));
+
+    if (!purged.ok) {
+      return failWith(purged.error);
+    }
+
+    const removedFiles = purged.value.removed;
+
+    const fileSentence =
+      removedFiles > 0
+        ? ` ${removedFiles} expired ${removedFiles === 1 ? "file was" : "files were"} removed.`
+        : "";
+
     setFlash(
       cookies,
-      "Daily jobs done. Expired offers were closed and queued notices were sent.",
+      `Daily jobs done. Expired offers were closed and queued notices were sent.${fileSentence}`,
       { title: "Daily jobs done" }
     );
 

@@ -10,19 +10,19 @@ import {
 } from "@catalyst-v2/core/applications";
 import type { StudentDocumentRef } from "@catalyst-v2/core/applications";
 import {
-  FileStorage,
   checkUpload,
   detectFileType,
+  uploadStoredFile,
 } from "@catalyst-v2/core/documents";
-import { databaseError } from "@catalyst-v2/core/shared/errors";
 import { fail, redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 
 import { formatStudentDateTime } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
+import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 import { readFormFile } from "#lib/server/student/recruitment/shared/upload.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
@@ -186,17 +186,11 @@ export const uploadApplyDocumentAction = async ({
   const storageKey = newFileKey();
 
   const stored = await runServerEffect(
-    Effect.gen(function* storeApplyDocument() {
-      const storage = yield* FileStorage;
-
-      return yield* storage.upload({
-        bytes: read.file.bytes,
-        contentType: declaredType,
-        key: storageKey,
-      });
-    }).pipe(
-      Effect.mapError(() => databaseError("Could not store the uploaded file."))
-    )
+    uploadStoredFile({
+      bytes: read.file.bytes,
+      contentType: declaredType,
+      key: storageKey,
+    })
   );
 
   if (!stored.ok) {
@@ -221,6 +215,8 @@ export const uploadApplyDocumentAction = async ({
   );
 
   if (!uploaded.ok) {
+    await runServerEffect(deleteStoredFile(storageKey));
+
     const failure = diagnose(uploaded.error);
 
     return fail(failure.status ?? 400, {

@@ -1,20 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
-  FileStorage,
   authorizePrivateUpload,
   checkUpload,
   detectFileType,
   recordCheckedUpload,
+  uploadStoredFile,
 } from "@catalyst-v2/core/documents";
 import type { DocumentOwnerQuery } from "@catalyst-v2/core/documents";
-import {
-  databaseError,
-  validationError,
-} from "@catalyst-v2/core/shared/errors";
+import { validationError } from "@catalyst-v2/core/shared/errors";
 import type { AppError } from "@catalyst-v2/core/shared/errors";
 import { Effect } from "effect";
 
+import { removeStoredFileOnFailure } from "#lib/server/storage-cleanup.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import type { UploadedFile } from "./result.server";
@@ -55,31 +53,27 @@ export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
 
     const ownerId = yield* authorizePrivateUpload(input);
     const storageKey = newFileKey();
-    const storage = yield* FileStorage;
 
-    yield* storage
-      .upload({
-        bytes: file.bytes,
-        contentType: declaredType,
-        key: storageKey,
-      })
-      .pipe(
-        Effect.mapError(() =>
-          databaseError("Could not store the uploaded file.")
-        )
-      );
-
-    const stored = yield* recordCheckedUpload({
-      actor,
+    yield* uploadStoredFile({
       bytes: file.bytes,
-      declaredType,
-      fileName: file.fileName,
-      ownerId,
-      ownerType,
-      sizeBytes: file.sizeBytes,
-      storageKey,
-      type,
+      contentType: declaredType,
+      key: storageKey,
     });
+
+    const stored = yield* removeStoredFileOnFailure(
+      storageKey,
+      recordCheckedUpload({
+        actor,
+        bytes: file.bytes,
+        declaredType,
+        fileName: file.fileName,
+        ownerId,
+        ownerType,
+        sizeBytes: file.sizeBytes,
+        storageKey,
+        type,
+      })
+    );
 
     return {
       documentId: stored.id,

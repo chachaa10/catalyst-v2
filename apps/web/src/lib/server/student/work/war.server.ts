@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
-  FileStorage,
   checkUpload,
   detectFileType,
   maxFileBytes,
+  uploadStoredFile,
 } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
@@ -21,12 +21,12 @@ import type {
   StudentWarSubmitResult,
   StudentWarWeekView,
 } from "@catalyst-v2/core/ojt-records";
-import { databaseError } from "@catalyst-v2/core/shared/errors";
-import { Effect, Schema } from "effect";
+import { Schema } from "effect";
 
 import { formatStudentDate } from "#lib/features/student/format.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import { failureOf, trimmedTextOf } from "./form.server.ts";
@@ -376,25 +376,22 @@ export const submitWarFromForm = async (input: {
   const storageKey = fileKey();
 
   const uploaded = await runServerEffect(
-    Effect.gen(function* storeWarPdf() {
-      const storage = yield* FileStorage;
-
-      return yield* storage.upload({
-        bytes,
-        contentType: declaredType,
-        key: storageKey,
-      });
-    }).pipe(
-      Effect.mapError(() =>
-        databaseError("Could not store the signed report PDF.")
-      )
-    )
+    uploadStoredFile({ bytes, contentType: declaredType, key: storageKey })
   );
 
   if (!uploaded.ok) {
+    const failure = failureOf(uploaded.error, "submit");
+
     return {
-      ...failureOf(uploaded.error, "submit"),
+      failure: {
+        ...failure.failure,
+        fieldErrors: {
+          ...failure.failure.fieldErrors,
+          signedFile: failure.failure.error,
+        },
+      },
       ok: false,
+      status: failure.status,
     } satisfies Outcome<WarSubmitConsequence>;
   }
 
@@ -415,6 +412,8 @@ export const submitWarFromForm = async (input: {
   );
 
   if (!result.ok) {
+    await runServerEffect(deleteStoredFile(storageKey));
+
     return {
       ...failureOf(result.error, "submit"),
       ok: false,

@@ -34,6 +34,11 @@ export {
 export type { PrivateFileGrant, RecordUploadInput } from "./application/files";
 
 export {
+  purgeExpiredFiles,
+  uploadStoredFile,
+} from "./application/stored-files";
+
+export {
   readDocumentLibrary,
   recordLibraryUpload,
   validateLibraryUpload,
@@ -62,6 +67,7 @@ export type {
   DocumentOwnerQuery,
   DocumentUploadInput,
   DocumentsRepositoryContract,
+  ExpiredFileCandidate,
   FileAccess,
   PrivateFile,
 } from "./application/ports/documents-repository";
