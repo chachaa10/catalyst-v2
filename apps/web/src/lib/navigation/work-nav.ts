@@ -77,6 +77,7 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [
         page("/admin/students", "Students"),
         page("/admin/staff", "Staff accounts"),
+        page("/admin/corrections", "Account corrections"),
         page("/admin/permissions", "Permission matrix"),
       ],
     },
@@ -156,7 +157,10 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       icon: "inbox",
       id: "reviews",
       label: "Reviews",
-      pages: [page("/auditor/queue", "Review requests")],
+      pages: [
+        page("/auditor/queue", "Review requests"),
+        page("/auditor/corrections", "Account corrections"),
+      ],
     },
   ],
   company_representative: [

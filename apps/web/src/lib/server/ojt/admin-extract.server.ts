@@ -187,7 +187,6 @@ const accountBatchSchema = Schema.Struct({
     Schema.Struct({
       email: Schema.String,
       name: Schema.String,
-
       studentId: Schema.String,
     })
   ),
@@ -197,14 +196,14 @@ const accountBatchSchema = Schema.Struct({
 export type StudentAccountMailer = (input: {
   email: string;
   name: string;
-
   studentId: string;
 }) => Promise<boolean>;
 
 export const createStudentAccountsWithMail = async (
   actor: Actor,
   profileIds: readonly string[],
-  mailer: StudentAccountMailer
+  mailer: StudentAccountMailer,
+  releaseAt?: Date
 ) => {
   if (profileIds.length === 0) {
     return {
@@ -215,7 +214,7 @@ export const createStudentAccountsWithMail = async (
   }
 
   const result = await runServerEffect(
-    createStudentAccounts({ actor, profileIds: [...profileIds] })
+    createStudentAccounts({ actor, profileIds: [...profileIds], releaseAt })
   );
 
   if (!result.ok) {
@@ -237,12 +236,13 @@ export const createStudentAccountsWithMail = async (
   const created = await Promise.all(
     parsed.value.created.map(async (row) => ({
       email: row.email,
-      mailed: await mailer({
-        email: row.email,
-        name: row.name,
-
-        studentId: row.studentId,
-      }),
+      mailed:
+        releaseAt === undefined &&
+        (await mailer({
+          email: row.email,
+          name: row.name,
+          studentId: row.studentId,
+        })),
       studentId: row.studentId,
     }))
   );

@@ -12,7 +12,7 @@
 
 
 	interface Props {
-		activation?:boolean;data:{token:string};
+		activation?:boolean;data:{token:string;assisted?:boolean};
 		form:{done:boolean;error?:string|undefined;errors?:Record<string,string|undefined>|undefined}|null;
 	}
 
@@ -47,7 +47,7 @@
 	const done = $derived(Boolean(form?.done));
 
 	const missingToken = $derived(
-		!done && (!data.token || Boolean(form?.error))
+		!done && ((!data.assisted && !data.token) || Boolean(form?.error))
 	);
 
 	const title = $derived.by(() => {
@@ -127,7 +127,11 @@
 				};
 			}}
 		>
-			<input type="hidden" name="token" value={data.token} />
+			{#if data.assisted}
+<PasswordField id="temporaryPassword" name="temporaryPassword" label="Temporary password" autocomplete="one-time-code" placeholder="Enter the password from your school" error={errors?.["temporaryPassword"]} />
+{:else}
+<input type="hidden" name="token" value={data.token} />
+{/if}
 
 			<PasswordField
 				id="password"

@@ -1,7 +1,9 @@
+import { issueRecovery } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Cookies } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import { sendMail } from "#lib/mail.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -11,6 +13,7 @@ import {
 } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 import { settle } from "#lib/settle.ts";
+import { ENV } from "@/env.server";
 import { auth } from "@/services";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -146,11 +149,78 @@ export const load = (async ({ parent }) => {
   return { role: actor.role, user };
 }) satisfies PageServerLoad;
 
+const recover = async (headers: Headers, formData: FormData) => {
+  const { actor } = await requireAdmin(headers);
+  const password = formData.get("adminPassword");
+  const email = textOf(formData, "recoveryEmail");
+
+  if (
+    password instanceof File ||
+    password === null ||
+    password === "" ||
+    email === ""
+  ) {
+    return fail(400, {
+      error: "Enter your current password and the recovery email.",
+    });
+  }
+
+  const verified = await settle(
+    async () => await auth.api.verifyPassword({ headers, body: { password } })
+  );
+
+  if (!verified.ok || !verified.value.status) {
+    return fail(403, {
+      error: "Check your current password and try again.",
+      fieldErrors: { adminPassword: "Enter your current password." },
+    });
+  }
+
+  const issued = await runServerEffect(issueRecovery({ actor, email }));
+
+  if (!issued.ok) {
+    return fail(500, { error: "Recovery could not start. Try again later." });
+  }
+
+  if (!issued.value) {
+    return fail(400, {
+      error: "Choose an active school account with a verified email.",
+      fieldErrors: {
+        recoveryEmail: "This account is ineligible for assisted recovery.",
+      },
+    });
+  }
+
+  const recovery = issued.value;
+  const url = new URL("/reset-password?assisted=1", ENV.BETTER_AUTH_URL);
+
+  const sent = await settle(
+    async () =>
+      await sendMail({
+        to: recovery.email,
+        subject: "Replace your temporary Catalyst password",
+        text: `Your school started account recovery. Open ${url.href} and enter this temporary password within 15 minutes:\n\n${recovery.temporaryPassword}\n\nChoose a permanent password before signing in. If you did not request help, contact your school.`,
+      })
+  );
+
+  if (!sent.ok) {
+    return fail(503, {
+      error: "The recovery email could not be sent. Try again later.",
+    });
+  }
+
+  return { recovered: recovery.email };
+};
+
 export const actions = {
   default: async ({ cookies, request }) => {
     await requireAdmin(request.headers);
 
     const formData = await request.formData();
+
+    if (formData.get("intent") === "recovery") {
+      return await recover(request.headers, formData);
+    }
 
     const fields: PasswordValues = {
       confirmPassword: textOf(formData, "confirmPassword"),

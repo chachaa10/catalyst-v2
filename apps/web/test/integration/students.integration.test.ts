@@ -1,10 +1,13 @@
-import {activateInvitation,dispatchInvitation} from "@catalyst-v2/core/identity";
 import {
   createSection,
   createSectionCourse,
   createTerm,
   listAdvisers,
 } from "@catalyst-v2/core/academics";
+import {
+  activateInvitation,
+  dispatchInvitation,
+} from "@catalyst-v2/core/identity";
 import type { AppServices } from "@catalyst-v2/core/layers";
 import {
   StudentConflictError,
@@ -599,7 +602,8 @@ describe("students through the students facade", () => {
         })
       );
 
-      const releaseAt=new Date(Date.now()+86400000);
+      const releaseAt = new Date(Date.now() + 86_400_000);
+
       const batch = await suite.run(
         createStudentAccounts({
           releaseAt,
@@ -633,14 +637,37 @@ describe("students through the students facade", () => {
         getStudent({ actor: setup.actor, id: created.id })
       );
 
-      let token="";
-      const deliver=(now:Date)=>dispatchInvitation({now,secret:"student-integration",send:(message)=>Effect.sync(()=>{token=message.token;return "accepted" as const;})});
-      const before=await suite.run(deliver(new Date()));
-      const after=await suite.run(deliver(releaseAt));
-      expect([detail.accountState,before,after]).toStrictEqual(["none","idle","accepted"]);
-      const activated=await suite.run(activateInvitation({token,password:"Student-test-123!"}));
-      const active=await suite.run(getStudent({actor:setup.actor,id:created.id}));
-      expect([activated,active.accountState]).toStrictEqual([true,"active"]);
+      let token = "";
+
+      const deliver = (now: Date) =>
+        dispatchInvitation({
+          now,
+          secret: "student-integration",
+          send: (message) =>
+            Effect.sync(() => {
+              ({ token } = message);
+
+              return "accepted" as const;
+            }),
+        });
+
+      const before = await suite.run(deliver(new Date()));
+      const after = await suite.run(deliver(releaseAt));
+      expect([detail.accountState, before, after]).toStrictEqual([
+        "none",
+        "idle",
+        "accepted",
+      ]);
+
+      const activated = await suite.run(
+        activateInvitation({ token, password: "Student-test-123!" })
+      );
+
+      const active = await suite.run(
+        getStudent({ actor: setup.actor, id: created.id })
+      );
+
+      expect([activated, active.accountState]).toStrictEqual([true, "active"]);
 
       const repeat = await suite.run(
         createStudentAccounts({

@@ -10,6 +10,7 @@ import {
   paramOf,
   readOf,
   sizeOf,
+  textOf,
 } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
@@ -82,10 +83,26 @@ export const actions = {
       return fail(400, { error: "Select at least one student." });
     }
 
+    const release = textOf(formData, "releaseAt");
+    const releaseAt = release === "" ? undefined : new Date(`${release}+08:00`);
+
+    if (
+      releaseAt !== undefined &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(release) ||
+        !Number.isFinite(releaseAt.getTime()) ||
+        releaseAt.getTime() <= Date.now())
+    ) {
+      return fail(400, {
+        error:
+          "Choose a future release time in Philippine time or leave it blank to send now.",
+      });
+    }
+
     const result = await createStudentAccountsWithMail(
       actor,
       profileIds,
-      studentMailer
+      studentMailer,
+      releaseAt
     );
 
     if (!result.ok) {
@@ -98,14 +115,22 @@ export const actions = {
         tone: "warning",
       });
 
-      return redirect(307, "/admin/students");
+      return redirect(303, "/admin/students");
     }
 
-    setFlash(cookies, studentBatchSummary(result.batch), {
-      surface: "alert",
-      title: "Student accounts processed",
-      tone: result.batch.skipped > 0 ? "warning" : "success",
-    });
+    setFlash(
+      cookies,
+      releaseAt === undefined
+        ? studentBatchSummary(result.batch)
+        : `${result.batch.created} invitations queued for release after ${
+            release
+          } (Philippine time). ${result.batch.skipped} skipped.`,
+      {
+        surface: "alert",
+        title: "Student accounts processed",
+        tone: result.batch.skipped > 0 ? "warning" : "success",
+      }
+    );
 
     return redirect(307, "/admin/students");
   },

@@ -48,15 +48,15 @@ describe("assisted recovery", () => {
             password: temporaryPassword,
           })
         )
-      ).resolves.toBe(false);
+      ).resolves.toBeFalsy();
       await expect(
         run(replaceRecoveryPassword({ temporaryPassword, password }))
-      ).resolves.toBe(true);
+      ).resolves.toBeTruthy();
       await expect(
         run(
           replaceRecoveryPassword({ temporaryPassword, password: "Another!3" })
         )
-      ).resolves.toBe(false);
+      ).resolves.toBeFalsy();
       await expect(
         auth.api.signInEmail({ body: { email, password } })
       ).resolves.toMatchObject({ user: { email } });

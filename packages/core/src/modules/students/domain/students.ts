@@ -272,6 +272,7 @@ export interface StudentAccountBatch {
 }
 
 export interface NewStudentAccount {
+  releaseAt: Date | null;
   email: string;
   name: string;
   profileId: string;

@@ -78,9 +78,10 @@ export const issueRecovery = Effect.fn("identity.issueRecovery")(
                 where: {
                   ...eligible,
                   email,
-                  ...(admin.institutionId === null
-                    ? {}
-                    : { institutionId: admin.institutionId }),
+                  AND:
+                    admin.institutionId === null
+                      ? []
+                      : [{ institutionId: admin.institutionId }],
                   accounts: { some: { providerId: "credential" } },
                 },
                 select: { id: true, email: true },
@@ -99,7 +100,10 @@ export const issueRecovery = Effect.fn("identity.issueRecovery")(
                 data: {
                   identifier: identifierFor(temporaryPassword),
                   value,
-                  expiresAt: new Date(now.getTime() + 900_000),
+                  createdAt: now,
+                  expiresAt: DateTime.toDateUtc(
+                    DateTime.makeUnsafe(now.getTime() + 900_000)
+                  ),
                 },
               });
 
@@ -172,15 +176,11 @@ export const replaceRecoveryPassword = Effect.fn(
               select: { id: true, role: true },
             });
 
-            if (!target) {
-              return null;
-            }
-
             const consumed = await db.verification.deleteMany({
               where: { id: match.id, identifier, expiresAt: { gt: now } },
             });
 
-            if (!consumed.count) {
+            if (!target || !consumed.count) {
               return null;
             }
 

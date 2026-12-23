@@ -677,6 +677,7 @@ const createAccount = async (
     data: {
       jobType: "email_notification",
       subjectType: "activation",
+      nextAttemptAt: account.releaseAt,
       subjectId: decodedUser.id,
       idempotencyKey: `activation:${String(decodedUser.id)}`,
     },

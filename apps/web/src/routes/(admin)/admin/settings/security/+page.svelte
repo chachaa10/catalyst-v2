@@ -21,12 +21,13 @@
 
 	interface Props {
 		data: PageData;
-		form: { error?: string; fieldErrors?: Record<string, string> } | null;
+		form: { recovered?:string;error?: string; fieldErrors?: Record<string, string> } | null;
 	}
 
 	let { data, form }: Props = $props();
 
 	let busy = $state(false);
+ let recovering=$state(false);
 
 	let showCurrentPassword = $state(false);
 	let showNewPassword = $state(false);
@@ -207,4 +208,15 @@
 			</div>
 		</form>
 	</section>
+<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="recovery-title">
+<h2 id="recovery-title" class="text-base font-semibold">Help someone recover an account</h2>
+<p class="mt-2 text-sm text-muted-foreground">Confirm the request with the student, Adviser or Company Auditor. We will email a temporary password to their verified address. They have 15 minutes to replace it.</p>
+{#if form?.recovered}<p role="status" class="mt-3 text-sm">We sent recovery instructions to {form.recovered}.</p>{/if}
+<form class="mt-5 flex flex-col gap-4" method="POST" use:enhance={()=>{recovering=true; return async({update})=>{const outcome=await settle(()=>update());recovering=false;if(!outcome.ok){throw outcome.error;}}}}>
+<input type="hidden" name="intent" value="recovery" />
+<Field><FieldLabel for="recoveryEmail">Account email</FieldLabel><Input id="recoveryEmail" name="recoveryEmail" type="email" required autocomplete="off" />{#if form?.fieldErrors?.["recoveryEmail"]}<FieldError>{form.fieldErrors["recoveryEmail"]}</FieldError>{/if}</Field>
+<Field><FieldLabel for="adminPassword">Your current Admin password</FieldLabel><Input id="adminPassword" name="adminPassword" type="password" required autocomplete="current-password"/>{#if form?.fieldErrors?.["adminPassword"]}<FieldError>{form.fieldErrors["adminPassword"]}</FieldError>{/if}</Field>
+<Button class="min-h-11 sm:self-start" type="submit" disabled={recovering} aria-busy={recovering}>{recovering?"Sending recovery email…":"Send recovery email"}</Button>
+</form>
+</section>
 </div>

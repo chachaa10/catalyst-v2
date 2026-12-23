@@ -112,7 +112,9 @@ test("staff invite queues an invitation without exposing a token", async ({
   await gotoSettled(page, "/admin/staff/invite");
   await page.waitForLoadState("networkidle");
 
-  await page.getByLabel("Release after, Philippine time (optional)").fill("2099-01-01T10:00");
+  await page
+    .getByLabel("Release after, Philippine time (optional)")
+    .fill("2099-01-01T10:00");
   await page.getByLabel("Name", { exact: true }).fill("Probe Invitee");
   await page
     .getByLabel("Email", { exact: true })
@@ -138,10 +140,16 @@ test("staff invite queues an invitation without exposing a token", async ({
 
   await expect(created).not.toContainText(/[A-Za-z0-9_-]{43}/u);
   await expect(created).toContainText("queued for delivery");
-  await page.getByLabel("Current invitation email").fill("probe.invitee.e2e@example.com");
-  await page.getByLabel("Corrected email (optional)").fill("corrected.invitee.e2e@example.com");
-  await page.getByRole("button",{name:"Replace invitation"}).click();
-  await expect(page.getByText("Previous link revoked for probe.invitee.e2e@example.com.")).toContainText("corrected.invitee.e2e@example.com");
+  await page
+    .getByLabel("Current invitation email")
+    .fill("probe.invitee.e2e@example.com");
+  await page
+    .getByLabel("Corrected email (optional)")
+    .fill("corrected.invitee.e2e@example.com");
+  await page.getByRole("button", { name: "Replace invitation" }).click();
+  await expect(
+    page.getByText("Previous link revoked for probe.invitee.e2e@example.com.")
+  ).toContainText("corrected.invitee.e2e@example.com");
   await gotoSettled(page, "/admin/staff");
   await page.waitForLoadState("networkidle");
 
@@ -153,7 +161,8 @@ test("staff invite queues an invitation without exposing a token", async ({
   await staffSearch.fill("corrected.invitee.e2e@example.com");
   await staffSearch.press("Enter");
   await page.waitForURL(
-    (url) => url.searchParams.get("search") === "corrected.invitee.e2e@example.com"
+    (url) =>
+      url.searchParams.get("search") === "corrected.invitee.e2e@example.com"
   );
   await page.waitForLoadState("networkidle");
 

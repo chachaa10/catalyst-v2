@@ -16,6 +16,7 @@ export const createStudentAccounts = Effect.fn(
 )(function* createStudentAccounts(input: {
   actor: Actor;
   profileIds: string[];
+  releaseAt?: Date | undefined;
 }) {
   yield* authorizeStudent({
     action: "create",
@@ -73,6 +74,7 @@ export const createStudentAccounts = Effect.fn(
 
           profileId: candidate.profileId,
           programId: candidate.programId,
+          releaseAt: input.releaseAt ?? null,
           studentId: candidate.studentId,
         })),
         actorId: input.actor.userId,

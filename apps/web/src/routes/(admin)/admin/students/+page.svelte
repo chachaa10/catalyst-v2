@@ -3,6 +3,8 @@
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import PencilEdit02Icon from "@hugeicons/core-free-icons/PencilEdit02Icon";
@@ -133,6 +135,11 @@
 					selectable={studentSelectable}
 				/>
 
+				<Field class="max-w-sm">
+					<FieldLabel for="releaseAt">Release after, Philippine time (optional)</FieldLabel>
+					<Input id="releaseAt" name="releaseAt" type="datetime-local" />
+					<p class="text-sm text-muted-foreground">Leave blank to send now. Run daily jobs after the selected time to release queued mail.</p>
+				</Field>
 				<div class="flex flex-wrap items-center gap-3">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 						<HugeiconsIcon icon={UserAdd01Icon} data-icon="inline-start" aria-hidden="true" />

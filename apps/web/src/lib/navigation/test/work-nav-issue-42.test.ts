@@ -41,7 +41,17 @@ describe("the role navigation for issue 42", () => {
     }
   });
 
-  it.each(["admin","auditor"] as const)("opens assigned account corrections for %s",role=>{expect(workSections[role].flatMap(section=>section.pages.map(page=>page.href))).toContain("/"+role+"/corrections");});
+  it.each(["admin", "auditor"] as const)(
+    "opens assigned account corrections for %s",
+    (role) => {
+      expect(
+        workSections[role].flatMap((section) =>
+          section.pages.map((page) => page.href)
+        )
+      ).toContain(`/${role}/corrections`);
+    }
+  );
+
   it("marks School setup destinations", () => {
     expect(sectionOfPath("admin", "/admin/courses")?.label).toBe(
       "School setup"

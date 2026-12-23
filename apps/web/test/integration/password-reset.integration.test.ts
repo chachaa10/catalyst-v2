@@ -54,7 +54,8 @@ describe("password recovery", () => {
           },
         })
       ).rejects.toBeDefined();
-      expect((await sessions()).every(Boolean)).toBe(true);
+      const before = await sessions();
+      expect(before.every(Boolean)).toBeTruthy();
 
       let token = "";
 

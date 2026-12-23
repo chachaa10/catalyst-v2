@@ -119,7 +119,6 @@ describe("the archive filter helpers", () => {
       { label: "Term", value: "term" },
       { label: "Section", value: "section" },
       { label: "Section course", value: "section_course" },
-      { label: "Placement", value: "placement" },
       { label: "Audit", value: "audit" },
     ]);
   });
