@@ -141,7 +141,10 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       icon: "clock",
       id: "hours",
       label: "Hours targets",
-      pages: [page("/adviser/programs", "Program hours target")],
+      pages: [
+        page("/adviser/cohorts", "Cohort limits"),
+        page("/adviser/programs", "Program hours target"),
+      ],
     },
   ],
   auditor: [
