@@ -199,7 +199,7 @@ test("settings profile saves a new display name and restores it", async ({
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(displayName).toHaveValue("E2E Admin Probe");
   await expect(
-    page.getByText(/Display name updated to E2E Admin Probe/u)
+    page.getByText(/Display name changed from .* to E2E Admin Probe\./u)
   ).toBeVisible();
   await page.waitForLoadState("networkidle");
 
@@ -207,7 +207,12 @@ test("settings profile saves a new display name and restores it", async ({
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(displayName).toHaveValue(originalName);
   await expect(
-    page.getByText(`Display name updated to ${originalName}.`, { exact: false })
+    page.getByText(
+      new RegExp(
+        `Display name changed from E2E Admin Probe to ${originalName}\\.`,
+        "u"
+      )
+    )
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Save name" })).toBeEnabled();
   await page.waitForLoadState("networkidle");

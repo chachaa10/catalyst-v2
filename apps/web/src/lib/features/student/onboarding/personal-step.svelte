@@ -26,6 +26,8 @@
 	let { form, profile }: Props = $props();
 
 	let busy = $state(false);
+	let birthday = $state(untrack(() => profile.birthday ?? ""));
+	let gender = $state(untrack(() => profile.gender ?? ""));
 	let phoneNumber = $state(untrack(() => profile.phoneNumber ?? ""));
 	let address = $state(untrack(() => profile.address ?? ""));
 	let postalCode = $state(untrack(() => profile.postalCode ?? ""));
@@ -90,14 +92,14 @@
 			<Field.FieldGroup class="grid gap-4 sm:grid-cols-2">{#if !profile.birthday}
 <Field.Field data-invalid={fieldErrors["birthday"] !== undefined}>
 <Field.FieldLabel for="onboarding-birthday">Birthday</Field.FieldLabel>
-<Input id="onboarding-birthday" name="birthday" type="date" required aria-invalid={fieldErrors["birthday"] !== undefined}/>
+<Input id="onboarding-birthday" name="birthday" type="date" bind:value={birthday} required aria-invalid={fieldErrors["birthday"] !== undefined}/>
 {#if fieldErrors["birthday"]}<Field.FieldError>{fieldErrors["birthday"]}</Field.FieldError>{/if}
 </Field.Field>
 {/if}
 {#if !profile.gender}
 <Field.Field data-invalid={fieldErrors["gender"] !== undefined}>
 <Field.FieldLabel for="onboarding-gender">Gender</Field.FieldLabel>
-<Input id="onboarding-gender" name="gender" type="text" required aria-invalid={fieldErrors["gender"] !== undefined}/>
+<Input id="onboarding-gender" name="gender" type="text" bind:value={gender} required aria-invalid={fieldErrors["gender"] !== undefined}/>
 {#if fieldErrors["gender"]}<Field.FieldError>{fieldErrors["gender"]}</Field.FieldError>{/if}
 </Field.Field>
 {/if}

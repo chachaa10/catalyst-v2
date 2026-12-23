@@ -24,6 +24,7 @@ export interface NoticeDeliveryOutcome {
 
 export interface NoticeRelayRepositoryContract {
   readonly claimDueJobs: (input: {
+    dailyLimit?: number;
     leaseExpiresAt: Date;
     limit: number;
     now: Date;
@@ -31,6 +32,11 @@ export interface NoticeRelayRepositoryContract {
   readonly recordJobOutcome: (
     input: NoticeDeliveryOutcome
   ) => RepositoryEffect<void>;
+  readonly releaseClaimed: (input: {
+    ids: readonly string[];
+    leaseExpiresAt: Date;
+    now: Date;
+  }) => RepositoryEffect<void>;
 }
 
 export class NoticeRelayRepository extends Context.Service<

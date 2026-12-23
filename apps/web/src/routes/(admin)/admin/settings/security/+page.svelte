@@ -15,23 +15,44 @@
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { formatStatus } from "#lib/admin/format.ts";
+	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
+	import { deviceLabel } from "#lib/features/student/account/security/helpers.ts";
+	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { PageData } from "./$types";
 
 	interface Props {
 		data: PageData;
-		form: { recovered?:string;error?: string; fieldErrors?: Record<string, string> } | null;
+		form: {
+			recovered?: string;
+			error?: string;
+			fieldErrors?: Record<string, string>;
+			recoveryCodes?: readonly string[];
+			recoveryIntent?: string;
+			replaced?: boolean;
+		} | null;
 	}
 
 	let { data, form }: Props = $props();
 
 	let busy = $state(false);
- let recovering=$state(false);
+	let recovering = $state(false);
+	let recoveryBusy = $state(false);
 
 	let showCurrentPassword = $state(false);
 	let showNewPassword = $state(false);
 	let showConfirmPassword = $state(false);
+
+	const security = $derived(
+		data.security.kind === "ready" ? data.security.value : null
+	);
+
+	const sessions = $derived(security?.sessions ?? []);
+
+	const otherSessions = $derived(
+		sessions.filter((session) => !session.isCurrent)
+	);
 </script>
 
 <svelte:head>
@@ -86,6 +107,70 @@
 		</dl>
 	</section>
 
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="sessions-title">
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 id="sessions-title" class="text-base font-semibold">Active sessions</h2>
+				<p class="mt-1 text-sm text-muted-foreground">
+					Devices signed in to this admin account. This session is marked below. Sign out any other session you do not recognize.
+				</p>
+			</div>
+			{#if otherSessions.length > 0}
+				<ConfirmAction
+					action="?/revokeOtherSessions"
+					label="Sign out other sessions"
+					title="Sign out other sessions?"
+					description={`Sign out ${otherSessions.length} other active ${otherSessions.length === 1 ? "session" : "sessions"}? This session stays signed in. Other devices must sign in again.`}
+					submitLabel="Sign out other sessions"
+					variant="destructive"
+				/>
+			{/if}
+		</div>
+		{#if security === null}
+			<p class="mt-4 text-sm text-state-danger-ink" role="alert">{data.security.kind === "error" ? data.security.message : "Active sessions are unavailable."}</p>
+		{:else}
+			<p class="mt-3 text-sm text-muted-foreground">
+				{sessions.length} active {sessions.length === 1 ? "session" : "sessions"} · {otherSessions.length} other
+			</p>
+			{#if sessions.length === 0}
+				<p class="mt-3 text-sm text-muted-foreground">No active sessions were found for this account.</p>
+			{:else}
+				<ul class="mt-3 flex flex-col gap-3">
+					{#each sessions as session (session.id)}
+						<li class="rounded-lg border p-4 {session.isCurrent ? 'border-state-info-ink bg-state-info-soft' : 'border-border bg-background'}">
+							<div class="flex flex-wrap items-start justify-between gap-3">
+								<div class="min-w-0">
+									<div class="flex flex-wrap items-center gap-2">
+										<p class="text-sm font-medium break-words">{deviceLabel(session.userAgent)}</p>
+										{#if session.isCurrent}
+											<StatusBadge label="This session" tone="active" />
+										{/if}
+									</div>
+									<dl class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+										<div><dt class="inline">IP address:</dt> <dd class="inline break-all tabular-nums">{session.ipAddress ?? "Not recorded"}</dd></div>
+										<div><dt class="inline">Signed in:</dt> <dd class="inline tabular-nums">{formatStudentDateTime(session.createdAt)}</dd></div>
+										<div><dt class="inline">Expires:</dt> <dd class="inline tabular-nums">{formatStudentDateTime(session.expiresAt)}</dd></div>
+									</dl>
+								</div>
+								{#if !session.isCurrent}
+									<ConfirmAction
+										action="?/revokeSession"
+										label="Sign out"
+										title="Sign out this session?"
+										description={`Sign out the session on ${deviceLabel(session.userAgent)} at ${session.ipAddress ?? "an unrecorded IP address"}? That device must sign in again. This session stays signed in.`}
+										submitLabel="Sign out session"
+										variant="destructive"
+										fields={{ sessionId: session.id }}
+									/>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		{/if}
+	</section>
+
 	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="password-title">
 		<div class="flex items-center gap-3">
 			<span
@@ -97,7 +182,7 @@
 			<h2 id="password-title" class="text-base font-semibold">Change password</h2>
 		</div>
 
-		<form novalidate method="POST" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ formElement, result, update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } if (result.type === "success" || result.type === "redirect") { formElement.reset(); } }; }}>
+		<form novalidate method="POST" action="?/save" class="mt-5 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ formElement, result, update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } if (result.type === "success" || result.type === "redirect") { formElement.reset(); } }; }}>
 			<Field>
 				<FieldLabel for="currentPassword">Current password</FieldLabel>
 				<div class="relative">
@@ -208,14 +293,117 @@
 			</div>
 		</form>
 	</section>
-<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="recovery-title">
+<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6 sm:py-6" aria-labelledby="mfa-title">
+		<div class="flex items-center gap-3">
+			<span
+				class="grid size-9 shrink-0 place-items-center rounded-lg bg-state-success-soft text-state-success-ink"
+				aria-hidden="true"
+			>
+				<HugeiconsIcon icon={ShieldCheckIcon} class="size-4.5" />
+			</span>
+			<h2 id="mfa-title" class="text-base font-semibold">Authenticator app</h2>
+		</div>
+		<p class="mt-2 text-sm text-muted-foreground">
+			Admin sign-in requires an authenticator app code. Two-factor authentication cannot be turned off.
+		</p>
+		<dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+			<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Authenticator</dt>
+				<dd class="mt-1.5">
+					<StatusBadge
+						label={data.mfa.totpConfigured ? "Configured" : "Not configured"}
+						tone={data.mfa.totpConfigured ? "success" : "warning"}
+					/>
+				</dd>
+			</div>
+			<div class="rounded-lg bg-muted/40 px-3 py-2.5">
+				<dt class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Recovery codes remaining</dt>
+				<dd class="mt-1.5 font-medium">
+					{data.mfa.recoveryCodesRemaining} of {data.mfa.recoveryCodesTotal}
+				</dd>
+			</div>
+		</dl>
+		<form
+			novalidate
+			method="POST"
+			action="?/recoveryCodes"
+			class="mt-5 flex flex-col gap-4"
+			use:enhance={() => {
+				recoveryBusy = true;
+				return async ({ update }) => {
+					const outcome = await settle(() => update({ reset: false }));
+					recoveryBusy = false;
+					if (!outcome.ok) {
+						throw outcome.error;
+					}
+				};
+			}}
+		>
+			<Field>
+				<FieldLabel for="recoveryCurrentPassword">Account password</FieldLabel>
+				<Input
+					id="recoveryCurrentPassword"
+					name="currentPassword"
+					type="password"
+					required
+					autocomplete="current-password"
+					placeholder="Current password"
+				/>
+				{#if form?.fieldErrors?.["currentPassword"]}
+					<FieldError>{form.fieldErrors["currentPassword"]}</FieldError>
+				{/if}
+			</Field>
+			<Field>
+				<FieldLabel for="recoveryTotpCode">Authenticator code</FieldLabel>
+				<Input
+					id="recoveryTotpCode"
+					name="totpCode"
+					inputmode="numeric"
+					autocomplete="one-time-code"
+					maxlength={6}
+					required
+					placeholder="6-digit code"
+				/>
+				{#if form?.fieldErrors?.["totpCode"]}
+					<FieldError>{form.fieldErrors["totpCode"]}</FieldError>
+				{/if}
+			</Field>
+			<p class="text-sm text-muted-foreground">
+				Viewing recovery codes needs your password and a current authenticator code. Replacing codes makes all previous codes stop working.
+			</p>
+			<div class="flex flex-wrap gap-2 border-t border-border pt-4">
+				<Button type="submit" name="intent" value="view" class="min-h-11" disabled={recoveryBusy} aria-busy={recoveryBusy}>
+					{recoveryBusy ? "Checking…" : "View recovery codes"}
+				</Button>
+				<Button type="submit" name="intent" value="regenerate" variant="destructive" class="min-h-11" disabled={recoveryBusy} aria-busy={recoveryBusy}>
+					{recoveryBusy ? "Replacing…" : "Replace recovery codes"}
+				</Button>
+			</div>
+		</form>
+		{#if form?.recoveryCodes}
+			<div class="mt-4 rounded-lg border border-border bg-muted/50 p-4" role="status">
+				<p class="text-sm font-medium">
+					{form.replaced
+						? "Recovery codes replaced. Previous codes no longer work."
+						: "Current recovery codes"}
+				</p>
+				<ul class="mt-3 grid grid-cols-2 gap-2 font-mono text-sm sm:grid-cols-3">
+					{#each form.recoveryCodes as code (code)}
+						<li>{code}</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</section>
+	<section class="rounded-xl border border-border bg-card px-5 py-5 shadow-sm sm:px-6" aria-labelledby="recovery-title">
 <h2 id="recovery-title" class="text-base font-semibold">Help someone recover an account</h2>
-<p class="mt-2 text-sm text-muted-foreground">Confirm the request with the student, Adviser or Company Auditor. We will email a temporary password to their verified address. They have 15 minutes to replace it.</p>
+<p class="mt-2 text-sm text-muted-foreground">Confirm the request with the student, Adviser, Company Auditor or Company Representative. We will email a temporary password to their verified address. They have 15 minutes to replace it.</p>
 {#if form?.recovered}<p role="status" class="mt-3 text-sm">We sent recovery instructions to {form.recovered}.</p>{/if}
-<form class="mt-5 flex flex-col gap-4" method="POST" use:enhance={()=>{recovering=true; return async({update})=>{const outcome=await settle(()=>update());recovering=false;if(!outcome.ok){throw outcome.error;}}}}>
+<form class="mt-5 flex flex-col gap-4" method="POST" action="?/save" use:enhance={()=>{recovering=true; return async({update})=>{const outcome=await settle(()=>update());recovering=false;if(!outcome.ok){throw outcome.error;}}}}>
 <input type="hidden" name="intent" value="recovery" />
 <Field><FieldLabel for="recoveryEmail">Account email</FieldLabel><Input id="recoveryEmail" name="recoveryEmail" type="email" required autocomplete="off" />{#if form?.fieldErrors?.["recoveryEmail"]}<FieldError>{form.fieldErrors["recoveryEmail"]}</FieldError>{/if}</Field>
 <Field><FieldLabel for="adminPassword">Your current Admin password</FieldLabel><Input id="adminPassword" name="adminPassword" type="password" required autocomplete="current-password"/>{#if form?.fieldErrors?.["adminPassword"]}<FieldError>{form.fieldErrors["adminPassword"]}</FieldError>{/if}</Field>
+<Field><FieldLabel for="recoveryAdminTotp">Your authenticator code</FieldLabel><Input id="recoveryAdminTotp" name="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength={6} required placeholder="6-digit code"/>{#if form?.fieldErrors?.["totpCode"]}<FieldError>{form.fieldErrors["totpCode"]}</FieldError>{/if}</Field>
 <Button class="min-h-11 sm:self-start" type="submit" disabled={recovering} aria-busy={recovering}>{recovering?"Sending recovery email…":"Send recovery email"}</Button>
 </form>
 </section>

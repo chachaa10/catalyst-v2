@@ -56,12 +56,15 @@ const publicRoutes = new Set([
   "/files/[token]",
   "/forgot-password",
   "/login",
+  "/login/mfa",
   "/logout",
   "/privacy",
   "/reset-password",
   "/activate",
+  "/api/internal/email-worker",
   "/sign-up/company-representative",
   "/terms-and-conditions",
+  "/verify-email",
 ]);
 
 const privatePrefixes = new Map<string, Role>([

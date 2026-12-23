@@ -16,7 +16,6 @@ import { requireAdmin } from "#lib/server/admin.server.ts";
 import type { ServerEffectResult } from "#lib/server/effect-result.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
-import { deliverInvitation } from "#lib/server/invitation-delivery.server.ts";
 import { createStudentAccountsWithMail } from "#lib/server/ojt/admin-extract.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -30,9 +29,6 @@ interface StudentsPage {
   size: number;
   total: number;
 }
-
-const studentMailer = async (input: { email: string }) =>
-  (await deliverInvitation(input.email)) === "accepted";
 
 const matchesSearch = (row: StudentRow, search: string) => {
   const query = search.trim().toLowerCase();
@@ -101,7 +97,6 @@ export const actions = {
     const result = await createStudentAccountsWithMail(
       actor,
       profileIds,
-      studentMailer,
       releaseAt
     );
 

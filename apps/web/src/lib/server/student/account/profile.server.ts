@@ -16,7 +16,7 @@ import {
   validateProfilePhotoUpload,
 } from "@catalyst-v2/core/students";
 import type { Actor, StudentProfileView } from "@catalyst-v2/core/students";
-import { Predicate, Schema } from "effect";
+import { Schema } from "effect";
 
 import type {
   ProfileActionData,
@@ -55,38 +55,12 @@ export const formTexts = (formData: FormData, name: string) =>
     .getAll(name)
     .flatMap((value) => (value instanceof File ? [] : [value]));
 
-const fieldErrorsFrom = (cause: unknown) => {
-  if (
-    !Predicate.isObjectOrArray(cause) ||
-    !Predicate.hasProperty(cause, "fieldErrors")
-  ) {
-    return {};
-  }
-
-  const candidate = cause.fieldErrors;
-
-  if (!Predicate.isObject(candidate)) {
-    return {};
-  }
-
-  return Object.fromEntries(
-    Object.entries(candidate).filter((entry): entry is [string, string] =>
-      Predicate.isString(entry[1])
-    )
-  );
-};
-
 export const actionFailure = (
   cause: unknown,
   intent: string,
   labels?: Record<string, string>
 ) => {
   const failure = diagnose(cause, labels);
-
-  const fieldErrors = {
-    ...failure.fieldErrors,
-    ...fieldErrorsFrom(cause),
-  };
 
   const status =
     failure.status !== undefined &&
@@ -100,8 +74,11 @@ export const actionFailure = (
     intent,
   };
 
-  if (Object.keys(fieldErrors).length > 0) {
-    payload.fieldErrors = fieldErrors;
+  if (
+    failure.fieldErrors !== undefined &&
+    Object.keys(failure.fieldErrors).length > 0
+  ) {
+    payload.fieldErrors = failure.fieldErrors;
   }
 
   return {

@@ -78,6 +78,7 @@ export const concernDetailsMaxLength = 4000;
 
 export const correctionFieldOrder = [
   "studentId",
+  "employeeId",
   "givenName",
   "middleName",
   "surname",
@@ -90,6 +91,7 @@ export const correctionFieldOrder = [
 export const correctionFieldLabels = {
   birthday: "Birthday",
   email: "Email address",
+  employeeId: "Employee ID",
   extensionName: "Extension name",
   gender: "Gender",
   givenName: "Given name",
@@ -478,15 +480,43 @@ export interface PlacementRequestContext {
   readonly status: string;
 }
 
+export const accountCorrectionRoles = [
+  "student",
+  "adviser",
+  "auditor",
+  "company_representative",
+] as const;
+
+export type AccountCorrectionRole = (typeof accountCorrectionRoles)[number];
+
+export const isAccountCorrectionRole = (
+  value: string
+): value is AccountCorrectionRole =>
+  accountCorrectionRoles.some((role) => role === value);
+
 export interface CorrectionPrefill {
   readonly birthday: string;
   readonly email: string;
+  readonly employeeId: string;
   readonly extensionName: string;
   readonly gender: string;
   readonly givenName: string;
   readonly middleName: string;
   readonly studentId: string;
   readonly surname: string;
+}
+
+export interface AccountCorrectionDraftValues {
+  readonly birthday?: string | undefined;
+  readonly email?: string | undefined;
+  readonly employeeId?: string | undefined;
+  readonly extensionName?: string | undefined;
+  readonly gender?: string | undefined;
+  readonly givenName?: string | undefined;
+  readonly middleName?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly studentId?: string | undefined;
+  readonly surname?: string | undefined;
 }
 
 export interface NewRequestOptions {
@@ -882,6 +912,187 @@ export const correctionChangesOf = (
   }
 
   return changes;
+};
+
+type AccountCorrectionProtectedField =
+  | "birthday"
+  | "email"
+  | "employeeId"
+  | "extensionName"
+  | "gender"
+  | "givenName"
+  | "middleName"
+  | "studentId"
+  | "surname";
+
+const staffCorrectionFields: readonly AccountCorrectionProtectedField[] = [
+  "employeeId",
+  "givenName",
+  "middleName",
+  "surname",
+  "extensionName",
+  "email",
+];
+
+const correctionFieldsByRole: Record<
+  AccountCorrectionRole,
+  readonly AccountCorrectionProtectedField[]
+> = {
+  adviser: staffCorrectionFields,
+  auditor: staffCorrectionFields,
+  company_representative: [
+    "givenName",
+    "middleName",
+    "surname",
+    "extensionName",
+    "email",
+  ],
+  student: [
+    "studentId",
+    "givenName",
+    "middleName",
+    "surname",
+    "extensionName",
+    "birthday",
+    "gender",
+    "email",
+  ],
+};
+
+const requiredCorrectionReasons: Record<
+  AccountCorrectionProtectedField,
+  string | null
+> = {
+  birthday: null,
+  email: "email_required",
+  employeeId: null,
+  extensionName: null,
+  gender: null,
+  givenName: "given_name_required",
+  middleName: null,
+  studentId: "student_id_required",
+  surname: "surname_required",
+};
+
+const correctionEmailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const correctionStudentIdPattern = /^[0-9]{8}$/u;
+
+const correctionFieldProblems: Record<
+  AccountCorrectionProtectedField,
+  (raw: string) => string | null
+> = {
+  birthday: (raw) => (isValidDateOnly(raw) ? null : "enter_valid_birthday"),
+  email: (raw) => {
+    if (raw.length === 0) {
+      return "enter_email_address";
+    }
+
+    return correctionEmailPattern.test(raw)
+      ? null
+      : "enter_valid_email_address";
+  },
+  employeeId: (raw) =>
+    raw.length > 50 ? "keep_employee_id_to_50_characters" : null,
+  extensionName: (raw) =>
+    raw.length > 30 ? "keep_extension_name_short" : null,
+  gender: (raw) => (raw.length > 50 ? "keep_gender_short" : null),
+  givenName: (raw) => {
+    if (raw.length === 0) {
+      return "enter_given_name";
+    }
+
+    return raw.length > 100 ? "keep_given_name_short" : null;
+  },
+  middleName: (raw) => (raw.length > 100 ? "keep_middle_name_short" : null),
+  studentId: (raw) =>
+    correctionStudentIdPattern.test(raw) ? null : "enter_8_digits_student_id",
+  surname: (raw) => {
+    if (raw.length === 0) {
+      return "enter_surname";
+    }
+
+    return raw.length > 100 ? "keep_surname_short" : null;
+  },
+};
+
+const correctionFieldChange = (
+  current: CorrectionPrefill,
+  draft: AccountCorrectionDraftValues,
+  field: AccountCorrectionProtectedField
+) => {
+  const inputValue = draft[field];
+
+  if (inputValue === undefined) {
+    return null;
+  }
+
+  const trimmed = inputValue.trim();
+  const raw = field === "email" ? trimmed.toLowerCase() : trimmed;
+  const currentValue = current[field];
+
+  if (raw.length === 0) {
+    const requiredReason = requiredCorrectionReasons[field];
+
+    if (requiredReason === null) {
+      return null;
+    }
+
+    return { field, kind: "error" as const, reason: requiredReason };
+  }
+
+  if (raw === currentValue.trim()) {
+    return null;
+  }
+
+  const problem = correctionFieldProblems[field](raw);
+
+  if (problem !== null) {
+    return { field, kind: "error" as const, reason: problem };
+  }
+
+  return { currentValue, field, kind: "change" as const, raw };
+};
+
+export const buildAccountCorrectionRequest = (input: {
+  current: CorrectionPrefill;
+  draft: AccountCorrectionDraftValues;
+  role: AccountCorrectionRole;
+}) => {
+  const fieldErrors: Record<string, string> = {};
+  const proposedChanges: Record<string, string> = {};
+  const previousValues: Record<string, string> = {};
+
+  for (const field of correctionFieldsByRole[input.role]) {
+    const change = correctionFieldChange(input.current, input.draft, field);
+
+    if (change === null) {
+      continue;
+    }
+
+    if (change.kind === "error") {
+      fieldErrors[change.field] = change.reason;
+    } else {
+      proposedChanges[change.field] = change.raw;
+      previousValues[change.field] = change.currentValue;
+    }
+  }
+
+  const reason = (input.draft.reason ?? "").trim();
+
+  if (reason.length < 10) {
+    fieldErrors["reason"] = "reason_too_short";
+  } else if (reason.length > 1000) {
+    fieldErrors["reason"] = "keep_reason_to_1000_characters_or_fewer";
+  }
+
+  if (
+    Object.keys(fieldErrors).length === 0 &&
+    Object.keys(proposedChanges).length === 0
+  ) {
+    fieldErrors["reason"] = "no_change_with_reason";
+  }
+
+  return { fieldErrors, previousValues, proposedChanges };
 };
 
 export const previewText = (value: string, limit = 90) => {

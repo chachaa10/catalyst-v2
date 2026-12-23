@@ -272,7 +272,31 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
   ],
 };
 
-export const accountUtilities = (role: RoleKey) => utilitiesForRole[role];
+const accountPaths: Record<RoleKey, { profile: string; security: string }> = {
+  admin: {
+    profile: "/admin/settings/profile",
+    security: "/admin/settings/security",
+  },
+  adviser: { profile: "/adviser/profile", security: "/adviser/security" },
+  auditor: { profile: "/auditor/profile", security: "/auditor/security" },
+  company_representative: {
+    profile: "/company-representative/profile",
+    security: "/company-representative/security",
+  },
+  student: { profile: "/student/profile", security: "/student/security" },
+};
+
+export const accountPathsFor = (role: RoleKey) => accountPaths[role];
+
+export const accountUtilities = (role: RoleKey) => {
+  const paths = accountPathsFor(role);
+
+  return [
+    page(paths.profile, "Profile"),
+    page(paths.security, "Account security"),
+    ...utilitiesForRole[role],
+  ];
+};
 
 const isWithin = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);

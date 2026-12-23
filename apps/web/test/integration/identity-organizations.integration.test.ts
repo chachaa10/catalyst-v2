@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+
+import { createAuth } from "@catalyst-v2/auth";
 import {
   activateInvitation,
   dispatchInvitation,
@@ -153,6 +156,158 @@ describe("identity staff invitations", () => {
         await run(activateInvitation(credentials)),
         await run(activateInvitation(credentials)),
       ]).toStrictEqual([false, true, false]);
+    });
+  });
+
+  it("activates a student from a dispatched three-day link with a permanent password and no temporary password", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institutionId } = await seedAdmin(db);
+      const email = "activation.student@test.local";
+
+      const user = await db.user.create({
+        data: {
+          email,
+          givenName: "Activation",
+          institutionId: BigInt(institutionId),
+          mustChangePassword: true,
+          name: "Activation Student",
+          role: "student",
+          slug: "activation-student",
+          status: "pending_activation",
+          surname: "Student",
+        },
+      });
+
+      await db.studentProfile.create({
+        data: { studentId: "20261232", userId: user.id },
+      });
+
+      await db.job.create({
+        data: {
+          idempotencyKey: `activation:${String(user.id)}`,
+          jobType: "email_notification",
+          nextAttemptAt: null,
+          subjectId: user.id,
+          subjectType: "activation",
+        },
+      });
+
+      const dispatchedAt = new Date("2030-06-01T09:00:00.000Z");
+
+      const messages: { email: string; token: string; expiresAt: Date }[] = [];
+
+      const dispatched = await run(
+        dispatchInvitation({
+          now: dispatchedAt,
+          secret: "integration-secret",
+          send: (message) =>
+            Effect.sync(() => {
+              messages.push(message);
+
+              return "accepted" as const;
+            }),
+        })
+      );
+
+      const [message] = messages;
+      expect({
+        dispatched,
+        expiresInMs:
+          (message?.expiresAt.getTime() ?? 0) - dispatchedAt.getTime(),
+        initialAccounts: await db.account.count({ where: { userId: user.id } }),
+        recipient: message?.email,
+      }).toStrictEqual({
+        dispatched: "accepted",
+        expiresInMs: 259_200_000,
+        initialAccounts: 0,
+        recipient: email,
+      });
+
+      const credentials = {
+        token: message?.token ?? "",
+        password: "Student-Chosen-Pass-123!",
+      };
+
+      expect([
+        await run(activateInvitation(credentials)),
+        await run(activateInvitation(credentials)),
+      ]).toStrictEqual([true, false]);
+
+      const stored = await db.user.findUniqueOrThrow({
+        select: {
+          emailVerified: true,
+          invitationTokenExpiresAt: true,
+          invitationTokenHash: true,
+          mustChangePassword: true,
+          status: true,
+        },
+        where: { id: user.id },
+      });
+
+      expect(stored).toStrictEqual({
+        emailVerified: true,
+        invitationTokenExpiresAt: null,
+        invitationTokenHash: null,
+        mustChangePassword: false,
+        status: "active",
+      });
+
+      const auth = createAuth(
+        {
+          BETTER_AUTH_SECRET: "integration-secret",
+          BETTER_AUTH_URL: "http://localhost:4173",
+        },
+        db
+      );
+
+      const signedIn = await auth.api.signInEmail({
+        body: { email, password: credentials.password },
+        returnHeaders: true,
+      });
+
+      expect({
+        email: signedIn.response.user.email,
+        emailVerified: signedIn.response.user.emailVerified,
+      }).toStrictEqual({ email, emailVerified: true });
+    });
+  });
+
+  it("rejects an expired student activation link", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { institutionId } = await seedAdmin(db);
+      const token = "A".repeat(43);
+
+      const user = await db.user.create({
+        data: {
+          email: "expired.student@test.local",
+          givenName: "Expired",
+          institutionId: BigInt(institutionId),
+          invitationTokenExpiresAt: new Date(Date.now() - 1000),
+          invitationTokenHash: createHash("sha256").update(token).digest("hex"),
+          mustChangePassword: true,
+          name: "Expired Student",
+          role: "student",
+          slug: "expired-student",
+          status: "pending_activation",
+          surname: "Student",
+        },
+      });
+
+      await expect(
+        run(
+          activateInvitation({
+            token,
+            password: "Expired-Student-Pass-123!",
+          })
+        )
+      ).resolves.toBeFalsy();
+
+      const stored = await db.user.findUniqueOrThrow({
+        select: { status: true },
+        where: { id: user.id },
+      });
+
+      expect(stored.status).toBe("pending_activation");
     });
   });
 

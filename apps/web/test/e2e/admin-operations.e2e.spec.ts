@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   OPS_COMPANY_NAME,
   OPS_COMPANY_SLUG,
+  readAdminOperationsRetainedRecords,
   seedAdminOperationsFixture,
 } from "./admin-operations.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
@@ -273,6 +274,7 @@ test.describe("admin operations", () => {
   }) => {
     await seedAdminOperationsFixture(e2eDatabaseUrl());
     await signInAsAdmin(page);
+    const before = await readAdminOperationsRetainedRecords(e2eDatabaseUrl());
 
     const paths = [
       "/admin/placements",
@@ -300,5 +302,20 @@ test.describe("admin operations", () => {
     });
 
     expect(submission.status()).toBe(404);
+
+    const companyPage = await page.request.get("/admin/companies");
+    expect(companyPage.status()).toBe(200);
+    expect(
+      await readAdminOperationsRetainedRecords(e2eDatabaseUrl())
+    ).toStrictEqual(before);
+    expect(before).toStrictEqual({
+      company: {
+        archivedAt: null,
+        registeredName: OPS_COMPANY_NAME,
+        status: "verified",
+      },
+      placement: { endReason: null, endedAt: null, status: "active" },
+      timeRecord: { renderedMinutes: 480, status: "approved" },
+    });
   });
 });

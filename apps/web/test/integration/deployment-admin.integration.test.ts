@@ -1,6 +1,10 @@
-import { deactivateAccount, inviteStaff } from "@catalyst-v2/core/identity";
-import { deployAdmin } from "@db/deployment-admin";
-import { Effect } from "effect";
+import { Buffer } from "node:buffer";
+
+import {
+  deactivateAccount,
+  deployAdmin,
+  inviteStaff,
+} from "@catalyst-v2/core/identity";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -21,23 +25,21 @@ describe("deployment Admin", () => {
   afterAll(closeTestDatabase);
 
   it("requires the current Admin and approval", async () => {
-    await withTestDatabase(async ({ db }) => {
-      const current = await Effect.runPromise(deployAdmin(db, first));
+    await withTestDatabase(async ({ run }) => {
+      const current = await run(deployAdmin(first));
       const next = { ...first, email: "other@example.test" };
 
+      await expect(run(deployAdmin(next))).rejects.toBeDefined();
       await expect(
-        Effect.runPromise(deployAdmin(db, next))
-      ).rejects.toBeDefined();
-      await expect(
-        Effect.runPromise(deployAdmin(db, { ...next, replaces: current.slug }))
+        run(deployAdmin({ ...next, replaces: current.slug }))
       ).rejects.toBeDefined();
     });
   });
 
   it("provisions once and requires the current Admin and approval for replacement", async () => {
-    await withTestDatabase(async ({ db }) => {
-      const deploy = async (input: Parameters<typeof deployAdmin>[1]) =>
-        await Effect.runPromise(deployAdmin(db, input));
+    await withTestDatabase(async ({ run }) => {
+      const deploy = async (input: Parameters<typeof deployAdmin>[0]) =>
+        await run(deployAdmin(input));
 
       const current = await deploy(first);
       await expect(deploy(first)).resolves.toStrictEqual(current);
@@ -65,20 +67,31 @@ describe("deployment Admin", () => {
     });
   });
 
+  it("generates public Admin slugs with at least 128 random bits", async () => {
+    await withTestDatabase(async ({ run }) => {
+      const current = await run(deployAdmin(first));
+
+      expect(current.slug).toMatch(/^[A-Za-z0-9_-]{22,}$/u);
+      expect(
+        Buffer.from(current.slug, "base64url").length
+      ).toBeGreaterThanOrEqual(16);
+    });
+  });
+
   it("revokes the previous Admin sessions during a protected handover", async () => {
-    await withTestDatabase(async ({ db }) => {
-      const current = await Effect.runPromise(deployAdmin(db, first));
+    await withTestDatabase(async ({ db, run }) => {
+      const current = await run(deployAdmin(first));
 
       await db.session.create({
         data: {
           expiresAt: new Date(Date.now() + 60_000),
           token: "handover-session-token",
-          userId: BigInt(current.id),
+          userId: current.id,
         },
       });
 
-      const successor = await Effect.runPromise(
-        deployAdmin(db, {
+      const successor = await run(
+        deployAdmin({
           ...first,
           authorization: "School approval 123",
           email: "successor@example.test",
@@ -89,32 +102,33 @@ describe("deployment Admin", () => {
       );
 
       const previous = await db.user.findUnique({
-        where: { id: BigInt(current.id) },
+        where: { id: current.id },
       });
+
       const created = await db.user.findUnique({
-        where: { id: BigInt(successor.id) },
+        where: { id: successor.id },
+      });
+
+      const auditRows = await db.auditLog.findMany({
+        orderBy: { id: "asc" },
+        select: { action: true },
+        where: {
+          action: { in: ["admin_provisioned", "admin_handover"] },
+        },
       });
 
       expect({
         activeAccounts: await db.account.count({
           where: {
             providerId: "credential",
-            userId: BigInt(successor.id),
+            userId: successor.id,
           },
         }),
-        auditActions: (
-          await db.auditLog.findMany({
-            orderBy: { id: "asc" },
-            select: { action: true },
-            where: {
-              action: { in: ["admin_provisioned", "admin_handover"] },
-            },
-          })
-        ).map((row) => row.action),
+        auditActions: auditRows.map((row) => row.action),
         previousBanned: previous?.banned,
         previousReason: previous?.banReason,
         previousSessions: await db.session.count({
-          where: { userId: BigInt(current.id) },
+          where: { userId: current.id },
         }),
         previousStatus: previous?.status,
         successorRole: created?.role,
@@ -146,6 +160,7 @@ describe("deployment Admin", () => {
           })
         )
       );
+
       const deactivation = await run(
         outcomeOf(
           deactivateAccount({

@@ -380,6 +380,9 @@ const notificationUnavailableCopy: Record<
   string
 > = {
   mail_delivery_failed: "The email was not sent. Try again later.",
+  mail_auth_failed:
+    "The email service could not sign in. Ask an administrator to check the mail settings.",
+  mail_quota_exceeded: "The email sending limit was reached. Try again later.",
   mailer_not_configured:
     "The email service is not configured. Ask an administrator to check the mail settings.",
 };

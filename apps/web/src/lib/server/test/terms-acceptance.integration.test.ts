@@ -8,20 +8,54 @@ import {
   termsHoldToken,
   identityDatabaseError,
 } from "@catalyst-v2/core/identity";
+import type { AppServices } from "@catalyst-v2/core/layers";
 import { TransactionService } from "@catalyst-v2/core/transaction";
 import type { Database } from "@catalyst-v2/db";
 import { TermsRepository } from "@core/modules/identity/application/ports/terms-repository";
 import { createInMemoryTermsRepository } from "@core/modules/identity/persistence/in-memory-terms-repository";
-import { Effect, Option, Predicate, Schema } from "effect";
-import { afterAll, describe, expect, it } from "vite-plus/test";
-
 import {
   closeTestDatabase,
   moduleFailureOf,
   outcomeOf,
   seedAdmin,
   withTestDatabase,
-} from "./harness";
+} from "@test/integration/harness";
+import { Effect, Option, Predicate, Schema } from "effect";
+import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+
+type ServerRun = <A, E>(effect: Effect.Effect<A, E, AppServices>) => Promise<A>;
+
+const harness = vi.hoisted<{ run: ServerRun | undefined }>(() => ({
+  run: undefined,
+}));
+
+vi.mock(import("#lib/server/effect-result.server.ts"), () => ({
+  runServerEffect: async <A, E>(effect: Effect.Effect<A, E, AppServices>) => {
+    const { run } = harness;
+
+    if (run === undefined) {
+      throw new Error("Server effect harness is not configured");
+    }
+
+    const [outcome] = await Promise.allSettled([run(effect)]);
+
+    if (outcome.status === "fulfilled") {
+      return { ok: true as const, value: outcome.value };
+    }
+
+    const error: unknown = outcome.reason;
+
+    return { error, ok: false as const };
+  },
+}));
+
+const { evaluateTermsGate } = await import("@/lib/server/terms-gate.server.ts");
+
+const allowResponse = async () => {
+  await Promise.resolve();
+
+  return new Response("allowed");
+};
 
 const requestId = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 
@@ -81,6 +115,7 @@ const seedPolicies = async (db: Database, options: SeedOptions = {}) => {
 
 describe("Terms acknowledgement and acceptance through the identity facade", () => {
   afterAll(async () => {
+    harness.run = undefined;
     await closeTestDatabase();
   });
 
@@ -536,6 +571,202 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         hold: null,
         passes: true,
       });
+    });
+  });
+
+  it("holds a student on private routes until the newer policy is accepted", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      harness.run = run;
+
+      const { institutionId } = await seedAdmin(db);
+
+      const student = await db.user.create({
+        data: {
+          birthday: new Date("2003-04-05"),
+          email: "policy.student@test.local",
+          gender: "Female",
+          givenName: "Mika",
+          institutionId: BigInt(institutionId),
+          name: "Mika Records",
+          phoneNumber: "09171234567",
+          role: "student",
+          slug: "policy-student",
+          status: "active",
+          surname: "Records",
+        },
+      });
+
+      await db.studentProfile.create({
+        data: { studentId: "20260092", userId: student.id },
+      });
+
+      const actor = {
+        assignmentId: student.slug,
+        role: "student",
+        scopeId: "main",
+        scopeType: "institution",
+        userId: String(student.id),
+      } as const;
+
+      const first = await seedPolicies(db, {
+        createdAt: new Date("2020-01-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-01-02T00:00:00.000Z"),
+        version: "7",
+      });
+
+      const pending = await run(termsAcknowledgement(actor.userId));
+
+      await run(
+        acknowledgeTerms({
+          actor,
+          requestId,
+          token: pending.hold?.token ?? "",
+        })
+      );
+
+      const second = await seedPolicies(db, {
+        createdAt: new Date("2020-02-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
+        version: "8",
+      });
+
+      await db.policyDocument.updateMany({
+        data: { isCurrent: false },
+        where: { id: { in: [first.terms.id, first.privacy.id] } },
+      });
+
+      const session = {
+        user: {
+          birthday: new Date("2003-04-05"),
+          emailVerified: true,
+          gender: "Female",
+          id: actor.userId,
+          phoneNumber: "09171234567",
+        },
+      };
+
+      const gateInput = {
+        request: new Request("http://localhost/student/profile"),
+        resolve: allowResponse,
+        routeId: "/(student)/student/profile",
+        session,
+      };
+
+      const held = await evaluateTermsGate(gateInput);
+
+      expect({
+        location: held.headers.get("location"),
+        status: held.status,
+      }).toStrictEqual({
+        location: "/terms-and-conditions",
+        status: 303,
+      });
+
+      await expect(
+        run(
+          outcomeOf(
+            acknowledgeTerms({
+              actor,
+              requestId,
+              token: pending.hold?.token ?? "",
+            })
+          )
+        )
+      ).resolves.toStrictEqual({
+        code: "CONFLICT",
+        message: "The Terms changed. Read the current Terms.",
+      });
+
+      const newer = await run(termsAcknowledgement(actor.userId));
+
+      expect(newer.hold?.version).toBe(second.terms.version);
+
+      await run(
+        acknowledgeTerms({
+          actor,
+          requestId,
+          token: newer.hold?.token ?? "",
+        })
+      );
+
+      const allowed = await evaluateTermsGate(gateInput);
+
+      await expect(allowed.text()).resolves.toBe("allowed");
+    });
+  });
+
+  it("holds a student without identity fields on the onboarding route", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      harness.run = run;
+
+      const { institutionId } = await seedAdmin(db);
+
+      const student = await db.user.create({
+        data: {
+          email: "new.student@test.local",
+          givenName: "Mika",
+          institutionId: BigInt(institutionId),
+          name: "Mika Records",
+          role: "student",
+          slug: "new-student",
+          status: "active",
+          surname: "Records",
+        },
+      });
+
+      await db.studentProfile.create({
+        data: { studentId: "20260093", userId: student.id },
+      });
+
+      const session = {
+        user: {
+          birthday: null,
+          emailVerified: true,
+          gender: null,
+          id: String(student.id),
+          phoneNumber: null,
+        },
+      };
+
+      const gateInput = {
+        request: new Request("http://localhost/student/profile"),
+        resolve: allowResponse,
+        routeId: "/(student)/student/profile",
+        session,
+      };
+
+      const held = await evaluateTermsGate(gateInput);
+
+      expect({
+        location: held.headers.get("location"),
+        status: held.status,
+      }).toStrictEqual({
+        location: "/student/onboarding",
+        status: 303,
+      });
+
+      await db.user.update({
+        data: {
+          birthday: new Date("2003-04-05"),
+          gender: "Female",
+          phoneNumber: "09171234567",
+        },
+        where: { id: student.id },
+      });
+
+      const refreshed = await evaluateTermsGate({
+        ...gateInput,
+        session: {
+          user: {
+            ...session.user,
+            birthday: new Date("2003-04-05"),
+            gender: "Female",
+            phoneNumber: "09171234567",
+          },
+        },
+      });
+
+      await expect(refreshed.text()).resolves.toBe("allowed");
     });
   });
 

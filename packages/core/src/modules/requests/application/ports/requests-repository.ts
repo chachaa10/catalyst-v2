@@ -10,6 +10,7 @@ import type {
   RequestKind,
   RequestListRow,
 } from "@core/modules/requests/domain/requests";
+import type { CorrectionEmailVerification } from "@core/modules/students/students.public";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -97,10 +98,24 @@ export type ReviewResult =
   | "verification_required"
   | "unavailable";
 
+export interface ReviewOutcome {
+  readonly noticeEmail: string | null;
+  readonly result: ReviewResult;
+  readonly verification: CorrectionEmailVerification | null;
+}
+
+export interface VerifyCorrectionEmailInput {
+  readonly now: Date;
+  readonly token: string;
+}
+
 export interface RequestsRepositoryContract {
   readonly reviewAccountCorrection: (
     input: ReviewCorrectionInput
-  ) => Effect.Effect<AuditOutcome<ReviewResult>, RequestError>;
+  ) => Effect.Effect<AuditOutcome<ReviewOutcome>, RequestError>;
+  readonly verifyCorrectionEmail: (
+    input: VerifyCorrectionEmailInput
+  ) => Effect.Effect<AuditOutcome<boolean>, RequestError>;
   readonly createAccountCorrection: (
     input: CreateAccountCorrectionInput
   ) => Effect.Effect<AuditOutcome<CreateAccountCorrectionResult>, RequestError>;

@@ -7,9 +7,10 @@ import {
   deriveDisplayName,
   pointsToLocalDatabase,
 } from "@db/index";
-import { Cause, Data, Effect, Exit } from "effect";
+import { Cause, Data, Effect, Exit, ManagedRuntime } from "effect";
 
-import { deployAdmin } from "../src/deployment-admin";
+import { createAppLayer } from "../../core/src/layers";
+import { deployAdmin } from "../../core/src/modules/identity/identity.public";
 import { seedAcademics } from "./seed-parts/seed-academics";
 import { seedGovernance } from "./seed-parts/seed-governance";
 import { seedScenario } from "./seed-parts/seed-scenario";
@@ -209,20 +210,30 @@ const main = async () => {
   const configuredHash = readEnv("SEED_ADMIN_PASSWORD_HASH");
 
   if (isProduction) {
-    const deployedAdmin = await Effect.runPromise(
-      deployAdmin(db, {
-        authorization: args.has("--handover")
-          ? (readEnv("ADMIN_HANDOVER_AUTHORIZATION") ?? "")
-          : undefined,
-        email: readEnv("SEED_ADMIN_EMAIL"),
-        givenName: readEnv("SEED_ADMIN_GIVEN_NAME"),
-        passwordHash: configuredHash,
-        replaces: args.has("--handover")
-          ? (readEnv("ADMIN_HANDOVER_FROM") ?? "")
-          : undefined,
-        surname: readEnv("SEED_ADMIN_SURNAME"),
-      })
-    );
+    const deploy = async () => {
+      const runtime = ManagedRuntime.make(createAppLayer(db));
+
+      try {
+        return await runtime.runPromise(
+          deployAdmin({
+            authorization: args.has("--handover")
+              ? (readEnv("ADMIN_HANDOVER_AUTHORIZATION") ?? "")
+              : undefined,
+            email: readEnv("SEED_ADMIN_EMAIL"),
+            givenName: readEnv("SEED_ADMIN_GIVEN_NAME"),
+            passwordHash: configuredHash,
+            replaces: args.has("--handover")
+              ? (readEnv("ADMIN_HANDOVER_FROM") ?? "")
+              : undefined,
+            surname: readEnv("SEED_ADMIN_SURNAME"),
+          })
+        );
+      } finally {
+        await runtime.dispose();
+      }
+    };
+
+    const deployedAdmin = await deploy();
 
     log(`Current Admin ID: ${deployedAdmin.slug}`);
 

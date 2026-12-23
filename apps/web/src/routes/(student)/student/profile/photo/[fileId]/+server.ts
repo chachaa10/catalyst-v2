@@ -14,7 +14,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(result.status, result.message);
   }
 
-  return await privateDownload({
+  return privateDownload({
     contentType: result.value.mimeType,
     fileName: result.value.fileName,
     inline: true,

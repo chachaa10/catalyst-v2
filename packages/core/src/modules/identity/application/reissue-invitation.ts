@@ -1,6 +1,8 @@
+import { EmailQueue } from "@core/modules/notifications/email-queue.public";
 import type { Actor } from "@core/shared/actor";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { authorize } from "./authorize";
 import {
@@ -18,6 +20,88 @@ interface ReissueInput {
 }
 
 const reason = "could_not_create_the_invitation";
+
+interface ActivationJob {
+  id: bigint;
+  status: string;
+  lastError: string | null;
+}
+
+const findPendingInvitationUser = async (db: DatabaseClient, email: string) =>
+  await db.user.findFirst({
+    where: {
+      email,
+      status: "pending_activation",
+      archivedAt: null,
+      banned: false,
+      role: { in: ["student", "adviser", "auditor"] },
+      accounts: { none: {} },
+    },
+    select: { id: true, invitationTokenExpiresAt: true },
+  });
+
+const findLatestActivationJob = async (db: DatabaseClient, userId: bigint) =>
+  await db.job.findFirst({
+    where: {
+      jobType: "email_notification",
+      subjectType: "activation",
+      subjectId: userId,
+    },
+    orderBy: { id: "desc" },
+  });
+
+const canSupersedeActivationJob = (
+  job: ActivationJob | null
+): job is ActivationJob =>
+  job !== null && job.status !== "processing" && job.lastError !== "uncertain";
+
+const canReuseActivationJob = (
+  job: ActivationJob,
+  email: string,
+  corrected: string,
+  expiresAt: Date | null,
+  now: Date
+) =>
+  email === corrected &&
+  (job.status === "pending" || job.status === "retry") &&
+  (expiresAt === null || expiresAt > now);
+
+const supersedeActivationJob = async (
+  db: DatabaseClient,
+  userId: bigint,
+  job: ActivationJob,
+  email: string,
+  corrected: string
+) => {
+  await db.user.update({
+    where: { id: userId, status: "pending_activation", email },
+    data: {
+      email: corrected,
+      invitationTokenHash: null,
+      invitationTokenExpiresAt: null,
+      emailVerified: false,
+    },
+  });
+  await db.job.update({
+    where: { id: job.id },
+    data: {
+      idempotencyKey: null,
+      ...(job.status === "completed"
+        ? { status: "completed" as const }
+        : { status: "failed" as const, lastError: "superseded" }),
+    },
+  });
+  await db.job.create({
+    data: {
+      jobType: "email_notification",
+      subjectType: "activation",
+      subjectId: userId,
+      idempotencyKey: `activation:${String(userId)}`,
+    },
+  });
+
+  return String(userId);
+};
 
 export const reissueInvitation = Effect.fn("identity.reissueInvitation")(
   function* reissueInvitation(input: ReissueInput) {
@@ -39,76 +123,52 @@ export const reissueInvitation = Effect.fn("identity.reissueInvitation")(
       return yield* identityValidationError("enter_a_valid_email");
     }
 
+    const now = yield* DateTime.nowAsDate;
+
     return yield* inIdentityTransaction(
       reason,
       Effect.gen(function* reissue() {
+        const queue = yield* EmailQueue;
+
+        yield* queue.acquireLock.pipe(
+          Effect.mapError((cause) => identityDatabaseError(reason, cause))
+        );
+
         const targetId = yield* withActiveDatabase((db) =>
           Effect.tryPromise({
             catch: (cause) => identityDatabaseError(reason, cause),
             try: async () => {
-              await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-invitation-dispatch'))`;
-
-              const user = await db.user.findFirst({
-                where: {
-                  email,
-                  status: "pending_activation",
-                  archivedAt: null,
-                  banned: false,
-                  role: { in: ["student", "adviser", "auditor"] },
-                  accounts: { none: {} },
-                },
-                select: { id: true },
-              });
+              const user = await findPendingInvitationUser(db, email);
 
               if (!user) {
                 return null;
               }
 
-              const job = await db.job.findFirst({
-                where: {
-                  jobType: "email_notification",
-                  subjectType: "activation",
-                  subjectId: user.id,
-                },
-                orderBy: { id: "desc" },
-              });
+              const job = await findLatestActivationJob(db, user.id);
 
-              if (
-                !job ||
-                job.status === "processing" ||
-                job.lastError === "uncertain"
-              ) {
+              if (!canSupersedeActivationJob(job)) {
                 return null;
               }
 
-              await db.user.update({
-                where: { id: user.id, status: "pending_activation", email },
-                data: {
-                  email: corrected,
-                  invitationTokenHash: null,
-                  invitationTokenExpiresAt: null,
-                  emailVerified: false,
-                },
-              });
-              await db.job.update({
-                where: { id: job.id },
-                data: {
-                  idempotencyKey: null,
-                  ...(job.status === "completed"
-                    ? { status: "completed" as const }
-                    : { status: "failed" as const, lastError: "superseded" }),
-                },
-              });
-              await db.job.create({
-                data: {
-                  jobType: "email_notification",
-                  subjectType: "activation",
-                  subjectId: user.id,
-                  idempotencyKey: `activation:${String(user.id)}`,
-                },
-              });
+              if (
+                canReuseActivationJob(
+                  job,
+                  email,
+                  corrected,
+                  user.invitationTokenExpiresAt,
+                  now
+                )
+              ) {
+                return String(user.id);
+              }
 
-              return String(user.id);
+              return await supersedeActivationJob(
+                db,
+                user.id,
+                job,
+                email,
+                corrected
+              );
             },
           })
         );

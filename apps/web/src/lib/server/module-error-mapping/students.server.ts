@@ -634,6 +634,8 @@ const requestDatabaseCopy: Record<RequestDatabaseReason, string> = {
     "Could not submit the correction request.",
   could_not_submit_the_placement_request:
     "Could not submit the placement request.",
+  could_not_verify_the_email_address:
+    "Could not verify your new email address.",
   could_not_withdraw_the_request: "Could not withdraw the request.",
 };
 

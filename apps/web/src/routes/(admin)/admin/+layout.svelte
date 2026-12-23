@@ -20,7 +20,7 @@
 	import { buildBreadcrumbs, groupForPath } from "#lib/admin/navigation.ts";
 	import { adminPageIcon } from "#lib/admin/page-icons.ts";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
-	import { workSections } from "#lib/navigation/work-nav.ts";
+	import { accountPathsFor, workSections } from "#lib/navigation/work-nav.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { LayoutData } from "./$types";
@@ -36,6 +36,7 @@
 	const crumbs = $derived(buildBreadcrumbs(pathname));
 	const group = $derived(groupForPath(pathname));
 	const sections = workSections.admin;
+	const accountPaths = accountPathsFor("admin");
 
 	const navModel = $derived(
 		sections.map((section) => ({
@@ -150,6 +151,20 @@
 {#snippet userFooter()}
 	<p class="truncate text-sm font-medium">{displayName}</p>
 	<p class="truncate text-xs text-muted-foreground">{data.user.email}</p>
+	<div class="mt-2 flex flex-col gap-1">
+		<a
+			href={resolve(toAppPath(accountPaths.profile))}
+			class="rounded-md px-2 py-1.5 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			Profile
+		</a>
+		<a
+			href={resolve(toAppPath(accountPaths.security))}
+			class="rounded-md px-2 py-1.5 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+		>
+			Account security
+		</a>
+	</div>
 	<form
 		novalidate
 		method="POST"

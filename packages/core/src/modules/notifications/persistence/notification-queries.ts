@@ -48,8 +48,9 @@ export const jobsByNotification = async (
   }
 
   const jobs = await client.job.findMany({
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { ...jobSelect, subjectId: true },
+    take: 200,
     where: {
       jobType: "email_notification",
       subjectId: { in: [...notificationIds] },

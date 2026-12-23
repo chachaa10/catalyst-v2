@@ -1,0 +1,422 @@
+import { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  EmailQueueClaimInput,
+  EmailQueueOutcomeInput,
+  EmailQueueReleaseInput,
+  EmailQueueRepositoryContract,
+} from "@core/modules/notifications/application/ports/email-queue-repository";
+import {
+  authenticationEmailSubjectTypes,
+  dailyBulkLimitFromSetting,
+  normalizedEmailDailyBulkLimit,
+  philippineDayStart,
+  routineNoticeTemplates,
+} from "@core/shared/email-queue";
+import { liftRowResult } from "@core/shared/persistence-row";
+import type { RowDecodeError } from "@core/shared/persistence-row";
+import { withActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
+import type { Result } from "effect";
+import { Effect, Schema } from "effect";
+
+import { asNotificationError } from "./persistence-errors";
+
+type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
+
+const maxAttemptsError = "max attempts exceeded";
+
+const dbCall = <A>(reason: NotificationDatabaseReason, run: () => Promise<A>) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, reason),
+    try: run,
+  });
+
+const decode = <A>(
+  reason: NotificationDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
+
+const jobStatusSchema = Schema.Literals([
+  "pending",
+  "processing",
+  "retry",
+  "completed",
+  "failed",
+]);
+
+const queueRowSchema = Schema.Struct({
+  attempts: Schema.Finite,
+  completedAt: Schema.NullOr(Schema.Date),
+  createdAt: Schema.Date,
+  id: Schema.BigInt,
+  idempotencyKey: Schema.NullOr(Schema.String),
+  lastError: Schema.NullOr(Schema.String),
+  leaseExpiresAt: Schema.NullOr(Schema.Date),
+  nextAttemptAt: Schema.NullOr(Schema.Date),
+  payload: Schema.Unknown,
+  status: jobStatusSchema,
+  subjectId: Schema.BigInt,
+  subjectSlug: Schema.NullOr(Schema.String),
+  subjectType: Schema.String,
+});
+
+const prioritySchema = Schema.Struct({
+  priority: Schema.Finite,
+});
+
+const usedSchema = Schema.Struct({
+  used: Schema.Finite,
+});
+
+const prioritySql = Prisma.sql`CASE
+  WHEN "subject_type" IN (${Prisma.join([...authenticationEmailSubjectTypes])}) THEN 0
+  WHEN "payload"->>'category' IN ('authentication', 'recovery') THEN 0
+  WHEN "subject_type" = 'activation' THEN 2
+  WHEN "payload"->>'template' IN (${Prisma.join([...routineNoticeTemplates])}) THEN 3
+  ELSE 1
+END`;
+
+const dueSql = (now: Date) => Prisma.sql`(
+  (
+    "status" IN ('pending'::"JobStatus", 'retry'::"JobStatus")
+    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now})
+  )
+  OR (
+    "status" = 'processing'::"JobStatus"
+    AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${now})
+    AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${now})
+  )
+)`;
+
+const countUsed = async (db: DatabaseClient, day: Date) => {
+  const rows = await db.$queryRaw<unknown[]>(Prisma.sql`
+    SELECT COUNT(*)::int AS "used"
+    FROM "jobs"
+    WHERE "job_type" = 'email_notification'::"JobType"
+      AND "subject_type" NOT IN (${Prisma.join([...authenticationEmailSubjectTypes])})
+      AND COALESCE("payload"->>'category', '') NOT IN ('authentication', 'recovery')
+      AND (
+        ("status" = 'completed'::"JobStatus" AND "completed_at" >= ${day})
+        OR "status" = 'processing'::"JobStatus"
+        OR ("last_error" = 'uncertain' AND "updated_at" >= ${day})
+      )
+  `);
+
+  return rows;
+};
+
+const reclaimStaleJobs = async (
+  db: DatabaseClient,
+  input: { maxAttempts: number; now: Date }
+) => {
+  await db.$executeRaw`
+    UPDATE "jobs"
+    SET "status" = 'failed'::"JobStatus",
+        "lease_expires_at" = NULL,
+        "next_attempt_at" = NULL,
+        "last_error" = COALESCE("last_error", ${maxAttemptsError}),
+        "updated_at" = ${input.now}
+    WHERE "job_type" = 'email_notification'::"JobType"
+      AND "attempts" >= ${input.maxAttempts}
+      AND (
+        (
+          "status" = 'processing'::"JobStatus"
+          AND ("lease_expires_at" IS NULL OR "lease_expires_at" <= ${input.now})
+        )
+        OR (
+          "status" IN ('pending'::"JobStatus", 'retry'::"JobStatus")
+          AND ("next_attempt_at" IS NULL OR "next_attempt_at" <= ${input.now})
+        )
+      )
+  `;
+
+  await db.job.updateMany({
+    data: { leaseExpiresAt: null },
+    where: {
+      jobType: "email_notification",
+      leaseExpiresAt: { lte: input.now },
+      status: "completed",
+    },
+  });
+};
+
+const quotaPaused = async (db: DatabaseClient, now: Date) =>
+  (await db.job.findFirst({
+    select: { id: true },
+    where: {
+      jobType: "email_notification",
+      lastError: "quota",
+      nextAttemptAt: { gt: now },
+    },
+  })) !== null;
+
+const minPriorityFor = async (
+  db: DatabaseClient,
+  input: {
+    maxAttempts: number;
+    now: Date;
+    remaining: number;
+  }
+) => {
+  const rows = await db.$queryRaw<unknown[]>(Prisma.sql`
+    SELECT (${prioritySql}) AS "priority"
+    FROM "jobs"
+    WHERE "job_type" = 'email_notification'::"JobType"
+      AND "attempts" < ${input.maxAttempts}
+      AND ${dueSql(input.now)}
+      AND ((${prioritySql}) = 0 OR ${input.remaining} > 0)
+    ORDER BY 1 ASC
+    LIMIT 1
+  `);
+
+  return rows;
+};
+
+const selectDueRows = async (
+  db: DatabaseClient,
+  input: EmailQueueClaimInput & {
+    minPriority: number;
+    remaining: number;
+  }
+) => {
+  const claimLimit =
+    input.minPriority === 0
+      ? input.limit
+      : Math.min(input.limit, input.remaining);
+
+  if (claimLimit <= 0) {
+    return [];
+  }
+
+  const { excludeSubjectTypes, subjectTypes } = input;
+
+  if (subjectTypes !== undefined && subjectTypes.length === 0) {
+    return [];
+  }
+
+  const subjectFilter =
+    subjectTypes === undefined
+      ? Prisma.sql``
+      : Prisma.sql`AND "subject_type" IN (${Prisma.join([...subjectTypes])})`;
+
+  const excludeSubjectFilter =
+    excludeSubjectTypes === undefined || excludeSubjectTypes.length === 0
+      ? Prisma.sql``
+      : Prisma.sql`AND "subject_type" NOT IN (${Prisma.join([...excludeSubjectTypes])})`;
+
+  const subjectIdFilter =
+    input.subjectId === undefined
+      ? Prisma.sql``
+      : Prisma.sql`AND "subject_id" = ${input.subjectId}`;
+
+  return await db.$queryRaw<unknown[]>(Prisma.sql`
+    SELECT
+      "attempts",
+      "completed_at" AS "completedAt",
+      "created_at" AS "createdAt",
+      "id",
+      "idempotency_key" AS "idempotencyKey",
+      "last_error" AS "lastError",
+      "lease_expires_at" AS "leaseExpiresAt",
+      "next_attempt_at" AS "nextAttemptAt",
+      "payload",
+      "status",
+      "subject_id" AS "subjectId",
+      "subject_slug" AS "subjectSlug",
+      "subject_type" AS "subjectType"
+    FROM "jobs"
+    WHERE "job_type" = 'email_notification'::"JobType"
+      AND "attempts" < ${input.maxAttempts}
+      AND ${dueSql(input.now)}
+      AND ((${prioritySql}) = ${input.minPriority})
+      AND ((${prioritySql}) = 0 OR ${input.remaining} > 0)
+      ${subjectFilter}
+      ${excludeSubjectFilter}
+      ${subjectIdFilter}
+    ORDER BY
+      COALESCE("next_attempt_at", '-infinity'::timestamptz) ASC,
+      "created_at" ASC,
+      "id" ASC
+    LIMIT ${claimLimit}
+    FOR UPDATE
+  `);
+};
+
+const claimDueJobsImpl = (db: DatabaseClient, input: EmailQueueClaimInput) =>
+  Effect.gen(function* claimDueJobsEffect() {
+    const paused = yield* dbCall("read_notice_queue", async () => {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`;
+
+      return await quotaPaused(db, input.now);
+    });
+
+    yield* dbCall("read_notice_queue", async () => {
+      await reclaimStaleJobs(db, {
+        maxAttempts: input.maxAttempts,
+        now: input.now,
+      });
+    });
+
+    const usedRows = yield* dbCall(
+      "read_notice_queue",
+      async () => await countUsed(db, philippineDayStart(input.now))
+    );
+
+    const used = yield* decode(
+      "read_notice_queue",
+      Schema.decodeUnknownResult(Schema.Array(usedSchema))(usedRows)
+    );
+
+    const remaining = paused ? 0 : input.dailyLimit - (used[0]?.used ?? 0);
+
+    const minRows = yield* dbCall(
+      "read_notice_queue",
+      async () =>
+        await minPriorityFor(db, {
+          maxAttempts: input.maxAttempts,
+          now: input.now,
+          remaining,
+        })
+    );
+
+    const min = yield* decode(
+      "read_notice_queue",
+      Schema.decodeUnknownResult(Schema.Array(prioritySchema))(minRows)
+    );
+
+    const minPriority = min[0]?.priority;
+
+    if (minPriority === undefined) {
+      return [];
+    }
+
+    const dueRows = yield* dbCall(
+      "read_notice_queue",
+      async () =>
+        await selectDueRows(db, {
+          ...input,
+          minPriority,
+          remaining,
+        })
+    );
+
+    const selected = yield* decode(
+      "read_notice_queue",
+      Schema.decodeUnknownResult(Schema.Array(queueRowSchema))(dueRows)
+    );
+
+    if (selected.length === 0) {
+      return [];
+    }
+
+    const ids = selected.map((row) => row.id);
+
+    yield* dbCall("read_notice_queue", async () => {
+      await db.job.updateMany({
+        data: {
+          attempts: { increment: 1 },
+          lastError: null,
+          leaseExpiresAt: input.leaseExpiresAt,
+          nextAttemptAt: null,
+          status: "processing",
+          updatedAt: input.now,
+        },
+        where: { id: { in: ids } },
+      });
+    });
+
+    return selected.map((row) => ({
+      ...row,
+      attempts: row.attempts + 1,
+      lastError: null,
+      leaseExpiresAt: input.leaseExpiresAt,
+      nextAttemptAt: null,
+      status: "processing" as const,
+    }));
+  });
+
+const recordOutcomeImpl = (
+  db: DatabaseClient,
+  input: EmailQueueOutcomeInput
+) => {
+  const failed = input.status !== "completed";
+
+  return dbCall("record_notice_delivery", async () => {
+    await db.job.updateMany({
+      data: {
+        completedAt: input.status === "completed" ? input.now : null,
+        lastError: failed ? (input.lastError ?? "unknown") : null,
+        leaseExpiresAt:
+          input.status === "completed" && input.releaseLease !== true
+            ? input.leaseExpiresAt
+            : null,
+        nextAttemptAt:
+          input.status === "retry" ? (input.nextAttemptAt ?? null) : null,
+        status: input.status,
+      },
+      where: {
+        id: input.jobId,
+        leaseExpiresAt: input.leaseExpiresAt,
+        status: { in: ["processing", "completed"] },
+      },
+    });
+  }).pipe(Effect.asVoid);
+};
+
+const releaseClaimedImpl = (
+  db: DatabaseClient,
+  input: EmailQueueReleaseInput
+) =>
+  Effect.gen(function* releaseClaimedEffect() {
+    if (input.ids.length === 0) {
+      return;
+    }
+
+    yield* dbCall("record_notice_delivery", async () => {
+      await db.job.updateMany({
+        data: {
+          attempts: { decrement: 1 },
+          leaseExpiresAt: null,
+          status: "pending",
+          updatedAt: input.now,
+        },
+        where: {
+          id: { in: [...input.ids] },
+          leaseExpiresAt: input.leaseExpiresAt,
+          status: "processing",
+        },
+      });
+    });
+  });
+
+const resolveDailyLimitImpl = (db: DatabaseClient, override?: number) => {
+  if (override !== undefined) {
+    return Effect.succeed(normalizedEmailDailyBulkLimit(override));
+  }
+
+  return dbCall("read_notice_queue", async () => {
+    const setting = await db.systemSetting.findUnique({
+      select: { settingValue: true },
+      where: { settingKey: "email.daily_limit" },
+    });
+
+    return dailyBulkLimitFromSetting(setting?.settingValue);
+  });
+};
+
+export const createPrismaEmailQueueRepository = () =>
+  ({
+    acquireLock: withActiveDatabase((db) =>
+      dbCall("read_notice_queue", async () => {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`;
+      }).pipe(Effect.asVoid)
+    ),
+    claimDueJobs: (input) =>
+      withActiveDatabase((db) => claimDueJobsImpl(db, input)),
+    recordOutcome: (input) =>
+      withActiveDatabase((db) => recordOutcomeImpl(db, input)),
+    releaseClaimed: (input) =>
+      withActiveDatabase((db) => releaseClaimedImpl(db, input)),
+    resolveDailyLimit: (override) =>
+      withActiveDatabase((db) => resolveDailyLimitImpl(db, override)),
+  }) satisfies EmailQueueRepositoryContract;

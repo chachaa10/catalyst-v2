@@ -1,9 +1,12 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  RequestConflictError,
   listAssignedCorrections,
   reviewAccountCorrection,
 } from "@catalyst-v2/core/requests";
 import { fail } from "@sveltejs/kit";
+
+import { ENV } from "@/env.server";
 
 import { readOf, failWith, textOf } from "./admin-load.server";
 import { runServerEffect } from "./effect-result.server";
@@ -34,19 +37,33 @@ export const submitCorrection = async (actor: Actor, request: Request) => {
   }
 
   const result = await runServerEffect(
-    reviewAccountCorrection({ actor, slug, reason, decision })
+    reviewAccountCorrection({
+      actor,
+      baseUrl: ENV.BETTER_AUTH_URL,
+      slug,
+      reason,
+      decision,
+    })
   );
 
   if (!result.ok) {
+    if (result.error instanceof RequestConflictError) {
+      return fail(409, {
+        error: "The correction request is not available for review.",
+        slug,
+      });
+    }
+
     return failWith(result.error);
   }
 
   if (result.value === "verification_required") {
-    return fail(409, {
-      error:
-        "The account holder must verify the new email address before approval.",
+    return {
+      error: undefined,
+      message:
+        "Approval paused. A one-time link was sent to the proposed email address. The account holder must verify it before the change takes effect.",
       slug,
-    });
+    };
   }
 
   const message = {

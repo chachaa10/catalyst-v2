@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(503, "Could not prepare the document download.");
   }
 
-  return await privateDownload({
+  return privateDownload({
     fileName: result.value.fileName,
     role: actor.role,
     storageKey: result.value.storageKey,

@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 
 import { isPasswordValid } from "@catalyst-v2/auth/password-policy";
 import { hashPassword } from "@core/shared/password-hash";
-import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
 import { identityDatabaseError } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
+import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
 export const activateInvitation = Effect.fn("identity.activateInvitation")(
@@ -28,65 +28,30 @@ export const activateInvitation = Effect.fn("identity.activateInvitation")(
       reason,
       Effect.gen(function* activate() {
         const now = yield* DateTime.nowAsDate;
+        const repository = yield* IdentityRepository;
 
-        const user = yield* withActiveDatabase((db) =>
-          Effect.tryPromise({
-            catch: (cause) => identityDatabaseError(reason, cause),
-            try: async () => {
-              const where = {
-                archivedAt: null,
-                banned: false,
-                invitationTokenHash,
-                invitationTokenExpiresAt: { gt: now },
-                status: "pending_activation" as const,
-                role: {
-                  in: [
-                    "student" as const,
-                    "adviser" as const,
-                    "auditor" as const,
-                  ],
-                },
-              };
+        const match = yield* repository.findInvitationActivation({
+          invitationTokenHash,
+          now,
+        });
 
-              const match = await db.user.findFirst({
-                where,
-                select: { id: true, role: true },
-              });
+        if (!match) {
+          return false;
+        }
 
-              if (!match) {
-                return null;
-              }
+        const passwordHash = yield* Effect.tryPromise({
+          catch: (cause) => identityDatabaseError(reason, cause),
+          try: async () => await hashPassword(input.password),
+        });
 
-              const updated = await db.user.updateMany({
-                where: { ...where, id: match.id },
-                data: {
-                  invitationTokenHash: null,
-                  invitationTokenExpiresAt: null,
-                  emailVerified: true,
-                  status: "active",
-                  mustChangePassword: false,
-                },
-              });
+        const consumed = yield* repository.consumeInvitationActivation({
+          id: match.id,
+          invitationTokenHash,
+          now,
+          passwordHash,
+        });
 
-              if (!updated.count) {
-                return null;
-              }
-
-              await db.account.create({
-                data: {
-                  accountId: String(match.id),
-                  providerId: "credential",
-                  userId: match.id,
-                  password: await hashPassword(input.password),
-                },
-              });
-
-              return match;
-            },
-          })
-        );
-
-        if (!user) {
+        if (!consumed) {
           return false;
         }
 
@@ -94,10 +59,10 @@ export const activateInvitation = Effect.fn("identity.activateInvitation")(
           [
             {
               action: "identity.account.activate",
-              actorId: String(user.id),
-              actorRole: user.role,
+              actorId: String(match.id),
+              actorRole: match.role,
               targetType: "user",
-              targetId: String(user.id),
+              targetId: String(match.id),
               outcome: "done",
             },
           ],

@@ -37,15 +37,21 @@ export const signFileDownloadGrant = (
   secret: string,
   nowSeconds = Math.floor(Date.now() / 1000)
 ) => {
-  const payload: FileDownloadGrant = {
+  let payload: FileDownloadGrant = {
     contentType: input.contentType,
     expiresAt: nowSeconds + input.expiresInSeconds,
     fileName: input.fileName,
     inline: input.inline,
     key: input.key,
-    ...(input.userId === undefined ? {} : { userId: input.userId }),
-    ...(input.role === undefined ? {} : { role: input.role }),
   };
+
+  if (input.userId !== undefined) {
+    payload = { ...payload, userId: input.userId };
+  }
+
+  if (input.role !== undefined) {
+    payload = { ...payload, role: input.role };
+  }
 
   const encoded = Buffer.from(JSON.stringify(payload), "utf-8").toString(
     "base64url"
@@ -60,19 +66,15 @@ const fileDownloadGrantJsonSchema = Schema.fromJsonString(
   fileDownloadGrantSchema
 );
 
-export const verifyFileDownloadGrant = (
-  token: string,
-  secret: string,
-  nowSeconds = Math.floor(Date.now() / 1000)
-) => {
+const parseSignedGrant = (token: string, secret: string) => {
   if (token.length === 0 || token.length > maxTokenLength) {
-    return Result.fail("invalid");
+    return null;
   }
 
   const parts = token.split(".");
 
   if (parts.length !== 3) {
-    return Result.fail("invalid");
+    return null;
   }
 
   const [version, encoded, signature] = parts;
@@ -84,7 +86,7 @@ export const verifyFileDownloadGrant = (
     signature === undefined ||
     signature.length === 0
   ) {
-    return Result.fail("invalid");
+    return null;
   }
 
   const expected = Buffer.from(
@@ -95,35 +97,41 @@ export const verifyFileDownloadGrant = (
   const actual = Buffer.from(signature, "utf-8");
 
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    return Result.fail("invalid");
+    return null;
   }
 
   const json = Buffer.from(encoded, "base64url").toString("utf-8");
 
   const decoded = Schema.decodeResult(fileDownloadGrantJsonSchema)(json);
 
-  if (Result.isFailure(decoded)) {
+  return Result.isSuccess(decoded) ? decoded.success : null;
+};
+
+const hasRequiredGrantFields = (grant: FileDownloadGrant) =>
+  grant.contentType.length > 0 &&
+  grant.fileName.length > 0 &&
+  grant.key.length > 0;
+
+const hasValidActorBinding = (grant: FileDownloadGrant) => {
+  if (grant.userId !== undefined) {
+    return grant.userId.length > 0 && (grant.role?.length ?? 0) > 0;
+  }
+
+  return grant.role === undefined || grant.role.length > 0;
+};
+
+export const verifyFileDownloadGrant = (
+  token: string,
+  secret: string,
+  nowSeconds = Math.floor(Date.now() / 1000)
+) => {
+  const grant = parseSignedGrant(token, secret);
+
+  if (grant === null) {
     return Result.fail("invalid");
   }
 
-  const grant = decoded.success;
-
-  if (
-    grant.contentType.length === 0 ||
-    grant.fileName.length === 0 ||
-    grant.key.length === 0
-  ) {
-    return Result.fail("invalid");
-  }
-
-  if (
-    (grant.userId !== undefined && grant.userId.length === 0) ||
-    (grant.userId !== undefined &&
-      (grant.role === undefined || grant.role.length === 0)) ||
-    (grant.userId === undefined &&
-      grant.role !== undefined &&
-      grant.role.length === 0)
-  ) {
+  if (!hasRequiredGrantFields(grant) || !hasValidActorBinding(grant)) {
     return Result.fail("invalid");
   }
 

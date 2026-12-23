@@ -5,17 +5,37 @@
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
+	import type { RoleKey } from "#lib/navigation/work-nav.ts";
 	import { roleLabels } from "#lib/navigation/work-nav.ts";
 	import { settle } from "#lib/settle.ts";
-	import type { RoleHomeAccount } from "#lib/features/role-home/role-home.ts";
+
+	interface ProfileAccount {
+		email: string;
+		name: string;
+		role: RoleKey;
+	}
+
+	interface ProfileChange {
+		after: string | null | undefined;
+		before: string | null | undefined;
+		label: string;
+	}
 
 	interface Props {
-		account: RoleHomeAccount;
-		form?: {
-			error?: string;
-			fieldErrors?: Record<string, string>;
-			saved?: { text: string; title: string };
-		};
+		account: ProfileAccount;
+		form?:
+			| {
+					error?: string | undefined;
+					fieldErrors?: Record<string, string> | undefined;
+					saved?:
+						| {
+								changes?: readonly ProfileChange[] | undefined;
+								text: string;
+								title: string;
+						  }
+						| undefined;
+			  }
+			| undefined;
 		profileHref: string;
 		securityHref: string;
 	}
@@ -37,6 +57,11 @@
 		>
 			<p class="font-semibold">{form.saved.title}</p>
 			<p>{form.saved.text}</p>
+			{#each form.saved.changes ?? [] as change, index (change.label + index)}
+				<p class="mt-1 text-sm">
+					{change.label}: {change.before ?? "Not set"} → {change.after ?? "Not set"}
+				</p>
+			{/each}
 		</div>
 	{/if}
 

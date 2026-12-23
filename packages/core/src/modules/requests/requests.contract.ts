@@ -20,6 +20,9 @@ export type PlacementRequestFormPayload = Schema.Schema.Type<
 export const correctionRequestFormSchema = Schema.Struct({
   birthday: Schema.String.pipe(Schema.check(Schema.isMaxLength(40))),
   email: Schema.String.pipe(Schema.check(Schema.isMaxLength(400))),
+  employeeId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(100)))
+  ),
   extensionName: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
   gender: Schema.String.pipe(Schema.check(Schema.isMaxLength(100))),
   givenName: Schema.String.pipe(Schema.check(Schema.isMaxLength(400))),

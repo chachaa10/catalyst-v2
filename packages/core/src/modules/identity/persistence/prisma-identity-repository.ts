@@ -12,7 +12,10 @@ import {
   isIdentityError,
 } from "@core/modules/identity/application/identity-errors";
 import type { IdentityDatabaseReason } from "@core/modules/identity/application/identity-errors";
-import type { IdentityRepository } from "@core/modules/identity/application/ports/identity-repository";
+import type {
+  AuditEvents,
+  IdentityRepository,
+} from "@core/modules/identity/application/ports/identity-repository";
 import type {
   PermissionGrant,
   PermissionGrantRow,
@@ -51,6 +54,16 @@ import {
   sessionSecurityRowSchema,
   sessionTargetRowSchema,
 } from "./identity-row-schemas";
+import {
+  accountProfileRowSchema,
+  activationUserRowSchema,
+  deploymentAdminRecordRowSchema,
+  deploymentAdminRowSchema,
+  recoveryAdminRowSchema,
+  recoveryChallengeRowSchema,
+  recoveryTargetRowSchema,
+  recoveryUserRowSchema,
+} from "./workflow-row-schemas";
 
 const roleToDomain: Record<UserRole, Role> = {
   admin: "admin",
@@ -857,7 +870,11 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         });
 
         if (!input.active) {
-          await db.session.deleteMany({ where: { userId: user.id } });
+          await db.session.deleteMany({
+            where: {
+              OR: [{ userId: user.id }, { impersonatedById: user.id }],
+            },
+          });
         }
 
         return Result.succeed({ auditEvents: [accountAuditData(input)] });
@@ -1020,7 +1037,444 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           };
         },
       }),
+
+    findAdminsForDeployment: Effect.tryPromise({
+      catch: (cause) => asIdentityError(cause, "could_not_read_the_account"),
+      try: async () => {
+        const rows = await db.user.findMany({
+          select: {
+            email: true,
+            id: true,
+            institutionId: true,
+            slug: true,
+            status: true,
+          },
+          take: 2,
+          where: {
+            role: DatabaseUserRole.admin,
+            status: { in: ["active", "pending_activation"] },
+          },
+        });
+
+        const decoded = Result.all(
+          rows.map((row) =>
+            decodeRowResult(deploymentAdminRecordRowSchema, row)
+          )
+        );
+
+        if (Result.isFailure(decoded)) {
+          throw identityDatabaseError(
+            "could_not_read_the_account",
+            decoded.failure
+          );
+        }
+
+        return decoded.success;
+      },
+    }),
+
+    deactivateAdminForDeployment: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        await db.user.update({
+          data: {
+            banReason: input.reason,
+            banned: true,
+            status: "deactivated",
+          },
+          where: { id: input.adminId },
+        });
+        await db.session.deleteMany({
+          where: {
+            OR: [
+              { impersonatedById: input.adminId },
+              { userId: input.adminId },
+            ],
+          },
+        });
+
+        return Result.succeed(undefined);
+      }),
+
+    createDeploymentAdmin: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const successorResult = decodeRowResult(
+          deploymentAdminRowSchema,
+          await db.user.create({
+            data: {
+              email: input.email,
+              emailVerified: true,
+              givenName: input.givenName,
+              institutionId: input.institutionId,
+              name: input.name,
+              role: DatabaseUserRole.admin,
+              slug: input.slug,
+              status: "active",
+              surname: input.surname,
+            },
+            select: { email: true, id: true, slug: true },
+          })
+        );
+
+        if (Result.isFailure(successorResult)) {
+          return Result.fail(successorResult.failure);
+        }
+
+        const successor = successorResult.success;
+
+        await db.account.create({
+          data: {
+            accountId: String(successor.id),
+            password: input.passwordHash,
+            providerId: "credential",
+            userId: successor.id,
+          },
+        });
+
+        return Result.succeed(successor);
+      }),
+
+    recordDeploymentAudit: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        await db.auditLog.create({
+          data: {
+            action: input.action,
+            entityId: input.entityId,
+            entityType: "user",
+            newValues: { admin: input.newAdminSlug },
+            previousValues: { admin: input.previousAdminSlug },
+            reason: input.reason,
+          },
+        });
+
+        return Result.succeed(undefined);
+      }),
+
+    getAccountProfile: (userId) =>
+      dbResultCall("could_not_read_the_account", async () => {
+        const row = await db.user.findFirst({
+          select: { email: true, id: true, name: true },
+          where: userWhere(userId),
+        });
+
+        return row === null
+          ? Result.succeed(null)
+          : decodeRowResult(accountProfileRowSchema, row);
+      }),
+
+    updateDisplayName: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const row = await db.user.findFirst({
+          select: { id: true },
+          where: userWhere(input.userId),
+        });
+
+        if (row === null) {
+          throw identityNotFoundError("user_not_found");
+        }
+
+        const decoded = decodeRowResult(idRowSchema, row);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
+        await db.user.update({
+          data: { name: input.name },
+          where: { id: decoded.success.id },
+        });
+
+        return Result.succeed({
+          auditEvents: [
+            {
+              action: "account.profile.update",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: { field: "displayName" },
+              outcome: "done",
+              reason: null,
+              targetId: input.userId,
+              targetType: "account",
+            },
+          ] satisfies AuditInput[],
+        } satisfies AuditEvents);
+      }),
+
+    findInvitationActivation: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const row = await db.user.findFirst({
+          select: { id: true, role: true },
+          where: invitationActivationWhere(input),
+        });
+
+        if (row === null) {
+          return Result.succeed(null);
+        }
+
+        return Result.map(
+          decodeRowResult(activationUserRowSchema, row),
+          (user) => ({
+            id: user.id,
+            role: roleToDomain[user.role],
+          })
+        );
+      }),
+
+    consumeInvitationActivation: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const updated = await db.user.updateMany({
+          data: {
+            emailVerified: true,
+            invitationTokenExpiresAt: null,
+            invitationTokenHash: null,
+            mustChangePassword: false,
+            status: "active",
+          },
+          where: { ...invitationActivationWhere(input), id: input.id },
+        });
+
+        if (updated.count === 0) {
+          return Result.succeed(false);
+        }
+
+        await db.account.create({
+          data: {
+            accountId: String(input.id),
+            password: input.passwordHash,
+            providerId: "credential",
+            userId: input.id,
+          },
+        });
+
+        return Result.succeed(true);
+      }),
+
+    findRecoveryAdmin: (userId) =>
+      dbResultCall("could_not_read_the_account", async () => {
+        const id = toBigIntId(userId);
+
+        if (id === null) {
+          return Result.succeed(null);
+        }
+
+        const row = await db.user.findFirst({
+          select: { institutionId: true },
+          where: {
+            archivedAt: null,
+            banned: false,
+            id,
+            role: "admin",
+            status: "active",
+          },
+        });
+
+        return row === null
+          ? Result.succeed(null)
+          : decodeRowResult(recoveryAdminRowSchema, row);
+      }),
+
+    findRecoveryTarget: (input) =>
+      dbResultCall("could_not_read_the_account", async () => {
+        const row = await db.user.findFirst({
+          select: { email: true, id: true },
+          where: {
+            ...recoveryEligibleWhere,
+            AND:
+              input.institutionId === null
+                ? []
+                : [{ institutionId: input.institutionId }],
+            accounts: { some: { providerId: "credential" } },
+            email: input.email,
+          },
+        });
+
+        return row === null
+          ? Result.succeed(null)
+          : decodeRowResult(recoveryTargetRowSchema, row);
+      }),
+
+    storeRecoveryChallenge: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const value = String(input.userId);
+
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('assisted-recovery'),hashtext(${value}))`;
+        await db.verification.deleteMany({
+          where: {
+            identifier: { startsWith: input.previousIdentifierPrefix },
+            value,
+          },
+        });
+        await db.verification.create({
+          data: {
+            createdAt: input.createdAt,
+            expiresAt: input.expiresAt,
+            identifier: input.identifier,
+            value,
+          },
+        });
+
+        return Result.succeed(undefined);
+      }),
+
+    enqueueRecoveryEmail: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        await db.job.create({
+          data: {
+            jobType: "email_notification",
+            payload: {
+              category: "recovery",
+              link: input.link,
+              recipientEmail: input.email,
+              subject: input.subject,
+              temporaryPassword: input.temporaryPassword,
+              text: input.text,
+            },
+            subjectId: input.userId,
+            subjectType: "assisted_recovery",
+          },
+        });
+
+        return Result.succeed(undefined);
+      }),
+
+    findRecoveryChallenge: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const row = await db.verification.findFirst({
+          select: { createdAt: true, id: true, value: true },
+          where: {
+            expiresAt: { gt: input.now },
+            identifier: input.identifier,
+          },
+        });
+
+        return row === null
+          ? Result.succeed(null)
+          : decodeRowResult(recoveryChallengeRowSchema, row);
+      }),
+
+    replaceRecoveryCredential: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const targetRow = await db.user.findFirst({
+          select: { id: true, role: true },
+          where: { ...recoveryEligibleWhere, id: input.userId },
+        });
+
+        const consumed = await db.verification.deleteMany({
+          where: {
+            expiresAt: { gt: input.now },
+            id: input.challengeId,
+            identifier: input.identifier,
+          },
+        });
+
+        if (targetRow === null || consumed.count === 0) {
+          return Result.succeed(null);
+        }
+
+        const targetResult = decodeRowResult(recoveryUserRowSchema, targetRow);
+
+        if (Result.isFailure(targetResult)) {
+          return Result.fail(targetResult.failure);
+        }
+
+        const target = targetResult.success;
+
+        const changed = await db.account.updateMany({
+          data: { password: input.passwordHash },
+          where: {
+            providerId: "credential",
+            updatedAt: { lte: input.createdAt },
+            userId: target.id,
+          },
+        });
+
+        if (changed.count === 0) {
+          return Result.succeed(null);
+        }
+
+        await db.session.deleteMany({
+          where: {
+            OR: [{ userId: target.id }, { impersonatedById: target.id }],
+          },
+        });
+        await db.verification.deleteMany({
+          where: {
+            identifier: { startsWith: input.resetPasswordPrefix },
+            value: String(target.id),
+          },
+        });
+        await db.user.update({
+          data: { mustChangePassword: false },
+          where: { id: target.id },
+        });
+
+        return Result.succeed({
+          id: target.id,
+          role: roleToDomain[target.role],
+        });
+      }),
+
+    storeMfaEnrollmentSetup: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        await db.verification.create({
+          data: {
+            expiresAt: input.expiresAt,
+            identifier: input.identifier,
+            value: input.value,
+          },
+        });
+
+        return Result.succeed(undefined);
+      }),
+
+    readMfaEnrollmentSetup: (input) =>
+      dbResultCall("could_not_read_the_account", async () => {
+        const row = await db.verification.findFirst({
+          orderBy: { id: "desc" },
+          select: { expiresAt: true, value: true },
+          where: { identifier: input.identifier },
+        });
+
+        if (row === null || row.expiresAt.getTime() <= input.now.getTime()) {
+          return Result.succeed(null);
+        }
+
+        return Result.succeed(row.value);
+      }),
+
+    deleteMfaEnrollmentSetup: (identifier) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        await db.verification.deleteMany({ where: { identifier } });
+
+        return Result.succeed(undefined);
+      }),
   }) satisfies DirectIdentityRepository;
+
+const invitationActivationWhere = (input: {
+  invitationTokenHash: string;
+  now: Date;
+}) => ({
+  archivedAt: null,
+  banned: false,
+  invitationTokenExpiresAt: { gt: input.now },
+  invitationTokenHash: input.invitationTokenHash,
+  role: { in: ["student" as const, "adviser" as const, "auditor" as const] },
+  status: "pending_activation" as const,
+});
+
+const recoveryEligibleWhere = {
+  archivedAt: null,
+  banned: false,
+  emailVerified: true,
+  role: {
+    in: [
+      "student" as const,
+      "adviser" as const,
+      "auditor" as const,
+      "company_representative" as const,
+    ],
+  },
+  status: "active" as const,
+};
 
 const runOnRepository = <A, E>(
   use: (repository: IdentityRepository["Service"]) => Effect.Effect<A, E>
@@ -1059,6 +1513,41 @@ const createActiveIdentityRepository = () => {
       runOnRepository((repo) => repo.revokeAccountSession(input)),
     revokeOtherAccountSessions: (input) =>
       runOnRepository((repo) => repo.revokeOtherAccountSessions(input)),
+    findAdminsForDeployment: runOnRepository(
+      (repo) => repo.findAdminsForDeployment
+    ),
+    deactivateAdminForDeployment: (input) =>
+      runOnRepository((repo) => repo.deactivateAdminForDeployment(input)),
+    createDeploymentAdmin: (input) =>
+      runOnRepository((repo) => repo.createDeploymentAdmin(input)),
+    recordDeploymentAudit: (input) =>
+      runOnRepository((repo) => repo.recordDeploymentAudit(input)),
+    getAccountProfile: (userId) =>
+      runOnRepository((repo) => repo.getAccountProfile(userId)),
+    updateDisplayName: (input) =>
+      runOnRepository((repo) => repo.updateDisplayName(input)),
+    findInvitationActivation: (input) =>
+      runOnRepository((repo) => repo.findInvitationActivation(input)),
+    consumeInvitationActivation: (input) =>
+      runOnRepository((repo) => repo.consumeInvitationActivation(input)),
+    findRecoveryAdmin: (userId) =>
+      runOnRepository((repo) => repo.findRecoveryAdmin(userId)),
+    findRecoveryTarget: (input) =>
+      runOnRepository((repo) => repo.findRecoveryTarget(input)),
+    storeRecoveryChallenge: (input) =>
+      runOnRepository((repo) => repo.storeRecoveryChallenge(input)),
+    enqueueRecoveryEmail: (input) =>
+      runOnRepository((repo) => repo.enqueueRecoveryEmail(input)),
+    findRecoveryChallenge: (input) =>
+      runOnRepository((repo) => repo.findRecoveryChallenge(input)),
+    replaceRecoveryCredential: (input) =>
+      runOnRepository((repo) => repo.replaceRecoveryCredential(input)),
+    storeMfaEnrollmentSetup: (input) =>
+      runOnRepository((repo) => repo.storeMfaEnrollmentSetup(input)),
+    readMfaEnrollmentSetup: (input) =>
+      runOnRepository((repo) => repo.readMfaEnrollmentSetup(input)),
+    deleteMfaEnrollmentSetup: (identifier) =>
+      runOnRepository((repo) => repo.deleteMfaEnrollmentSetup(identifier)),
   };
 
   return repository;

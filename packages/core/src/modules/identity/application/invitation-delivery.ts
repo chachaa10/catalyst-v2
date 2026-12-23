@@ -1,14 +1,33 @@
 import { createHash, createHmac } from "node:crypto";
 
 import { invitationTtlHours } from "@core/modules/identity/domain/staff";
-import type { DatabaseClient } from "@core/shared/transaction";
+import {
+  EmailQueue,
+  emailOutcomeLastError,
+  emailQueueRetryDecision,
+} from "@core/modules/notifications/email-queue.public";
+import type {
+  EmailQueueJobRecord,
+  EmailQueueServiceContract,
+} from "@core/modules/notifications/email-queue.public";
+import { emailMaxAttempts } from "@core/shared/email-queue";
 import { withActiveDatabase } from "@core/shared/transaction";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
 import { identityDatabaseError } from "./identity-errors";
 import { inIdentityTransaction } from "./transaction";
 
 type Outcome = "accepted" | "transient" | "quota" | "uncertain" | "failed";
+
+interface InvitationClaimInput {
+  dailyLimit?: number;
+  limit: number;
+  maxAttempts: number;
+  now: Date;
+  subjectId?: bigint;
+  subjectTypes: readonly string[];
+}
 
 interface DispatchInput {
   secret: string;
@@ -25,153 +44,231 @@ interface DispatchInput {
 
 const reason = "could_not_create_the_invitation";
 
+const activationSubjectTypes = ["activation"] as const;
+
 const databaseFailure = (cause: unknown) =>
   identityDatabaseError(reason, cause);
 
-const scope = {
-  jobType: "email_notification" as const,
-  subjectType: "activation",
-};
+const queueFailure = (cause: unknown) => identityDatabaseError(reason, cause);
 
 const asDate = (ms: number) => DateTime.toDate(DateTime.makeUnsafe(ms));
 
-const claimJob = async (
-  db: DatabaseClient,
-  input: DispatchInput,
-  now: Date,
-  day: Date
-) => {
-  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-invitation-dispatch'))`;
-
-  const used = await db.job.count({
-    where: {
-      ...scope,
-      OR: [
-        { status: "completed", completedAt: { gte: day } },
-        { status: "processing" },
-        { lastError: "uncertain", updatedAt: { gte: day } },
-      ],
-    },
-  });
-
-  if (used >= (input.dailyLimit ?? 400)) {
-    return null;
+const resolveTargetSubject = (email: string | undefined) => {
+  if (email === undefined) {
+    return Effect.succeed<{ subjectId?: bigint }>({});
   }
 
-  if (
-    await db.job.findFirst({
-      where: {
-        ...scope,
-        lastError: "quota",
-        nextAttemptAt: { gt: now },
-      },
-    })
-  ) {
-    return null;
-  }
-
-  const target =
-    input.email === undefined
-      ? null
-      : await db.user.findUnique({
-          where: { email: input.email },
+  return withActiveDatabase((db) =>
+    Effect.tryPromise({
+      catch: databaseFailure,
+      try: async () => {
+        const target = await db.user.findUnique({
+          where: { email },
           select: { id: true },
         });
 
-  if (input.email !== undefined && !target) {
-    return null;
-  }
+        return target === null ? null : { subjectId: target.id };
+      },
+    })
+  );
+};
 
-  const job = await db.job.findFirst({
-    where: {
-      ...scope,
-      subjectId: target?.id ?? { gt: 0n },
-      status: { in: ["pending", "retry"] },
-      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
-    },
-    orderBy: { id: "asc" },
-  });
+const markFailed = (
+  queue: EmailQueueServiceContract,
+  job: EmailQueueJobRecord,
+  leaseExpiresAt: Date,
+  now: Date,
+  lastError: string
+) =>
+  queue
+    .recordOutcome({
+      jobId: job.id,
+      lastError,
+      leaseExpiresAt,
+      now,
+      status: "failed",
+    })
+    .pipe(Effect.mapError(queueFailure));
 
-  if (!job) {
-    return null;
-  }
-
-  const user = await db.user.findFirst({
-    where: {
-      id: job.subjectId,
-      archivedAt: null,
-      banned: false,
-      status: "pending_activation",
-      role: { in: ["student", "adviser", "auditor"] },
-      accounts: { none: {} },
-    },
-    select: {
-      email: true,
-      invitationTokenExpiresAt: true,
-      invitationTokenHash: true,
-    },
-  });
-
-  if (!user) {
-    await db.job.update({
-      where: { id: job.id },
-      data: { status: "failed", lastError: "ineligible" },
+const invitationMessageOf = (
+  db: DatabaseClient,
+  job: EmailQueueJobRecord,
+  now: Date,
+  secret: string,
+  leaseExpiresAt: Date
+) =>
+  Effect.gen(function* prepareInvitation() {
+    const user = yield* Effect.tryPromise({
+      catch: databaseFailure,
+      try: async () =>
+        await db.user.findFirst({
+          where: {
+            id: job.subjectId,
+            archivedAt: null,
+            banned: false,
+            status: "pending_activation",
+            role: { in: ["student", "adviser", "auditor"] },
+            accounts: { none: {} },
+          },
+          select: {
+            email: true,
+            invitationTokenExpiresAt: true,
+            invitationTokenHash: true,
+          },
+        }),
     });
 
-    return null;
-  }
+    if (!user) {
+      return { failure: "ineligible" as const, ready: null };
+    }
 
-  const idempotencyKey = `activation-${String(job.id)}`;
+    const idempotencyKey = `activation-${String(job.id)}`;
 
-  const token = createHmac("sha256", input.secret)
-    .update(`${idempotencyKey}:${user.email}`)
-    .digest("base64url");
+    const token = createHmac("sha256", secret)
+      .update(`${idempotencyKey}:${user.email}`)
+      .digest("base64url");
 
-  const invitationTokenHash = createHash("sha256").update(token).digest("hex");
+    const invitationTokenHash = createHash("sha256")
+      .update(token)
+      .digest("hex");
 
-  const expiresAt =
-    user.invitationTokenExpiresAt ??
-    asDate(now.getTime() + invitationTtlHours * 3_600_000);
+    const expiresAt =
+      user.invitationTokenExpiresAt ??
+      asDate(now.getTime() + invitationTtlHours * 3_600_000);
 
-  if (
-    expiresAt <= now ||
-    (user.invitationTokenHash !== null &&
-      user.invitationTokenHash !== invitationTokenHash)
-  ) {
-    await db.job.update({
-      where: { id: job.id },
-      data: { status: "failed", lastError: "reissue" },
+    if (
+      expiresAt <= now ||
+      (user.invitationTokenHash !== null &&
+        user.invitationTokenHash !== invitationTokenHash)
+    ) {
+      return { failure: "reissue" as const, ready: null };
+    }
+
+    yield* Effect.tryPromise({
+      catch: databaseFailure,
+      try: async () => {
+        await db.user.update({
+          where: {
+            id: job.subjectId,
+            status: "pending_activation",
+            email: user.email,
+            banned: false,
+            archivedAt: null,
+          },
+          data: {
+            invitationTokenHash,
+            invitationTokenExpiresAt: expiresAt,
+          },
+        });
+      },
     });
 
-    return null;
+    return {
+      failure: null,
+      ready: {
+        attempts: job.attempts,
+        jobId: job.id,
+        leaseExpiresAt,
+        message: { email: user.email, expiresAt, idempotencyKey, token },
+      },
+    };
+  });
+
+const prepareClaimedJob = (
+  job: EmailQueueJobRecord,
+  now: Date,
+  secret: string,
+  queue: EmailQueueServiceContract
+) =>
+  Effect.gen(function* prepareClaimedJobEffect() {
+    const { leaseExpiresAt } = job;
+
+    if (leaseExpiresAt === null) {
+      return null;
+    }
+
+    const prepared = yield* withActiveDatabase((db) =>
+      invitationMessageOf(db, job, now, secret, leaseExpiresAt)
+    );
+
+    if (prepared.failure !== null) {
+      yield* markFailed(queue, job, leaseExpiresAt, now, prepared.failure);
+
+      return null;
+    }
+
+    return prepared.ready;
+  });
+
+const claimInvitation = (
+  input: DispatchInput,
+  now: Date,
+  queue: EmailQueueServiceContract
+) =>
+  Effect.gen(function* claimInvitationEffect() {
+    const target = yield* resolveTargetSubject(input.email);
+
+    if (target === null) {
+      return null;
+    }
+
+    const claimInput: InvitationClaimInput = {
+      limit: 1,
+      maxAttempts: emailMaxAttempts,
+      now,
+      subjectTypes: activationSubjectTypes,
+    };
+
+    if (input.dailyLimit !== undefined) {
+      claimInput.dailyLimit = input.dailyLimit;
+    }
+
+    if (target.subjectId !== undefined) {
+      claimInput.subjectId = target.subjectId;
+    }
+
+    const jobs = yield* queue
+      .claimDueJobs(claimInput)
+      .pipe(Effect.mapError(queueFailure));
+
+    const [job] = jobs;
+
+    if (job === undefined) {
+      return null;
+    }
+
+    return yield* prepareClaimedJob(job, now, input.secret, queue);
+  });
+
+const recordInvitationOutcome = (
+  queue: EmailQueueServiceContract,
+  input: {
+    attempts: number;
+    jobId: bigint;
+    leaseExpiresAt: Date;
+    now: Date;
+    outcome: Outcome;
   }
-
-  await db.user.update({
-    where: {
-      id: job.subjectId,
-      status: "pending_activation",
-      email: user.email,
-      banned: false,
-      archivedAt: null,
-    },
-    data: {
-      invitationTokenHash,
-      invitationTokenExpiresAt: expiresAt,
-    },
-  });
-  await db.job.update({
-    where: { id: job.id },
-    data: {
-      status: "processing",
-      attempts: { increment: 1 },
-      lastError: null,
-    },
+) => {
+  const decision = emailQueueRetryDecision({
+    attempt: input.attempts,
+    maxAttempts: emailMaxAttempts,
+    now: input.now,
+    outcome: input.outcome,
+    retryClass: "invitation",
   });
 
-  return {
-    job,
-    message: { email: user.email, token, expiresAt, idempotencyKey },
-  };
+  return queue
+    .recordOutcome({
+      jobId: input.jobId,
+      lastError: emailOutcomeLastError(input.outcome),
+      leaseExpiresAt: input.leaseExpiresAt,
+      nextAttemptAt: decision.nextAttemptAt,
+      now: input.now,
+      releaseLease: input.outcome === "accepted",
+      status: decision.status,
+    })
+    .pipe(Effect.mapError(queueFailure));
 };
 
 export const dispatchInvitation = Effect.fn("identity.dispatchInvitation")(
@@ -180,55 +277,29 @@ export const dispatchInvitation = Effect.fn("identity.dispatchInvitation")(
       return "failed" as const;
     }
 
+    const queue = yield* EmailQueue;
     const now = input.now ?? (yield* DateTime.nowAsDate);
-    const offset = 8 * 3_600_000;
-
-    const day = asDate(
-      Math.floor((now.getTime() + offset) / 86_400_000) * 86_400_000 - offset
-    );
 
     const claim = yield* inIdentityTransaction(
       reason,
-      withActiveDatabase((db) =>
-        Effect.tryPromise({
-          catch: databaseFailure,
-          try: async () => await claimJob(db, input, now, day),
-        })
-      )
+      claimInvitation(input, now, queue)
     );
 
-    if (!claim) {
+    if (claim === null) {
       return "idle" as const;
     }
 
     const outcome = yield* input.send(claim.message);
 
-    const retry =
-      outcome === "quota" ||
-      (outcome === "transient" && claim.job.attempts < 4);
-
-    const failureStatus = retry ? ("retry" as const) : ("failed" as const);
-
-    const delay =
-      outcome === "quota" ? 3_600_000 : 60_000 * 2 ** claim.job.attempts;
-
     yield* inIdentityTransaction(
       reason,
-      withActiveDatabase((db) =>
-        Effect.tryPromise({
-          catch: databaseFailure,
-          try: async () =>
-            await db.job.update({
-              where: { id: claim.job.id, status: "processing" },
-              data: {
-                status: outcome === "accepted" ? "completed" : failureStatus,
-                completedAt: outcome === "accepted" ? now : null,
-                nextAttemptAt: retry ? asDate(now.getTime() + delay) : null,
-                lastError: outcome === "accepted" ? null : outcome,
-              },
-            }),
-        })
-      )
+      recordInvitationOutcome(queue, {
+        attempts: claim.attempts,
+        jobId: claim.jobId,
+        leaseExpiresAt: claim.leaseExpiresAt,
+        now,
+        outcome,
+      })
     );
 
     return outcome;

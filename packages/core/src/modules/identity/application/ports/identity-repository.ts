@@ -1,5 +1,6 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { IdentityError } from "@core/modules/identity/application/identity-errors";
+import type { DeploymentAdminRecord } from "@core/modules/identity/domain/deployment-admin";
 import type { PermissionGrantRow } from "@core/modules/identity/domain/permissions";
 import type {
   GrantKey,
@@ -48,6 +49,33 @@ interface SetAccountActiveInput {
   actorRole: string;
   reason: string | null;
   userId: string;
+}
+
+export interface AccountProfile {
+  readonly email: string;
+  readonly id: bigint;
+  readonly name: string;
+}
+
+export interface RecoveryTarget {
+  readonly email: string;
+  readonly id: bigint;
+}
+
+export interface RecoveryChallenge {
+  readonly createdAt: Date;
+  readonly id: bigint;
+  readonly value: string;
+}
+
+export interface RecoveryCredentialTarget {
+  readonly id: bigint;
+  readonly role: Role;
+}
+
+export interface InvitationActivationTarget {
+  readonly id: bigint;
+  readonly role: Role;
 }
 
 export interface IdentityRepositoryContract {
@@ -128,6 +156,99 @@ export interface IdentityRepositoryContract {
     actorRole: string;
     currentSessionToken: string;
   }) => Effect.Effect<SessionsRevocationOutcome, IdentityError>;
+  readonly findAdminsForDeployment: Effect.Effect<
+    DeploymentAdminRecord[],
+    IdentityError
+  >;
+  readonly deactivateAdminForDeployment: (input: {
+    adminId: bigint;
+    reason: string;
+  }) => Effect.Effect<void, IdentityError>;
+  readonly createDeploymentAdmin: (input: {
+    email: string;
+    givenName: string;
+    institutionId: bigint | null;
+    name: string;
+    passwordHash: string;
+    slug: string;
+    surname: string;
+  }) => Effect.Effect<
+    { email: string; id: bigint; slug: string },
+    IdentityError
+  >;
+  readonly recordDeploymentAudit: (input: {
+    action: string;
+    entityId: bigint;
+    newAdminSlug: string;
+    previousAdminSlug: string | null;
+    reason: string | null;
+  }) => Effect.Effect<void, IdentityError>;
+  readonly getAccountProfile: (
+    userId: string
+  ) => Effect.Effect<AccountProfile | null, IdentityError>;
+  readonly updateDisplayName: (input: {
+    actorId: string;
+    actorRole: string;
+    name: string;
+    userId: string;
+  }) => Effect.Effect<AuditEvents, IdentityError>;
+  readonly findInvitationActivation: (input: {
+    invitationTokenHash: string;
+    now: Date;
+  }) => Effect.Effect<InvitationActivationTarget | null, IdentityError>;
+  readonly consumeInvitationActivation: (input: {
+    id: bigint;
+    invitationTokenHash: string;
+    now: Date;
+    passwordHash: string;
+  }) => Effect.Effect<boolean, IdentityError>;
+  readonly findRecoveryAdmin: (
+    userId: string
+  ) => Effect.Effect<{ institutionId: bigint | null } | null, IdentityError>;
+  readonly findRecoveryTarget: (input: {
+    email: string;
+    institutionId: bigint | null;
+  }) => Effect.Effect<RecoveryTarget | null, IdentityError>;
+  readonly storeRecoveryChallenge: (input: {
+    createdAt: Date;
+    expiresAt: Date;
+    identifier: string;
+    previousIdentifierPrefix: string;
+    userId: bigint;
+  }) => Effect.Effect<void, IdentityError>;
+  readonly enqueueRecoveryEmail: (input: {
+    email: string;
+    link: string;
+    subject: string;
+    temporaryPassword: string;
+    text: string;
+    userId: bigint;
+  }) => Effect.Effect<void, IdentityError>;
+  readonly findRecoveryChallenge: (input: {
+    identifier: string;
+    now: Date;
+  }) => Effect.Effect<RecoveryChallenge | null, IdentityError>;
+  readonly replaceRecoveryCredential: (input: {
+    challengeId: bigint;
+    createdAt: Date;
+    identifier: string;
+    now: Date;
+    passwordHash: string;
+    resetPasswordPrefix: string;
+    userId: bigint;
+  }) => Effect.Effect<RecoveryCredentialTarget | null, IdentityError>;
+  readonly storeMfaEnrollmentSetup: (input: {
+    expiresAt: Date;
+    identifier: string;
+    value: string;
+  }) => Effect.Effect<void, IdentityError>;
+  readonly readMfaEnrollmentSetup: (input: {
+    identifier: string;
+    now: Date;
+  }) => Effect.Effect<string | null, IdentityError>;
+  readonly deleteMfaEnrollmentSetup: (
+    identifier: string
+  ) => Effect.Effect<void, IdentityError>;
 }
 
 export class IdentityRepository extends Context.Service<

@@ -18,7 +18,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(404, "The file is not available.");
   }
 
-  return await privateDownload({
+  return privateDownload({
     fileName: result.value.fileName,
     role: actor.role,
     storageKey: result.value.storageKey,

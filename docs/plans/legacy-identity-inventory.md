@@ -17,6 +17,10 @@ Run [the SQL rehearsal](../../packages/db/scripts/rehearse-identity.sql) with ps
 
 Before live cutover, suspend writes and compare the same records on a populated copy. Resolve conflicting school assignments, duplicate current representatives, missing owners and disputed claims with the institution. Do not promote an unlinked account from historical activity. Reconcile counts and test old links before reopening access. The synthetic rehearsal does not establish that live accounts have been reconciled.
 
+## Preflight evidence
+
+Run [the read-only preflight](../../packages/db/scripts/preflight-identity.sql) with psql on the suspended populated copy. It reports account roles, permission grants, pending invitations, participant roles, audit actor roles and affected sessions. It stops with named blockers for reviewer conflicts, ownership role conflicts, multiple ownership, duplicate active representatives, owner mismatch, missing owners, unlinked legacy employers and ambiguous pending claims. [The boundary integration test](../../apps/web/test/integration/identity-access-boundaries.integration.test.ts) runs the preflight on isolated schemas and checks clean inventory counts and each blocker. This evidence covers the checks, not the institution's resolution of live accounts.
+
 ## Production Admin
 
 Restrict production seed credentials to school-authorized deployment operators. Verify the recipient and the mailbox out of band. Supply `SEED_ADMIN_EMAIL`, `SEED_ADMIN_GIVEN_NAME`, `SEED_ADMIN_SURNAME` and the recipient's Better Auth credential hash in `SEED_ADMIN_PASSWORD_HASH` through the deployment secret store. Run `bun run db:seed:prod`. Repeating the operation with the current address preserves credentials. Production skips development policy text.

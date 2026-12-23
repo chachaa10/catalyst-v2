@@ -5,8 +5,8 @@ import {
   isPasswordValid,
 } from "@catalyst-v2/auth/password-policy";
 import type { Actor } from "@core/shared/actor";
+import { toBigIntId } from "@core/shared/keys";
 import { hashPassword } from "@core/shared/password-hash";
-import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
 import { authorize } from "./authorize";
@@ -15,21 +15,20 @@ import {
   identityForbiddenError,
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
+import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityTransaction } from "./transaction";
 
 const reason = "could_not_change_the_account";
-const prefix = "assisted-recovery:";
+const challengePrefix = "assisted-recovery:";
+const resetPasswordPrefix = "reset-password:";
+const recoveryLink = "/reset-password?assisted=1";
+const recoverySubject = "Replace your temporary Catalyst password";
 
 const identifierFor = (password: string) =>
-  prefix + createHash("sha256").update(password).digest("hex");
+  challengePrefix + createHash("sha256").update(password).digest("hex");
 
-const eligible = {
-  archivedAt: null,
-  banned: false,
-  emailVerified: true,
-  status: "active" as const,
-  role: { in: ["student" as const, "adviser" as const, "auditor" as const] },
-};
+const recoveryText = (temporaryPassword: string) =>
+  `Your school started account recovery. Open ${recoveryLink} and enter this temporary password within 15 minutes:\n\n${temporaryPassword}\n\nChoose a permanent password before signing in. If you did not request help, contact your school.`;
 
 const databaseFailure = (cause: unknown) =>
   identityDatabaseError(reason, cause);
@@ -54,67 +53,40 @@ export const issueRecovery = Effect.fn("identity.issueRecovery")(
       reason,
       Effect.gen(function* issue() {
         const now = yield* DateTime.nowAsDate;
+        const repository = yield* IdentityRepository;
+        const admin = yield* repository.findRecoveryAdmin(input.actor.userId);
 
-        const user = yield* withActiveDatabase((db) =>
-          Effect.tryPromise({
-            catch: databaseFailure,
-            try: async () => {
-              const admin = await db.user.findFirst({
-                where: {
-                  id: BigInt(input.actor.userId),
-                  role: "admin",
-                  status: "active",
-                  archivedAt: null,
-                  banned: false,
-                },
-                select: { institutionId: true },
-              });
-
-              if (!admin) {
-                return null;
-              }
-
-              const target = await db.user.findFirst({
-                where: {
-                  ...eligible,
-                  email,
-                  AND:
-                    admin.institutionId === null
-                      ? []
-                      : [{ institutionId: admin.institutionId }],
-                  accounts: { some: { providerId: "credential" } },
-                },
-                select: { id: true, email: true },
-              });
-
-              if (!target) {
-                return null;
-              }
-
-              const value = String(target.id);
-              await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('assisted-recovery'),hashtext(${value}))`;
-              await db.verification.deleteMany({
-                where: { identifier: { startsWith: prefix }, value },
-              });
-              await db.verification.create({
-                data: {
-                  identifier: identifierFor(temporaryPassword),
-                  value,
-                  createdAt: now,
-                  expiresAt: DateTime.toDateUtc(
-                    DateTime.makeUnsafe(now.getTime() + 900_000)
-                  ),
-                },
-              });
-
-              return target;
-            },
-          })
-        );
-
-        if (!user) {
+        if (!admin) {
           return null;
         }
+
+        const target = yield* repository.findRecoveryTarget({
+          email,
+          institutionId: admin.institutionId,
+        });
+
+        if (!target) {
+          return null;
+        }
+
+        yield* repository.storeRecoveryChallenge({
+          createdAt: now,
+          expiresAt: DateTime.toDateUtc(
+            DateTime.makeUnsafe(now.getTime() + 900_000)
+          ),
+          identifier: identifierFor(temporaryPassword),
+          previousIdentifierPrefix: challengePrefix,
+          userId: target.id,
+        });
+
+        yield* repository.enqueueRecoveryEmail({
+          email: target.email,
+          link: recoveryLink,
+          subject: recoverySubject,
+          temporaryPassword,
+          text: recoveryText(temporaryPassword),
+          userId: target.id,
+        });
 
         yield* recordIdentityAudits(
           [
@@ -123,14 +95,14 @@ export const issueRecovery = Effect.fn("identity.issueRecovery")(
               actorId: input.actor.userId,
               actorRole: "admin",
               targetType: "user",
-              targetId: String(user.id),
+              targetId: String(target.id),
               outcome: "done",
             },
           ],
           reason
         );
 
-        return { email: user.email, temporaryPassword };
+        return { email: target.email, temporaryPassword };
       })
     );
   }
@@ -156,67 +128,39 @@ export const replaceRecoveryPassword = Effect.fn(
     reason,
     Effect.gen(function* replace() {
       const now = yield* DateTime.nowAsDate;
+      const repository = yield* IdentityRepository;
 
-      const user = yield* withActiveDatabase((db) =>
-        Effect.tryPromise({
-          catch: databaseFailure,
-          try: async () => {
-            const match = await db.verification.findFirst({
-              where: { identifier, expiresAt: { gt: now } },
-            });
+      const match = yield* repository.findRecoveryChallenge({
+        identifier,
+        now,
+      });
 
-            if (!match) {
-              return null;
-            }
+      if (!match) {
+        return false;
+      }
 
-            const id = BigInt(match.value);
+      const userId = toBigIntId(match.value);
 
-            const target = await db.user.findFirst({
-              where: { ...eligible, id },
-              select: { id: true, role: true },
-            });
+      if (userId === null) {
+        return false;
+      }
 
-            const consumed = await db.verification.deleteMany({
-              where: { id: match.id, identifier, expiresAt: { gt: now } },
-            });
+      const passwordHash = yield* Effect.tryPromise({
+        catch: databaseFailure,
+        try: async () => await hashPassword(input.password),
+      });
 
-            if (!target || !consumed.count) {
-              return null;
-            }
+      const target = yield* repository.replaceRecoveryCredential({
+        challengeId: match.id,
+        createdAt: match.createdAt,
+        identifier,
+        now,
+        passwordHash,
+        resetPasswordPrefix,
+        userId,
+      });
 
-            const changed = await db.account.updateMany({
-              where: {
-                userId: id,
-                providerId: "credential",
-                updatedAt: { lte: match.createdAt },
-              },
-              data: { password: await hashPassword(input.password) },
-            });
-
-            if (!changed.count) {
-              return null;
-            }
-
-            await db.session.deleteMany({
-              where: { OR: [{ userId: id }, { impersonatedById: id }] },
-            });
-            await db.verification.deleteMany({
-              where: {
-                identifier: { startsWith: "reset-password:" },
-                value: match.value,
-              },
-            });
-            await db.user.update({
-              where: { id },
-              data: { mustChangePassword: false },
-            });
-
-            return target;
-          },
-        })
-      );
-
-      if (!user) {
+      if (!target) {
         return false;
       }
 
@@ -224,10 +168,10 @@ export const replaceRecoveryPassword = Effect.fn(
         [
           {
             action: "identity.recovery.complete",
-            actorId: String(user.id),
-            actorRole: user.role,
+            actorId: String(target.id),
+            actorRole: target.role,
             targetType: "user",
-            targetId: String(user.id),
+            targetId: String(target.id),
             outcome: "done",
           },
         ],

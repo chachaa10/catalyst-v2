@@ -1,11 +1,12 @@
-import { randomBytes, scrypt } from "node:crypto";
+import { createHmac, randomBytes, scrypt } from "node:crypto";
 import type { ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
 
 import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
 import type { Page } from "@playwright/test";
+import { symmetricEncrypt } from "better-auth/crypto";
 
-import { guardE2eDatabase } from "./env";
+import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
 export const E2E_ADMIN_EMAIL = "e2e.admin@catalyst.seed";
 export const E2E_ADMIN_PASSWORD = "E2eAdmin1234!";
@@ -16,6 +17,62 @@ export const E2E_PROGRAM_CODE = "BSCE";
 export const E2E_TERM_NAME = "E2E Term 2026-2027 First";
 export const E2E_TERM_CODE = "e2e-term";
 export const E2E_SECTION_CODE = "BSCE3A";
+export const E2E_ADMIN_TOTP_SECRET = "e2e-admin-totp-secret-value-01";
+
+const recoveryCodes = () => {
+  const codes: string[] = [];
+
+  for (let index = 1; index <= 10; index += 1) {
+    codes.push(`E2E${String(index).padStart(2, "0")}-A1B2C3`);
+  }
+
+  return codes;
+};
+
+export const E2E_ADMIN_RECOVERY_CODES = recoveryCodes();
+
+export const generateE2eTotp = (secret: string, now = Date.now()) => {
+  const counter = Math.floor(now / 30_000);
+  const payload = Buffer.alloc(8);
+  payload.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac("sha1", secret).update(payload).digest();
+  const offset = (digest.at(-1) ?? 0) % 16;
+
+  const value =
+    ((digest[offset] ?? 0) % 128) * 16_777_216 +
+    ((digest[offset + 1] ?? 0) % 256) * 65_536 +
+    ((digest[offset + 2] ?? 0) % 256) * 256 +
+    ((digest[offset + 3] ?? 0) % 256);
+
+  return String(value % 1_000_000).padStart(6, "0");
+};
+
+export const latestEmailOtp = async () => {
+  const db = createPrismaClient({
+    DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
+  });
+
+  try {
+    const row = await db.verification.findFirst({
+      orderBy: { id: "desc" },
+      select: { value: true },
+      where: {
+        expiresAt: { gt: new Date() },
+        identifier: { startsWith: "2fa-otp-" },
+      },
+    });
+
+    const code = row?.value.split(":")[0] ?? "";
+
+    if (!/^\d{6}$/u.test(code)) {
+      throw new Error("No active e2e email verification code was found.");
+    }
+
+    return code;
+  } finally {
+    await db.$disconnect();
+  }
+};
 
 const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
   scrypt
@@ -68,6 +125,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         role: "admin",
         status: "active",
         mustChangePassword: true,
+        twoFactorEnabled: true,
         institutionId: institution.id,
         archivedAt: null,
       },
@@ -80,6 +138,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
         role: "admin",
         status: "active",
         mustChangePassword: true,
+        twoFactorEnabled: true,
         institutionId: institution.id,
         archivedAt: null,
         banned: false,
@@ -143,6 +202,39 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
 
     await credentialFor(admin.id, E2E_ADMIN_PASSWORD);
     await credentialFor(adviser.id, E2E_ADVISER_PASSWORD);
+
+    const authSecret = process.env.BETTER_AUTH_SECRET ?? "";
+
+    if (authSecret === "") {
+      throw new Error("Missing BETTER_AUTH_SECRET for e2e TOTP seed.");
+    }
+
+    const twoFactorFields = {
+      backupCodes: await symmetricEncrypt({
+        data: JSON.stringify(E2E_ADMIN_RECOVERY_CODES),
+        key: authSecret,
+      }),
+      failedVerificationCount: 0,
+      lockedUntil: null,
+      secret: await symmetricEncrypt({
+        data: E2E_ADMIN_TOTP_SECRET,
+        key: authSecret,
+      }),
+      verified: true,
+    };
+
+    const existingTwoFactor = await db.twoFactor.findFirst({
+      where: { userId: admin.id },
+    });
+
+    await (existingTwoFactor === null
+      ? db.twoFactor.create({
+          data: { ...twoFactorFields, userId: admin.id },
+        })
+      : db.twoFactor.update({
+          data: twoFactorFields,
+          where: { id: existingTwoFactor.id },
+        }));
 
     await db.staffProfile.upsert({
       where: { userId: adviser.id },
@@ -361,17 +453,47 @@ export const gotoSettled = async (page: Page, path: string, attempt = 0) => {
   }
 };
 
-const signIn = async (
+export type E2eSignInRole =
+  | "admin"
+  | "adviser"
+  | "auditor"
+  | "company_representative"
+  | "student";
+
+export const signInWithMfa = async (
   page: Page,
-  credentials: { email: string; password: string },
-  home: string
+  input: {
+    email: string;
+    home: string;
+    password: string;
+    role: E2eSignInRole;
+  }
 ) => {
   await page.goto("/login", { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Email", { exact: true }).fill(credentials.email);
-  await page.getByLabel("Password", { exact: true }).fill(credentials.password);
+  await page.getByLabel("Email", { exact: true }).fill(input.email);
+  await page.getByLabel("Password", { exact: true }).fill(input.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL(`**${home}`);
+
+  if (input.role === "admin") {
+    await page.waitForURL(/\/login\/mfa\?method=totp$/u);
+    await page
+      .getByLabel("Authenticator code", { exact: true })
+      .fill(generateE2eTotp(E2E_ADMIN_TOTP_SECRET));
+    await page
+      .getByRole("button", { name: "Verify authenticator code", exact: true })
+      .click();
+  } else {
+    await page.waitForURL(/\/login\/mfa\?method=otp$/u);
+    await page
+      .getByLabel("Verification code", { exact: true })
+      .fill(await latestEmailOtp());
+    await page
+      .getByRole("button", { name: "Verify email code", exact: true })
+      .click();
+  }
+
+  await page.waitForURL(`**${input.home}`);
   await page.waitForLoadState("networkidle");
 };
 
@@ -379,21 +501,25 @@ export const signInWith = async (
   page: Page,
   credentials: { email: string; password: string }
 ) => {
-  await signIn(page, credentials, "/admin");
+  await signInWithMfa(page, {
+    ...credentials,
+    home: "/admin",
+    role: "admin",
+  });
 };
 
 export const signInAsAdmin = async (page: Page) => {
-  await signIn(
-    page,
-    { email: E2E_ADMIN_EMAIL, password: E2E_ADMIN_PASSWORD },
-    "/admin"
-  );
+  await signInWith(page, {
+    email: E2E_ADMIN_EMAIL,
+    password: E2E_ADMIN_PASSWORD,
+  });
 };
 
 export const signInAsAdviser = async (page: Page) => {
-  await signIn(
-    page,
-    { email: E2E_ADVISER_EMAIL, password: E2E_ADVISER_PASSWORD },
-    "/adviser"
-  );
+  await signInWithMfa(page, {
+    email: E2E_ADVISER_EMAIL,
+    home: "/adviser",
+    password: E2E_ADVISER_PASSWORD,
+    role: "adviser",
+  });
 };

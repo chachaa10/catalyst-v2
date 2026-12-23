@@ -17,7 +17,7 @@
 		CardHeader,
 	} from "#lib/components/ui/card/index.js";
 	import { Toaster } from "#lib/components/ui/sonner/index.js";
-	import { roleLabels } from "#lib/navigation/work-nav.ts";
+	import { accountPathsFor, roleLabels } from "#lib/navigation/work-nav.ts";
 	import { settle } from "#lib/settle.ts";
 
 	import type { RoleHomeAccount } from "#lib/features/role-home/role-home.ts";
@@ -31,6 +31,7 @@
 	let { account, children, icon }: Props = $props();
 
 	let signingOut = $state(false);
+	const paths = $derived(accountPathsFor(account.role));
 </script>
 
 <ModeWatcher />
@@ -149,6 +150,18 @@
 					</dl>
 
 					<div class="mt-6 flex flex-col gap-1 border-t border-border pt-4">
+						<a
+							href={resolve(toAppPath(paths.profile))}
+							class="rounded-md px-2 py-2 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						>
+							Profile
+						</a>
+						<a
+							href={resolve(toAppPath(paths.security))}
+							class="rounded-md px-2 py-2 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						>
+							Account security
+						</a>
 						<a
 							href={resolve(toAppPath("/privacy"))}
 							class="rounded-md px-2 py-2 text-sm font-medium text-state-info-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

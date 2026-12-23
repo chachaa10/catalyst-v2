@@ -32,7 +32,7 @@ export const privateFileLink = (document: {
     status: 303,
   });
 
-export const privateDownload = async (document: {
+export const privateDownload = (document: {
   contentType?: string;
   fileName: string;
   inline?: boolean;

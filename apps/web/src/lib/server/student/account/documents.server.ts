@@ -253,10 +253,10 @@ export const openLibraryFile = async (input: {
   return { ok: true as const, value: result.value };
 };
 
-export const inlinePrivatePreview = async (document: {
+export const inlinePrivatePreview = (document: {
   contentType: string;
   fileName: string;
   role: string;
   storageKey: string;
   userId: string;
-}) => await privateFileLink({ ...document, inline: true });
+}) => privateFileLink({ ...document, inline: true });

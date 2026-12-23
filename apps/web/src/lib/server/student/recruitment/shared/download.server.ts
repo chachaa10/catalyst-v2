@@ -1,6 +1,6 @@
 import { privateFileLink } from "#lib/server/ojt/private-download.server.ts";
 
-export const privateFileDownload = async (document: {
+export const privateFileDownload = (document: {
   fileName: string;
   role: string;
   storageKey: string;

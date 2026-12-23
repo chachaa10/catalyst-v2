@@ -1,9 +1,7 @@
 import { issueRecovery } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
-import type { Cookies } from "@sveltejs/kit";
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 
-import { sendMail } from "#lib/mail.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { appErrorMessage, requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -12,91 +10,21 @@ import {
   humanizeFieldErrors,
 } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
+import {
+  forwardSetCookieHeaders,
+  readBackupCodes,
+  readMfaOverview,
+  verifyAdminReauth,
+} from "#lib/server/mfa.server.ts";
+import {
+  readSecurityPage,
+  revokeOtherSessionsFromForm,
+  revokeSessionFromForm,
+} from "#lib/server/student/account/security.server.ts";
 import { settle } from "#lib/settle.ts";
-import { ENV } from "@/env.server";
-import { auth } from "@/services";
+import { auth, db } from "@/services";
 
 import type { Actions, PageServerLoad } from "./$types";
-
-type SameSite = "lax" | "none" | "strict";
-
-interface CookieState {
-  maxAge: number;
-  path: string;
-  sameSite: SameSite;
-  secure: boolean;
-}
-
-const defaultCookieState: CookieState = {
-  maxAge: 60 * 60 * 24 * 7,
-  path: "/",
-  sameSite: "lax",
-  secure: false,
-};
-
-const applyCookieAttribute = (state: CookieState, rawAttribute: string) => {
-  const attribute = rawAttribute.trim();
-  const lowered = attribute.toLowerCase();
-
-  if (lowered.startsWith("max-age=")) {
-    const parsed = Number(lowered.slice("max-age=".length));
-
-    const maxAge =
-      Number.isFinite(parsed) && parsed >= 0 ? parsed : state.maxAge;
-
-    return { ...state, maxAge };
-  }
-
-  if (lowered.startsWith("path=")) {
-    return { ...state, path: attribute.slice("path=".length) || "/" };
-  }
-
-  if (lowered === "samesite=strict") {
-    return { ...state, sameSite: "strict" as const };
-  }
-
-  if (lowered === "samesite=none") {
-    return { ...state, sameSite: "none" as const };
-  }
-
-  if (lowered === "secure") {
-    return { ...state, secure: true };
-  }
-
-  return state;
-};
-
-const forwardCookie = (cookies: Cookies, header: string) => {
-  const [pair = "", ...attributes] = header.split(";");
-  const separator = pair.indexOf("=");
-  const name = separator === -1 ? "" : pair.slice(0, separator).trim();
-  const rawValue = separator === -1 ? "" : pair.slice(separator + 1).trim();
-
-  const value = rawValue
-    .replaceAll("%2F", "/")
-    .replaceAll("%2f", "/")
-    .replaceAll("%3D", "=")
-    .replaceAll("%3d", "=")
-    .replaceAll("%2B", "+");
-
-  if (!name) {
-    return;
-  }
-
-  let state = defaultCookieState;
-
-  for (const attribute of attributes) {
-    state = applyCookieAttribute(state, attribute);
-  }
-
-  cookies.set(name, value, {
-    httpOnly: true,
-    maxAge: state.maxAge,
-    path: state.path,
-    sameSite: state.sameSite,
-    secure: state.secure,
-  });
-};
 
 const passwordSchema = Schema.Struct({
   confirmPassword: Schema.String,
@@ -143,36 +71,88 @@ const failWithPasswordErrors = (cause: unknown, values: PasswordValues) => {
   });
 };
 
-export const load = (async ({ parent }) => {
+export const load = (async ({ locals, parent }) => {
   const { actor, user } = await parent();
 
-  return { role: actor.role, user };
+  const [mfa, security] = await Promise.all([
+    readMfaOverview({
+      database: db,
+      role: actor.role,
+      twoFactorEnabled: false,
+      userId: actor.userId,
+    }),
+    readSecurityPage({
+      actor,
+      currentSessionToken: locals.session?.session.token ?? "",
+    }),
+  ]);
+
+  return { mfa, role: actor.role, security, user };
 }) satisfies PageServerLoad;
+
+const mapReauthFields = (
+  fieldErrors: Record<string, string>,
+  names: { code: string; password: string }
+) => {
+  const mapped: Record<string, string> = {};
+
+  if (fieldErrors["password"] !== undefined) {
+    mapped[names.password] = fieldErrors["password"];
+  }
+
+  if (fieldErrors["code"] !== undefined) {
+    mapped[names.code] = fieldErrors["code"];
+  }
+
+  return mapped;
+};
+
+const formStringOf = (formData: FormData, name: string) => {
+  const value = formData.get(name);
+
+  return Predicate.isString(value) ? value : "";
+};
 
 const recover = async (headers: Headers, formData: FormData) => {
   const { actor } = await requireAdmin(headers);
-  const password = formData.get("adminPassword");
+  const password = formStringOf(formData, "adminPassword");
+  const totpCode = textOf(formData, "totpCode");
   const email = textOf(formData, "recoveryEmail");
 
-  if (
-    password instanceof File ||
-    password === null ||
-    password === "" ||
-    email === ""
-  ) {
+  const missing: Record<string, string> = {};
+
+  if (password === "") {
+    missing["adminPassword"] = "Enter your current password.";
+  }
+
+  if (totpCode === "") {
+    missing["totpCode"] = "Enter the current code from your authenticator app.";
+  }
+
+  if (email === "") {
+    missing["recoveryEmail"] = "Enter the account email.";
+  }
+
+  if (Object.keys(missing).length > 0) {
     return fail(400, {
-      error: "Enter your current password and the recovery email.",
+      error: Object.values(missing).join(" ") || "Enter the recovery details.",
+      fieldErrors: missing,
     });
   }
 
-  const verified = await settle(
-    async () => await auth.api.verifyPassword({ headers, body: { password } })
-  );
+  const verified = await verifyAdminReauth({
+    code: totpCode,
+    headers,
+    password,
+  });
 
-  if (!verified.ok || !verified.value.status) {
-    return fail(403, {
-      error: "Check your current password and try again.",
-      fieldErrors: { adminPassword: "Enter your current password." },
+  if (!verified.ok) {
+    return fail(verified.failure.status, {
+      error: verified.failure.error,
+      fieldErrors: mapReauthFields(verified.failure.fieldErrors, {
+        code: "totpCode",
+        password: "adminPassword",
+      }),
     });
   }
 
@@ -191,29 +171,134 @@ const recover = async (headers: Headers, formData: FormData) => {
     });
   }
 
-  const recovery = issued.value;
-  const url = new URL("/reset-password?assisted=1", ENV.BETTER_AUTH_URL);
-
-  const sent = await settle(
-    async () =>
-      await sendMail({
-        to: recovery.email,
-        subject: "Replace your temporary Catalyst password",
-        text: `Your school started account recovery. Open ${url.href} and enter this temporary password within 15 minutes:\n\n${recovery.temporaryPassword}\n\nChoose a permanent password before signing in. If you did not request help, contact your school.`,
-      })
-  );
-
-  if (!sent.ok) {
-    return fail(503, {
-      error: "The recovery email could not be sent. Try again later.",
-    });
-  }
-
-  return { recovered: recovery.email };
+  return { recovered: issued.value.email };
 };
 
 export const actions = {
-  default: async ({ cookies, request }) => {
+  revokeOtherSessions: async ({ cookies, locals, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+
+    const outcome = await revokeOtherSessionsFromForm({
+      actor,
+      currentSessionToken: locals.session?.session.token ?? "",
+      intent: "revokeOthers",
+    });
+
+    if (!outcome.ok) {
+      return fail(outcome.status, outcome.failure);
+    }
+
+    setFlash(cookies, outcome.value.saved.text, {
+      title: outcome.value.saved.title,
+      tone: "success",
+    });
+
+    return redirect(303, "/admin/settings/security");
+  },
+  revokeSession: async ({ cookies, locals, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+
+    const outcome = await revokeSessionFromForm({
+      actor,
+      currentSessionToken: locals.session?.session.token ?? "",
+      formData: await request.formData(),
+      intent: "revokeSession",
+    });
+
+    if (!outcome.ok) {
+      return fail(outcome.status, outcome.failure);
+    }
+
+    setFlash(cookies, outcome.value.saved.text, {
+      title: outcome.value.saved.title,
+      tone: "success",
+    });
+
+    return redirect(303, "/admin/settings/security");
+  },
+  recoveryCodes: async ({ request }) => {
+    const { user } = await requireAdmin(request.headers);
+    const formData = await request.formData();
+    const intent = textOf(formData, "intent");
+    const password = textOf(formData, "currentPassword");
+    const totpCode = textOf(formData, "totpCode");
+    const fieldErrors: Record<string, string> = {};
+
+    if (password === "") {
+      fieldErrors["currentPassword"] = "Enter your current password.";
+    }
+
+    if (totpCode === "") {
+      fieldErrors["totpCode"] =
+        "Enter the current code from your authenticator app.";
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      return fail(400, {
+        error: Object.values(fieldErrors).join(" "),
+        fieldErrors,
+        recoveryCodes: undefined,
+        recoveryIntent: intent,
+        replaced: false,
+      });
+    }
+
+    const verified = await verifyAdminReauth({
+      code: totpCode,
+      headers: request.headers,
+      password,
+    });
+
+    if (!verified.ok) {
+      return fail(verified.failure.status, {
+        error: verified.failure.error,
+        fieldErrors: mapReauthFields(verified.failure.fieldErrors, {
+          code: "totpCode",
+          password: "currentPassword",
+        }),
+        recoveryCodes: undefined,
+        recoveryIntent: intent,
+        replaced: false,
+      });
+    }
+
+    if (intent === "regenerate") {
+      const generated = await settle(
+        async () =>
+          await auth.api.generateBackupCodes({
+            body: { password },
+            headers: request.headers,
+          })
+      );
+
+      if (!generated.ok) {
+        return fail(400, {
+          error: "We could not replace your recovery codes. Try again.",
+          fieldErrors: {},
+          recoveryCodes: undefined,
+          recoveryIntent: intent,
+          replaced: false,
+        });
+      }
+
+      return {
+        error: undefined,
+        fieldErrors: {},
+        recoveryCodes: generated.value.backupCodes,
+        recoveryIntent: intent,
+        replaced: true,
+      };
+    }
+
+    return {
+      error: undefined,
+      fieldErrors: {},
+      recoveryCodes: await readBackupCodes(user.id),
+      recoveryIntent: "view",
+      replaced: false,
+    };
+  },
+  save: async ({ cookies, request }) => {
     await requireAdmin(request.headers);
 
     const formData = await request.formData();
@@ -257,9 +342,7 @@ export const actions = {
       return fail(400, { error: appErrorMessage(changed.error) });
     }
 
-    for (const header of changed.value.headers.getSetCookie()) {
-      forwardCookie(cookies, header);
-    }
+    forwardSetCookieHeaders(cookies, changed.value.headers.getSetCookie());
 
     setFlash(
       cookies,

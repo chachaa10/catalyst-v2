@@ -333,6 +333,34 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
   }
 };
 
+export const readAdminOperationsRetainedRecords = async (
+  databaseUrl: string
+) => {
+  const url = guardE2eDatabase(databaseUrl);
+  const db = createPrismaClient({ DATABASE_URL: url });
+
+  try {
+    const [company, placement, timeRecord] = await Promise.all([
+      db.company.findUniqueOrThrow({
+        select: { archivedAt: true, registeredName: true, status: true },
+        where: { slug: OPS_COMPANY_SLUG },
+      }),
+      db.placement.findUniqueOrThrow({
+        select: { endReason: true, endedAt: true, status: true },
+        where: { slug: "ops-placement" },
+      }),
+      db.timeRecord.findUniqueOrThrow({
+        select: { renderedMinutes: true, status: true },
+        where: { slug: "ops-time-record" },
+      }),
+    ]);
+
+    return { company, placement, timeRecord };
+  } finally {
+    await db.$disconnect();
+  }
+};
+
 export const makeE2eAdviserAssignmentLatest = async (databaseUrl: string) => {
   const url = guardE2eDatabase(databaseUrl);
   const db = createPrismaClient({ DATABASE_URL: url });

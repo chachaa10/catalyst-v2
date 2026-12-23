@@ -3,6 +3,7 @@ import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { authorizeFileDownload } from "#lib/server/file-download-access.server.ts";
 import { verifyFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { readStoredFile } from "#lib/server/file-storage.server.ts";
 import { ENV } from "@/env.server";
@@ -34,26 +35,24 @@ const respondWithFile = async (
 
   const grant = verified.success;
 
-  if (grant.userId !== undefined) {
-    if (
-      session === null ||
-      !session.user.emailVerified ||
-      session.user.id !== grant.userId
-    ) {
-      error(404, "The file is not available.");
-    }
+  const access = await authorizeFileDownload({
+    grant,
+    loadActor: async (userId) => {
+      const loaded = await runServerEffect(getActor({ userId }));
 
-    const loaded = await runServerEffect(
-      getActor({ userId: session.user.id })
-    );
+      return loaded.ok
+        ? { ok: true as const, value: loaded.value }
+        : { error: loaded.error, ok: false as const };
+    },
+    session,
+  });
 
-    if (!loaded.ok) {
-      error(503, "The file is not available.");
-    }
+  if (access === "unavailable") {
+    error(503, "The file is not available.");
+  }
 
-    if (loaded.value === null || loaded.value.role !== grant.role) {
-      error(404, "The file is not available.");
-    }
+  if (access === "not_found") {
+    error(404, "The file is not available.");
   }
 
   const stored = await runServerEffect(readStoredFile(grant.key));

@@ -1,4 +1,8 @@
 import { PASSWORD_POLICY_MESSAGE } from "@catalyst-v2/auth/password-policy";
+import {
+  acknowledgeTerms,
+  termsAcknowledgement,
+} from "@catalyst-v2/core/identity";
 import { registerEmployer } from "@catalyst-v2/core/organizations";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, ServerLoad } from "@sveltejs/kit";
@@ -37,6 +41,43 @@ const removeOrphanUser = async (userId: string) => {
     Effect.tryPromise({
       catch: (cause) => new OrphanUserRemovalFailure({ cause }),
       try: async () => await db.user.delete({ where: { id: BigInt(userId) } }),
+    })
+  );
+};
+
+const recordSignupTerms = async (input: {
+  companyId: string;
+  userId: string;
+}) => {
+  const user = await settle(
+    async () =>
+      await db.user.findUnique({
+        select: { slug: true },
+        where: { id: BigInt(input.userId) },
+      })
+  );
+
+  if (!user.ok || user.value === null) {
+    return;
+  }
+
+  const state = await runServerEffect(termsAcknowledgement(input.userId));
+
+  if (!state.ok || state.value.hold === null) {
+    return;
+  }
+
+  await runServerEffect(
+    acknowledgeTerms({
+      actor: {
+        assignmentId: user.value.slug,
+        role: "company_representative",
+        scopeId: input.companyId,
+        scopeType: "company",
+        userId: input.userId,
+      },
+      requestId: `company-signup:${input.userId}`,
+      token: state.value.hold.token,
     })
   );
 };
@@ -214,6 +255,25 @@ export const actions = {
 
     const userId = decoded.value.user.id;
 
+    const activated = await settle(
+      async () =>
+        await db.user.update({
+          data: { status: "active" },
+          where: { id: BigInt(userId) },
+        })
+    );
+
+    if (!activated.ok) {
+      await removeOrphanUser(userId);
+
+      return fail(503, {
+        error: CREATION_FAILED,
+        errors: undefined,
+        sent: false,
+        values,
+      });
+    }
+
     const registered = await runServerEffect(
       registerEmployer({
         company: {
@@ -256,6 +316,11 @@ export const actions = {
         values,
       });
     }
+
+    await recordSignupTerms({
+      companyId: registered.value.companyId,
+      userId,
+    });
 
     return redirect(303, "/login?verify=1");
   },

@@ -22,7 +22,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(415, "Preview is not available for this file type.");
   }
 
-  return await inlinePrivatePreview({
+  return inlinePrivatePreview({
     contentType: result.value.declaredType,
     fileName: result.value.fileName,
     role: actor.role,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  accountPathsFor,
   accountUtilities,
   roleKeys,
   roleLabels,
@@ -93,6 +94,16 @@ describe("the role navigation for issue 42", () => {
       }
     }
   });
+
+  it.each(roles)(
+    "offers the role profile and security links as account utilities",
+    (role) => {
+      const hrefs = accountUtilities(role).map((item) => item.href);
+
+      expect(hrefs).toContain(accountPathsFor(role).profile);
+      expect(hrefs).toContain(accountPathsFor(role).security);
+    }
+  );
 
   it("offers privacy and terms to every role", () => {
     for (const role of roles) {

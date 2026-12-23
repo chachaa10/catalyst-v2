@@ -33,7 +33,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
     error(failure.status ?? 400, failure.message);
   }
 
-  return await privateFileDownload({
+  return privateFileDownload({
     fileName: result.value.fileName,
     role: actor.role,
     storageKey: result.value.storageKey,

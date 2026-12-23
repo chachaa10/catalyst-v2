@@ -3,6 +3,8 @@ import { notificationUnavailableError } from "@core/modules/notifications/applic
 import type { ResiliencePolicy } from "@core/shared/resilience";
 import { Effect, Layer } from "effect";
 
+import { createEmailQueue, EmailQueue } from "./application/email-queue";
+import { EmailQueueRepository } from "./application/ports/email-queue-repository";
 import { InboxReadsRepository } from "./application/ports/inbox-reads-repository";
 import { InboxWritesRepository } from "./application/ports/inbox-writes-repository";
 import { NoticeMailer } from "./application/ports/notice-mailer";
@@ -10,11 +12,21 @@ import { NoticeOutboxRepository } from "./application/ports/notice-outbox-reposi
 import { NoticeReadsRepository } from "./application/ports/notice-reads-repository";
 import { NoticeRelayRepository } from "./application/ports/notice-relay-repository";
 import { StudentNoticesRepository } from "./application/ports/student-notices-repository";
+import { createPrismaEmailQueueRepository } from "./persistence/prisma-email-queue-repository";
 import { createPrismaNotificationsAdapter } from "./persistence/prisma-notifications-adapter";
 
 const adapter = createPrismaNotificationsAdapter();
+const emailQueueRepository = createPrismaEmailQueueRepository();
 
 const NotificationsRepositoriesLive = Layer.mergeAll(
+  Layer.succeed(
+    EmailQueueRepository,
+    EmailQueueRepository.of(emailQueueRepository)
+  ),
+  Layer.succeed(
+    EmailQueue,
+    EmailQueue.of(createEmailQueue(emailQueueRepository))
+  ),
   Layer.succeed(NoticeOutboxRepository, NoticeOutboxRepository.of(adapter)),
   Layer.succeed(NoticeReadsRepository, NoticeReadsRepository.of(adapter)),
   Layer.succeed(NoticeRelayRepository, NoticeRelayRepository.of(adapter)),

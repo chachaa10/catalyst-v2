@@ -7,12 +7,29 @@ import { accessForRouteId, noStoreHeaders } from "./role-guard";
 
 const termsPath = "/terms-and-conditions";
 
-export const termsGate: Handle = async ({ event, resolve }) => {
-  const { session } = event.locals;
-  const access = accessForRouteId(event.route.id);
+export interface TermsGateSession {
+  readonly user: {
+    readonly birthday?: Date | null | undefined;
+    readonly emailVerified: boolean;
+    readonly gender?: string | null | undefined;
+    readonly id: string;
+    readonly phoneNumber?: string | null | undefined;
+  };
+}
+
+export interface TermsGateInput {
+  readonly request: Request;
+  readonly resolve: () => Promise<Response>;
+  readonly routeId: string | null;
+  readonly session: TermsGateSession | null;
+}
+
+export const evaluateTermsGate = async (input: TermsGateInput) => {
+  const access = accessForRouteId(input.routeId);
+  const { session } = input;
 
   if (session?.user.emailVerified !== true || access.kind !== "private") {
-    return await resolve(event);
+    return await input.resolve();
   }
 
   const state = await runServerEffect(termsAcknowledgement(session.user.id));
@@ -26,7 +43,7 @@ export const termsGate: Handle = async ({ event, resolve }) => {
 
   const needsOnboarding =
     access.role === "student" &&
-    event.route.id !== "/(student)/student/onboarding" &&
+    input.routeId !== "/(student)/student/onboarding" &&
     ((session.user.birthday ?? null) === null ||
       (session.user.gender ?? "").trim() === "" ||
       (session.user.phoneNumber ?? "").trim() === "");
@@ -35,12 +52,12 @@ export const termsGate: Handle = async ({ event, resolve }) => {
     state.value.hold === null ? "/student/onboarding" : termsPath;
 
   if (state.value.hold === null && !needsOnboarding) {
-    return await resolve(event);
+    return await input.resolve();
   }
 
   if (
-    event.request.method === "POST" &&
-    event.request.headers.get("x-sveltekit-action") === "true"
+    input.request.method === "POST" &&
+    input.request.headers.get("x-sveltekit-action") === "true"
   ) {
     return Response.json(
       {
@@ -57,3 +74,11 @@ export const termsGate: Handle = async ({ event, resolve }) => {
     status: 303,
   });
 };
+
+export const termsGate: Handle = async ({ event, resolve }) =>
+  await evaluateTermsGate({
+    request: event.request,
+    resolve: async () => await resolve(event),
+    routeId: event.route.id,
+    session: event.locals.session,
+  });
