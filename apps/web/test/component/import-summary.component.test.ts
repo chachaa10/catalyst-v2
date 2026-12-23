@@ -28,6 +28,12 @@ const flexibleTablePath = vi.hoisted(
   () => "#lib/components/app/flexible-table.svelte" as const
 );
 
+const selectPath = vi.hoisted(
+  () => "#lib/components/ui/select/index.js" as const
+);
+
+const selectStub = Object.assign(() => ({}), SvelteComponent);
+
 vi.mock(import("$app/forms"), () => ({
   enhance: () => ({ destroy: () => {} }),
 }));
@@ -75,6 +81,14 @@ vi.mock(import("#lib/admin/components/page-header.svelte"), () => ({
 
 vi.mock(import(flexibleTablePath), () => ({
   default: TableStub,
+}));
+
+vi.mock(import(selectPath), () => ({
+  Root: selectStub,
+  Trigger: selectStub,
+  Value: selectStub,
+  Content: selectStub,
+  Item: selectStub,
 }));
 
 interface ActorInput {

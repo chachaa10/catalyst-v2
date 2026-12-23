@@ -142,7 +142,7 @@
 				</Field>
 
 				<Field>
-					<FieldLabel for="reason">Reason</FieldLabel>
+					<FieldLabel for="reason">Reason (optional)</FieldLabel>
 					<Textarea id="reason" name="reason" rows={2} placeholder="Reason for the handoff" />
 				</Field>
 

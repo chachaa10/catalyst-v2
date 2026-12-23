@@ -40,7 +40,7 @@ const failFor = (cause: unknown) =>
 const bulkFieldLabels = {
   adviserId: "Choose an adviser.",
   ids: "Choose at least one section course.",
-  reason: "Handoff reason",
+  reason: "reason",
 } satisfies Record<string, string>;
 
 const bulkFieldOrder = ["adviserId", "ids", "reason"] as const;
