@@ -903,16 +903,28 @@ const createPortalPlacement = async (
 
   const adviserId = adviserIdResult.success;
 
+  const cohortSetting = await client.programCohortSettings.findUnique({
+    where: {
+      termId_programId: {
+        programId,
+        termId: decodedEnrollment.termId,
+      },
+    },
+  });
+
   const createdRow = await client.placement.create({
     data: {
       adviserId,
       applicationId: input.application.id,
       companyId: input.application.posting.companyId,
+      creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
       enrollmentId: decodedEnrollment.id,
+      pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
       positionTitle: input.application.posting.positionTitle,
       postingId: input.application.posting.id,
       programId,
-      requiredHoursSnapshot: program.requiredHoursDefault,
+      requiredHoursSnapshot:
+        cohortSetting?.requiredHours ?? program.requiredHoursDefault,
       schedule: input.application.posting.schedule,
       slug: randomUUID(),
       source: "internal",
@@ -1086,15 +1098,27 @@ const placementForOutside = async (
 
   const adviserId = adviserIdResult.success;
 
+  const cohortSetting = await client.programCohortSettings.findUnique({
+    where: {
+      termId_programId: {
+        programId: enrollment.programId,
+        termId: enrollment.termId,
+      },
+    },
+  });
+
   const createdRow = await client.placement.create({
     data: {
       adviserId,
       companyId: company.id,
+      creditCeilingHoursSnapshot: cohortSetting?.creditCeilingHours ?? null,
       enrollmentId: enrollment.id,
       externalRequestId: external.id,
+      pefThresholdHoursSnapshot: cohortSetting?.pefThresholdHours ?? null,
       positionTitle: "On-the-Job Training",
       programId: enrollment.programId,
-      requiredHoursSnapshot: enrollment.program.requiredHoursDefault,
+      requiredHoursSnapshot:
+        cohortSetting?.requiredHours ?? enrollment.program.requiredHoursDefault,
       sectionId: enrollment.sectionId,
       slug: randomUUID(),
       source: "external",

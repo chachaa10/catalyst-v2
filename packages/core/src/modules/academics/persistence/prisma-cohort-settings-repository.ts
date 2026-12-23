@@ -266,42 +266,13 @@ const validateSetting = (row: SettingRow) =>
     requiredHours: row.requiredHours,
   });
 
-const ensureSettingsForTerm: (
+const configuredSettingsForTerm: (
   db: Tx,
-  term: TermRecord,
-  actorId: bigint
+  term: TermRecord
 ) => Promise<Result.Result<readonly SettingRow[], CohortError>> = async (
   db,
-  term,
-  actorId
-) => {
-  const programs = await db.program.findMany({
-    where: {
-      archivedAt: null,
-      institutionId: term.institutionId,
-      status: "active",
-    },
-  });
-
-  await sequential(programs, async (program) => {
-    await db.programCohortSettings.upsert({
-      create: {
-        createdById: actorId,
-        creditCeilingHours: null,
-        pefThresholdHours: program.requiredHoursDefault,
-        programId: program.id,
-        requiredHours: program.requiredHoursDefault,
-        slug: `${term.code}:${program.abbreviation}:${randomUUID()}`,
-        termId: term.id,
-        updatedById: actorId,
-      },
-      update: {},
-      where: { termId_programId: { programId: program.id, termId: term.id } },
-    });
-  });
-
-  return await listSettings(db, term.id);
-};
+  term
+) => await listSettings(db, term.id);
 
 const hoursDiff = (before: SettingRow, after: SettingRow) => {
   const changes: string[] = [];
@@ -412,11 +383,7 @@ const lockTermSettings: (
     CohortError
   >
 > = async (db, input) => {
-  const settingsResult = await ensureSettingsForTerm(
-    db,
-    input.term,
-    input.actorBigInt
-  );
+  const settingsResult = await configuredSettingsForTerm(db, input.term);
 
   if (Result.isFailure(settingsResult)) {
     return failWith(settingsResult.failure);
@@ -759,6 +726,7 @@ const copySettingsIntoTarget: (
     sourceSettings: readonly SettingRow[];
     target: TermRecord;
     targetSettings: readonly SettingRow[];
+    actorRole: string;
   }
 ) => Promise<Result.Result<number, CohortError>> = async (db, input) => {
   const targetByProgram = new Map(
@@ -778,6 +746,28 @@ const copySettingsIntoTarget: (
             "Locked cohort hours cannot be changed through a term copy."
           )
         );
+      }
+
+      if (
+        existing !== undefined &&
+        existing.overrideById !== null &&
+        input.actorRole === "admin"
+      ) {
+        const owner = await db.adviserAssignment.findFirst({
+          where: {
+            programId: existing.programId,
+            status: "active",
+            termId: input.target.id,
+          },
+        });
+
+        if (owner !== null && owner.adviserId === existing.overrideById) {
+          return failWith(
+            cohortConflictError(
+              "The assigned Adviser owns these cohort limits. Ask the Adviser to update the copied values."
+            )
+          );
+        }
       }
 
       const data = settingUpsertDataFor(setting, input.actor.id);
@@ -1602,6 +1592,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const settingsOutcome = await copySettingsIntoTarget(db, {
           actor: actorResult.success,
+          actorRole: input.actorRole,
           sourceSettings,
           target,
           targetSettings,

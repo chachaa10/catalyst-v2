@@ -33,6 +33,7 @@ import {
 } from "./application-row-schemas";
 import {
   activeEnrollmentFor,
+  cohortSnapshotFor,
   freeSlotsForPosting,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -701,17 +702,25 @@ export const acceptStudentOffer = async (
 
     const outstandingRequests = decodedRequests.success;
 
+    const cohortSnapshot = await cohortSnapshotFor(
+      tx,
+      enrollment,
+      requiredHours
+    );
+
     const placement = await tx.placement.create({
       data: {
         adviserId,
         applicationId: offer.applicationId,
         companyId: posting.companyId,
         confirmedAt: input.now,
+        creditCeilingHoursSnapshot: cohortSnapshot.creditCeilingHoursSnapshot,
         enrollmentId: enrollment.id,
+        pefThresholdHoursSnapshot: cohortSnapshot.pefThresholdHoursSnapshot,
         positionTitle: posting.positionTitle,
         postingId: posting.id,
         programId: enrollment.programId,
-        requiredHoursSnapshot: requiredHours,
+        requiredHoursSnapshot: cohortSnapshot.requiredHoursSnapshot,
         schedule: posting.schedule,
         sectionId: enrollment.sectionId,
         slug: randomUUID(),

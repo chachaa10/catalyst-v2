@@ -47,32 +47,6 @@ ALTER TABLE "placements"
   ADD COLUMN "pef_threshold_hours_snapshot" INTEGER,
   ADD COLUMN "credit_ceiling_hours_snapshot" INTEGER;
 
-INSERT INTO "program_cohort_settings" (
-  "slug", "term_id", "program_id", "required_hours", "pef_threshold_hours",
-  "credit_ceiling_hours", "locked_at", "created_by_id"
-)
-SELECT
-  LEFT(t."code" || ':' || p."abbreviation", 160),
-  t."id",
-  p."id",
-  p."required_hours_default",
-  p."required_hours_default",
-  NULL,
-  CASE WHEN t."status" = 'active' THEN CURRENT_TIMESTAMP ELSE NULL END,
-  COALESCE(t."created_by_id", p."created_by_id", (SELECT "id" FROM "users" WHERE "role" = 'admin' AND "status" = 'active' LIMIT 1))
-FROM "academic_terms" t
-CROSS JOIN "programs" p
-WHERE t."status" IN ('upcoming', 'active')
-  AND p."status" = 'active'
-  AND p."archived_at" IS NULL
-  AND t."archived_at" IS NULL
-  AND (t."created_by_id" IS NOT NULL OR p."created_by_id" IS NOT NULL OR EXISTS (SELECT 1 FROM "users" WHERE "role" = 'admin' AND "status" = 'active'))
-ON CONFLICT ("term_id", "program_id") DO NOTHING;
-
-UPDATE "placements" pl
-SET "pef_threshold_hours_snapshot" = pl."required_hours_snapshot"
-WHERE pl."pef_threshold_hours_snapshot" IS NULL;
-
 CREATE UNIQUE INDEX IF NOT EXISTS "uq_one_active_program_adviser"
   ON "adviser_assignments"("term_id", "program_id")
   WHERE "status" = 'active' AND "program_id" IS NOT NULL AND "section_id" IS NULL;

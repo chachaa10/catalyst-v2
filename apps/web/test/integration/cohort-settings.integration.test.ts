@@ -1,26 +1,21 @@
-import { createSection, createTerm } from "@catalyst-v2/core/academics";
-import type { Actor } from "@catalyst-v2/core/identity";
-import type { AppServices } from "@catalyst-v2/core/layers";
-import type { Database } from "@catalyst-v2/db";
-import type { CohortSettingsRepository } from "@core/modules/academics/application/cohort-settings";
 import {
+  copyTerm,
+  createSection,
+  createTerm,
   getCohortSettings,
   listCohortSettings,
   lockCohortSettings,
+  overrideTermState,
+  previewTermCopy,
+  runScheduledTransitions,
+  scheduleTermTransitions,
   setAdviserCohortSettings,
   setRequiredHours,
   snapshotPlacementCohort,
-} from "@core/modules/academics/application/cohort-settings";
-import {
-  copyTerm,
-  previewTermCopy,
-} from "@core/modules/academics/application/term-copy";
-import {
-  overrideTermState,
-  runScheduledTransitions,
-  scheduleTermTransitions,
-} from "@core/modules/academics/application/term-scheduler";
-import { withCohortSettingsRepository } from "@core/modules/academics/persistence/prisma-cohort-settings-repository";
+} from "@catalyst-v2/core/academics";
+import type { Actor } from "@catalyst-v2/core/identity";
+import type { AppServices } from "@catalyst-v2/core/layers";
+import type { Database } from "@catalyst-v2/db";
 import type { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -34,8 +29,8 @@ import {
 
 const run = async <A, E>(
   execute: TestSuite["run"],
-  effect: Effect.Effect<A, E, AppServices | CohortSettingsRepository>
-) => await execute(withCohortSettingsRepository(effect));
+  effect: Effect.Effect<A, E, AppServices>
+) => await execute(effect);
 
 const seedProgramAndAdviser = async (
   db: Database,
@@ -901,6 +896,122 @@ describe("cohort settings, term copying and scheduled transitions", () => {
           pefThresholdHours: 430,
           requiredHours: 486,
         },
+      });
+    });
+  });
+
+  it("does not create implicit hours and protects Adviser-owned limits during term copy", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const adminRow = await db.user.findFirstOrThrow({
+        where: { email: "ada-admin@test.local" },
+      });
+
+      const unconfigured = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const unconfiguredRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: unconfigured.id },
+      });
+
+      await run(
+        execute,
+        overrideTermState({
+          actor,
+          note: "Admin opened the intake.",
+          state: "active",
+          termId: unconfigured.id,
+        })
+      );
+
+      const implicitCount = await db.programCohortSettings.count({
+        where: { termId: unconfiguredRow.id },
+      });
+
+      const source = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-05-31",
+          semester: "second",
+          startsAt: "2028-01-11",
+          state: "planned",
+        })
+      );
+
+      const target = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-12-18",
+          semester: "first",
+          startsAt: "2028-08-16",
+          state: "planned",
+        })
+      );
+
+      const targetRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: target.id },
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: source.id,
+        })
+      );
+      await assignProgramAdviser(db, {
+        adviserId: BigInt(adviserActor.userId),
+        assignedById: adminRow.id,
+        programId: program.id,
+        termId: targetRow.id,
+      });
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "Approved BSIS ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: target.id,
+        })
+      );
+
+      const blockedCopy = await run(
+        execute,
+        outcomeOf(
+          copyTerm({
+            actor,
+            sourceTermId: source.id,
+            targetTermId: target.id,
+          })
+        )
+      );
+
+      expect({
+        blockedCopyCode: blockedCopy.code,
+        implicitCount,
+      }).toStrictEqual({
+        blockedCopyCode: "CONFLICT",
+        implicitCount: 0,
       });
     });
   });
