@@ -51,6 +51,16 @@ export type {
 
 export type { ProfileFieldErrorReason } from "./domain/profile";
 
+export type { CorrectionEmailVerification } from "./domain/correction-email";
+
+export {
+  correctionEmailIdentifierFor,
+  correctionEmailIdentifierPrefix,
+  correctionEmailTokenTtlMs,
+  createCorrectionEmailVerification,
+  isCorrectionEmailToken,
+} from "./domain/correction-email";
+
 export type {
   AccountCorrectionRow,
   CorrectionCurrentValues,
