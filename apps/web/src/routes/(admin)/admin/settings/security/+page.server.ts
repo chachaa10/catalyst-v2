@@ -68,6 +68,7 @@ const failWithPasswordErrors = (cause: unknown, values: PasswordValues) => {
   return fail(400, {
     error: sentences.join(" ") || humanizeError(cause),
     fieldErrors,
+    formName: "changePassword",
   });
 };
 
@@ -137,6 +138,7 @@ const recover = async (headers: Headers, formData: FormData) => {
     return fail(400, {
       error: Object.values(missing).join(" ") || "Enter the recovery details.",
       fieldErrors: missing,
+      formName: "assistedRecovery",
     });
   }
 
@@ -153,6 +155,7 @@ const recover = async (headers: Headers, formData: FormData) => {
         code: "totpCode",
         password: "adminPassword",
       }),
+      formName: "assistedRecovery",
     });
   }
 
@@ -168,6 +171,7 @@ const recover = async (headers: Headers, formData: FormData) => {
       fieldErrors: {
         recoveryEmail: "This account is ineligible for assisted recovery.",
       },
+      formName: "assistedRecovery",
     });
   }
 
@@ -237,6 +241,7 @@ export const actions = {
       return fail(400, {
         error: Object.values(fieldErrors).join(" "),
         fieldErrors,
+        formName: "recoveryCodes",
         recoveryCodes: undefined,
         recoveryIntent: intent,
         replaced: false,
@@ -256,6 +261,7 @@ export const actions = {
           code: "totpCode",
           password: "currentPassword",
         }),
+        formName: "recoveryCodes",
         recoveryCodes: undefined,
         recoveryIntent: intent,
         replaced: false,
@@ -275,6 +281,7 @@ export const actions = {
         return fail(400, {
           error: "We could not replace your recovery codes. Try again.",
           fieldErrors: {},
+          formName: "recoveryCodes",
           recoveryCodes: undefined,
           recoveryIntent: intent,
           replaced: false,

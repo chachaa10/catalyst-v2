@@ -295,7 +295,7 @@ test.describe("admin decisions", () => {
     ).toBeVisible();
 
     await page
-      .getByRole("combobox", { name: "New company manager", exact: true })
+      .getByRole("combobox", { name: "New Company Auditor", exact: true })
       .click();
     await page
       .getByRole("option", { name: DEC_MANAGER_BETA_NAME, exact: true })
