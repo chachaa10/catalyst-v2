@@ -26,6 +26,7 @@ export {
   createTermSchema,
   createSectionSchema,
   createSectionCourseSchema,
+  assignProgramAdviserSchema,
   assignSectionCourseSchema,
   setProgramHoursTargetSchema,
   setProgramOjtStartSchema,
@@ -45,6 +46,7 @@ export type {
   BulkReassignAdvisersPayload,
   CreateSectionPayload,
   CreateSectionCoursePayload,
+  AssignProgramAdviserPayload,
   AssignSectionCoursePayload,
   SetProgramHoursTargetPayload,
   SetProgramOjtStartPayload,
@@ -82,9 +84,13 @@ export {
 
 export {
   archiveSectionCourse,
+  assignProgramAdviser,
   createSectionCourse,
   getSectionCourse,
+  handoffProgramAdviser,
   listAdvisers,
+  listAssignedCohorts,
+  listProgramAdvisers,
   listSectionCourses,
   reassignAdviser,
   reassignAdvisers,
@@ -92,6 +98,41 @@ export {
 } from "./application/section-courses";
 
 export { getCatalog } from "./application/catalog";
+
+export {
+  CohortError,
+  cohortConflictError,
+  cohortDatabaseError,
+  cohortForbiddenError,
+  cohortNotFoundError,
+  cohortValidationError,
+  isCohortError,
+  validateCohortHours,
+} from "./application/errors/cohort-errors";
+
+export type {
+  CohortField,
+  CohortFieldIssue,
+} from "./application/errors/cohort-errors";
+
+export {
+  CohortSettingsRepository,
+  getCohortSettings,
+  listCohortSettings,
+  lockCohortSettings,
+  setAdviserCohortSettings,
+  setRequiredHours,
+  snapshotPlacementCohort,
+  validateCohortSchedule,
+} from "./application/cohort-settings";
+
+export { copyTerm, previewTermCopy } from "./application/term-copy";
+
+export {
+  overrideTermState,
+  runScheduledTransitions,
+  scheduleTermTransitions,
+} from "./application/term-scheduler";
 
 export { assignSectionCourse } from "./application/enrollment";
 
@@ -126,6 +167,12 @@ export {
 } from "./domain/school-days";
 
 export type { SchoolCalendar, SchoolTermRange } from "./domain/school-days";
+
+export type {
+  AdviserScopeKey,
+  AssignProgramAdviserInput,
+  ProgramAdviserAssignment,
+} from "./application/ports/academics-repository";
 
 export type {
   AdviserOption,

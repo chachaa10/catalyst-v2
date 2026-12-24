@@ -8,8 +8,10 @@ import {
   seedRecAdviser2Fixture,
 } from "./admin-record-actions.fixture";
 import {
+  E2E_PROGRAM_CODE,
   E2E_PROGRAM_NAME,
   E2E_TERM_CODE,
+  E2E_TERM_NAME,
   gotoSettled,
   signInAsAdmin,
 } from "./admin.fixture";
@@ -18,6 +20,8 @@ import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 const REC_TERM_NAME = "2055-2056 A.Y. First Semester";
 const REC_TERM_CODE = "2055-2056-1st";
 const REC_SECTION_CODE = "BSCE3R";
+const REC_COVERAGE_LABEL = `${E2E_PROGRAM_CODE} · ${E2E_TERM_CODE}`;
+const HANDOFF_REASON = "Planned adviser handoff for this term.";
 const ORIGINAL_ADVISER_NAME = "E2E Adviser";
 
 const pickOption = async (
@@ -54,18 +58,21 @@ const runConfirmAction = async (
 };
 
 const openCurrentSectionCourse = async (page: Page) => {
-  await gotoSettled(page, `/admin/section-courses?search=${REC_SECTION_CODE}`);
+  await gotoSettled(page, `/admin/section-courses?search=${E2E_TERM_CODE}`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("link", { name: REC_SECTION_CODE, exact: true }).click();
+  await page
+    .getByRole("link", { name: REC_COVERAGE_LABEL, exact: true })
+    .click();
   await page.waitForURL(/\/admin\/section-courses\/[^/]+$/u);
   await page.waitForLoadState("networkidle");
   await expect(
-    page.getByRole("heading", { name: REC_SECTION_CODE, exact: true })
+    page.getByRole("heading", { name: REC_COVERAGE_LABEL, exact: true })
   ).toBeVisible();
 };
 
 const reassignAdviserOnDetail = async (page: Page, optionLabel: string) => {
   await pickOption(page, "Adviser", optionLabel, true);
+  await page.getByLabel("Reason", { exact: true }).fill(HANDOFF_REASON);
   await page
     .getByRole("button", { name: "Reassign adviser", exact: true })
     .click();
@@ -84,23 +91,39 @@ test.describe("admin record actions", () => {
 
   test("term detail archive and restore round trip", async ({ page }) => {
     await signInAsAdmin(page);
-    await gotoSettled(page, "/admin/terms/new");
+    await gotoSettled(page, `/admin/terms?search=${REC_TERM_CODE}`);
     await page.waitForLoadState("networkidle");
 
-    await page.getByLabel("Start date", { exact: true }).fill("2055-08-17");
-    await page.getByLabel("End date", { exact: true }).fill("2055-12-18");
-    await pickOption(page, "Semester", "First Semester", true);
-    await pickOption(page, "State", "Planned", true);
+    const existingTerm = page.getByRole("link", {
+      name: REC_TERM_NAME,
+      exact: true,
+    });
 
-    await expect(page.getByText(REC_TERM_NAME, { exact: true })).toBeVisible();
-    await expect(page.getByText(REC_TERM_CODE, { exact: true })).toBeVisible();
+    if ((await existingTerm.count()) === 0) {
+      await gotoSettled(page, "/admin/terms/new");
+      await page.waitForLoadState("networkidle");
 
-    await page
-      .getByRole("button", { name: "Create term", exact: true })
-      .click();
-    await page.waitForURL("**/admin/terms");
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByText("Term created", { exact: true })).toBeVisible();
+      await page.getByLabel("Start date", { exact: true }).fill("2055-08-17");
+      await page.getByLabel("End date", { exact: true }).fill("2055-12-18");
+      await pickOption(page, "Semester", "First Semester", true);
+      await pickOption(page, "State", "Planned", true);
+
+      await expect(
+        page.getByText(REC_TERM_NAME, { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText(REC_TERM_CODE, { exact: true })
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: "Create term", exact: true })
+        .click();
+      await page.waitForURL("**/admin/terms");
+      await page.waitForLoadState("networkidle");
+      await expect(
+        page.getByText("Term created", { exact: true })
+      ).toBeVisible();
+    }
 
     await page.getByRole("link", { name: REC_TERM_NAME, exact: true }).click();
     await page.waitForURL(/\/admin\/terms\/[^/]+$/u);
@@ -331,8 +354,8 @@ test.describe("admin record actions", () => {
       page.getByRole("heading", { name: "New section course", exact: true })
     ).toBeVisible();
 
-    await pickOption(page, "Section", new RegExp(REC_SECTION_CODE, "u"));
-    await pickOption(page, "Course", /OJT/u);
+    await pickOption(page, "Program", E2E_PROGRAM_NAME);
+    await pickOption(page, "Term", E2E_TERM_NAME);
     await pickOption(page, "Adviser", ORIGINAL_ADVISER_OPTION_LABEL, true);
 
     await page
@@ -341,10 +364,10 @@ test.describe("admin record actions", () => {
     await page.waitForURL(/\/admin\/section-courses\/[^/]+$/u);
     await page.waitForLoadState("networkidle");
     await expect(
-      page.getByText("Section course created", { exact: true })
+      page.getByText("Program adviser assigned", { exact: true })
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: REC_SECTION_CODE, exact: true })
+      page.getByRole("heading", { name: REC_COVERAGE_LABEL, exact: true })
     ).toBeVisible();
     await expect(
       page.getByText(`Adviser ${ORIGINAL_ADVISER_NAME}`, { exact: true })
@@ -355,7 +378,7 @@ test.describe("admin record actions", () => {
       `Adviser: ${ORIGINAL_ADVISER_NAME} → ${REC_ADVISER2_NAME}`
     );
     await expect(
-      page.getByRole("heading", { name: REC_SECTION_CODE, exact: true })
+      page.getByRole("heading", { name: REC_COVERAGE_LABEL, exact: true })
     ).toBeVisible();
     await expect(
       page.getByText(`Adviser ${REC_ADVISER2_NAME}`, { exact: true })
@@ -432,21 +455,21 @@ test.describe("admin record actions", () => {
     await signInAsAdmin(page);
 
     const bulkReassign = async (optionLabel: string) => {
-      await gotoSettled(
-        page,
-        `/admin/section-courses?search=${REC_SECTION_CODE}`
-      );
+      await gotoSettled(page, `/admin/section-courses?search=${E2E_TERM_CODE}`);
       await page.waitForLoadState("networkidle");
 
-      const row = page.getByRole("row").filter({ hasText: REC_SECTION_CODE });
+      const row = page.getByRole("row").filter({ hasText: REC_COVERAGE_LABEL });
 
       await expect(row).toBeVisible();
       await row.getByRole("checkbox").click();
       await expect(
-        page.getByText("1 of 1 row(s) selected.", { exact: true })
+        page.getByText(/^1 of \d+ row\(s\) selected\.$/u)
       ).toBeVisible();
 
       await pickOption(page, "Adviser", optionLabel, true);
+      await page
+        .getByLabel("Reason (optional)", { exact: true })
+        .fill(HANDOFF_REASON);
       await page
         .getByRole("button", {
           name: "Reassign selected advisers",
@@ -465,15 +488,12 @@ test.describe("admin record actions", () => {
 
     await bulkReassign(REC_ADVISER2_OPTION_LABEL);
 
-    await gotoSettled(
-      page,
-      `/admin/section-courses?search=${REC_SECTION_CODE}`
-    );
+    await gotoSettled(page, `/admin/section-courses?search=${E2E_TERM_CODE}`);
     await page.waitForLoadState("networkidle");
 
     const reassignedRow = page
       .getByRole("row")
-      .filter({ hasText: REC_SECTION_CODE });
+      .filter({ hasText: REC_COVERAGE_LABEL });
 
     await expect(reassignedRow).toBeVisible();
     await expect(reassignedRow).toContainText(REC_ADVISER2_NAME);
@@ -483,15 +503,12 @@ test.describe("admin record actions", () => {
 
     await bulkReassign(ORIGINAL_ADVISER_OPTION_LABEL);
 
-    await gotoSettled(
-      page,
-      `/admin/section-courses?search=${REC_SECTION_CODE}`
-    );
+    await gotoSettled(page, `/admin/section-courses?search=${E2E_TERM_CODE}`);
     await page.waitForLoadState("networkidle");
 
     const restoredRow = page
       .getByRole("row")
-      .filter({ hasText: REC_SECTION_CODE });
+      .filter({ hasText: REC_COVERAGE_LABEL });
 
     await expect(restoredRow).toBeVisible();
     await expect(restoredRow).toContainText(ORIGINAL_ADVISER_NAME);

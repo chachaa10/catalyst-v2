@@ -6,6 +6,7 @@ import {
   E2E_ADMIN_PASSWORD,
   E2E_PROGRAM_CODE,
   E2E_SECTION_CODE,
+  E2E_TERM_NAME,
   gotoSettled,
   signInAsAdmin,
   signInWith,
@@ -139,7 +140,7 @@ const sidebarLinks = [
 test.describe("admin import, security, and shell", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("admin previews and saves a student CSV import, then finds the student", async ({
+  test("admin previews a student CSV import and rejects the entire batch when one row is invalid", async ({
     page,
   }) => {
     await signInAsAdmin(page);
@@ -150,11 +151,16 @@ test.describe("admin import, security, and shell", () => {
       page.getByRole("heading", { name: "Import students", exact: true })
     ).toBeVisible();
     await expect(
-      page.getByText(
-        "The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email.",
-        { exact: true }
-      )
+      page.getByRole("link", { name: "Download CSV template", exact: true })
     ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Download XLSX template", exact: true })
+    ).toBeVisible();
+
+    await page.getByLabel("Academic term", { exact: true }).click();
+    await page
+      .getByRole("option", { name: E2E_TERM_NAME, exact: true })
+      .click();
 
     await attachImportFile(page);
     await page
@@ -171,11 +177,6 @@ test.describe("admin import, security, and shell", () => {
       )
     ).toBeVisible();
     await expect(
-      page.getByText(
-        /Created 1 · Updated 0 · Failed 1 · Valid 1|Created 0 · Updated 1 · Failed 1 · Valid 1/u
-      )
-    ).toBeVisible();
-    await expect(
       page.getByText(`Line 3 · ${IMPORT_INVALID_ID}: ${IMPORT_INVALID_ERROR}`, {
         exact: true,
       })
@@ -185,49 +186,29 @@ test.describe("admin import, security, and shell", () => {
       .getByRole("row")
       .filter({ hasText: IMPORT_STUDENT_ID });
 
-    await expect(validRow).toBeVisible();
-    await expect(validRow).toContainText("2");
-    await expect(validRow).toContainText(IMPORT_STUDENT_ID);
-    await expect(validRow).toContainText(/Created|Updated/u);
-    await expect(validRow).toContainText("No errors");
-
     const invalidRow = page
       .getByRole("row")
       .filter({ hasText: IMPORT_INVALID_ID });
 
-    await expect(invalidRow).toBeVisible();
-    await expect(invalidRow).toContainText("3");
-    await expect(invalidRow).toContainText(IMPORT_INVALID_ID);
+    await expect(validRow).toContainText("New");
+    await expect(validRow).toContainText("No errors");
+    await expect(invalidRow).toContainText("Invalid");
     await expect(invalidRow).toContainText("Failed");
     await expect(invalidRow).toContainText(IMPORT_INVALID_ERROR);
 
-    await attachImportFile(page);
     await page
-      .getByRole("button", { name: "Save import", exact: true })
+      .getByRole("button", { name: "Confirm and save import", exact: true })
       .click();
 
     await expect(
-      page.getByRole("heading", { name: "Import saved", exact: true })
+      page.getByRole("heading", { name: "Import rejected", exact: true })
     ).toBeVisible();
     await expect(
       page.getByText(
-        "2 rows read. 1 ready. 1 failed. 0 duplicate student IDs.",
+        "Correct every invalid or duplicate row before saving this batch.",
         { exact: true }
       )
     ).toBeVisible();
-    await expect(
-      page.getByText(
-        /Created 1 · Updated 0 · Failed 1 · Valid 1|Created 0 · Updated 1 · Failed 1 · Valid 1/u
-      )
-    ).toBeVisible();
-    await expect(
-      page.getByText(`Line 3 · ${IMPORT_INVALID_ID}: ${IMPORT_INVALID_ERROR}`, {
-        exact: true,
-      })
-    ).toBeVisible();
-    await expect(validRow).toContainText(/Created|Updated/u);
-    await expect(validRow).toContainText("No errors");
-    await expect(invalidRow).toContainText(IMPORT_INVALID_ERROR);
 
     await gotoSettled(page, "/admin/students");
     await page.waitForLoadState("networkidle");
@@ -237,14 +218,9 @@ test.describe("admin import, security, and shell", () => {
     await search.press("Enter");
     await page.waitForLoadState("networkidle");
 
-    const studentRow = page.getByRole("row", {
-      name: /ImportProbe E2EImport/u,
-    });
-
-    await expect(studentRow).toBeVisible();
-    await expect(studentRow).toContainText(IMPORT_STUDENT_ID);
-    await expect(studentRow).toContainText("ImportProbe E2EImport");
-    await expect(studentRow).toContainText(IMPORT_STUDENT_EMAIL);
+    await expect(
+      page.getByRole("row", { name: /ImportProbe E2EImport/u })
+    ).toHaveCount(0);
     await expect(page.getByRole("row", { name: /ImportInvalid/u })).toHaveCount(
       0
     );

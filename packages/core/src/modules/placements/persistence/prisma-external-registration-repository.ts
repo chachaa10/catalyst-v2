@@ -1386,7 +1386,29 @@ interface ConfirmationEnrollment {
   program: { requiredHoursDefault: number };
   programId: bigint;
   sectionId: bigint | null;
+  termId: bigint;
 }
+
+const cohortSnapshotFor = async (
+  tx: TransactionClient,
+  enrollment: ConfirmationEnrollment
+) => {
+  const setting = await tx.programCohortSettings.findUnique({
+    where: {
+      termId_programId: {
+        programId: enrollment.programId,
+        termId: enrollment.termId,
+      },
+    },
+  });
+
+  return {
+    creditCeilingHoursSnapshot: setting?.creditCeilingHours ?? null,
+    pefThresholdHoursSnapshot: setting?.pefThresholdHours ?? null,
+    requiredHoursSnapshot:
+      setting?.requiredHours ?? enrollment.program.requiredHoursDefault,
+  };
+};
 
 interface ConfirmationAdviser {
   adviser: { name: string } | null;
@@ -2236,16 +2258,20 @@ const createConfirmedPlacement = async (
   adviserId: bigint | null,
   confirmedAt: Date
 ) => {
+  const cohortSnapshot = await cohortSnapshotFor(tx, decodedEnrollment);
+
   const placementRow = await tx.placement.create({
     data: {
       adviserId,
       companyId: request.company.id,
       confirmedAt,
+      creditCeilingHoursSnapshot: cohortSnapshot.creditCeilingHoursSnapshot,
       enrollmentId: decodedEnrollment.id,
       externalRequestId: request.id,
+      pefThresholdHoursSnapshot: cohortSnapshot.pefThresholdHoursSnapshot,
       positionTitle: request.positionTitle,
       programId: decodedEnrollment.programId,
-      requiredHoursSnapshot: decodedEnrollment.program.requiredHoursDefault,
+      requiredHoursSnapshot: cohortSnapshot.requiredHoursSnapshot,
       schedule: request.schedule,
       sectionId: decodedEnrollment.sectionId,
       slug: randomUUID(),

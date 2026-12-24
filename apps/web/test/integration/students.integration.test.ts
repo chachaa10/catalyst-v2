@@ -509,7 +509,12 @@ describe("students through the students facade", () => {
       ].join("\n");
 
       const preview = await suite.run(
-        previewStudentImport({ actor: setup.actor, csv })
+        previewStudentImport({
+          actor: setup.actor,
+          content: csv,
+          format: "csv",
+          termCode: setup.term.code,
+        })
       );
 
       expect({
@@ -520,6 +525,7 @@ describe("students through the students facade", () => {
         failed: 0,
         rows: [
           {
+            classification: "new",
             errors: [],
             line: 2,
             status: "created",
@@ -530,20 +536,29 @@ describe("students through the students facade", () => {
       });
 
       const imported = await suite.run(
-        importStudents({ actor: setup.actor, csv })
+        importStudents({
+          actor: setup.actor,
+          content: csv,
+          format: "csv",
+          previewDigest: preview.digest,
+          termCode: setup.term.code,
+        })
       );
 
       expect({
+        committed: imported.committed,
         created: imported.created,
         failed: imported.failed,
         rows: imported.rows,
         skipped: imported.skipped,
         updated: imported.updated,
       }).toStrictEqual({
+        committed: true,
         created: 1,
         failed: 0,
         rows: [
           {
+            classification: "new",
             errors: [],
             line: 2,
             status: "created",
@@ -718,7 +733,7 @@ describe("students through the students facade", () => {
     });
   });
 
-  it("skips the second row when an email appears twice in one import file", async () => {
+  it("rejects the entire batch when an email appears twice in one import file", async () => {
     await withTestDatabase(async (suite) => {
       const setup = await setupPrerequisites(suite);
 
@@ -729,7 +744,12 @@ describe("students through the students facade", () => {
       ].join("\n");
 
       const preview = await suite.run(
-        previewStudentImport({ actor: setup.actor, csv })
+        previewStudentImport({
+          actor: setup.actor,
+          content: csv,
+          format: "csv",
+          termCode: setup.term.code,
+        })
       );
 
       expect({
@@ -740,12 +760,14 @@ describe("students through the students facade", () => {
         failed: 1,
         rows: [
           {
+            classification: "new",
             errors: [],
             line: 2,
             status: "created",
             studentId: "20270003",
           },
           {
+            classification: "duplicate",
             errors: ["This email appears twice in the file."],
             line: 3,
             status: "skipped",
@@ -756,22 +778,28 @@ describe("students through the students facade", () => {
       });
 
       const imported = await suite.run(
-        importStudents({ actor: setup.actor, csv })
+        importStudents({
+          actor: setup.actor,
+          content: csv,
+          format: "csv",
+          previewDigest: preview.digest,
+          termCode: setup.term.code,
+        })
       );
 
       expect({
-        created: imported.created,
-        failed: imported.failed,
-        skipped: imported.skipped,
+        committed: imported.committed,
+        gateReason: imported.gateReason,
       }).toStrictEqual({
-        created: 1,
-        failed: 0,
-        skipped: 1,
+        committed: false,
+        gateReason:
+          "Correct every invalid or duplicate row before saving this batch.",
       });
 
       const rows = await suite.run(listStudents({ actor: setup.actor }));
-
-      expect(rows.map((row) => row.studentId)).toStrictEqual(["20270003"]);
+      expect(rows).toHaveLength(0);
+      await expect(suite.db.job.count()).resolves.toBe(0);
+      await expect(suite.db.enrollment.count()).resolves.toBe(0);
     });
   });
 

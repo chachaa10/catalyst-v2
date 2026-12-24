@@ -142,8 +142,8 @@
 				</Field>
 
 				<Field>
-					<FieldLabel for="reason">Reason (optional)</FieldLabel>
-					<Textarea id="reason" name="reason" rows={2} placeholder="Optional reason for the audit log" />
+					<FieldLabel for="reason">Reason</FieldLabel>
+					<Textarea id="reason" name="reason" rows={2} placeholder="Reason for the handoff" />
 				</Field>
 
 				<div class="border-t border-border pt-4">
@@ -163,7 +163,7 @@
 				<h2 id="course-students-title" class="text-base font-semibold">Students</h2>
 			</div>
 			{#if course.students.length === 0}
-				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this section." />
+				<FeedbackState kind="empty" title="No students enrolled" description="No students are enrolled in this program and term." />
 			{:else}
 				<div class="mt-4">
 					<FlexibleTable

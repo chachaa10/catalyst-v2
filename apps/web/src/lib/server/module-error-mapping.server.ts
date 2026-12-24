@@ -1,4 +1,4 @@
-import { isAcademicsError } from "@catalyst-v2/core/academics";
+import { isAcademicsError, isCohortError } from "@catalyst-v2/core/academics";
 import { isApplicationError } from "@catalyst-v2/core/applications";
 import { isAuditError } from "@catalyst-v2/core/audit";
 import { isDocumentError } from "@catalyst-v2/core/documents";
@@ -16,6 +16,7 @@ import { isVerificationError } from "@catalyst-v2/core/verification";
 
 import {
   mapAcademicsFailure,
+  mapCohortFailure,
   mapOrganizationsFailure,
   mapRequirementsFailure,
 } from "./module-error-mapping/academics.server.js";
@@ -41,17 +42,9 @@ import {
 
 export type { ModuleFailure } from "./module-error-mapping/shared.server.js";
 
-const mapModuleFailureImpl = (cause: unknown) => {
-  if (isApplicationError(cause)) {
-    return mapApplicationFailure(cause);
-  }
-
-  if (isAuditError(cause)) {
-    return mapAuditFailure(cause);
-  }
-
-  if (isNotificationError(cause)) {
-    return mapNotificationFailure(cause);
+const mapAcademicModuleFailure = (cause: unknown) => {
+  if (isCohortError(cause)) {
+    return mapCohortFailure(cause);
   }
 
   if (isAcademicsError(cause)) {
@@ -64,6 +57,28 @@ const mapModuleFailureImpl = (cause: unknown) => {
 
   if (isOrganizationsError(cause)) {
     return mapOrganizationsFailure(cause);
+  }
+
+  return null;
+};
+
+const mapModuleFailureImpl = (cause: unknown) => {
+  const academic = mapAcademicModuleFailure(cause);
+
+  if (academic !== null) {
+    return academic;
+  }
+
+  if (isApplicationError(cause)) {
+    return mapApplicationFailure(cause);
+  }
+
+  if (isAuditError(cause)) {
+    return mapAuditFailure(cause);
+  }
+
+  if (isNotificationError(cause)) {
+    return mapNotificationFailure(cause);
   }
 
   if (isPlacementError(cause)) {

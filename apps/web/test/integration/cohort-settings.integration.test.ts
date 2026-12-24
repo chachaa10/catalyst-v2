@@ -1,0 +1,1018 @@
+import {
+  copyTerm,
+  createSection,
+  createTerm,
+  getCohortSettings,
+  listCohortSettings,
+  lockCohortSettings,
+  overrideTermState,
+  previewTermCopy,
+  runScheduledTransitions,
+  scheduleTermTransitions,
+  setAdviserCohortSettings,
+  setRequiredHours,
+  snapshotPlacementCohort,
+} from "@catalyst-v2/core/academics";
+import type { Actor } from "@catalyst-v2/core/identity";
+import type { AppServices } from "@catalyst-v2/core/layers";
+import type { Database } from "@catalyst-v2/db";
+import type { Effect } from "effect";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+
+import type { TestSuite } from "./harness";
+import {
+  closeTestDatabase,
+  outcomeOf,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
+
+const run = async <A, E>(
+  execute: TestSuite["run"],
+  effect: Effect.Effect<A, E, AppServices>
+) => await execute(effect);
+
+const seedProgramAndAdviser = async (
+  db: Database,
+  institutionId: string,
+  abbreviation = "BSIS"
+) => {
+  const admin = await db.user.findFirstOrThrow({
+    where: { email: "ada-admin@test.local" },
+  });
+
+  const program = await db.program.create({
+    data: {
+      abbreviation,
+      createdById: admin.id,
+      institutionId: BigInt(institutionId),
+      name: `Bachelor of Science in ${abbreviation}`,
+      ojtStartYear: 4,
+      requiredHoursDefault: 486,
+      slug: abbreviation.toLowerCase(),
+      totalYearLevels: 4,
+    },
+  });
+
+  const adviser = await db.user.create({
+    data: {
+      email: `adviser-${abbreviation.toLowerCase()}@test.local`,
+      givenName: "Annie",
+      institutionId: BigInt(institutionId),
+      name: "Annie Adviser",
+      role: "adviser",
+      slug: `adviser-${abbreviation.toLowerCase()}`,
+      status: "active",
+      surname: "Adviser",
+    },
+  });
+
+  const adviserActor: Actor = {
+    assignmentId: adviser.slug,
+    role: "adviser",
+    scopeId: institutionId,
+    scopeType: "institution",
+    userId: String(adviser.id),
+  };
+
+  return { adviser, adviserActor, program };
+};
+
+const assignProgramAdviser = async (
+  db: Database,
+  input: {
+    adviserId: bigint;
+    assignedById: bigint;
+    programId: bigint;
+    termId: bigint;
+  }
+) =>
+  await db.adviserAssignment.create({
+    data: {
+      adviserId: input.adviserId,
+      assignedById: input.assignedById,
+      programId: input.programId,
+      slug: `adviser-${input.termId}-${input.programId}`,
+      status: "active",
+      termId: input.termId,
+    },
+  });
+
+const createPlacementForTerm = async (
+  db: Database,
+  input: {
+    enrollmentId: bigint;
+    institutionId: string;
+    programId: bigint;
+    termId: bigint;
+    studentId: bigint;
+  }
+) => {
+  const student = await db.user.create({
+    data: {
+      email: `student-${input.termId}-${input.studentId}@test.local`,
+      givenName: "Sam",
+      institutionId: BigInt(input.institutionId),
+      name: "Sam Student",
+      role: "student",
+      slug: `student-${input.termId}-${input.studentId}`,
+      status: "active",
+      surname: "Student",
+    },
+  });
+
+  const enrollment = await db.enrollment.create({
+    data: {
+      programId: input.programId,
+      slug: `enrollment-${input.termId}-${student.id}`,
+      studentId: student.id,
+      termId: input.termId,
+      yearLevel: 4,
+    },
+  });
+
+  const company = await db.company.create({
+    data: {
+      address: "Test Address",
+      contactEmail: `company-${input.termId}-${student.id}@test.local`,
+      contactPhone: "09170000000",
+      industry: "Technology",
+      institution: { connect: { id: BigInt(input.institutionId) } },
+      registeredName: `Test Company ${input.termId}`,
+      slug: `company-${input.termId}-${student.id}`,
+      source: "student_submitted",
+      status: "verified",
+    },
+  });
+
+  const placement = await db.placement.create({
+    data: {
+      company: { connect: { id: company.id } },
+      enrollment: { connect: { id: enrollment.id } },
+      positionTitle: "OJT Trainee",
+      program: { connect: { id: input.programId } },
+      requiredHoursSnapshot: 486,
+      slug: `placement-${input.termId}-${student.id}`,
+      source: "internal",
+      student: { connect: { id: student.id } },
+    },
+  });
+
+  return placement;
+};
+
+describe("cohort settings, term copying and scheduled transitions", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("validates required hours, PEF threshold and credit ceiling together with humanized field errors", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const termRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: BigInt(adviserActor.userId),
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: termRow.id,
+      });
+
+      const invalidHours = await run(
+        execute,
+        outcomeOf(
+          setRequiredHours({
+            actor,
+            programId: program.slug,
+            requiredHours: 0,
+            termId: term.id,
+          })
+        )
+      );
+
+      const adminSetHours = await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: term.id,
+        })
+      );
+
+      const adviserDeniedRequiredHours = await run(
+        execute,
+        outcomeOf(
+          setRequiredHours({
+            actor: adviserActor,
+            programId: program.slug,
+            requiredHours: 500,
+            termId: term.id,
+          })
+        )
+      );
+
+      const adminDeniedThresholds = await run(
+        execute,
+        outcomeOf(
+          setAdviserCohortSettings({
+            actor,
+            creditCeilingHours: 500,
+            pefThresholdHours: 430,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const pefAboveRequired = await run(
+        execute,
+        outcomeOf(
+          setAdviserCohortSettings({
+            actor: adviserActor,
+            creditCeilingHours: 600,
+            pefThresholdHours: 490,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const requiredAboveCeiling = await run(
+        execute,
+        outcomeOf(
+          setAdviserCohortSettings({
+            actor: adviserActor,
+            creditCeilingHours: 480,
+            pefThresholdHours: 430,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const configured = await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "BSIS IS 181 official ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      const audits = await db.auditLog.findMany({
+        orderBy: { createdAt: "asc" },
+        where: { entityType: "program_cohort_settings" },
+      });
+
+      expect({
+        adminSetHours: adminSetHours.requiredHours,
+        adviserDeniedRequiredHours: adviserDeniedRequiredHours.code,
+        adminDeniedThresholds: adminDeniedThresholds.code,
+        invalidHours,
+        pefAboveRequired,
+        requiredAboveCeiling,
+        configured: {
+          creditCeilingHours: configured.creditCeilingHours,
+          pefThresholdHours: configured.pefThresholdHours,
+          requiredHours: configured.requiredHours,
+        },
+        hasAuditEvents: audits.length >= 3,
+      }).toStrictEqual({
+        adminSetHours: 486,
+        adviserDeniedRequiredHours: "FORBIDDEN",
+        adminDeniedThresholds: "FORBIDDEN",
+        invalidHours: {
+          code: "VALIDATION",
+          message: "Enter required OJT hours as a positive whole number.",
+        },
+        pefAboveRequired: {
+          code: "VALIDATION",
+          message: "PEF eligibility hours cannot exceed required OJT hours.",
+        },
+        requiredAboveCeiling: {
+          code: "VALIDATION",
+          message: "Required OJT hours cannot exceed the credit ceiling.",
+        },
+        configured: {
+          creditCeilingHours: 500,
+          pefThresholdHours: 430,
+          requiredHours: 486,
+        },
+        hasAuditEvents: true,
+      });
+    });
+  });
+
+  it("freezes all three settings together before term start and snapshots late entrants", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const termRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: BigInt(adviserActor.userId),
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: termRow.id,
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: term.id,
+        })
+      );
+
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "BSIS IS 181 approved program ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      const locked = await run(
+        execute,
+        lockCohortSettings({ actor, termId: term.id })
+      );
+
+      const adminOverride = await run(
+        execute,
+        outcomeOf(
+          setRequiredHours({
+            actor,
+            programId: program.slug,
+            requiredHours: 490,
+            termId: term.id,
+          })
+        )
+      );
+
+      const adviserOverride = await run(
+        execute,
+        outcomeOf(
+          setAdviserCohortSettings({
+            actor: adviserActor,
+            creditCeilingHours: 520,
+            pefThresholdHours: 430,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const placement = await createPlacementForTerm(db, {
+        enrollmentId: 0n,
+        institutionId,
+        programId: program.id,
+        termId: termRow.id,
+        studentId: 1n,
+      });
+
+      const snapshot = await run(
+        execute,
+        snapshotPlacementCohort({
+          actor,
+          placementId: placement.slug,
+        })
+      );
+
+      const setting = await run(
+        execute,
+        getCohortSettings({
+          actor,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      expect({
+        lockedCount: locked.length,
+        lockedValues: {
+          creditCeilingHours: locked[0]?.creditCeilingHours,
+          locked: locked[0]?.lockedAt !== null,
+          overrideJustification: locked[0]?.overrideJustification,
+          pefThresholdHours: locked[0]?.pefThresholdHours,
+          requiredHours: locked[0]?.requiredHours,
+        },
+        adminOverride: adminOverride.code,
+        adviserOverride: adviserOverride.code,
+        snapshot,
+        settingLocked: setting?.lockedAt !== null,
+      }).toStrictEqual({
+        lockedCount: 1,
+        lockedValues: {
+          creditCeilingHours: 500,
+          locked: true,
+          overrideJustification: "BSIS IS 181 approved program ceiling",
+          pefThresholdHours: 430,
+          requiredHours: 486,
+        },
+        adminOverride: "CONFLICT",
+        adviserOverride: "CONFLICT",
+        snapshot: {
+          creditCeilingHoursSnapshot: 500,
+          pefThresholdHoursSnapshot: 430,
+          placementId: placement.slug,
+          requiredHoursSnapshot: 486,
+        },
+        settingLocked: true,
+      });
+    });
+  });
+
+  it("previews and copies settings and section structures only into an upcoming term", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const source = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const target = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-05-31",
+          semester: "second",
+          startsAt: "2028-01-11",
+          state: "planned",
+        })
+      );
+
+      const sourceRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: source.id },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: BigInt(adviserActor.userId),
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: sourceRow.id,
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: source.id,
+        })
+      );
+
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: source.id,
+        })
+      );
+
+      const section = await run(
+        execute,
+        createSection({
+          actor,
+          programCode: program.slug,
+          sectionLetter: "A",
+          termCode: source.code,
+        })
+      );
+
+      await createPlacementForTerm(db, {
+        enrollmentId: 0n,
+        institutionId,
+        programId: program.id,
+        termId: sourceRow.id,
+        studentId: 1n,
+      });
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: BigInt(adviserActor.userId),
+          assignedById: BigInt(actor.userId),
+          slug: "source-section-adviser",
+          status: "active",
+          termId: sourceRow.id,
+        },
+      });
+
+      const preview = await run(
+        execute,
+        previewTermCopy({
+          actor,
+          sourceTermId: source.id,
+          targetTermId: target.id,
+        })
+      );
+
+      expect({
+        excluded: preview.excluded,
+        sectionNames: preview.sections.map((row) => row.generatedName),
+        bsisPreview: preview.settings.find((row) => row.programCode === "BSIS"),
+      }).toStrictEqual({
+        excluded: {
+          adviserAssignments: 2,
+          enrollments: 1,
+          placements: 1,
+          students: 1,
+        },
+        sectionNames: [section.code],
+        bsisPreview: {
+          creditCeilingHours: 500,
+          locked: false,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          programCode: "BSIS",
+          programId: program.slug,
+          requiredHours: 486,
+        },
+      });
+
+      const copied = await run(
+        execute,
+        copyTerm({
+          actor,
+          sourceTermId: source.id,
+          targetTermId: target.id,
+        })
+      );
+
+      const targetSettings = await run(
+        execute,
+        listCohortSettings({ actor, termId: target.id })
+      );
+
+      const targetRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: target.id },
+      });
+
+      const repeated = await run(
+        execute,
+        copyTerm({
+          actor,
+          sourceTermId: source.id,
+          targetTermId: target.id,
+        })
+      );
+
+      expect({
+        copied,
+        targetSettings,
+        targetCounts: await Promise.all([
+          db.section.count({ where: { termId: targetRow.id } }),
+          db.enrollment.count({ where: { termId: targetRow.id } }),
+          db.adviserAssignment.count({ where: { termId: targetRow.id } }),
+          db.placement.count({
+            where: { enrollment: { termId: targetRow.id } },
+          }),
+        ]),
+        repeated,
+      }).toStrictEqual({
+        copied: { copiedSections: 1, copiedSettings: 1 },
+        targetSettings: [
+          {
+            creditCeilingHours: 500,
+            id: targetSettings[0]?.id,
+            lockedAt: null,
+            lockedById: null,
+            overrideById: targetSettings[0]?.overrideById,
+            overrideJustification: "BSIS IS 181 approved ceiling",
+            pefThresholdHours: 430,
+            programCode: "BSIS",
+            programId: program.slug,
+            requiredHours: 486,
+            termCode: target.code,
+            termId: target.id,
+          },
+        ],
+        targetCounts: [1, 0, 0, 0],
+        repeated: { copiedSections: 0, copiedSettings: 1 },
+      });
+    });
+  });
+
+  it("runs deterministic atomic scheduled transitions including Mid Year and single-active-term override", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const first = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const midYear = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-05-20",
+          semester: "summer",
+          startsAt: "2028-01-10",
+          state: "planned",
+        })
+      );
+
+      const nextFirst = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-12-18",
+          semester: "first",
+          startsAt: "2028-08-16",
+          state: "planned",
+        })
+      );
+
+      expect(midYear.name).toContain("Mid Year");
+
+      const rows = await db.academicTerm.findMany({
+        where: { slug: { in: [first.id, midYear.id, nextFirst.id] } },
+      });
+
+      await db.adviserAssignment.createMany({
+        data: rows.map((row) => ({
+          adviserId: BigInt(adviserActor.userId),
+          assignedById: BigInt(actor.userId),
+          programId: program.id,
+          slug: `adviser-${row.id}-${program.id}`,
+          status: "active",
+          termId: row.id,
+        })),
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: first.id,
+        })
+      );
+
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: first.id,
+        })
+      );
+
+      await run(
+        execute,
+        scheduleTermTransitions({
+          actor,
+          autoActivateAt: "2027-08-01T00:00:00.000Z",
+          autoCloseAt: "2027-12-20T00:00:00.000Z",
+          termId: first.id,
+        })
+      );
+
+      await run(
+        execute,
+        scheduleTermTransitions({
+          actor,
+          autoActivateAt: "2028-01-01T00:00:00.000Z",
+          autoCloseAt: null,
+          termId: midYear.id,
+        })
+      );
+
+      await run(
+        execute,
+        scheduleTermTransitions({
+          actor,
+          autoActivateAt: "2028-08-01T00:00:00.000Z",
+          autoCloseAt: null,
+          termId: nextFirst.id,
+        })
+      );
+
+      const activatedFirst = await run(
+        execute,
+        runScheduledTransitions({
+          actor,
+          now: new Date("2027-08-02T00:00:00.000Z"),
+        })
+      );
+
+      const repeatedFirst = await run(
+        execute,
+        runScheduledTransitions({
+          actor,
+          now: new Date("2027-08-02T00:00:00.000Z"),
+        })
+      );
+
+      const firstSetting = await run(
+        execute,
+        getCohortSettings({
+          actor,
+          programId: program.slug,
+          termId: first.id,
+        })
+      );
+
+      expect({
+        midYearName: midYear.name,
+        activatedFirst: activatedFirst.activated,
+        lockedFirst: activatedFirst.lockedSettings,
+        repeatedFirst,
+        firstSetting,
+      }).toStrictEqual({
+        midYearName: "2027-2028 A.Y. Mid Year",
+        activatedFirst: [first.id],
+        lockedFirst: 1,
+        repeatedFirst: {
+          activated: [],
+          closed: [],
+          lockedSettings: 0,
+          snapshottedPlacements: 0,
+        },
+        firstSetting: {
+          creditCeilingHours: 500,
+          id: firstSetting?.id,
+          lockedAt: firstSetting?.lockedAt,
+          lockedById: actor.userId,
+          overrideById: adviserActor.userId,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          programCode: "BSIS",
+          programId: program.slug,
+          requiredHours: 486,
+          termCode: first.code,
+          termId: first.id,
+        },
+      });
+
+      const activatedMidYear = await run(
+        execute,
+        runScheduledTransitions({
+          actor,
+          now: new Date("2028-01-02T00:00:00.000Z"),
+        })
+      );
+
+      const activeTerms = await db.academicTerm.findMany({
+        where: { status: "active" },
+      });
+
+      const overridden = await run(
+        execute,
+        overrideTermState({
+          actor,
+          note: "Admin moved the next intake forward.",
+          state: "active",
+          termId: nextFirst.id,
+        })
+      );
+
+      const activeAfterOverride = await db.academicTerm.findMany({
+        where: { status: "active" },
+      });
+
+      const lockedHoursAttempt = await run(
+        execute,
+        outcomeOf(
+          setRequiredHours({
+            actor,
+            programId: program.slug,
+            requiredHours: 400,
+            termId: midYear.id,
+          })
+        )
+      );
+
+      const storedFirst = await db.programCohortSettings.findFirstOrThrow({
+        where: { programId: program.id, term: { slug: first.id } },
+      });
+
+      expect({
+        activatedMidYear: activatedMidYear.activated,
+        closedFirst: activatedMidYear.closed.includes(first.id),
+        activeTerms: activeTerms.map((row) => row.slug),
+        overridden: overridden.activated,
+        closedMidYear: overridden.closed,
+        activeAfterOverride: activeAfterOverride.map((row) => row.slug),
+        lockedHoursAttempt: lockedHoursAttempt.code,
+        storedFirst: {
+          creditCeilingHours: storedFirst.creditCeilingHours,
+          locked: storedFirst.lockedAt !== null,
+          overrideJustification: storedFirst.overrideJustification,
+          pefThresholdHours: storedFirst.pefThresholdHours,
+          requiredHours: storedFirst.requiredHours,
+        },
+      }).toStrictEqual({
+        activatedMidYear: [midYear.id],
+        closedFirst: true,
+        activeTerms: [midYear.id],
+        overridden: [nextFirst.id],
+        closedMidYear: [midYear.id],
+        activeAfterOverride: [nextFirst.id],
+        lockedHoursAttempt: "CONFLICT",
+        storedFirst: {
+          creditCeilingHours: 500,
+          locked: true,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          requiredHours: 486,
+        },
+      });
+    });
+  });
+
+  it("does not create implicit hours and protects Adviser-owned limits during term copy", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const adminRow = await db.user.findFirstOrThrow({
+        where: { email: "ada-admin@test.local" },
+      });
+
+      const unconfigured = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const unconfiguredRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: unconfigured.id },
+      });
+
+      await run(
+        execute,
+        overrideTermState({
+          actor,
+          note: "Admin opened the intake.",
+          state: "active",
+          termId: unconfigured.id,
+        })
+      );
+
+      const implicitCount = await db.programCohortSettings.count({
+        where: { termId: unconfiguredRow.id },
+      });
+
+      const source = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-05-31",
+          semester: "second",
+          startsAt: "2028-01-11",
+          state: "planned",
+        })
+      );
+
+      const target = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2028-12-18",
+          semester: "first",
+          startsAt: "2028-08-16",
+          state: "planned",
+        })
+      );
+
+      const targetRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: target.id },
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: source.id,
+        })
+      );
+      await assignProgramAdviser(db, {
+        adviserId: BigInt(adviserActor.userId),
+        assignedById: adminRow.id,
+        programId: program.id,
+        termId: targetRow.id,
+      });
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "Approved BSIS ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: target.id,
+        })
+      );
+
+      const blockedCopy = await run(
+        execute,
+        outcomeOf(
+          copyTerm({
+            actor,
+            sourceTermId: source.id,
+            targetTermId: target.id,
+          })
+        )
+      );
+
+      expect({
+        blockedCopyCode: blockedCopy.code,
+        implicitCount,
+      }).toStrictEqual({
+        blockedCopyCode: "CONFLICT",
+        implicitCount: 0,
+      });
+    });
+  });
+});

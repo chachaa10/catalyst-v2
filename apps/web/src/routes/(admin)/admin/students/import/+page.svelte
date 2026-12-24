@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import { Label } from "#lib/components/ui/label/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+	import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 	import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
 	import FileCheckIcon from "@hugeicons/core-free-icons/FileCheckIcon";
 	import ListChecksIcon from "@hugeicons/core-free-icons/ListChecksIcon";
@@ -13,7 +17,7 @@
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import FlexibleTable from "#lib/components/app/flexible-table.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
-	import type { RosterCheckRow } from "#lib/admin/roster-checks.ts";
+	import type { StudentImportRow } from "#lib/admin/student-import-presentation.ts";
 	import {
 		importRowKey,
 		studentImportView,
@@ -27,11 +31,46 @@
 		form: ActionData;
 	}
 
-	let { form }: Props = $props();
+	let { data, form }: Props = $props();
 
 	let busy = $state(false);
+	let confirmedSections = $state(false);
+	let selectedTermCode = $state("");
 
 	const view = $derived(studentImportView(form));
+
+	const canSave = $derived(
+		view !== null &&
+			view.gateReason === null &&
+			(view.newSections.length === 0 || confirmedSections)
+	);
+
+	const termItems = $derived(
+		(data.terms ?? []).map((term) => ({ value: term.code, label: term.label }))
+	);
+
+	const activationItems = [
+		{ value: "immediate", label: "Send activation now" },
+		{ value: "deferred", label: "Send activation later" },
+	];
+
+	const pending = () => {
+		busy = true;
+
+		return async ({
+			update,
+		}: {
+			update: (options?: { reset?: boolean }) => Promise<void>;
+		}) => {
+			const outcome = await settle(() => update({ reset: false }));
+			confirmedSections = false;
+			busy = false;
+
+			if (!outcome.ok) {
+				throw outcome.error;
+			}
+		};
+	};
 </script>
 
 <svelte:head>
@@ -39,7 +78,10 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	<PageHeader title="Import students" description="Upload a CSV file to preview the rows. Save imports the valid rows.">
+	<PageHeader
+		title="Import students"
+		description="Choose an academic term, upload a CSV or XLSX file, preview every row, then confirm the batch."
+	>
 		<Button href="/admin/students" variant="outline" class="min-h-11">
 			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 			Back to students
@@ -64,27 +106,98 @@
 			>
 				<HugeiconsIcon icon={Upload01Icon} class="size-4.5" />
 			</span>
-			<h2 id="upload-title" class="text-base font-semibold">Student CSV file</h2>
+			<h2 id="upload-title" class="text-base font-semibold">Student import file</h2>
 		</div>
 
 		<p class="mt-4 rounded-lg bg-muted/60 px-3 py-2.5 text-sm break-all text-muted-foreground">
-			The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email.
+			The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email. An optional status column accepts Enrolled, Inactive, Graduated or Withdrawn.
 		</p>
 
-		<form novalidate method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }}>
+		<div class="mt-3 flex flex-wrap gap-2">
+			<Button href="?/template&format=csv" variant="outline" size="sm" data-sveltekit-reload>
+				<HugeiconsIcon icon={Download01Icon} data-icon="inline-start" aria-hidden="true" />
+				Download CSV template
+			</Button>
+			<Button href="?/template&format=xlsx" variant="outline" size="sm" data-sveltekit-reload>
+				<HugeiconsIcon icon={Download01Icon} data-icon="inline-start" aria-hidden="true" />
+				Download XLSX template
+			</Button>
+		</div>
+
+		<form novalidate method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={pending}>
 			<Field>
-				<FieldLabel for="file">Student CSV file</FieldLabel>
-				<Input id="file" name="file" type="file" accept=".csv,text/csv" required />
+				<FieldLabel for="termCode">Academic term</FieldLabel>
+				<Select.Root
+					type="single"
+					name="termCode"
+					bind:value={selectedTermCode}
+					items={termItems}
+				>
+					<Select.Trigger id="termCode" aria-label="Academic term">
+						<Select.Value placeholder="Choose an academic term" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each termItems as term (term.value)}
+							<Select.Item value={term.value}>{term.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
 			</Field>
+
+			<Field>
+				<FieldLabel for="file">Student CSV or XLSX file</FieldLabel>
+				<Input
+					id="file"
+					name="file"
+					type="file"
+					accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+					required
+				/>
+			</Field>
+
+			<Field>
+				<FieldLabel for="activationMode">Activation sending</FieldLabel>
+				<Select.Root type="single" name="activationMode" value="immediate" items={activationItems}>
+					<Select.Trigger id="activationMode" aria-label="Activation sending">
+						<Select.Value placeholder="Choose when to send activation" />
+					</Select.Trigger>
+					<Select.Content>
+						{#each activationItems as item (item.value)}
+							<Select.Item value={item.value}>{item.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Field>
+
+			{#if form?.previewDigest}
+				<input type="hidden" name="previewDigest" value={form.previewDigest} />
+			{/if}
+
+			{#if view?.requiresSectionConfirmation}
+				<div class="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+					<Checkbox
+						id="confirmSections"
+						name="confirmSections"
+						value="true"
+						bind:checked={confirmedSections}
+						aria-label={`Confirm creation of new sections: ${view.newSections.join(", ")}`}
+					/>
+					<Label for="confirmSections" class="items-start font-normal">
+						Confirm creation of new sections:
+						<strong>{view.newSections.join(", ")}</strong>.
+						Sections are created only when the batch is confirmed.
+					</Label>
+				</div>
+			{/if}
 
 			<div class="flex flex-wrap gap-2 border-t border-border pt-4">
 				<Button type="submit" formaction="?/preview" variant="outline" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 					<HugeiconsIcon icon={EyeIcon} data-icon="inline-start" aria-hidden="true" />
 					{busy ? "Previewing import…" : "Preview import"}
 				</Button>
-				<Button type="submit" formaction="?/save" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
+				<Button type="submit" formaction="?/save" class="min-h-11 w-full sm:w-auto" disabled={busy || !canSave} aria-busy={busy}>
 					<HugeiconsIcon icon={FileCheckIcon} data-icon="inline-start" aria-hidden="true" />
-					{busy ? "Saving import…" : "Save import"}
+					{busy ? "Confirming import…" : "Confirm and save import"}
 				</Button>
 			</div>
 		</form>
@@ -121,7 +234,7 @@
 			{/if}
 		</section>
 
-		{#snippet cell(row: RosterCheckRow, columnId: string)}
+		{#snippet cell(row: StudentImportRow, columnId: string)}
 			{@const entry = view.cell(row, columnId)}
 			{#if entry.kind === "numeric"}
 				<span class="tabular-nums">{entry.text}</span>
@@ -140,7 +253,7 @@
 			rowKey={importRowKey}
 			{cell}
 			label="Import preview"
-			statusColumn="status"
+			statusColumn="classification"
 		/>
 	{/if}
 </div>

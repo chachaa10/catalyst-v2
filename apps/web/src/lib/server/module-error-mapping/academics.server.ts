@@ -1,5 +1,6 @@
 import type {
   AcademicsConflictError,
+  CohortError,
   AcademicsConflictReason,
   AcademicsDatabaseReason,
   AcademicsError,
@@ -32,9 +33,23 @@ import { requirementReasonCopyFor } from "#lib/features/student/requirements/cop
 import { unreachable } from "./shared.server.js";
 import type { ModuleFailure } from "./shared.server.js";
 
+export const mapCohortFailure = (cause: CohortError) =>
+  ({
+    code: cause.code,
+    fieldErrors:
+      cause.fields === undefined
+        ? {}
+        : Object.fromEntries(
+            cause.fields.map((issue) => [issue.field, issue.message])
+          ),
+    logCause: cause.code === "DATABASE" ? cause : undefined,
+    message: cause.message,
+  }) satisfies ModuleFailure;
+
 const academicsValidationCopy: Record<AcademicsValidationReason, string> = {
   actor_invalid: "The actor account is invalid.",
   course_hours_invalid: "Enter 1 to 1000 whole hours.",
+  handoff_reason_required: "Enter a reason for the adviser handoff.",
   hours_out_of_range: "The hours must be a whole number from 1 to 1000.",
   minutes_invalid: "Enter the target in whole minutes.",
   ojt_start_year_invalid: "Select 3rd year or 4th year.",
@@ -69,6 +84,8 @@ const academicsNotFoundCopy: Record<AcademicsNotFoundReason, string> = {
 
 const academicsForbiddenCopy: Record<AcademicsForbiddenReason, string> = {
   action_not_allowed: "You do not have permission for this action.",
+  adviser_scope_denied:
+    "Your adviser access covers only your assigned program and term.",
   program_target_adviser_only:
     "Only an adviser assigned to the program sets its target.",
 };
@@ -82,11 +99,15 @@ const academicsConflictCopy: Record<AcademicsConflictReason, string> = {
   adviser_inactive:
     "Choose an active adviser. The account is deactivated or archived.",
   adviser_role: "Choose an active adviser account.",
+  adviser_scope_mismatch:
+    "The adviser assignment does not match the selected program and term.",
   duplicate_record: "A record with this code already exists.",
   enrollment_program_mismatch:
     "Choose a section course in the student program.",
   enrollment_year_mismatch:
     "Choose a section course for the student year level.",
+  program_adviser_exists:
+    "This program and term already has an active adviser. Use handoff to replace the owner.",
   section_already_archived: "This section is already archived.",
   section_archived: "This section is archived. Restore it first.",
   section_archived_plain: "This section is archived.",
@@ -123,6 +144,7 @@ const academicsDatabaseCopy: Record<AcademicsDatabaseReason, string> = {
   archive_section: "Could not archive the section.",
   archive_section_course: "Could not archive the section course.",
   archive_term: "Could not archive the term.",
+  assign_program_adviser: "Could not assign the program adviser.",
   assign_section_course: "Could not assign the section course.",
   authorize: "Could not check permissions.",
   create_section: "Could not create the section.",
@@ -130,12 +152,14 @@ const academicsDatabaseCopy: Record<AcademicsDatabaseReason, string> = {
   create_term: "Could not create the term.",
   get_active_term: "Could not read the active term.",
   list_advisers: "Could not read advisers.",
+  list_program_advisers: "Could not read program advisers.",
   list_courses: "Could not list the courses.",
   list_programs: "Could not list the programs.",
   list_section_courses: "Could not list the section courses.",
   list_sections: "Could not list the sections.",
   list_term_ranges: "Could not list term dates.",
   list_terms: "Could not list the terms.",
+  read_adviser_scope: "Could not read adviser scope.",
   read_audit: "Could not read the audit trail.",
   read_school_calendar: "Could not read the school calendar.",
   read_section: "Could not read the section.",

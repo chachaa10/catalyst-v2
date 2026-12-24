@@ -30,6 +30,28 @@ export interface AuditOutcome<T> {
   readonly value: T;
 }
 
+export interface ProgramAdviserAssignment {
+  readonly adviserId: string;
+  readonly adviserName: string;
+  readonly id: string;
+  readonly programCode: string;
+  readonly programName: string;
+  readonly studentCount: number;
+  readonly termCode: string;
+}
+
+export interface AdviserScopeKey {
+  readonly programCode: string;
+  readonly termCode: string;
+}
+
+export interface AssignProgramAdviserInput {
+  readonly actorId: string;
+  readonly adviserId: string;
+  readonly programCode: string;
+  readonly termCode: string;
+}
+
 export interface AcademicsRepositoryContract {
   readonly listTerms: (filter: {
     archive?: string;
@@ -93,10 +115,18 @@ export interface AcademicsRepositoryContract {
   readonly createSectionCourse: (
     input: CreateSectionCourseInput & { actorId: string }
   ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
+  readonly assignProgramAdviser: (
+    input: AssignProgramAdviserInput
+  ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
+  readonly listProgramAdvisers: RepositoryEffect<ProgramAdviserAssignment[]>;
+  readonly adviserScopeFor: (
+    adviserId: string
+  ) => RepositoryEffect<AdviserScopeKey[]>;
   readonly assignSectionCourse: (input: {
     actorId: string;
     profileId: string;
     sectionCourseId: string;
+    sectionId?: string | undefined;
   }) => RepositoryEffect<AuditOutcome<StudentEnrollment>>;
   readonly reassignAdviser: (input: {
     actorId: string;

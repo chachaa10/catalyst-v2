@@ -101,6 +101,22 @@ export type CreateSectionCoursePayload = Schema.Schema.Type<
   typeof createSectionCourseSchema
 >;
 
+export const assignProgramAdviserSchema = Schema.Struct({
+  adviserId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  programCode: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  termCode: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export type AssignProgramAdviserPayload = Schema.Schema.Type<
+  typeof assignProgramAdviserSchema
+>;
+
 export const assignSectionCourseSchema = Schema.Struct({
   sectionCourseId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -116,8 +132,11 @@ export const reassignAdviserSchema = Schema.Struct({
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
   reason: Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.withDecodingDefault(Effect.succeed(""))
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(500)
+    )
   ),
 });
 
@@ -133,8 +152,11 @@ export const bulkReassignAdvisersSchema = Schema.Struct({
     Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
   ).pipe(Schema.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
   reason: Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500)),
-    Schema.withDecodingDefault(Effect.succeed(""))
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(500)
+    )
   ),
 });
 

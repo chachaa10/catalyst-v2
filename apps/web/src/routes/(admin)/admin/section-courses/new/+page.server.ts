@@ -1,14 +1,14 @@
 import {
-  createSectionCourse,
-  createSectionCourseSchema,
+  assignProgramAdviser,
+  assignProgramAdviserSchema,
   listAdvisers,
-  listCourses,
-  listSections,
+  listPrograms,
+  listTerms,
 } from "@catalyst-v2/core/academics";
 import type {
   AdviserOption,
-  CourseRow,
-  SectionRow,
+  ProgramRow,
+  TermRow,
 } from "@catalyst-v2/core/academics";
 import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
@@ -25,30 +25,17 @@ const failFor = (cause: unknown) =>
     ? fail(400, { error: appErrorMessage(cause) })
     : failWith(cause);
 
-const sectionOptionsOf = (sections: readonly SectionRow[]) =>
-  sections.map((section) => ({
-    label: `${section.code} · ${section.programName} · ${section.termCode}`,
-    value: section.id,
+const programOptionsOf = (programs: readonly ProgramRow[]) =>
+  programs.map((program) => ({
+    label: `${program.code.toUpperCase()} · ${program.name}`,
+    value: program.code,
   }));
 
-const courseOptionsOf = (courses: readonly CourseRow[]) => {
-  const seen = new Set<string>();
-
-  return courses.flatMap((course) => {
-    if (seen.has(course.code)) {
-      return [];
-    }
-
-    seen.add(course.code);
-
-    return [
-      {
-        label: `${course.name} (${course.code}) · ${course.programName}`,
-        value: course.code,
-      },
-    ];
-  });
-};
+const termOptionsOf = (terms: readonly TermRow[]) =>
+  terms.map((term) => ({
+    label: `${term.code} · ${term.name}`,
+    value: term.code,
+  }));
 
 const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
   advisers.map((adviser) => ({
@@ -59,18 +46,16 @@ const adviserOptionsOf = (advisers: readonly AdviserOption[]) =>
 export const load = (async ({ parent }) => {
   const { actor } = await parent();
 
-  const [sectionsResult, coursesResult, advisersResult] = await Promise.all([
-    runServerEffect(
-      listSections({ actor, programCode: "", search: "", termCode: "" })
-    ),
-    runServerEffect(listCourses({ actor })),
+  const [programsResult, termsResult, advisersResult] = await Promise.all([
+    runServerEffect(listPrograms({ actor })),
+    runServerEffect(listTerms({ actor, search: "", state: "all" })),
     runServerEffect(listAdvisers({ actor })),
   ]);
 
   return {
     advisers: advisersResult.ok ? adviserOptionsOf(advisersResult.value) : [],
-    courses: coursesResult.ok ? courseOptionsOf(coursesResult.value) : [],
-    sections: sectionsResult.ok ? sectionOptionsOf(sectionsResult.value) : [],
+    programs: programsResult.ok ? programOptionsOf(programsResult.value) : [],
+    terms: termsResult.ok ? termOptionsOf(termsResult.value) : [],
   };
 }) satisfies PageServerLoad;
 
@@ -80,9 +65,9 @@ export const actions = {
     const formData = await request.formData();
 
     const decoded = await runServerEffect(
-      Schema.decodeUnknownEffect(createSectionCourseSchema, { errors: "all" })(
-        formRecord(formData)
-      )
+      Schema.decodeUnknownEffect(assignProgramAdviserSchema, {
+        errors: "all",
+      })(formRecord(formData))
     );
 
     if (!decoded.ok) {
@@ -90,11 +75,11 @@ export const actions = {
     }
 
     const result = await runServerEffect(
-      createSectionCourse({
+      assignProgramAdviser({
         actor,
         adviserId: decoded.value.adviserId,
-        courseCode: decoded.value.courseCode,
-        sectionId: decoded.value.sectionId,
+        programCode: decoded.value.programCode,
+        termCode: decoded.value.termCode,
       })
     );
 
@@ -104,10 +89,14 @@ export const actions = {
 
     setFlash(
       cookies,
-      `Section course ${decoded.value.courseCode} created for the selected section.`,
+      `${result.value.adviserName} now owns all sections of ${result.value.programCode.toUpperCase()} in ${result.value.termCode}.`,
       {
-        changes: [`Course: ${decoded.value.courseCode}`],
-        title: "Section course created",
+        changes: [
+          `Program: ${result.value.programCode.toUpperCase()}`,
+          `Term: ${result.value.termCode}`,
+          `Adviser: ${result.value.adviserName}`,
+        ],
+        title: "Program adviser assigned",
       }
     );
 

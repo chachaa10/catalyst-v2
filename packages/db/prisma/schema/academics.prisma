@@ -37,6 +37,8 @@ model AcademicTerm {
   code          String     @map("code") @db.VarChar(160)
   startDate     DateTime   @map("start_date") @db.Date
   endDate       DateTime   @map("end_date") @db.Date
+  autoActivateAt DateTime? @map("auto_activate_at") @db.Timestamptz(6)
+  autoCloseAt    DateTime? @map("auto_close_at") @db.Timestamptz(6)
   status        TermStatus @default(upcoming) @map("status")
   archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(6)
   archivedById  BigInt?    @map("archived_by_id")
@@ -50,10 +52,11 @@ model AcademicTerm {
   createdBy          User?               @relation("AcademicTerm_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedBy          User?               @relation("AcademicTerm_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   institution        Institution         @relation("AcademicTerm_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  sections           Section[]           @relation("Section_term_id")
-  enrollments        Enrollment[]        @relation("Enrollment_term_id")
-  adviserAssignments AdviserAssignment[] @relation("AdviserAssignment_term_id")
-  requirements       Requirement[]       @relation("Requirement_scope_term_id")
+  sections           Section[]              @relation("Section_term_id")
+  enrollments        Enrollment[]           @relation("Enrollment_term_id")
+  adviserAssignments AdviserAssignment[]    @relation("AdviserAssignment_term_id")
+  cohortSettings     ProgramCohortSettings[] @relation("ProgramCohortSettings_term_id")
+  requirements       Requirement[]          @relation("Requirement_scope_term_id")
   announcements      Announcement[]      @relation("Announcement_term_id")
 
   @@unique([institutionId, academicYear, semester], map: "uq_institution_academic_term_year_semester")
@@ -61,6 +64,36 @@ model AcademicTerm {
   @@index([createdById], map: "idx_academic_terms_created_by_id")
   @@index([updatedById], map: "idx_academic_terms_updated_by_id")
   @@map("academic_terms")
+}
+
+model ProgramCohortSettings {
+  id                    BigInt       @id @default(autoincrement()) @map("id")
+  slug                  String       @unique @map("slug") @db.VarChar(160)
+  termId                BigInt       @map("term_id")
+  programId             BigInt       @map("program_id")
+  requiredHours         Int          @map("required_hours")
+  pefThresholdHours     Int          @map("pef_threshold_hours")
+  creditCeilingHours    Int?         @map("credit_ceiling_hours")
+  overrideJustification String?      @map("override_justification") @db.Text
+  overrideById          BigInt?      @map("override_by_id")
+  lockedAt              DateTime?    @map("locked_at") @db.Timestamptz(6)
+  lockedById            BigInt?      @map("locked_by_id")
+  createdById           BigInt       @map("created_by_id")
+  updatedById           BigInt?      @map("updated_by_id")
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  term       AcademicTerm @relation("ProgramCohortSettings_term_id", fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  program    Program      @relation("ProgramCohortSettings_program_id", fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  overrideBy User?        @relation("ProgramCohortSettings_override_by_id", fields: [overrideById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  lockedBy   User?        @relation("ProgramCohortSettings_locked_by_id", fields: [lockedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy  User         @relation("ProgramCohortSettings_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy  User?        @relation("ProgramCohortSettings_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([termId, programId], map: "uq_program_cohort_settings_term_program")
+  @@index([termId], map: "idx_program_cohort_settings_term_id")
+  @@index([programId], map: "idx_program_cohort_settings_program_id")
+  @@map("program_cohort_settings")
 }
 
 model Program {
@@ -86,9 +119,10 @@ model Program {
   createdBy          User?               @relation("Program_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   updatedBy          User?               @relation("Program_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   institution        Institution         @relation("Program_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  sections           Section[]           @relation("Section_program_id")
-  enrollments        Enrollment[]        @relation("Enrollment_program_id")
-  adviserAssignments AdviserAssignment[] @relation("AdviserAssignment_program_id")
+  sections           Section[]              @relation("Section_program_id")
+  enrollments        Enrollment[]           @relation("Enrollment_program_id")
+  adviserAssignments AdviserAssignment[]    @relation("AdviserAssignment_program_id")
+  cohortSettings     ProgramCohortSettings[] @relation("ProgramCohortSettings_program_id")
   postingPrograms    PostingProgram[]    @relation("PostingProgram_program_id")
   placements         Placement[]         @relation("Placement_program_id")
   requirements       Requirement[]       @relation("Requirement_scope_program_id")

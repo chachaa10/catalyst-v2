@@ -1,322 +1,662 @@
+import {
+  importDigest,
+  parseSectionValue,
+  parseStudentImport,
+} from "@core/modules/students/domain/student-import-file";
 import type {
-  CsvRecord,
-  ImportPreview,
-  ImportResult,
-  ImportRowResult,
-  ImportSaveRow,
-  ProgramOption,
-} from "@core/modules/students/domain/students";
+  ImportFormat,
+  ParsedSectionValue,
+} from "@core/modules/students/domain/student-import-file";
 import {
   csvColumns,
-  parseStudentCsv,
-  splitSectionCourse,
+  importStatuses,
+} from "@core/modules/students/domain/students";
+import type {
+  EnrollmentStatus,
+  ImportClassificationCounts,
+  ImportCommitRow,
+  ImportPreview,
+  ImportResult,
+  ImportRowClassification,
+  ImportRowResult,
+  ProgramOption,
 } from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { StudentsRepository } from "./ports/students-repository";
+import type { ActiveStudentRef, TermRef } from "./ports/students-repository";
 import { studentValidationError } from "./student-errors";
 import { recordStudentAudits } from "./student-event-recording";
 import { authorizeStudent, inStudentTransaction } from "./transaction";
 import { validateProgramYear, validateStudentFields } from "./validation";
 
-type StudentsRepositoryContract = Parameters<typeof StudentsRepository.of>[0];
+type Repository = typeof StudentsRepository.Service;
 
-const cell = (record: CsvRecord, index: number) =>
-  record.cells[index]?.trim() ?? "";
+interface RecordRow {
+  readonly cells: string[];
+  readonly line: number;
+}
 
-const failedRow = (
-  record: CsvRecord,
-  studentId: string,
-  errors: string[],
-  status: ImportRowResult["status"] = "failed"
-) => ({
-  result: { errors, line: record.line, status, studentId },
-  row: null,
-});
+export interface StudentImportRequest {
+  readonly actor: Actor;
+  readonly confirmSections?: boolean | undefined;
+  readonly content: string | Uint8Array;
+  readonly format: ImportFormat;
+  readonly previewDigest?: string | undefined;
+  readonly releaseAt?: Date | undefined;
+  readonly termCode: string;
+}
 
-const resolveSectionCourse = (
-  repository: StudentsRepositoryContract,
-  record: CsvRecord,
-  program: ProgramOption | null,
-  yearLevel: number,
-  errors: string[]
-) =>
-  Effect.gen(function* resolveSectionCourseEffect() {
-    const codes = splitSectionCourse(cell(record, 7));
+interface ResolvedBatch {
+  readonly digest: string;
+  readonly newSections: string[];
+  readonly rows: ImportRowResult[];
+  readonly commitRows: ImportCommitRow[];
+  readonly term: TermRef | null;
+}
 
-    if (!codes) {
-      errors.push("Enter the section course as SECTION COURSE.");
+const emptyCounts = () =>
+  ({
+    duplicate: 0,
+    invalid: 0,
+    missing_section: 0,
+    new: 0,
+    returning: 0,
+  }) satisfies ImportClassificationCounts;
 
-      return null;
-    }
+const countsOf = (rows: readonly ImportRowResult[]) => {
+  const counts = emptyCounts();
 
-    if (!program) {
-      return null;
-    }
-
-    const found = yield* repository.findSectionCourse({
-      courseCode: codes.courseCode,
-      programId: program.id,
-      sectionCode: codes.sectionCode,
-    });
-
-    if (!found) {
-      errors.push("The section course is not open.");
-
-      return null;
-    }
-
-    if (found.yearLevel !== yearLevel) {
-      errors.push("The section year must match the student year.");
-    }
-
-    return found;
-  });
-
-const resolveExisting = (
-  repository: StudentsRepositoryContract,
-  studentId: string,
-  email: string,
-  errors: string[]
-) =>
-  Effect.gen(function* resolveExistingEffect() {
-    const existing = yield* repository.findActiveStudent(studentId);
-
-    if (existing) {
-      const live = yield* repository.countLivePlacements(existing.id);
-
-      if (live > 0) {
-        errors.push("The student holds a live placement.");
-      }
-    }
-
-    if (email.length > 0) {
-      const owner = yield* repository.findStudentByEmail(email);
-
-      if (owner && owner.id !== existing?.id) {
-        errors.push("This email is already in use.");
-      }
-    }
-
-    return existing;
-  });
-
-const duplicateFailure = (
-  record: CsvRecord,
-  studentId: string,
-  email: string,
-  seen: Set<string>,
-  seenEmails: Set<string>
-) => {
-  if (seen.has(studentId)) {
-    return failedRow(
-      record,
-      studentId,
-      ["This student ID appears twice in the file."],
-      "skipped"
-    );
+  for (const row of rows) {
+    counts[row.classification] += 1;
   }
 
-  if (email.length > 0 && seenEmails.has(email)) {
-    return failedRow(
-      record,
-      studentId,
-      ["This email appears twice in the file."],
-      "skipped"
-    );
-  }
-
-  return null;
+  return counts;
 };
 
-const resolveRow = (
-  repository: StudentsRepositoryContract,
-  record: CsvRecord,
-  seen: Set<string>,
-  seenEmails: Set<string>
-) =>
-  Effect.gen(function* resolveRowEffect() {
-    const studentId = cell(record, 0);
+const statusFor = (classification: ImportRowClassification) => {
+  if (classification === "invalid") {
+    return "failed" as const;
+  }
 
-    if (record.cells.length !== csvColumns.length) {
-      return failedRow(record, studentId, [
-        `The row holds ${record.cells.length} columns. The template holds 9.`,
+  if (classification === "duplicate") {
+    return "skipped" as const;
+  }
+
+  if (classification === "returning") {
+    return "updated" as const;
+  }
+
+  return "created" as const;
+};
+
+const rowOutcome = (
+  record: RecordRow,
+  studentId: string,
+  classification: ImportRowClassification,
+  errors: string[],
+  newSectionName?: string,
+  commit: ImportCommitRow | null = null
+) => {
+  const result: ImportRowResult = {
+    classification,
+    errors,
+    line: record.line,
+    status: statusFor(classification),
+    studentId,
+  };
+
+  if (newSectionName !== undefined) {
+    return {
+      commit,
+      result: { ...result, newSectionName },
+    };
+  }
+
+  return { commit, result };
+};
+
+const cell = (record: RecordRow, index: number) =>
+  record.cells[index]?.trim() ?? "";
+
+const isImportStatus = (value: string): value is EnrollmentStatus =>
+  importStatuses.some((status) => status === value);
+
+const parseStatus = (record: RecordRow) => {
+  const raw = cell(record, 9).toLowerCase();
+
+  if (raw === "") {
+    return "enrolled";
+  }
+
+  return isImportStatus(raw) ? raw : null;
+};
+
+const identityErrors = (input: {
+  email: string;
+  existing: ActiveStudentRef;
+  firstName: string;
+  surname: string;
+}) => {
+  const errors: string[] = [];
+  const { email, existing, firstName, surname } = input;
+
+  if (
+    existing.firstName.trim().toLowerCase() !== firstName.trim().toLowerCase()
+  ) {
+    errors.push("The first name does not match the existing student record.");
+  }
+
+  if (existing.surname.trim().toLowerCase() !== surname.trim().toLowerCase()) {
+    errors.push("The surname does not match the existing student record.");
+  }
+
+  if (
+    !existing.email.endsWith("@students.invalid") &&
+    email !== "" &&
+    existing.email.toLowerCase() !== email.toLowerCase()
+  ) {
+    errors.push("The email does not match the existing student record.");
+  }
+
+  return errors;
+};
+
+const graduationError = (repository: Repository, profileId: string) =>
+  Effect.gen(function* graduationErrorEffect() {
+    const completed = yield* repository.hasCompletedOjt(profileId);
+
+    return completed
+      ? null
+      : "Complete the required OJT before marking the student graduated.";
+  });
+
+const resolveRow = (input: {
+  record: RecordRow;
+  repository: Repository;
+  seen: Set<string>;
+  seenEmails: Set<string>;
+  term: TermRef;
+}) =>
+  Effect.gen(function* resolveRowEffect() {
+    const { record, repository, seen, seenEmails, term } = input;
+    const studentId = cell(record, 0);
+    const email = cell(record, 8).toLowerCase();
+    const columnCount = csvColumns.length;
+
+    if (
+      record.cells.length !== columnCount &&
+      record.cells.length !== columnCount + 1
+    ) {
+      return rowOutcome(record, studentId, "invalid", [
+        `The row holds ${record.cells.length} columns. The template holds ${columnCount}.`,
       ]);
     }
 
-    const email = cell(record, 8).toLowerCase();
+    const status = parseStatus(record);
 
-    const duplicate = duplicateFailure(
-      record,
-      studentId,
-      email,
-      seen,
-      seenEmails
-    );
+    if (status === null) {
+      return rowOutcome(record, studentId, "invalid", [
+        "Choose Enrolled, Inactive, Graduated or Withdrawn.",
+      ]);
+    }
 
-    if (duplicate) {
-      return duplicate;
+    if (seen.has(studentId)) {
+      return rowOutcome(record, studentId, "duplicate", [
+        "This student ID appears twice in the file.",
+      ]);
+    }
+
+    if (email.length > 0 && seenEmails.has(email)) {
+      return rowOutcome(record, studentId, "duplicate", [
+        "This email appears twice in the file.",
+      ]);
     }
 
     seen.add(studentId);
     seenEmails.add(email);
 
+    return yield* validateRow({
+      email,
+      record,
+      repository,
+      status,
+      studentId,
+      term,
+    });
+  });
+
+const lookupRow = (input: {
+  email: string;
+  record: RecordRow;
+  repository: Repository;
+  studentId: string;
+}) =>
+  Effect.gen(function* lookupRowEffect() {
+    const { email, record, repository, studentId } = input;
+    const firstName = cell(record, 1);
+    const surname = cell(record, 3);
     const yearLevel = Number(cell(record, 5));
 
     const errors = validateStudentFields({
       email,
-      firstName: cell(record, 1),
+      firstName,
       studentId,
-      surname: cell(record, 3),
+      surname,
       yearLevel,
     });
 
     const program = yield* repository.findProgram(cell(record, 6));
 
-    if (program) {
-      errors.push(...validateProgramYear(yearLevel, program));
-    } else {
+    if (program === null) {
       errors.push("The program is not known.");
+    } else {
+      errors.push(...validateProgramYear(yearLevel, program));
     }
 
-    const sectionCourse = yield* resolveSectionCourse(
-      repository,
-      record,
-      program,
-      yearLevel,
-      errors
-    );
+    const parsedSection =
+      program === null ? null : parseSectionValue(cell(record, 7), program);
 
-    const existing = yield* resolveExisting(
-      repository,
-      studentId,
-      email,
-      errors
-    );
+    if (parsedSection !== null && !parsedSection.ok) {
+      errors.push(parsedSection.reason);
+    }
 
-    if (errors.length > 0 || !program || !sectionCourse) {
-      return failedRow(record, studentId, errors);
+    const existing = yield* repository.findActiveStudent(studentId);
+
+    const emailOwner =
+      email.length > 0 ? yield* repository.findStudentByEmail(email) : null;
+
+    errors.push(...emailOwnerErrors(emailOwner, existing));
+
+    if (existing !== null && parsedSection !== null && parsedSection.ok) {
+      errors.push(...identityErrors({ email, existing, firstName, surname }));
     }
 
     return {
-      result: {
-        errors: [],
-        line: record.line,
-        status: existing ? "updated" : "created",
-        studentId,
-      } satisfies ImportRowResult,
-      row: {
-        email,
-        existingProfileId: existing?.id ?? null,
-        extensionName: cell(record, 4),
-        firstName: cell(record, 1),
-        line: record.line,
-        middleName: cell(record, 2),
-        programId: program.id,
-        sectionCourseId: sectionCourse.id,
-        studentId,
-        surname: cell(record, 3),
-        termId: sectionCourse.termId,
-        yearLevel,
-      },
+      errors,
+      existing,
+      firstName,
+      parsedSection,
+      program,
+      surname,
+      yearLevel,
     };
   });
 
-const resolveRows = (
-  repository: StudentsRepositoryContract,
-  records: CsvRecord[]
+const emailOwnerErrors = (
+  emailOwner: { id: string } | null,
+  existing: ActiveStudentRef | null
 ) =>
-  Effect.gen(function* resolveRowsEffect() {
-    const seen = new Set<string>();
-    const seenEmails = new Set<string>();
-    const results: ImportRowResult[] = [];
-    const rows: ImportSaveRow[] = [];
+  emailOwner !== null && emailOwner.id !== existing?.id
+    ? ["This email is already in use."]
+    : [];
 
-    for (const record of records) {
-      const outcome = yield* resolveRow(repository, record, seen, seenEmails);
-      results.push(outcome.result);
+const collectErrors = (input: {
+  email: string;
+  record: RecordRow;
+  repository: Repository;
+  status: EnrollmentStatus;
+  studentId: string;
+}) =>
+  Effect.gen(function* collectErrorsEffect() {
+    const found = yield* lookupRow(input);
 
-      if (outcome.row) {
-        rows.push(outcome.row);
+    if (input.status === "graduated") {
+      const message = yield* graduationError(
+        input.repository,
+        found.existing?.id ?? `new:${input.studentId}`
+      );
+
+      if (message !== null) {
+        found.errors.push(message);
       }
     }
 
-    return { results, rows };
+    return found;
   });
 
-const countStatus = (results: ImportRowResult[], status: string) =>
-  results.filter((row) => row.status === status).length;
+const commitOutcome = (input: {
+  email: string;
+  existing: ActiveStudentRef | null;
+  firstName: string;
+  parsedSection: {
+    ok: true;
+    section: ParsedSectionValue;
+  };
+  program: ProgramOption;
+  record: RecordRow;
+  section: { id: string } | null;
+  status: EnrollmentStatus;
+  studentId: string;
+  surname: string;
+  term: TermRef;
+  yearLevel: number;
+}) => {
+  const {
+    email,
+    existing,
+    firstName,
+    parsedSection,
+    program,
+    record,
+    section,
+    status,
+    studentId,
+    surname,
+    term,
+    yearLevel,
+  } = input;
 
-export const previewStudentImport = Effect.fn("students.previewStudentImport")(
-  function* previewStudentImport(input: { actor: Actor; csv: string }) {
+  const newSection =
+    section === null
+      ? {
+          generatedName: parsedSection.section.name,
+          letter: parsedSection.section.letter,
+          programId: program.id,
+          termId: term.slug,
+          yearLevel,
+        }
+      : null;
+
+  const commit: ImportCommitRow = {
+    email,
+    existingProfileId: existing?.id ?? null,
+    extensionName: cell(record, 4),
+    firstName,
+    line: record.line,
+    middleName: cell(record, 2),
+    newSection,
+    programId: program.id,
+    sectionId: section?.id ?? "",
+    status,
+    studentId,
+    surname,
+    termId: term.slug,
+    yearLevel,
+  };
+
+  let classification: ImportRowClassification = "new";
+
+  if (newSection !== null) {
+    classification = "missing_section";
+  } else if (existing !== null) {
+    classification = "returning";
+  }
+
+  const reasons =
+    newSection === null
+      ? []
+      : [`Section ${newSection.generatedName} will be created.`];
+
+  return rowOutcome(
+    record,
+    studentId,
+    classification,
+    reasons,
+    newSection?.generatedName,
+    commit
+  );
+};
+
+const validateRow = (input: {
+  email: string;
+  record: RecordRow;
+  repository: Repository;
+  status: EnrollmentStatus;
+  studentId: string;
+  term: TermRef;
+}) =>
+  Effect.gen(function* validateRowEffect() {
+    const { email, record, repository, status, studentId, term } = input;
+    const found = yield* collectErrors(input);
+
+    const {
+      errors,
+      existing,
+      firstName,
+      parsedSection,
+      program,
+      surname,
+      yearLevel,
+    } = found;
+
+    if (
+      errors.length > 0 ||
+      program === null ||
+      parsedSection === null ||
+      !parsedSection.ok
+    ) {
+      return rowOutcome(record, studentId, "invalid", errors);
+    }
+
+    const section = yield* repository.findSectionForTerm({
+      programSlug: program.id,
+      sectionName: parsedSection.section.name,
+      termSlug: term.slug,
+      yearLevel,
+    });
+
+    if (existing !== null) {
+      const duplicateEnrollment = yield* repository.findEnrollmentInTerm({
+        profileId: existing.id,
+        termSlug: term.slug,
+      });
+
+      if (duplicateEnrollment !== null) {
+        return rowOutcome(record, studentId, "duplicate", [
+          "The student is already enrolled in this term.",
+        ]);
+      }
+    }
+
+    return commitOutcome({
+      email,
+      existing,
+      firstName,
+      parsedSection,
+      program,
+      record,
+      section,
+      status,
+      studentId,
+      surname,
+      term,
+      yearLevel,
+    });
+  });
+
+const resolveBatch = (input: StudentImportRequest) =>
+  Effect.gen(function* resolveBatchEffect() {
     yield* authorizeStudent({
       action: "import",
       actor: input.actor,
       resource: "student",
       targetType: "student",
     });
-    const parsed = parseStudentCsv(input.csv);
+
+    const parsed = parseStudentImport({
+      content: input.content,
+      format: input.format,
+    });
 
     if (!parsed.ok) {
       return yield* studentValidationError(parsed.reason);
     }
 
     const repository = yield* StudentsRepository;
-    const { results } = yield* resolveRows(repository, parsed.records);
+    const term = yield* repository.findTerm(input.termCode);
 
-    const valid =
-      countStatus(results, "created") + countStatus(results, "updated");
+    const digest = importDigest({
+      content: input.content,
+      format: input.format,
+      termCode: input.termCode,
+    });
+
+    if (term === null) {
+      return {
+        digest,
+        newSections: [],
+        rows: [],
+        commitRows: [],
+        term: null,
+      } satisfies ResolvedBatch;
+    }
+
+    const seen = new Set<string>();
+    const seenEmails = new Set<string>();
+    const rows: ImportRowResult[] = [];
+    const commitRows: ImportCommitRow[] = [];
+    const newSections = new Set<string>();
+
+    for (const record of parsed.records) {
+      const resolved = yield* resolveRow({
+        record,
+        repository,
+        seen,
+        seenEmails,
+        term,
+      });
+
+      rows.push(resolved.result);
+
+      if (resolved.commit !== null) {
+        commitRows.push(resolved.commit);
+
+        if (resolved.commit.newSection !== null) {
+          newSections.add(resolved.commit.newSection.generatedName);
+        }
+      }
+    }
 
     return {
-      failed: results.length - valid,
-      rows: results,
+      digest,
+      newSections: [...newSections].toSorted(),
+      rows,
+      commitRows,
+      term,
+    } satisfies ResolvedBatch;
+  });
+
+const rejectedResult = (input: {
+  batch: ResolvedBatch;
+  gateReason: string;
+}) => {
+  const classifications = countsOf(input.batch.rows);
+
+  return {
+    activationJobs: 0,
+    classifications,
+    committed: false,
+    created: classifications.new + classifications.missing_section,
+    failed: classifications.invalid,
+    gateReason: input.gateReason,
+    newSections: input.batch.newSections,
+    rows: input.batch.rows,
+    sectionsCreated: [],
+    skipped: classifications.duplicate,
+    updated: classifications.returning,
+  } satisfies ImportResult;
+};
+
+export const previewStudentImport = Effect.fn("students.previewStudentImport")(
+  function* previewStudentImport(input: StudentImportRequest) {
+    const batch = yield* resolveBatch(input);
+    const classifications = countsOf(batch.rows);
+
+    const valid =
+      classifications.new +
+      classifications.returning +
+      classifications.missing_section;
+
+    const gateReason = batch.term === null ? "Select the academic term." : null;
+
+    return {
+      classifications,
+      digest: batch.digest,
+      failed: classifications.invalid + classifications.duplicate,
+      gateReason,
+      newSections: batch.newSections,
+      requiresSectionConfirmation: batch.newSections.length > 0,
+      rows: batch.rows,
+      termCode: input.termCode,
       valid,
     } satisfies ImportPreview;
   }
 );
 
 export const importStudents = Effect.fn("students.importStudents")(
-  function* importStudents(input: { actor: Actor; csv: string }) {
-    yield* authorizeStudent({
-      action: "import",
-      actor: input.actor,
-      resource: "student",
-      targetType: "student",
-    });
-    const parsed = parseStudentCsv(input.csv);
+  function* importStudents(input: StudentImportRequest) {
+    const batch = yield* resolveBatch(input);
 
-    if (!parsed.ok) {
-      return yield* studentValidationError(parsed.reason);
+    if (batch.term === null) {
+      return rejectedResult({
+        batch,
+        gateReason: "Select the academic term.",
+      });
     }
 
-    const repository = yield* StudentsRepository;
-    const { results, rows } = yield* resolveRows(repository, parsed.records);
-
-    if (rows.length > 0) {
-      yield* inStudentTransaction(
-        "could_not_save_the_import_rows",
-        Effect.gen(function* saveImportRowsTransaction() {
-          const auditEvents = yield* repository.saveImportRows({
-            actorId: input.actor.userId,
-            actorRole: input.actor.role,
-            rows,
-          });
-
-          yield* recordStudentAudits(
-            auditEvents,
-            "could_not_save_the_import_rows"
-          );
-        })
-      );
+    if (
+      input.previewDigest === undefined ||
+      input.previewDigest !== batch.digest
+    ) {
+      return rejectedResult({
+        batch,
+        gateReason:
+          "The file or term changed since the preview. Preview again before saving.",
+      });
     }
+
+    const classifications = countsOf(batch.rows);
+
+    if (classifications.invalid > 0 || classifications.duplicate > 0) {
+      return rejectedResult({
+        batch,
+        gateReason:
+          "Correct every invalid or duplicate row before saving this batch.",
+      });
+    }
+
+    if (batch.newSections.length > 0 && input.confirmSections !== true) {
+      return rejectedResult({
+        batch,
+        gateReason: "Confirm the new sections before saving this batch.",
+      });
+    }
+
+    const saved = yield* inStudentTransaction(
+      "could_not_save_the_import_rows",
+      Effect.gen(function* saveImportBatchTransaction() {
+        const repository = yield* StudentsRepository;
+
+        const result = yield* repository.saveImportBatch({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          releaseAt: input.releaseAt ?? null,
+          rows: batch.commitRows,
+        });
+
+        yield* recordStudentAudits(
+          result.auditEvents,
+          "could_not_save_the_import_rows"
+        );
+
+        return result;
+      })
+    );
 
     return {
-      created: countStatus(results, "created"),
-      failed: countStatus(results, "failed"),
-      rows: results,
-      skipped: countStatus(results, "skipped"),
-      updated: countStatus(results, "updated"),
+      activationJobs: saved.activationJobs,
+      classifications,
+      committed: true,
+      created: classifications.new + classifications.missing_section,
+      failed: 0,
+      gateReason: null,
+      newSections: batch.newSections,
+      rows: batch.rows,
+      sectionsCreated: saved.sectionsCreated,
+      skipped: 0,
+      updated: classifications.returning,
     } satisfies ImportResult;
   }
 );

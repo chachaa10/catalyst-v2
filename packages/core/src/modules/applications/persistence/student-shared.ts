@@ -326,6 +326,27 @@ export const activeEnrollmentFor = async (
     : decodeRowResult(enrollmentRecordSchema, record);
 };
 
+export const cohortSnapshotFor = async (
+  client: TransactionClient,
+  enrollment: Pick<EnrollmentRecord, "programId" | "termId">,
+  fallbackRequiredHours: number
+) => {
+  const setting = await client.programCohortSettings.findUnique({
+    where: {
+      termId_programId: {
+        programId: enrollment.programId,
+        termId: enrollment.termId,
+      },
+    },
+  });
+
+  return {
+    creditCeilingHoursSnapshot: setting?.creditCeilingHours ?? null,
+    pefThresholdHoursSnapshot: setting?.pefThresholdHours ?? null,
+    requiredHoursSnapshot: setting?.requiredHours ?? fallbackRequiredHours,
+  };
+};
+
 export const latestEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint

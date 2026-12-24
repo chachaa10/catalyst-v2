@@ -12,6 +12,7 @@ import type {
   SaveStudentPersonalResult,
   SaveStudentSkillsInput,
   SaveStudentSkillsResult,
+  ImportBatchOutcome,
   StudentsRepository,
   StudentViewer,
 } from "@core/modules/students/application/ports/students-repository";
@@ -37,6 +38,8 @@ import type {
   AccountState,
   DataRequestRow,
   DataRequestType,
+  EnrollmentStatus,
+  ImportCommitRow,
   ImportSaveRow,
   NewStudentAccount,
   PlacementState,
@@ -58,12 +61,15 @@ import {
   activeStudentRowSchema,
   correctionRowSchema,
   createdCorrectionRowSchema,
+  enrollmentStatusRowSchema,
   existingStudentRowSchema,
   idRowSchema,
   idSlugRowSchema,
   institutionSlugRowSchema,
   originalFilenameRowSchema,
   personalUserRowSchema,
+  sectionForTermRowSchema,
+  termRefRowSchema,
   privacyRecordSchema,
   profilePhotoFileRowSchema,
   profileSnapshotRowSchema,
@@ -164,6 +170,7 @@ const studentSelect = {
       section: {
         select: { generatedName: true, sectionIdentifier: true, slug: true },
       },
+      status: true,
       yearLevel: true,
     },
     take: 1,
@@ -214,6 +221,7 @@ const toDetail = (rowInput: StudentRecord) =>
 
       return {
         ...student,
+        enrollmentStatus: enrollment?.status ?? "enrolled",
         extensionName: row.extensionName ?? "",
         firstName: row.givenName,
         middleName: row.middleName ?? "",
@@ -394,31 +402,37 @@ const upsertEnrollment = async (
   tx: TransactionClient,
   userId: bigint,
   refs: EnrollmentRefs,
-  yearLevel: number
+  yearLevel: number,
+  status: EnrollmentStatus,
+  withdrawOtherTerms = true
 ) => {
-  await tx.enrollment.updateMany({
-    data: { endedAt: new Date(), status: "withdrawn" },
-    where: {
-      NOT: { termId: refs.termId },
-      status: "enrolled",
-      studentId: userId,
-    },
-  });
+  if (withdrawOtherTerms) {
+    await tx.enrollment.updateMany({
+      data: { endedAt: new Date(), status: "withdrawn" },
+      where: {
+        NOT: { termId: refs.termId },
+        status: "enrolled",
+        studentId: userId,
+      },
+    });
+  }
+
   await tx.enrollment.upsert({
     create: {
+      endedAt: status === "withdrawn" ? new Date() : null,
       programId: refs.programId,
       sectionId: refs.sectionId,
       slug: randomUUID(),
-      status: "enrolled",
+      status,
       studentId: userId,
       termId: refs.termId,
       yearLevel,
     },
     update: {
-      endedAt: null,
+      endedAt: status === "withdrawn" ? new Date() : null,
       programId: refs.programId,
       sectionId: refs.sectionId,
-      status: "enrolled",
+      status,
       yearLevel,
     },
     where: {
@@ -434,11 +448,127 @@ interface StudentSaveFields {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  status: EnrollmentStatus;
   studentId: string;
   surname: string;
   termId: string;
   yearLevel: number;
 }
+
+const sectionCorrectionAudit = async (
+  tx: TransactionClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    previousSection: string;
+    sectionCourseId: string;
+    slug: string;
+    studentId: string;
+  }
+) => {
+  const row = await tx.section.findUnique({
+    select: { generatedName: true },
+    where: { slug: input.sectionCourseId },
+  });
+
+  const sectionTo = row?.generatedName ?? "";
+
+  if (
+    input.previousSection === sectionTo &&
+    input.previousSection.length === 0
+  ) {
+    return null;
+  }
+
+  if (input.previousSection === sectionTo) {
+    return null;
+  }
+
+  return {
+    action: "student.section_correction",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: {
+      sectionFrom: input.previousSection,
+      sectionTo,
+      studentId: input.studentId,
+    },
+    outcome: "done",
+    targetId: input.slug,
+    targetType: "user",
+  } satisfies AuditInput;
+};
+
+const updateStudentRecord = async (
+  tx: TransactionClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    fields: StudentSaveFields;
+    id: string;
+    name: string;
+    refs: EnrollmentRefs;
+    trimmedEmail: string;
+  }
+) => {
+  const { fields, refs } = input;
+
+  const existing = await tx.user.findFirst({
+    select: { email: true, id: true, slug: true },
+    where: { archivedAt: null, role: "student", slug: input.id },
+  });
+
+  if (existing === null) {
+    throw new Error("Student not found.");
+  }
+
+  const decodedExisting = decodeRowResult(existingStudentRowSchema, existing);
+
+  if (Result.isFailure(decodedExisting)) {
+    return Result.fail(decodedExisting.failure);
+  }
+
+  const { id: userId, slug } = decodedExisting.success;
+
+  const previousEnrollment = await tx.enrollment.findFirst({
+    orderBy: { enrolledAt: "desc" },
+    select: { section: { select: { generatedName: true } } },
+    where: { studentId: userId },
+  });
+
+  await tx.user.update({
+    data: {
+      email: trimmedEmailOr(input.trimmedEmail, existing.email),
+      extensionName: fields.extensionName.trim() || null,
+      givenName: fields.firstName.trim(),
+      institutionId: refs.institutionId,
+      middleName: fields.middleName.trim() || null,
+      name: input.name,
+      surname: fields.surname.trim(),
+    },
+    where: { id: userId },
+  });
+  await tx.studentProfile.upsert({
+    create: { studentId: fields.studentId, userId },
+    update: { studentId: fields.studentId },
+    where: { userId },
+  });
+  await upsertEnrollment(tx, userId, refs, fields.yearLevel, fields.status);
+
+  const correction =
+    previousEnrollment === null
+      ? null
+      : await sectionCorrectionAudit(tx, {
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          previousSection: previousEnrollment.section?.generatedName ?? "",
+          sectionCourseId: fields.sectionCourseId,
+          slug,
+          studentId: fields.studentId,
+        });
+
+  return Result.succeed(correction);
+};
 
 const saveStudentRecord = async (
   tx: TransactionClient,
@@ -453,6 +583,7 @@ const saveStudentRecord = async (
   }
 ) => {
   const { fields } = input;
+  const auditEvents: AuditInput[] = [];
 
   const decodedRefs = await resolveEnrollmentRefs(
     tx,
@@ -475,44 +606,28 @@ const saveStudentRecord = async (
   });
 
   const trimmedEmail = fields.email.trim();
-
-  let userId: bigint;
   let slug: string;
 
   if (input.id !== null && input.id.length > 0) {
-    const existing = await tx.user.findFirst({
-      select: { email: true, id: true, slug: true },
-      where: { archivedAt: null, role: "student", slug: input.id },
+    const correction = await updateStudentRecord(tx, {
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      fields,
+      id: input.id,
+      name,
+      refs,
+      trimmedEmail,
     });
 
-    if (existing === null) {
-      throw new Error("Student not found.");
+    if (Result.isFailure(correction)) {
+      return Result.fail(correction.failure);
     }
 
-    const decodedExisting = decodeRowResult(existingStudentRowSchema, existing);
+    slug = input.id;
 
-    if (Result.isFailure(decodedExisting)) {
-      return Result.fail(decodedExisting.failure);
+    if (correction.success !== null) {
+      auditEvents.push(correction.success);
     }
-
-    ({ id: userId, slug } = decodedExisting.success);
-    await tx.user.update({
-      data: {
-        email: trimmedEmailOr(trimmedEmail, existing.email),
-        extensionName: fields.extensionName.trim() || null,
-        givenName: fields.firstName.trim(),
-        institutionId: refs.institutionId,
-        middleName: fields.middleName.trim() || null,
-        name,
-        surname: fields.surname.trim(),
-      },
-      where: { id: userId },
-    });
-    await tx.studentProfile.upsert({
-      create: { studentId: fields.studentId, userId },
-      update: { studentId: fields.studentId },
-      where: { userId },
-    });
   } else {
     const created = await tx.user.create({
       data: {
@@ -537,29 +652,35 @@ const saveStudentRecord = async (
       return Result.fail(decodedCreated.failure);
     }
 
-    ({ id: userId, slug } = decodedCreated.success);
+    const { id: createdUserId, slug: createdSlug } = decodedCreated.success;
+    slug = createdSlug;
     await tx.studentProfile.create({
-      data: { studentId: fields.studentId, userId },
+      data: { studentId: fields.studentId, userId: createdUserId },
     });
+    await upsertEnrollment(
+      tx,
+      createdUserId,
+      refs,
+      fields.yearLevel,
+      fields.status
+    );
   }
 
-  await upsertEnrollment(tx, userId, refs, fields.yearLevel);
+  auditEvents.unshift({
+    action:
+      input.id !== null && input.id.length > 0
+        ? input.actionUpdate
+        : input.actionCreate,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: input.metadata,
+    outcome: "done",
+    targetId: slug,
+    targetType: "user",
+  });
 
   return Result.succeed({
-    auditEvents: [
-      {
-        action:
-          input.id !== null && input.id.length > 0
-            ? input.actionUpdate
-            : input.actionCreate,
-        actorId: input.actorId,
-        actorRole: input.actorRole,
-        metadata: input.metadata,
-        outcome: "done",
-        targetId: slug,
-        targetType: "user",
-      },
-    ] satisfies AuditInput[],
+    auditEvents: auditEvents satisfies AuditInput[],
     id: slug,
   });
 };
@@ -1928,6 +2049,161 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
+    findTerm: (code) =>
+      Effect.gen(function* findTermEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_program"),
+          try: async () =>
+            await db.academicTerm.findFirst({
+              select: { code: true, slug: true },
+              where: {
+                archivedAt: null,
+                OR: [
+                  { code: { equals: code.trim(), mode: "insensitive" } },
+                  { slug: code.trim() },
+                ],
+              },
+            }),
+        });
+
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_program",
+          decodeRowResult(termRefRowSchema, row)
+        );
+      }),
+
+    findSectionForTerm: (input) =>
+      Effect.gen(function* findSectionForTermEffect() {
+        const row = yield* Effect.tryPromise({
+          catch: () =>
+            studentDatabaseError("could_not_read_the_section_course"),
+          try: async () =>
+            await db.section.findFirst({
+              select: {
+                generatedName: true,
+                program: { select: { slug: true } },
+                sectionIdentifier: true,
+                slug: true,
+                term: { select: { slug: true } },
+                yearLevel: true,
+              },
+              where: {
+                archivedAt: null,
+                program: { slug: input.programSlug },
+                status: "active",
+                term: { archivedAt: null, slug: input.termSlug },
+                yearLevel: input.yearLevel,
+                OR: [
+                  {
+                    generatedName: {
+                      equals: input.sectionName,
+                      mode: "insensitive",
+                    },
+                  },
+                  {
+                    sectionIdentifier: {
+                      equals: input.sectionName,
+                      mode: "insensitive",
+                    },
+                  },
+                ],
+              },
+            }),
+        });
+
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_section_course",
+          Result.map(
+            decodeRowResult(sectionForTermRowSchema, row),
+            (decoded) => ({
+              generatedName: decoded.generatedName,
+              id: decoded.slug,
+              programId: decoded.program.slug,
+              sectionIdentifier: decoded.sectionIdentifier,
+              termId: decoded.term.slug,
+              yearLevel: decoded.yearLevel,
+            })
+          )
+        );
+      }),
+
+    hasCompletedOjt: (profileId) =>
+      Effect.gen(function* hasCompletedOjtEffect() {
+        const userIdResult = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_placements"),
+          try: async () => await resolveStudentUserId(db, profileId),
+        });
+
+        const userId = yield* decode(
+          "could_not_read_the_placements",
+          userIdResult
+        );
+
+        if (userId === null) {
+          return false;
+        }
+
+        const count = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_placements"),
+          try: async () =>
+            await db.placement.count({
+              where: {
+                completedAt: { not: null },
+                status: "completed",
+                studentId: userId,
+              },
+            }),
+        });
+
+        return count > 0;
+      }),
+
+    findEnrollmentInTerm: (input) =>
+      Effect.gen(function* findEnrollmentInTermEffect() {
+        const userIdResult = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () => await resolveStudentUserId(db, input.profileId),
+        });
+
+        const userId = yield* decode(
+          "could_not_read_the_student",
+          userIdResult
+        );
+
+        if (userId === null) {
+          return null;
+        }
+
+        const row = yield* Effect.tryPromise({
+          catch: () => studentDatabaseError("could_not_read_the_student"),
+          try: async () =>
+            await db.enrollment.findFirst({
+              select: { status: true },
+              where: {
+                studentId: userId,
+                term: { slug: input.termSlug },
+              },
+            }),
+        });
+
+        if (row === null) {
+          return null;
+        }
+
+        return yield* decode(
+          "could_not_read_the_student",
+          decodeRowResult(enrollmentStatusRowSchema, row)
+        );
+      }),
+
     findActiveStudent: (studentId) =>
       Effect.gen(function* findActiveStudentEffect() {
         const row = yield* Effect.tryPromise({
@@ -1935,7 +2211,15 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           try: async () =>
             await db.studentProfile.findFirst({
               select: {
-                user: { select: { id: true, slug: true } },
+                user: {
+                  select: {
+                    email: true,
+                    givenName: true,
+                    id: true,
+                    slug: true,
+                    surname: true,
+                  },
+                },
               },
               where: {
                 studentId,
@@ -1953,7 +2237,10 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           Result.map(
             decodeRowResult(activeStudentRowSchema, row),
             (decoded) => ({
+              email: decoded.user.email,
+              firstName: decoded.user.givenName,
               id: decoded.user.slug,
+              surname: decoded.user.surname,
               userId: String(decoded.user.id),
             })
           )
@@ -2041,6 +2328,90 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         });
 
         return yield* decode("could_not_save_the_student", result);
+      }),
+
+    saveImportBatch: (input) =>
+      Effect.gen(function* saveImportBatchEffect() {
+        const pendingSections = new Map<
+          string,
+          {
+            newSection: NonNullable<ImportCommitRow["newSection"]>;
+            programId: string;
+            termId: string;
+            yearLevel: number;
+          }
+        >();
+
+        for (const row of input.rows) {
+          const key = sectionKeyOf(row);
+
+          if (row.newSection !== null && !pendingSections.has(key)) {
+            pendingSections.set(key, {
+              newSection: row.newSection,
+              programId: row.programId,
+              termId: row.termId,
+              yearLevel: row.yearLevel,
+            });
+          }
+        }
+
+        const createdSections = yield* Effect.forEach(
+          [...pendingSections.entries()],
+          ([key, section]) =>
+            createImportSection({
+              actorBigInt: toBigIntId(input.actorId),
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              key,
+              section,
+            }),
+          { discard: false }
+        );
+
+        const sectionSlugs = new Map(
+          createdSections.map((entry) => [entry.key, entry.slug])
+        );
+
+        const outcomes = yield* Effect.forEach(
+          input.rows,
+          (row) =>
+            Effect.gen(function* commitRowEffect() {
+              const sectionSlug =
+                row.newSection === null
+                  ? row.sectionId
+                  : sectionSlugs.get(sectionKeyOf(row));
+
+              if (sectionSlug === undefined) {
+                return yield* studentDatabaseError(
+                  "could_not_save_the_import_rows",
+                  new Error("Enrollment section not found.")
+                );
+              }
+
+              return yield* commitImportRow({
+                actorId: input.actorId,
+                actorRole: input.actorRole,
+                releaseAt: input.releaseAt,
+                row,
+                sectionSlug,
+              });
+            }),
+          { discard: false }
+        );
+
+        return {
+          activationJobs: outcomes.reduce(
+            (total, outcome) => total + outcome.activationJob,
+            0
+          ),
+          auditEvents: [
+            ...createdSections.map((entry) => entry.auditEvent),
+            ...outcomes.flatMap((outcome) => outcome.auditEvents),
+          ],
+          sectionsCreated: createdSections.map(
+            (entry) => entry.section.generatedName
+          ),
+        } satisfies ImportBatchOutcome;
       }),
 
     saveImportRows: (input) =>
@@ -2445,6 +2816,13 @@ export const createPrismaStudentsRepository = () => {
     findProgram: (code) => runOnRepository((repo) => repo.findProgram(code)),
     findSectionCourse: (input) =>
       runOnRepository((repo) => repo.findSectionCourse(input)),
+    findTerm: (code) => runOnRepository((repo) => repo.findTerm(code)),
+    findSectionForTerm: (input) =>
+      runOnRepository((repo) => repo.findSectionForTerm(input)),
+    hasCompletedOjt: (profileId) =>
+      runOnRepository((repo) => repo.hasCompletedOjt(profileId)),
+    findEnrollmentInTerm: (input) =>
+      runOnRepository((repo) => repo.findEnrollmentInTerm(input)),
     findActiveStudent: (studentId) =>
       runOnRepository((repo) => repo.findActiveStudent(studentId)),
     findStudentByEmail: (email) =>
@@ -2455,6 +2833,8 @@ export const createPrismaStudentsRepository = () => {
       runOnRepository((repo) => repo.saveStudent(record)),
     saveImportRows: (input) =>
       runOnRepository((repo) => repo.saveImportRows(input)),
+    saveImportBatch: (input) =>
+      runOnRepository((repo) => repo.saveImportBatch(input)),
     selectAccountCandidates: (profileIds) =>
       runOnRepository((repo) => repo.selectAccountCandidates(profileIds)),
     createAccounts: (input) =>
@@ -2500,3 +2880,214 @@ const saveImportRow = async (
     id: row.existingProfileId,
     metadata: { line: String(row.line) },
   });
+
+const sectionKeyOf = (row: ImportCommitRow) =>
+  `${row.termId}|${row.programId}|${row.newSection?.generatedName ?? ""}`;
+
+const createImportSection = (input: {
+  actorBigInt: bigint | null;
+  actorId: string;
+  actorRole: string;
+  key: string;
+  section: {
+    newSection: NonNullable<ImportCommitRow["newSection"]>;
+    programId: string;
+    termId: string;
+    yearLevel: number;
+  };
+}) =>
+  withActiveDatabase((tx) =>
+    Effect.tryPromise({
+      catch: saveStudentError("could_not_save_the_import_rows"),
+      try: async () => {
+        const program = await tx.program.findUnique({
+          select: { id: true },
+          where: { slug: input.section.programId },
+        });
+
+        const term = await tx.academicTerm.findUnique({
+          select: { id: true },
+          where: { slug: input.section.termId },
+        });
+
+        if (program === null || term === null) {
+          throw new Error("Enrollment reference not found.");
+        }
+
+        const created = await tx.section.create({
+          data: {
+            createdById: input.actorBigInt,
+            generatedName: input.section.newSection.generatedName,
+            programId: program.id,
+            sectionIdentifier: input.section.newSection.letter,
+            slug: randomUUID(),
+            termId: term.id,
+            yearLevel: input.section.yearLevel,
+          },
+          select: { slug: true },
+        });
+
+        return {
+          auditEvent: {
+            action: "section.create",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              generatedName: input.section.newSection.generatedName,
+            },
+            outcome: "done",
+            targetId: created.slug,
+            targetType: "section",
+          } satisfies AuditInput,
+          key: input.key,
+          section: input.section.newSection,
+          slug: created.slug,
+        };
+      },
+    })
+  );
+
+const commitImportRowTx = async (
+  tx: TransactionClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    releaseAt: Date | null;
+    row: ImportCommitRow;
+    sectionSlug: string;
+  }
+) => {
+  const { row, sectionSlug } = input;
+
+  const decodedRefs = await resolveEnrollmentRefs(
+    tx,
+    row.programId,
+    sectionSlug,
+    row.termId
+  );
+
+  if (Result.isFailure(decodedRefs)) {
+    return Result.fail<RowDecodeError>(decodedRefs.failure);
+  }
+
+  const refs = decodedRefs.success;
+  const creating = row.existingProfileId === null;
+
+  const name = fullName({
+    extensionName: row.extensionName.trim() || null,
+    givenName: row.firstName.trim(),
+    middleName: row.middleName.trim() || null,
+    surname: row.surname.trim(),
+  });
+
+  let userId: bigint;
+  let profileSlug: string;
+  const auditEvents: AuditInput[] = [];
+  let activationJob = 0;
+
+  if (creating) {
+    const created = await tx.user.create({
+      data: {
+        email: trimmedEmailOr(
+          row.email.trim(),
+          placeholderEmail(row.studentId)
+        ),
+        extensionName: row.extensionName.trim() || null,
+        givenName: row.firstName.trim(),
+        institutionId: refs.institutionId,
+        middleName: row.middleName.trim() || null,
+        mustChangePassword: true,
+        name,
+        role: "student",
+        slug: randomUUID(),
+        status: "pending_activation",
+        surname: row.surname.trim(),
+      },
+      select: { id: true, slug: true },
+    });
+
+    const decoded = decodeRowResult(idSlugRowSchema, created);
+
+    if (Result.isFailure(decoded)) {
+      return Result.fail<RowDecodeError>(decoded.failure);
+    }
+
+    userId = decoded.success.id;
+    profileSlug = decoded.success.slug;
+    await tx.studentProfile.create({
+      data: { studentId: row.studentId, userId },
+    });
+    await tx.job.create({
+      data: {
+        idempotencyKey: `activation:${String(userId)}`,
+        jobType: "email_notification",
+        nextAttemptAt: input.releaseAt,
+        subjectId: userId,
+        subjectType: "activation",
+      },
+    });
+    activationJob = 1;
+    auditEvents.push({
+      action: "account.created",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: { studentId: row.studentId },
+      outcome: "done",
+      targetId: profileSlug,
+      targetType: "user",
+    });
+  } else {
+    const existing = await tx.user.findFirst({
+      select: { id: true, slug: true },
+      where: {
+        archivedAt: null,
+        role: "student",
+        slug: row.existingProfileId ?? "",
+      },
+    });
+
+    if (existing === null) {
+      throw new Error("Student not found.");
+    }
+
+    const decoded = decodeRowResult(idSlugRowSchema, existing);
+
+    if (Result.isFailure(decoded)) {
+      return Result.fail<RowDecodeError>(decoded.failure);
+    }
+
+    userId = decoded.success.id;
+    profileSlug = decoded.success.slug;
+  }
+
+  await upsertEnrollment(tx, userId, refs, row.yearLevel, row.status, false);
+  auditEvents.push({
+    action: creating ? "student.import_create" : "student.import_update",
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: { line: String(row.line), studentId: row.studentId },
+    outcome: "done",
+    targetId: profileSlug,
+    targetType: "user",
+  });
+
+  return Result.succeed({ activationJob, auditEvents });
+};
+
+const commitImportRow = (input: {
+  actorId: string;
+  actorRole: string;
+  releaseAt: Date | null;
+  row: ImportCommitRow;
+  sectionSlug: string;
+}) =>
+  withActiveDatabase((tx) =>
+    Effect.tryPromise({
+      catch: saveStudentError("could_not_save_the_import_rows"),
+      try: async () => await commitImportRowTx(tx, input),
+    }).pipe(
+      Effect.flatMap((result) =>
+        decode("could_not_save_the_import_rows", result)
+      )
+    )
+  );

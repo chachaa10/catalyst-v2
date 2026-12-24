@@ -90,7 +90,10 @@ export const sectionCourseListCell = (
       return {
         href: `/admin/section-courses/${course.id}`,
         kind: "link",
-        text: course.sectionCode,
+        text:
+          course.sectionId === ""
+            ? `${course.programCode.toUpperCase()} · ${course.termCode}`
+            : course.sectionCode,
       } satisfies SectionCourseCell;
     }
 
@@ -192,6 +195,16 @@ export const initialSectionCourseCreateValues = (input: {
   sectionId: input.sections[0]?.value ?? "",
 });
 
+export const initialProgramAdviserCreateValues = (input: {
+  advisers: readonly SectionCourseOption[];
+  programs: readonly SectionCourseOption[];
+  terms: readonly SectionCourseOption[];
+}) => ({
+  adviserId: input.advisers[0]?.value ?? "",
+  programCode: input.programs[0]?.value ?? "",
+  termCode: input.terms[0]?.value ?? "",
+});
+
 export const sectionCourseCreateSubmitLabel = (busy: boolean) =>
   busy ? "Creating section course…" : "Create section course";
 
@@ -211,6 +224,17 @@ export const sectionCourseDetailHeading = (
       pageTitle: "Section course · Catalyst",
       sectionHref: null,
       title: "Section course",
+    } satisfies SectionCourseDetailHeading;
+  }
+
+  if (course.sectionId === "") {
+    const label = course.programCode.toUpperCase();
+
+    return {
+      description: `${course.courseName} (${course.courseCode}) · ${label} · ${course.termCode}. All current and future sections inherit this adviser.`,
+      pageTitle: `${label} · ${course.termCode} · Catalyst`,
+      sectionHref: null,
+      title: `${label} · ${course.termCode}`,
     } satisfies SectionCourseDetailHeading;
   }
 

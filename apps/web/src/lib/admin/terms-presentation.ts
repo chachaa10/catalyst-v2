@@ -540,3 +540,32 @@ export const termUpdateSubmitLabel = (busy: boolean) =>
 
 export const termStateSubmitLabel = (busy: boolean) =>
   busy ? "Setting state…" : "Set state";
+
+export interface CohortSettingFact {
+  readonly creditCeilingHours: number | null;
+  readonly id: string;
+  readonly locked: boolean;
+  readonly overrideJustification: string | null;
+  readonly pefThresholdHours: number;
+  readonly programCode: string;
+  readonly programId: string;
+  readonly requiredHours: number;
+}
+
+export const cohortLockLabel = (locked: boolean) =>
+  locked ? "Locked" : "Unlocked";
+
+export const cohortHoursSummary = (setting: CohortSettingFact) =>
+  `${setting.programCode}: PEF ${setting.pefThresholdHours}, required ${setting.requiredHours}, ceiling ${setting.creditCeilingHours ?? "none"}`;
+
+export const termTransitionSubmitLabel = (busy: boolean) =>
+  busy ? "Saving schedule…" : "Save schedule";
+
+export const termOverrideSubmitLabel = (busy: boolean) =>
+  busy ? "Overriding state…" : "Override state";
+
+export const termCopySubmitLabel = (busy: boolean) =>
+  busy ? "Copying setup…" : "Copy setup";
+
+export const termLockSubmitLabel = (busy: boolean) =>
+  busy ? "Locking cohorts…" : "Lock cohort hours";

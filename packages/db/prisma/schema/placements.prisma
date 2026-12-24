@@ -85,6 +85,8 @@ model Placement {
   supervisorName         String?          @map("supervisor_name") @db.VarChar(150)
   supervisorContact      String?          @map("supervisor_contact") @db.VarChar(100)
   requiredHoursSnapshot  Int              @map("required_hours_snapshot")
+  pefThresholdHoursSnapshot Int?          @map("pef_threshold_hours_snapshot")
+  creditCeilingHoursSnapshot Int?         @map("credit_ceiling_hours_snapshot")
   carryOverMinutes       Int              @default(0) @map("carry_over_minutes")
   status                 PlacementStatus  @default(pending_requirements) @map("status")
   confirmedAt            DateTime         @default(now()) @map("confirmed_at") @db.Timestamptz(6)
