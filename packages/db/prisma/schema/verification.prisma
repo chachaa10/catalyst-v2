@@ -1,0 +1,61 @@
+enum VerificationKind {
+  registration
+  proposal
+  claim
+  replacement
+  change
+  renewal
+}
+
+enum VerificationState {
+  submitted
+  reviewing
+  revision
+  resubmitted
+  approved
+  rejected
+  withdrawn
+}
+
+model VerificationRequest {
+  id               BigInt              @id @default(autoincrement())
+  reference        String              @unique
+  institutionId    BigInt              @map("institution_id")
+  applicantId      BigInt              @map("applicant_id")
+  ownerId          BigInt?             @map("owner_id")
+  kind             VerificationKind
+  status           VerificationState   @default(submitted)
+  companyName      String              @map("company_name")
+  organizationType String              @map("organization_type")
+  industry         String
+  city             String
+  province         String
+  missing          String[]
+  duplicates       String[]
+  submittedAt      DateTime            @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  activityAt       DateTime?           @map("activity_at") @db.Timestamptz(3)
+  resubmittedAt    DateTime?           @map("resubmitted_at") @db.Timestamptz(3)
+  completedAt      DateTime?           @map("completed_at") @db.Timestamptz(3)
+  reminded         Boolean             @default(false)
+  version          Int                 @default(0)
+  events           VerificationEvent[]
+
+  @@index([institutionId, submittedAt])
+  @@index([completedAt, activityAt])
+  @@map("verification_requests")
+}
+
+model VerificationEvent {
+  id            BigInt              @id @default(autoincrement())
+  reference     String
+  request       VerificationRequest @relation(fields: [reference], references: [reference], onDelete: Restrict)
+  actorId       BigInt?             @map("actor_id")
+  previousOwner BigInt?             @map("previous_owner")
+  ownerId       BigInt?             @map("owner_id")
+  action        String
+  text          String?
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([reference, createdAt])
+  @@map("verification_events")
+}

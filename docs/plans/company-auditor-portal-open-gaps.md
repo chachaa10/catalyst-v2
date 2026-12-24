@@ -16,7 +16,9 @@ The home summary cannot supply the full Q11 preview or the six Q10 views. The [r
 
 The [case queue](../../packages/core/src/modules/verification/persistence/prisma-verification-repository.ts) falls back to the last reviewer when no assigned manager exists. The [recruitment review repository](../../packages/core/src/modules/verification/persistence/prisma-recruitment-review-repository.ts) records claim and assignment audit entries and returns an owner override. Verify that a fresh read agrees across views. A previous reviewer must not regain access through a fallback after release.
 
-Core verification lacks a dedicated inactivity timer, automatic release and private review notes in the reviewed paths. Company creation time cannot measure request waiting time or reviewer inactivity. Keep applicant feedback separate from internal notes.
+[The shared queue](../../apps/web/src/routes/%28auditor%29/auditor/queue/+page.server.ts) uses request submission time for waiting and assignment activity for release. The [hourly workflow](../../.github/workflows/verification-queue.yml) needs the migrated database and the `DATABASE_URL` repository secret. It writes in-app reminders and releases with the audit event. Run `bun packages/core/scripts/sweep-verification.ts` with the same environment for catch-up. Verify the deployed schedule after merge.
+
+[Queue integration tests](../../apps/web/test/integration/verification-queue.integration.test.ts) exercise the six sources with synthetic submissions. [Browser tests](../../apps/web/test/e2e/verification-queue.e2e.spec.ts) cover desktop and mobile claims. The legacy company registration upload supplies only the company name and industry. Future producers must supply safe location, organization, requirement and duplicate facts through `submitVerification`. Keep applicant feedback separate from internal notes. The combined reviewer, evidence versions and corrections remain open under 4.2.
 
 ## Round 3 checks
 

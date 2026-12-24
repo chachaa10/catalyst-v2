@@ -1,4 +1,5 @@
 import { getActor } from "@catalyst-v2/core/identity";
+import { isVerificationEvidence } from "@catalyst-v2/core/verification";
 import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
@@ -53,6 +54,14 @@ const respondWithFile = async (
 
   if (access === "not_found") {
     error(404, "The file is not available.");
+  }
+
+  if (grant.role === "auditor" || grant.userId === undefined) {
+    const evidence = await runServerEffect(isVerificationEvidence(grant.key));
+
+    if (!evidence.ok || evidence.value) {
+      error(404, "The file is not available.");
+    }
   }
 
   const stored = await runServerEffect(readStoredFile(grant.key));

@@ -179,9 +179,14 @@ const rowForSubject = async (
 };
 
 const requireSubject = async (client: TxClient, requestId: string) => {
+  const queued = await client.verificationRequest.findUnique({
+    where: { reference: requestId },
+    select: { id: true },
+  });
+
   const subject = await resolveRecruitmentSubject(client, requestId);
 
-  if (subject === null) {
+  if (subject === null || queued !== null) {
     throw verificationNotFoundError("review_request_not_found");
   }
 
@@ -796,6 +801,20 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             (a, b) => a.createdAt.localeCompare(b.createdAt)
           );
 
+          if (query.actorRole === "auditor") {
+            const assignments = await db.verificationRequest.findMany({
+              where: {
+                ownerId: BigInt(query.company_managerId ?? 0),
+                completedAt: null,
+              },
+              select: { reference: true },
+            });
+
+            const owned = new Set(assignments.map((entry) => entry.reference));
+
+            return rows.filter((row) => owned.has(row.id));
+          }
+
           return query.openOnly
             ? rows.filter((row) => row.closedAt === null)
             : rows;
@@ -854,6 +873,39 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
               input,
               membership
             );
+
+            if (input.kind === "company_registration") {
+              const facts = await db.company.findUniqueOrThrow({
+                where: { id: company.id },
+                select: {
+                  institutionId: true,
+                  registeredName: true,
+                  industry: true,
+                },
+              });
+
+              const applicantId = BigInt(input.actorId);
+              await db.verificationRequest.upsert({
+                where: { reference: requestId },
+                update: {},
+                create: {
+                  reference: requestId,
+                  applicantId,
+                  institutionId: facts.institutionId,
+                  companyName: facts.registeredName,
+                  industry: facts.industry,
+                  organizationType: "Not provided",
+                  city: "Not provided",
+                  province: "Not provided",
+                  kind: "registration",
+                  missing: ["Representative authority"],
+                  duplicates: [],
+                  events: {
+                    create: { action: "submit", actorId: applicantId },
+                  },
+                },
+              });
+            }
 
             return audited(
               {

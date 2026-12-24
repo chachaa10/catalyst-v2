@@ -22,6 +22,14 @@ export type {
   VerificationValidationReason,
 } from "./application/verification-errors";
 
+export {
+  isVerificationEvidence,
+  submitVerification,
+  verificationQueue,
+  updateVerification,
+  sweepVerification,
+} from "./application/queue";
+
 export { assignCase } from "./application/assign-case";
 
 export {

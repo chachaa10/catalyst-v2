@@ -455,10 +455,6 @@ const isAllowed = async (
     return false;
   }
 
-  if (actor.role === "auditor") {
-    return owner.ownerType === "company";
-  }
-
   if (actor.role === "student") {
     return await studentAllows(db, actorId, owner);
   }

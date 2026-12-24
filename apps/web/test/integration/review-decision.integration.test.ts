@@ -4,6 +4,10 @@ import {
   decideReviewRequest,
   decideReviewRequestSchema,
   missingRevisionMessage,
+  readCompanyManagerReviewDetail,
+  readCompanyManagerReviewEvidence,
+  submitVerification,
+  updateVerification,
   recruitmentDecisionSchema,
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
@@ -184,6 +188,62 @@ describe("decideReviewRequest contract", () => {
 describe("decideReviewRequest through the verification facade", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("requires a live assignment for detail and clean evidence", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const admin = await seedAdmin(db);
+
+      const { managerActor: actor, requestId } = await seedReviewRequest(
+        db,
+        admin
+      );
+
+      const documentId = "review-registration-file";
+      await db.file.update({
+        where: { slug: documentId },
+        data: { scanStatus: "clean" },
+      });
+      await run(
+        submitVerification({
+          reference: requestId,
+          institutionId: admin.institutionId,
+          applicantId: admin.actor.userId,
+          kind: "registration",
+          companyName: "Review Company",
+          industry: "Technology",
+          organizationType: "Private",
+          city: "City",
+          province: "Province",
+          required: [],
+          provided: [],
+          duplicates: [],
+        })
+      );
+      const detail = readCompanyManagerReviewDetail({ actor, requestId });
+
+      const evidence = readCompanyManagerReviewEvidence({
+        actor,
+        requestId,
+        documentId,
+      });
+
+      await expect(run(outcomeOf(detail))).resolves.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await expect(run(outcomeOf(evidence))).resolves.toMatchObject({
+        code: "NOT_FOUND",
+      });
+      await run(
+        updateVerification(actor, { reference: requestId, action: "claim" })
+      );
+      await expect(run(outcomeOf(detail))).resolves.toMatchObject({
+        code: "ok",
+      });
+      await expect(run(outcomeOf(evidence))).resolves.toMatchObject({
+        code: "ok",
+      });
+    });
   });
 
   it("rejects a short reason, an invalid revision, and a stale revision", async () => {

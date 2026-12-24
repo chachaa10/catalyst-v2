@@ -92,6 +92,8 @@ const databaseKeys = [
   "twoFactor",
   "user",
   "verification",
+  "verificationEvent",
+  "verificationRequest",
   "weeklyReport",
 ] as const satisfies readonly (keyof Database)[];
 
