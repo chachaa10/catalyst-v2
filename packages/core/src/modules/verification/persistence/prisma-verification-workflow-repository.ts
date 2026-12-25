@@ -16,6 +16,17 @@ import {
   updateVerification,
   verificationQueue,
 } from "./workflow-queue";
+import {
+  decideRegistration,
+  enqueueProposalWorkflow,
+  proposalHistory,
+  registrationDesk,
+  registrationPreview,
+  registrationReview,
+  resolveDuplicate,
+  saveRegistration,
+  withdrawProposal,
+} from "./workflow-registration";
 
 const asVerificationError = (
   cause: unknown,
@@ -34,6 +45,12 @@ const onDatabase = <A>(
     })
   );
 
+const mapped = <A, E>(
+  effect: Effect.Effect<A, E>,
+  reason: VerificationDatabaseReason = "could_not_complete_the_action"
+) =>
+  effect.pipe(Effect.mapError((cause) => asVerificationError(cause, reason)));
+
 export const createPrismaVerificationWorkflowRepository = () =>
   ({
     adminVerificationAssignments: (input) =>
@@ -41,11 +58,48 @@ export const createPrismaVerificationWorkflowRepository = () =>
         "could_not_read_the_requests",
         async (db) => await adminVerificationAssignments(db, input)
       ),
+    decideRegistration: (input) =>
+      mapped(decideRegistration(input.actor, input.input, input.now)),
+    enqueueProposal: (input) =>
+      onDatabase(
+        "could_not_complete_the_action",
+        async (db) =>
+          await enqueueProposalWorkflow(
+            db,
+            input.actor,
+            input.reference,
+            input.companyId,
+            input.business,
+            input.now
+          )
+      ),
     isVerificationEvidence: (storageKey) =>
       onDatabase(
         "could_not_read_the_evidence_file",
         async (db) => await isVerificationEvidence(db, storageKey)
       ),
+    proposalHistory: (actor, reference) =>
+      mapped(proposalHistory(actor, reference), "could_not_read_the_request"),
+    registrationDesk: (actor, query) =>
+      mapped(registrationDesk(actor, query), "could_not_read_the_requests"),
+    registrationPreview: (input) =>
+      mapped(
+        registrationPreview(
+          input.actor,
+          input.reference,
+          input.revision,
+          input.item
+        ),
+        "could_not_read_the_evidence_file"
+      ),
+    registrationReview: (actor, reference) =>
+      mapped(
+        registrationReview(actor, reference),
+        "could_not_read_the_request"
+      ),
+    resolveDuplicate: (input) => mapped(resolveDuplicate(input)),
+    saveRegistration: (input) =>
+      mapped(saveRegistration(input.actor, input.input, input.now)),
     submitVerification: (input) =>
       onDatabase(
         "could_not_complete_the_action",
@@ -66,4 +120,8 @@ export const createPrismaVerificationWorkflowRepository = () =>
         "could_not_read_the_requests",
         async (db) => await verificationQueue(db, input)
       ),
+    withdrawProposal: (input) =>
+      onDatabase("could_not_complete_the_action", async (db) => {
+        await withdrawProposal(db, input.applicantId, input.reference);
+      }),
   }) satisfies VerificationWorkflowRepositoryContract;

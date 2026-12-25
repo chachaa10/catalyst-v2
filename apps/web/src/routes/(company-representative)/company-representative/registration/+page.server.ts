@@ -3,13 +3,16 @@ import { Buffer } from "node:buffer";
 import {
   registrationDesk,
   registrationLabels,
+  registrationSubmissionSchema,
   saveRegistration,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
+import { Schema } from "effect";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -34,6 +37,16 @@ export const load = (async ({ locals, url }) => {
 
   return { account, desk: result.value, labels: registrationLabels };
 }) satisfies PageServerLoad;
+
+const failureForm = (cause: unknown) => {
+  const failure = diagnose(cause);
+
+  return fail(failure.status ?? 500, {
+    error: failure.message,
+    fieldErrors: failure.fieldErrors ?? {},
+    message: failure.message,
+  });
+};
 
 export const actions = {
   default: async ({ locals, request }) => {
@@ -77,8 +90,8 @@ export const actions = {
 
     const draft = body.get("intent") === "draft";
 
-    const result = await runServerEffect(
-      saveRegistration(actor, {
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(registrationSubmissionSchema)({
         fields,
         draft,
         declared: body.has("declare"),
@@ -88,14 +101,23 @@ export const actions = {
       })
     );
 
-    if (!result.ok) {
-      console.error(result.error);
+    if (!decoded.ok) {
+      return failureForm(decoded.error);
+    }
 
-      return fail(500, { message: "Could not save registration. Try again." });
+    const result = await runServerEffect(
+      saveRegistration(actor, decoded.value)
+    );
+
+    if (!result.ok) {
+      return failureForm(result.error);
     }
 
     if (result.value === null) {
       return fail(400, {
+        error:
+          "Check the company search, required details and declaration. Replace each returned item. Use valid JPEG images up to 4 megapixels.",
+        fieldErrors: {},
         message:
           "Check the company search, required details and declaration. Replace each returned item. Use valid JPEG images up to 4 megapixels.",
       });

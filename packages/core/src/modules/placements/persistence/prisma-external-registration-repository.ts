@@ -53,10 +53,6 @@ import {
   ongoingRequestStatuses,
   withdrawableRequestStatuses,
 } from "@core/modules/placements/domain/external-registration";
-import {
-  enqueueProposal,
-  withdrawProposal,
-} from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -1969,19 +1965,6 @@ const submitRequestOnClient = async (
     where: { id: request.id },
   });
 
-  if (
-    review.companyReviewStatus === "pending" &&
-    !(await enqueueProposal(
-      tx,
-      input.actor,
-      request.slug,
-      company.id,
-      input.business
-    ))
-  ) {
-    throw validationError("external_host_evidence_required");
-  }
-
   auditDraft(events, {
     action: "external.submit",
     actorId,
@@ -2005,6 +1988,10 @@ const submitRequestOnClient = async (
 
   return Result.succeed({
     companyName: company.registeredName,
+    pendingProposal:
+      review.companyReviewStatus === "pending"
+        ? { companyId: String(company.id), reference: request.slug }
+        : null,
     positionTitle: request.positionTitle,
     requestSlug: request.slug,
     submittedAt: submittedAt.toISOString(),
@@ -2611,7 +2598,6 @@ const withdrawRequestOnClient: (
   }
 
   const withdrawnAt = new Date();
-  await withdrawProposal(tx, actorId, request.slug);
   await tx.externalPlacementRequest.update({
     data: { decidedAt: withdrawnAt, status: "withdrawn" },
     select: { id: true },

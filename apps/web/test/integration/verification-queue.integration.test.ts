@@ -420,10 +420,7 @@ describe("company registration", () => {
     });
 
     const enqueue = async (business: string) =>
-      await db.$transaction(
-        async (tx) =>
-          await enqueueProposal(tx, applicant, reference, company.id, business)
-      );
+      await run(enqueueProposal(applicant, reference, company.id, business));
 
     await enqueue(fields.business);
     await expect(

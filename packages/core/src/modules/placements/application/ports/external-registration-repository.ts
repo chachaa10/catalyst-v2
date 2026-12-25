@@ -77,6 +77,10 @@ export interface ExternalRegistrationRepository {
   ) => WriteEffect<{ readonly requestSlug: string }>;
   readonly submitRequest: (input: SubmitRepositoryInput) => WriteEffect<{
     readonly companyName: string;
+    readonly pendingProposal: {
+      readonly companyId: string;
+      readonly reference: string;
+    } | null;
     readonly positionTitle: string;
     readonly requestSlug: string;
     readonly submittedAt: string;

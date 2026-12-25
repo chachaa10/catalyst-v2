@@ -1,7 +1,11 @@
 import { Buffer } from "node:buffer";
 
-import { registrationPreview } from "@catalyst-v2/core/verification";
+import {
+  registrationPreview,
+  registrationPreviewQuerySchema,
+} from "@catalyst-v2/core/verification";
 import { error } from "@sveltejs/kit";
+import { Schema } from "effect";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -16,12 +20,24 @@ export const GET = (async ({ locals, url }) => {
     error(404, "Preview unavailable.");
   }
 
+  const decoded = await runServerEffect(
+    Schema.decodeUnknownEffect(registrationPreviewQuerySchema)({
+      item: params.get("item") ?? "",
+      reference: params.get("reference") ?? "",
+      revision: params.get("revision") ?? "",
+    })
+  );
+
+  if (!decoded.ok) {
+    error(404, "Preview unavailable.");
+  }
+
   const image = await runServerEffect(
     registrationPreview(
       actor,
-      params.get("reference") ?? "",
-      Number(params.get("revision")),
-      params.get("item") ?? ""
+      decoded.value.reference,
+      decoded.value.revision,
+      decoded.value.item
     )
   );
 
