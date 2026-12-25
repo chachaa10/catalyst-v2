@@ -89,6 +89,7 @@ export {
   postingFieldProblemCodes,
   postingReviewNoteMaxLength,
   postingSlotLimit,
+  postingStatusLabels,
   postingStatuses,
   postingTakedownCategories,
   postingTakedownCategoryLabels,

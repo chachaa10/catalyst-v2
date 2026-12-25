@@ -12,6 +12,7 @@ import {
 } from "@catalyst-v2/core/internships";
 import { error, fail } from "@sveltejs/kit";
 
+import { postingFormChanges } from "#lib/features/company/postings/presentation.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -28,6 +29,7 @@ const failureResult = (cause: unknown) => {
 
   return fail(failure.status ?? 500, {
     error: failure.message,
+    fieldErrors: failure.fieldErrors ?? {},
     ok: false,
   });
 };
@@ -150,6 +152,14 @@ export const actions = {
 
     const body = await request.formData();
 
+    const before = await runServerEffect(
+      getPosting({ actor, postingId: params.posting })
+    );
+
+    if (!before.ok) {
+      return failureResult(before.error);
+    }
+
     const result = await runServerEffect(
       updatePosting({
         actor,
@@ -164,8 +174,16 @@ export const actions = {
       return failureResult(result.error);
     }
 
+    const changes = postingFormChanges(before.value, result.value);
+
     return {
-      message: `Posting updated: ${result.value.title}. Review the corrected details before requesting republication.`,
+      changes,
+      message:
+        changes.length === 0
+          ? `Posting checked: ${result.value.title}. No fields changed.`
+          : `Posting updated: ${result.value.title}. Changed: ${changes
+              .map((change) => change.label)
+              .join(", ")}.`,
       ok: true,
     };
   },

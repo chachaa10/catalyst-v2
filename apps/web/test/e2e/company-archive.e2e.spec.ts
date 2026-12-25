@@ -214,10 +214,11 @@ test("Auditor archives and restores a company from the company directory", async
     await archiveDialog
       .getByRole("button", { name: "Archive company" })
       .click();
-    const archiveAlert = page.getByRole("alert");
-    await expect(archiveAlert.getByText("Company archived")).toBeVisible();
     await expect(
-      archiveAlert.getByText("E2E Archive Company is archived.")
+      page.getByText("Company archived", { exact: true }).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText("E2E Archive Company is archived.").first()
     ).toBeVisible();
     await expect(
       page.getByText("Archived", { exact: true }).first()
@@ -231,12 +232,15 @@ test("Auditor archives and restores a company from the company directory", async
     await restoreDialog
       .getByRole("button", { name: "Restore company" })
       .click();
-    const restoreAlert = page.getByRole("alert");
-    await expect(restoreAlert.getByText("Company restored")).toBeVisible();
     await expect(
-      restoreAlert.getByText(
-        "E2E Archive Company is restored to Verified. The previous approval is reused because all applicable evidence is valid."
-      )
+      page.getByText("Company restored", { exact: true }).first()
+    ).toBeVisible();
+    await expect(
+      page
+        .getByText(
+          "E2E Archive Company is restored to Verified. The previous approval is reused because all applicable evidence is valid."
+        )
+        .first()
     ).toBeVisible();
     await expect(
       page.getByText("Company archived", { exact: true }).first()

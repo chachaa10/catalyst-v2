@@ -265,17 +265,25 @@ test("Auditor takes down a posting and the representative corrects and republish
       })
       .click();
     await auditorPage
+      .getByRole("button", { name: "Take down posting", exact: true })
+      .click();
+    const takeDownDialog = auditorPage.getByRole("dialog");
+    await expect(
+      takeDownDialog.getByRole("heading", { name: "Take down this posting?" })
+    ).toBeVisible();
+    await takeDownDialog
       .getByRole("combobox", { name: "Category", exact: true })
       .click();
     await auditorPage
       .getByRole("option", { name: "Fraudulent recruitment", exact: true })
       .click();
-    await auditorPage
+    await takeDownDialog
       .getByLabel("Written explanation")
       .fill("The posting asks for recruitment fees.");
-    await auditorPage
-      .getByRole("button", { name: "Take down posting" })
+    await takeDownDialog
+      .getByRole("button", { name: "Take down posting", exact: true })
       .click();
+    await expect(takeDownDialog).toBeHidden();
     await expect(
       auditorPage.getByText(
         "Posting taken down. E2E Takedown Posting is hidden from students."
@@ -326,7 +334,10 @@ test("Auditor takes down a posting and the representative corrects and republish
       .fill("Corrected description of the internship role with no fees.");
     await repPage.getByRole("button", { name: "Save changes" }).click();
     await expect(
-      repPage.getByText("Posting updated: E2E Takedown Posting Corrected.")
+      repPage.getByText("Fields changed: Title, Description.")
+    ).toBeVisible();
+    await expect(
+      repPage.getByText("E2E Takedown Posting → E2E Takedown Posting Corrected")
     ).toBeVisible();
     await repPage
       .getByRole("button", { name: "Request Auditor review" })
@@ -378,6 +389,24 @@ test("Auditor takes down a posting and the representative corrects and republish
     await expect(
       repPage.getByText("Posting takedown: Approved for republication")
     ).toHaveCount(0);
+
+    await repPage.getByRole("button", { name: "Close intake" }).click();
+    const closeDialog = repPage.getByRole("dialog");
+    await expect(
+      closeDialog.getByRole("heading", {
+        name: "Close intake for this posting?",
+      })
+    ).toBeVisible();
+    await closeDialog.getByLabel("Closure reason").fill("Intake complete.");
+    await closeDialog
+      .getByRole("button", { name: "Close intake", exact: true })
+      .click();
+    await expect(closeDialog).toBeHidden();
+    await expect(
+      repPage.getByText(
+        "Intake closed for E2E Takedown Posting Corrected. Existing applications, interviews, offers and confirmed placements continue."
+      )
+    ).toBeVisible();
   } finally {
     await auditorPage.close();
     await repPage.close();
@@ -408,14 +437,23 @@ test("mobile Auditor can take down a posting from the review page", async ({
     await expect(
       page.getByRole("heading", { name: "E2E Takedown Posting", exact: true })
     ).toBeVisible();
-    await page.getByRole("combobox", { name: "Category", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Take down posting", exact: true })
+      .click();
+    const takeDownDialog = page.getByRole("dialog");
+    await takeDownDialog
+      .getByRole("combobox", { name: "Category", exact: true })
+      .click();
     await page
       .getByRole("option", { name: "Misleading information", exact: true })
       .click();
-    await page
+    await takeDownDialog
       .getByLabel("Written explanation")
       .fill("The listed duties do not match the role.");
-    await page.getByRole("button", { name: "Take down posting" }).click();
+    await takeDownDialog
+      .getByRole("button", { name: "Take down posting", exact: true })
+      .click();
+    await expect(takeDownDialog).toBeHidden();
     await expect(
       page.getByText(
         "Posting taken down. E2E Takedown Posting is hidden from students."

@@ -16,11 +16,13 @@
 	} from "#lib/components/ui/card/index.js";
 	import PostingFields from "#lib/features/company/postings/posting-fields.svelte";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
 
 	let { data, form }: PageProps = $props();
 	let pending = $state(false);
+	let actionError = $state("");
 </script>
 
 <svelte:head>
@@ -58,10 +60,19 @@
 					{/if}
 				</AlertDescription>
 			</Alert>
-		{:else if form?.error}
+		{:else if (form && "error" in form && form.error) || actionError}
 			<Alert variant="destructive">
 				<AlertTitle>Posting not created</AlertTitle>
-				<AlertDescription>{form.error}</AlertDescription>
+				<AlertDescription>
+					<p>{(form && "error" in form ? form.error : "") || actionError}</p>
+					{#if form && "fieldErrors" in form && form.fieldErrors}
+						<ul class="mt-2 list-disc pl-5">
+							{#each Object.entries(form.fieldErrors) as [field, text] (field)}
+								<li>{text}</li>
+							{/each}
+						</ul>
+					{/if}
+				</AlertDescription>
 			</Alert>
 		{/if}
 
@@ -75,12 +86,14 @@
 					method="POST"
 					use:enhance={() => {
 						pending = true;
+						actionError = "";
 
 						return async ({ update }) => {
-							try {
-								await update();
-							} finally {
-								pending = false;
+							const outcome = await settle(() => update({ reset: false }));
+							pending = false;
+
+							if (!outcome.ok) {
+								actionError = "Could not save the draft. Try again.";
 							}
 						};
 					}}

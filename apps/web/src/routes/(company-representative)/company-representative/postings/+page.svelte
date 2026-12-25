@@ -13,6 +13,12 @@
 		CardContent,
 		CardHeader,
 	} from "#lib/components/ui/card/index.js";
+	import {
+		optionLabel,
+		postingNextAction,
+		postingStatusText,
+		postingTakedownDisplayed,
+	} from "#lib/features/company/postings/presentation.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageData } from "./$types";
@@ -22,35 +28,6 @@
 	}
 
 	let { data }: Props = $props();
-
-	const statusLabel = (status: string) => {
-		if (status === "published") {
-			return "Published";
-		}
-
-		if (status === "closed") {
-			return "Closed";
-		}
-
-		return "Draft";
-	};
-
-	const takedownActive = (status: string | null) =>
-		status === "taken_down" ||
-		status === "pending_review" ||
-		status === "returned";
-
-	const nextAction = (status: string | null) => {
-		if (status === "pending_review") {
-			return "The Company Auditor is reviewing the corrected posting. It stays hidden until approval and republication.";
-		}
-
-		if (status === "approved") {
-			return "The Company Auditor approved the correction. Open the posting and publish it.";
-		}
-
-		return "Correct the posting and request Company Auditor review before republication.";
-	};
 </script>
 
 <svelte:head>
@@ -91,21 +68,19 @@
 								<div>
 									<h2 class="text-lg leading-6 font-semibold">{posting.title}</h2>
 									<p class="text-sm text-muted-foreground">
-										{posting.location} · {statusLabel(posting.status)} · {posting.applicationCount}
+										{posting.location} · {postingStatusText(posting.status)} · {posting.applicationCount}
 										{posting.applicationCount === 1 ? "application" : "applications"}
 									</p>
 								</div>
 								{#if posting.takedownStatus !== null}
 									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
-										{data.statuses.find(
-											(item) => item.value === posting.takedownStatus
-										)?.label ?? posting.takedownStatus}
+										{optionLabel(data.statuses, posting.takedownStatus, "")}
 									</span>
 								{/if}
 							</div>
 						</CardHeader>
 						<CardContent class="flex flex-col gap-3">
-							{#if takedownActive(posting.takedownStatus) || posting.takedownStatus === "approved"}
+							{#if postingTakedownDisplayed(posting.takedownStatus)}
 								<Alert>
 									<AlertTitle>
 										{posting.takedownStatus === "approved"
@@ -115,11 +90,7 @@
 									<AlertDescription>
 										<p>
 											Category:
-											{posting.takedownCategory === null
-												? "Not recorded"
-												: (data.categories.find(
-														(item) => item.value === posting.takedownCategory
-													)?.label ?? posting.takedownCategory)}
+											{optionLabel(data.categories, posting.takedownCategory)}
 										</p>
 										{#if posting.takedownExplanation !== null}
 											<p>Explanation: {posting.takedownExplanation}</p>
@@ -127,7 +98,7 @@
 										{#if posting.takedownReviewNote !== null}
 											<p>Auditor note: {posting.takedownReviewNote}</p>
 										{/if}
-										<p>Next step: {nextAction(posting.takedownStatus)}</p>
+										<p>Next step: {postingNextAction(posting.takedownStatus)}</p>
 									</AlertDescription>
 								</Alert>
 							{/if}

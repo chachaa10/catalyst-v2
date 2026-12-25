@@ -1,4 +1,8 @@
-import { listPostings } from "@catalyst-v2/core/internships";
+import {
+  listPostings,
+  postingTakedownStatusLabels,
+  postingTakedownStatuses,
+} from "@catalyst-v2/core/internships";
 import { error } from "@sveltejs/kit";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
@@ -21,5 +25,13 @@ export const load = (async ({ locals, url }) => {
     error(failure.status ?? 500, failure.message);
   }
 
-  return { account, postings: result.value, search };
+  return {
+    account,
+    postings: result.value,
+    search,
+    statuses: postingTakedownStatuses.map((value) => ({
+      label: postingTakedownStatusLabels[value],
+      value,
+    })),
+  };
 }) satisfies PageServerLoad;

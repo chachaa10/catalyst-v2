@@ -15,6 +15,10 @@
 		FieldLabel,
 	} from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import {
+		optionLabel,
+		postingStatusText,
+	} from "#lib/features/company/postings/presentation.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageData } from "./$types";
@@ -24,46 +28,6 @@
 	}
 
 	let { data }: Props = $props();
-
-	const postingStatusLabel = (status: string) => {
-		if (status === "published") {
-			return "Published";
-		}
-
-		if (status === "closed") {
-			return "Closed";
-		}
-
-		return "Draft";
-	};
-
-	const takedownLabel = (status: string | null) => {
-		switch (status) {
-			case "taken_down": {
-				return "Taken down";
-			}
-
-			case "pending_review": {
-				return "Awaiting Auditor review";
-			}
-
-			case "returned": {
-				return "Returned for correction";
-			}
-
-			case "approved": {
-				return "Approved for republication";
-			}
-
-			case "cleared": {
-				return "Cleared";
-			}
-
-			default: {
-				return null;
-			}
-		}
-	};
 </script>
 
 <svelte:head>
@@ -113,12 +77,12 @@
 								<div>
 									<h2 class="text-lg leading-6 font-semibold">{posting.title}</h2>
 									<p class="text-sm text-muted-foreground">
-										{posting.companyName} · {posting.location} · {postingStatusLabel(posting.status)}
+										{posting.companyName} · {posting.location} · {postingStatusText(posting.status)}
 									</p>
 								</div>
-								{#if takedownLabel(posting.takedownStatus) !== null}
+								{#if posting.takedownStatus !== null}
 									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
-										{takedownLabel(posting.takedownStatus)}
+										{optionLabel(data.statuses, posting.takedownStatus, "")}
 									</span>
 								{/if}
 							</div>

@@ -11,6 +11,14 @@ import {
 import { error, fail } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
+import {
+  companyActionLabel,
+  companyRestrictionLabels,
+  companyStatusLabel,
+  companyStatusTone,
+  formatManilaDateTime,
+  restorationDescription,
+} from "#lib/features/company/company-lifecycle-view.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -18,30 +26,13 @@ import { diagnose } from "#lib/server/error-message.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const actionLabels = new Map<string, string>([
-  ["company.archive", "Company archived"],
-  ["company.decide", "Company decision recorded"],
-  ["company.restore", "Company restored"],
-  ["company.restore.complete", "Restoration evidence approved"],
-  ["company.signup", "Company registered"],
-]);
-
-const actionLabel = (action: string) => {
-  const known = actionLabels.get(action);
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const last = action.split(".").at(-1) ?? action;
-
-  return `${last.charAt(0).toUpperCase()}${last.slice(1).replaceAll("_", " ")}`;
-};
-
 const failureResult = (cause: unknown) => {
   const failure = diagnose(cause);
 
-  return fail(failure.status ?? 500, { error: failure.message });
+  return fail(failure.status ?? 500, {
+    error: failure.message,
+    fieldErrors: failure.fieldErrors ?? {},
+  });
 };
 
 export const load = (async ({ locals, params }) => {
@@ -59,21 +50,45 @@ export const load = (async ({ locals, params }) => {
 
   const company = result.value;
 
+  const evidenceGaps = company.evidenceGaps.map((gap) => ({
+    ...gap,
+    message: companyEvidenceGapMessage(gap),
+  }));
+
+  const history = company.history.map((row) => ({
+    ...row,
+    actionLabel: companyActionLabel(row.action),
+    createdAtLabel: formatManilaDateTime(row.createdAt),
+    valueLabel:
+      row.value === null
+        ? null
+        : companyStatusLabel(companyLifecycleStateLabels, row.value),
+  }));
+
   return {
     account,
+    archivedAtLabel: formatManilaDateTime(company.archivedAt),
     blockerLabels: archiveBlockerLabels,
     company: {
       ...company,
-      evidenceGaps: company.evidenceGaps.map((gap) => ({
-        ...gap,
-        message: companyEvidenceGapMessage(gap),
-      })),
-      history: company.history.map((row) => ({
-        ...row,
-        actionLabel: actionLabel(row.action),
-      })),
+      evidenceGaps,
+      history,
+      restrictions: companyRestrictionLabels(company),
+      statusLabel: companyStatusLabel(
+        companyLifecycleStateLabels,
+        company.status
+      ),
+      statusTone: companyStatusTone(company.status),
     },
-    statusLabels: companyLifecycleStateLabels,
+    lastActivityLabel:
+      company.lastRecruitmentActivityAt === null
+        ? "No recruitment activity yet"
+        : formatManilaDateTime(company.lastRecruitmentActivityAt),
+    restoreDescription: restorationDescription({
+      ...company,
+      evidenceGaps,
+    }),
+    verifiedAtLabel: formatManilaDateTime(company.verifiedAt),
   };
 }) satisfies PageServerLoad;
 
@@ -90,6 +105,7 @@ export const actions = {
     if (Option.isNone(parsed)) {
       return fail(400, {
         error: "Write the reason to archive this company.",
+        fieldErrors: { reason: "Write the reason to archive this company." },
       });
     }
 
@@ -124,6 +140,7 @@ export const actions = {
     if (Option.isNone(parsed)) {
       return fail(400, {
         error: "Write the reason to restore this company.",
+        fieldErrors: { reason: "Write the reason to restore this company." },
       });
     }
 

@@ -5,6 +5,7 @@
 		FieldLabel,
 	} from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
 	interface ProgramOption {
@@ -49,18 +50,19 @@
 
 	<Field>
 		<FieldLabel for="posting-program">Program</FieldLabel>
-		<select
+		<NativeSelect.Root
 			id="posting-program"
 			name="programId"
 			required
-			class="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+			class="w-full"
+			value={values.programId}
 		>
 			{#each programs as program (program.id)}
-				<option value={program.id} selected={program.id === values.programId}>
+				<NativeSelect.Option value={program.id}>
 					{program.code} — {program.name}
-				</option>
+				</NativeSelect.Option>
 			{/each}
-		</select>
+		</NativeSelect.Root>
 	</Field>
 
 	<Field>
@@ -89,16 +91,15 @@
 
 	<Field>
 		<FieldLabel for="posting-work-mode">Work arrangement</FieldLabel>
-		<select
+		<NativeSelect.Root
 			id="posting-work-mode"
 			name="workMode"
 			required
-			class="h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+			class="w-full"
+			value={values.workMode}
 		>
-			<option value="onsite" selected={values.workMode === "onsite"}>
-				Onsite
-			</option>
-		</select>
+			<NativeSelect.Option value="onsite">Onsite</NativeSelect.Option>
+		</NativeSelect.Root>
 	</Field>
 
 	<Field>

@@ -19,7 +19,10 @@ import type { Actions, PageServerLoad } from "./$types";
 const failureResult = (cause: unknown) => {
   const failure = diagnose(cause);
 
-  return fail(failure.status ?? 500, { error: failure.message });
+  return fail(failure.status ?? 500, {
+    error: failure.message,
+    fieldErrors: failure.fieldErrors ?? {},
+  });
 };
 
 export const load = (async ({ locals, params }) => {
