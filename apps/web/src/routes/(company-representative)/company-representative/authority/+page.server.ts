@@ -8,6 +8,7 @@ import {
 import { error, fail } from "@sveltejs/kit";
 import { Effect } from "effect";
 
+import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { sendMail } from "#lib/mail.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -49,10 +50,18 @@ export const actions = {
       const to = textOf(body, "address").trim().toLowerCase();
       const issued = await runServerEffect(issueAuthorityEmail(actor, to));
 
-      if (!issued.ok || issued.value === null) {
+      if (!issued.ok) {
+        return reviewFailure(issued.error);
+      }
+
+      if (issued.value === null) {
+        const message =
+          "Check the new email address and wait one minute before retrying.";
+
         return fail(400, {
-          message:
-            "Check the new email address and wait one minute before retrying.",
+          error: message,
+          fieldErrors: { address: message },
+          message,
         });
       }
 
@@ -70,13 +79,18 @@ export const actions = {
       );
 
       if (!sent.ok) {
+        const message = "Could not send the code. Try again in one minute.";
+
         return fail(503, {
-          message: "Could not send the code. Try again in one minute.",
+          error: message,
+          fieldErrors: { address: message },
+          message,
         });
       }
 
       return {
         message: `Code sent to ${to}. Select Account email and enter this address as the proposed value with your code within 15 minutes.`,
+        ok: true,
       };
     }
 
@@ -88,7 +102,13 @@ export const actions = {
       file.size > 1_200_000 ||
       file.size === 0
     ) {
-      return fail(400, { message: "Choose a JPEG file up to 1.2 MB." });
+      const message = "Choose a JPEG file up to 1.2 MB.";
+
+      return fail(400, {
+        error: message,
+        fieldErrors: { evidence: message },
+        message,
+      });
     }
 
     const result = await runServerEffect(
@@ -103,20 +123,19 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, { message: "Could not save the request. Try again." });
+      return reviewFailure(result.error);
     }
 
     if (result.value === null) {
-      return fail(409, {
-        message:
-          "Check the evidence, reason and company status. The request was not saved.",
-      });
+      const message =
+        "Check the evidence, reason and company status. The request was not saved.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
 
     return {
       message: `Submitted for Auditor review: ${result.value}. Approved details remain in effect.`,
+      ok: true,
     };
   },
 } satisfies Actions;

@@ -15,6 +15,8 @@
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>
 	<AuthorityForm
+		error={form?.error}
+		fieldErrors={form?.fieldErrors}
 		hosts={data.hosts}
 		message={form?.message ?? ""}
 		query={data.query}

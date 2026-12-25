@@ -5,6 +5,7 @@ import {
 import { fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
@@ -39,7 +40,13 @@ export const actions = {
     const reference = body.get("reference");
 
     if (!Schema.is(Schema.NonEmptyString)(reference)) {
-      return fail(400, { message: "Choose a request." });
+      const message = "Choose a request.";
+
+      return fail(400, {
+        error: message,
+        fieldErrors: { reference: message },
+        message,
+      });
     }
 
     const result = await runServerEffect(
@@ -47,13 +54,18 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, { message: "Could not claim the request. Try again." });
+      return reviewFailure(result.error);
     }
 
-    return result.value
-      ? { message: `You claimed ${reference}. Find it in My reviews.` }
-      : fail(409, { message: "This request is no longer available to claim." });
+    if (!result.value) {
+      const message = "This request is no longer available to claim.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
+    }
+
+    return {
+      message: `You claimed ${reference}. Find it in My reviews.`,
+      ok: true,
+    };
   },
 } satisfies Actions;

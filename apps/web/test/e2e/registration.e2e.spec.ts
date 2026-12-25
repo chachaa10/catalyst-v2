@@ -64,6 +64,28 @@ test("representative submits and the assigned Auditor reviews both proofs", asyn
   await reviewer.getByRole("link", { name: "My reviews" }).click();
   await row.getByRole("link", { name: "Review registration" }).click();
 
+  await expect(
+    reviewer.getByLabel("Internal notes (optional)", { exact: true })
+  ).toBeVisible();
+  await reviewer
+    .getByLabel("Internal note (not shown to applicant)")
+    .fill("Keep for the review record");
+  await reviewer.getByRole("button", { name: "Save internal note" }).click();
+  await expect(
+    reviewer
+      .getByRole("status")
+      .filter({ hasText: /Internal note saved on REG-/u })
+  ).toBeVisible();
+  await reviewer
+    .getByLabel("Clarification to applicant")
+    .fill("Confirm the branch addresses");
+  await reviewer.getByRole("button", { name: "Send clarification" }).click();
+  await expect(
+    reviewer
+      .getByRole("status")
+      .filter({ hasText: /Clarification sent to the applicant for REG-/u })
+  ).toBeVisible();
+
   const checkLayout = async (width: number) => {
     await reviewer.setViewportSize({ width, height: 844 });
     await reviewer.getByRole("button", { name: "Job title" }).click();

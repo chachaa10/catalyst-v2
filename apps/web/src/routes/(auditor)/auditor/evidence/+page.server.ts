@@ -7,6 +7,10 @@ import {
 } from "@catalyst-v2/core/verification";
 import { error, fail, redirect } from "@sveltejs/kit";
 
+import {
+  reviewFailure,
+  reviewNoteAction,
+} from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -71,18 +75,14 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, {
-        message: "Could not publish the checklist version. Try again.",
-      });
+      return reviewFailure(result.error);
     }
 
     if (result.value === null) {
-      return fail(400, {
-        message:
-          "Check the checklist fields, allowed format, size limit and recorded justification.",
-      });
+      const message =
+        "Check the checklist fields, allowed format, size limit and recorded justification.";
+
+      return fail(400, { error: message, fieldErrors: {}, message });
     }
 
     return {
@@ -105,18 +105,14 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, {
-        message: "Could not send the compliance request. Try again.",
-      });
+      return reviewFailure(result.error);
     }
 
     if (result.value === null) {
-      return fail(409, {
-        message:
-          "Choose a verified company and a checklist version the company does not already hold. A pending renewal or duplicate request blocks this action.",
-      });
+      const message =
+        "Choose a verified company and a checklist version the company does not already hold. A pending renewal or duplicate request blocks this action.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
 
     return {
@@ -144,18 +140,14 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, {
-        message: "Could not record the decision. Try again.",
-      });
+      return reviewFailure(result.error);
     }
 
     if (result.value === null) {
-      return fail(409, {
-        message:
-          "Reload the renewal, claim it in the queue and approve the current submission with a future expiry.",
-      });
+      const message =
+        "Reload the renewal, claim it in the queue and approve the current submission with a future expiry.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
 
     cookies.set(
@@ -172,11 +164,22 @@ export const actions = {
   correction: async ({ locals, request, cookies }) => {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
+    const feedback = textOf(body, "feedback");
+
+    if (feedback.length === 0) {
+      const message = "Enter feedback for the correction.";
+
+      return fail(400, {
+        error: message,
+        fieldErrors: { feedback: message },
+        message,
+      });
+    }
 
     const result = await runServerEffect(
       decideEvidence(actor, {
         action: "revision",
-        feedback: textOf(body, "feedback"),
+        feedback,
         id: textOf(body, "id"),
         submissionRevision: Number(body.get("submissionRevision")),
         version: textOf(body, "version"),
@@ -184,18 +187,14 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, {
-        message: "Could not record the decision. Try again.",
-      });
+      return reviewFailure(result.error);
     }
 
     if (result.value === null) {
-      return fail(409, {
-        message:
-          "Reload the renewal, claim it in the queue and give feedback for the current submission.",
-      });
+      const message =
+        "Reload the renewal, claim it in the queue and give feedback for the current submission.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
 
     const deadline =
@@ -205,13 +204,22 @@ export const actions = {
 
     cookies.set(
       "registration-result",
-      `${result.value.reference}: Evidence returned for correction. ${textOf(
-        body,
-        "feedback"
-      )}${deadline}`,
+      `${result.value.reference}: Evidence returned for correction. ${feedback}${deadline}`,
       { maxAge: 60, path: "/auditor/queue" }
     );
 
     return redirect(303, "/auditor/queue?view=revision");
+  },
+
+  note: async ({ locals, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "auditor");
+
+    return await reviewNoteAction(actor, await request.formData(), "note");
+  },
+
+  clarify: async ({ locals, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "auditor");
+
+    return await reviewNoteAction(actor, await request.formData(), "clarify");
   },
 } satisfies Actions;
