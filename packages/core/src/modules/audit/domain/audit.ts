@@ -20,6 +20,7 @@ export interface AuditInput {
   actorRole: string | null;
   metadata?: AuditMetadata | null;
   outcome: AuditOutcome;
+  previousValues?: AuditMetadata | null;
   reason?: string | null;
   requestId?: string | null;
   targetId?: string | null;

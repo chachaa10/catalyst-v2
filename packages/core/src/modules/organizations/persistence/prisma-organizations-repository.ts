@@ -8,17 +8,23 @@ import type {
 } from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
-import type { OrganizationsDatabaseReason } from "@core/modules/organizations/application/organizations-errors";
 import {
   isOrganizationsError,
   organizationsConflictError,
   organizationsDatabaseError,
+  organizationsForbiddenError,
   organizationsNotFoundError,
   organizationsValidationError,
 } from "@core/modules/organizations/application/organizations-errors";
 import type {
+  OrganizationsDatabaseReason,
+  OrganizationsError,
+} from "@core/modules/organizations/application/organizations-errors";
+import type {
   CompanyAccreditation,
+  CompanyArchiveOutcome,
   CompanyDetail,
+  CompanyRestoreOutcome,
   CompanyRow,
   MembershipRow,
   NoticeEvent,
@@ -36,13 +42,11 @@ import {
   restorationPlanFor,
 } from "@core/modules/organizations/domain/company-lifecycle";
 import type {
-  CompanyDecision,
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
 } from "@core/modules/organizations/domain/company-policy";
 import {
-  companyTransition,
   membershipTransition,
   resubmitTransition,
 } from "@core/modules/organizations/domain/company-policy";
@@ -133,22 +137,6 @@ const membershipStatusToDatabase: (
   }
 
   return ["pending", "needs_revision"];
-};
-
-const decisionFor = (decision: CompanyDecision) => {
-  if (decision === "approve") {
-    return "approved";
-  }
-
-  if (decision === "reject") {
-    return "rejected";
-  }
-
-  if (decision === "suspend") {
-    return "suspended";
-  }
-
-  return "reactivated";
 };
 
 type CompanyRecord = Prisma.CompanyGetPayload<{ select: typeof companySelect }>;
@@ -423,19 +411,6 @@ const runWithClient = async <A>(
   run: (tx: DatabaseClient) => Promise<A>
 ) => await run(client);
 
-const requireAccountId = (
-  userId: string,
-  reason: "employer_account_invalid" | "reviewer_account_invalid"
-) => {
-  const id = toBigIntId(userId);
-
-  if (id === null) {
-    throw organizationsValidationError(reason);
-  }
-
-  return id;
-};
-
 const loadClaimCompany = async (tx: DatabaseClient, companyId: string) => {
   const company = await tx.company.findFirst({
     select: { id: true, registeredName: true, slug: true },
@@ -447,47 +422,6 @@ const loadClaimCompany = async (tx: DatabaseClient, companyId: string) => {
   }
 
   return decodeRowResult(claimCompanyRowSchema, company);
-};
-
-const loadCompanyForDecision = async (
-  tx: DatabaseClient,
-  companyId: string
-) => {
-  const company = await tx.company.findFirst({
-    select: companySelect,
-    where: { archivedAt: null, slug: companyId },
-  });
-
-  if (company === null) {
-    throw organizationsNotFoundError("company");
-  }
-
-  return decodeRowResult(companyRecordSchema, company);
-};
-
-const databaseStatusForDecision: (
-  to: Exclude<CompanyStatus, "pending">
-) => DbCompanyStatus = (to) => (to === "approved" ? "verified" : to);
-
-const companyDecisionData = (
-  status: DbCompanyStatus,
-  reason: string,
-  reviewerId: bigint
-) => {
-  const data = {
-    status,
-    statusReason: reason.length > 0 ? reason : null,
-  };
-
-  if (status === "suspended") {
-    return { ...data, suspendedAt: new Date() };
-  }
-
-  if (status === "verified") {
-    return { ...data, verifiedAt: new Date(), verifiedById: reviewerId };
-  }
-
-  return data;
 };
 
 const membershipDecisionStatus = (
@@ -769,79 +703,6 @@ const requestMembershipInTransaction = async (
     auditEvents,
     membership,
     noticeEvents: notified.success satisfies NoticeEvent[],
-  }));
-};
-
-const decideCompanyInTransaction = async (
-  tx: DatabaseClient,
-  input: Parameters<OrganizationsRepositoryPort["decideCompany"]>[0]
-) => {
-  const companyResult = await loadCompanyForDecision(tx, input.companyId);
-
-  if (Result.isFailure(companyResult)) {
-    return Result.fail(companyResult.failure);
-  }
-
-  const company = companyResult.success;
-
-  const from = companyStatusToDomain(company.status);
-  const to = companyTransition(from, input.decision);
-
-  if (to === null) {
-    throw organizationsConflictError("company_decision_invalid");
-  }
-
-  const status = databaseStatusForDecision(to);
-
-  const reviewerId = requireAccountId(
-    input.actorId,
-    "reviewer_account_invalid"
-  );
-
-  const companyData = companyDecisionData(status, input.reason, reviewerId);
-
-  const updatedResult = decodeRowResult(
-    companyRecordSchema,
-    await tx.company.update({
-      data: companyData,
-      select: companySelect,
-      where: { id: company.id },
-    })
-  );
-
-  if (Result.isFailure(updatedResult)) {
-    return Result.fail(updatedResult.failure);
-  }
-
-  const updated = updatedResult.success;
-
-  await tx.companyVerificationReview.create({
-    data: {
-      companyId: company.id,
-      decision: decisionFor(input.decision),
-      newStatus: status,
-      previousStatus: company.status,
-      reason: input.reason.length > 0 ? input.reason : null,
-      reviewerId,
-      slug: randomUUID(),
-    },
-  });
-
-  const auditEvents: AuditInput[] = [
-    {
-      action: `company.${input.decision}`,
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { reason: input.reason },
-      outcome: "done",
-      targetId: company.slug,
-      targetType: "company",
-    },
-  ];
-
-  return Result.map(toCompanyDetail(updated), (detail) => ({
-    auditEvents,
-    company: detail,
   }));
 };
 
@@ -1550,9 +1411,12 @@ const readCompanyLifecycle = async (
   };
 };
 
-const lockCompanyForLifecycle = async (
+const lockCompanyForLifecycle: (
   db: DatabaseClient,
   input: { companyId: string; institutionId: string | null }
+) => Promise<Result.Result<LifecycleCompany, OrganizationsError>> = async (
+  db,
+  input
 ) => {
   const lookup = await db.company.findFirst({
     select: { id: true },
@@ -1560,7 +1424,7 @@ const lockCompanyForLifecycle = async (
   });
 
   if (lookup === null) {
-    throw organizationsNotFoundError("company");
+    return Result.fail(organizationsNotFoundError("company"));
   }
 
   await db.$queryRaw`SELECT id FROM companies WHERE id = ${lookup.id} FOR UPDATE`;
@@ -1571,10 +1435,10 @@ const lockCompanyForLifecycle = async (
   });
 
   if (company === null) {
-    throw organizationsNotFoundError("company");
+    return Result.fail(organizationsNotFoundError("company"));
   }
 
-  return company;
+  return Result.succeed(company);
 };
 
 const restoreEvidenceRecipient = async (
@@ -1728,17 +1592,26 @@ const requestRestorationEvidence = async (
   );
 };
 
-const archiveCompanyRecord = async (
+const archiveCompanyRecord: (
   db: DatabaseClient,
   input: Parameters<OrganizationsRepositoryPort["archiveCompany"]>[0]
+) => Promise<Result.Result<CompanyArchiveOutcome, OrganizationsError>> = async (
+  db,
+  input
 ) => {
-  const company = await lockCompanyForLifecycle(db, {
+  const companyResult = await lockCompanyForLifecycle(db, {
     companyId: input.companyId,
     institutionId: input.institutionId,
   });
 
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+
   if (company.archivedAt !== null || company.status === "archived") {
-    throw organizationsConflictError("company_already_archived");
+    return Result.fail(organizationsConflictError("company_already_archived"));
   }
 
   const blockers = archiveBlockersFor(
@@ -1746,13 +1619,15 @@ const archiveCompanyRecord = async (
   );
 
   if (blockers.length > 0) {
-    throw organizationsConflictError("company_archival_blocked");
+    return Result.fail(organizationsConflictError("company_archival_blocked"));
   }
 
   const actorId = toBigIntId(input.actorId);
 
   if (actorId === null) {
-    throw organizationsValidationError("reviewer_account_invalid");
+    return Result.fail(
+      organizationsValidationError("reviewer_account_invalid")
+    );
   }
 
   const updated = await db.company.updateMany({
@@ -1774,7 +1649,7 @@ const archiveCompanyRecord = async (
   });
 
   if (updated.count !== 1) {
-    throw organizationsConflictError("company_archival_blocked");
+    return Result.fail(organizationsConflictError("company_archival_blocked"));
   }
 
   const detail = await readCompanyLifecycle(db, {
@@ -1784,7 +1659,7 @@ const archiveCompanyRecord = async (
   });
 
   if (detail === null) {
-    throw organizationsNotFoundError("company");
+    return Result.fail(organizationsNotFoundError("company"));
   }
 
   const auditEvents: AuditInput[] = [
@@ -1798,14 +1673,14 @@ const archiveCompanyRecord = async (
         status: companyLifecycleStateLabels.archived,
         toStatus: "archived",
       },
-      outcome: "done",
+      outcome: "done" as const,
       reason: input.reason,
       targetId: company.slug,
-      targetType: "company",
+      targetType: "company" as const,
     },
   ];
 
-  return { auditEvents, company: detail };
+  return Result.succeed({ auditEvents, company: detail });
 };
 
 const databaseStatusForLifecycle = (status: string) => {
@@ -1836,17 +1711,26 @@ const databaseStatusForLifecycle = (status: string) => {
   return "pending_verification" as const;
 };
 
-const restoreCompanyRecord = async (
+const restoreCompanyRecord: (
   db: DatabaseClient,
   input: Parameters<OrganizationsRepositoryPort["restoreCompany"]>[0]
+) => Promise<Result.Result<CompanyRestoreOutcome, OrganizationsError>> = async (
+  db,
+  input
 ) => {
-  const company = await lockCompanyForLifecycle(db, {
+  const companyResult = await lockCompanyForLifecycle(db, {
     companyId: input.companyId,
     institutionId: input.institutionId,
   });
 
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+
   if (company.archivedAt === null && company.status !== "archived") {
-    throw organizationsConflictError("company_not_archived");
+    return Result.fail(organizationsConflictError("company_not_archived"));
   }
 
   const previousStatus =
@@ -1891,7 +1775,7 @@ const restoreCompanyRecord = async (
   });
 
   if (updated.count !== 1) {
-    throw organizationsConflictError("company_archival_blocked");
+    return Result.fail(organizationsConflictError("company_archival_blocked"));
   }
 
   const detail = await readCompanyLifecycle(db, {
@@ -1901,7 +1785,7 @@ const restoreCompanyRecord = async (
   });
 
   if (detail === null) {
-    throw organizationsNotFoundError("company");
+    return Result.fail(organizationsNotFoundError("company"));
   }
 
   const auditEvents: AuditInput[] = [
@@ -1920,19 +1804,19 @@ const restoreCompanyRecord = async (
         })),
         toStatus: plan.status,
       },
-      outcome: "done",
+      outcome: "done" as const,
       reason: input.reason,
       targetId: company.slug,
-      targetType: "company",
+      targetType: "company" as const,
     },
   ];
 
-  return {
+  return Result.succeed({
     approvalReused: plan.approvalReused,
     auditEvents,
     company: detail,
     requestedEvidence: evidence.gaps,
-  };
+  });
 };
 
 const lifecycleWhereFor = (status: CompanyLifecycleState) => {
@@ -2021,6 +1905,113 @@ const listCompanyLifecycleRows = async (
   }));
 };
 
+type CompanyProfileUpdateInput = Parameters<
+  OrganizationsRepositoryPort["updateCompanyProfile"]
+>[0];
+
+interface CompanyProfileValues {
+  contactEmail: string;
+  contactPhone: string;
+  description: string | null;
+  logoFileId: string | null;
+  website: string | null;
+}
+
+const profileValuesOf = (record: {
+  contactEmail: string;
+  contactPhone: string;
+  description: string | null;
+  logoFileId: bigint | null;
+  website: string | null;
+}) => ({
+  contactEmail: record.contactEmail,
+  contactPhone: record.contactPhone,
+  description: record.description,
+  logoFileId: record.logoFileId === null ? null : String(record.logoFileId),
+  website: record.website,
+});
+
+const nextProfileValues = (
+  previous: CompanyProfileValues,
+  profile: CompanyProfileUpdateInput["profile"]
+) => {
+  const next = { ...previous };
+
+  if (profile.contactEmail !== undefined) {
+    next.contactEmail = profile.contactEmail;
+  }
+
+  if (profile.contactPhone !== undefined) {
+    next.contactPhone = profile.contactPhone;
+  }
+
+  if (profile.description !== undefined) {
+    next.description = profile.description;
+  }
+
+  if (profile.logoFileId !== undefined) {
+    next.logoFileId = profile.logoFileId;
+  }
+
+  if (profile.website !== undefined) {
+    next.website = profile.website;
+  }
+
+  return next;
+};
+
+const profileLogoId: (
+  value: string | null | undefined
+) => Effect.Effect<bigint | null | undefined, OrganizationsError> = (value) => {
+  if (value === undefined) {
+    return Effect.undefined;
+  }
+
+  if (value === null) {
+    return Effect.succeed(null);
+  }
+
+  const parsed = toBigIntId(value);
+
+  if (parsed === null) {
+    return Effect.fail(organizationsValidationError("profile_invalid"));
+  }
+
+  return Effect.succeed(parsed);
+};
+
+const profileUpdateData = (
+  profile: CompanyProfileUpdateInput["profile"],
+  logoFileId: bigint | null | undefined
+) => {
+  const data: Prisma.CompanyUncheckedUpdateInput = {
+    recordVersion: { increment: 1 },
+  };
+
+  if (profile.contactEmail !== undefined) {
+    data.contactEmail = profile.contactEmail;
+  }
+
+  if (profile.contactPhone !== undefined) {
+    data.contactPhone = profile.contactPhone;
+  }
+
+  if (profile.description !== undefined) {
+    data.description =
+      profile.description.length === 0 ? null : profile.description;
+  }
+
+  if (logoFileId !== undefined) {
+    data.logoFileId = logoFileId;
+  }
+
+  if (profile.website !== undefined) {
+    data.website = profile.website.length === 0 ? null : profile.website;
+  }
+
+  return data;
+};
+
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
   ({
     actorIsActiveEmployer: (input) =>
@@ -2042,10 +2033,164 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         },
       }),
 
+    getRepresentativeCompanyProfile: (input) =>
+      Effect.gen(function* getRepresentativeCompanyProfileEffect() {
+        const userId = toBigIntId(input.actorId);
+
+        if (userId === null) {
+          return null;
+        }
+
+        const record = yield* Effect.tryPromise({
+          catch: (cause) => asOrganizationsError(cause, "read_company"),
+          try: async () =>
+            await db.company.findFirst({
+              select: {
+                contactEmail: true,
+                contactPhone: true,
+                description: true,
+                id: true,
+                logoFile: { select: { slug: true } },
+                registeredName: true,
+                slug: true,
+                website: true,
+              },
+              where: {
+                AND: [
+                  { archivedAt: null, status: { not: "draft" } },
+                  {
+                    OR: [
+                      { employerUserId: userId },
+                      {
+                        companyRepresentatives: {
+                          some: {
+                            isAuthorizedRepresentative: true,
+                            status: "active",
+                            userId,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+        });
+
+        return record === null
+          ? null
+          : {
+              companyId: record.slug,
+              contactEmail: record.contactEmail,
+              contactPhone: record.contactPhone,
+              description: record.description,
+              logoFileSlug: record.logoFile?.slug ?? null,
+              name: record.registeredName,
+              website: record.website,
+            };
+      }),
+
+    updateCompanyProfile: (input) =>
+      Effect.gen(function* updateCompanyProfileEffect() {
+        const userId = toBigIntId(input.actorId);
+
+        if (userId === null) {
+          return yield* organizationsValidationError(
+            "employer_account_invalid"
+          );
+        }
+
+        const numericId = toBigIntId(input.companyId);
+
+        const refWhere: Prisma.CompanyWhereInput =
+          numericId === null
+            ? { slug: input.companyId }
+            : { OR: [{ slug: input.companyId }, { id: numericId }] };
+
+        const record = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asOrganizationsError(cause, "update_company_profile"),
+          try: async () =>
+            await db.company.findFirst({
+              select: { ...companySelect, logoFileId: true },
+              where: {
+                AND: [
+                  refWhere,
+                  {
+                    archivedAt: null,
+                    OR: [
+                      { employerUserId: userId },
+                      {
+                        companyRepresentatives: {
+                          some: {
+                            isAuthorizedRepresentative: true,
+                            status: "active",
+                            userId,
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            }),
+        });
+
+        if (record === null) {
+          return yield* organizationsForbiddenError(
+            "active_representative_required"
+          );
+        }
+
+        const previousValues = profileValuesOf(record);
+        const nextValues = nextProfileValues(previousValues, input.profile);
+        const logoFileId = yield* profileLogoId(input.profile.logoFileId);
+
+        const updated = yield* Effect.tryPromise({
+          catch: (cause) =>
+            asOrganizationsError(cause, "update_company_profile"),
+          try: async () =>
+            await db.company.update({
+              data: profileUpdateData(input.profile, logoFileId),
+              select: companySelect,
+              where: { id: record.id },
+            }),
+        });
+
+        const detail = yield* liftRowResult(toCompanyDetail(updated), (cause) =>
+          asOrganizationsError(cause, "update_company_profile")
+        );
+
+        return {
+          auditEvents: [
+            {
+              action: "company.profile.update",
+              actorId: input.actorId,
+              actorRole: input.actorRole,
+              metadata: nextValues,
+              outcome: "done" as const,
+              previousValues,
+              reason: null,
+              targetId: record.slug,
+              targetType: "company" as const,
+            },
+          ] satisfies AuditInput[],
+          company: detail,
+        };
+      }),
+
     archiveCompany: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "archive_company"),
-        try: async () => await archiveCompanyRecord(db, input),
+      Effect.gen(function* archiveCompanyEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) => asOrganizationsError(cause, "archive_company"),
+          try: async () => await archiveCompanyRecord(db, input),
+        });
+
+        if (Result.isFailure(result)) {
+          return yield* result.failure;
+        }
+
+        return result.success;
       }),
 
     getCompanyLifecycle: (input) =>
@@ -2061,9 +2206,17 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     restoreCompany: (input) =>
-      Effect.tryPromise({
-        catch: (cause) => asOrganizationsError(cause, "restore_company"),
-        try: async () => await restoreCompanyRecord(db, input),
+      Effect.gen(function* restoreCompanyEffect() {
+        const result = yield* Effect.tryPromise({
+          catch: (cause) => asOrganizationsError(cause, "restore_company"),
+          try: async () => await restoreCompanyRecord(db, input),
+        });
+
+        if (Result.isFailure(result)) {
+          return yield* result.failure;
+        }
+
+        return result.success;
       }),
 
     findCompaniesByAddress: (input) =>
@@ -2207,16 +2360,6 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           await runWithClient(
             db,
             async (tx) => await requestMembershipInTransaction(tx, input)
-          )
-      ),
-
-    decideCompany: (input) =>
-      dbResultCall(
-        "decide_company",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await decideCompanyInTransaction(tx, input)
           )
       ),
 
@@ -2535,14 +2678,16 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.actorIsActiveEmployer(input)),
     archiveCompany: (input) =>
       runOnRepository((repo) => repo.archiveCompany(input)),
+    getRepresentativeCompanyProfile: (input) =>
+      runOnRepository((repo) => repo.getRepresentativeCompanyProfile(input)),
+    updateCompanyProfile: (input) =>
+      runOnRepository((repo) => repo.updateCompanyProfile(input)),
     getCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.getCompanyLifecycle(input)),
     listCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.listCompanyLifecycle(input)),
     restoreCompany: (input) =>
       runOnRepository((repo) => repo.restoreCompany(input)),
-    decideCompany: (input) =>
-      runOnRepository((repo) => repo.decideCompany(input)),
     decideMembership: (input) =>
       runOnRepository((repo) => repo.decideMembership(input)),
     findCompaniesByAddress: (input) =>

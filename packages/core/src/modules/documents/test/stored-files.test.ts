@@ -23,6 +23,7 @@ const uploadInput = {
 } satisfies FileUploadInput;
 
 const unusedRepository = {
+  createCompanyLogoFile: () => Effect.die("unexpected logo create"),
   createDocument: () => Effect.die("unexpected document create"),
   createLibraryFile: () => Effect.die("unexpected library file create"),
   deleteExpiredUnreferencedFile: () =>

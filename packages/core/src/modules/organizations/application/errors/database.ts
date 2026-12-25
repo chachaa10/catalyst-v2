@@ -16,7 +16,8 @@ export type OrganizationsDatabaseReason =
   | "read_placements"
   | "request_membership"
   | "resubmit_company"
-  | "restore_company";
+  | "restore_company"
+  | "update_company_profile";
 
 export class OrganizationsDatabaseError extends Data.TaggedError(
   "OrganizationsDatabaseError"

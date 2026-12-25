@@ -72,6 +72,13 @@ export interface ExpiredFileCandidate {
 }
 
 export interface DocumentsRepositoryContract {
+  readonly createCompanyLogoFile: (input: {
+    actorId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    storageKey: string;
+  }) => Effect.Effect<{ id: string; slug: string }, DocumentError>;
   readonly createDocument: (input: DocumentUploadInput) => Effect.Effect<
     {
       auditEvents: readonly AuditInput[];

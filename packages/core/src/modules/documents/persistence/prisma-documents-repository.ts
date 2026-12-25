@@ -1009,6 +1009,27 @@ const createLibraryFileInRepository = async (
 
 const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
+    createCompanyLogoFile: (input) =>
+      dbResultCall("record_file", async () => {
+        const actorId = toBigIntId(input.actorId) ?? 0n;
+
+        const row = await db.file.create({
+          data: {
+            mimeType: input.mimeType,
+            originalFilename: input.fileName,
+            scanStatus: "clean",
+            sizeBytes: BigInt(input.sizeBytes),
+            slug: randomUUID(),
+            storageKey: input.storageKey,
+            uploadedById: actorId,
+            visibility: "public",
+          },
+          select: { id: true, slug: true },
+        });
+
+        return Result.succeed({ id: String(row.id), slug: row.slug });
+      }),
+
     createDocument: (input: DocumentUploadInput) =>
       dbResultCall("record_file", async () => {
         const ownerResult = await getUploadOwner(db, input);
@@ -1201,6 +1222,8 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.listLibrary(actorId)),
     createLibraryFile: (input) =>
       runOnRepository((repo) => repo.createLibraryFile(input)),
+    createCompanyLogoFile: (input) =>
+      runOnRepository((repo) => repo.createCompanyLogoFile(input)),
     sumStoredBytes: runOnRepository((repo) => repo.sumStoredBytes),
     listExpiredUnreferencedFiles: (input) =>
       runOnRepository((repo) => repo.listExpiredUnreferencedFiles(input)),

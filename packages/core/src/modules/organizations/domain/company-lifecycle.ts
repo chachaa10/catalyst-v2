@@ -280,22 +280,6 @@ export const restorationPlanFor = (input: {
   };
 };
 
-export const companyEvidenceCurrentAt = (
-  obligations: readonly {
-    expiry: Date | null;
-    required: boolean;
-    trackExpiry: boolean;
-  }[],
-  today: Date
-) =>
-  obligations.every(
-    (obligation) =>
-      !obligation.required ||
-      !obligation.trackExpiry ||
-      (obligation.expiry !== null &&
-        obligation.expiry.getTime() >= today.getTime())
-  );
-
 export const companyEvidenceGapMessage = (
   gap: Pick<RestorationEvidenceGap, "name" | "reason">
 ) => {

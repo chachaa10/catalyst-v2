@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   recordAuditEvent,
@@ -13,7 +15,7 @@ import {
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import {
   documentConflictError,
@@ -26,6 +28,8 @@ import {
 import type { DocumentDatabaseReason, DocumentError } from "./document-errors";
 import { DocumentsRepository } from "./ports/documents-repository";
 import type { DocumentOwnerQuery } from "./ports/documents-repository";
+import { FileStorage } from "./ports/file-storage";
+import { uploadStoredFile } from "./stored-files";
 
 const authorizeDocument = (input: Parameters<typeof authorize>[0]) =>
   authorize(input).pipe(Effect.mapError(documentErrorFromIdentity));
@@ -253,5 +257,71 @@ export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
       fileName: access.file.fileName,
       storageKey: access.file.storageKey,
     } satisfies PrivateFileGrant;
+  }
+);
+
+const logoMimeTypes = new Set(["image/jpeg", "image/png"]);
+const logoMaxBytes = 524_288;
+
+export const storeCompanyLogo = Effect.fn("documents.storeCompanyLogo")(
+  function* storeCompanyLogo(input: {
+    actor: Actor;
+    bytes: Uint8Array;
+    companyId: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  }) {
+    yield* authorizeDocument({
+      action: "upload",
+      actor: input.actor,
+      resource: "document",
+      targetType: "document",
+    });
+
+    const detected = detectFileType(input.bytes);
+
+    if (
+      !logoMimeTypes.has(input.mimeType) ||
+      detected !== input.mimeType ||
+      input.sizeBytes <= 0 ||
+      input.sizeBytes > logoMaxBytes ||
+      input.bytes.byteLength !== input.sizeBytes
+    ) {
+      return yield* documentValidationError("bytes_mismatch");
+    }
+
+    const fileName = input.fileName
+      .split(pathSeparator)
+      .at(-1)
+      ?.replaceAll(unsafeName, "")
+      .trim()
+      .slice(0, 200);
+
+    if (fileName === undefined || fileName === "") {
+      return yield* documentValidationError("upload_name_missing");
+    }
+
+    const now = yield* DateTime.nowAsDate;
+    const storageKey = `files/${now.toISOString().slice(0, 7).replace("-", "/")}/${randomUUID()}`;
+    const storage = yield* FileStorage;
+
+    yield* uploadStoredFile({
+      bytes: input.bytes,
+      contentType: input.mimeType,
+      key: storageKey,
+    });
+
+    const repository = yield* DocumentsRepository;
+
+    return yield* repository
+      .createCompanyLogoFile({
+        actorId: input.actor.userId,
+        fileName,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        storageKey,
+      })
+      .pipe(Effect.tapError(() => Effect.ignore(storage.delete(storageKey))));
   }
 );

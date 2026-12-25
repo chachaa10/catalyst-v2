@@ -30,6 +30,7 @@ export {
   openPrivateFile,
   recordCheckedUpload,
   recordUpload,
+  storeCompanyLogo,
 } from "./application/files";
 
 export type { PrivateFileGrant, RecordUploadInput } from "./application/files";

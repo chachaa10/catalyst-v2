@@ -33,7 +33,11 @@ const auditDataFor = (input: AuditInput) => {
   const numericTarget =
     targetId !== null && isNumericId(targetId) ? toBigIntId(targetId) : null;
 
-  return {
+  const previousValues = Schema.is(auditMetadataSchema)(input.previousValues)
+    ? input.previousValues
+    : undefined;
+
+  const data = {
     action: input.action,
     actorId: toBigIntId(input.actorId),
     actorRole: input.actorRole,
@@ -44,6 +48,12 @@ const auditDataFor = (input: AuditInput) => {
     reason: trimReason(input.reason),
     requestId: parseRequestId(input.requestId),
   };
+
+  if (previousValues !== undefined) {
+    return { ...data, previousValues };
+  }
+
+  return data;
 };
 
 const uuidPattern =

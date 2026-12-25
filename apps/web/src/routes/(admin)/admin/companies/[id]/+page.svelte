@@ -117,13 +117,6 @@
 					<p class="mt-1 max-w-3xl text-sm">{data.company.value.rejectionReason}</p>
 				</div>
 			{/if}
-
-			{#if data.company.value.suspensionReason}
-				<div class="rounded-lg border border-state-danger-ink/30 bg-state-danger-soft px-3 py-2.5">
-					<p class="text-xs font-semibold tracking-wide text-state-danger-ink uppercase">Suspension reason</p>
-					<p class="mt-1 max-w-3xl text-sm">{data.company.value.suspensionReason}</p>
-				</div>
-			{/if}
 		</section>
 
 		<section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="Representative access">

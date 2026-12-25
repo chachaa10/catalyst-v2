@@ -507,6 +507,7 @@ const organizationsValidationCopy: Record<
   company_name_address_required: "Enter the company name and address.",
   company_required: "Choose the company to join.",
   employer_account_invalid: "The employer account is invalid.",
+  profile_invalid: "Check the public company profile fields.",
   proof_file_missing: "Attach proof of authority for this company.",
   proof_required: "Attach proof of authority for this company.",
   reason_required: "The reason is needed.",
@@ -525,6 +526,8 @@ const organizationsForbiddenCopy: Record<OrganizationsForbiddenReason, string> =
     active_employer_only: "An active employer account asks to join a company.",
     active_membership_required:
       "An active membership is needed to read the company placements.",
+    active_representative_required:
+      "Only the active company representative can change the public company profile.",
     company_account_only: "The company placements belong to a company account.",
     company_deletion_not_allowed:
       "Companies are archived instead of permanently deleted.",
@@ -564,6 +567,7 @@ const organizationsDatabaseCopy: Record<OrganizationsDatabaseReason, string> = {
   request_membership: "Could not request the membership.",
   resubmit_company: "Could not resubmit the company.",
   restore_company: "Could not restore the company.",
+  update_company_profile: "Could not update the public company profile.",
 };
 
 export const mapOrganizationsFailure: (
