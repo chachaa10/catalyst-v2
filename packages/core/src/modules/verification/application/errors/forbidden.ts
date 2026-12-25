@@ -19,7 +19,8 @@ export type VerificationForbiddenReason =
   | "representative_review_missing"
   | "representative_review_open"
   | "representative_review_rejected"
-  | "representative_review_returned";
+  | "representative_review_returned"
+  | "representative_vacant";
 
 export class VerificationForbiddenError extends Data.TaggedError(
   "VerificationForbiddenError"

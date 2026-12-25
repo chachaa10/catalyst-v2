@@ -96,6 +96,7 @@ export const recruitmentGateCodes = [
   "representative_review_open",
   "representative_review_returned",
   "representative_review_rejected",
+  "representative_vacant",
   "evidence_restricted",
 ] as const;
 
@@ -145,12 +146,17 @@ const reviewGateCode = (
 export const evaluateRecruitmentGate = (input: {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
+  companyVacant?: boolean;
   evidenceRestricted: boolean;
   membershipActive: boolean;
   representativeReview: RecruitmentSubmissionStatus | null;
 }) => {
   if (input.companySuspended) {
     return { allowed: false, code: "company_suspended" };
+  }
+
+  if (input.companyVacant === true) {
+    return { allowed: false, code: "representative_vacant" };
   }
 
   if (!input.membershipActive) {
@@ -201,6 +207,8 @@ export const recruitmentGateMessage = (code: RecruitmentGateCode) => {
       "The Company Auditor rejected this representative's authority.",
     representative_review_returned:
       "The Company Auditor returned this representative's authority. Correct the evidence.",
+    representative_vacant:
+      "The company has no active representative. Recruitment is paused until a successor is approved.",
     evidence_restricted:
       "The company needs to renew expired evidence before recruiting.",
   };

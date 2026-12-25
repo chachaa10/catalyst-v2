@@ -94,6 +94,7 @@ export const programIdRowSchema = Schema.Struct({
 export const companyRefRowSchema = Schema.Struct({
   id: Schema.BigInt,
   slug: Schema.String,
+  vacantAt: Schema.NullOr(Schema.Date),
 });
 
 export const postingRecordSchema = Schema.Struct({
@@ -111,6 +112,7 @@ export const postingRecordSchema = Schema.Struct({
     industry: Schema.String,
     registeredName: Schema.String,
     slug: Schema.String,
+    vacantAt: Schema.NullOr(Schema.Date),
     website: Schema.NullOr(Schema.String),
   }),
   companyId: Schema.BigInt,

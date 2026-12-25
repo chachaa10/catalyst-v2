@@ -139,6 +139,7 @@ const postingSelect = {
       industry: true,
       registeredName: true,
       slug: true,
+      vacantAt: true,
       website: true,
     },
   },
@@ -327,6 +328,7 @@ const factsFromRecord = (record: PostingRecord) =>
     applicationCount: record._count.applications,
     applicationDeadline: record.deadline,
     companyId: record.company.slug,
+    companyVacant: record.company.vacantAt !== null,
     filledSlots: record._count.placements,
     slots: record.availableSlots,
     status: postingStatusToDomain(record.status),
@@ -345,6 +347,10 @@ const assertPostingEditable = (
   slots: number,
   applicationCount: number
 ) => {
+  if (facts.companyVacant === true) {
+    throw internshipConflictError("representative_vacant");
+  }
+
   if (facts.takedownStatus === "pending_review") {
     throw internshipConflictError("posting_correction_under_review");
   }
@@ -383,7 +389,7 @@ const resolveProgramId = async (client: TransactionClient, ref: string) => {
 
 const resolveCompany = async (client: TransactionClient, ref: string) => {
   const company = await client.company.findFirst({
-    select: { id: true, slug: true },
+    select: { id: true, slug: true, vacantAt: true },
     where: { archivedAt: null, ...companyWhere(ref) },
   });
 
@@ -428,6 +434,12 @@ const lockPostingById = async (client: TransactionClient, id: bigint) => {
   await client.$queryRaw<{ id: bigint }[]>`
     SELECT id FROM "postings" WHERE id = ${id} FOR UPDATE
   `;
+};
+
+const assertPostingNotVacant = (vacantAt: Date | null) => {
+  if (vacantAt !== null) {
+    throw internshipConflictError("representative_vacant");
+  }
 };
 
 const assertPostingOwnedByCompany = (
@@ -594,7 +606,7 @@ const findStudentPostings = async (
 
   const studentWhere: Prisma.PostingWhereInput = {
     ...where,
-    company: { archivedAt: null, status: { not: "suspended" } },
+    company: { archivedAt: null, status: { not: "suspended" }, vacantAt: null },
   };
 
   const conditions: Prisma.PostingWhereInput[] = [];
@@ -1218,6 +1230,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         const current = decodedCurrent.success;
 
         assertPostingOwnedByCompany(current, input.companyId);
+        assertPostingNotVacant(current.company.vacantAt);
         assertRepublishReviewRequestable(current.takedownStatus);
 
         const updated = await db.posting.update({
@@ -1273,6 +1286,8 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         }
 
         const current = decodedCurrent.success;
+
+        assertPostingNotVacant(current.company.vacantAt);
 
         if (current.takedownStatus !== "pending_review") {
           throw internshipConflictError("posting_takedown_review_not_pending");
@@ -1400,6 +1415,11 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         }
 
         const company = decodedCompany.success;
+
+        if (company.vacantAt !== null) {
+          throw internshipConflictError("representative_vacant");
+        }
+
         const programId = decodedProgramId.success;
         const createdById = actorBigIntId(input.actorId);
 
@@ -1512,7 +1532,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: {
             archivedAt: null,
             availableSlots: { gt: 0 },
-            company: { archivedAt: null, status: "verified" },
+            company: { archivedAt: null, status: "verified", vacantAt: null },
             status: "published",
           },
         });

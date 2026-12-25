@@ -89,6 +89,7 @@ export interface PostingFacts {
   applicationDeadline: Date;
 
   companyId: string;
+  companyVacant?: boolean;
   filledSlots: number;
   slots: number;
   status: PostingStatus;

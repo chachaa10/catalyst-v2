@@ -24,6 +24,8 @@ model Company {
   assignedManagerId  BigInt?       @map("assigned_manager_id")
   verifiedAt         DateTime?     @map("verified_at") @db.Timestamptz(6)
   suspendedAt        DateTime?     @map("suspended_at") @db.Timestamptz(6)
+  vacantAt           DateTime?     @map("vacant_at") @db.Timestamptz(6)
+  vacancyReason      String?       @map("vacancy_reason") @db.Text
   archivedAt         DateTime?     @map("archived_at") @db.Timestamptz(6)
   archivedById       BigInt?       @map("archived_by_id")
   archiveReason      String?       @map("archive_reason") @db.Text

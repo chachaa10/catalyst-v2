@@ -20,7 +20,11 @@ export interface CompanyAvailabilityFacts {
   evidenceObligations?: readonly EvidenceObligationFacts[];
   status: string;
   suspendedAt: Date | null;
+  vacantAt?: Date | null;
 }
+
+export const companyVacancyActive = (company: CompanyAvailabilityFacts) =>
+  company.vacantAt !== null && company.vacantAt !== undefined;
 
 export const companyEvidenceRestrictedFor = (
   company: CompanyAvailabilityFacts,
@@ -43,6 +47,7 @@ export type PostingOpenProblem =
   | "company_unavailable"
   | "company_suspended"
   | "company_unverified"
+  | "company_vacant"
   | "evidence_restricted"
   | "posting_not_open"
   | "posting_taken_down"
@@ -72,6 +77,10 @@ export const postingOpenProblemFor = (input: {
 
   if (company.suspendedAt !== null || company.status === "suspended") {
     return postingProblem("company_suspended");
+  }
+
+  if (companyVacancyActive(company)) {
+    return postingProblem("company_vacant");
   }
 
   if (company.status !== "verified") {
@@ -222,6 +231,7 @@ export type OfferAcceptanceProblemReason =
   | "company_suspended"
   | "company_unavailable"
   | "company_unverified"
+  | "company_vacant"
   | "evidence_restricted"
   | "posting_taken_down"
   | "ongoing_placement_exists"
@@ -267,6 +277,10 @@ const postingAcceptanceProblemFor = (input: {
     posting.company.status === "suspended"
   ) {
     return "company_suspended" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (companyVacancyActive(posting.company)) {
+    return "company_vacant" satisfies OfferAcceptanceProblemReason;
   }
 
   if (posting.company.archivedAt !== null) {
@@ -361,6 +375,10 @@ const companyBlockedReasonsFor = (
 
   if (company.archivedAt !== null) {
     reasons.push("company_unavailable");
+  }
+
+  if (companyVacancyActive(company)) {
+    reasons.push("company_vacant");
   }
 
   if (companyEvidenceRestrictedFor(company, now)) {

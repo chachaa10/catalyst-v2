@@ -22,6 +22,7 @@ import { recordIdentityAudits } from "./identity-event-recording";
 import { AdviserDeactivationGuard } from "./ports/adviser-deactivation-guard";
 import { AuditorDeactivationContinuity } from "./ports/auditor-deactivation-continuity";
 import { IdentityRepository } from "./ports/identity-repository";
+import { RepresentativeDeactivationContinuity } from "./ports/representative-deactivation-continuity";
 import { inIdentityAdminLimitTransaction } from "./transaction";
 
 class AdviserDeactivationBlockedError extends Data.TaggedError(
@@ -259,6 +260,15 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
         }
 
         yield* ensureStaffDeactivationAllowed(current);
+
+        if (current.roles.includes("company_representative")) {
+          const continuity = yield* RepresentativeDeactivationContinuity;
+          yield* continuity.vacateFor({
+            actorId: input.actor.userId,
+            reason,
+            userId: input.userId,
+          });
+        }
 
         const outcome = yield* repository.setAccountActive({
           active: false,

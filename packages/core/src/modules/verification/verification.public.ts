@@ -97,6 +97,13 @@ export {
 export { assignCase } from "./application/assign-case";
 
 export {
+  vacateRepresentative,
+  vacateRepresentativeWith,
+} from "./application/vacancy";
+
+export type { RepresentativeVacancyOutcome } from "./application/vacancy";
+
+export {
   readCompanyManagerReviewDetail,
   readCompanyManagerReviewEvidence,
 } from "./application/auditor-review-reads";

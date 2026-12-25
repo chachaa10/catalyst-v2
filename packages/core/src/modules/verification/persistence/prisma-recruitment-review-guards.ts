@@ -42,6 +42,7 @@ export interface CompanyFacts {
   statusReason: string | null;
   submittedById: bigint | null;
   suspendedAt: Date | null;
+  vacantAt: Date | null;
   updatedAt: Date;
   verifiedAt: Date | null;
   verifiedById: bigint | null;
@@ -73,6 +74,7 @@ export const companyFactsSelect = {
   statusReason: true,
   submittedById: true,
   suspendedAt: true,
+  vacantAt: true,
   updatedAt: true,
   verifiedAt: true,
   verifiedById: true,

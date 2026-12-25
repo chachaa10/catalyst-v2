@@ -156,6 +156,7 @@ export const studentPostingSelect = {
       slug: true,
       status: true,
       suspendedAt: true,
+      vacantAt: true,
       website: true,
     },
   },

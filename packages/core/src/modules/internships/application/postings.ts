@@ -141,6 +141,7 @@ const requireRecruitmentGate = (input: {
           reason === "representative_review_open" ||
           reason === "representative_review_returned" ||
           reason === "representative_review_rejected" ||
+          reason === "representative_vacant" ||
           reason === "recruitment_not_allowed"
         ) {
           return internshipForbiddenError(reason);

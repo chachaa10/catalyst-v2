@@ -149,13 +149,20 @@ const companySelect = {
   industry: true,
   registeredName: true,
   companyRepresentatives: {
-    select: { fullName: true },
+    select: {
+      email: true,
+      fullName: true,
+      isAuthorizedRepresentative: true,
+      userId: true,
+    },
     where: { status: "active" },
   },
   slug: true,
   status: true,
   statusReason: true,
   submittedById: true,
+  vacantAt: true,
+  vacancyReason: true,
   verifiedById: true,
   website: true,
 } as const;
@@ -198,26 +205,38 @@ const contactNameFor = (record: {
 
 const toCompanyDetail = (recordInput: CompanyRecord) =>
   Result.flatMap(decodeRowResult(companyRecordSchema, recordInput), (record) =>
-    Result.map(
-      toCompanyRow(record),
-      (row) =>
-        ({
-          ...row,
-          address: record.address,
-          contactEmail: record.contactEmail,
-          contactName: contactNameFor(record),
-          description: record.description,
-          rejectionReason:
-            companyStatusToDomain(record.status) === "rejected"
-              ? record.statusReason
-              : null,
-          suspensionReason:
-            companyStatusToDomain(record.status) === "suspended"
-              ? record.statusReason
-              : null,
-          website: record.website,
-        }) satisfies CompanyDetail
-    )
+    Result.map(toCompanyRow(record), (row) => {
+      const representative =
+        record.companyRepresentatives.find(
+          (item) => item.isAuthorizedRepresentative && item.userId !== null
+        ) ?? null;
+
+      return {
+        ...row,
+        address: record.address,
+        contactEmail: record.contactEmail,
+        contactName: contactNameFor(record),
+        description: record.description,
+        rejectionReason:
+          companyStatusToDomain(record.status) === "rejected"
+            ? record.statusReason
+            : null,
+        representativeEmail: representative?.email ?? null,
+        representativeName: representative?.fullName ?? null,
+        representativeUserId:
+          representative?.userId === null ||
+          representative?.userId === undefined
+            ? null
+            : String(representative.userId),
+        suspensionReason:
+          companyStatusToDomain(record.status) === "suspended"
+            ? record.statusReason
+            : null,
+        vacantAt: record.vacantAt?.toISOString() ?? null,
+        vacancyReason: record.vacancyReason,
+        website: record.website,
+      } satisfies CompanyDetail;
+    })
   );
 
 const internalCompanySelect = {
