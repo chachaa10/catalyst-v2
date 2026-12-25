@@ -1,8 +1,8 @@
 import type {
   PostingStatus,
   PublishBlockCode,
-} from "@catalyst-v2/core/internships";
-import { publishBlockCodes } from "@catalyst-v2/core/internships";
+} from "@catalyst-v2/core/internships-client";
+import { publishBlockCodes } from "@catalyst-v2/core/internships-client";
 
 const fixByCode: Record<PublishBlockCode, string> = {
   deadline_passed: "Set a later application deadline, then publish.",
