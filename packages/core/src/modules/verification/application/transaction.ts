@@ -1,5 +1,6 @@
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
+import { queueTransactionalEmail } from "@core/modules/notifications/notifications.public";
 import { mapTransactionFailure } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -31,6 +32,7 @@ export const inVerificationTransaction = <A, R>(
   reason: VerificationDatabaseReason,
   effect: Effect.Effect<
     AuditOutcome<A> & {
+      readonly emailEvents?: readonly import("./ports/verification-workflow-repository").VerificationEmailEvent[];
       readonly noticeEvents?: readonly VerificationNoticeEvent[];
     },
     VerificationError,
@@ -46,6 +48,19 @@ export const inVerificationTransaction = <A, R>(
 
           if (outcome.noticeEvents !== undefined) {
             yield* queueVerificationNotices(outcome.noticeEvents, reason);
+          }
+
+          if (outcome.emailEvents !== undefined) {
+            yield* Effect.forEach(
+              outcome.emailEvents,
+              (event) =>
+                queueTransactionalEmail(event).pipe(
+                  Effect.mapError((cause) =>
+                    verificationDatabaseError(reason, cause)
+                  )
+                ),
+              { discard: true }
+            );
           }
 
           return outcome.value;

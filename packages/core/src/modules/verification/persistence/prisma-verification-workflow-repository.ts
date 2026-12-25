@@ -9,6 +9,13 @@ import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
 import {
+  authorityDesk,
+  authorityReview,
+  decideAuthority,
+  issueAuthorityEmail,
+  requestAuthority,
+} from "./workflow-authority";
+import {
   adminVerificationAssignments,
   isVerificationEvidence,
   submitVerification,
@@ -41,11 +48,17 @@ export const createPrismaVerificationWorkflowRepository = () =>
         "could_not_read_the_requests",
         async (db) => await adminVerificationAssignments(db, input)
       ),
+    authorityDesk,
+    authorityReview,
+    decideAuthority,
     isVerificationEvidence: (storageKey) =>
       onDatabase(
         "could_not_read_the_evidence_file",
         async (db) => await isVerificationEvidence(db, storageKey)
       ),
+    issueAuthorityEmail: (actor, address, now) =>
+      issueAuthorityEmail({ actor, address, now }),
+    requestAuthority,
     submitVerification: (input) =>
       onDatabase(
         "could_not_complete_the_action",

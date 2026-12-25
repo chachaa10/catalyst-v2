@@ -194,6 +194,14 @@ export type { DenialAuditWriterContract } from "./application/ports/denial-audit
 
 export { IdentityRepository } from "./application/ports/identity-repository";
 
+export { AuthorityAccountWorkflow } from "./application/ports/authority-account-workflow";
+
+export type {
+  AuthorityAccountContact,
+  AuthorityAccountIdentity,
+  AuthorityAccountWorkflowContract,
+} from "./application/ports/authority-account-workflow";
+
 export type { IdentityRepositoryContract } from "./application/ports/identity-repository";
 
 export { validatePasswordChange } from "./application/security-password";

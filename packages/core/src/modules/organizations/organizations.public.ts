@@ -24,6 +24,15 @@ export type {
 
 export { archiveCompany } from "./application/archive-company";
 
+export { AuthorityCompanyWorkflow } from "./application/ports/authority-company-workflow";
+
+export type {
+  AuthorityCompanyHost,
+  AuthorityCompanySummary,
+  AuthorityCompanyWorkflowContract,
+  AuthorityRepresentativeDetails,
+} from "./application/ports/authority-company-workflow";
+
 export { decideCompany } from "./application/decide-company";
 
 export { deleteCompany } from "./application/delete-company";

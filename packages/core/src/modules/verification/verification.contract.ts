@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect";
 
+import { authorityFieldValues } from "./domain/authority-policy.js";
 import {
   recruitmentDecisions,
   recruitmentEvidenceLimit,
@@ -170,4 +171,53 @@ export type ReviewRequestQuery = Schema.Schema.Type<
 
 export type ResolveDuplicateInput = Schema.Schema.Type<
   typeof resolveDuplicateSchema
+>;
+
+export const authorityFieldSchema = Schema.Literals(authorityFieldValues);
+
+export const authorityEmailVerificationSchema = Schema.Struct({
+  address: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(254),
+      Schema.isPattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u)
+    )
+  ),
+});
+
+export const authorityRequestSchema = Schema.Struct({
+  company: Schema.NonEmptyString,
+  evidence: Schema.String.pipe(Schema.check(Schema.isMaxLength(1_600_000))),
+  field: authorityFieldSchema,
+  proof: Schema.optional(Schema.String),
+  reason: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))),
+  value: Schema.String.pipe(Schema.check(Schema.isMaxLength(500))),
+});
+
+export const authorityDecisionSchema = Schema.Struct({
+  category: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(80)))
+  ),
+  decision: Schema.Literals(["approve", "reject"]),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(1000)
+    )
+  ),
+  reference: Schema.NonEmptyString,
+});
+
+export type AuthorityEmailVerificationInput = Schema.Schema.Type<
+  typeof authorityEmailVerificationSchema
+>;
+
+export type AuthorityRequestInput = Schema.Schema.Type<
+  typeof authorityRequestSchema
+>;
+
+export type AuthorityDecisionInput = Schema.Schema.Type<
+  typeof authorityDecisionSchema
 >;

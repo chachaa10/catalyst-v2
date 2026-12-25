@@ -1,8 +1,10 @@
 import {
+  authorityDecisionSchema,
   authorityReview,
   decideAuthority,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
+import { Option, Schema } from "effect";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -28,23 +30,37 @@ export const actions = {
   default: async ({ locals, request, url }) => {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
-    const action = textOf(body, "decision");
-
-    if (action !== "approve" && action !== "reject") {
-      return fail(400, { message: "Select a decision." });
-    }
 
     const reference =
       textOf(body, "reference") || (url.searchParams.get("reference") ?? "");
 
-    const review = await runServerEffect(authorityReview(actor, reference));
+    const decoded = Schema.decodeUnknownOption(authorityDecisionSchema)({
+      category: textOf(body, "category") || undefined,
+      decision: textOf(body, "decision"),
+      reason: textOf(body, "reason"),
+      reference,
+    });
+
+    if (Option.isNone(decoded)) {
+      return fail(400, { message: "Select a decision and write the reason." });
+    }
+
+    const review = await runServerEffect(
+      authorityReview(actor, decoded.value.reference)
+    );
 
     if (!review.ok || !review.value) {
       return fail(403, { message: "Claim this request before reviewing it." });
     }
 
     const result = await runServerEffect(
-      decideAuthority(actor, reference, action, textOf(body, "reason"))
+      decideAuthority(
+        actor,
+        decoded.value.reference,
+        decoded.value.decision,
+        decoded.value.reason,
+        decoded.value.category
+      )
     );
 
     if (!result.ok) {
@@ -61,7 +77,7 @@ export const actions = {
     }
 
     return {
-      message: `${review.value.company}: request ${action === "approve" ? "approved" : "rejected"}.`,
+      message: `${review.value.company}: request ${decoded.value.decision === "approve" ? "approved" : "rejected"}.`,
     };
   },
 } satisfies Actions;
