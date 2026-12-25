@@ -74,6 +74,7 @@ export const studentApplyBlockerCodes = [
   "company_unverified",
   "deadline_passed",
   "enrollment_required",
+  "evidence_restricted",
   "missing_endorsement",
   "missing_resume",
   "no_slots",

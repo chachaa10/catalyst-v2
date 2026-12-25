@@ -39,6 +39,7 @@ import {
   sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
 import {
+  companyEvidenceRestrictedFor,
   libraryDocumentProblemFor,
   postingOpenProblemFor,
   sendOfferProblemFor,
@@ -1041,10 +1042,15 @@ const sendOfferInTransaction = async (
   }
 
   const posting = decodedPosting.success;
+  const offerNow = new Date();
+
+  if (companyEvidenceRestrictedFor(posting.company, offerNow)) {
+    throw applicationConflictError("evidence_restricted");
+  }
 
   await tx.$queryRaw`SELECT id FROM postings WHERE id = ${posting.id} FOR UPDATE`;
 
-  if ((await slotsFreeFor(tx, posting, new Date())) < 1) {
+  if ((await slotsFreeFor(tx, posting, offerNow)) < 1) {
     throw applicationConflictError("posting_no_free_slot");
   }
 

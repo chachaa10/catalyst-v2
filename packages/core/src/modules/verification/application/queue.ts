@@ -3,6 +3,8 @@ import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Clock, Effect, Schema } from "effect";
 
+import { runEvidenceReminders } from "./evidence-sweep";
+
 const day = 86_400_000;
 
 const kinds = Schema.Literals([
@@ -243,7 +245,7 @@ type RequestRow = NonNullable<
   Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
 >;
 
-const record = async (
+export const record = async (
   db: DatabaseClient,
   row: RequestRow,
   action: string,
@@ -424,6 +426,44 @@ const activityStart = (
   now: Date
 ) => (status === "revision" || ownerId === null ? null : now);
 
+const protectedActions = new Set([
+  "approve",
+  "reject",
+  "revision",
+  "resubmit",
+  "withdraw",
+]);
+
+const dedicatedReview = async (
+  db: DatabaseClient,
+  row: RequestRow,
+  action: string
+) => {
+  if (!protectedActions.has(action)) {
+    return false;
+  }
+
+  if (row.kind === "renewal") {
+    const item = await db.evidenceObligation.findUnique({
+      where: { reference: row.reference },
+      select: { id: true },
+    });
+
+    return item !== null;
+  }
+
+  if (row.kind !== "registration") {
+    return false;
+  }
+
+  const version = await db.registrationVersion.findFirst({
+    where: { reference: row.reference },
+    select: { id: true },
+  });
+
+  return version !== null;
+};
+
 export const updateVerification = Effect.fn("verification.update")(
   function* updateVerification(actor: Actor, input: typeof command.Type) {
     const { reference, action, text } =
@@ -444,17 +484,7 @@ export const updateVerification = Effect.fn("verification.update")(
         },
       });
 
-      if (
-        !row ||
-        (row.kind === "registration" &&
-          ["approve", "reject", "revision", "resubmit", "withdraw"].includes(
-            action
-          ) &&
-          (await db.registrationVersion.findFirst({
-            where: { reference },
-            select: { id: true },
-          })))
-      ) {
+      if (!row || (await dedicatedReview(db, row, action))) {
         return false;
       }
 
@@ -517,6 +547,10 @@ const expire = (row: RequestRow, release: boolean) =>
 export const sweepVerification = Effect.fn("verification.sweep")(
   function* sweepVerification() {
     const now = yield* Clock.currentTimeMillis;
+
+    yield* transaction(
+      async (db) => await runEvidenceReminders(db, new Date(now))
+    );
 
     const due = yield* transaction(
       async (db) =>

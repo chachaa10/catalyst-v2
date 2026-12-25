@@ -17,6 +17,10 @@ import {
   verificationValidationError,
 } from "@core/modules/verification/application/verification-errors";
 import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
+import {
+  evidenceRestrictedAt,
+  evidenceToday,
+} from "@core/modules/verification/domain/evidence";
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
@@ -822,13 +826,31 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
         },
       }),
 
-    readClearance: (input: { companyId: string; userId: string | null }) =>
+    readClearance: (input: {
+      companyId: string;
+      today: Date;
+      userId: string | null;
+    }) =>
       Effect.tryPromise({
         catch: (cause) =>
           asVerificationError(cause, "could_not_read_the_clearance"),
         try: async () => {
           const company = await requireCompany(db, input.companyId);
           const membership = await membershipFor(db, company, input.userId);
+
+          const obligations = await db.evidenceObligation.findMany({
+            where: { companyId: company.id },
+            select: {
+              corrections: true,
+              expiry: true,
+              extensionStart: true,
+              pending: true,
+              required: true,
+              submitted: true,
+            },
+          });
+
+          const today = evidenceToday(input.today);
           let representativeReview: RecruitmentSubmissionStatus | null = null;
 
           if (membership.representative !== null) {
@@ -842,6 +864,9 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           return {
             companyReview: companySubmissionStatus(company),
             companySuspended: company.status === "suspended",
+            evidenceRestricted: obligations.some((item) =>
+              evidenceRestrictedAt(item, today)
+            ),
             membershipActive: membership.active,
             representativeReview,
           } satisfies RecruitmentClearance;

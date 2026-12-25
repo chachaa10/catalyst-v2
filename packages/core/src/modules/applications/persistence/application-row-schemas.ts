@@ -165,6 +165,16 @@ export const studentPostingRecordSchema = Schema.Struct({
     archivedAt: Schema.NullOr(Schema.Date),
     description: Schema.NullOr(Schema.String),
     employerUserId: Schema.NullOr(Schema.BigInt),
+    evidenceObligations: array(
+      Schema.Struct({
+        corrections: Schema.Finite,
+        expiry: Schema.NullOr(Schema.Date),
+        extensionStart: Schema.NullOr(Schema.Date),
+        pending: Schema.Boolean,
+        required: Schema.Boolean,
+        submitted: Schema.NullOr(Schema.Date),
+      })
+    ),
     id: Schema.BigInt,
     industry: Schema.String,
     registeredName: Schema.String,

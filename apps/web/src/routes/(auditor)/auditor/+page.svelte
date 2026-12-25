@@ -48,7 +48,12 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	<Button href={resolve('auditor/queue')}>Verification queue</Button>
+	<div class="flex flex-wrap gap-2">
+		<Button href={resolve('auditor/queue')}>Verification queue</Button>
+		<Button href={resolve('auditor/evidence')}>
+			Evidence renewals
+		</Button>
+	</div>
  {#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />
 	{:else if data.summary.kind === "empty"}

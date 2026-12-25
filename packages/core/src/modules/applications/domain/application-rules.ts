@@ -1,3 +1,9 @@
+import {
+  companyEvidenceRestrictedAt,
+  evidenceToday,
+} from "@core/modules/verification/verification.public";
+import type { EvidenceObligationFacts } from "@core/modules/verification/verification.public";
+
 import type {
   StudentApplicationStatus,
   StudentInterviewSummary,
@@ -11,9 +17,19 @@ export const philippineDeadlineEndMs = (deadline: Date) =>
 
 export interface CompanyAvailabilityFacts {
   archivedAt: Date | null;
+  evidenceObligations?: readonly EvidenceObligationFacts[];
   status: string;
   suspendedAt: Date | null;
 }
+
+export const companyEvidenceRestrictedFor = (
+  company: CompanyAvailabilityFacts,
+  now: Date
+) =>
+  companyEvidenceRestrictedAt(
+    company.evidenceObligations ?? [],
+    evidenceToday(now)
+  );
 
 export interface PostingOpenFacts {
   archivedAt: Date | null;
@@ -26,6 +42,7 @@ export type PostingOpenProblem =
   | "company_unavailable"
   | "company_suspended"
   | "company_unverified"
+  | "evidence_restricted"
   | "posting_not_open"
   | "application_deadline_passed";
 
@@ -48,6 +65,10 @@ export const postingOpenProblemFor = (input: {
 
   if (company.status !== "verified") {
     return postingProblem("company_unverified");
+  }
+
+  if (companyEvidenceRestrictedFor(company, input.now)) {
+    return postingProblem("evidence_restricted");
   }
 
   if (posting.archivedAt !== null || posting.status !== "published") {
@@ -190,6 +211,7 @@ export type OfferAcceptanceProblemReason =
   | "company_suspended"
   | "company_unavailable"
   | "company_unverified"
+  | "evidence_restricted"
   | "ongoing_placement_exists"
   | "posting_no_free_slot"
   | "enrollment_required"
@@ -251,6 +273,10 @@ export const offerAcceptanceProblemFor = (input: {
     return acceptanceProblem("company_unverified");
   }
 
+  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
+    return acceptanceProblem("evidence_restricted");
+  }
+
   if (input.ongoingPlacement) {
     return acceptanceProblem("ongoing_placement_exists");
   }
@@ -289,6 +315,29 @@ export const offerAcceptanceProblemFor = (input: {
   return null;
 };
 
+const companyBlockedReasonsFor = (
+  company: CompanyAvailabilityFacts,
+  now: Date
+) => {
+  const reasons: OfferAcceptanceProblemReason[] = [];
+
+  if (company.suspendedAt !== null || company.status === "suspended") {
+    reasons.push("company_suspended");
+  } else if (company.status !== "verified") {
+    reasons.push("company_unverified");
+  }
+
+  if (company.archivedAt !== null) {
+    reasons.push("company_unavailable");
+  }
+
+  if (companyEvidenceRestrictedFor(company, now)) {
+    reasons.push("evidence_restricted");
+  }
+
+  return reasons;
+};
+
 export const offerAcceptanceBlockedReasonsFor = (input: {
   applicationStatus: string;
   enrollment: EligibilityEnrollmentFacts | null;
@@ -325,18 +374,7 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
     blockedReasons.push("posting_not_open");
   }
 
-  if (
-    posting.company.suspendedAt !== null ||
-    posting.company.status === "suspended"
-  ) {
-    blockedReasons.push("company_suspended");
-  } else if (posting.company.status !== "verified") {
-    blockedReasons.push("company_unverified");
-  }
-
-  if (posting.company.archivedAt !== null) {
-    blockedReasons.push("company_unavailable");
-  }
+  blockedReasons.push(...companyBlockedReasonsFor(posting.company, input.now));
 
   if (input.freeSlots < 1) {
     blockedReasons.push("posting_no_free_slot");
@@ -453,6 +491,7 @@ export const nextActorFor = (input: {
 export type ReapplyDenialReason =
   | "company_unavailable"
   | "deadline_passed"
+  | "evidence_restricted"
   | "enrollment_required"
   | "ongoing_placement_exists"
   | "posting_closed"
@@ -507,6 +546,10 @@ export const reapplyEligibilityOutcomeFor = (input: {
     posting.company.suspendedAt !== null
   ) {
     return reapplyDenied("company_unavailable");
+  }
+
+  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
+    return reapplyDenied("evidence_restricted");
   }
 
   if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
