@@ -54,6 +54,9 @@ model VerificationEvent {
   ownerId       BigInt?             @map("owner_id")
   action        String
   text          String?
+  previousValues Json?             @map("previous_values") @db.JsonB
+  newValues      Json?             @map("new_values") @db.JsonB
+  reason         String?           @db.Text
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([reference, createdAt])

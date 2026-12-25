@@ -9,6 +9,7 @@ export const adminNoticeTemplates = {
   dataRequest: "admin_data_request",
   expiryWarning: "admin_expiry_warning",
   membershipRequest: "admin_membership_request",
+  verificationNotice: "admin_verification_notice",
 } as const;
 
 export type AdminNoticeTemplate =
@@ -24,6 +25,8 @@ export const studentNoticeTemplates = {
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
   postingTakenDown: "student_posting_taken_down",
+  verificationNotice: "student_verification_notice",
+  externalHostNotice: "student_external_host_notice",
   warRecorded: "student_war_recorded",
   warReturned: "student_war_returned",
 } as const;
@@ -36,6 +39,7 @@ export const representativeNoticeTemplates = {
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
+  verificationNotice: "representative_verification_notice",
 } as const;
 
 export type RepresentativeNoticeTemplate =
@@ -46,19 +50,23 @@ const notificationTypes = {
   admin_data_request: "correction_request",
   admin_expiry_warning: "deadline",
   admin_membership_request: "employer_claim",
+  admin_verification_notice: "company_verification",
   representative_interview_cancelled: "application",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
+  representative_verification_notice: "company_verification",
   student_announcement: "announcement",
   student_clearance_cleared: "document_review",
   student_clearance_returned: "document_review",
+  student_external_host_notice: "external_placement",
   student_interview_cancelled: "application",
   student_interview_reminder: "application",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
   student_posting_taken_down: "posting_review",
+  student_verification_notice: "company_verification",
   student_war_recorded: "weekly_report_review",
   student_war_returned: "weekly_report_review",
 } as const;
@@ -92,6 +100,8 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.offerExpired]: "Your offer expired",
   [studentNoticeTemplates.postingTakenDown]:
     "An internship posting is no longer available",
+  [studentNoticeTemplates.verificationNotice]: "<title>",
+  [studentNoticeTemplates.externalHostNotice]: "<title>",
   [studentNoticeTemplates.warRecorded]: "Your WAR for week <week> was recorded",
   [studentNoticeTemplates.warReturned]:
     "Your WAR for week <week> needs a correction",
@@ -116,6 +126,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "An internship posting you applied to is no longer available. Open Catalyst to review your application.",
   [studentNoticeTemplates.studentAnnouncement]:
     "Your section has a new notice: <title>. Open Catalyst to read it.",
+  [studentNoticeTemplates.verificationNotice]: "<body>",
+  [studentNoticeTemplates.externalHostNotice]: "<body>",
   [studentNoticeTemplates.warRecorded]:
     "Your signed weekly report for week <week> is recorded. The recorded hours count toward the program target.",
   [studentNoticeTemplates.warReturned]:
@@ -133,6 +145,7 @@ const representativeNoticeSubjects: Record<
   [representativeNoticeTemplates.postingCorrectionReturned]:
     "Posting correction returned: <role>",
   [representativeNoticeTemplates.postingTakedown]: "Posting taken down: <role>",
+  [representativeNoticeTemplates.verificationNotice]: "<title>",
 };
 
 const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
@@ -145,6 +158,7 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "The Company Auditor returned your corrected posting <role>. <note> Open Catalyst to correct it and request review again.",
     [representativeNoticeTemplates.postingTakedown]:
       "The Company Auditor took down <role>. Category: <category>. Explanation: <explanation>. Next step: Correct the posting and request Auditor review before republication.",
+    [representativeNoticeTemplates.verificationNotice]: "<body>",
   };
 
 const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
@@ -156,6 +170,7 @@ const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
     "<company> holds a <document> that ends on <date>. Ask for the new file before the end date.",
   [adminNoticeTemplates.membershipRequest]:
     "<employer> asks to join <company>. Open the memberships screen to decide the request.",
+  [adminNoticeTemplates.verificationNotice]: "<body>",
 };
 
 const noticeBodies = {
@@ -171,6 +186,7 @@ const adminNoticeSubjects: Record<AdminNoticeTemplate, string> = {
     "Expiry warning: <company> <document> ends <date>",
   [adminNoticeTemplates.membershipRequest]:
     "New membership request: <employer> for <company>",
+  [adminNoticeTemplates.verificationNotice]: "<title>",
 };
 
 const noticeSubjects = {
@@ -251,6 +267,7 @@ export interface AdminNoticeRecipient {
 }
 
 export interface StudentNoticeInput {
+  dedupeKey?: string;
   recipient: AdminNoticeRecipient;
   relatedId: string | null;
   relatedType: string | null;
@@ -259,6 +276,7 @@ export interface StudentNoticeInput {
 }
 
 export interface AdminNoticeInput {
+  dedupeKey?: string;
   recipient: AdminNoticeRecipient;
   relatedId: string | null;
   relatedType: string | null;
@@ -267,6 +285,7 @@ export interface AdminNoticeInput {
 }
 
 export interface RepresentativeNoticeInput {
+  dedupeKey?: string;
   recipient: AdminNoticeRecipient;
   relatedId: string | null;
   relatedType: string | null;
@@ -275,6 +294,7 @@ export interface RepresentativeNoticeInput {
 }
 
 export interface NoticeOutboxPayload {
+  dedupeKey?: string;
   recipientEmail: string;
   recipientUserId: string;
   relatedId: string | null;
@@ -283,41 +303,44 @@ export interface NoticeOutboxPayload {
   variables: Record<string, string>;
 }
 
-export const adminNoticeEvent = (input: AdminNoticeInput) => ({
-  payload: {
+const noticeOutboxPayload = (input: {
+  dedupeKey?: string | undefined;
+  recipient: { email: string; userId: string };
+  relatedId: string | null;
+  relatedType: string | null;
+  template: string;
+  variables: Record<string, string>;
+}) => {
+  const payload: NoticeOutboxPayload = {
     recipientEmail: input.recipient.email,
     recipientUserId: input.recipient.userId,
     relatedId: input.relatedId,
     relatedType: input.relatedType,
     template: input.template,
     variables: input.variables,
-  } satisfies NoticeOutboxPayload,
+  };
+
+  if (input.dedupeKey !== undefined) {
+    payload.dedupeKey = input.dedupeKey;
+  }
+
+  return payload;
+};
+
+export const adminNoticeEvent = (input: AdminNoticeInput) => ({
+  payload: noticeOutboxPayload(input),
   type: notificationOutboxType,
 });
 
 export const studentNoticeEvent = (input: StudentNoticeInput) => ({
-  payload: {
-    recipientEmail: input.recipient.email,
-    recipientUserId: input.recipient.userId,
-    relatedId: input.relatedId,
-    relatedType: input.relatedType,
-    template: input.template,
-    variables: input.variables,
-  } satisfies NoticeOutboxPayload,
+  payload: noticeOutboxPayload(input),
   type: notificationOutboxType,
 });
 
 export const representativeNoticeEvent = (
   input: RepresentativeNoticeInput
 ) => ({
-  payload: {
-    recipientEmail: input.recipient.email,
-    recipientUserId: input.recipient.userId,
-    relatedId: input.relatedId,
-    relatedType: input.relatedType,
-    template: input.template,
-    variables: input.variables,
-  } satisfies NoticeOutboxPayload,
+  payload: noticeOutboxPayload(input),
   type: notificationOutboxType,
 });
 
