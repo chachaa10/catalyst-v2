@@ -99,7 +99,7 @@ vi.doMock(import("#lib/server/effect-result.server.ts"), () => ({
   runServerEffect: async () => {
     await Promise.resolve();
 
-    return { ok: true, value: null };
+    return { ok: true, value: null as never };
   },
 }));
 

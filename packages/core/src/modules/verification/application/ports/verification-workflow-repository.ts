@@ -1,5 +1,4 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
-import type { DuplicateComparison } from "@core/modules/verification/application/duplicates";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type {
   DuplicateReason,
@@ -315,14 +314,6 @@ export interface VerificationWorkflowRepositoryContract {
     reference: string,
     now: Date
   ) => WorkflowEffect<RegistrationReviewView | null>;
-  readonly resolveDuplicate: (input: {
-    actor: Actor;
-    candidateCompanyId: string;
-    now: Date;
-    reason?: string | undefined;
-    reference: string;
-    status: "confirmed" | "dismissed";
-  }) => WorkflowEffect<WorkflowResult<boolean>>;
   readonly saveRegistration: (input: {
     actor: Actor;
     input: RegistrationSubmissionInput;
