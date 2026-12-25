@@ -176,6 +176,7 @@ const applicationConflictCopy: Record<
   file_not_ready_for_sharing: "The file is not ready for sharing.",
   interview_attendance_already_confirmed:
     "You already confirmed attendance for this interview.",
+  interview_cancelled: "The interview was cancelled.",
   interview_not_scheduled: "No interview is scheduled for this application.",
   interview_reschedule_already_requested:
     "A reschedule request is already waiting for the employer.",
@@ -187,6 +188,7 @@ const applicationConflictCopy: Record<
   posting_archived: "The posting is no longer open.",
   posting_no_free_slot: "The posting holds no free slot.",
   posting_not_open: "The posting is not open.",
+  posting_taken_down: "The posting is unavailable.",
   posting_program_mismatch: "This posting is for another program.",
   program_required_hours_missing: "The program has no required hours target.",
   reapply_not_allowed:
@@ -200,6 +202,7 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   confirm_interview: "Could not confirm the interview.",
   expire_offers: "Could not expire the offers.",
   load_application_form: "Could not load the application form.",
+  posting_takedown: "Could not record the posting takedown.",
   read_account_key: "Could not read your account key.",
   read_application: "Could not read the application.",
   read_applications: "Could not read the applications.",

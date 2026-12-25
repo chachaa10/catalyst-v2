@@ -28,6 +28,15 @@ model Posting {
   archivedAt          DateTime?       @map("archived_at") @db.Timestamptz(6)
   archivedById        BigInt?         @map("archived_by_id")
   archiveReason       String?         @map("archive_reason") @db.Text
+  takedownStatus      String?         @map("takedown_status") @db.VarChar(20)
+  takedownCategory    String?         @map("takedown_category") @db.VarChar(40)
+  takedownExplanation String?         @map("takedown_explanation") @db.Text
+  takedownAt          DateTime?       @map("takedown_at") @db.Timestamptz(6)
+  takenDownById       BigInt?         @map("taken_down_by_id")
+  takedownRequestedAt DateTime?       @map("takedown_requested_at") @db.Timestamptz(6)
+  takedownReviewedAt  DateTime?       @map("takedown_reviewed_at") @db.Timestamptz(6)
+  takedownReviewedById BigInt?        @map("takedown_reviewed_by_id")
+  takedownReviewNote  String?         @map("takedown_review_note") @db.Text
   recordVersion       Int             @default(1) @map("record_version")
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)

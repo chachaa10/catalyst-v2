@@ -56,6 +56,7 @@ const reapplyReasonCopy = new Map<string, string>([
   ["posting_closed", "The posting is closed."],
   ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_program_mismatch", "This posting is for another program."],
+  ["posting_taken_down", "The posting is unavailable."],
   ["posting_year_level_too_low", "This posting needs a higher year level."],
   ["reapply_allowed", "You may submit a new application for this posting."],
   [
@@ -84,6 +85,7 @@ const offerBlockedCopy = new Map<string, string>([
   ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_not_open", "The posting is not open."],
   ["posting_program_mismatch", "This posting is for another program."],
+  ["posting_taken_down", "The posting is unavailable."],
   ["posting_year_level_too_low", "This posting needs a higher year level."],
   [
     "program_required_hours_missing",
@@ -162,6 +164,11 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
     actionLabel: "Open profile",
     message: "This posting is for another program.",
     nextStep: "Check your enrollment details or look for another posting.",
+  },
+  posting_taken_down: {
+    actionLabel: "Explore internships",
+    message: "The posting is unavailable.",
+    nextStep: "Look for another open posting.",
   },
   posting_year_level_too_low: {
     actionLabel: "Open profile",

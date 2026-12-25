@@ -190,6 +190,7 @@ const matrix: Record<
     account: ["read", "update"],
     term: readOnly,
     company: readOnly,
+    posting: ["read", "state", "review"],
     company_document: ["read", "decide"],
     moa: ["read", "decide"],
     case: ["read", "decide", "assign"],

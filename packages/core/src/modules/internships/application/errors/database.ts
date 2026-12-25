@@ -16,10 +16,13 @@ export type InternshipDatabaseReason =
   | "could_not_read_your_saved_bookmarks"
   | "could_not_read_your_saved_searches"
   | "could_not_remove_the_bookmark"
+  | "could_not_request_posting_republish"
   | "could_not_reopen_the_posting"
+  | "could_not_review_posting_republish"
   | "could_not_save_the_bookmark"
   | "could_not_save_the_posting"
   | "could_not_save_the_search"
+  | "could_not_take_down_the_posting"
   | "could_not_update_the_search"
   | "read_clearance";
 

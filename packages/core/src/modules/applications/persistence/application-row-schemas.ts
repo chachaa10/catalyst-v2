@@ -80,6 +80,16 @@ const postingStatusSchema = Schema.Literals([
 
 const postingSkillTypeSchema = Schema.Literals(["required", "preferred"]);
 
+const postingTakedownStatusSchema = Schema.NullOr(
+  Schema.Literals([
+    "taken_down",
+    "pending_review",
+    "returned",
+    "approved",
+    "cleared",
+  ])
+);
+
 const workArrangementSchema = Schema.Literals(["onsite"]);
 
 const scanStatusSchema = Schema.Literals(["pending", "clean", "infected"]);
@@ -117,6 +127,7 @@ const applicationPostingSchema = Schema.Struct({
   positionTitle: Schema.String,
   postingPrograms: array(Schema.Struct({ program: applicationProgramSchema })),
   slug: Schema.String,
+  takedownStatus: postingTakedownStatusSchema,
 });
 
 export const applicationRecordSchema = Schema.Struct({
@@ -208,6 +219,7 @@ export const studentPostingRecordSchema = Schema.Struct({
   schedule: Schema.NullOr(Schema.String),
   slug: Schema.String,
   status: postingStatusSchema,
+  takedownStatus: postingTakedownStatusSchema,
   workArrangement: workArrangementSchema,
 });
 

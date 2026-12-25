@@ -1,0 +1,429 @@
+import { createPrismaClient } from "@catalyst-v2/db";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { seedAuthRolesFixture } from "./auth-roles.fixture";
+import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { createSignedSessionCookie } from "./session.fixture";
+
+const postingSlug = "e2e-takedown-posting";
+const applicationSlug = "e2e-takedown-application";
+
+const seedPostingTakedownFixture = async () => {
+  const url = guardE2eDatabase(e2eDatabaseUrl());
+  const seeded = await seedAuthRolesFixture(url);
+  const auditor = seeded.users.find((user) => user.role === "auditor");
+
+  const representative = seeded.users.find(
+    (user) => user.role === "company_representative"
+  );
+
+  const student = seeded.users.find((user) => user.role === "student");
+
+  if (!auditor || !representative || !student) {
+    throw new Error("Missing role fixture");
+  }
+
+  const db = createPrismaClient({ DATABASE_URL: url });
+  const now = new Date();
+  const addDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+
+  await db.auditLog.deleteMany({
+    where: {
+      OR: [
+        { entitySlug: postingSlug },
+        { entitySlug: { startsWith: "e2e-takedown-" } },
+      ],
+    },
+  });
+  await db.notification.deleteMany({
+    where: {
+      OR: [
+        { subjectSlug: postingSlug },
+        { subjectSlug: { startsWith: "e2e-takedown-" } },
+      ],
+    },
+  });
+  await db.job.deleteMany({
+    where: { subjectSlug: { startsWith: "e2e-takedown-" } },
+  });
+  await db.application.deleteMany({ where: { slug: applicationSlug } });
+
+  const company = await db.company.upsert({
+    where: { slug: "e2e-takedown-company" },
+    update: {
+      archivedAt: null,
+      employerUserId: representative.id,
+      institutionId: seeded.institution.id,
+      registeredName: "E2E Takedown Company",
+      status: "verified",
+    },
+    create: {
+      address: "Manila",
+      contactEmail: representative.email,
+      contactPhone: "12345",
+      employerUserId: representative.id,
+      industry: "Technology",
+      institutionId: seeded.institution.id,
+      registeredName: "E2E Takedown Company",
+      slug: "e2e-takedown-company",
+      source: "employer_registered",
+      status: "verified",
+    },
+  });
+
+  await db.companyRepresentative.upsert({
+    where: { slug: "e2e-takedown-representative" },
+    update: {
+      companyId: company.id,
+      email: representative.email,
+      fullName: representative.name,
+      isAuthorizedRepresentative: true,
+      status: "active",
+      userId: representative.id,
+    },
+    create: {
+      companyId: company.id,
+      email: representative.email,
+      fullName: representative.name,
+      isAuthorizedRepresentative: true,
+      jobTitle: "Director",
+      slug: "e2e-takedown-representative",
+      status: "active",
+      userId: representative.id,
+    },
+  });
+
+  const term =
+    (await db.academicTerm.findFirst({
+      where: { institutionId: seeded.institution.id, status: "active" },
+    })) ??
+    (await db.academicTerm.create({
+      data: {
+        academicYear: "2098-2099",
+        code: "E2E-TAKEDOWN-2098",
+        endDate: addDays(180),
+        institutionId: seeded.institution.id,
+        name: "E2E Takedown Term",
+        semester: "second",
+        slug: "e2e-takedown-term",
+        startDate: addDays(-30),
+        status: "active",
+      },
+    }));
+
+  const program = await db.program.upsert({
+    where: { slug: "e2e-takedown-bsit" },
+    update: { archivedAt: null },
+    create: {
+      abbreviation: "BSIT",
+      institutionId: seeded.institution.id,
+      name: "BS Information Technology",
+      ojtStartYear: 3,
+      requiredHoursDefault: 300,
+      slug: "e2e-takedown-bsit",
+      totalYearLevels: 4,
+    },
+  });
+
+  const section = await db.section.upsert({
+    where: { slug: "e2e-takedown-bsit-3a" },
+    update: { programId: program.id, termId: term.id },
+    create: {
+      generatedName: "BSIT 3-A",
+      programId: program.id,
+      sectionIdentifier: "A",
+      slug: "e2e-takedown-bsit-3a",
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  await db.studentProfile.upsert({
+    where: { userId: student.id },
+    update: { studentId: "20261220" },
+    create: { studentId: "20261220", userId: student.id },
+  });
+
+  const enrollment = await db.enrollment.upsert({
+    where: { slug: "e2e-takedown-enrollment" },
+    update: { programId: program.id, sectionId: section.id, termId: term.id },
+    create: {
+      programId: program.id,
+      sectionId: section.id,
+      slug: "e2e-takedown-enrollment",
+      studentId: student.id,
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  const posting = await db.posting.upsert({
+    where: { slug: postingSlug },
+    update: {
+      archivedAt: null,
+      availableSlots: 3,
+      closedAt: null,
+      companyId: company.id,
+      createdById: representative.id,
+      deadline: addDays(30),
+      description: "Build and test software applications with the team.",
+      expectedStartDate: addDays(35),
+      location: "Manila",
+      positionTitle: "E2E Takedown Posting",
+      publishedAt: now,
+      reviewReason: null,
+      status: "published",
+      takedownAt: null,
+      takedownCategory: null,
+      takedownExplanation: null,
+      takedownRequestedAt: null,
+      takedownReviewNote: null,
+      takedownReviewedAt: null,
+      takedownReviewedById: null,
+      takedownStatus: null,
+      takenDownById: null,
+    },
+    create: {
+      availableSlots: 3,
+      companyId: company.id,
+      createdById: representative.id,
+      deadline: addDays(30),
+      description: "Build and test software applications with the team.",
+      eligibleAllPrograms: true,
+      expectedStartDate: addDays(35),
+      location: "Manila",
+      positionTitle: "E2E Takedown Posting",
+      publishedAt: now,
+      slug: postingSlug,
+      status: "published",
+      workArrangement: "onsite",
+    },
+  });
+
+  await db.postingProgram.deleteMany({ where: { postingId: posting.id } });
+  await db.postingProgram.create({
+    data: { postingId: posting.id, programId: program.id },
+  });
+
+  await db.application.create({
+    data: {
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      slug: applicationSlug,
+      status: "submitted",
+      studentId: student.id,
+    },
+  });
+
+  return { auditor, db, representative, student };
+};
+
+const signInWithCookie = async (
+  page: Page,
+  db: ReturnType<typeof createPrismaClient>,
+  userId: bigint
+) => {
+  const cookie = await createSignedSessionCookie(db, userId);
+
+  await page.context().addCookies([{ ...cookie, url: baseURL }]);
+};
+
+test("Auditor takes down a posting and the representative corrects and republishes it after review", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+
+  const { auditor, db, representative, student } =
+    await seedPostingTakedownFixture();
+
+  const auditorPage = await browser.newPage();
+  const repPage = await browser.newPage();
+  const studentPage = await browser.newPage();
+
+  auditorPage.setDefaultTimeout(15_000);
+  repPage.setDefaultTimeout(15_000);
+  studentPage.setDefaultTimeout(15_000);
+
+  try {
+    await signInWithCookie(auditorPage, db, auditor.id);
+    await auditorPage.goto("/auditor");
+    await auditorPage.waitForLoadState("networkidle");
+    await auditorPage
+      .getByRole("link", { name: "Posting takedowns", exact: true })
+      .click();
+    await expect(
+      auditorPage.getByRole("heading", { name: "Posting takedowns" })
+    ).toBeVisible();
+    await auditorPage
+      .getByLabel("Search postings (optional)")
+      .fill("E2E Takedown");
+    await auditorPage.getByRole("button", { name: "Search" }).click();
+    await auditorPage
+      .getByRole("link", {
+        name: "Review posting: E2E Takedown Posting",
+      })
+      .click();
+    await auditorPage
+      .getByRole("combobox", { name: "Category", exact: true })
+      .click();
+    await auditorPage
+      .getByRole("option", { name: "Fraudulent recruitment", exact: true })
+      .click();
+    await auditorPage
+      .getByLabel("Written explanation")
+      .fill("The posting asks for recruitment fees.");
+    await auditorPage
+      .getByRole("button", { name: "Take down posting" })
+      .click();
+    await expect(
+      auditorPage.getByText(
+        "Posting taken down. E2E Takedown Posting is hidden from students."
+      )
+    ).toBeVisible();
+    await expect(auditorPage.getByText("Fraudulent recruitment")).toBeVisible();
+    await expect(
+      auditorPage.getByText("The posting asks for recruitment fees.")
+    ).toBeVisible();
+
+    await signInWithCookie(studentPage, db, student.id);
+    await studentPage.goto("/student/notifications");
+    await studentPage.waitForLoadState("networkidle");
+    await expect(
+      studentPage
+        .getByText("An internship posting is no longer available")
+        .first()
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText("The posting asks for recruitment fees.")
+    ).toHaveCount(0);
+
+    await signInWithCookie(repPage, db, representative.id);
+    await repPage.goto("/company-representative");
+    await repPage.waitForLoadState("networkidle");
+    await repPage
+      .getByRole("link", { name: "Internship postings", exact: true })
+      .click();
+    await expect(
+      repPage.getByText("Fraudulent recruitment").first()
+    ).toBeVisible();
+    await expect(
+      repPage.getByText("The posting asks for recruitment fees.").first()
+    ).toBeVisible();
+    await repPage
+      .getByRole("link", { name: "Manage posting: E2E Takedown Posting" })
+      .click();
+    await expect(
+      repPage.getByText(
+        "Next step: Correct the posting and request Company Auditor review before republication."
+      )
+    ).toBeVisible();
+    await repPage
+      .getByLabel("Position title")
+      .fill("E2E Takedown Posting Corrected");
+    await repPage
+      .getByLabel("Description")
+      .fill("Corrected description of the internship role with no fees.");
+    await repPage.getByRole("button", { name: "Save changes" }).click();
+    await expect(
+      repPage.getByText("Posting updated: E2E Takedown Posting Corrected.")
+    ).toBeVisible();
+    await repPage
+      .getByRole("button", { name: "Request Auditor review" })
+      .click();
+    await expect(
+      repPage.getByText("Correction sent to the Company Auditor.")
+    ).toBeVisible();
+    await expect(
+      repPage.getByText("Posting takedown: Awaiting Auditor review")
+    ).toBeVisible();
+
+    await auditorPage.goto("/auditor/postings/e2e-takedown-posting");
+    await auditorPage.waitForLoadState("networkidle");
+    await expect(
+      auditorPage.getByText("Posting takedown: Awaiting Auditor review")
+    ).toBeVisible();
+    await auditorPage
+      .getByRole("combobox", { name: "Decision", exact: true })
+      .click();
+    await auditorPage
+      .getByRole("option", {
+        name: "Approve for republication",
+        exact: true,
+      })
+      .click();
+    await auditorPage
+      .getByLabel("Review note (optional)")
+      .fill("Correction reviewed.");
+    await auditorPage.getByRole("button", { name: "Record review" }).click();
+    await expect(
+      auditorPage.getByText(
+        "Correction approved. The representative can now republish E2E Takedown Posting Corrected."
+      )
+    ).toBeVisible();
+
+    await repPage.reload();
+    await repPage.waitForLoadState("networkidle");
+    await expect(
+      repPage.getByText("Posting takedown: Approved for republication")
+    ).toBeVisible();
+    await repPage
+      .getByRole("button", { name: "Publish corrected posting" })
+      .click();
+    await expect(
+      repPage.getByText(
+        "Posting published: E2E Takedown Posting Corrected. Students can now discover it."
+      )
+    ).toBeVisible();
+    await expect(
+      repPage.getByText("Posting takedown: Approved for republication")
+    ).toHaveCount(0);
+  } finally {
+    await auditorPage.close();
+    await repPage.close();
+    await studentPage.close();
+    await db.$disconnect();
+  }
+});
+
+test("mobile Auditor can take down a posting from the review page", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+
+  const { auditor, db } = await seedPostingTakedownFixture();
+
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+
+  const page = await context.newPage();
+
+  page.setDefaultTimeout(15_000);
+
+  try {
+    await signInWithCookie(page, db, auditor.id);
+    await page.goto("/auditor/postings/e2e-takedown-posting");
+    await page.waitForLoadState("networkidle");
+    await expect(
+      page.getByRole("heading", { name: "E2E Takedown Posting", exact: true })
+    ).toBeVisible();
+    await page.getByRole("combobox", { name: "Category", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Misleading information", exact: true })
+      .click();
+    await page
+      .getByLabel("Written explanation")
+      .fill("The listed duties do not match the role.");
+    await page.getByRole("button", { name: "Take down posting" }).click();
+    await expect(
+      page.getByText(
+        "Posting taken down. E2E Takedown Posting is hidden from students."
+      )
+    ).toBeVisible();
+    await expect(page.getByText("Misleading information")).toBeVisible();
+  } finally {
+    await context.close();
+    await db.$disconnect();
+  }
+});

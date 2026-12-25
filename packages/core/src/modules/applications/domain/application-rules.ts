@@ -36,6 +36,7 @@ export interface PostingOpenFacts {
   company: CompanyAvailabilityFacts;
   deadline: Date;
   status: string;
+  takedownStatus?: string | null;
 }
 
 export type PostingOpenProblem =
@@ -44,7 +45,13 @@ export type PostingOpenProblem =
   | "company_unverified"
   | "evidence_restricted"
   | "posting_not_open"
+  | "posting_taken_down"
   | "application_deadline_passed";
+
+export const isPostingTakedownActive = (status: string | null | undefined) =>
+  status === "taken_down" ||
+  status === "pending_review" ||
+  status === "returned";
 
 const postingProblem = (reason: PostingOpenProblem) => reason;
 
@@ -54,6 +61,10 @@ export const postingOpenProblemFor = (input: {
 }) => {
   const { posting } = input;
   const { company } = posting;
+
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    return postingProblem("posting_taken_down");
+  }
 
   if (company.archivedAt !== null) {
     return postingProblem("company_unavailable");
@@ -212,6 +223,7 @@ export type OfferAcceptanceProblemReason =
   | "company_unavailable"
   | "company_unverified"
   | "evidence_restricted"
+  | "posting_taken_down"
   | "ongoing_placement_exists"
   | "posting_no_free_slot"
   | "enrollment_required"
@@ -232,6 +244,46 @@ const acceptanceProblem = (
     ? { reason }
     : ({ reason, requiredYearLevel } satisfies OfferAcceptanceProblem);
 
+const postingAcceptanceProblemFor = (input: {
+  now: Date;
+  posting: PostingOpenFacts;
+}) => {
+  const { posting } = input;
+
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    return "posting_taken_down" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (posting.archivedAt !== null) {
+    return "posting_archived" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (posting.status !== "published" && posting.status !== "closed") {
+    return "posting_not_open" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (
+    posting.company.suspendedAt !== null ||
+    posting.company.status === "suspended"
+  ) {
+    return "company_suspended" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (posting.company.archivedAt !== null) {
+    return "company_unavailable" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (posting.company.status !== "verified") {
+    return "company_unverified" satisfies OfferAcceptanceProblemReason;
+  }
+
+  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
+    return "evidence_restricted" satisfies OfferAcceptanceProblemReason;
+  }
+
+  return null;
+};
+
 export const offerAcceptanceProblemFor = (input: {
   applicationStatus: string;
   enrollment: EligibilityEnrollmentFacts | null;
@@ -248,33 +300,13 @@ export const offerAcceptanceProblemFor = (input: {
     return acceptanceProblem(responseAttendance);
   }
 
-  const { posting } = input;
+  const postingIssue = postingAcceptanceProblemFor({
+    now: input.now,
+    posting: input.posting,
+  });
 
-  if (posting.archivedAt !== null) {
-    return acceptanceProblem("posting_archived");
-  }
-
-  if (posting.status !== "published" && posting.status !== "closed") {
-    return acceptanceProblem("posting_not_open");
-  }
-
-  if (
-    posting.company.suspendedAt !== null ||
-    posting.company.status === "suspended"
-  ) {
-    return acceptanceProblem("company_suspended");
-  }
-
-  if (posting.company.archivedAt !== null) {
-    return acceptanceProblem("company_unavailable");
-  }
-
-  if (posting.company.status !== "verified") {
-    return acceptanceProblem("company_unverified");
-  }
-
-  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
-    return acceptanceProblem("evidence_restricted");
+  if (postingIssue !== null) {
+    return acceptanceProblem(postingIssue);
   }
 
   if (input.ongoingPlacement) {
@@ -292,7 +324,7 @@ export const offerAcceptanceProblemFor = (input: {
   const eligibilityProblem = firstEligibilityProblemFor({
     enrollment: input.enrollment,
     hasPlacement: false,
-    posting,
+    posting: input.posting,
   });
 
   if (eligibilityProblem !== null) {
@@ -364,6 +396,10 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
 
   if (input.applicationStatus !== "offered") {
     blockedReasons.push("application_no_longer_open");
+  }
+
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    blockedReasons.push("posting_taken_down");
   }
 
   if (posting.archivedAt !== null) {
@@ -459,21 +495,26 @@ export const nextActorFor = (input: {
     return initial;
   }
 
-  if (input.interview !== null && input.interview.pendingReschedule) {
+  const interview =
+    input.interview !== null && input.interview.cancelled !== true
+      ? input.interview
+      : null;
+
+  if (interview !== null && interview.pendingReschedule) {
     return "employer_review_reschedule";
   }
 
   if (
-    input.interview !== null &&
-    !input.interview.confirmed &&
+    interview !== null &&
+    !interview.confirmed &&
     withdrawableApplicationStatuses.includes(input.dbStatus)
   ) {
     return "student_confirm_interview";
   }
 
   if (
-    input.interview !== null &&
-    input.interview.confirmed &&
+    interview !== null &&
+    interview.confirmed &&
     (input.dbStatus === "submitted" ||
       input.dbStatus === "under_review" ||
       input.dbStatus === "shortlisted")
@@ -495,6 +536,7 @@ export type ReapplyDenialReason =
   | "enrollment_required"
   | "ongoing_placement_exists"
   | "posting_closed"
+  | "posting_taken_down"
   | "posting_program_mismatch"
   | "posting_year_level_too_low"
   | "reapply_not_allowed";
@@ -535,6 +577,10 @@ export const reapplyEligibilityOutcomeFor = (input: {
   }
 
   const { posting } = input;
+
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    return reapplyDenied("posting_taken_down");
+  }
 
   if (posting.archivedAt !== null || posting.status !== "published") {
     return reapplyDenied("posting_closed");

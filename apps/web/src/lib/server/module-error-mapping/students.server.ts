@@ -274,6 +274,8 @@ export const mapStudentFailure = (error: StudentError) => {
 };
 
 const internshipValidationCopy: Record<InternshipValidationReason, string> = {
+  choose_a_review_decision: "Choose a review decision.",
+  choose_a_valid_takedown_category: "Choose a valid takedown category.",
   choose_the_company_for_the_posting: "Choose the company for the posting.",
   choose_the_program_for_the_posting: "Choose the program for the posting.",
   enter_500_slots_or_fewer: "Enter 500 slots or fewer.",
@@ -282,6 +284,10 @@ const internshipValidationCopy: Record<InternshipValidationReason, string> = {
   enter_a_valid_date: "Enter a valid date.",
   enter_one_slot_or_more: "Enter one slot or more.",
   enter_the_work_location: "Enter the work location.",
+  keep_the_review_note_to_2000_characters_or_fewer:
+    "Keep the review note to 2000 characters or fewer.",
+  keep_the_takedown_explanation_to_2000_characters_or_fewer:
+    "Keep the takedown explanation to 2000 characters or fewer.",
   sign_in_to_save_bookmarks: "Sign in to save bookmarks.",
   sign_in_to_save_searches: "Sign in to save searches.",
   sign_in_to_update_searches: "Sign in to update searches.",
@@ -296,6 +302,8 @@ const internshipValidationCopy: Record<InternshipValidationReason, string> = {
   the_title_needs_3_characters_or_more: "The title needs 3 characters or more.",
   write_a_reason_with_5_characters_or_more:
     "Write a reason with 5 characters or more.",
+  write_a_takedown_explanation_with_5_characters_or_more:
+    "Write a takedown explanation with 5 characters or more.",
 };
 
 const internshipNotFoundCopy: Record<InternshipNotFoundReason, string> = {
@@ -343,7 +351,23 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
   deadline_passed: "The deadline has passed.",
   free_slot_missing: "The posting holds no free slot.",
   not_a_draft: "The posting is not a draft.",
+  only_a_published_posting_can_be_taken_down:
+    "Only a published posting can be taken down.",
   only_a_published_posting_closes: "Only a published posting closes.",
+  posting_already_taken_down: "The posting is already taken down.",
+  posting_correction_approved:
+    "The posting correction is already approved for republication.",
+  posting_correction_under_review:
+    "The posting correction is under Auditor review.",
+  posting_not_taken_down: "The posting is not under a takedown.",
+  posting_takedown_review_not_pending:
+    "The posting has no correction waiting for Auditor review.",
+  posting_takedown_review_pending:
+    "The posting takedown review is already pending.",
+  posting_takedown_review_required:
+    "The posting needs Auditor review before republication.",
+  takedown_review_required:
+    "The posting needs Auditor review before republication.",
   term_not_active: "The term takes no new posting.",
   the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline:
     "The posting is not a draft with a free slot and a future deadline.",
@@ -369,9 +393,12 @@ const internshipDatabaseCopy: Record<InternshipDatabaseReason, string> = {
   could_not_read_your_saved_searches: "Could not read your saved searches.",
   could_not_remove_the_bookmark: "Could not remove the bookmark.",
   could_not_reopen_the_posting: "Could not reopen the posting.",
+  could_not_request_posting_republish: "Could not request posting review.",
+  could_not_review_posting_republish: "Could not review the corrected posting.",
   could_not_save_the_bookmark: "Could not save the bookmark.",
   could_not_save_the_posting: "Could not save the posting.",
   could_not_save_the_search: "Could not save the search.",
+  could_not_take_down_the_posting: "Could not take down the posting.",
   could_not_update_the_search: "Could not update the search.",
   read_clearance: "Could not read the clearance.",
 };

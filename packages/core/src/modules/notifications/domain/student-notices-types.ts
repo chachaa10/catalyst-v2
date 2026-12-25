@@ -44,7 +44,8 @@ export const studentNoticeCategoryForType = (notificationType: string) => {
     }
 
     case "application":
-    case "offer": {
+    case "offer":
+    case "posting_review": {
       return "applications";
     }
 

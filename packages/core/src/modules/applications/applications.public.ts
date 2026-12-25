@@ -23,6 +23,7 @@ export type {
 } from "./application/application-errors";
 
 export {
+  applyPostingTakedown,
   applyToPosting,
   compareStudentOffers,
   confirmInterviewAttendance,

@@ -45,6 +45,12 @@
 		>
 			Evidence renewals
 		</Button>
+		<Button
+			href={resolve('company-representative/postings')}
+			variant="outline"
+		>
+			Internship postings
+		</Button>
 	</div>
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />

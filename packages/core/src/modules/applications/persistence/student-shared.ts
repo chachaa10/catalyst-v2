@@ -180,6 +180,7 @@ export const studentPostingSelect = {
   schedule: true,
   slug: true,
   status: true,
+  takedownStatus: true,
   workArrangement: true,
 } as const satisfies Prisma.PostingSelect;
 

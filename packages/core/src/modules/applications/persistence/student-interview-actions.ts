@@ -86,6 +86,20 @@ const requireActiveInterviewApplication = async (
     throw applicationConflictError("interview_not_scheduled");
   }
 
+  const cancelInput = await client.auditLog.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+    where: {
+      action: "application.interview_cancel",
+      entitySlug: application.slug,
+      entityType: "application",
+    },
+  });
+
+  if (cancelInput !== null && cancelInput.id > interviewInput.id) {
+    throw applicationConflictError("interview_cancelled");
+  }
+
   return Result.map(
     decodeRowResult(interviewAuditRowSchema, interviewInput),
     (interview) => ({ application, interview, studentId })

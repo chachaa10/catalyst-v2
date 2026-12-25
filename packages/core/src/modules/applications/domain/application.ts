@@ -81,6 +81,7 @@ export const studentApplyBlockerCodes = [
   "ongoing_placement",
   "ongoing_placement_exists",
   "posting_program_mismatch",
+  "posting_taken_down",
   "posting_year_level_too_low",
   "reapply_blocked",
 ] as const;
@@ -136,6 +137,8 @@ export interface StudentApplyContext {
 }
 
 export interface StudentInterviewSummary {
+  cancelled?: boolean;
+  cancelledAt?: string | null;
   confirmed: boolean;
   confirmedAt: string | null;
   mode: string;

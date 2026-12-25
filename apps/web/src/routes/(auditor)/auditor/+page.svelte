@@ -53,6 +53,9 @@
 		<Button href={resolve('auditor/evidence')}>
 			Evidence renewals
 		</Button>
+		<Button href={resolve('auditor/postings')} variant="outline">
+			Posting takedowns
+		</Button>
 	</div>
  {#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />

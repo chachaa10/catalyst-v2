@@ -7,6 +7,7 @@ export type ApplicationConflictReason =
   | "evidence_restricted"
   | "posting_not_open"
   | "posting_archived"
+  | "posting_taken_down"
   | "application_deadline_passed"
   | "posting_no_free_slot"
   | "file_not_ready_for_sharing"
@@ -32,6 +33,7 @@ export type ApplicationConflictReason =
   | "application_not_active"
   | "interview_not_scheduled"
   | "interview_attendance_already_confirmed"
+  | "interview_cancelled"
   | "interview_reschedule_already_requested";
 
 export class ApplicationConflictError extends Data.TaggedError(
