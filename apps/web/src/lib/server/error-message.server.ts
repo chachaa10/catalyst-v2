@@ -7,17 +7,8 @@ import type { Effect, SchemaIssue } from "effect";
 
 import { runServerEffect } from "./effect-result.server.js";
 import { mapModuleFailure } from "./module-error-mapping.server.js";
+import type { FailureCode } from "./module-error-mapping/shared.server.js";
 import { validationSentenceFor } from "./validation-copy.server.js";
-
-export type FailureCode =
-  | "VALIDATION"
-  | "UNAUTHORIZED"
-  | "FORBIDDEN"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "UNAVAILABLE"
-  | "DATABASE"
-  | "INTERNAL";
 
 export const failureStatus: Record<FailureCode, number> = {
   CONFLICT: 409,

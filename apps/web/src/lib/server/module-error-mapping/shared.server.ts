@@ -1,4 +1,12 @@
-import type { FailureCode } from "#lib/server/error-message.server.js";
+export type FailureCode =
+  | "VALIDATION"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "UNAVAILABLE"
+  | "DATABASE"
+  | "INTERNAL";
 
 export interface ModuleFailure {
   readonly code: FailureCode;
