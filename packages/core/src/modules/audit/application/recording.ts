@@ -34,6 +34,7 @@ export const recordSensitiveRead = Effect.fn("audit.recordSensitiveRead")(
       actorRole: input.actor.role,
       metadata: { read: input.read },
       outcome: "done" satisfies AuditOutcome,
+      previousValues: null,
       reason: null,
       requestId: input.requestId ?? null,
       targetId: input.targetId,

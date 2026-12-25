@@ -12,7 +12,21 @@ export const appendNoticeOutbox = async (
   input: { availableAt?: Date; payload: NoticeOutboxPayload }
 ) => {
   const recipientId = toBigIntId(input.payload.recipientUserId);
-  const slug = randomUUID();
+  const slug = input.payload.dedupeKey ?? randomUUID();
+
+  const existing = await client.notification.findUnique({
+    select: { id: true, slug: true },
+    where: { slug },
+  });
+
+  if (existing !== null) {
+    const existingJob = await client.job.findUnique({
+      select: { id: true },
+      where: { idempotencyKey: `notification:${existing.slug}` },
+    });
+
+    return { id: String(existingJob?.id ?? existing.id) };
+  }
 
   const content = noticeContentOf({
     template: input.payload.template,

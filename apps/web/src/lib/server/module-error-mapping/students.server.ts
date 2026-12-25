@@ -797,6 +797,7 @@ const verificationDatabaseCopy: Record<VerificationDatabaseReason, string> = {
   could_not_assign_the_request: "Could not assign the request.",
   could_not_claim_the_request: "Could not claim the request.",
   could_not_close_the_cases: "Could not close the cases.",
+  could_not_complete_the_action: "Could not complete the request.",
   could_not_decide_the_request: "Could not decide the request.",
   could_not_declare_the_conflict: "Could not declare the conflict.",
   could_not_read_cases: "Could not read cases.",

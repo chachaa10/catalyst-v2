@@ -136,6 +136,8 @@ export {
 
 export { RecruitmentReviewRepository } from "./application/ports/recruitment-review-repository";
 
+export { VerificationWorkflowRepository } from "./application/ports/verification-workflow-repository";
+
 export type {
   CompanyManagerReviewDetail,
   RecruitmentClearance,
