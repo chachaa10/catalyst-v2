@@ -46,13 +46,20 @@ export {
   submitEvidence,
 } from "./application/evidence";
 
-export type { EvidenceRuleInput } from "./application/evidence";
+export type {
+  EvidenceComplianceInput,
+  EvidenceDecisionInput,
+  EvidenceDecisionResult,
+  EvidenceRuleInput,
+  EvidenceSubmissionInput,
+} from "./application/evidence";
 
 export {
   addEvidenceDays,
   companyEvidenceCurrentAt,
   companyEvidenceRestrictedAt,
   evidenceApplicabilities,
+  evidenceRejectionCategories,
   evidenceApplicabilityLabels,
   evidenceCorrectionEnd,
   evidenceDateKey,
@@ -227,6 +234,10 @@ export type {
   CaseListQuery,
   DecideReviewRequestPayload,
   DuplicateInputPayload,
+  EvidenceCompliancePayload,
+  EvidenceDecisionPayload,
+  EvidenceRulePayload,
+  EvidenceSubmissionPayload,
   ReassignCaseInput,
   ReopenCaseInput,
   ResolveDuplicateInput,
@@ -241,6 +252,10 @@ export {
   claimReviewRequestSchema,
   declareReviewConflictSchema,
   decideReviewRequestSchema,
+  evidenceComplianceSchema,
+  evidenceDecisionSchema,
+  evidenceRuleSchema,
+  evidenceSubmissionSchema,
   recruitmentDecisionSchema,
   recruitmentReviewKindSchema,
   recruitmentSubmissionStatusSchema,

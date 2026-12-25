@@ -1820,6 +1820,89 @@ const restoreCompanyRecord: (
   });
 };
 
+const completeEvidenceRestorationRecord = async (
+  db: DatabaseClient,
+  input: Parameters<
+    OrganizationsRepositoryPort["completeEvidenceRestoration"]
+  >[0]
+) => {
+  const companyId = toBigIntId(input.companyId);
+
+  if (companyId === null) {
+    return { auditEvents: [], completed: false } satisfies {
+      auditEvents: AuditInput[];
+      completed: boolean;
+    };
+  }
+
+  const company = await db.company.findUnique({
+    select: {
+      id: true,
+      recordVersion: true,
+      restorationPending: true,
+      slug: true,
+      status: true,
+    },
+    where: { id: companyId },
+  });
+
+  if (
+    company === null ||
+    !company.restorationPending ||
+    company.status !== "needs_revision"
+  ) {
+    return { auditEvents: [], completed: false } satisfies {
+      auditEvents: AuditInput[];
+      completed: boolean;
+    };
+  }
+
+  const updated = await db.company.updateMany({
+    data: {
+      recordVersion: { increment: 1 },
+      restorationPending: false,
+      status: "verified",
+    },
+    where: {
+      id: company.id,
+      recordVersion: company.recordVersion,
+      restorationPending: true,
+      status: "needs_revision",
+    },
+  });
+
+  if (updated.count !== 1) {
+    return { auditEvents: [], completed: false } satisfies {
+      auditEvents: AuditInput[];
+      completed: boolean;
+    };
+  }
+
+  return {
+    auditEvents: [
+      {
+        action: "company.restore.complete",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          approvalReused: true,
+          companyId: String(company.id),
+          status: "verified",
+        },
+        outcome: "done",
+        previousValues: {
+          restorationPending: true,
+          status: "needs_revision",
+        },
+        reason: "Restoration evidence approved",
+        targetId: company.slug,
+        targetType: "company",
+      },
+    ] satisfies AuditInput[],
+    completed: true,
+  };
+};
+
 const lifecycleWhereFor = (status: CompanyLifecycleState) => {
   if (status === "archived") {
     return {
@@ -2218,6 +2301,13 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         }
 
         return result.success;
+      }),
+
+    completeEvidenceRestoration: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asOrganizationsError(cause, "complete_evidence_restoration"),
+        try: async () => await completeEvidenceRestorationRecord(db, input),
       }),
 
     findCompaniesByAddress: (input) =>
@@ -2689,6 +2779,8 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.listCompanyLifecycle(input)),
     restoreCompany: (input) =>
       runOnRepository((repo) => repo.restoreCompany(input)),
+    completeEvidenceRestoration: (input) =>
+      runOnRepository((repo) => repo.completeEvidenceRestoration(input)),
     decideMembership: (input) =>
       runOnRepository((repo) => repo.decideMembership(input)),
     findCompaniesByAddress: (input) =>

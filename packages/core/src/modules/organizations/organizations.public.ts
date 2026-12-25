@@ -36,6 +36,8 @@ export { updateCompanyProfile } from "./application/update-company-profile";
 
 export { getRepresentativeCompanyProfile } from "./application/get-representative-company-profile";
 
+export { completeEvidenceRestoration } from "./application/complete-evidence-restoration";
+
 export { decideMembership } from "./application/decide-membership";
 
 export {

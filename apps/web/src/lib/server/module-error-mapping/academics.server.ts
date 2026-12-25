@@ -553,6 +553,7 @@ const organizationsConflictCopy: Record<
 const organizationsDatabaseCopy: Record<OrganizationsDatabaseReason, string> = {
   archive_company: "Could not archive the company.",
   authorize: "Could not check permissions.",
+  complete_evidence_restoration: "Could not complete company restoration.",
   create_company: "Could not create the company.",
   decide_company: "Could not decide the company.",
   decide_membership: "Could not decide the membership.",

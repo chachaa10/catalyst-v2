@@ -193,4 +193,95 @@ export const vacateRepresentativeSchema = Schema.Struct({
 
 export type VacateRepresentativeInput = Schema.Schema.Type<
   typeof vacateRepresentativeSchema
+
+export const evidenceRuleSchema = Schema.Struct({
+  alternatives: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))),
+  applicability: Schema.Literals([
+    "new_application",
+    "existing_company",
+    "all",
+  ]),
+  correctionInstructions: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2000)
+    )
+  ),
+  formats: Schema.String,
+  instructions: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2000)
+    )
+  ),
+  justification: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2000)
+    )
+  ),
+  maxKb: Schema.Union([Schema.Finite, Schema.FiniteFromString]).pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(2048)
+    )
+  ),
+  name: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(1),
+      Schema.isMaxLength(120)
+    )
+  ),
+  organizationTypes: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(300))
+  ),
+  required: Schema.Boolean,
+  trackExpiry: Schema.Boolean,
+});
+
+export const evidenceComplianceSchema = Schema.Struct({
+  companyId: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+  ruleId: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+});
+
+export const evidenceSubmissionSchema = Schema.Struct({
+  expiry: Schema.String.pipe(Schema.check(Schema.isMaxLength(30))),
+  id: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+  image: Schema.String.pipe(Schema.check(Schema.isMaxLength(4_000_000))),
+  version: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+});
+
+export const evidenceDecisionSchema = Schema.Struct({
+  action: Schema.Literals(["approve", "revision", "reject"]),
+  category: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(80)))
+  ),
+  feedback: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)))
+  ),
+  id: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+  submissionRevision: Schema.Union([
+    Schema.Finite,
+    Schema.FiniteFromString,
+  ]).pipe(Schema.check(Schema.isInt(), Schema.isGreaterThan(0))),
+  version: Schema.String.check(Schema.isPattern(/^\d+$/u)),
+});
+
+export type EvidenceRulePayload = Schema.Schema.Type<typeof evidenceRuleSchema>;
+
+export type EvidenceCompliancePayload = Schema.Schema.Type<
+  typeof evidenceComplianceSchema
+>;
+
+export type EvidenceSubmissionPayload = Schema.Schema.Type<
+  typeof evidenceSubmissionSchema
+>;
+
+export type EvidenceDecisionPayload = Schema.Schema.Type<
+  typeof evidenceDecisionSchema
 >;

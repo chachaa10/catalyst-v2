@@ -2,6 +2,18 @@ export const evidenceGraceDays = 30;
 export const evidenceExtensionDays = 7;
 export const evidenceReminderDays = [30, 14, 7];
 export const evidenceFormats = ["JPEG", "PNG"];
+
+export const evidenceRejectionCategories = [
+  "False documents",
+  "Unverifiable business",
+  "Invalid authority",
+  "School ineligibility",
+  "Confirmed duplicate",
+  "Suspected fraud",
+  "Serious violation",
+  "Other",
+] as const;
+
 export const evidenceFormatChoices = ["JPEG", "PNG", "JPEG,PNG"];
 
 export const evidenceApplicabilities = [

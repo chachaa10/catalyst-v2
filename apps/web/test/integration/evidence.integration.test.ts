@@ -27,6 +27,7 @@ import {
   submitEvidence,
   sweepVerification,
   updateVerification,
+  verificationQueue,
 } from "@catalyst-v2/core/verification";
 import type { EvidenceRuleInput } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
@@ -1233,6 +1234,593 @@ describe("company evidence renewals", () => {
       });
 
       assert.equal(company.status, "suspended");
+    });
+  });
+
+  it("records evidence decision audit, history values and notice jobs", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+      const rule = await defineRule(run, world.auditorActor, ruleInput());
+
+      const requested = await requestRule(
+        run,
+        world.auditorActor,
+        world.company.id,
+        rule.id
+      );
+
+      const obligationId = BigInt(requested.obligationId);
+
+      await db.evidenceObligation.update({
+        data: { expiry: addDays(currentDay(), 10) },
+        where: { id: obligationId },
+      });
+
+      const item = await itemFor(run, world.repActor, rule.name);
+
+      const submitted = await run(
+        submitEvidence(world.repActor, {
+          expiry: futureKey(30),
+          id: String(obligationId),
+          image: jpegImage(),
+          version: String(item.version),
+        })
+      );
+
+      assert.ok(submitted);
+
+      const ruleAudit = await db.auditLog.findFirst({
+        where: { action: "verification.evidence_rule.define" },
+      });
+
+      assert.ok(ruleAudit);
+      assert.deepEqual(ruleAudit.previousValues, {});
+      assert.equal(ruleAudit.reason, "Annual policy review");
+
+      const requestAudit = await db.auditLog.findFirst({
+        where: {
+          action: "verification.evidence.request",
+          entityId: world.company.id,
+        },
+      });
+
+      assert.ok(requestAudit);
+      assert.deepEqual(requestAudit.previousValues, {});
+      assert.deepEqual(requestAudit.newValues, {
+        companyId: String(world.company.id),
+        obligationId: String(obligationId),
+        outcome: "done",
+        ruleId: rule.id,
+        ruleName: rule.name,
+        ruleVersion: 1,
+      });
+
+      const submitAudit = await db.auditLog.findFirst({
+        where: {
+          action: "verification.evidence.submit",
+          entityId: world.company.id,
+        },
+      });
+
+      assert.ok(submitAudit);
+      assert.deepEqual(submitAudit.previousValues, {
+        obligationVersion: item.version,
+        pending: false,
+        reference: null,
+        submitted: null,
+      });
+
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: submitted.reference,
+        })
+      );
+
+      const returned = await run(
+        decideEvidence(world.auditorActor, {
+          action: "revision",
+          feedback: "Replace the cropped copy.",
+          id: String(obligationId),
+          submissionRevision: 1,
+          version: String(item.version + 1),
+        })
+      );
+
+      assert.ok(returned);
+      assert.equal(returned.action, "returned");
+
+      const decisionAudit = await db.auditLog.findFirst({
+        orderBy: { id: "desc" },
+        where: {
+          action: "verification.evidence.revision",
+          entityId: world.company.id,
+        },
+      });
+
+      assert.ok(decisionAudit);
+      assert.deepEqual(decisionAudit.previousValues, {
+        corrections: 0,
+        obligationVersion: item.version + 1,
+        pending: true,
+        status: "submitted",
+      });
+      assert.deepEqual(decisionAudit.newValues, {
+        category: null,
+        companyId: String(world.company.id),
+        decision: "revision",
+        expiry: futureKey(30),
+        obligationId: String(obligationId),
+        outcome: "done",
+        reference: submitted.reference,
+        ruleName: rule.name,
+        ruleVersion: 1,
+        submissionRevision: 1,
+      });
+      assert.equal(decisionAudit.reason, "Replace the cropped copy.");
+
+      const event = await db.verificationEvent.findFirst({
+        orderBy: { id: "desc" },
+        where: {
+          action: "revision",
+          reference: submitted.reference,
+        },
+      });
+
+      assert.ok(event);
+      assert.deepEqual(event.previousValues, {
+        category: null,
+        ownerId: world.auditorActor.userId,
+        status: "reviewing",
+      });
+      assert.deepEqual(event.newValues, {
+        category: null,
+        ownerId: world.auditorActor.userId,
+        status: "revision",
+      });
+      assert.equal(event.reason, "Replace the cropped copy.");
+
+      const notice = await db.notification.findFirst({
+        where: {
+          recipientId: world.rep.id,
+          subjectSlug: submitted.reference,
+          title: "Evidence returned for correction: Business permit",
+        },
+      });
+
+      assert.ok(notice);
+      assert.ok((notice.body ?? "").includes("Replace the cropped copy."));
+
+      const job = await db.job.findFirst({
+        where: { subjectId: notice.id, subjectType: "notification" },
+      });
+
+      assert.ok(job);
+      assert.equal(job.jobType, "email_notification");
+      assert.equal(job.status, "pending");
+    });
+  });
+
+  it("rejects a returned renewal with a reason category and explanation", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+      const rule = await defineRule(run, world.auditorActor, ruleInput());
+
+      const requested = await requestRule(
+        run,
+        world.auditorActor,
+        world.company.id,
+        rule.id
+      );
+
+      const obligationId = BigInt(requested.obligationId);
+
+      await db.evidenceObligation.update({
+        data: { expiry: addDays(currentDay(), 10) },
+        where: { id: obligationId },
+      });
+
+      const item = await itemFor(run, world.repActor, rule.name);
+
+      const submitted = await run(
+        submitEvidence(world.repActor, {
+          expiry: futureKey(30),
+          id: String(obligationId),
+          image: jpegImage(),
+          version: String(item.version),
+        })
+      );
+
+      assert.ok(submitted);
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: submitted.reference,
+        })
+      );
+
+      assert.equal(
+        await run(
+          decideEvidence(world.auditorActor, {
+            action: "reject",
+            category: "",
+            feedback: "",
+            id: String(obligationId),
+            submissionRevision: 1,
+            version: String(item.version + 1),
+          })
+        ),
+        null
+      );
+
+      const rejected = await run(
+        decideEvidence(world.auditorActor, {
+          action: "reject",
+          category: "Suspected fraud",
+          feedback: "The permit is forged.",
+          id: String(obligationId),
+          submissionRevision: 1,
+          version: String(item.version + 1),
+        })
+      );
+
+      assert.ok(rejected);
+      assert.equal(rejected.action, "rejected");
+      assert.equal(rejected.correctionDeadline, "");
+
+      const versionRow = await db.evidenceVersion.findFirstOrThrow({
+        where: { reference: submitted.reference, revision: 1 },
+      });
+
+      assert.equal(versionRow.status, "rejected");
+
+      const requestRow = await db.verificationRequest.findUniqueOrThrow({
+        where: { reference: submitted.reference },
+      });
+
+      assert.equal(requestRow.status, "rejected");
+
+      const obligation = await db.evidenceObligation.findUniqueOrThrow({
+        where: { id: obligationId },
+      });
+
+      assert.equal(obligation.pending, false);
+      assert.equal(obligation.reference, null);
+
+      const desk = await db.registrationDesk.findUnique({
+        where: { applicantId: world.rep.id },
+      });
+
+      assert.equal(desk?.blocked, true);
+
+      const audit = await db.auditLog.findFirst({
+        where: {
+          action: "verification.evidence.reject",
+          entityId: world.company.id,
+        },
+      });
+
+      assert.ok(audit);
+      assert.deepEqual(audit.newValues, {
+        category: "Suspected fraud",
+        companyId: String(world.company.id),
+        decision: "reject",
+        expiry: futureKey(30),
+        obligationId: String(obligationId),
+        outcome: "done",
+        reference: submitted.reference,
+        ruleName: rule.name,
+        ruleVersion: 1,
+        submissionRevision: 1,
+      });
+
+      const event = await db.verificationEvent.findFirst({
+        orderBy: { id: "desc" },
+        where: { action: "reject", reference: submitted.reference },
+      });
+
+      assert.ok(event);
+      assert.deepEqual(event.newValues, {
+        category: "Suspected fraud",
+        ownerId: world.auditorActor.userId,
+        status: "rejected",
+      });
+
+      const notice = await db.notification.findFirst({
+        where: {
+          recipientId: world.rep.id,
+          subjectSlug: submitted.reference,
+          title: "Evidence rejected: Business permit",
+        },
+      });
+
+      assert.ok(notice);
+      assert.ok((notice.body ?? "").includes("Category: Suspected fraud"));
+    });
+  });
+
+  it("lets an eligible successor resubmit a returned renewal after replacement", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+      const rule = await defineRule(run, world.auditorActor, ruleInput());
+
+      const requested = await requestRule(
+        run,
+        world.auditorActor,
+        world.company.id,
+        rule.id
+      );
+
+      const obligationId = BigInt(requested.obligationId);
+
+      await db.evidenceObligation.update({
+        data: { expiry: addDays(currentDay(), 10) },
+        where: { id: obligationId },
+      });
+
+      const item = await itemFor(run, world.repActor, rule.name);
+
+      const submitted = await run(
+        submitEvidence(world.repActor, {
+          expiry: futureKey(30),
+          id: String(obligationId),
+          image: jpegImage(),
+          version: String(item.version),
+        })
+      );
+
+      assert.ok(submitted);
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: submitted.reference,
+        })
+      );
+
+      const returned = await run(
+        decideEvidence(world.auditorActor, {
+          action: "revision",
+          feedback: "Replace the cropped copy.",
+          id: String(obligationId),
+          submissionRevision: 1,
+          version: String(item.version + 1),
+        })
+      );
+
+      assert.ok(returned);
+
+      const successor = await db.user.create({
+        data: {
+          email: "successor@evidence.test",
+          givenName: "Successor",
+          institutionId: world.institution,
+          name: "Successor Rep",
+          role: "company_representative",
+          slug: "evidence-successor",
+          status: "active",
+          surname: "Rep",
+        },
+      });
+
+      await db.companyRepresentative.updateMany({
+        data: {
+          isAuthorizedRepresentative: false,
+          status: "replaced",
+          validTo: new Date(),
+        },
+        where: { companyId: world.company.id, status: "active" },
+      });
+      await db.companyRepresentative.create({
+        data: {
+          companyId: world.company.id,
+          email: successor.email,
+          fullName: successor.name,
+          isAuthorizedRepresentative: true,
+          slug: "evidence-successor-member",
+          status: "active",
+          userId: successor.id,
+        },
+      });
+      await db.company.update({
+        data: { employerUserId: successor.id },
+        where: { id: world.company.id },
+      });
+
+      const successorActor: Actor = {
+        assignmentId: successor.slug,
+        role: "company_representative",
+        scopeId: world.company.slug,
+        scopeType: "company",
+        userId: String(successor.id),
+      };
+
+      const current = await itemFor(run, successorActor, rule.name);
+
+      const resubmitted = await run(
+        submitEvidence(successorActor, {
+          expiry: futureKey(30),
+          id: String(obligationId),
+          image: jpegImage(),
+          version: String(current.version),
+        })
+      );
+
+      assert.ok(resubmitted);
+      assert.equal(resubmitted.reference, submitted.reference);
+      assert.equal(resubmitted.revision, 2);
+
+      const storedRequest = await db.verificationRequest.findUniqueOrThrow({
+        where: { reference: submitted.reference },
+      });
+
+      assert.equal(storedRequest.status, "resubmitted");
+      assert.equal(storedRequest.applicantId, world.rep.id);
+
+      const notice = await db.notification.findFirst({
+        where: {
+          recipientId: BigInt(world.auditorActor.userId),
+          subjectSlug: submitted.reference,
+          title: "Verification request: resubmit",
+        },
+      });
+
+      assert.ok(notice);
+
+      const job = await db.job.findFirst({
+        where: { subjectId: notice.id, subjectType: "notification" },
+      });
+
+      assert.ok(job);
+      assert.equal(job.jobType, "email_notification");
+    });
+  });
+
+  it("fills renewal queue rows from the company record", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      await db.company.update({
+        data: { address: "Manila, Metro Manila", industry: "Technology" },
+        where: { id: world.company.id },
+      });
+      await db.verificationRequest.create({
+        data: {
+          applicantId: world.rep.id,
+          city: "Manila",
+          companyName: "Cedar Works",
+          completedAt: new Date(),
+          duplicates: [],
+          industry: "Technology",
+          institutionId: world.institution,
+          kind: "registration",
+          missing: [],
+          organizationType: "Corporation",
+          province: "Metro Manila",
+          reference: "REG-EVIDENCE-FIELDS",
+          status: "approved",
+        },
+      });
+      await db.registrationVersion.create({
+        data: {
+          companyId: world.company.id,
+          payload: JSON.stringify({
+            city: "Manila",
+            organizationType: "Corporation",
+            province: "Metro Manila",
+          }),
+          reference: "REG-EVIDENCE-FIELDS",
+          revision: 1,
+        },
+      });
+
+      const rule = await defineRule(run, world.auditorActor, ruleInput());
+
+      const requested = await requestRule(
+        run,
+        world.auditorActor,
+        world.company.id,
+        rule.id
+      );
+
+      const obligationId = BigInt(requested.obligationId);
+      const item = await itemFor(run, world.repActor, rule.name);
+
+      const submitted = await run(
+        submitEvidence(world.repActor, {
+          expiry: futureKey(30),
+          id: String(obligationId),
+          image: jpegImage(),
+          version: String(item.version),
+        })
+      );
+
+      assert.ok(submitted);
+
+      const queue = await run(verificationQueue(world.auditorActor, {}));
+
+      const row = queue.rows.find(
+        (entry) => entry.reference === submitted.reference
+      );
+
+      assert.ok(row);
+      assert.equal(row.city, "Manila");
+      assert.equal(row.province, "Metro Manila");
+      assert.equal(row.organizationType, "Corporation");
+      assert.equal(row.industry, "Technology");
+      assert.equal(row.companyName, "Cedar Works");
+    });
+  });
+
+  it("queues evidence reminders through the outbox with jobs and audits once", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+      const rule = await defineRule(run, world.auditorActor, ruleInput());
+
+      const requested = await requestRule(
+        run,
+        world.auditorActor,
+        world.company.id,
+        rule.id
+      );
+
+      await db.evidenceObligation.update({
+        data: { expiry: addDays(currentDay(), 7) },
+        where: { id: BigInt(requested.obligationId) },
+      });
+
+      await run(sweepVerification());
+
+      const notice = await db.notification.findFirstOrThrow({
+        where: {
+          recipientId: world.rep.id,
+          subjectType: "evidence_obligation",
+          title: "Company evidence expires in 7 days",
+        },
+      });
+
+      assert.ok(notice.slug.startsWith("evidence-reminder-"));
+
+      const job = await db.job.findFirst({
+        where: { subjectId: notice.id, subjectType: "notification" },
+      });
+
+      assert.ok(job);
+      assert.equal(job.jobType, "email_notification");
+      assert.equal(job.status, "pending");
+
+      const auditWhere = {
+        action: "verification.evidence.reminder",
+        entityId: world.company.id,
+      };
+
+      const audit = await db.auditLog.findFirst({ where: auditWhere });
+
+      assert.ok(audit);
+      assert.equal(audit.actorRole, "system");
+      assert.deepEqual(audit.newValues, {
+        companyId: String(world.company.id),
+        days: 7,
+        expiry: futureKey(7),
+        obligationId: requested.obligationId,
+        outcome: "done",
+        recipientId: String(world.rep.id),
+        ruleName: rule.name,
+        ruleVersion: 1,
+      });
+
+      await run(sweepVerification());
+
+      assert.equal(
+        await db.notification.count({
+          where: {
+            recipientId: world.rep.id,
+            subjectType: "evidence_obligation",
+            title: "Company evidence expires in 7 days",
+          },
+        }),
+        1
+      );
+      assert.equal(await db.auditLog.count({ where: auditWhere }), 1);
     });
   });
 });
