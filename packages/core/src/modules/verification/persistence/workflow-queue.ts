@@ -4,7 +4,6 @@ import type {
   AuditMetadata,
 } from "@core/modules/audit/audit.public";
 import { readDuplicateNames } from "@core/modules/verification/application/duplicates";
-import { runEvidenceReminders } from "@core/modules/verification/application/evidence-sweep";
 import type {
   AdminVerificationAssignments,
   SubmitVerificationInput,
@@ -19,6 +18,8 @@ import type {
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
+
+import { readEvidenceReminders } from "./workflow-evidence-sweep";
 
 const day = 86_400_000;
 
@@ -253,7 +254,7 @@ const review = (
   return { ownerId: userId, status: status[action] };
 };
 
-const transition = async (
+export const transition = async (
   db: DatabaseClient,
   row: RequestRow,
   actor: Actor,
@@ -513,7 +514,7 @@ const sweepRow = async (db: DatabaseClient, row: RequestRow, now: Date) => {
 };
 
 export const sweepVerification = async (db: DatabaseClient, now: Date) => {
-  await runEvidenceReminders(db, now);
+  const reminders = await readEvidenceReminders(db, now);
 
   const due = await db.verificationRequest.findMany({
     orderBy: { id: "asc" },
@@ -525,8 +526,8 @@ export const sweepVerification = async (db: DatabaseClient, now: Date) => {
     },
   });
 
-  const auditEvents: AuditInput[] = [];
-  const noticeEvents: VerificationNoticeEvent[] = [];
+  const auditEvents: AuditInput[] = [...reminders.auditEvents];
+  const noticeEvents: VerificationNoticeEvent[] = [...reminders.noticeEvents];
 
   const outcomes = await Promise.all(
     due.map(async (row) => await sweepRow(db, row, now))

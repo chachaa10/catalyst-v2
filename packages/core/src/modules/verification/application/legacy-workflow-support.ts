@@ -1,3 +1,4 @@
+import { ruleAppliesToNewApplication } from "@core/modules/verification/domain/evidence";
 import type { Actor } from "@core/shared/actor";
 import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
@@ -25,6 +26,52 @@ export const principal = async (db: DatabaseClient, actor: Actor) =>
 export type RequestRow = NonNullable<
   Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
 >;
+
+export const attachEvidenceForNewCompany = async (
+  db: DatabaseClient,
+  input: {
+    companyId: bigint;
+    institutionId: bigint;
+    organizationType: string;
+  }
+) => {
+  const rules = await db.evidenceRule.findMany({
+    orderBy: [{ name: "asc" }, { version: "desc" }],
+    where: { institutionId: input.institutionId },
+  });
+
+  const latestByName = new Map<string, (typeof rules)[number]>();
+
+  for (const rule of rules) {
+    if (!latestByName.has(rule.name)) {
+      latestByName.set(rule.name, rule);
+    }
+  }
+
+  const applicable = [...latestByName.values()].filter((rule) =>
+    ruleAppliesToNewApplication({
+      applicability: rule.applicability,
+      organization: input.organizationType,
+      organizationTypes: rule.organizationTypes,
+    })
+  );
+
+  if (applicable.length === 0) {
+    return 0;
+  }
+
+  const created = await db.evidenceObligation.createMany({
+    data: applicable.map((rule) => ({
+      companyId: input.companyId,
+      name: rule.name,
+      required: rule.required,
+      ruleId: rule.id,
+    })),
+    skipDuplicates: true,
+  });
+
+  return created.count;
+};
 
 export interface LegacyVerificationCommand {
   readonly action:

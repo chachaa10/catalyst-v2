@@ -34,6 +34,8 @@ export { listCompanyDirectory } from "./application/list-company-directory";
 
 export { restoreCompany } from "./application/restore-company";
 
+export { completeEvidenceRestoration } from "./application/complete-evidence-restoration";
+
 export { decideMembership } from "./application/decide-membership";
 
 export {

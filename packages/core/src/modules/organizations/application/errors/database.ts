@@ -7,6 +7,7 @@ export type OrganizationsDatabaseReason =
   | "decide_membership"
   | "institution_missing"
   | "archive_company"
+  | "complete_evidence_restoration"
   | "read_account"
   | "read_companies"
   | "read_company"

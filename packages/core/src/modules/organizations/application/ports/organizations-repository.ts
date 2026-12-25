@@ -165,6 +165,10 @@ export interface CompanyResubmitOutcome extends AuditEvents {
   readonly company: CompanyDetail;
 }
 
+export interface CompanyEvidenceRestorationOutcome extends AuditEvents {
+  readonly completed: boolean;
+}
+
 export interface OrganizationsRepositoryPort {
   readonly actorIsActiveEmployer: (input: {
     userId: string;
@@ -179,6 +183,12 @@ export interface OrganizationsRepositoryPort {
     reason: string;
     today: Date;
   }) => RepositoryEffect<CompanyArchiveOutcome>;
+
+  readonly completeEvidenceRestoration: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+  }) => RepositoryEffect<CompanyEvidenceRestorationOutcome>;
 
   readonly getCompanyLifecycle: (input: {
     companyId: string;
