@@ -135,6 +135,19 @@ export const reviewRequestQuerySchema = Schema.Struct({
   ),
 });
 
+export const resolveDuplicateSchema = Schema.Struct({
+  candidateCompanyId: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^\d{1,18}$/u))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)))
+  ),
+  reference: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  status: Schema.Literals(["confirmed", "dismissed"]),
+});
+
 export type SubmitCompanyRegistrationPayload = Schema.Schema.Type<
   typeof submitCompanyRegistrationSchema
 >;
@@ -153,4 +166,8 @@ export type DecideReviewRequestPayload = Schema.Schema.Type<
 
 export type ReviewRequestQuery = Schema.Schema.Type<
   typeof reviewRequestQuerySchema
+>;
+
+export type ResolveDuplicateInput = Schema.Schema.Type<
+  typeof resolveDuplicateSchema
 >;

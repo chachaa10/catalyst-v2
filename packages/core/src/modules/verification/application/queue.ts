@@ -3,6 +3,8 @@ import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Clock, Effect, Schema } from "effect";
 
+import { readDuplicateNames } from "./duplicates";
+
 const day = 86_400_000;
 
 const kinds = Schema.Literals([
@@ -221,11 +223,22 @@ export const verificationQueue = Effect.fn("verification.queue")(
         },
       });
 
+      const duplicateNames = await readDuplicateNames(
+        db,
+        rows.map((row) => row.reference)
+      );
+
       return {
         view,
         auditors: auditors.map((a) => ({ name: a.name, id: String(a.id) })),
         rows: rows.map(({ ownerId, status, completedAt, ...safe }) => ({
           ...safe,
+          duplicates: [
+            ...new Set([
+              ...safe.duplicates,
+              ...(duplicateNames.get(safe.reference) ?? []),
+            ]),
+          ],
           claimable: ownerId === null && !completedAt && status !== "revision",
           waitingDays: Math.floor(
             ((completedAt?.getTime() ?? Date.now()) -
