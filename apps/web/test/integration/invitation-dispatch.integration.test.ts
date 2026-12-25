@@ -69,7 +69,71 @@ describe("invitation dispatch and restart", () => {
     await closeTestDatabase();
   });
 
-  it("reissues an expired link even while its activation job is still waiting in retry", async () => {
+  it("gives the first accepted invitation a full window after repeated quota refusals", async () => {
+    const sent: { token: string; expiresAt: Date; idempotencyKey: string }[] =
+      [];
+
+    const start = new Date("2030-01-01T01:00:00.000Z");
+    const retryAt = new Date(start.getTime() + 86_400_000);
+    const resumedAt = new Date(start.getTime() + 4 * 86_400_000);
+    const expectedExpiry = new Date(resumedAt.getTime() + 3 * 86_400_000);
+    const email = "quota-first-delivery@test.local";
+
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+      await run(
+        inviteStaff({ actor, email, name: "Quota Adviser", role: "adviser" })
+      );
+
+      const dispatch = async (now: Date, outcome: "accepted" | "quota") =>
+        await run(
+          dispatchInvitation({
+            now,
+            secret: "quota-first-delivery-secret",
+            send: (message) =>
+              Effect.sync(() => {
+                sent.push(message);
+
+                return outcome;
+              }),
+          })
+        );
+
+      await expect(dispatch(start, "quota")).resolves.toBe("quota");
+      await expect(
+        dispatch(new Date(start.getTime() + 1000), "accepted")
+      ).resolves.toBe("idle");
+      expect([
+        await dispatch(retryAt, "quota"),
+        await dispatch(resumedAt, "accepted"),
+        await dispatch(resumedAt, "accepted"),
+      ]).toStrictEqual(["quota", "accepted", "idle"]);
+
+      const jobs = await db.job.findMany({
+        where: { subjectType: "activation" },
+      });
+
+      const user = await db.user.findUniqueOrThrow({ where: { email } });
+
+      expect({
+        jobStates: jobs.map(({ attempts, status }) => ({ attempts, status })),
+        storedExpiry: user.invitationTokenExpiresAt,
+        acceptedExpiry: sent[2]?.expiresAt,
+        sends: sent.length,
+        tokens: new Set(sent.map(({ token }) => token)).size,
+        keys: new Set(sent.map(({ idempotencyKey }) => idempotencyKey)).size,
+      }).toStrictEqual({
+        jobStates: [{ attempts: 3, status: "completed" }],
+        storedExpiry: expectedExpiry,
+        acceptedExpiry: expectedExpiry,
+        sends: 3,
+        tokens: 1,
+        keys: 1,
+      });
+    });
+  });
+
+  it("reissues an expired prepared link even while its activation job is still waiting in retry", async () => {
     const sent: { token: string; expiresAt: Date }[] = [];
     const start = new Date(Date.now() - 4 * 86_400_000);
     const now = new Date();
@@ -87,7 +151,7 @@ describe("invitation dispatch and restart", () => {
         })
       );
 
-      const dispatch = (at: Date, outcome: "accepted" | "quota") =>
+      const dispatch = (at: Date, outcome: "accepted" | "transient") =>
         dispatchInvitation({
           now: at,
           secret: "retry-expired-secret",
@@ -102,7 +166,9 @@ describe("invitation dispatch and restart", () => {
             }),
         });
 
-      await expect(run(dispatch(start, "quota"))).resolves.toBe("quota");
+      await expect(run(dispatch(start, "transient"))).resolves.toBe(
+        "transient"
+      );
 
       const retryJob = await db.job.findFirstOrThrow({
         where: { subjectType: "activation" },
@@ -141,8 +207,14 @@ describe("invitation dispatch and restart", () => {
     });
   });
 
-  it("reuses one activation job and one idempotency key across a worker restart", async () => {
-    const sent: { email: string; idempotencyKey: string; token: string }[] = [];
+  it("preserves the prepared link across a worker restart and a later quota refusal", async () => {
+    const sent: {
+      email: string;
+      expiresAt: Date;
+      idempotencyKey: string;
+      token: string;
+    }[] = [];
+
     let calls = 0;
 
     await withTestDatabase(async ({ db, run }) => {
@@ -174,13 +246,9 @@ describe("invitation dispatch and restart", () => {
                 return Effect.die(new Error("worker stopped"));
               }
 
-              sent.push({
-                email: message.email,
-                idempotencyKey: message.idempotencyKey,
-                token: message.token,
-              });
+              sent.push(message);
 
-              return Effect.succeed("accepted" as const);
+              return Effect.succeed(calls === 2 ? "quota" : "accepted");
             }),
         });
 
@@ -188,8 +256,12 @@ describe("invitation dispatch and restart", () => {
 
       const blocked = await run(dispatch(new Date(start.getTime() + 1000)));
 
-      const resumed = await run(
+      const quota = await run(
         dispatch(new Date(start.getTime() + leaseMs + 1000))
+      );
+
+      const resumed = await run(
+        dispatch(new Date(start.getTime() + leaseMs + 3_601_000))
       );
 
       const replay = await run(
@@ -199,20 +271,29 @@ describe("invitation dispatch and restart", () => {
       expect({
         blocked,
         crashed: crashed._tag,
+        quota,
         replay,
         resumed,
-        sent: sent.map(({ email, idempotencyKey }) => ({
+        sent: sent.map(({ email, expiresAt, idempotencyKey }) => ({
           email,
+          expiresAt,
           idempotencyKey,
         })),
       }).toStrictEqual({
         blocked: "idle",
         crashed: "Failure",
+        quota: "quota",
         replay: "idle",
         resumed: "accepted",
         sent: [
           {
             email: "restart-key@test.local",
+            expiresAt: new Date(start.getTime() + 3 * 86_400_000),
+            idempotencyKey: `activation-${String(job.id)}`,
+          },
+          {
+            email: "restart-key@test.local",
+            expiresAt: new Date(start.getTime() + 3 * 86_400_000),
             idempotencyKey: `activation-${String(job.id)}`,
           },
         ],
@@ -226,6 +307,60 @@ describe("invitation dispatch and restart", () => {
           })
         )
       ).resolves.toBeTruthy();
+    });
+  });
+
+  it("ignores a stale quota outcome after another worker accepts the same link", async () => {
+    const email = "stale-quota@test.local";
+    const start = new Date("2030-01-01T01:00:00.000Z");
+    const reclaimedAt = new Date(start.getTime() + leaseMs + 1000);
+    const expiresAt = new Date(start.getTime() + 3 * 86_400_000);
+
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+      const secret = "stale-quota-secret";
+      await run(
+        inviteStaff({ actor, email, name: "Stale Quota", role: "adviser" })
+      );
+
+      const stale = await run(
+        dispatchInvitation({
+          now: start,
+          secret,
+          send: (first) =>
+            Effect.promise(async () => {
+              const reclaimed = await run(
+                dispatchInvitation({
+                  now: reclaimedAt,
+                  secret,
+                  send: (second) => {
+                    expect(second).toStrictEqual(first);
+
+                    return Effect.succeed("accepted");
+                  },
+                })
+              );
+
+              expect(reclaimed).toBe("accepted");
+
+              return "quota" as const;
+            }),
+        })
+      );
+
+      const user = await db.user.findUniqueOrThrow({ where: { email } });
+
+      const job = await db.job.findFirstOrThrow({
+        where: { subjectType: "activation" },
+      });
+
+      expect(stale).toBe("quota");
+      expect(user.invitationTokenExpiresAt).toStrictEqual(expiresAt);
+      expect(job).toMatchObject({
+        attempts: 2,
+        lastError: null,
+        status: "completed",
+      });
     });
   });
 
