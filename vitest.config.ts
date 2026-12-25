@@ -113,6 +113,7 @@ export default defineConfig({
   resolve,
   test: {
     environment: "node",
+    globals: true,
     maxWorkers: Math.min(4, availableParallelism()),
     projects: [
       {

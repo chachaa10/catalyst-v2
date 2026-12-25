@@ -12,6 +12,8 @@
 
 The app uses a modular monolith with vertical slices. Each module has a domain layer, an application layer, a persistence layer, and a contract. Presentation lives in `apps/web`. The database layer lives in `packages/db`. A module exposes only its `*.public.ts` facade to other modules. Read `docs/adr/0002-six-layer-slices.md` before you change a module boundary.
 
+Architecture tests (ArchUnitTS) in `packages/core/test/architecture.test.ts` encode these boundaries and the strict dependency rules between packages, slices, and web transport. They run with the normal test suite and with `bun run check:architecture`. If a rule fails, change the code to satisfy it. Change or loosen a rule only when the task includes that decision.
+
 ## Effect first
 
 Always use Effect TS. Do not write plain TypeScript when Effect can do the job.
@@ -48,7 +50,8 @@ These rules are settled behavior. Apply them without asking again.
 Use bun for every command.
 
 - `bun run dev` - start the app. It starts the local database first.
-- `bun run check` - the one check command. It auto-formats and auto-fixes lint with `effect-tsgo vp check --fix`, then runs the native element check, the ui-barrel check, the color check, and `bun run typecheck`. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
+- `bun run check` - the one check command. It auto-formats and auto-fixes lint with `effect-tsgo vp check --fix`, then runs the native element check, the ui-barrel check, the color check, `bun run typecheck`, and the architecture tests. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
+- `bun run check:architecture` - run the ArchUnitTS architecture rules alone.
 - `bun run check:svelte-tags` - run the native element check alone.
 - `bun run typecheck` - run TypeScript checks in every package and Svelte checks. Included in `bun run check`.
 - `bun run prepare:worktree` - install dependencies and generate local files in a fresh worktree.
