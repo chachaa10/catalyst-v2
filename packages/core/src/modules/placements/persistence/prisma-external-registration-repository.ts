@@ -53,6 +53,10 @@ import {
   ongoingRequestStatuses,
   withdrawableRequestStatuses,
 } from "@core/modules/placements/domain/external-registration";
+import {
+  enqueueProposal,
+  withdrawProposal,
+} from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -603,59 +607,6 @@ const verifiedCompanyData = (input: NewCompanyInput) => ({
   registeredName: input.registeredName,
   website: input.website.trim().length > 0 ? input.website.trim() : null,
 });
-
-const representativeData = (input: NewCompanyInput) => ({
-  email: input.representativeEmail,
-  fullName: input.representativeFullName,
-  isAuthorizedRepresentative: true,
-  jobTitle: input.representativePosition,
-  phoneNumber:
-    input.representativePhone.trim().length > 0
-      ? input.representativePhone.trim()
-      : null,
-  slug: randomUUID(),
-  status: "active" as const,
-});
-
-const updateRepresentativeFor = async (
-  tx: TransactionClient,
-  companyId: bigint,
-  input: NewCompanyInput
-) => {
-  const current = await tx.companyRepresentative.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-    where: { companyId, isAuthorizedRepresentative: true, status: "active" },
-  });
-
-  const data = {
-    email: input.representativeEmail,
-    fullName: input.representativeFullName,
-    jobTitle: input.representativePosition,
-    phoneNumber:
-      input.representativePhone.trim().length > 0
-        ? input.representativePhone.trim()
-        : null,
-  };
-
-  if (current === null) {
-    await tx.companyRepresentative.create({
-      data: {
-        ...representativeData(input),
-        companyId,
-      },
-      select: { id: true },
-    });
-
-    return;
-  }
-
-  await tx.companyRepresentative.update({
-    data,
-    select: { id: true },
-    where: { id: current.id },
-  });
-};
 
 const cleanupDraftCompanyIfOrphan = async (
   tx: TransactionClient,
@@ -1512,13 +1463,6 @@ const createDraftOnClient = async (
       select: { id: true, registeredName: true, status: true },
     });
 
-    await tx.companyRepresentative.create({
-      data: {
-        ...representativeData(input.company),
-        companyId: created.id,
-      },
-      select: { id: true },
-    });
     companyId = created.id;
     companyStatus = created.status;
     companyName = created.registeredName;
@@ -1640,8 +1584,6 @@ const resolveSavedCompany = async (
       where: { id: current.id },
     });
 
-    await updateRepresentativeFor(tx, updated.id, input.company);
-
     return {
       companyId: updated.id,
       companyName: updated.registeredName,
@@ -1668,14 +1610,6 @@ const resolveSavedCompany = async (
       submittedById: actorId,
     },
     select: { id: true, registeredName: true },
-  });
-
-  await tx.companyRepresentative.create({
-    data: {
-      ...representativeData(input.company),
-      companyId: created.id,
-    },
-    select: { id: true },
   });
 
   return {
@@ -1990,7 +1924,12 @@ const submitRequestOnClient = async (
     await tx.company.update({
       data: { status: "pending_verification" },
       select: { id: true },
-      where: { id: company.id },
+      where: {
+        id: company.id,
+        submittedById: actorId,
+        employerUserId: null,
+        status: { in: ["draft", "needs_revision"] },
+      },
     });
   }
 
@@ -2020,6 +1959,19 @@ const submitRequestOnClient = async (
     select: { id: true },
     where: { id: request.id },
   });
+
+  if (
+    review.companyReviewStatus === "pending" &&
+    !(await enqueueProposal(
+      tx,
+      input.actor,
+      request.slug,
+      company.id,
+      input.business
+    ))
+  ) {
+    throw validationError("external_host_evidence_required");
+  }
 
   auditDraft(events, {
     action: "external.submit",
@@ -2637,10 +2589,11 @@ const withdrawRequestOnClient: (
   }
 
   const withdrawnAt = new Date();
+  await withdrawProposal(tx, actorId, request.slug);
   await tx.externalPlacementRequest.update({
     data: { decidedAt: withdrawnAt, status: "withdrawn" },
     select: { id: true },
-    where: { id: request.id },
+    where: { id: request.id, status: request.status },
   });
 
   auditDraft(events, {

@@ -1,0 +1,10 @@
+model ProposalReview {
+  reference String
+  revision Int
+  auditorId BigInt @map("auditor_id")
+  source String
+  notes String
+  evidence String
+  @@id([reference, revision])
+  @@map("proposal_reviews")
+}

@@ -1280,7 +1280,11 @@ export const createExternalRegistrationServiceWith = (
         } satisfies CompanyStepResult;
       }),
 
-    submitRequest: (input: { actor: Actor; requestId: string }) =>
+    submitRequest: (input: {
+      actor: Actor;
+      requestId: string;
+      business?: string;
+    }) =>
       Effect.gen(function* submitRequest() {
         yield* requireStudent(input.actor);
         const detail = yield* loadOwnedDetail(input.actor, input.requestId);
@@ -1314,6 +1318,7 @@ export const createExternalRegistrationServiceWith = (
         return yield* commitPlacementWrite(
           "submit_registration",
           repo.submitRequest({
+            business: input.business ?? "",
             actor: input.actor,
             metadata,
             notes: detail.notes,

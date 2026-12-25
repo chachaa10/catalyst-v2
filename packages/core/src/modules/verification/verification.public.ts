@@ -32,6 +32,11 @@ export {
 
 export {
   registrationLabels,
+  enqueueProposal,
+  proposalHistory,
+  withdrawProposal,
+  proposalLabels,
+  businessPreview,
   registrationDesk,
   saveRegistration,
   registrationReview,
