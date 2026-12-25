@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
+import { hashPassword } from "better-auth/crypto";
 
 import { signInWithMfa } from "./admin.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
@@ -13,17 +14,72 @@ const seedEvidenceFixture = async () => {
   const url = guardE2eDatabase(e2eDatabaseUrl());
   const seeded = await seedAuthRolesFixture(url);
 
-  const rep = seeded.users.find(
-    (user) => user.role === "company_representative"
-  );
-
   const auditor = seeded.users.find((user) => user.role === "auditor");
 
-  if (!rep || !auditor) {
+  if (!auditor) {
     throw new Error("Missing role fixture");
   }
 
   const db = createPrismaClient({ DATABASE_URL: url });
+  const repPassword = "RoleEvidence1234!";
+
+  const repFields = {
+    archivedAt: null,
+    banned: false,
+    birthday: new Date("2003-04-05"),
+    email: "evidence.representative@catalyst.seed",
+    emailVerified: true,
+    gender: "Female",
+    givenName: "Evidence",
+    institutionId: seeded.institution.id,
+    mustChangePassword: false,
+    name: "Evidence Representative",
+    phoneNumber: "09171234567",
+    role: "company_representative" as const,
+    status: "active" as const,
+    surname: "Representative",
+    termsPolicyId: seeded.termsPolicy.id,
+  };
+
+  const rep = await db.user.upsert({
+    where: { slug: "e2e-evidence-rep" },
+    create: { slug: "e2e-evidence-rep", ...repFields },
+    update: repFields,
+  });
+
+  const repPasswordHash = await hashPassword(repPassword);
+
+  await db.account.upsert({
+    where: {
+      providerId_accountId: {
+        accountId: String(rep.id),
+        providerId: "credential",
+      },
+    },
+    create: {
+      accountId: String(rep.id),
+      password: repPasswordHash,
+      providerId: "credential",
+      userId: rep.id,
+    },
+    update: { password: repPasswordHash },
+  });
+
+  await db.policyAcceptance.upsert({
+    where: {
+      userId_termsPolicyId_privacyPolicyId: {
+        privacyPolicyId: seeded.privacyPolicy.id,
+        termsPolicyId: seeded.termsPolicy.id,
+        userId: rep.id,
+      },
+    },
+    create: {
+      privacyPolicyId: seeded.privacyPolicy.id,
+      termsPolicyId: seeded.termsPolicy.id,
+      userId: rep.id,
+    },
+    update: {},
+  });
   await db.evidenceVersion.deleteMany({
     where: { reference: { startsWith: "REN-" } },
   });
@@ -80,7 +136,10 @@ const seedEvidenceFixture = async () => {
 
   await db.$disconnect();
 
-  return { auditor, rep };
+  return {
+    auditor,
+    rep: { ...rep, home: "/company-representative", password: repPassword },
+  };
 };
 
 test("Auditor publishes a checklist and reviews a representative evidence renewal with protected preview", async ({
@@ -168,7 +227,7 @@ test("Auditor publishes a checklist and reviews a representative evidence renewa
     })
   ).toBeVisible();
 
-  await page.goto(new URL("/auditor/queue", page.url()).href);
+  await page.goto(new URL("/auditor/queue?view=unassigned", page.url()).href);
 
   const row = page
     .getByRole("article")

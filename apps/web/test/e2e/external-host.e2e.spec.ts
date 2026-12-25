@@ -87,12 +87,14 @@ test("Student proposes an external host and Auditor verifies the business only",
 
   await page.locator("#external-registered-name").fill(companyName);
   await page.locator("#external-industry").fill("Design");
-  await page.locator("#external-address-line").fill("11 Road");
+  const phone = `0917${String(Number.parseInt(suffix.slice(0, 6), 16)).padStart(6, "0")}`;
+
+  await page.locator("#external-address-line").fill(`11 Road ${suffix}`);
   await page.locator("#external-city").fill("Manila");
   await page
     .locator("#external-business-email")
-    .fill(`elm-${suffix}@example.org`);
-  await page.locator("#external-business-phone").fill("09171234567");
+    .fill(`elm-${suffix}@${suffix}.example.org`);
+  await page.locator("#external-business-phone").fill(phone);
   await page.waitForFunction((name) => {
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
@@ -147,7 +149,9 @@ test("Student proposes an external host and Auditor verifies the business only",
   const reviewer = await browser.newPage();
   reviewer.setDefaultTimeout(60_000);
   await signInWithMfa(reviewer, { ...auditor, role: "auditor" });
-  await reviewer.getByRole("link", { name: "Verification queue" }).click();
+  await reviewer.goto(
+    new URL("/auditor/queue?view=unassigned", reviewer.url()).href
+  );
   const row = reviewer.getByRole("article").filter({ hasText: requestSlug });
   await row.getByRole("button", { name: "Claim request" }).click();
   await expect(

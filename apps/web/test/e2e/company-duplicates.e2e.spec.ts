@@ -251,7 +251,7 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   ]);
 
   expect(originalCompany.status).toBe("verified");
-  expect(duplicateCompany.status).toBe("draft");
+  expect(duplicateCompany.status).toBe("pending_verification");
   expect(originalCompany.mergedIntoId).toBeNull();
   expect(duplicateCompany.mergedIntoId).toBeNull();
   expect(audit).not.toBeNull();
