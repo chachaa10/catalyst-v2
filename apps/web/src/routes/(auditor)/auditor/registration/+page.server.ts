@@ -13,6 +13,10 @@ import {
 import { error, fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import {
+  reviewFailure,
+  reviewNoteAction,
+} from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -78,11 +82,9 @@ const resolveDuplicateForm = async (
   }
 
   if (!result.value) {
-    return fail(409, {
-      error: "Check your assignment and the duplicate candidate.",
-      fieldErrors: {},
-      message: "Check your assignment and the duplicate candidate.",
-    });
+    const message = "Check your assignment and the duplicate candidate.";
+
+    return fail(409, { error: message, fieldErrors: {}, message });
   }
 
   return {
@@ -90,6 +92,7 @@ const resolveDuplicateForm = async (
       decoded.value.status === "confirmed"
         ? `Duplicate confirmed for ${decoded.value.reference}. Both company records remain separate.`
         : `Marked as separate from ${decoded.value.reference}.`,
+    ok: true,
   };
 };
 
@@ -97,8 +100,13 @@ export const actions = {
   default: async ({ locals, request, cookies }) => {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
+    const intent = body.get("intent");
 
-    if (body.get("intent") === "resolveDuplicate") {
+    if (intent === "note" || intent === "clarify") {
+      return await reviewNoteAction(actor, body, intent);
+    }
+
+    if (intent === "resolveDuplicate") {
       return await resolveDuplicateForm(actor, body);
     }
 
@@ -109,14 +117,26 @@ export const actions = {
       body.getAll("decision").length !== 1 ||
       !(action === "approve" || action === "revision" || action === "reject")
     ) {
-      return fail(400, { message: "Choose one request and one decision." });
+      const message = "Choose one request and one decision.";
+
+      return fail(400, {
+        error: message,
+        fieldErrors: { decision: message },
+        message,
+      });
     }
 
     const reference = textOf(body, "reference");
     const upload = body.get("evidence");
 
     if (upload instanceof File && upload.size > 1_200_000) {
-      return fail(400, { message: "Choose a JPEG up to 1.2 MB." });
+      const message = "Choose a JPEG up to 1.2 MB.";
+
+      return fail(400, {
+        error: message,
+        fieldErrors: { evidence: message },
+        message,
+      });
     }
 
     const evidence =
@@ -154,20 +174,31 @@ export const actions = {
     }
 
     if (!result.value) {
-      return fail(409, {
-        error:
-          "Check your assignment, confirmation and feedback. Return at least one item or give a rejection category and explanation.",
-        fieldErrors: {},
-        message:
-          "Check your assignment, confirmation and feedback. Return at least one item or give a rejection category and explanation.",
-      });
+      const message =
+        "Check your assignment, confirmation and feedback. Return at least one item or give a rejection category and explanation.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
+
+    const proposal = textOf(body, "proposal") === "true";
 
     cookies.set(
       "registration-result",
-      body.has("notes")
-        ? `${decoded.value.reference}: ${{ approve: "Host verified", revision: "Host returned for correction", reject: "Host rejected" }[decoded.value.action]}. Student notified.`
-        : `${decoded.value.reference}: ${{ approve: "Company and representative approved", revision: "Whole registration returned", reject: "Registration rejected" }[decoded.value.action]}. Representative notified.`,
+      proposal
+        ? `${decoded.value.reference}: ${
+            {
+              approve: "Host verified",
+              revision: "Host returned for correction",
+              reject: "Host rejected",
+            }[decoded.value.action]
+          }. Student notified.`
+        : `${decoded.value.reference}: ${
+            {
+              approve: "Company and representative approved",
+              revision: "Whole registration returned",
+              reject: "Registration rejected",
+            }[decoded.value.action]
+          }. Representative notified.`,
       { path: "/auditor/queue", maxAge: 60 }
     );
 

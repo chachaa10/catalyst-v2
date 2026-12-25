@@ -61,22 +61,24 @@ export const actions = {
       Object.keys(registrationLabels).map((key) => [key, textOf(body, key)])
     );
 
-    const uploads = ["business", "authority"].map((key) => ({
-      key,
-      value: body.get(key),
-    }));
+    const fieldErrors: Record<string, string> = {};
 
-    if (
-      uploads.some(
-        ({ value }) =>
-          value instanceof File &&
-          value.size > 0 &&
-          (value.size > 1_200_000 || value.type !== "image/jpeg")
-      )
-    ) {
-      return fail(400, {
-        message: "Choose JPEG evidence up to 1.2 MB per file.",
-      });
+    for (const key of ["business", "authority"]) {
+      const value = body.get(key);
+
+      if (
+        value instanceof File &&
+        value.size > 0 &&
+        (value.size > 1_200_000 || value.type !== "image/jpeg")
+      ) {
+        fieldErrors[key] = "Choose a JPEG image up to 1.2 MB.";
+      }
+    }
+
+    if (Object.keys(fieldErrors).length > 0) {
+      const message = "Choose JPEG evidence up to 1.2 MB per file.";
+
+      return fail(400, { error: message, fieldErrors, message });
     }
 
     const loadFile = async (key: string, value: FormDataEntryValue | null) => {
@@ -114,19 +116,17 @@ export const actions = {
     }
 
     if (result.value === null) {
-      return fail(400, {
-        error:
-          "Check the company search, required details and declaration. Replace each returned item. Use valid JPEG images up to 4 megapixels.",
-        fieldErrors: {},
-        message:
-          "Check the company search, required details and declaration. Replace each returned item. Use valid JPEG images up to 4 megapixels.",
-      });
+      const message =
+        "Check the company search, required details and declaration. Replace each returned item. Use valid JPEG images up to 4 megapixels.";
+
+      return fail(400, { error: message, fieldErrors: {}, message });
     }
 
     return {
       message: draft
         ? "Private draft saved. No one has been notified."
         : `Submitted for combined review: ${result.value}`,
+      ok: true,
     };
   },
 } satisfies Actions;

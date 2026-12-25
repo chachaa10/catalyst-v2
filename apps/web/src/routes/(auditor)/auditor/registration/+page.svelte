@@ -1,7 +1,8 @@
 <script lang="ts">
 import { enhance } from "$app/forms";
-import { invalidateAll } from "$app/navigation";
+import type { SubmitFunction } from "$app/forms";
 import { resolve } from "$app/paths";
+import { toast } from "svelte-sonner";
 import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 
 import { Button } from "#lib/components/ui/button/index.js";
@@ -11,7 +12,18 @@ import { Label } from "#lib/components/ui/label/index.js";
 import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 import * as Select from "#lib/components/ui/select/index.js";
 import { Textarea } from "#lib/components/ui/textarea/index.js";
+import {
+  categoryOptions,
+  decisionOptions,
+  duplicateReasonLabel,
+  historyActionLabel,
+  previewItemFor,
+  registrationPreviewHref,
+  reviewDateFormatter,
+  verificationStatusLabel,
+} from "#lib/features/company/verification/registration-review.ts";
 import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+import { settle } from "#lib/settle.ts";
 
 import type { PageProps } from "./$types";
 
@@ -19,117 +31,71 @@ let { data, form }: PageProps = $props();
 const review = $derived(data.review);
 const comparison = $derived(review.duplicates);
 let selected = $state("companyName");
-
-const file = $derived(
-  ["fullName", "jobTitle", "authority"].includes(selected)
-    ? "authority"
-    : "business"
-);
-
-let pending = $state(false);
+const file = $derived(previewItemFor(selected));
+let pending = $state("");
 let resolving = $state("");
 let decision = $state("");
 
-const decisions = $derived([
-  {
-    value: "approve",
-    label: review.proposal ? "Verify host" : "Approve company and authority",
-  },
-  {
-    value: "revision",
-    label: review.proposal ? "Return for correction" : "Return whole package",
-  },
-  { value: "reject", label: review.proposal ? "Reject host" : "Reject registration" },
-]);
+const decisions = $derived(decisionOptions(review.proposal));
+const categories = $derived(categoryOptions(data.categories, review.proposal));
 
-const categories = $derived(
-  data.categories
-    .filter((value) => !review.proposal || value !== "Invalid authority")
-    .map((value) => ({ value, label: value }))
+const previewHref = $derived(
+  registrationPreviewHref(
+    resolve("auditor/registration/preview"),
+    review.reference,
+    review.revision,
+    file
+  )
 );
 
-const date = new Intl.DateTimeFormat("en-PH", {
-  dateStyle: "medium",
-  timeZone: "Asia/Manila",
-});
+const resolveDuplicate: (candidateId: string) => SubmitFunction =
+  (candidateId) =>
+  () => {
+    resolving = `${candidateId}:confirm`;
 
-const duplicateReasons = {
-  address: "Same registered address",
-  branches: "Shared branch address",
-  contact_email: "Same business email",
-  contact_phone: "Same business phone",
-  email_domain: "Same business email domain",
-  identifier: "Same registration number",
-  name: "Similar registered name",
-} satisfies Record<string, string>;
+    return async ({ formData, update }) => {
+      const selectedStatus = formData.get("status");
 
-const verificationStatusLabel = (status: string) => {
-  switch (status) {
-    case "approved": {
-      return "Approved";
+      const statusText =
+        selectedStatus instanceof File ? "" : (selectedStatus ?? "");
+
+      resolving = `${candidateId}:${statusText}`;
+      const outcome = await settle(() => update({ reset: false }));
+      resolving = "";
+
+      if (!outcome.ok) {
+        toast.error("Could not resolve the duplicate. Try again.");
+      }
+    };
+  };
+
+const decisionHandler: SubmitFunction = () => {
+  pending = "decision";
+
+  return async ({ update }) => {
+    const outcome = await settle(() => update({ reset: false }));
+    pending = "";
+
+    if (!outcome.ok) {
+      toast.error("Could not save the decision. Try again.");
     }
-
-    case "rejected": {
-      return "Rejected";
-    }
-
-    case "resubmitted": {
-      return "Resubmitted";
-    }
-
-    case "revision": {
-      return "Awaiting revision";
-    }
-
-    case "reviewing": {
-      return "Under review";
-    }
-
-    case "submitted": {
-      return "Submitted";
-    }
-
-    case "withdrawn": {
-      return "Withdrawn";
-    }
-
-    default: {
-      return status;
-    }
-  }
+  };
 };
 
-const historyActionLabel = (action: string) => {
-  switch (action) {
-    case "approve": {
-      return "Approved";
-    }
+const noteHandler: (name: string) => SubmitFunction =
+  (name) =>
+  () => {
+    pending = name;
 
-    case "reject": {
-      return "Rejected";
-    }
+    return async ({ update }) => {
+      const outcome = await settle(() => update({ reset: false }));
+      pending = "";
 
-    case "resubmit": {
-      return "Resubmitted";
-    }
-
-    case "revision": {
-      return "Returned for correction";
-    }
-
-    case "submit": {
-      return "Submitted";
-    }
-
-    case "withdraw": {
-      return "Withdrawn";
-    }
-
-    default: {
-      return action;
-    }
-  }
-};
+      if (!outcome.ok) {
+        toast.error("Could not send the message. Try again.");
+      }
+    };
+  };
 </script>
 
 <svelte:head><title>Review registration · Catalyst</title></svelte:head>
@@ -138,6 +104,18 @@ const historyActionLabel = (action: string) => {
 <section class="grid min-w-0 gap-5 wrap-anywhere">
 <h2 class="text-xl font-semibold">{review.proposal ? "Review external host" : "Review registration"} · Version {review.revision}</h2>
 <p>{review.reference} · {review.missing.length ? "Incomplete package" : "Complete package"}{#if !review.proposal} · Declaration: {review.fields["declaration"]}{/if}</p>
+{#if form && "error" in form && form.error}
+<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
+{#if "fieldErrors" in form && form.fieldErrors}
+<ul role="alert" class="list-disc pl-5 text-sm text-state-danger-ink">
+{#each Object.entries(form.fieldErrors) as [field, text] (field)}
+<li>{text}</li>
+{/each}
+</ul>
+{/if}
+{:else if form && "message" in form && form.message}
+<p role="status">{form.message}</p>
+{/if}
 {#each review.history as event, index (index)}
 <article class="border-l-2 pl-3">
 <strong>Revision {index + 1}</strong>
@@ -163,7 +141,7 @@ const historyActionLabel = (action: string) => {
 <p class="text-sm">
 {candidate.statusLabel}
 {#if candidate.reasons.length > 0}
- · Matched on: {candidate.reasons.map((reason) => duplicateReasons[reason] ?? reason).join(", ")}
+ · Matched on: {candidate.reasons.map((reason) => duplicateReasonLabel(reason)).join(", ")}
 {/if}
 </p>
 </header>
@@ -189,7 +167,7 @@ No verification history.
  · {item.kind === "proposal" ? "External host proposal" : "Company registration"}
  · {verificationStatusLabel(item.status)}
 {#if item.events.length > 0}
- · {#each item.events as event, index (index)}{historyActionLabel(event.action)} {date.format(new Date(event.at))}{#if index < item.events.length - 1}, {/if}{/each}
+ · {#each item.events as event, index (index)}{historyActionLabel(event.action)} {reviewDateFormatter.format(new Date(event.at))}{#if index < item.events.length - 1}, {/if}{/each}
 {/if}
 </li>
 {/each}
@@ -205,22 +183,14 @@ No verification history.
 <p class="text-sm">
 Resolution: {candidate.reason}
 {#if candidate.resolvedByName} · {candidate.resolvedByName}{/if}
-{#if candidate.resolvedAt} · {date.format(new Date(candidate.resolvedAt))}{/if}
+{#if candidate.resolvedAt} · {reviewDateFormatter.format(new Date(candidate.resolvedAt))}{/if}
 </p>
 {/if}
 <form
   method="POST"
   action={`${resolve("auditor/registration")}?reference=${encodeURIComponent(review.reference)}`}
   class="grid min-w-0 gap-3 border-t pt-3"
-  use:enhance={({ formData }) => {
-    const outcome = formData.get("status");
-    resolving = `${candidate.companyId}:${typeof outcome === "string" ? outcome : ""}`;
-    return async ({ update }) => {
-      await update();
-      await invalidateAll();
-      resolving = "";
-    };
-  }}
+  use:enhance={resolveDuplicate(candidate.companyId)}
 >
 <Input type="hidden" name="intent" value="resolveDuplicate" />
 <Input type="hidden" name="reference" value={review.reference} />
@@ -250,8 +220,8 @@ Resolution: {candidate.reason}
 {/if}
 </section>
 
-<form method="POST" enctype="multipart/form-data" action={`${resolve("auditor/registration")}?reference=${encodeURIComponent(review.reference)}`} class="grid min-w-0 gap-4" use:enhance={() => { pending = true; return async ({ update }) => { pending = false; await update(); }; }}>
-<Input type="hidden" name="reference" value={review.reference} /><Input type="hidden" name="revision" value={review.revision} />
+<form method="POST" enctype="multipart/form-data" action={`${resolve("auditor/registration")}?reference=${encodeURIComponent(review.reference)}`} class="grid min-w-0 gap-4" use:enhance={decisionHandler}>
+<Input type="hidden" name="reference" value={review.reference} /><Input type="hidden" name="revision" value={review.revision} /><Input type="hidden" name="proposal" value={String(review.proposal)} />
 <div class="flex flex-wrap gap-2">
 {#each Object.entries(data.labels) as [key, label] (key)}
 <Button type="button" variant={selected === key ? "default" : "outline"} aria-pressed={selected === key} onclick={() => (selected = key)}>{label}</Button>
@@ -270,7 +240,7 @@ Resolution: {candidate.reason}
 </div>
 <figure>
 <figcaption>{data.labels[file]} preview</figcaption>
-<img class="h-96 w-full object-contain" src={`${resolve("auditor/registration/preview")}?${new URLSearchParams({ reference: review.reference, revision: String(review.revision), item: file })}`} alt={data.labels[file]} />
+<img class="h-96 w-full object-contain" src={previewHref} alt={data.labels[file]} />
 </figure>
 </div>
 {#if review.proposal}
@@ -281,8 +251,8 @@ Resolution: {candidate.reason}
 <p>To verify this business, record your findings and provide an official reference or an additional document. Only the host becomes eligible. The adviser reviews placement evidence separately.</p>
 <Label for="source">Official source reference (optional with document)</Label><Input id="source" name="source" maxlength={1000} />
 <Label for="evidence">Supporting JPEG (optional with reference, up to 1.2 MB)</Label><Input id="evidence" type="file" name="evidence" accept="image/jpeg" />
-<Label for="notes">Verification notes (optional unless approving)</Label><Textarea id="notes" name="notes" required={decision === "approve"} maxlength={4000} />
 {/if}
+<Label for="notes">Internal notes (optional{review.proposal ? ", required when approving" : ""})</Label><Textarea id="notes" name="notes" required={review.proposal && decision === "approve"} maxlength={4000} />
 <h3 id="decision" class="font-semibold">{review.proposal ? "Business verification" : "Combined decision"}</h3>
 <RadioGroup.Root aria-labelledby="decision" name="decision" required bind:value={decision}>
 {#each decisions as item (item.value)}
@@ -295,11 +265,27 @@ Resolution: {candidate.reason}
 {/if}
 <Label for="summary">{decision === "reject" ? "Explanation" : "Summary (optional)"}</Label>
 <Textarea id="summary" name="summary" required={decision === "reject"} />
-{#if form && "message" in form}<p role="alert">{form.message}</p>{/if}
 {#key decision}
 <div class="flex gap-2"><Checkbox id="confirm" name="confirm" required disabled={!decision} /><Label for="confirm">{review.proposal ? "Confirm this host decision" : "Confirm this decision for company legitimacy and representative authority"}</Label></div>
 {/key}
-<Button type="submit" disabled={pending || !decision} aria-busy={pending}>{pending ? "Recording…" : "Record decision"}</Button>
+<Button type="submit" disabled={pending !== "" || !decision} aria-busy={pending === "decision"}>{pending === "decision" ? "Recording…" : "Record decision"}</Button>
 </form>
+
+<div class="grid gap-4 border-t border-border pt-4 md:grid-cols-2">
+<form method="POST" action={`?reference=${encodeURIComponent(review.reference)}`} class="grid gap-2" use:enhance={noteHandler("note")}>
+<Input type="hidden" name="intent" value="note" />
+<Input type="hidden" name="reference" value={review.reference} />
+<Label for="review-note">Internal note (not shown to applicant)</Label>
+<Textarea id="review-note" name="text" maxlength={4000} required />
+<Button type="submit" variant="outline" disabled={pending !== ""} aria-busy={pending === "note"}>{pending === "note" ? "Saving…" : "Save internal note"}</Button>
+</form>
+<form method="POST" action={`?reference=${encodeURIComponent(review.reference)}`} class="grid gap-2" use:enhance={noteHandler("clarify")}>
+<Input type="hidden" name="intent" value="clarify" />
+<Input type="hidden" name="reference" value={review.reference} />
+<Label for="review-clarify">Clarification to applicant</Label>
+<Textarea id="review-clarify" name="text" maxlength={1000} required />
+<Button type="submit" variant="outline" disabled={pending !== ""} aria-busy={pending === "clarify"}>{pending === "clarify" ? "Sending…" : "Send clarification"}</Button>
+</form>
+</div>
 </section>
 </RoleHomeShell>

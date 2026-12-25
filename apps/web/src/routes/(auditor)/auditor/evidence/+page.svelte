@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
+	import type { SubmitFunction } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+	import { toast } from "svelte-sonner";
 
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -9,7 +11,18 @@
 	import { Label } from "#lib/components/ui/label/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
+	import {
+		companyOptionsFrom,
+		evidenceApplicabilityLabel,
+		evidenceApplicabilityOptions,
+		evidenceFormatLabel,
+		evidenceFormatOptions,
+		evidencePreviewHref,
+		evidenceStatusLabel,
+		ruleOptionsFrom,
+	} from "#lib/features/company/evidence/presentation.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
 
@@ -20,93 +33,35 @@
 
 	const desk = $derived(data.desk);
 	const review = $derived(data.review);
-
-	const statusLabel = (value: string) => {
-		switch (value) {
-			case "awaiting_evidence": {
-				return "Awaiting evidence";
-			}
-
-			case "correction_review": {
-				return "Correction under review";
-			}
-
-			case "correction_window": {
-				return "Correction window";
-			}
-
-			case "current": {
-				return "Current";
-			}
-
-			case "grace_period": {
-				return "Renewal grace period";
-			}
-
-			case "optional": {
-				return "Optional";
-			}
-
-			case "restricted": {
-				return "Restricted";
-			}
-
-			case "under_review": {
-				return "Under review";
-			}
-
-			default: {
-				return value;
-			}
-		}
-	};
-
-	const applicabilityLabel = (value: string) => {
-		if (value === "all") {
-			return "All companies";
-		}
-
-		if (value === "existing_company") {
-			return "Existing companies";
-		}
-
-		return "New applications";
-	};
-
-	const formatOptions = [
-		{ label: "JPEG", value: "JPEG" },
-		{ label: "PNG", value: "PNG" },
-		{ label: "JPEG and PNG", value: "JPEG,PNG" },
-	];
-
-	const applicabilityOptions = [
-		{ label: "New applications", value: "new_application" },
-		{ label: "Existing companies", value: "existing_company" },
-		{ label: "All companies", value: "all" },
-	];
-
-	const companyOptions = $derived(
-		desk.companies.map((company) => ({
-			label: company.name,
-			value: company.id,
-		}))
-	);
-
-	const ruleOptions = $derived(
-		desk.ruleOptions.map((rule) => ({
-			label: `${rule.name} version ${rule.version}`,
-			value: rule.id,
-		}))
-	);
+	const formatOptions = evidenceFormatOptions;
+	const applicabilityOptions = evidenceApplicabilityOptions;
+	const companyOptions = $derived(companyOptionsFrom(desk.companies));
+	const ruleOptions = $derived(ruleOptionsFrom(desk.ruleOptions));
 
 	const previewUrl = $derived(
 		review === null
 			? ""
-			: `${resolve("auditor/evidence/preview")}?${new URLSearchParams({
-					reference: review.reference,
-					revision: String(review.submission.revision),
-				})}`
+			: evidencePreviewHref(
+					resolve("auditor/evidence/preview"),
+					review.reference,
+					review.submission.revision
+				)
 	);
+
+	const runAction: (name: string) => SubmitFunction =
+		(name) =>
+		() => {
+			pending = name;
+
+			return async ({ update }) => {
+				const outcome = await settle(() => update({ reset: false }));
+				pending = "";
+
+				if (!outcome.ok) {
+					toast.error("The evidence action could not be completed. Try again.");
+				}
+			};
+		};
 </script>
 
 <svelte:head>
@@ -124,7 +79,16 @@
 			</p>
 		</div>
 
-		{#if form?.message}
+		{#if form?.error}
+			<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
+			{#if "fieldErrors" in form && form.fieldErrors}
+				<ul role="alert" class="list-disc pl-5 text-sm text-state-danger-ink">
+					{#each Object.entries(form.fieldErrors) as [field, text] (field)}
+						<li>{text}</li>
+					{/each}
+				</ul>
+			{/if}
+		{:else if form?.message}
 			<p role={form.ok ? "status" : "alert"}>{form.message}</p>
 		{/if}
 
@@ -178,7 +142,7 @@
 						<p><strong>Instructions:</strong> {review.rule.instructions}</p>
 						<p>
 							<strong>Allowed formats:</strong>
-							{review.rule.formats} · <strong>Size limit:</strong>
+							{evidenceFormatLabel(review.rule.formats)} · <strong>Size limit:</strong>
 							{review.rule.maxKb} KB
 						</p>
 						<p>
@@ -195,13 +159,7 @@
 					method="POST"
 					action="?/approve"
 					class="grid gap-2"
-					use:enhance={() => {
-						pending = "approve";
-						return async ({ update }) => {
-							pending = "";
-							await update({ reset: false });
-						};
-					}}
+					use:enhance={runAction("approve")}
 				>
 					<Input type="hidden" name="id" value={review.obligationId} />
 					<Input type="hidden" name="version" value={review.obligationVersion} />
@@ -223,13 +181,7 @@
 					method="POST"
 					action="?/correction"
 					class="grid gap-2"
-					use:enhance={() => {
-						pending = "correction";
-						return async ({ update }) => {
-							pending = "";
-							await update({ reset: false });
-						};
-					}}
+					use:enhance={runAction("correction")}
 				>
 					<Input type="hidden" name="id" value={review.obligationId} />
 					<Input type="hidden" name="version" value={review.obligationVersion} />
@@ -249,6 +201,45 @@
 						{pending === "correction" ? "Returning…" : "Return for correction"}
 					</Button>
 				</form>
+
+				<div class="grid gap-4 border-t border-border pt-4 md:grid-cols-2">
+					<form
+						method="POST"
+						action={`?/note&reference=${encodeURIComponent(review?.reference ?? "")}`}
+						class="grid gap-2"
+						use:enhance={runAction("note")}
+					>
+						<Input type="hidden" name="reference" value={review.reference} />
+						<Label for="renewal-note">Internal note (not shown to applicant)</Label>
+						<Textarea id="renewal-note" name="text" maxlength={4000} required />
+						<Button
+							type="submit"
+							variant="outline"
+							disabled={pending !== ""}
+							aria-busy={pending === "note"}
+						>
+							{pending === "note" ? "Saving…" : "Save internal note"}
+						</Button>
+					</form>
+					<form
+						method="POST"
+						action={`?/clarify&reference=${encodeURIComponent(review?.reference ?? "")}`}
+						class="grid gap-2"
+						use:enhance={runAction("clarify")}
+					>
+						<Input type="hidden" name="reference" value={review.reference} />
+						<Label for="renewal-clarify">Clarification to representative</Label>
+						<Textarea id="renewal-clarify" name="text" maxlength={1000} required />
+						<Button
+							type="submit"
+							variant="outline"
+							disabled={pending !== ""}
+							aria-busy={pending === "clarify"}
+						>
+							{pending === "clarify" ? "Sending…" : "Send clarification"}
+						</Button>
+					</form>
+				</div>
 			</section>
 		{/if}
 
@@ -260,13 +251,7 @@
 				method="POST"
 				action="?/define"
 				class="grid min-w-0 gap-4 md:grid-cols-2"
-				use:enhance={() => {
-					pending = "define";
-					return async ({ update }) => {
-						pending = "";
-						await update({ reset: false });
-					};
-				}}
+				use:enhance={runAction("define")}
 			>
 				<div class="grid gap-2">
 					<Label for="name">Requirement name</Label>
@@ -388,13 +373,7 @@
 					method="POST"
 					action="?/request"
 					class="grid min-w-0 gap-4 md:grid-cols-3 md:items-end"
-					use:enhance={() => {
-						pending = "request";
-						return async ({ update }) => {
-							pending = "";
-							await update({ reset: false });
-						};
-					}}
+					use:enhance={runAction("request")}
 				>
 					<div class="grid gap-2">
 						<Label for="companyId">Company</Label>
@@ -447,7 +426,7 @@
 							{item.company} · {item.rule.name} version {item.rule.version}
 						</h3>
 						<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-							{statusLabel(item.status)}
+							{evidenceStatusLabel(item.status)}
 						</span>
 					</div>
 					<p>
@@ -501,11 +480,11 @@
 			{#each desk.rules as rule (rule.id)}
 				<article class="grid gap-1 border-t py-3 text-sm">
 					<h3 class="font-semibold">
-						{rule.name} version {rule.version} · {applicabilityLabel(rule.applicability)}
+						{rule.name} version {rule.version} · {evidenceApplicabilityLabel(rule.applicability)}
 					</h3>
 					<p>{rule.instructions}</p>
 					<p>
-						Formats: {rule.formats} · Limit: {rule.maxKb} KB · Expiry tracked:
+						Formats: {evidenceFormatLabel(rule.formats)} · Limit: {rule.maxKb} KB · Expiry tracked:
 						{rule.trackExpiry ? "Yes" : "No"} · Required:
 						{rule.required ? "Yes" : "No"} · Organization types:
 						{rule.organizationTypes}

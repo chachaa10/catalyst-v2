@@ -6,6 +6,13 @@
   import { Label } from "#lib/components/ui/label/index.js";
   import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import {
+    authorityActionLabel,
+    authorityChange,
+    authorityFieldOptions,
+    authorityValueLimit,
+  } from "#lib/features/role-home/authority-presentation.ts";
+  import { settle } from "#lib/settle.ts";
 
   interface Host {
     address: string;
@@ -23,58 +30,19 @@
   let { host, student }: Props = $props();
   let pending = $state("");
   let selectedField = $state("address");
+  let localError = $state("");
 
-  const change = $derived(student || host.own);
+  const change = $derived(authorityChange(student, host.own));
+  const options = $derived(authorityFieldOptions(student));
+  const valueLimit = $derived(authorityValueLimit(selectedField));
 
-  const options = $derived(
-    student
-      ? [
-          { label: "Registered address", value: "address" },
-          { label: "Legal name", value: "registeredName" },
-        ]
-      : [
-          { label: "Registered address", value: "address" },
-          { label: "Legal name", value: "registeredName" },
-          { label: "Representative name", value: "fullName" },
-          { label: "Job title", value: "jobTitle" },
-          { label: "Account email", value: "email" },
-        ]
+  const actionLabel = $derived(
+    authorityActionLabel({
+      change,
+      pending,
+      represented: host.represented,
+    })
   );
-
-  const valueLimitFor = (field: string) => {
-    if (field === "address") {
-      return 500;
-    }
-
-    if (field === "registeredName") {
-      return 255;
-    }
-
-    if (field === "fullName") {
-      return 150;
-    }
-
-    if (field === "email") {
-      return 254;
-    }
-
-    return 100;
-  };
-
-  const valueLimit = $derived(valueLimitFor(selectedField));
-
-  const actionLabel = $derived.by(() => {
-    if (pending === "submit") {
-      return "Submitting…";
-    }
-
-    if (change) {
-      return "Submit correction";
-    }
-
-    return host.represented ? "Request replacement" : "Claim company";
-  });
-
 </script>
 
 <article class="grid gap-3 border-t pt-4">
@@ -87,9 +55,14 @@
       class="grid gap-2"
       use:enhance={() => {
         pending = "verify";
+        localError = "";
         return async ({ update }) => {
+          const outcome = await settle(() => update({ reset: false }));
           pending = "";
-          await update();
+
+          if (!outcome.ok) {
+            localError = "Could not send the verification code. Try again.";
+          }
         };
       }}
     >
@@ -118,9 +91,14 @@
     class="grid min-w-0 gap-3"
     use:enhance={() => {
       pending = "submit";
+      localError = "";
       return async ({ update }) => {
+        const outcome = await settle(() => update({ reset: false }));
         pending = "";
-        await update();
+
+        if (!outcome.ok) {
+          localError = "Could not submit the request. Try again.";
+        }
       };
     }}
   >
@@ -194,6 +172,9 @@
       accept="image/jpeg"
       required
     />
+    {#if localError}
+      <p role="alert" class="text-sm text-state-danger-ink">{localError}</p>
+    {/if}
     <Button
       type="submit"
       disabled={pending !== ""}

@@ -5,60 +5,20 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import { Label } from "#lib/components/ui/label/index.js";
+	import {
+		acceptForFormats,
+		evidenceStatusLabel,
+	} from "#lib/features/company/evidence/presentation.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
+	import { settle } from "#lib/settle.ts";
 
 	import type { PageProps } from "./$types";
 
 	let { data, form }: PageProps = $props();
 	let pending = $state("");
+	let actionError = $state("");
 
 	const desk = $derived(data.desk);
-
-	const statusLabel = (value: string) => {
-		switch (value) {
-			case "awaiting_evidence": {
-				return "Awaiting evidence";
-			}
-
-			case "correction_review": {
-				return "Correction under review";
-			}
-
-			case "correction_window": {
-				return "Correction window";
-			}
-
-			case "current": {
-				return "Current";
-			}
-
-			case "grace_period": {
-				return "Renewal grace period";
-			}
-
-			case "optional": {
-				return "Optional";
-			}
-
-			case "restricted": {
-				return "Restricted";
-			}
-
-			case "under_review": {
-				return "Under review";
-			}
-
-			default: {
-				return value;
-			}
-		}
-	};
-
-	const acceptFor = (formats: string) =>
-		formats
-			.split(",")
-			.map((format) => (format === "PNG" ? "image/png" : "image/jpeg"))
-			.join(",");
 </script>
 
 <svelte:head>
@@ -75,7 +35,19 @@
 			</p>
 		</div>
 
-		{#if form?.message}
+		{#if actionError}
+			<p role="alert" class="text-sm text-state-danger-ink">{actionError}</p>
+		{/if}
+		{#if form?.error}
+			<p role="alert" class="text-sm text-state-danger-ink">{form.error}</p>
+			{#if "fieldErrors" in form && form.fieldErrors}
+				<ul role="alert" class="list-disc pl-5 text-sm text-state-danger-ink">
+					{#each Object.entries(form.fieldErrors) as [field, text] (field)}
+						<li>{text}</li>
+					{/each}
+				</ul>
+			{/if}
+		{:else if form?.message}
 			<p role={form.ok ? "status" : "alert"}>{form.message}</p>
 		{/if}
 
@@ -86,7 +58,7 @@
 						{item.company} · {item.rule.name} version {item.rule.version}
 					</h3>
 					<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-						{statusLabel(item.status)}
+						{evidenceStatusLabel(item.status)}
 					</span>
 				</div>
 				<p><strong>Instructions:</strong> {item.rule.instructions}</p>
@@ -132,9 +104,14 @@
 						class="grid min-w-0 gap-3 rounded border p-3"
 						use:enhance={() => {
 							pending = item.id;
+							actionError = "";
 							return async ({ update }) => {
+								const outcome = await settle(() => update({ reset: false }));
 								pending = "";
-								await update({ reset: false });
+
+								if (!outcome.ok) {
+									actionError = "Could not submit the evidence. Try again.";
+								}
 							};
 						}}
 					>
@@ -148,7 +125,7 @@
 								id={`evidence-file-${item.id}`}
 								name="image"
 								type="file"
-								accept={acceptFor(item.rule.formats)}
+								accept={acceptForFormats(item.rule.formats)}
 								required
 							/>
 							<p class="text-xs text-muted-foreground">

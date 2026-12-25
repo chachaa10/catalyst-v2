@@ -14,13 +14,16 @@
   }
 
   interface Props {
+    error?: string | undefined;
+    fieldErrors?: Record<string, string> | undefined;
     hosts: Host[];
     message: string;
     query: string;
     student: boolean;
   }
 
-  let { hosts, message, query, student }: Props = $props();
+  let { error, fieldErrors, hosts, message, query, student }: Props =
+    $props();
 </script>
 
 <section class="grid min-w-0 gap-5 wrap-anywhere">
@@ -32,8 +35,18 @@
     the request.
   </p>
 
-  {#if message}
+  {#if error}
+    <p role="alert" class="text-sm text-state-danger-ink">{error}</p>
+  {:else if message}
     <p role="status">{message}</p>
+  {/if}
+
+  {#if Object.keys(fieldErrors ?? {}).length > 0}
+    <ul role="alert" class="list-disc pl-5 text-sm text-state-danger-ink">
+      {#each Object.entries(fieldErrors ?? {}) as [field, text] (field)}
+        <li>{text}</li>
+      {/each}
+    </ul>
   {/if}
 
   {#if !hosts.some((host) => host.own)}
