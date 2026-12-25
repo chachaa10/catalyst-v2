@@ -77,7 +77,10 @@ export interface SeededAuthRoleUser extends AuthRoleUser {
   id: bigint;
 }
 
-export const seedAuthRolesFixture = async (databaseUrl: string) => {
+export const seedAuthRolesFixture = async (
+  databaseUrl: string,
+  roleUsers: readonly AuthRoleUser[] = AUTH_ROLE_USERS
+) => {
   const url = guardE2eDatabase(databaseUrl);
   const db = createPrismaClient({ DATABASE_URL: url });
 
@@ -94,7 +97,7 @@ export const seedAuthRolesFixture = async (databaseUrl: string) => {
   });
 
   const users = await Promise.all(
-    AUTH_ROLE_USERS.map(async (entry) => {
+    roleUsers.map(async (entry) => {
       const name = deriveDisplayName({
         givenName: entry.givenName,
         surname: entry.surname,
