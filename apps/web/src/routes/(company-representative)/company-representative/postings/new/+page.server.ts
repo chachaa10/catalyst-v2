@@ -53,7 +53,10 @@ export const actions = {
 
       const failure = diagnose(result.error);
 
-      return fail(failure.status ?? 500, { error: failure.message });
+      return fail(failure.status ?? 500, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
+      });
     }
 
     return {

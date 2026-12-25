@@ -2,6 +2,12 @@ export const postingStatuses = ["draft", "published", "closed"] as const;
 
 export type PostingStatus = (typeof postingStatuses)[number];
 
+export const postingStatusLabels: Record<PostingStatus, string> = {
+  closed: "Closed",
+  draft: "Draft",
+  published: "Published",
+};
+
 export const postingTakedownCategories = [
   "misleading_information",
   "inappropriate_content",

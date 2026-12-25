@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from "$app/paths";
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
+	import { toast } from "svelte-sonner";
 
 	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -20,68 +21,25 @@
 	import type { PageProps } from "./$types";
 
 	let { data, form }: PageProps = $props();
+	let toasted = $state("");
 
 	const company = $derived(data.company);
 	const archived = $derived(company.status === "archived");
 
-	const statusLabel = (status: string) => {
-		const match = Object.entries(data.statusLabels).find(
-			([key]) => key === status
-		);
-
-		return match?.[1] ?? status;
-	};
-
-	const statusTone = $derived.by(() => {
-		if (company.status === "verified") {
-			return "success" as const;
-		}
-
-		if (company.status === "rejected") {
-			return "danger" as const;
-		}
-
+	$effect(() => {
 		if (
-			company.status === "pending_verification" ||
-			company.status === "needs_revision"
+			form?.ok &&
+			"message" in form &&
+			form.message &&
+			form.message.length > 0 &&
+			toasted !== form.message
 		) {
-			return "warning" as const;
+			toasted = form.message;
+			toast.success(archived ? "Company archived" : "Company restored", {
+				description: form.message,
+			});
 		}
-
-		return "neutral" as const;
 	});
-
-	const restrictions = $derived([
-		...(company.suspended ? ["Suspended"] : []),
-		...(company.postingTakedowns > 0
-			? [`${company.postingTakedowns} active posting takedown${company.postingTakedowns === 1 ? "" : "s"}`]
-			: []),
-		...(company.evidenceRestricted ? ["Evidence restricted"] : []),
-	]);
-
-	const gapSummary = $derived(
-		company.evidenceGaps
-			.map((gap: { name: string; reason: string }) => `${gap.name} (${gap.reason})`)
-			.join(", ")
-	);
-
-	const restoreDescription = $derived(
-		company.evidenceGaps.length > 0
-			? `Restoring ${company.name} requests only missing, expired, or outdated evidence: ${gapSummary}. Separate restrictions remain in place.`
-			: `Restoring ${company.name} reuses the previous approval because all applicable evidence is valid. Separate restrictions remain in place.`
-	);
-
-	const formatDate = (value: string | null) => {
-		if (value === null) {
-			return "Not recorded";
-		}
-
-		return new Intl.DateTimeFormat("en-PH", {
-			dateStyle: "medium",
-			timeStyle: "short",
-			timeZone: "Asia/Manila",
-		}).format(new Date(value));
-	};
 </script>
 
 <svelte:head>
@@ -105,17 +63,19 @@
 			</div>
 		</div>
 
-		{#if form?.ok && form.message}
-			<Alert>
-				<AlertTitle>
-					{archived ? "Company archived" : "Company restored"}
-				</AlertTitle>
-				<AlertDescription>{form.message}</AlertDescription>
-			</Alert>
-		{:else if form?.error}
+		{#if form && "error" in form && form.error}
 			<Alert variant="destructive">
 				<AlertTitle>Action not completed</AlertTitle>
-				<AlertDescription>{form.error}</AlertDescription>
+				<AlertDescription>
+					<p>{form.error}</p>
+					{#if "fieldErrors" in form && form.fieldErrors}
+						<ul class="mt-2 list-disc pl-5">
+							{#each Object.entries(form.fieldErrors) as [field, text] (field)}
+								<li>{text}</li>
+							{/each}
+						</ul>
+					{/if}
+				</AlertDescription>
 			</Alert>
 		{/if}
 
@@ -123,28 +83,24 @@
 			<CardHeader>
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<h2 class="text-lg leading-6 font-semibold">Company status</h2>
-					<StatusBadge label={statusLabel(company.status)} tone={statusTone} />
+					<StatusBadge label={company.statusLabel} tone={company.statusTone} />
 				</div>
 			</CardHeader>
 			<CardContent>
 				<dl class="grid gap-3 text-sm sm:grid-cols-2">
 					<div>
 						<dt class="text-muted-foreground">Last recruitment activity</dt>
-						<dd class="font-medium">
-							{company.lastRecruitmentActivityAt === null
-								? "No recruitment activity yet"
-								: formatDate(company.lastRecruitmentActivityAt)}
-						</dd>
+						<dd class="font-medium">{data.lastActivityLabel}</dd>
 					</div>
 					<div>
 						<dt class="text-muted-foreground">Verified</dt>
-						<dd class="font-medium">{formatDate(company.verifiedAt)}</dd>
+						<dd class="font-medium">{data.verifiedAtLabel}</dd>
 					</div>
 					{#if archived}
 						<div>
 							<dt class="text-muted-foreground">Archived</dt>
 							<dd class="font-medium">
-								{formatDate(company.archivedAt)}
+								{data.archivedAtLabel}
 								{#if company.archivedByName}
 									by {company.archivedByName}
 								{/if}
@@ -166,10 +122,10 @@
 					<div class="sm:col-span-2">
 						<dt class="text-muted-foreground">Separate restrictions</dt>
 						<dd class="mt-1 flex flex-wrap gap-2">
-							{#if restrictions.length === 0}
+							{#if company.restrictions.length === 0}
 								<span class="text-muted-foreground">No separate restrictions recorded.</span>
 							{:else}
-								{#each restrictions as restriction (restriction)}
+								{#each company.restrictions as restriction (restriction)}
 									<span class="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground">
 										{restriction}
 									</span>
@@ -206,7 +162,7 @@
 							action="?/restore"
 							label="Restore company"
 							title={`Restore ${company.name}`}
-							description={restoreDescription}
+							description={data.restoreDescription}
 							submitLabel="Restore company"
 							reasonLabel="Restoration reason"
 							reasonRequired
@@ -266,7 +222,7 @@
 								<div class="flex flex-wrap items-center justify-between gap-2">
 									<p class="text-sm font-medium">{row.actionLabel}</p>
 									<time class="text-xs text-muted-foreground" datetime={row.createdAt}>
-										{formatDate(row.createdAt)}
+										{row.createdAtLabel}
 									</time>
 								</div>
 								<p class="mt-1 text-sm text-muted-foreground">
@@ -278,9 +234,9 @@
 								{#if row.reason}
 									<p class="mt-1 text-sm">Reason: {row.reason}</p>
 								{/if}
-								{#if row.value}
+								{#if row.valueLabel}
 									<p class="mt-1 text-sm text-muted-foreground">
-										State: {statusLabel(row.value)}
+										State: {row.valueLabel}
 									</p>
 								{/if}
 							</li>
