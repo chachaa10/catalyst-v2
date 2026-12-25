@@ -12,11 +12,20 @@ export interface VerificationNoticeRecipient {
   readonly role: string;
 }
 
+export type VerificationNoticeKind =
+  | "assigned_review"
+  | "automatic_release"
+  | "decision"
+  | "inactivity_reminder"
+  | "interview_cancelled"
+  | "resubmission"
+  | "vacancy";
+
 export interface VerificationNoticeEvent {
   readonly body: string;
   readonly dedupeKey?: string;
   readonly external?: boolean;
-  readonly kind?: "interview_cancelled";
+  readonly kind?: VerificationNoticeKind;
   readonly recipient: VerificationNoticeRecipient;
   readonly relatedId: string | null;
   readonly relatedType: string | null;
