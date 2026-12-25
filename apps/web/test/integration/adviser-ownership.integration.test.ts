@@ -20,6 +20,7 @@ import {
   requestClearance,
 } from "@catalyst-v2/core/placements";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -531,7 +532,7 @@ describe("program and term adviser ownership, handoff and continuity", () => {
     });
   });
 
-  it("requires a reason for handoff, transfers placements, notifies both advisers and students, and blocks stale decisions", async () => {
+  it("hands off unfinished internal and external placements without changing completed records", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await makeBase(db);
 
@@ -565,7 +566,7 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         slug: "handoff-student",
       });
 
-      await run(
+      const externalClearance = await run(
         requestClearance({
           actor: actorFor(base.institutionId, student, "student"),
           evidence: await clearanceEvidence(db, student.id, "handoff"),
@@ -573,9 +574,156 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const placementBefore = await db.placement.findFirst({
-        where: { studentId: student.id },
+      const externalPlacement = await db.placement.findFirstOrThrow({
+        where: { source: "external", studentId: student.id },
       });
+
+      const internalSection = await makeSection(
+        db,
+        base.bsce,
+        "B",
+        base.term.id
+      );
+
+      const internal = await makeEnrolledStudent(db, base, internalSection, {
+        studentCode: "20260005",
+        slug: "handoff-internal",
+      });
+
+      const internalPlacement = await db.placement.create({
+        data: {
+          adviserId: formerAdviser.id,
+          companyId: base.company.id,
+          enrollmentId: internal.enrollment.id,
+          positionTitle: "OJT Intern",
+          programId: base.bsce.id,
+          requiredHoursSnapshot: base.bsce.requiredHoursDefault,
+          sectionId: internalSection.id,
+          slug: "handoff-internal-placement",
+          source: "internal",
+          status: "pending_requirements",
+          studentId: internal.student.id,
+        },
+      });
+
+      const internalRequirement = await db.requirement.create({
+        data: {
+          createdById: internal.student.id,
+          name: "Clearance folder",
+          scopeProgramId: base.bsce.id,
+          scopeSectionId: internalSection.id,
+          scopeTermId: base.term.id,
+          slug: "clearance-folder-handoff-internal",
+          stage: "pre_deployment",
+        },
+      });
+
+      const internalClearance = await db.documentSubmission.create({
+        data: {
+          placementId: internalPlacement.id,
+          requirementId: internalRequirement.id,
+          slug: "handoff-internal-clearance",
+          status: "submitted",
+          studentId: internal.student.id,
+        },
+      });
+
+      const acceptance = await makeFile(
+        db,
+        "handoff-internal-acceptance",
+        internal.student.id
+      );
+
+      await db.documentSubmissionVersion.create({
+        data: {
+          fileId: acceptance.id,
+          slug: "handoff-internal-clearance-v1",
+          submissionId: internalClearance.id,
+          submissionNotes: "kind=company_acceptance&revision=1",
+          uploadedById: internal.student.id,
+          versionNo: 1,
+        },
+      });
+
+      const closedSection = await makeSection(db, base.bsce, "C", base.term.id);
+
+      const closed = await makeEnrolledStudent(db, base, closedSection, {
+        studentCode: "20260006",
+        slug: "handoff-completed",
+      });
+
+      const closedClearance = await run(
+        requestClearance({
+          actor: actorFor(base.institutionId, closed.student, "student"),
+          evidence: await clearanceEvidence(
+            db,
+            closed.student.id,
+            "handoff-completed"
+          ),
+          outsideHost,
+        })
+      );
+
+      const formerActor = actorFor(
+        base.institutionId,
+        formerAdviser,
+        "adviser"
+      );
+
+      const incomingActor = actorFor(
+        base.institutionId,
+        nextAdviser,
+        "adviser"
+      );
+
+      const clear = {
+        decision: "clear" as const,
+        endsAt: "2026-12-01",
+        expectedRevision: 1,
+        startsAt: "2026-09-01",
+        supervisorName: "Dana Supervisor",
+      };
+
+      await run(
+        decideClearance({
+          ...clear,
+          actor: formerActor,
+          clearanceId: closedClearance.id,
+        })
+      );
+
+      const closedPlacement = await db.placement.findFirstOrThrow({
+        where: { studentId: closed.student.id },
+      });
+
+      await db.placement.update({
+        data: {
+          carryOverMinutes: 120,
+          completedAt: new Date("2026-12-02T12:00:00Z"),
+          officialCompletionDate: new Date("2026-12-02"),
+          status: "completed",
+        },
+        where: { id: closedPlacement.id },
+      });
+
+      const readCompletedRecord = async () =>
+        await db.placement.findUniqueOrThrow({
+          include: {
+            documentSubmissions: {
+              include: {
+                documentSubmissionVersions: {
+                  include: { file: true },
+                  orderBy: { id: "asc" },
+                },
+              },
+              orderBy: { id: "asc" },
+            },
+          },
+          where: { id: closedPlacement.id },
+        });
+
+      const completedBefore = await readCompletedRecord();
+      const [approvedClearance] = completedBefore.documentSubmissions;
 
       const missingReason = await run(
         outcomeOf(
@@ -605,72 +753,138 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         where: { slug: handoff.id },
       });
 
-      const placementAfter = await db.placement.findFirst({
-        where: { studentId: student.id },
-      });
-
-      const notices = await db.notification.findMany({
+      const unfinishedAfter = await db.placement.findMany({
         orderBy: { id: "asc" },
+        select: { adviserId: true, source: true },
+        where: { id: { in: [externalPlacement.id, internalPlacement.id] } },
       });
-
-      const audits = await db.auditLog.findMany({
-        orderBy: { id: "asc" },
-      });
-
-      const recipients = new Set(
-        notices.map((notice) => String(notice.recipientId))
-      );
 
       expect({
-        beforeAdviserId: String(placementBefore?.adviserId),
+        completedAdviser: completedBefore.adviserId,
+        completedApproval: {
+          hasApprovedVersion: (approvedClearance?.approvedVersionId ?? 0n) > 0n,
+          reviewedById: approvedClearance?.reviewedById,
+          status: approvedClearance?.status,
+        },
         missingReason: missingReason.code,
-        oldStatus: storedOld?.status,
-        newAdviserId: String(storedNew?.adviserId),
-        newSectionId: storedNew?.sectionId,
-        newStatus: storedNew?.status,
-        afterAdviserId: String(placementAfter?.adviserId),
-        notifiedFormer: recipients.has(String(formerAdviser.id)),
-        notifiedNext: recipients.has(String(nextAdviser.id)),
-        notifiedStudent: recipients.has(String(student.id)),
-        handoffAudited: audits.some((event) =>
-          event.action.includes("handoff")
-        ),
+        newAssignment: {
+          adviserId: storedNew?.adviserId,
+          sectionId: storedNew?.sectionId,
+          status: storedNew?.status,
+        },
+        oldAssignmentStatus: storedOld?.status,
+        unfinishedAdvisersBefore: [
+          externalPlacement.adviserId,
+          internalPlacement.adviserId,
+        ],
+        unfinishedAfter,
       }).toStrictEqual({
-        beforeAdviserId: String(formerAdviser.id),
+        completedAdviser: formerAdviser.id,
+        completedApproval: {
+          hasApprovedVersion: true,
+          reviewedById: formerAdviser.id,
+          status: "approved",
+        },
         missingReason: "VALIDATION",
-        oldStatus: "superseded",
-        newAdviserId: String(nextAdviser.id),
-        newSectionId: null,
-        newStatus: "active",
-        afterAdviserId: String(nextAdviser.id),
-        notifiedFormer: true,
-        notifiedNext: true,
-        notifiedStudent: true,
-        handoffAudited: true,
+        newAssignment: {
+          adviserId: nextAdviser.id,
+          sectionId: null,
+          status: "active",
+        },
+        oldAssignmentStatus: "superseded",
+        unfinishedAdvisersBefore: [formerAdviser.id, formerAdviser.id],
+        unfinishedAfter: [
+          { adviserId: nextAdviser.id, source: "external" },
+          { adviserId: nextAdviser.id, source: "internal" },
+        ],
       });
 
-      const submission =
-        placementAfter === null
-          ? null
-          : await db.documentSubmission.findFirst({
-              where: { placementId: placementAfter.id },
-            });
+      await expect(readCompletedRecord()).resolves.toStrictEqual(
+        completedBefore
+      );
 
-      const staleDecision = await run(
+      const notices = await db.notification.findMany({
+        where: { subjectSlug: handoff.id, subjectType: "adviser_assignment" },
+      });
+
+      const handoffAudit = await db.auditLog.findFirst({
+        where: { action: "program_adviser.handoff", entitySlug: handoff.id },
+      });
+
+      const transferAudits = await db.auditLog.findMany({
+        where: { action: "placement.adviser_transferred" },
+      });
+
+      expect({
+        handoffAudit: handoffAudit?.newValues,
+        noticeCount: notices.length,
+        recipients: new Set(notices.map((notice) => notice.recipientId)),
+        transferAuditCount: transferAudits.length,
+        transferAuditTargets: new Set(
+          transferAudits.map((event) => event.entitySlug)
+        ),
+      }).toStrictEqual({
+        handoffAudit: {
+          fromAdviserId: String(formerAdviser.id),
+          outcome: "done",
+          previousAssignmentId: original.id,
+          programCode: base.bsce.slug,
+          termCode: base.term.slug,
+          toAdviserId: String(nextAdviser.id),
+          transferredPlacements: 2,
+        },
+        noticeCount: 4,
+        recipients: new Set([
+          formerAdviser.id,
+          nextAdviser.id,
+          student.id,
+          internal.student.id,
+        ]),
+        transferAuditCount: 2,
+        transferAuditTargets: new Set([
+          externalPlacement.slug,
+          internalPlacement.slug,
+        ]),
+      });
+
+      const unfinishedClearanceIds = [
+        externalClearance.id,
+        internalClearance.slug,
+      ];
+
+      const formerDecisions = await run(
+        Effect.forEach((clearanceId: string) =>
+          outcomeOf(
+            decideClearance({ ...clear, actor: formerActor, clearanceId })
+          )
+        )([...unfinishedClearanceIds, closedClearance.id])
+      );
+
+      const incomingDecisions = await run(
+        Effect.forEach((clearanceId: string) =>
+          decideClearance({ ...clear, actor: incomingActor, clearanceId })
+        )(unfinishedClearanceIds)
+      );
+
+      const incomingClosedDecision = await run(
         outcomeOf(
           decideClearance({
-            actor: actorFor(base.institutionId, formerAdviser, "adviser"),
-            clearanceId: submission?.slug ?? "",
-            decision: "clear",
-            endsAt: "2026-12-01",
-            expectedRevision: 1,
-            startsAt: "2026-09-01",
-            supervisorName: "Dana Supervisor",
+            ...clear,
+            actor: incomingActor,
+            clearanceId: closedClearance.id,
           })
         )
       );
 
-      expect(staleDecision.code).not.toBe("ok");
+      expect({
+        formerCodes: formerDecisions.map((decision) => decision.code),
+        incomingClosedCode: incomingClosedDecision.code,
+        incomingDecidedIds: incomingDecisions.map((decision) => decision.id),
+      }).toStrictEqual({
+        formerCodes: ["NOT_FOUND", "NOT_FOUND", "CONFLICT"],
+        incomingClosedCode: "NOT_FOUND",
+        incomingDecidedIds: unfinishedClearanceIds,
+      });
     });
   });
 

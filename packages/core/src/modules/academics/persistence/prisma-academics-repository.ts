@@ -1684,13 +1684,26 @@ const loadHandoffContext = async (
   };
 };
 
-const dependentPlacementsFor = async (tx: Tx, existing: TxAssignment) => {
+const transferDependentPlacements = async (
+  tx: Tx,
+  existing: TxAssignment,
+  nextAdviserId: bigint
+) => {
   const where: Prisma.PlacementWhereInput = {
     adviserId: existing.adviserId,
     OR: [
       { enrollment: { termId: existing.termId } },
       { section: { termId: existing.termId } },
     ],
+    status: {
+      in: [
+        "pending_requirements",
+        "pending_deployment",
+        "active",
+        "inactive",
+        "pending_completion_review",
+      ],
+    },
   };
 
   if (existing.sectionId !== null) {
@@ -1701,12 +1714,9 @@ const dependentPlacementsFor = async (tx: Tx, existing: TxAssignment) => {
     where.programId = existing.programId;
   }
 
-  return await tx.placement.findMany({
-    select: {
-      id: true,
-      slug: true,
-      student: { select: { id: true } },
-    },
+  return await tx.placement.updateManyAndReturn({
+    data: { adviserId: nextAdviserId },
+    select: { slug: true, studentId: true },
     where,
   });
 };
@@ -1716,13 +1726,13 @@ const handoffNotices = (input: {
   createdSlug: string;
   formerAdviserId: bigint;
   nextAdviserId: bigint;
-  placements: readonly { student: { id: bigint } }[];
+  placements: readonly { studentId: bigint }[];
   reason: string;
 }) => {
   const recipientIds = new Set<bigint>([
     input.formerAdviserId,
     input.nextAdviserId,
-    ...input.placements.map((placement) => placement.student.id),
+    ...input.placements.map((placement) => placement.studentId),
   ]);
 
   const { context, createdSlug, reason } = input;
@@ -1827,14 +1837,12 @@ const reassignAdviserInTransaction = async (
   }
 
   const context = await loadHandoffContext(tx, existing, adviser.id);
-  const placements = await dependentPlacementsFor(tx, existing);
 
-  if (placements.length > 0) {
-    await tx.placement.updateMany({
-      data: { adviserId: adviser.id },
-      where: { id: { in: placements.map((row) => row.id) } },
-    });
-  }
+  const placements = await transferDependentPlacements(
+    tx,
+    existing,
+    adviser.id
+  );
 
   await tx.adviserAssignment.update({
     data: {
