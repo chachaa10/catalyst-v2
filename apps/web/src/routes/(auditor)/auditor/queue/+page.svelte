@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {onMount} from 'svelte';
+ import {toast} from 'svelte-sonner';
  import { enhance } from '$app/forms';
  import { resolve } from '$app/paths';
  import ShieldCheckIcon from '@hugeicons/core-free-icons/ShieldCheckIcon';
@@ -11,6 +13,9 @@
 
  let {data,form}:PageProps=$props();
  let pending=$state('');
+
+ onMount(()=>{if(data.outcome){toast.success(data.outcome);}});
+
  const views={all:'All requests',unassigned:'Unassigned',mine:'My reviews',revision:'Awaiting revision',resubmitted:'Resubmitted',completed:'Completed'};
  const kinds={registration:'New company registration',proposal:'Student external host proposal',claim:'Company claim',replacement:'Representative replacement',change:'Protected change',renewal:'Document renewal'};
  const statuses={submitted:'Submitted',reviewing:'Under review',revision:'Awaiting revision',resubmitted:'Resubmitted',approved:'Approved',rejected:'Rejected',withdrawn:'Withdrawn'};
@@ -44,6 +49,9 @@
 <p>{row.organizationType} · {row.industry} · {row.city}, {row.province}</p>
 <p>{row.missing.length?`Missing: ${row.missing.join(', ')}`:'Complete'} · Possible duplicates: {row.duplicates.join(', ')||'None'}</p>
 {#if row.myStatus}<p>{statuses[row.myStatus]}</p>{/if}
+{#if row.kind==='registration' && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
+<Button href={`${resolve('auditor/registration')}?reference=${encodeURIComponent(row.reference)}`}>Review registration</Button>
+{/if}
 {#if row.claimable}
 <form method="POST" action={resolve("auditor/queue")} use:enhance={()=>{pending=row.reference;return async({update})=>{pending='';await update();};}}>
 <Input type="hidden" name="reference" value={row.reference}/><Button type="submit" disabled={pending!==''} aria-busy={pending===row.reference}>{pending===row.reference?'Claiming…':'Claim request'}</Button>

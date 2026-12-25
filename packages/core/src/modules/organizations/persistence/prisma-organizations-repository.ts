@@ -1144,7 +1144,11 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             if (
               resubmitTransition(
                 companyStatusToDomain(decodedCompany.status)
-              ) === null
+              ) === null ||
+              (await tx.registrationVersion.findFirst({
+                where: { companyId: decodedCompany.id },
+                select: { id: true },
+              }))
             ) {
               throw organizationsConflictError("company_not_rejected");
             }
@@ -1267,7 +1271,10 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
 
             const accountRow = await tx.user.findUnique({
               select: { institutionId: true },
-              where: { id: actorId },
+              where: {
+                id: actorId,
+                role: { in: ["student", "company_representative"] },
+              },
             });
 
             if (accountRow === null) {
@@ -1322,7 +1329,10 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             });
 
             await tx.user.update({
-              data: { role: DatabaseUserRole.company_representative },
+              data: {
+                role: DatabaseUserRole.company_representative,
+                institutionId: institutionResult.success,
+              },
               where: { id: actorId },
             });
 

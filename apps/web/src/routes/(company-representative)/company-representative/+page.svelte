@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {resolve} from '$app/paths';
+ import {Button} from '#lib/components/ui/button/index.js';
 	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import UsersIcon from "@hugeicons/core-free-icons/UsersIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -30,6 +32,7 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>
+ <Button href={resolve('company-representative/registration')}>Company registration</Button>
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />
 	{:else if data.summary.kind === "empty"}

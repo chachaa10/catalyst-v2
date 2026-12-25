@@ -39,7 +39,7 @@ const submission = Schema.Struct({
   duplicates: Schema.Array(Schema.String),
 });
 
-const transaction = <A>(work: (db: DatabaseClient) => Promise<A>) =>
+export const transaction = <A>(work: (db: DatabaseClient) => Promise<A>) =>
   withTransaction(
     withActiveDatabase((db) => Effect.tryPromise(async () => await work(db)))
   );
@@ -56,7 +56,7 @@ export const isVerificationEvidence = (storageKey: string) =>
 
 const active = { status: "active", banned: false } as const;
 
-const principal = async (db: DatabaseClient, actor: Actor) =>
+export const principal = async (db: DatabaseClient, actor: Actor) =>
   await db.user.findFirst({
     where: {
       ...active,
@@ -361,7 +361,7 @@ const review = (
   return { ownerId: userId, status: status[action] };
 };
 
-const transition = async (
+export const transition = async (
   db: DatabaseClient,
   row: RequestRow,
   actor: Actor,
@@ -444,7 +444,17 @@ export const updateVerification = Effect.fn("verification.update")(
         },
       });
 
-      if (!row) {
+      if (
+        !row ||
+        (row.kind === "registration" &&
+          ["approve", "reject", "revision", "resubmit", "withdraw"].includes(
+            action
+          ) &&
+          (await db.registrationVersion.findFirst({
+            where: { reference },
+            select: { id: true },
+          })))
+      ) {
         return false;
       }
 

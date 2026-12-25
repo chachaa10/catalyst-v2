@@ -10,7 +10,7 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-export const load = (async ({ locals, url }) => {
+export const load = (async ({ locals, url, cookies }) => {
   const { actor, account } = await loadRoleHome(locals.session, "auditor");
 
   const filters = Object.fromEntries(
@@ -23,7 +23,13 @@ export const load = (async ({ locals, url }) => {
     console.error(result.error);
   }
 
-  return { account, filters, queue: result.ok ? result.value : null };
+  const outcome = cookies.get("registration-result");
+
+  if (outcome !== undefined) {
+    cookies.delete("registration-result", { path: "/auditor/queue" });
+  }
+
+  return { outcome, account, filters, queue: result.ok ? result.value : null };
 }) satisfies PageServerLoad;
 
 export const actions = {

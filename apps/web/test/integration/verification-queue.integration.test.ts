@@ -1,6 +1,13 @@
+import { readFileSync } from "node:fs";
+
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import {
   submitVerification,
+  registrationDesk,
+  saveRegistration,
+  decideRegistration,
+  registrationReview,
+  registrationPreview,
   verificationQueue,
   updateVerification,
   sweepVerification,
@@ -31,7 +38,9 @@ const fixture = async (prefix: string) => {
 
   const institutionId = String(institution.id);
 
-  const user = async <R extends "auditor" | "student" | "admin">(
+  const user = async <
+    R extends "auditor" | "student" | "admin" | "company_representative",
+  >(
     key: string,
     role: R
   ) => {
@@ -108,8 +117,303 @@ const fixture = async (prefix: string) => {
       data: { activityAt: new Date(Date.now() - days * 86_400_000) },
     });
 
-  return { first, second, applicant, admin, queue, reference, act, age };
+  return { first, second, applicant, admin, queue, reference, act, age, user };
 };
+
+const image = (index: number) =>
+  readFileSync(
+    new URL(`../registration-${index}.jpg`, import.meta.url)
+  ).toString("base64");
+
+describe("company registration", () => {
+  it("keeps private preparation out of review and rejects incomplete packages", async () => {
+    const { user, first, queue } = await fixture("register");
+    const rep = await user("rep", "company_representative");
+    const before = await queue();
+    await expect(
+      run(
+        saveRegistration(rep, {
+          draft: true,
+          fields: { companyName: "Private" },
+        })
+      )
+    ).resolves.toBeTruthy();
+    const desk = await run(registrationDesk(rep, "Private"));
+    expect(desk?.draft["companyName"]).toBe("Private");
+    await expect(run(registrationDesk(first, "Private"))).resolves.toBeNull();
+    await expect(
+      run(saveRegistration(rep, { fields: { companyName: "Private" } }))
+    ).resolves.toBeNull();
+    await expect(queue()).resolves.toStrictEqual(before);
+  });
+
+  const fields = {
+    companyName: "Cedar Works",
+    registrationNumber: "CW123",
+    industry: "Design",
+    organizationType: "Corporation",
+    city: "Manila",
+    province: "Metro Manila",
+    address: "11 Road",
+    contactPhone: "12345",
+    contactEmail: "cedar@example.org",
+    fullName: "Jo Yu",
+    jobTitle: "Director",
+    branches: "East\nWest",
+    business: image(1),
+    authority: image(1),
+  };
+
+  const registration = async (prefix: string) => {
+    const { user, first, second } = await fixture(prefix);
+    const rep = await user("rep", "company_representative");
+    const input = { search: "Cedar", declared: true, fields };
+    await expect(run(saveRegistration(rep, input))).resolves.toBeNull();
+    await run(registrationDesk(rep, "Cedar"));
+    const reference = (await run(saveRegistration(rep, input))) ?? "";
+    await expect(run(registrationReview(first, reference))).resolves.toBeNull();
+    await expect(
+      run(updateVerification(first, { reference, action: "claim" }))
+    ).resolves.toBeTruthy();
+    await expect(
+      run(registrationReview(second, reference))
+    ).resolves.toBeNull();
+    await expect(
+      run(updateVerification(first, { reference, action: "approve" }))
+    ).resolves.toBeFalsy();
+
+    return { first, second, rep, user, reference, input };
+  };
+
+  it("refuses an incomplete approval and an Auditor acting as an applicant", async () => {
+    const { first, reference, input } = await registration("incomplete");
+    expect(reference).toMatch(/^REG-/u);
+    await expect(run(saveRegistration(first, input))).resolves.toBeNull();
+    await db.verificationRequest.update({
+      where: { reference },
+      data: { missing: ["authority"] },
+    });
+    await expect(
+      run(
+        decideRegistration(first, {
+          reference,
+          action: "approve",
+          confirmed: true,
+          revision: 1,
+          feedback: {},
+        })
+      )
+    ).resolves.toBeFalsy();
+    await expect(
+      db.company.count({
+        where: { status: "verified", institutionId: BigInt(first.scopeId) },
+      })
+    ).resolves.toBe(0);
+  });
+
+  it("does not disclose notes in the applicant history or decision notices", async () => {
+    const { first, rep, reference } = await registration("notices");
+    await run(
+      updateVerification(first, {
+        reference,
+        action: "note",
+        text: "Internal discussion",
+      })
+    );
+    await run(
+      decideRegistration(first, {
+        reference,
+        action: "revision",
+        confirmed: true,
+        revision: 1,
+        feedback: { authority: "Sign the letter" },
+      })
+    );
+    const desk = await run(registrationDesk(rep));
+
+    const notices = await db.notification.findMany({
+      where: { recipientId: BigInt(rep.userId), subjectSlug: reference },
+    });
+
+    expect(notices).toHaveLength(1);
+    expect(notices[0]?.body).toContain("Authority evidence: Sign the letter");
+    expect(notices[0]?.body).not.toContain("Internal discussion");
+    expect(desk?.request?.history).toHaveLength(1);
+    expect(desk?.submitted).not.toHaveProperty("authority");
+  });
+
+  it("previews a rendition only for the current owner and never serves original bytes", async () => {
+    const { first, second, reference } = await registration("preview");
+
+    const rendition = await run(
+      registrationPreview(first, reference, 1, "business")
+    );
+
+    expect(rendition).toBeTruthy();
+    expect(rendition).not.toBe(fields.business);
+    await expect(
+      run(registrationPreview(second, reference, 1, "business"))
+    ).resolves.toBeNull();
+    await expect(
+      run(registrationPreview(first, reference, 1, "original"))
+    ).resolves.toBeNull();
+    await db.verificationRequest.update({
+      where: { reference },
+      data: { activityAt: new Date(0) },
+    });
+    await expect(
+      run(registrationPreview(first, reference, 1, "authority"))
+    ).resolves.toBeNull();
+  });
+
+  const correct = async (
+    { first, rep, reference }: Awaited<ReturnType<typeof registration>>,
+    revision: number
+  ) => {
+    const command = {
+      reference,
+      revision,
+      confirmed: true,
+      action: "revision" as const,
+      feedback: {},
+    };
+
+    await expect(run(decideRegistration(first, command))).resolves.toBeFalsy();
+    await expect(
+      run(
+        decideRegistration(first, {
+          ...command,
+          feedback: { authority: "Replace the letter" },
+        })
+      )
+    ).resolves.toBeTruthy();
+    await expect(run(registrationReview(first, reference))).resolves.toBeNull();
+    await expect(
+      run(
+        saveRegistration(rep, {
+          reference,
+          revision,
+          declared: true,
+          fields: { authority: image(revision + 1) },
+        })
+      )
+    ).resolves.toBe(reference);
+  };
+
+  it("preserves accepted evidence through repeated corrections", async () => {
+    const setup = await registration("corrections");
+    const { first, reference, rep, input } = setup;
+
+    const original = await run(
+      registrationPreview(first, reference, 1, "business")
+    );
+
+    const initial = await run(registrationReview(first, reference));
+    expect(initial?.missing).toStrictEqual([]);
+    await expect(run(saveRegistration(rep, input))).resolves.toBeNull();
+    await correct(setup, 1);
+    await correct(setup, 2);
+    const corrected = await run(registrationReview(first, reference));
+
+    const retained = await run(
+      registrationPreview(first, reference, 3, "business")
+    );
+
+    expect(retained).toBe(original);
+    expect(corrected?.history).toHaveLength(2);
+    await expect(
+      db.registrationVersion.count({ where: { reference } })
+    ).resolves.toBe(3);
+  });
+
+  it("approves authority together with all branches", async () => {
+    const { first, rep, reference } = await registration("combined");
+
+    const approve = {
+      reference,
+      revision: 1,
+      confirmed: true,
+      action: "approve" as const,
+      feedback: {},
+    };
+
+    await expect(
+      run(decideRegistration(first, { ...approve, confirmed: false }))
+    ).resolves.toBeFalsy();
+    await expect(run(decideRegistration(first, approve))).resolves.toBeTruthy();
+
+    const row = await db.company.findFirstOrThrow({
+      where: { employerUserId: BigInt(rep.userId) },
+      include: { companyRepresentatives: true },
+    });
+
+    expect(row.status).toBe("verified");
+    expect(
+      row.companyRepresentatives[0]?.isAuthorizedRepresentative
+    ).toBeTruthy();
+    await expect(
+      db.companyBranch.count({ where: { companyId: row.id } })
+    ).resolves.toBe(2);
+  });
+
+  it("shows minimal matches and accepts a separate subsidiary", async () => {
+    const { first, reference, user, input } = await registration("subsidiary");
+    await run(
+      decideRegistration(first, {
+        reference,
+        revision: 1,
+        action: "approve",
+        confirmed: true,
+        feedback: {},
+      })
+    );
+    const other = await user("other", "company_representative");
+    const desk = await run(registrationDesk(other, "Cedar"));
+    expect(desk?.candidates).toStrictEqual([
+      { registeredName: fields.companyName, address: fields.address },
+    ]);
+    await expect(
+      run(
+        saveRegistration(other, {
+          ...input,
+          fields: {
+            ...fields,
+            companyName: "Cedar Subsidiary",
+            registrationNumber: "CW124",
+          },
+        })
+      )
+    ).resolves.toMatch(/^REG-/u);
+  });
+
+  it.each(["Suspected fraud", "Invalid authority"])(
+    "checks retries after %s",
+    async (category) => {
+      const { first, rep, reference, input } = await registration(
+        category.split(" ")[0] ?? "invalid"
+      );
+
+      const reject = {
+        reference,
+        revision: 1,
+        confirmed: true,
+        action: "reject" as const,
+        feedback: {},
+        category,
+      };
+
+      await expect(run(decideRegistration(first, reject))).resolves.toBeFalsy();
+      await expect(
+        run(
+          decideRegistration(first, { ...reject, summary: "Check authority" })
+        )
+      ).resolves.toBeTruthy();
+      expect(Boolean(await run(saveRegistration(rep, input)))).toBe(
+        category === "Invalid authority"
+      );
+    }
+  );
+});
 
 describe("verification queue", () => {
   afterAll(async () => {

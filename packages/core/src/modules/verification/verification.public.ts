@@ -30,6 +30,16 @@ export {
   sweepVerification,
 } from "./application/queue";
 
+export {
+  registrationLabels,
+  registrationDesk,
+  saveRegistration,
+  registrationReview,
+  registrationPreview,
+  decideRegistration,
+  rejectionCategories,
+} from "./application/registration";
+
 export { assignCase } from "./application/assign-case";
 
 export {

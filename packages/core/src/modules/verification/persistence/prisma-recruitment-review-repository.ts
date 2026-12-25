@@ -498,9 +498,10 @@ const decideRepresentative = async (
 
 const assertCanSubmit = (
   input: SubmitEvidenceInput,
-  membership: Awaited<ReturnType<typeof membershipFor>>
+  membership: Awaited<ReturnType<typeof membershipFor>>,
+  combinedRegistration: boolean
 ) => {
-  if (!membership.active) {
+  if (combinedRegistration || !membership.active) {
     throw verificationConflictError(
       "an_active_company_membership_is_needed_to_act_for_the_company"
     );
@@ -856,7 +857,12 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const company = await requireCompany(db, input.companyId);
             const membership = await membershipFor(db, company, input.actorId);
 
-            assertCanSubmit(input, membership);
+            const combined = await db.registrationVersion.findFirst({
+              where: { companyId: company.id },
+              select: { id: true },
+            });
+
+            assertCanSubmit(input, membership, combined !== null);
 
             const files = await resolveFiles(db, input);
 

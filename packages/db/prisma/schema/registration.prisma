@@ -1,0 +1,27 @@
+model RegistrationDesk {
+  applicantId BigInt @id @map("applicant_id")
+  draft String?
+  search String?
+  blocked Boolean @default(false)
+  @@map("registration_desks")
+}
+
+model RegistrationVersion {
+  id BigInt @id @default(autoincrement())
+  reference String
+  companyId BigInt @map("company_id")
+  revision Int
+  payload String
+  submittedAt DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  @@unique([reference,revision])
+  @@index([companyId])
+  @@map("registration_versions")
+}
+
+model CompanyBranch {
+  id BigInt @id @default(autoincrement())
+  companyId BigInt @map("company_id")
+  address String
+  @@unique([companyId,address])
+  @@map("company_branches")
+}
