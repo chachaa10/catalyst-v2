@@ -4,8 +4,8 @@ import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Option, Schema } from "effect";
 
+import { jpegRendition } from "./image-preview";
 import { principal, transaction, transition } from "./queue";
-import { preview } from "./registration";
 
 const fieldValues = [
   "authority",
@@ -622,7 +622,7 @@ export const requestAuthority = Effect.fn("authority.request")(
       return null;
     }
 
-    const evidence = yield* preview(input.evidence);
+    const evidence = yield* jpegRendition(input.evidence);
 
     if (!evidence) {
       return null;

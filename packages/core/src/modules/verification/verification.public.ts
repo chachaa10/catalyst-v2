@@ -37,6 +37,40 @@ export {
 } from "./application/queue";
 
 export {
+  decideEvidence,
+  defineEvidenceRule,
+  evidenceDesk,
+  evidencePreview,
+  evidenceReview,
+  requestEvidenceCompliance,
+  submitEvidence,
+} from "./application/evidence";
+
+export type { EvidenceRuleInput } from "./application/evidence";
+
+export {
+  addEvidenceDays,
+  companyEvidenceRestrictedAt,
+  evidenceApplicabilities,
+  evidenceApplicabilityLabels,
+  evidenceCorrectionEnd,
+  evidenceDateKey,
+  evidenceDeadlineAt,
+  evidenceExtensionDays,
+  evidenceFormatChoices,
+  evidenceFormats,
+  evidenceGraceDays,
+  evidenceRestrictedAt,
+  evidenceReturnState,
+  evidenceStatusAt,
+  evidenceToday,
+  normalizeEvidenceFormats,
+  ruleAppliesToNewApplication,
+} from "./domain/evidence";
+
+export type { EvidenceObligationFacts } from "./domain/evidence";
+
+export {
   authorityDesk,
   issueAuthorityEmail,
   requestAuthority,
@@ -57,6 +91,7 @@ export {
   registrationPreview,
   decideRegistration,
   rejectionCategories,
+  resolveDuplicate,
 } from "./application/registration";
 
 export { assignCase } from "./application/assign-case";
@@ -126,6 +161,26 @@ export type {
 } from "./domain/recruitment-review";
 
 export {
+  duplicateReasonLabels,
+  duplicateReasons,
+  duplicateResolutionStatuses,
+  duplicateReviewStatusLabels,
+  duplicateReviewStatuses,
+} from "./domain/duplicate-review";
+
+export type {
+  DuplicateInput,
+  DuplicateReason,
+  DuplicateResolutionStatus,
+  DuplicateReviewStatus,
+} from "./domain/duplicate-review";
+
+export type {
+  DuplicateComparison,
+  DuplicateComparisonCandidate,
+} from "./application/duplicates";
+
+export {
   canAssignRequest,
   canClaimRequest,
   canDecideRequest,
@@ -160,6 +215,7 @@ export type {
   DecideReviewRequestPayload,
   ReassignCaseInput,
   ReopenCaseInput,
+  ResolveDuplicateInput,
   ReviewRequestQuery,
   SubmitCompanyRegistrationPayload,
   SubmitRepresentativeEvidencePayload,
@@ -174,6 +230,7 @@ export {
   recruitmentReviewKindSchema,
   recruitmentSubmissionStatusSchema,
   reviewRequestQuerySchema,
+  resolveDuplicateSchema,
   submitCompanyRegistrationSchema,
   submitRepresentativeEvidenceSchema,
 } from "./verification.contract";

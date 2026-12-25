@@ -3,6 +3,8 @@ import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Clock, Effect, Schema } from "effect";
 
+import { readDuplicateNames } from "./duplicates";
+import { runEvidenceReminders } from "./evidence-sweep";
 import { verificationForbiddenError } from "./verification-errors";
 
 const day = 86_400_000;
@@ -227,11 +229,22 @@ export const verificationQueue = Effect.fn("verification.queue")(
         },
       });
 
+      const duplicateNames = await readDuplicateNames(
+        db,
+        rows.map((row) => row.reference)
+      );
+
       return {
         view,
         auditors: auditors.map((a) => ({ name: a.name, id: String(a.id) })),
         rows: rows.map(({ ownerId, status, completedAt, ...safe }) => ({
           ...safe,
+          duplicates: [
+            ...new Set([
+              ...safe.duplicates,
+              ...(duplicateNames.get(safe.reference) ?? []),
+            ]),
+          ],
           claimable: ownerId === null && !completedAt && status !== "revision",
           waitingDays: Math.floor(
             ((completedAt?.getTime() ?? Date.now()) -
@@ -379,7 +392,7 @@ type RequestRow = NonNullable<
   Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
 >;
 
-const record = async (
+export const record = async (
   db: DatabaseClient,
   row: RequestRow,
   action: string,
@@ -560,6 +573,48 @@ const activityStart = (
   now: Date
 ) => (status === "revision" || ownerId === null ? null : now);
 
+const protectedActions = new Set([
+  "approve",
+  "reject",
+  "revision",
+  "resubmit",
+  "withdraw",
+]);
+
+const dedicatedReview = async (
+  db: DatabaseClient,
+  row: RequestRow,
+  action: string
+) => {
+  if (!protectedActions.has(action)) {
+    return false;
+  }
+
+  if (row.kind === "renewal") {
+    const item = await db.evidenceObligation.findUnique({
+      where: { reference: row.reference },
+      select: { id: true },
+    });
+
+    return item !== null;
+  }
+
+  if (
+    !["registration", "proposal", "claim", "replacement", "change"].includes(
+      row.kind
+    )
+  ) {
+    return false;
+  }
+
+  const version = await db.registrationVersion.findFirst({
+    where: { reference: row.reference },
+    select: { id: true },
+  });
+
+  return version !== null;
+};
+
 export const updateVerification = Effect.fn("verification.update")(
   function* updateVerification(actor: Actor, input: typeof command.Type) {
     const { reference, action, text } =
@@ -580,23 +635,7 @@ export const updateVerification = Effect.fn("verification.update")(
         },
       });
 
-      if (
-        !row ||
-        ([
-          "registration",
-          "proposal",
-          "claim",
-          "replacement",
-          "change",
-        ].includes(row.kind) &&
-          ["approve", "reject", "revision", "resubmit", "withdraw"].includes(
-            action
-          ) &&
-          (await db.registrationVersion.findFirst({
-            where: { reference },
-            select: { id: true },
-          })))
-      ) {
+      if (!row || (await dedicatedReview(db, row, action))) {
         return false;
       }
 
@@ -659,6 +698,10 @@ const expire = (row: RequestRow, release: boolean) =>
 export const sweepVerification = Effect.fn("verification.sweep")(
   function* sweepVerification() {
     const now = yield* Clock.currentTimeMillis;
+
+    yield* transaction(
+      async (db) => await runEvidenceReminders(db, new Date(now))
+    );
 
     const due = yield* transaction(
       async (db) =>

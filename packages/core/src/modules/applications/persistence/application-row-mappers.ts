@@ -28,6 +28,7 @@ import {
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   canWithdrawApplicationStatus,
+  companyEvidenceRestrictedFor,
   eligibilityProblemReasonsFor,
   nextActorFor,
   philippineDeadlineEndMs,
@@ -1157,6 +1158,15 @@ const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
           posting.company.suspendedAt === null
             ? "company_unverified"
             : "company_suspended",
+        href: "/student/postings",
+      })
+    );
+  }
+
+  if (companyEvidenceRestrictedFor(posting.company, now)) {
+    blocked.push(
+      blockedProblemOf({
+        code: "evidence_restricted",
         href: "/student/postings",
       })
     );

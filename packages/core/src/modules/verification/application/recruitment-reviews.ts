@@ -10,7 +10,7 @@ import {
   recruitmentReasonMinLength,
 } from "@core/modules/verification/domain/recruitment-review";
 import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { RecruitmentReviewRepository } from "./ports/recruitment-review-repository";
 import {
@@ -385,9 +385,10 @@ export const readRecruitmentClearance = Effect.fn(
   companyId: string;
   userId: string | null;
 }) {
+  const today = yield* DateTime.nowAsDate;
   const repository = yield* RecruitmentReviewRepository;
 
-  return yield* repository.readClearance(input);
+  return yield* repository.readClearance({ ...input, today });
 });
 
 export const checkRecruitmentGate = Effect.fn(

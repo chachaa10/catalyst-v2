@@ -52,6 +52,9 @@
 {#if (row.kind==='registration'||row.kind==='proposal') && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
 <Button href={`${resolve('auditor/registration')}?reference=${encodeURIComponent(row.reference)}`}>{row.kind==='proposal'?'Review external host':'Review registration'}</Button>
 {/if}
+{#if row.kind==='renewal' && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
+<Button href={`${resolve('auditor/evidence')}?reference=${encodeURIComponent(row.reference)}`}>Review renewal</Button>
+{/if}
 {#if ['claim','replacement','change'].includes(row.kind) && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
 <Button href={`${resolve('auditor/authority')}?reference=${encodeURIComponent(row.reference)}`}>Review request</Button>
 {/if}

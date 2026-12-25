@@ -1,10 +1,15 @@
-import { Buffer } from "node:buffer";
-
+import { resolveDuplicateSchema } from "@core/modules/verification/verification.contract";
 import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Option, Schema } from "effect";
-import jpeg from "jpeg-js";
 
+import {
+  findDuplicateCandidates,
+  readDuplicateComparison,
+  syncDuplicateCandidates,
+} from "./duplicates";
+import { attachEvidenceForNewCompany } from "./evidence";
+import { jpegRendition } from "./image-preview";
 import { principal, transaction, transition } from "./queue";
 
 export const registrationLabels = {
@@ -79,20 +84,8 @@ const incomplete = (fields: Fields) =>
   fields["declaration"] !== "Confirmed" ||
   branches(fields).length === 0;
 
-export const preview = (value: string) =>
-  Effect.try(() => {
-    const { data, width, height } = jpeg.decode(Buffer.from(value, "base64"), {
-      useTArray: true,
-      maxResolutionInMP: 4,
-      maxMemoryUsageInMB: 64,
-      tolerantDecoding: false,
-    });
-
-    return jpeg.encode({ data, width, height }, 80).data.toString("base64");
-  }).pipe(Effect.orElseSucceed(() => ""));
-
 export const businessPreview = (value: string) =>
-  value.length > 1_600_000 ? Effect.succeed("") : preview(value);
+  value.length > 1_600_000 ? Effect.succeed("") : jpegRendition(value);
 
 export const proposalLabels = Object.fromEntries(
   Object.entries(registrationLabels).filter(([key]) =>
@@ -268,7 +261,17 @@ export const enqueueProposal = async (
     return false;
   }
 
-  const candidates = await matches(db, institutionId, fields.companyName);
+  const candidateFields = {
+    ...fields,
+    registrationNumber: company.registrationNumber ?? "",
+  };
+
+  const candidates = await findDuplicateCandidates(db, {
+    ...candidateFields,
+    excludeCompanyId: companyId,
+    institutionId,
+  });
+
   const now = new Date();
 
   const details = {
@@ -278,7 +281,7 @@ export const enqueueProposal = async (
     province: "",
     organizationType: "",
     missing: [],
-    duplicates: candidates.map((c) => c.registeredName),
+    duplicates: [...new Set(candidates.map((c) => c.registeredName))],
   };
 
   if (current) {
@@ -339,6 +342,13 @@ export const enqueueProposal = async (
       action: current ? "resubmit" : "submit",
       actorId: applicantId,
     },
+  });
+  await syncDuplicateCandidates(db, {
+    actorCompanyId: companyId,
+    fields: candidateFields,
+    institutionId,
+    matched: candidates,
+    reference,
   });
 
   return true;
@@ -573,7 +583,35 @@ const submitVersion = async (
     contactPhone = "",
   } = fields;
 
-  const candidates = await matches(db, institutionId, companyName);
+  const data = {
+    registeredName: companyName,
+    registrationNumber,
+    address,
+    industry,
+    contactEmail,
+    contactPhone,
+    status: "draft" as const,
+  };
+
+  const target =
+    company ??
+    (await db.company.create({
+      data: {
+        ...data,
+        status: "draft",
+        slug: crypto.randomUUID(),
+        employerUserId: applicantId,
+        institutionId,
+        submittedById: applicantId,
+        source: "employer_registered",
+      },
+    }));
+
+  const candidates = await findDuplicateCandidates(db, {
+    ...fields,
+    excludeCompanyId: target.id,
+    institutionId,
+  });
 
   const details = {
     companyName,
@@ -581,7 +619,7 @@ const submitVersion = async (
     organizationType,
     city,
     province,
-    duplicates: candidates.map((item) => item.registeredName),
+    duplicates: [...new Set(candidates.map((item) => item.registeredName))],
     missing: missing(fields),
   };
 
@@ -627,30 +665,6 @@ const submitVersion = async (
     });
   }
 
-  const data = {
-    registeredName: companyName,
-    registrationNumber,
-    address,
-    industry,
-    contactEmail,
-    contactPhone,
-    status: "draft" as const,
-  };
-
-  const target =
-    company ??
-    (await db.company.create({
-      data: {
-        ...data,
-        status: "draft",
-        slug: crypto.randomUUID(),
-        employerUserId: applicantId,
-        institutionId,
-        submittedById: applicantId,
-        source: "employer_registered",
-      },
-    }));
-
   await db.registrationVersion.create({
     data: {
       reference,
@@ -665,6 +679,13 @@ const submitVersion = async (
       actorId: applicantId,
       action: correcting ? "resubmit" : "submit",
     },
+  });
+  await syncDuplicateCandidates(db, {
+    actorCompanyId: target.id,
+    fields,
+    institutionId,
+    matched: candidates,
+    reference,
   });
   await db.registrationDesk.update({
     where: { applicantId },
@@ -695,7 +716,7 @@ export const saveRegistration = Effect.fn("registration.save")(
         return null;
       }
 
-      if (files.includes(key) && (yield* preview(value)) === "") {
+      if (files.includes(key) && (yield* jpegRendition(value)) === "") {
         return null;
       }
 
@@ -842,8 +863,109 @@ export const registrationReview = (actor: Actor, reference: string) =>
         ),
       ],
       history: events.map((event) => read(event.text)),
+      duplicates: await readDuplicateComparison(db, {
+        companyId: version.companyId,
+        fields,
+        reference,
+      }),
     };
   });
+
+export const resolveDuplicate = Effect.fn("verification.resolveDuplicate")(
+  function* resolveDuplicate(
+    actor: Actor,
+    input: typeof resolveDuplicateSchema.Type
+  ) {
+    const command = yield* Schema.decodeEffect(resolveDuplicateSchema)(input);
+
+    if (actor.role !== "auditor") {
+      return false;
+    }
+
+    return yield* transaction(async (db) => {
+      const context = await owned(db, actor, command.reference);
+
+      if (!context) {
+        return false;
+      }
+
+      const candidateCompanyId = BigInt(command.candidateCompanyId);
+
+      const duplicate = await db.companyDuplicateReview.findUnique({
+        where: {
+          reference_candidateCompanyId: {
+            candidateCompanyId,
+            reference: command.reference,
+          },
+        },
+      });
+
+      if (!duplicate || duplicate.companyId !== context.version.companyId) {
+        return false;
+      }
+
+      if (duplicate.status === command.status) {
+        return true;
+      }
+
+      const reason = command.reason?.trim() ?? "";
+      const reasonValue = reason.length > 0 ? reason : null;
+      const now = new Date();
+      const actorId = BigInt(actor.userId);
+
+      await db.companyDuplicateReview.update({
+        where: { id: duplicate.id },
+        data: {
+          reason: reasonValue,
+          resolvedAt: now,
+          resolvedById: actorId,
+          status: command.status,
+        },
+      });
+      await db.auditLog.create({
+        data: {
+          action:
+            command.status === "confirmed"
+              ? "company.duplicate.confirm"
+              : "company.duplicate.dismiss",
+          actorId,
+          actorRole: "auditor",
+          entityId: context.version.companyId,
+          entitySlug: command.reference,
+          entityType: "company",
+          newValues: {
+            candidateCompanyId: String(candidateCompanyId),
+            reason: reasonValue,
+            status: command.status,
+          },
+          previousValues: {
+            candidateCompanyId: String(candidateCompanyId),
+            reasons: [...duplicate.reasons],
+            status: duplicate.status,
+          },
+          reason: reasonValue,
+        },
+      });
+
+      if (command.status === "confirmed") {
+        await db.notification.create({
+          data: {
+            body: `${command.reference}: Your company submission is marked as a duplicate. The school will review the next step.`,
+            notificationType: "company_verification",
+            recipientId: context.row.applicantId,
+            slug: crypto.randomUUID(),
+            subjectId: context.row.id,
+            subjectSlug: context.row.reference,
+            subjectType: "verification_request",
+            title: "Verification request: duplicate marked",
+          },
+        });
+      }
+
+      return true;
+    });
+  }
+);
 
 export const registrationPreview = Effect.fn("registration.preview")(
   function* registrationPreview(
@@ -868,7 +990,7 @@ export const registrationPreview = Effect.fn("registration.preview")(
       return null;
     }
 
-    const image = yield* preview(value);
+    const image = yield* jpegRendition(value);
 
     return image === "" ? null : image;
   }
@@ -1045,7 +1167,8 @@ export const decideRegistration = Effect.fn("registration.decide")(
       actorId: bigint,
       company: { recordVersion: number },
       user: { email: string },
-      now: Date
+      now: Date,
+      institutionId: bigint
     ) => {
       if (action === "approve") {
         await approveCompany(
@@ -1058,6 +1181,11 @@ export const decideRegistration = Effect.fn("registration.decide")(
           user.email,
           now
         );
+        await attachEvidenceForNewCompany(db, {
+          companyId,
+          institutionId,
+          organizationType: fields["organizationType"] ?? "",
+        });
       } else {
         await db.company.update({
           where: { id: companyId, recordVersion: company.recordVersion },
@@ -1346,7 +1474,8 @@ export const decideRegistration = Effect.fn("registration.decide")(
         actorId,
         company,
         user,
-        now
+        now,
+        institutionId
       );
 
       await db.verificationEvent.create({

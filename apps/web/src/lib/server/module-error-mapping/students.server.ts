@@ -315,6 +315,8 @@ const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
   company_review_returned:
     "The Company Auditor returned the company registration. Correct the evidence.",
   company_suspended: "The school suspended recruitment for this company.",
+  evidence_restricted:
+    "The company needs to renew expired evidence before recruiting.",
   internship_discovery_belongs_to_the_student_account:
     "Internship discovery belongs to the student account.",
   membership_inactive:
@@ -718,6 +720,8 @@ const verificationForbiddenCopy: Record<VerificationForbiddenReason, string> = {
   company_review_returned:
     "The Company Auditor returned the company registration. Correct the evidence.",
   company_suspended: "The school suspended recruitment for this company.",
+  evidence_restricted:
+    "The company needs to renew expired evidence before recruiting.",
   membership_inactive:
     "An active company membership is needed to act for the company.",
   only_a_company_manager_can_claim_a_request:

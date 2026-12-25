@@ -140,6 +140,16 @@ export const studentPostingSelect = {
       archivedAt: true,
       description: true,
       employerUserId: true,
+      evidenceObligations: {
+        select: {
+          corrections: true,
+          expiry: true,
+          extensionStart: true,
+          pending: true,
+          required: true,
+          submitted: true,
+        },
+      },
       id: true,
       industry: true,
       registeredName: true,

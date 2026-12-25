@@ -103,6 +103,10 @@ const blockedReason = (input: {
     return "The Company Auditor has not approved the company registration. You cannot publish a posting yet.";
   }
 
+  if (input.clearance.evidenceRestricted) {
+    return "The company needs to renew expired evidence before recruiting. Submit current evidence in Evidence renewals.";
+  }
+
   if (input.clearance.representativeReview !== "approved") {
     return input.representativeStatus === "rejected"
       ? "The Company Auditor rejected your access to this company. Ask the school which evidence to send."

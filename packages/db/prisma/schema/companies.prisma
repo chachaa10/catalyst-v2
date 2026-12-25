@@ -46,6 +46,7 @@ model Company {
   companyChangeRequests      CompanyChangeRequest[]      @relation("CompanyChangeRequest_company_id")
   postings                   Posting[]                   @relation("Posting_company_id")
   externalPlacementRequests  ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_company_id")
+  evidenceObligations         EvidenceObligation[]         @relation("EvidenceObligation_company_id")
   placements                 Placement[]                 @relation("Placement_company_id")
   companyComplaints          CompanyComplaint[]          @relation("CompanyComplaint_company_id")
   mergedCompanies            Company[]                   @relation("Company_merged_into_id")

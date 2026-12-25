@@ -7,6 +7,7 @@ export type VerificationForbiddenReason =
   | "company_review_rejected"
   | "company_review_returned"
   | "company_suspended"
+  | "evidence_restricted"
   | "membership_inactive"
   | "only_a_company_manager_can_claim_a_request"
   | "only_a_company_manager_can_decide_a_request"

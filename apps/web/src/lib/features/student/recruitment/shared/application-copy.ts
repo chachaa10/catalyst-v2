@@ -47,6 +47,10 @@ const reapplyReasonCopy = new Map<string, string>([
   ],
   ["company_unavailable", "The company cannot accept applications right now."],
   ["deadline_passed", "The application deadline passed."],
+  [
+    "evidence_restricted",
+    "The company needs to renew expired evidence before accepting applications.",
+  ],
   ["enrollment_required", "You must be enrolled in the active term."],
   ["ongoing_placement_exists", "You already hold an ongoing placement."],
   ["posting_closed", "The posting is closed."],
@@ -68,6 +72,10 @@ const offerBlockedCopy = new Map<string, string>([
   ["company_suspended", "The school suspended recruitment for this company."],
   ["company_unavailable", "The company is no longer available."],
   ["company_unverified", "The company is not verified for recruitment."],
+  [
+    "evidence_restricted",
+    "The company needs to renew expired evidence before recruiting.",
+  ],
   ["enrollment_required", "You must be enrolled in the active term."],
   ["offer_expired", "The offer expired."],
   ["offer_no_longer_open", "The offer is not open."],
@@ -106,6 +114,12 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
   company_unverified: {
     actionLabel: "Explore internships",
     message: "The company is not verified for recruitment.",
+    nextStep: "Look for another verified company or check back later.",
+  },
+  evidence_restricted: {
+    actionLabel: "Explore internships",
+    message:
+      "The company needs to renew expired evidence before accepting applications.",
     nextStep: "Look for another verified company or check back later.",
   },
   deadline_passed: {
