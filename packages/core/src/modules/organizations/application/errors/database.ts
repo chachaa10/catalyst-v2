@@ -6,14 +6,17 @@ export type OrganizationsDatabaseReason =
   | "decide_company"
   | "decide_membership"
   | "institution_missing"
+  | "archive_company"
   | "read_account"
   | "read_companies"
   | "read_company"
+  | "read_company_lifecycle"
   | "read_memberships"
   | "read_membership"
   | "read_placements"
   | "request_membership"
-  | "resubmit_company";
+  | "resubmit_company"
+  | "restore_company";
 
 export class OrganizationsDatabaseError extends Data.TaggedError(
   "OrganizationsDatabaseError"

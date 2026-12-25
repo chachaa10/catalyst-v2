@@ -9,6 +9,7 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   internshipConflictError,
   internshipDatabaseError,
+  internshipForbiddenError,
   internshipNotFoundError,
   internshipValidationError,
   isInternshipError,
@@ -1099,6 +1100,30 @@ const toSavedSearchRecord = (recordInput: {
       }) satisfies SavedSearchRecord
   );
 
+const assertCompanyCanPublishPosting = async (
+  db: DatabaseClient,
+  companyId: bigint
+) => {
+  await db.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} FOR SHARE`;
+
+  const company = await db.company.findUnique({
+    select: { archivedAt: true, status: true, suspendedAt: true },
+    where: { id: companyId },
+  });
+
+  if (company === null) {
+    throw internshipForbiddenError("company_review_missing");
+  }
+
+  if (company.status === "suspended" || company.suspendedAt !== null) {
+    throw internshipForbiddenError("company_suspended");
+  }
+
+  if (company.archivedAt !== null || company.status !== "verified") {
+    throw internshipForbiddenError("company_review_missing");
+  }
+};
+
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
     takeDownPosting: (input: {
@@ -1816,6 +1841,8 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           );
         }
 
+        await assertCompanyCanPublishPosting(db, current.companyId);
+
         const updated = await db.posting.update({
           data: {
             publishedAt: new Date(),
@@ -1875,6 +1902,8 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             "a_posting_reopens_before_its_deadline_while_the_term_is_active"
           );
         }
+
+        await assertCompanyCanPublishPosting(db, current.companyId);
 
         const updated = await db.posting.update({
           data: { closedAt: null, reviewReason: null, status: "published" },

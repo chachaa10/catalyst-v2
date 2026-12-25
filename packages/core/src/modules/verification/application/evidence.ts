@@ -1,5 +1,6 @@
 import type { Prisma } from "@catalyst-v2/db/generated";
 import {
+  companyEvidenceCurrentAt,
   evidenceCorrectionEnd,
   evidenceDateFromInput,
   evidenceDateKey,
@@ -12,6 +13,7 @@ import {
   ruleAppliesToNewApplication,
 } from "@core/modules/verification/domain/evidence";
 import type { Actor } from "@core/shared/actor";
+import { toBigIntId } from "@core/shared/keys";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Option, Schema } from "effect";
 
@@ -115,7 +117,10 @@ const scope = async (db: DatabaseClient, actor: Actor) => {
       where: {
         archivedAt: null,
         institutionId: user.institutionId,
-        status: { in: ["verified", "suspended"] },
+        OR: [
+          { status: { in: ["verified", "suspended"] } },
+          { restorationPending: true, status: "needs_revision" },
+        ],
       },
       select: companySelect,
     });
@@ -133,20 +138,29 @@ const scope = async (db: DatabaseClient, actor: Actor) => {
   }
 
   const repWhere: Prisma.CompanyWhereInput = {
-    OR: [
-      { employerUserId: user.id },
+    AND: [
       {
-        companyRepresentatives: {
-          some: {
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: user.id,
+        OR: [
+          { employerUserId: user.id },
+          {
+            companyRepresentatives: {
+              some: {
+                isAuthorizedRepresentative: true,
+                status: "active",
+                userId: user.id,
+              },
+            },
           },
-        },
+        ],
+      },
+      {
+        OR: [
+          { status: { in: ["verified", "suspended"] } },
+          { restorationPending: true, status: "needs_revision" },
+        ],
       },
     ],
     archivedAt: null,
-    status: { in: ["verified", "suspended"] },
   };
 
   const companies = await db.company.findMany({
@@ -1357,6 +1371,88 @@ const decisionOutcome = (
   ruleVersion: target.version.ruleVersion,
 });
 
+const completeRestorationAfterEvidence = async (
+  db: DatabaseClient,
+  actor: Actor,
+  companyId: bigint,
+  today: Date
+) => {
+  const company = await db.company.findUnique({
+    select: {
+      id: true,
+      recordVersion: true,
+      restorationPending: true,
+      slug: true,
+      status: true,
+    },
+    where: { id: companyId },
+  });
+
+  if (
+    company === null ||
+    !company.restorationPending ||
+    company.status !== "needs_revision"
+  ) {
+    return;
+  }
+
+  const obligations = await db.evidenceObligation.findMany({
+    select: {
+      expiry: true,
+      required: true,
+      rule: { select: { trackExpiry: true } },
+    },
+    where: { companyId: company.id },
+  });
+
+  const current = companyEvidenceCurrentAt(
+    obligations.map((item) => ({
+      expiry: item.expiry,
+      required: item.required,
+      trackExpiry: item.rule.trackExpiry,
+    })),
+    today
+  );
+
+  if (!current) {
+    return;
+  }
+
+  const updated = await db.company.updateMany({
+    data: {
+      recordVersion: { increment: 1 },
+      restorationPending: false,
+      status: "verified",
+    },
+    where: {
+      id: company.id,
+      recordVersion: company.recordVersion,
+      restorationPending: true,
+      status: "needs_revision",
+    },
+  });
+
+  if (updated.count !== 1) {
+    return;
+  }
+
+  await db.auditLog.create({
+    data: {
+      action: "company.restore.complete",
+      actorId: toBigIntId(actor.userId),
+      actorRole: actor.role,
+      entitySlug: company.slug,
+      entityType: "company",
+      newValues: {
+        approvalReused: true,
+        outcome: "done",
+        status: "verified",
+      },
+      reason: "Restoration evidence approved",
+    },
+  });
+};
+
 export const decideEvidence = (actor: Actor, input: EvidenceDecisionInput) => {
   const parsed = Schema.decodeOption(decisionCommand)(input);
 
@@ -1401,6 +1497,15 @@ export const decideEvidence = (actor: Actor, input: EvidenceDecisionInput) => {
     }
 
     await notifyDecision(db, target, value, feedback, applied);
+
+    if (value.action === "approve") {
+      await completeRestorationAfterEvidence(
+        db,
+        actor,
+        target.item.companyId,
+        today
+      );
+    }
 
     return decisionOutcome(value, target, applied);
   });

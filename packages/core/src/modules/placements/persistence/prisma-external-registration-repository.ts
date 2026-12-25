@@ -1431,6 +1431,15 @@ const createDraftOnClient = async (
   let companyName: string;
 
   if (input.companyMode === "verified") {
+    const candidate = await tx.company.findFirst({
+      select: { id: true },
+      where: { slug: input.companySlug ?? "" },
+    });
+
+    if (candidate !== null) {
+      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${candidate.id} FOR SHARE`;
+    }
+
     const company = await tx.company.findFirst({
       select: { id: true, registeredName: true, status: true },
       where: {
@@ -2068,16 +2077,29 @@ const requireConfirmableRequest = async (
     );
   }
 
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${request.companyId} FOR SHARE`;
+
+  const freshCompany = await tx.company.findUnique({
+    select: {
+      archivedAt: true,
+      mergedIntoId: true,
+      status: true,
+      suspendedAt: true,
+    },
+    where: { id: request.companyId },
+  });
+
   const companyReviewOk =
     request.companyReviewStatus === "approved" ||
     request.companyReviewStatus === "not_required";
 
   if (
     !companyReviewOk ||
-    request.company.status !== "verified" ||
-    request.company.suspendedAt !== null ||
-    request.company.archivedAt !== null ||
-    request.company.mergedIntoId !== null
+    freshCompany === null ||
+    freshCompany.status !== "verified" ||
+    freshCompany.suspendedAt !== null ||
+    freshCompany.archivedAt !== null ||
+    freshCompany.mergedIntoId !== null
   ) {
     throw conflictError("external_company_verification_invalid");
   }

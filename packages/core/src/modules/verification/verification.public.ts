@@ -50,6 +50,7 @@ export type { EvidenceRuleInput } from "./application/evidence";
 
 export {
   addEvidenceDays,
+  companyEvidenceCurrentAt,
   companyEvidenceRestrictedAt,
   evidenceApplicabilities,
   evidenceApplicabilityLabels,

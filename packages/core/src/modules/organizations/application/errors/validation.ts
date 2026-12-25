@@ -7,6 +7,7 @@ export type OrganizationsValidationReason =
   | "proof_file_missing"
   | "proof_required"
   | "reason_required"
+  | "reason_too_long"
   | "reviewer_account_invalid";
 
 export class OrganizationsValidationError extends Data.TaggedError(

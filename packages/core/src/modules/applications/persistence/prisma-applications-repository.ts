@@ -874,6 +874,15 @@ const applyInTransaction = async (
 ) => {
   const studentId = await requireStudentProfile(tx, input.actorId);
 
+  const postingRef = await tx.posting.findFirst({
+    select: { companyId: true },
+    where: slugOrIdWhere(input.postingId),
+  });
+
+  if (postingRef !== null) {
+    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${postingRef.companyId} FOR SHARE`;
+  }
+
   const decodedPosting = await resolvePosting(tx, input.postingId);
 
   if (Result.isFailure(decodedPosting)) {
@@ -1056,6 +1065,28 @@ const sendOfferInTransaction = async (
 
   if (isPostingTakedownActive(posting.takedownStatus)) {
     throw applicationConflictError("posting_taken_down");
+  }
+
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${posting.company.id} FOR SHARE`;
+
+  const freshCompany = await tx.company.findUnique({
+    select: { archivedAt: true, status: true, suspendedAt: true },
+    where: { id: posting.company.id },
+  });
+
+  if (freshCompany === null || freshCompany.archivedAt !== null) {
+    throw applicationConflictError("company_unverified");
+  }
+
+  if (
+    freshCompany.status === "suspended" ||
+    freshCompany.suspendedAt !== null
+  ) {
+    throw applicationConflictError("company_suspended");
+  }
+
+  if (freshCompany.status !== "verified") {
+    throw applicationConflictError("company_unverified");
   }
 
   if (companyEvidenceRestrictedFor(posting.company, offerNow)) {

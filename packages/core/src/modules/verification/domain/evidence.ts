@@ -218,3 +218,18 @@ export const companyEvidenceRestrictedAt = (
   obligations: readonly EvidenceObligationFacts[],
   today: Date
 ) => obligations.some((item) => evidenceRestrictedAt(item, today));
+
+export const companyEvidenceCurrentAt = (
+  obligations: readonly {
+    expiry: Date | null;
+    required: boolean;
+    trackExpiry: boolean;
+  }[],
+  today: Date
+) =>
+  obligations.every(
+    (item) =>
+      !item.required ||
+      !item.trackExpiry ||
+      (item.expiry !== null && item.expiry.getTime() >= today.getTime())
+  );

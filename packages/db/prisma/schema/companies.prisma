@@ -27,6 +27,8 @@ model Company {
   archivedAt         DateTime?     @map("archived_at") @db.Timestamptz(6)
   archivedById       BigInt?       @map("archived_by_id")
   archiveReason      String?       @map("archive_reason") @db.Text
+  archivedFromStatus CompanyStatus? @map("archived_from_status")
+  restorationPending Boolean       @default(false) @map("restoration_pending")
   recordVersion      Int           @default(1) @map("record_version")
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)

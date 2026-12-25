@@ -9,6 +9,40 @@ export const companyStatusSchema = Schema.Literals([
   "suspended",
 ]);
 
+export const companyLifecycleStateSchema = Schema.Literals([
+  "pending_verification",
+  "needs_revision",
+  "verified",
+  "rejected",
+  "archived",
+]);
+
+const lifecycleReasonSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.isTrimmed(),
+    Schema.isMinLength(1),
+    Schema.isMaxLength(2000)
+  )
+);
+
+export const companyDirectoryQuerySchema = Schema.Struct({
+  search: Schema.String.pipe(
+    Schema.check(Schema.isMaxLength(120)),
+    Schema.withDecodingDefault(Effect.succeed(""))
+  ),
+  status: Schema.optional(companyLifecycleStateSchema),
+});
+
+export const archiveCompanySchema = Schema.Struct({
+  companyId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: lifecycleReasonSchema,
+});
+
+export const restoreCompanySchema = Schema.Struct({
+  companyId: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
+  reason: lifecycleReasonSchema,
+});
+
 export const membershipStatusSchema = Schema.Literals([
   "pending",
   "active",
@@ -115,6 +149,18 @@ export const resubmitCompanySchema = Schema.Struct({
 
 export type CompanyListQuery = Schema.Schema.Type<
   typeof companyListQuerySchema
+>;
+
+export type CompanyDirectoryQuery = Schema.Schema.Type<
+  typeof companyDirectoryQuerySchema
+>;
+
+export type ArchiveCompanyInput = Schema.Schema.Type<
+  typeof archiveCompanySchema
+>;
+
+export type RestoreCompanyInput = Schema.Schema.Type<
+  typeof restoreCompanySchema
 >;
 
 export type MembershipListQuery = Schema.Schema.Type<

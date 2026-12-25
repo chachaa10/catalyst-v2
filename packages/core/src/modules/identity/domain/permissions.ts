@@ -45,6 +45,8 @@ export const permissionActions = [
   "update",
   "delete",
   "deactivate",
+  "archive",
+  "restore",
   "state",
   "import",
   "decide",
@@ -189,7 +191,7 @@ const matrix: Record<
   auditor: {
     account: ["read", "update"],
     term: readOnly,
-    company: readOnly,
+    company: ["read", "archive", "restore"],
     posting: ["read", "state", "review"],
     company_document: ["read", "decide"],
     moa: ["read", "decide"],

@@ -22,7 +22,17 @@ export type {
   OrganizationsValidationReason,
 } from "./application/organizations-errors";
 
+export { archiveCompany } from "./application/archive-company";
+
 export { decideCompany } from "./application/decide-company";
+
+export { deleteCompany } from "./application/delete-company";
+
+export { getCompanyLifecycle } from "./application/get-company-lifecycle";
+
+export { listCompanyDirectory } from "./application/list-company-directory";
+
+export { restoreCompany } from "./application/restore-company";
 
 export { decideMembership } from "./application/decide-membership";
 
@@ -51,14 +61,45 @@ export { signupEmployer } from "./application/signup-employer";
 
 export type {
   CompanyAccreditation,
-  CompanyIdentity,
+  CompanyArchiveOutcome,
   CompanyDetail,
+  CompanyDirectoryRow,
+  CompanyIdentity,
+  CompanyLifecycleDetail,
+  CompanyLifecycleHistoryRow,
   CompanyPlacementRow,
   CompanyProfileInput,
+  CompanyRestoreOutcome,
   CompanyRow,
   EmployerSignupResult,
   MembershipRow,
 } from "./application/ports/organizations-repository";
+
+export {
+  archiveBlockerCodes,
+  archiveBlockerLabels,
+  archiveBlockersFor,
+  companyEvidenceCurrentAt,
+  companyEvidenceGapMessage,
+  companyLifecycleStateLabels,
+  companyLifecycleStates,
+  lifecycleStateOf,
+  restorationEvidenceGapReasons,
+  restorationEvidenceGaps,
+  restorationPlanFor,
+} from "./domain/company-lifecycle";
+
+export type {
+  ArchiveBlockerCode,
+  ArchiveBlockerFacts,
+  CompanyLifecycleState,
+  RestorationEvidenceGap,
+  RestorationEvidenceGapReason,
+  RestorationEvidenceObligationFacts,
+  RestorationEvidenceRuleFacts,
+  RestorationOutcome,
+  RestorationPlan,
+} from "./domain/company-lifecycle";
 
 export {
   companyTransition,
@@ -75,8 +116,12 @@ export type {
 } from "./domain/company-policy";
 
 export {
+  archiveCompanySchema,
   companyDecisionSchema,
+  companyDirectoryQuerySchema,
+  companyLifecycleStateSchema,
   companyListQuerySchema,
+  restoreCompanySchema,
   companyProfileSchema,
   companyStatusSchema,
   decideCompanySchema,
@@ -90,8 +135,11 @@ export {
 } from "./organizations.contract";
 
 export type {
+  ArchiveCompanyInput,
+  CompanyDirectoryQuery,
   CompanyListQuery,
   CompanyProfile,
+  RestoreCompanyInput,
   DecideCompanyInput,
   DecideMembershipInput,
   MembershipListQuery,
