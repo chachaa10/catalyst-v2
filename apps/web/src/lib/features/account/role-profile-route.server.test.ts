@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { createRequestLogger } from "evlog";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -96,10 +97,10 @@ vi.doMock(import("#lib/features/account/settings.server.ts"), () => ({
 }));
 
 vi.doMock(import("#lib/server/effect-result.server.ts"), () => ({
-  runServerEffect: async () => {
+  runServerEffect: async <A, E>(effect: Effect.Effect<A, E, unknown>) => {
     await Promise.resolve();
 
-    return { ok: true, value: null as never };
+    return { error: effect, ok: false as const };
   },
 }));
 

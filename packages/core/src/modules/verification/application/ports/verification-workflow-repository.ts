@@ -2,11 +2,11 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { AuthorityAccountWorkflow } from "@core/modules/identity/identity.public";
 import type { AuthorityCompanyWorkflow } from "@core/modules/organizations/organizations.public";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
+import type { AuthorityField } from "@core/modules/verification/domain/authority-policy";
 import type {
   DuplicateReason,
   DuplicateReviewStatus,
 } from "@core/modules/verification/domain/duplicate-review";
-import type { AuthorityField } from "@core/modules/verification/domain/authority-policy";
 import type {
   AuthorityDecisionInput,
   AuthorityRequestInput,

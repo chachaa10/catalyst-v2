@@ -103,8 +103,6 @@ export {
   restorationPlanFor,
 } from "./domain/company-lifecycle";
 
-export { companyEvidenceCurrentAt } from "@core/modules/verification/verification.public";
-
 export type {
   ArchiveBlockerCode,
   ArchiveBlockerFacts,

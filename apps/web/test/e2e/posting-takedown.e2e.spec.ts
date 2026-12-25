@@ -23,6 +23,7 @@ const seedPostingTakedownFixture = async () => {
   const db = createPrismaClient({ DATABASE_URL: url });
   const now = new Date();
   const addDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+
   const representativeFields = {
     archivedAt: null,
     banned: false,
@@ -40,11 +41,13 @@ const seedPostingTakedownFixture = async () => {
     surname: "Representative",
     termsPolicyId: seeded.termsPolicy.id,
   };
+
   const representative = await db.user.upsert({
     where: { slug: "e2e-takedown-rep" },
     create: { slug: "e2e-takedown-rep", ...representativeFields },
     update: representativeFields,
   });
+
   await db.policyAcceptance.upsert({
     where: {
       userId_termsPolicyId_privacyPolicyId: {

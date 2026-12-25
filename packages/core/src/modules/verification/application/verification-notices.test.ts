@@ -49,6 +49,7 @@ const unusedOutbox = {
   claimOutboxEvents: () => Effect.die("unexpected outbox claim"),
   completeOutboxEvent: () => Effect.die("unexpected outbox completion"),
   createNotification: () => Effect.die("unexpected notice creation"),
+  enqueueTransactionalEmail: () => Effect.die("unexpected transactional email"),
   recordDelivery: () => Effect.die("unexpected delivery record"),
   retryNotification: () => Effect.die("unexpected notice retry"),
 } satisfies Omit<NoticeOutboxRepositoryContract, "enqueueNotice">;
@@ -70,13 +71,14 @@ const runWithOutbox = <A, E>(
 const runQueued = async (
   events: readonly VerificationNoticeEvent[],
   outbox: NoticeOutboxRepositoryContract
-) =>
-  Effect.runPromise(
+) => {
+  await Effect.runPromise(
     runWithOutbox(
       queueVerificationNotices(events, "could_not_complete_the_action"),
       outbox
     )
   );
+};
 
 describe("verification notice builders", () => {
   it("builds stable dedupe keys and default variables for decisions", () => {

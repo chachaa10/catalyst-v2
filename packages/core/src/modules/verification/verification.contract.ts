@@ -338,7 +338,8 @@ export type RegistrationDecisionPayload = Schema.Schema.Type<
 >;
 
 export type RegistrationPreviewQuery = Schema.Schema.Type<
-  typeof registrationPreviewQuerySchema;
+  typeof registrationPreviewQuerySchema
+>;
 
 export const authorityFieldSchema = Schema.Literals(authorityFieldValues);
 
@@ -386,4 +387,5 @@ export type AuthorityRequestInput = Schema.Schema.Type<
 >;
 
 export type AuthorityDecisionInput = Schema.Schema.Type<
-  typeof authorityDecisionSchema;
+  typeof authorityDecisionSchema
+>;

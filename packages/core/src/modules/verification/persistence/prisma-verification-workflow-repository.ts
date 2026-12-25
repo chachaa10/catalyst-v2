@@ -8,7 +8,6 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
-import { resolveDuplicate } from "./workflow-duplicates";
 import {
   authorityDesk,
   authorityReview,
@@ -16,6 +15,7 @@ import {
   issueAuthorityEmail,
   requestAuthority,
 } from "./workflow-authority";
+import { resolveDuplicate } from "./workflow-duplicates";
 import {
   adminVerificationAssignments,
   isVerificationEvidence,
@@ -24,7 +24,6 @@ import {
   updateVerification,
   verificationQueue,
 } from "./workflow-queue";
-import { vacateRepresentativeWith } from "./workflow-vacancy";
 import {
   decideRegistration,
   enqueueProposalWorkflow,
@@ -35,6 +34,7 @@ import {
   saveRegistration,
   withdrawProposal,
 } from "./workflow-registration";
+import { vacateRepresentativeWith } from "./workflow-vacancy";
 
 const asVerificationError = (
   cause: unknown,

@@ -58,7 +58,7 @@ export const actions = {
     const reference =
       textOf(body, "reference") || (url.searchParams.get("reference") ?? "");
 
-    const decoded = Schema.decodeUnknownOption(authorityDecisionSchema)({
+    const decoded = Schema.decodeOption(authorityDecisionSchema)({
       category: textOf(body, "category") || undefined,
       decision: action,
       reason,
