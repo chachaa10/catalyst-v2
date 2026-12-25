@@ -1,18 +1,27 @@
-import { Buffer } from "node:buffer";
-
 import {
   authorityDesk,
   authorityRequestSchema,
   requestAuthority,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 
+import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { readImageUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const authorityLabels = {
+  company: "company",
+  evidence: "supporting evidence",
+  field: "detail to correct",
+  proof: "verification code",
+  reason: "reason",
+  value: "proposed value",
+} as const;
 
 export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(locals.session, "student");
@@ -36,30 +45,40 @@ export const actions = {
   default: async ({ locals, request }) => {
     const { actor } = await loadRoleHome(locals.session, "student");
     const body = await request.formData();
-    const file = body.get("evidence");
 
-    if (
-      !(file instanceof File) ||
-      file.type !== "image/jpeg" ||
-      file.size > 1_200_000 ||
-      file.size === 0
-    ) {
-      return fail(400, { message: "Choose a JPEG file up to 1.2 MB." });
-    }
-
-    const decoded = Schema.decodeUnknownOption(authorityRequestSchema)({
-      company: textOf(body, "company"),
-      evidence: Buffer.from(await file.arrayBuffer()).toString("base64"),
-      field: textOf(body, "field"),
-      reason: textOf(body, "reason"),
-      value: textOf(body, "value"),
+    const upload = await readImageUpload(body.get("evidence"), {
+      acceptedTypes: ["image/jpeg"],
+      maxBytes: 1_200_000,
+      messages: {
+        missing: "Choose a JPEG file up to 1.2 MB.",
+        tooLarge: "Choose a JPEG file up to 1.2 MB.",
+        type: "Choose a JPEG file up to 1.2 MB.",
+      },
+      required: true,
     });
 
-    if (Option.isNone(decoded)) {
+    if (upload.problem !== undefined || upload.file === undefined) {
+      const message = upload.problem ?? "Choose a JPEG file up to 1.2 MB.";
+
       return fail(400, {
-        message:
-          "Check the evidence, reason and company status. The request was not saved.",
+        error: message,
+        fieldErrors: { evidence: message },
+        message,
       });
+    }
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(authorityRequestSchema)({
+        company: textOf(body, "company"),
+        evidence: upload.file.base64,
+        field: textOf(body, "field"),
+        reason: textOf(body, "reason"),
+        value: textOf(body, "value"),
+      })
+    );
+
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, authorityLabels);
     }
 
     const result = await runServerEffect(
@@ -74,16 +93,14 @@ export const actions = {
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
-      return fail(500, { message: "Could not save the request. Try again." });
+      return reviewFailure(result.error, authorityLabels);
     }
 
     if (result.value === null) {
-      return fail(409, {
-        message:
-          "Check the evidence, reason and company status. The request was not saved.",
-      });
+      const message =
+        "Check the evidence, reason and company status. The request was not saved.";
+
+      return fail(409, { error: message, fieldErrors: {}, message });
     }
 
     return {

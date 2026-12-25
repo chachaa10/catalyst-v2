@@ -1,5 +1,3 @@
-import { Buffer } from "node:buffer";
-
 import {
   acknowledgeSchema,
   createDraftNewSchema,
@@ -20,6 +18,7 @@ import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
 import { readFormFile } from "#lib/server/student/recruitment/shared/upload.server.ts";
 import { requireStudent } from "#lib/server/student/session.server.ts";
+import { readFileUpload } from "#lib/server/upload.server.ts";
 
 import {
   companyCandidate,
@@ -127,7 +126,11 @@ const hasProofFile = (formData: FormData) => {
 };
 
 const proofUploadError = (message: string) =>
-  fieldError(message, { proofFile: message });
+  fail(400, {
+    error: message,
+    fieldErrors: { proofFile: message },
+    message,
+  });
 
 const saveCompanyStepAction = async (
   actor: Awaited<ReturnType<typeof requireStudent>>,
@@ -335,7 +338,7 @@ const uploadProof = async (
   const read = await readFormFile(formData, "proofFile");
 
   if (!read.ok) {
-    return { message: read.message, ok: false as const };
+    return { failure: proofUploadError(read.message), ok: false as const };
   }
 
   const stored = await runServerEffect(
@@ -344,8 +347,20 @@ const uploadProof = async (
 
   if (!stored.ok) {
     const failure = diagnose(stored.error);
+    const status = failure.status ?? 500;
 
-    return { message: failure.message, ok: false as const };
+    if (status >= 500) {
+      console.error(stored.error);
+    }
+
+    return {
+      failure: fail(status, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? { proofFile: failure.message },
+        message: failure.message,
+      }),
+      ok: false as const,
+    };
   }
 
   return { fileSlug: stored.value.documentId, ok: true as const };
@@ -360,7 +375,7 @@ const saveDraftDocumentsAction = async (
   const upload = await uploadProof(actor, formData);
 
   if (!upload.ok) {
-    return proofUploadError(upload.message);
+    return upload.failure;
   }
 
   const result = await runServerEffect(
@@ -423,7 +438,7 @@ const saveVerifiedDraftDocumentsAction = async (
   const upload = await uploadProof(actor, formData);
 
   if (!upload.ok) {
-    return proofUploadError(upload.message);
+    return upload.failure;
   }
 
   if (upload.fileSlug === null) {
@@ -504,7 +519,7 @@ const saveNewDraftDocumentsAction = async (
   const upload = await uploadProof(actor, formData);
 
   if (!upload.ok) {
-    return proofUploadError(upload.message);
+    return upload.failure;
   }
 
   if (upload.fileSlug === null) {
@@ -616,21 +631,22 @@ export const submitRequestAction = async (event: {
     });
   }
 
-  const upload = formData.get("business");
+  const upload = await readFileUpload(formData.get("business"), {
+    allowedTypes: null,
+    maxBytes: 1_200_000,
+    messages: { tooLarge: "Choose business evidence up to 1.2 MB." },
+  });
+
+  if (upload.problem !== undefined) {
+    return fieldError("Choose business evidence up to 1.2 MB.", {
+      business: "File too large.",
+    });
+  }
+
   let business = "";
 
-  if (upload instanceof File && upload.size) {
-    if (upload.size > 1_200_000) {
-      return fieldError("Choose business evidence up to 1.2 MB.", {
-        business: "File too large.",
-      });
-    }
-
-    const result = await runServerEffect(
-      businessPreview(
-        Buffer.from(await upload.arrayBuffer()).toString("base64")
-      )
-    );
+  if (upload.file !== undefined) {
+    const result = await runServerEffect(businessPreview(upload.file.base64));
 
     if (!result.ok || !result.value) {
       return fieldError("Upload a valid JPEG of the business evidence.", {

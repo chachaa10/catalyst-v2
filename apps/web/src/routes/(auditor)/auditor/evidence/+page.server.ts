@@ -1,11 +1,15 @@
 import {
   decideEvidence,
   defineEvidenceRule,
+  evidenceComplianceSchema,
+  evidenceDecisionSchema,
   evidenceDesk,
   evidenceReview,
+  evidenceRuleSchema,
   requestEvidenceCompliance,
 } from "@catalyst-v2/core/verification";
 import { error, fail, redirect } from "@sveltejs/kit";
+import { Schema } from "effect";
 
 import {
   reviewFailure,
@@ -16,6 +20,34 @@ import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const ruleLabels = {
+  alternatives: "alternatives",
+  applicability: "applicability",
+  correctionInstructions: "correction instructions",
+  formats: "allowed formats",
+  instructions: "submission instructions",
+  justification: "justification",
+  maxKb: "size limit",
+  name: "requirement name",
+  organizationTypes: "organization types",
+  required: "required",
+  trackExpiry: "expiry tracking",
+} as const;
+
+const complianceLabels = {
+  companyId: "company",
+  ruleId: "evidence requirement",
+} as const;
+
+const decisionLabels = {
+  action: "decision",
+  category: "rejection category",
+  feedback: "feedback",
+  id: "renewal",
+  submissionRevision: "submission version",
+  version: "checklist version",
+} as const;
 
 export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(locals.session, "auditor");
@@ -58,15 +90,15 @@ export const actions = {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
 
-    const result = await runServerEffect(
-      defineEvidenceRule(actor, {
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(evidenceRuleSchema)({
         alternatives: textOf(body, "alternatives"),
         applicability: textOf(body, "applicability"),
         correctionInstructions: textOf(body, "correctionInstructions"),
         formats: textOf(body, "formats"),
         instructions: textOf(body, "instructions"),
         justification: textOf(body, "justification"),
-        maxKb: Number(body.get("maxKb")),
+        maxKb: textOf(body, "maxKb"),
         name: textOf(body, "name"),
         organizationTypes: textOf(body, "organizationTypes") || "*",
         required: body.has("required"),
@@ -74,8 +106,16 @@ export const actions = {
       })
     );
 
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, ruleLabels);
+    }
+
+    const result = await runServerEffect(
+      defineEvidenceRule(actor, decoded.value)
+    );
+
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, ruleLabels);
     }
 
     if (result.value === null) {
@@ -97,15 +137,23 @@ export const actions = {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
 
-    const result = await runServerEffect(
-      requestEvidenceCompliance(actor, {
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(evidenceComplianceSchema)({
         companyId: textOf(body, "companyId"),
         ruleId: textOf(body, "ruleId"),
       })
     );
 
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, complianceLabels);
+    }
+
+    const result = await runServerEffect(
+      requestEvidenceCompliance(actor, decoded.value)
+    );
+
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, complianceLabels);
     }
 
     if (result.value === null) {
@@ -129,18 +177,24 @@ export const actions = {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
 
-    const result = await runServerEffect(
-      decideEvidence(actor, {
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(evidenceDecisionSchema)({
         action: "approve",
         feedback: "",
         id: textOf(body, "id"),
-        submissionRevision: Number(body.get("submissionRevision")),
+        submissionRevision: textOf(body, "submissionRevision"),
         version: textOf(body, "version"),
       })
     );
 
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, decisionLabels);
+    }
+
+    const result = await runServerEffect(decideEvidence(actor, decoded.value));
+
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, decisionLabels);
     }
 
     if (result.value === null) {
@@ -176,18 +230,24 @@ export const actions = {
       });
     }
 
-    const result = await runServerEffect(
-      decideEvidence(actor, {
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(evidenceDecisionSchema)({
         action: "revision",
         feedback,
         id: textOf(body, "id"),
-        submissionRevision: Number(body.get("submissionRevision")),
+        submissionRevision: textOf(body, "submissionRevision"),
         version: textOf(body, "version"),
       })
     );
 
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, decisionLabels);
+    }
+
+    const result = await runServerEffect(decideEvidence(actor, decoded.value));
+
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, decisionLabels);
     }
 
     if (result.value === null) {

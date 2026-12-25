@@ -1,5 +1,3 @@
-import { Buffer } from "node:buffer";
-
 import {
   registrationDesk,
   registrationLabels,
@@ -9,10 +7,11 @@ import {
 import { error, fail } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
+import { readImageUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -38,15 +37,8 @@ export const load = (async ({ locals, url }) => {
   return { account, desk: result.value, labels: registrationLabels };
 }) satisfies PageServerLoad;
 
-const failureForm = (cause: unknown) => {
-  const failure = diagnose(cause);
-
-  return fail(failure.status ?? 500, {
-    error: failure.message,
-    fieldErrors: failure.fieldErrors ?? {},
-    message: failure.message,
-  });
-};
+const failureForm = (cause: unknown) =>
+  reviewFailure(cause, registrationLabels);
 
 export const actions = {
   default: async ({ locals, request }) => {
@@ -63,15 +55,25 @@ export const actions = {
 
     const fieldErrors: Record<string, string> = {};
 
-    for (const key of ["business", "authority"]) {
-      const value = body.get(key);
+    const uploads = await Promise.all(
+      (["business", "authority"] as const).map(async (key) => ({
+        key,
+        upload: await readImageUpload(body.get(key), {
+          acceptedTypes: ["image/jpeg"],
+          maxBytes: 1_200_000,
+          messages: {
+            type: "Choose a JPEG image up to 1.2 MB.",
+            tooLarge: "Choose a JPEG image up to 1.2 MB.",
+          },
+        }),
+      }))
+    );
 
-      if (
-        value instanceof File &&
-        value.size > 0 &&
-        (value.size > 1_200_000 || value.type !== "image/jpeg")
-      ) {
-        fieldErrors[key] = "Choose a JPEG image up to 1.2 MB.";
+    for (const { key, upload } of uploads) {
+      if (upload.problem !== undefined) {
+        fieldErrors[key] = upload.problem;
+      } else if (upload.file !== undefined) {
+        fields[key] = upload.file.base64;
       }
     }
 
@@ -80,15 +82,6 @@ export const actions = {
 
       return fail(400, { error: message, fieldErrors, message });
     }
-
-    const loadFile = async (key: string, value: FormDataEntryValue | null) => {
-      if (value instanceof File && value.size > 0) {
-        fields[key] = Buffer.from(await value.arrayBuffer()).toString("base64");
-      }
-    };
-
-    await loadFile("business", body.get("business"));
-    await loadFile("authority", body.get("authority"));
 
     const draft = body.get("intent") === "draft";
 

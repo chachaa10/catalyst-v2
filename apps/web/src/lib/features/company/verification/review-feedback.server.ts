@@ -5,11 +5,19 @@ import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 
-export const reviewFailure = (cause: unknown) => {
-  const failure = diagnose(cause);
+export const reviewFailure = (
+  cause: unknown,
+  labels?: Record<string, string>
+) => {
+  const failure = diagnose(cause, labels);
+  const status = failure.status ?? 500;
   const { message } = failure;
 
-  return fail(failure.status ?? 500, {
+  if (status >= 500) {
+    console.error(cause);
+  }
+
+  return fail(status, {
     error: message,
     fieldErrors: failure.fieldErrors ?? {},
     message,

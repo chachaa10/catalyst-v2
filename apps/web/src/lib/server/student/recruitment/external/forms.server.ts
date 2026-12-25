@@ -70,12 +70,18 @@ export const decodeForm = async <A, I>(
 
   if (!result.ok) {
     const failure = diagnose(result.error, labels);
+    const status = failure.status ?? 500;
+
+    if (status >= 500) {
+      console.error(result.error);
+    }
 
     return {
       ok: false as const,
-      response: fail(failure.status ?? 400, {
+      response: fail(status, {
         error: failure.message,
         fieldErrors: failure.fieldErrors ?? {},
+        message: failure.message,
       }),
     };
   }
@@ -85,17 +91,23 @@ export const decodeForm = async <A, I>(
 
 export const failureResponse = (cause: unknown) => {
   const failure = diagnose(cause, labels);
+  const status = failure.status ?? 500;
 
-  return fail(failure.status ?? 400, {
+  if (status >= 500) {
+    console.error(cause);
+  }
+
+  return fail(status, {
     error: failure.message,
     fieldErrors: failure.fieldErrors ?? {},
+    message: failure.message,
   });
 };
 
 export const fieldError = (
   error: string,
   fieldErrors: Record<string, string>
-) => fail(400, { error, fieldErrors });
+) => fail(400, { error, fieldErrors, message: error });
 
 export const companyCandidate = (formData: FormData) => ({
   addressLine: formText(formData, "addressLine"),
