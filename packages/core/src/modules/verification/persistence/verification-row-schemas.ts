@@ -46,6 +46,7 @@ export const companyFactsSchema = Schema.Struct({
   statusReason: Schema.NullOr(Schema.String),
   submittedById: Schema.NullOr(Schema.BigInt),
   suspendedAt: Schema.NullOr(Schema.Date),
+  vacantAt: Schema.NullOr(Schema.Date),
   updatedAt: Schema.Date,
   verifiedAt: Schema.NullOr(Schema.Date),
   verifiedById: Schema.NullOr(Schema.BigInt),

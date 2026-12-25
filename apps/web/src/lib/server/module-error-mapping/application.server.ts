@@ -168,6 +168,8 @@ const applicationConflictCopy: Record<
     "The application does not return to shortlist.",
   company_suspended: "The school suspended recruitment for this company.",
   company_unavailable: "The company is no longer available.",
+  company_vacant:
+    "The company has no active representative. Recruitment is paused until a successor is approved.",
   evidence_restricted:
     "The company needs to renew expired evidence before recruiting.",
   company_unverified: "The company is not verified for recruitment.",

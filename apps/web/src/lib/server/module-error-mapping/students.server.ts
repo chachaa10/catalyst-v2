@@ -338,6 +338,8 @@ const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
     "The Company Auditor rejected this representative's authority.",
   representative_review_returned:
     "The Company Auditor returned this representative's authority. Correct the evidence.",
+  representative_vacant:
+    "The company has no active representative. Recruitment is paused until a successor is approved.",
   the_posting_belongs_to_another_company:
     "The posting belongs to another company.",
 };
@@ -366,6 +368,8 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
     "The posting takedown review is already pending.",
   posting_takedown_review_required:
     "The posting needs Auditor review before republication.",
+  representative_vacant:
+    "The company has no active representative. Recruitment is paused until a successor is approved.",
   takedown_review_required:
     "The posting needs Auditor review before republication.",
   term_not_active: "The term takes no new posting.",
@@ -770,6 +774,8 @@ const verificationForbiddenCopy: Record<VerificationForbiddenReason, string> = {
     "The Company Auditor rejected this representative's authority.",
   representative_review_returned:
     "The Company Auditor returned this representative's authority. Correct the evidence.",
+  representative_vacant:
+    "The company has no active representative. Recruitment is paused until a successor is approved.",
 };
 
 const verificationConflictCopy: Record<VerificationConflictReason, string> = {

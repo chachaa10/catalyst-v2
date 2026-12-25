@@ -864,6 +864,7 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           return {
             companyReview: companySubmissionStatus(company),
             companySuspended: company.status === "suspended",
+            companyVacant: company.vacantAt !== null,
             evidenceRestricted: obligations.some((item) =>
               evidenceRestrictedAt(item, today)
             ),

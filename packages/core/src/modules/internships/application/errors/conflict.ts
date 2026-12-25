@@ -16,6 +16,7 @@ export type InternshipConflictReason =
   | "posting_takedown_review_not_pending"
   | "posting_takedown_review_pending"
   | "posting_takedown_review_required"
+  | "representative_vacant"
   | "takedown_review_required"
   | "term_not_active"
   | "the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline"

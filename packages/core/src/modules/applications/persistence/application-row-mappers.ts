@@ -153,7 +153,7 @@ export const applicationSelect = {
   },
   posting: {
     select: {
-      company: { select: { registeredName: true } },
+      company: { select: { registeredName: true, vacantAt: true } },
       companyId: true,
       id: true,
       positionTitle: true,
@@ -1175,6 +1175,15 @@ const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
     blocked.push(
       blockedProblemOf({
         code: "posting_taken_down",
+        href: "/student/postings",
+      })
+    );
+  }
+
+  if (posting.company.vacantAt !== null) {
+    blocked.push(
+      blockedProblemOf({
+        code: "company_vacant",
         href: "/student/postings",
       })
     );

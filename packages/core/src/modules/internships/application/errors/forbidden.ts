@@ -15,6 +15,7 @@ export type InternshipForbiddenReason =
   | "representative_review_open"
   | "representative_review_rejected"
   | "representative_review_returned"
+  | "representative_vacant"
   | "the_posting_belongs_to_another_company";
 
 export class InternshipForbiddenError extends Data.TaggedError(

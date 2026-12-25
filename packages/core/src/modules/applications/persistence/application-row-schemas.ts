@@ -121,7 +121,10 @@ const applicationOfferSchema = Schema.Struct({
 });
 
 const applicationPostingSchema = Schema.Struct({
-  company: Schema.Struct({ registeredName: Schema.String }),
+  company: Schema.Struct({
+    registeredName: Schema.String,
+    vacantAt: Schema.NullOr(Schema.Date),
+  }),
   companyId: Schema.BigInt,
   id: Schema.BigInt,
   positionTitle: Schema.String,
@@ -192,6 +195,7 @@ export const studentPostingRecordSchema = Schema.Struct({
     slug: Schema.String,
     status: companyStatusSchema,
     suspendedAt: Schema.NullOr(Schema.Date),
+    vacantAt: Schema.NullOr(Schema.Date),
     website: Schema.NullOr(Schema.String),
   }),
   companyId: Schema.BigInt,

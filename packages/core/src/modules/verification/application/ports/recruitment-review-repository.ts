@@ -59,6 +59,7 @@ export interface RecruitmentEvidenceDownload {
 export interface RecruitmentClearance {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
+  companyVacant: boolean;
   evidenceRestricted: boolean;
   membershipActive: boolean;
   representativeReview: RecruitmentSubmissionStatus | null;

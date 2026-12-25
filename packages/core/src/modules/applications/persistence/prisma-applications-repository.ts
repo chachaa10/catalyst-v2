@@ -998,6 +998,10 @@ const reviewApplicationInTransaction = async (
     throw applicationConflictError("posting_taken_down");
   }
 
+  if (current.posting.company.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
+  }
+
   const domainStatus = applicationStatusToDomain(current.status);
 
   if (!canTransition(domainStatus, input.status)) {
@@ -1070,7 +1074,12 @@ const sendOfferInTransaction = async (
   await tx.$queryRaw`SELECT id FROM companies WHERE id = ${posting.company.id} FOR SHARE`;
 
   const freshCompany = await tx.company.findUnique({
-    select: { archivedAt: true, status: true, suspendedAt: true },
+    select: {
+      archivedAt: true,
+      status: true,
+      suspendedAt: true,
+      vacantAt: true,
+    },
     where: { id: posting.company.id },
   });
 
@@ -1087,6 +1096,10 @@ const sendOfferInTransaction = async (
 
   if (freshCompany.status !== "verified") {
     throw applicationConflictError("company_unverified");
+  }
+
+  if (freshCompany.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
   }
 
   if (companyEvidenceRestrictedFor(posting.company, offerNow)) {
@@ -1599,6 +1612,10 @@ const addInterviewInTransaction = async (
 
   if (isPostingTakedownActive(current.posting.takedownStatus)) {
     throw applicationConflictError("posting_taken_down");
+  }
+
+  if (current.posting.company.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
   }
 
   const domainStatus = applicationStatusToDomain(current.status);

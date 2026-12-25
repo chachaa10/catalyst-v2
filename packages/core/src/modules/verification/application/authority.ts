@@ -1063,6 +1063,8 @@ const apply = async (db: DatabaseClient, context: ReviewContext, now: Date) => {
       data: {
         employerUserId: applicantId,
         recordVersion: { increment: 1 },
+        vacantAt: null,
+        vacancyReason: null,
       },
       where: { id: companyId },
     });

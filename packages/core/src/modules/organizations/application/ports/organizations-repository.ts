@@ -48,7 +48,12 @@ export interface CompanyDetail extends CompanyRow {
   contactName: string;
   description: string | null;
   rejectionReason: string | null;
+  representativeEmail: string | null;
+  representativeName: string | null;
+  representativeUserId: string | null;
   suspensionReason: string | null;
+  vacantAt: string | null;
+  vacancyReason: string | null;
   website: string | null;
 }
 
