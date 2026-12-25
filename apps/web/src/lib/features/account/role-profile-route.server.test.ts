@@ -96,7 +96,11 @@ vi.doMock(import("#lib/features/account/settings.server.ts"), () => ({
 }));
 
 vi.doMock(import("#lib/server/effect-result.server.ts"), () => ({
-  runServerEffect: async () => ({ ok: true, value: null }),
+  runServerEffect: async () => {
+    await Promise.resolve();
+
+    return { ok: true, value: null };
+  },
 }));
 
 const adviserRoute =
@@ -275,14 +279,17 @@ describe("role profile routes", () => {
     async (role) => {
       const result = await loadFor(role);
 
-      expect(result).toStrictEqual({
-        account: {
-          email: `${role}@example.test`,
-          name: `${role} name`,
-          role,
-        },
-        ...(role === "company_representative" ? { company: null } : {}),
-      });
+      const account = {
+        email: `${role}@example.test`,
+        name: `${role} name`,
+        role,
+      };
+
+      expect(result).toStrictEqual(
+        role === "company_representative"
+          ? { account, company: null }
+          : { account }
+      );
       expect(harness.loadCalls).toStrictEqual(
         role === "company_representative"
           ? [
