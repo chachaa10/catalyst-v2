@@ -1,12 +1,22 @@
+import { applyPostingTakedown } from "@core/modules/applications/applications.public";
 import type { PostingInput } from "@core/modules/internships/domain/posting";
 import type { PostingFacts } from "@core/modules/internships/domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
   canReopenPosting,
+  isPostingTakedownCategory,
   postingFieldProblems,
+  postingReviewNoteMaxLength,
+  postingTakedownCategoryLabels,
+  postingTakedownExplanationMaxLength,
+  postingTakedownExplanationMinLength,
   publishBlockOf,
 } from "@core/modules/internships/domain/posting-policy";
+import {
+  queueRepresentativeNotice,
+  representativeNoticeTemplates,
+} from "@core/modules/notifications/notifications.public";
 import {
   checkRecruitmentGate,
   isVerificationError,
@@ -20,6 +30,7 @@ import {
   internshipForbiddenError,
   internshipNotFoundError,
   internshipValidationError,
+  isInternshipError,
 } from "./internship-errors";
 import { recordInternshipAudits } from "./internship-events";
 import { InternshipsRepository } from "./ports/internships-repository";
@@ -122,6 +133,7 @@ const requireRecruitmentGate = (input: {
           reason === "company_suspended" ||
           reason === "membership_inactive" ||
           reason === "company_review_missing" ||
+          reason === "evidence_restricted" ||
           reason === "company_review_open" ||
           reason === "company_review_returned" ||
           reason === "company_review_rejected" ||
@@ -129,6 +141,7 @@ const requireRecruitmentGate = (input: {
           reason === "representative_review_open" ||
           reason === "representative_review_returned" ||
           reason === "representative_review_rejected" ||
+          reason === "representative_vacant" ||
           reason === "recruitment_not_allowed"
         ) {
           return internshipForbiddenError(reason);
@@ -211,6 +224,14 @@ export const updatePosting = Effect.fn("internships.updatePosting")(
       actor: input.actor,
       postingId: input.postingId,
     });
+
+    if (facts.takedownStatus === "pending_review") {
+      return yield* internshipConflictError("posting_correction_under_review");
+    }
+
+    if (facts.takedownStatus === "approved") {
+      return yield* internshipConflictError("posting_correction_approved");
+    }
 
     if (!canEditPosting(facts)) {
       return yield* internshipConflictError(
@@ -481,3 +502,213 @@ export const getPosting = Effect.fn("internships.getPosting")(
     return posting;
   }
 );
+
+export const takeDownPosting = Effect.fn("internships.takeDownPosting")(
+  function* takeDownPosting(input: {
+    actor: Actor;
+    category: string;
+    explanation: string;
+    postingId: string;
+  }) {
+    yield* authorizeInternship({
+      action: "state",
+      actor: input.actor,
+      resource: "posting",
+      targetId: input.postingId,
+      targetType: "posting",
+    });
+
+    if (!isPostingTakedownCategory(input.category)) {
+      return yield* internshipValidationError(
+        "choose_a_valid_takedown_category"
+      );
+    }
+
+    const { category } = input;
+    const explanation = input.explanation.trim();
+
+    if (explanation.length < postingTakedownExplanationMinLength) {
+      return yield* internshipValidationError(
+        "write_a_takedown_explanation_with_5_characters_or_more"
+      );
+    }
+
+    if (explanation.length > postingTakedownExplanationMaxLength) {
+      return yield* internshipValidationError(
+        "keep_the_takedown_explanation_to_2000_characters_or_fewer"
+      );
+    }
+
+    const now = yield* DateTime.nowAsDate;
+    const repository = yield* InternshipsRepository;
+
+    return yield* inInternshipTransaction(
+      "could_not_take_down_the_posting",
+      Effect.gen(function* takeDownPostingTransaction() {
+        const outcome = yield* repository.takeDownPosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          category,
+          explanation,
+          now,
+          postingId: input.postingId,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_take_down_the_posting"
+        );
+
+        const categoryLabel = postingTakedownCategoryLabels[category];
+
+        for (const recipient of outcome.representativeRecipients) {
+          yield* queueRepresentativeNotice({
+            recipient,
+            relatedId: outcome.posting.id,
+            relatedType: "posting",
+            template: representativeNoticeTemplates.postingTakedown,
+            variables: {
+              category: categoryLabel,
+              explanation,
+              role: outcome.posting.title,
+            },
+          }).pipe(
+            Effect.mapError((cause) =>
+              internshipDatabaseError("could_not_take_down_the_posting", cause)
+            )
+          );
+        }
+
+        yield* applyPostingTakedown({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          now,
+          postingId: outcome.posting.id,
+        }).pipe(
+          Effect.mapError((cause) =>
+            isInternshipError(cause)
+              ? cause
+              : internshipDatabaseError(
+                  "could_not_take_down_the_posting",
+                  cause
+                )
+          )
+        );
+
+        return outcome.posting;
+      })
+    );
+  }
+);
+
+export const requestPostingRepublishReview = Effect.fn(
+  "internships.requestPostingRepublishReview"
+)(function* requestPostingRepublishReview(input: {
+  actor: Actor;
+  postingId: string;
+}) {
+  const scope = yield* authorizeCompanyPosting({
+    action: "update",
+    actor: input.actor,
+    postingId: input.postingId,
+  });
+
+  const now = yield* DateTime.nowAsDate;
+  const repository = yield* InternshipsRepository;
+
+  return yield* inInternshipTransaction(
+    "could_not_request_posting_republish",
+    Effect.gen(function* requestRepublishReviewTransaction() {
+      const outcome = yield* repository.requestPostingRepublishReview({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        companyId: scope.id,
+        now,
+        postingId: input.postingId,
+      });
+
+      yield* recordInternshipAudits(
+        outcome.auditEvents,
+        "could_not_request_posting_republish"
+      );
+
+      return outcome.posting;
+    })
+  );
+});
+
+export const reviewPostingRepublish = Effect.fn(
+  "internships.reviewPostingRepublish"
+)(function* reviewPostingRepublish(input: {
+  actor: Actor;
+  decision: "approve" | "return";
+  note?: string | null;
+  postingId: string;
+}) {
+  yield* authorizeInternship({
+    action: "review",
+    actor: input.actor,
+    resource: "posting",
+    targetId: input.postingId,
+    targetType: "posting",
+  });
+
+  if (input.decision !== "approve" && input.decision !== "return") {
+    return yield* internshipValidationError("choose_a_review_decision");
+  }
+
+  const note = input.note?.trim() ?? "";
+
+  if (note.length > postingReviewNoteMaxLength) {
+    return yield* internshipValidationError(
+      "keep_the_review_note_to_2000_characters_or_fewer"
+    );
+  }
+
+  const now = yield* DateTime.nowAsDate;
+  const repository = yield* InternshipsRepository;
+
+  return yield* inInternshipTransaction(
+    "could_not_review_posting_republish",
+    Effect.gen(function* reviewPostingRepublishTransaction() {
+      const outcome = yield* repository.reviewPostingRepublish({
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        decision: input.decision,
+        note: note.length === 0 ? null : note,
+        now,
+        postingId: input.postingId,
+      });
+
+      yield* recordInternshipAudits(
+        outcome.auditEvents,
+        "could_not_review_posting_republish"
+      );
+
+      for (const recipient of outcome.representativeRecipients) {
+        yield* queueRepresentativeNotice({
+          recipient,
+          relatedId: outcome.posting.id,
+          relatedType: "posting",
+          template:
+            input.decision === "approve"
+              ? representativeNoticeTemplates.postingCorrectionApproved
+              : representativeNoticeTemplates.postingCorrectionReturned,
+          variables: {
+            note:
+              note.length === 0
+                ? "Correct the posting and request review again."
+                : note,
+            role: outcome.posting.title,
+          },
+        }).pipe(
+          Effect.mapError((cause) =>
+            internshipDatabaseError("could_not_review_posting_republish", cause)
+          )
+        );
+      }
+
+      return outcome.posting;
+    })
+  );
+});

@@ -18,6 +18,25 @@ const postingStatusSchema = Schema.Literals([
   "archived",
 ]);
 
+const postingTakedownStatusSchema = Schema.Literals([
+  "taken_down",
+  "pending_review",
+  "returned",
+  "approved",
+  "cleared",
+]);
+
+const postingTakedownCategorySchema = Schema.Literals([
+  "misleading_information",
+  "inappropriate_content",
+  "unauthorized_fees",
+  "fraudulent_recruitment",
+  "duplicate_or_spam",
+  "ineligible_duties",
+  "school_policy_violation",
+  "other",
+]);
+
 const applicationStatusSchema = Schema.Literals([
   "submitted",
   "under_review",
@@ -75,6 +94,7 @@ export const programIdRowSchema = Schema.Struct({
 export const companyRefRowSchema = Schema.Struct({
   id: Schema.BigInt,
   slug: Schema.String,
+  vacantAt: Schema.NullOr(Schema.Date),
 });
 
 export const postingRecordSchema = Schema.Struct({
@@ -92,6 +112,7 @@ export const postingRecordSchema = Schema.Struct({
     industry: Schema.String,
     registeredName: Schema.String,
     slug: Schema.String,
+    vacantAt: Schema.NullOr(Schema.Date),
     website: Schema.NullOr(Schema.String),
   }),
   companyId: Schema.BigInt,
@@ -110,6 +131,13 @@ export const postingRecordSchema = Schema.Struct({
   reviewReason: Schema.NullOr(Schema.String),
   slug: Schema.String,
   status: postingStatusSchema,
+  takedownAt: Schema.NullOr(Schema.Date),
+  takedownCategory: Schema.NullOr(postingTakedownCategorySchema),
+  takedownExplanation: Schema.NullOr(Schema.String),
+  takedownRequestedAt: Schema.NullOr(Schema.Date),
+  takedownReviewNote: Schema.NullOr(Schema.String),
+  takedownReviewedAt: Schema.NullOr(Schema.Date),
+  takedownStatus: Schema.NullOr(postingTakedownStatusSchema),
   workArrangement: workArrangementSchema,
 });
 

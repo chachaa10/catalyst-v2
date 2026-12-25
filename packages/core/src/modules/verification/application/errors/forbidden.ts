@@ -7,6 +7,7 @@ export type VerificationForbiddenReason =
   | "company_review_rejected"
   | "company_review_returned"
   | "company_suspended"
+  | "evidence_restricted"
   | "membership_inactive"
   | "only_a_company_manager_can_claim_a_request"
   | "only_a_company_manager_can_decide_a_request"
@@ -18,7 +19,8 @@ export type VerificationForbiddenReason =
   | "representative_review_missing"
   | "representative_review_open"
   | "representative_review_rejected"
-  | "representative_review_returned";
+  | "representative_review_returned"
+  | "representative_vacant";
 
 export class VerificationForbiddenError extends Data.TaggedError(
   "VerificationForbiddenError"

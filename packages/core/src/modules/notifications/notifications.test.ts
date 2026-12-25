@@ -48,6 +48,7 @@ const unusedOutbox = {
   claimOutboxEvents: () => Effect.die("unexpected outbox claim"),
   completeOutboxEvent: () => Effect.die("unexpected outbox completion"),
   createNotification: () => Effect.die("unexpected notice creation"),
+  enqueueTransactionalEmail: () => Effect.die("unexpected transactional email"),
   recordDelivery: () => Effect.die("unexpected delivery record"),
   retryNotification: () => Effect.die("unexpected notice retry"),
 } satisfies Omit<NoticeOutboxRepositoryContract, "enqueueNotice">;

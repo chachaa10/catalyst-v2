@@ -23,15 +23,19 @@ const uploadInput = {
 } satisfies FileUploadInput;
 
 const unusedRepository = {
+  createCompanyLogoFile: () => Effect.die("unexpected logo create"),
   createDocument: () => Effect.die("unexpected document create"),
   createLibraryFile: () => Effect.die("unexpected library file create"),
   deleteExpiredUnreferencedFile: () =>
     Effect.die("unexpected expired file delete"),
   findFile: () => Effect.die("unexpected file read"),
+  isVerificationEvidence: () => Effect.die("unexpected evidence check"),
   listExpiredUnreferencedFiles: () =>
     Effect.die("unexpected expired file list"),
   listLibrary: () => Effect.die("unexpected library list"),
   resolveAccess: () => Effect.die("unexpected access check"),
+  resolveAccessByStorageKey: () =>
+    Effect.die("unexpected storage key access check"),
   resolveUploadOwner: () => Effect.die("unexpected upload owner check"),
   sumStoredBytes: Effect.die("unexpected stored bytes sum"),
 } satisfies DocumentsRepositoryContract;

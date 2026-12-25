@@ -10,6 +10,7 @@ import type {
   NoticeOutboxEvent,
   NoticeOutboxRepositoryContract,
   PendingNotification,
+  TransactionalEmailJobInput,
 } from "@core/modules/notifications/application/ports/notice-outbox-repository";
 import type { NoticeOutboxPayload } from "@core/modules/notifications/domain/notification";
 import {
@@ -309,6 +310,36 @@ const enqueueNoticeImpl = (
       })
   );
 
+const enqueueTransactionalEmailImpl = (
+  db: DatabaseClient,
+  input: TransactionalEmailJobInput
+) =>
+  dbCall("queue_notice", async () => {
+    const idempotencyKey = input.idempotencyKey ?? `email:${randomUUID()}`;
+    const userId = toBigIntId(input.userId ?? null) ?? 0n;
+
+    const job = await db.job.create({
+      data: {
+        idempotencyKey,
+        jobType: "email_notification",
+        nextAttemptAt: input.availableAt ?? new Date(),
+        payload: {
+          category: "authentication",
+          recipientEmail: input.to,
+          subject: input.subject,
+          text: input.text,
+        },
+        status: "pending",
+        subjectId: userId,
+        subjectSlug: null,
+        subjectType: input.subjectType,
+      },
+      select: { id: true },
+    });
+
+    return { id: String(job.id) };
+  });
+
 const createDeliveryJob = (
   client: DatabaseClient,
   notification: NotificationRecord,
@@ -488,6 +519,8 @@ export const createPrismaNoticeOutboxRepository = () =>
       withActiveDatabase((db) => createNotificationImpl(db, input)),
     enqueueNotice: (input) =>
       withActiveDatabase((db) => enqueueNoticeImpl(db, input)),
+    enqueueTransactionalEmail: (input) =>
+      withActiveDatabase((db) => enqueueTransactionalEmailImpl(db, input)),
     recordDelivery: (input) =>
       withActiveDatabase((db) => recordDeliveryImpl(db, input)),
     retryNotification: (input) =>

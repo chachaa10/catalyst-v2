@@ -3,6 +3,7 @@ import type {
   ExternalRequestDetailView,
   VerifiedCompanyOption,
 } from "@catalyst-v2/core/placements";
+import { proposalHistory } from "@catalyst-v2/core/verification";
 import { error, redirect } from "@sveltejs/kit";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -30,6 +31,7 @@ export interface ExternalDetailErrorData {
 }
 
 export interface ExternalDetailReadyData {
+  readonly hostHistory: readonly string[];
   readonly kind: "ready";
   readonly request: ExternalRequestDetailView;
 }
@@ -126,9 +128,17 @@ export const loadExternalDetail = async (
     } satisfies ExternalDetailErrorData;
   }
 
+  const history = await runServerEffect(proposalHistory(actor, requestId));
+
+  if (!history.ok) {
+    console.error(history.error);
+    error(500, "Could not load host review history.");
+  }
+
   return {
     kind: "ready",
     request: result.value,
+    hostHistory: history.value,
   } satisfies ExternalDetailReadyData;
 };
 

@@ -604,59 +604,6 @@ const verifiedCompanyData = (input: NewCompanyInput) => ({
   website: input.website.trim().length > 0 ? input.website.trim() : null,
 });
 
-const representativeData = (input: NewCompanyInput) => ({
-  email: input.representativeEmail,
-  fullName: input.representativeFullName,
-  isAuthorizedRepresentative: true,
-  jobTitle: input.representativePosition,
-  phoneNumber:
-    input.representativePhone.trim().length > 0
-      ? input.representativePhone.trim()
-      : null,
-  slug: randomUUID(),
-  status: "active" as const,
-});
-
-const updateRepresentativeFor = async (
-  tx: TransactionClient,
-  companyId: bigint,
-  input: NewCompanyInput
-) => {
-  const current = await tx.companyRepresentative.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { id: true },
-    where: { companyId, isAuthorizedRepresentative: true, status: "active" },
-  });
-
-  const data = {
-    email: input.representativeEmail,
-    fullName: input.representativeFullName,
-    jobTitle: input.representativePosition,
-    phoneNumber:
-      input.representativePhone.trim().length > 0
-        ? input.representativePhone.trim()
-        : null,
-  };
-
-  if (current === null) {
-    await tx.companyRepresentative.create({
-      data: {
-        ...representativeData(input),
-        companyId,
-      },
-      select: { id: true },
-    });
-
-    return;
-  }
-
-  await tx.companyRepresentative.update({
-    data,
-    select: { id: true },
-    where: { id: current.id },
-  });
-};
-
 const cleanupDraftCompanyIfOrphan = async (
   tx: TransactionClient,
   input: { companyId: bigint; studentId: bigint }
@@ -1480,6 +1427,15 @@ const createDraftOnClient = async (
   let companyName: string;
 
   if (input.companyMode === "verified") {
+    const candidate = await tx.company.findFirst({
+      select: { id: true },
+      where: { slug: input.companySlug ?? "" },
+    });
+
+    if (candidate !== null) {
+      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${candidate.id} FOR SHARE`;
+    }
+
     const company = await tx.company.findFirst({
       select: { id: true, registeredName: true, status: true },
       where: {
@@ -1512,13 +1468,6 @@ const createDraftOnClient = async (
       select: { id: true, registeredName: true, status: true },
     });
 
-    await tx.companyRepresentative.create({
-      data: {
-        ...representativeData(input.company),
-        companyId: created.id,
-      },
-      select: { id: true },
-    });
     companyId = created.id;
     companyStatus = created.status;
     companyName = created.registeredName;
@@ -1640,8 +1589,6 @@ const resolveSavedCompany = async (
       where: { id: current.id },
     });
 
-    await updateRepresentativeFor(tx, updated.id, input.company);
-
     return {
       companyId: updated.id,
       companyName: updated.registeredName,
@@ -1668,14 +1615,6 @@ const resolveSavedCompany = async (
       submittedById: actorId,
     },
     select: { id: true, registeredName: true },
-  });
-
-  await tx.companyRepresentative.create({
-    data: {
-      ...representativeData(input.company),
-      companyId: created.id,
-    },
-    select: { id: true },
   });
 
   return {
@@ -1990,7 +1929,12 @@ const submitRequestOnClient = async (
     await tx.company.update({
       data: { status: "pending_verification" },
       select: { id: true },
-      where: { id: company.id },
+      where: {
+        id: company.id,
+        submittedById: actorId,
+        employerUserId: null,
+        status: { in: ["draft", "needs_revision"] },
+      },
     });
   }
 
@@ -2044,6 +1988,10 @@ const submitRequestOnClient = async (
 
   return Result.succeed({
     companyName: company.registeredName,
+    pendingProposal:
+      review.companyReviewStatus === "pending"
+        ? { companyId: String(company.id), reference: request.slug }
+        : null,
     positionTitle: request.positionTitle,
     requestSlug: request.slug,
     submittedAt: submittedAt.toISOString(),
@@ -2116,16 +2064,29 @@ const requireConfirmableRequest = async (
     );
   }
 
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${request.companyId} FOR SHARE`;
+
+  const freshCompany = await tx.company.findUnique({
+    select: {
+      archivedAt: true,
+      mergedIntoId: true,
+      status: true,
+      suspendedAt: true,
+    },
+    where: { id: request.companyId },
+  });
+
   const companyReviewOk =
     request.companyReviewStatus === "approved" ||
     request.companyReviewStatus === "not_required";
 
   if (
     !companyReviewOk ||
-    request.company.status !== "verified" ||
-    request.company.suspendedAt !== null ||
-    request.company.archivedAt !== null ||
-    request.company.mergedIntoId !== null
+    freshCompany === null ||
+    freshCompany.status !== "verified" ||
+    freshCompany.suspendedAt !== null ||
+    freshCompany.archivedAt !== null ||
+    freshCompany.mergedIntoId !== null
   ) {
     throw conflictError("external_company_verification_invalid");
   }
@@ -2640,7 +2601,7 @@ const withdrawRequestOnClient: (
   await tx.externalPlacementRequest.update({
     data: { decidedAt: withdrawnAt, status: "withdrawn" },
     select: { id: true },
-    where: { id: request.id },
+    where: { id: request.id, status: request.status },
   });
 
   auditDraft(events, {

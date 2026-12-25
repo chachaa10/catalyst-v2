@@ -607,6 +607,11 @@ const studentProgressWhere = async (
     where.companyId = companyId;
   }
 
+  if (filter.internalOnly === true) {
+    where.externalRequestId = null;
+    where.source = "internal";
+  }
+
   if (sectionId !== null) {
     where.sectionId = sectionId;
   }
@@ -762,6 +767,11 @@ const listCompanyEngagementData = async (db: Db, filter: ReportFilter) => {
   const placementWhere: Prisma.PlacementWhereInput = {};
   withProgram(placementWhere, programId);
   withTerm(placementWhere, termId);
+
+  if (filter.internalOnly === true) {
+    placementWhere.externalRequestId = null;
+    placementWhere.source = "internal";
+  }
 
   const postingWhere: Prisma.PostingWhereInput = {};
 

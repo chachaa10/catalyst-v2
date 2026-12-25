@@ -130,9 +130,9 @@ const sidebarLinks = [
     label: "Memberships",
   },
   {
-    heading: "Verification cases",
+    heading: "Verification assignments",
     href: "/admin/verification",
-    label: "Verification cases",
+    label: "Verification assignments",
   },
   { heading: "Audit trail", href: "/admin/audit", label: "Audit trail" },
 ] as const;

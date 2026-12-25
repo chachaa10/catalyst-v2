@@ -11,12 +11,7 @@ import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
 
-const companyStatuses = [
-  "pending",
-  "approved",
-  "rejected",
-  "suspended",
-] as const;
+const companyStatuses = ["pending", "approved", "rejected"] as const;
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();

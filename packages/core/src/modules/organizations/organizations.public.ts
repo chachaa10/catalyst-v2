@@ -22,7 +22,30 @@ export type {
   OrganizationsValidationReason,
 } from "./application/organizations-errors";
 
-export { decideCompany } from "./application/decide-company";
+export { archiveCompany } from "./application/archive-company";
+
+export { AuthorityCompanyWorkflow } from "./application/ports/authority-company-workflow";
+
+export type {
+  AuthorityCompanyHost,
+  AuthorityCompanySummary,
+  AuthorityCompanyWorkflowContract,
+  AuthorityRepresentativeDetails,
+} from "./application/ports/authority-company-workflow";
+
+export { deleteCompany } from "./application/delete-company";
+
+export { getCompanyLifecycle } from "./application/get-company-lifecycle";
+
+export { listCompanyDirectory } from "./application/list-company-directory";
+
+export { restoreCompany } from "./application/restore-company";
+
+export { updateCompanyProfile } from "./application/update-company-profile";
+
+export { getRepresentativeCompanyProfile } from "./application/get-representative-company-profile";
+
+export { completeEvidenceRestoration } from "./application/complete-evidence-restoration";
 
 export { decideMembership } from "./application/decide-membership";
 
@@ -51,35 +74,69 @@ export { signupEmployer } from "./application/signup-employer";
 
 export type {
   CompanyAccreditation,
-  CompanyIdentity,
+  CompanyArchiveOutcome,
   CompanyDetail,
+  CompanyDirectoryRow,
+  CompanyIdentity,
+  CompanyLifecycleDetail,
+  CompanyLifecycleHistoryRow,
   CompanyPlacementRow,
   CompanyProfileInput,
+  CompanyProfileUpdateOutcome,
+  CompanyRestoreOutcome,
   CompanyRow,
   EmployerSignupResult,
   MembershipRow,
+  RepresentativeCompanyProfile,
 } from "./application/ports/organizations-repository";
 
 export {
-  companyTransition,
+  archiveBlockerCodes,
+  archiveBlockerLabels,
+  archiveBlockersFor,
+  companyEvidenceGapMessage,
+  companyLifecycleStateLabels,
+  companyLifecycleStates,
+  lifecycleStateOf,
+  restorationEvidenceGapReasons,
+  restorationEvidenceGaps,
+  restorationPlanFor,
+} from "./domain/company-lifecycle";
+
+export type {
+  ArchiveBlockerCode,
+  ArchiveBlockerFacts,
+  CompanyLifecycleState,
+  RestorationEvidenceGap,
+  RestorationEvidenceGapReason,
+  RestorationEvidenceObligationFacts,
+  RestorationEvidenceRuleFacts,
+  RestorationOutcome,
+  RestorationPlan,
+} from "./domain/company-lifecycle";
+
+export {
   membershipTransition,
   needsReason,
   resubmitTransition,
 } from "./domain/company-policy";
 
 export type {
-  CompanyDecision,
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
 } from "./domain/company-policy";
 
 export {
-  companyDecisionSchema,
+  archiveCompanySchema,
+  companyDirectoryQuerySchema,
+  companyLifecycleStateSchema,
   companyListQuerySchema,
+  companyPublicProfileSchema,
+  restoreCompanySchema,
+  updateCompanyProfileSchema,
   companyProfileSchema,
   companyStatusSchema,
-  decideCompanySchema,
   decideMembershipSchema,
   membershipDecisionSchema,
   membershipListQuerySchema,
@@ -90,9 +147,12 @@ export {
 } from "./organizations.contract";
 
 export type {
+  ArchiveCompanyInput,
+  CompanyDirectoryQuery,
   CompanyListQuery,
   CompanyProfile,
-  DecideCompanyInput,
+  RestoreCompanyInput,
+  UpdateCompanyProfileInput,
   DecideMembershipInput,
   MembershipListQuery,
   RequestMembershipInput,

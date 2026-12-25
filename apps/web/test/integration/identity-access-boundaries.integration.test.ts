@@ -576,6 +576,68 @@ describe("identity and access boundaries", () => {
     await closeTestDatabase();
   });
 
+  it("denies direct company evidence even with a signed Auditor download grant", async () => {
+    await withHarness(async ({ db }) => {
+      const { institutionId } = await seedAdmin(db);
+
+      const auditor = await createUser(db, institutionId, {
+        role: "auditor",
+        slug: "queue-file-auditor",
+      });
+
+      const file = await db.file.create({
+        data: {
+          mimeType: "application/pdf",
+          originalFilename: "proof.pdf",
+          scanStatus: "clean",
+          sizeBytes: 1024n,
+          slug: "queue-file",
+          storageKey: "test/private.pdf",
+          uploadedById: auditor.id,
+        },
+      });
+
+      const company = await db.company.create({
+        data: {
+          address: "Test address",
+          contactEmail: "host@example.org",
+          contactPhone: "123",
+          industry: "Technology",
+          institutionId: BigInt(institutionId),
+          registeredName: "Test company",
+          slug: "file-company",
+          source: "employer_registered",
+          status: "pending_verification",
+          submittedById: auditor.id,
+        },
+      });
+
+      await db.companyDocument.create({
+        data: {
+          companyId: company.id,
+          documentType: "registration",
+          fileId: file.id,
+          slug: "queue-document",
+          status: "submitted",
+          versionNo: 1,
+        },
+      });
+      const id = String(auditor.id);
+      const token = tokenFor(id, "auditor");
+
+      await expect(
+        handlerStatus(
+          async () => await filesRoute.GET(filesEvent(token, routeSession(id)))
+        )
+      ).resolves.toBe(404);
+      await expect(
+        handlerStatus(
+          async () => await filesRoute.HEAD(filesEvent(token, routeSession(id)))
+        )
+      ).resolves.toBe(404);
+    });
+  });
+
   it("allows role-bound file downloads for all five roles and rejects stale access", async () => {
     await withHarness(async ({ db, run }) => {
       const { actor: adminActor, institutionId } = await seedAdmin(db);
@@ -1181,16 +1243,20 @@ describe("identity and access boundaries", () => {
             },
           });
           expect(updated.name).toBe(nextName);
+
+          const account = {
+            email: updated.email,
+            name: nextName,
+            role: entry.expectedRole,
+          };
+
+          const expectedLoaded =
+            entry.expectedRole === "company_representative"
+              ? { account, company: null }
+              : { account };
+
           expect(loaded).toStrictEqual(
-            entry.expectedRole === "student"
-              ? null
-              : {
-                  account: {
-                    email: updated.email,
-                    name: nextName,
-                    role: entry.expectedRole,
-                  },
-                }
+            entry.expectedRole === "student" ? null : expectedLoaded
           );
         })
       );

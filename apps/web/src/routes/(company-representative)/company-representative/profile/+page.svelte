@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CompanyProfileSettings from "#lib/features/account/company-profile-settings.svelte";
 	import ProfileSettings from "#lib/features/account/profile-settings.svelte";
 	import { accountPathsFor } from "#lib/navigation/work-nav.ts";
 
@@ -11,17 +12,24 @@
 
 	let { data, form }: Props = $props();
 	const paths = accountPathsFor("company_representative");
+
+	const companyForm = $derived(
+		form && ("message" in form || "error" in form) ? form : undefined
+	);
 </script>
 
 <svelte:head>
 	<title>Profile · Company Representative · Catalyst</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-3xl">
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-6">
 	<ProfileSettings
 		account={data.account}
-		form={form ?? undefined}
+		form={form && !companyForm ? form : undefined}
 		profileHref={paths.profile}
 		securityHref={paths.security}
 	/>
+	{#if data.company}
+		<CompanyProfileSettings company={data.company} form={companyForm} />
+	{/if}
 </div>

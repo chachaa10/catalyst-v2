@@ -269,20 +269,26 @@ const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
   );
 };
 
-const companyScopeFor = async (db: Database, companyId: string | null) => {
-  if (companyId === null || companyId === "") {
+const companyScopeFor = async (
+  db: Database,
+  companyId: string | null,
+  userId: bigint | null
+) => {
+  if (companyId === null || companyId === "" || userId === null) {
     return Result.succeed<{ id: bigint }>({ id: -1n });
   }
 
   const companyRow = await db.company.findFirst({
     select: { id: true },
-    where: { slug: companyId },
+    where: { slug: companyId, employerUserId: userId, archivedAt: null },
   });
 
   return companyRow === null
     ? Result.succeed<{ id: bigint }>({ id: -1n })
     : Result.map(decodeRowResult(idRowSchema, companyRow), (row) => ({
         companyId: row.id,
+        externalRequestId: null,
+        source: "internal" as const,
       }));
 };
 
@@ -302,7 +308,7 @@ const scopeFor = async (db: Database, viewer: PlacementViewer) => {
   }
 
   if (viewer.role === "company_representative") {
-    return await companyScopeFor(db, viewer.companyId);
+    return await companyScopeFor(db, viewer.companyId, userId);
   }
 
   return Result.succeed({});

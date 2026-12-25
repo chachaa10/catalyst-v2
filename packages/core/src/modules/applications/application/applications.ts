@@ -15,7 +15,9 @@ import { recordAuditEvent } from "@core/modules/audit/audit.public";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
 import {
+  queueRepresentativeNotice,
   queueStudentNotice,
+  representativeNoticeTemplates,
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
@@ -37,6 +39,7 @@ import { ApplicationReviewPort } from "./ports/application-review-port";
 import { ApplicationSubmissionPort } from "./ports/application-submission-port";
 import type { ApplicationAuditEvent } from "./ports/applications-ports";
 import { OfferManagementPort } from "./ports/offer-management-port";
+import { PostingTakedownPort } from "./ports/posting-takedown-port";
 import { StudentApplicationPort } from "./ports/student-application-port";
 import { StudentDocumentPort } from "./ports/student-document-port";
 import { StudentOfferPort } from "./ports/student-offer-port";
@@ -962,6 +965,77 @@ export const recordStudentDocumentUpload = Effect.fn(
       );
 
       return { documentId: outcome.documentId, scanStatus: outcome.scanStatus };
+    })
+  );
+});
+
+export const applyPostingTakedown = Effect.fn(
+  "applications.applyPostingTakedown"
+)(function* applyPostingTakedown(input: {
+  actorId: string;
+  actorRole: string;
+  now: Date;
+  postingId: string;
+}) {
+  const repository = yield* PostingTakedownPort;
+
+  return yield* inApplicationTransaction(
+    "posting_takedown",
+    Effect.gen(function* applyPostingTakedownTransaction() {
+      const outcome = yield* repository.applyPostingTakedown(input);
+
+      yield* recordApplicationAudits(outcome.auditEvents, "posting_takedown");
+
+      for (const recipient of outcome.studentRecipients) {
+        yield* queueStudentNotice({
+          recipient,
+          relatedId: outcome.postingSlug,
+          relatedType: "posting",
+          template: studentNoticeTemplates.postingTakenDown,
+          variables: {},
+        }).pipe(
+          Effect.mapError((cause) =>
+            applicationDatabaseError("posting_takedown", cause)
+          )
+        );
+      }
+
+      for (const cancelled of outcome.cancelledInterviews) {
+        yield* queueStudentNotice({
+          recipient: cancelled.student,
+          relatedId: cancelled.applicationSlug,
+          relatedType: "application",
+          template: studentNoticeTemplates.interviewCancelled,
+          variables: {
+            company: cancelled.companyName,
+            role: cancelled.role,
+          },
+        }).pipe(
+          Effect.mapError((cause) =>
+            applicationDatabaseError("posting_takedown", cause)
+          )
+        );
+
+        for (const recipient of cancelled.representativeRecipients) {
+          yield* queueRepresentativeNotice({
+            recipient,
+            relatedId: cancelled.applicationSlug,
+            relatedType: "application",
+            template: representativeNoticeTemplates.interviewCancelled,
+            variables: { role: cancelled.role },
+          }).pipe(
+            Effect.mapError((cause) =>
+              applicationDatabaseError("posting_takedown", cause)
+            )
+          );
+        }
+      }
+
+      return {
+        cancelledInterviews: outcome.cancelledInterviews.length,
+        notifiedStudents: outcome.studentRecipients.length,
+        remindersCancelled: outcome.remindersCancelled,
+      };
     })
   );
 });

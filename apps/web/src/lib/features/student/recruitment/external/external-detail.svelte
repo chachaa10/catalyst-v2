@@ -442,7 +442,15 @@
 			</CardContent>
 		</Card>
 
-		{#if request.feedback.length > 0}
+		{#if data.kind === "ready" && data.hostHistory.length > 0}
+			<section class="grid gap-2 rounded-xl border p-5">
+				<h2 class="font-semibold">Host verification history</h2>
+				{#each data.hostHistory as entry, index (index)}
+					<p class="whitespace-pre-line text-sm wrap-anywhere">{entry}</p>
+				{/each}
+			</section>
+		{/if}
+{#if request.feedback.length > 0}
 			{@const feedbackIsPositive =
 				request.status === "approved" || request.status === "confirmed"}
 			{@const feedbackIsNegative = request.status === "rejected"}

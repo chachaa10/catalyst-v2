@@ -6,6 +6,7 @@ export type VerificationDatabaseReason =
   | "could_not_assign_the_request"
   | "could_not_claim_the_request"
   | "could_not_close_the_cases"
+  | "could_not_complete_the_action"
   | "could_not_decide_the_request"
   | "could_not_declare_the_conflict"
   | "could_not_read_cases"

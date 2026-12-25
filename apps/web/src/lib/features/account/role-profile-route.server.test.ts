@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { createRequestLogger } from "evlog";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -92,6 +93,14 @@ vi.doMock(import("#lib/features/account/settings.server.ts"), () => ({
         title: "Profile updated",
       },
     };
+  },
+}));
+
+vi.doMock(import("#lib/server/effect-result.server.ts"), () => ({
+  runServerEffect: async <A, E>(effect: Effect.Effect<A, E, unknown>) => {
+    await Promise.resolve();
+
+    return { error: effect, ok: false as const };
   },
 }));
 
@@ -271,14 +280,25 @@ describe("role profile routes", () => {
     async (role) => {
       const result = await loadFor(role);
 
-      expect(result).toStrictEqual({
-        account: {
-          email: `${role}@example.test`,
-          name: `${role} name`,
-          role,
-        },
-      });
-      expect(harness.loadCalls).toStrictEqual([{ role, session: null }]);
+      const account = {
+        email: `${role}@example.test`,
+        name: `${role} name`,
+        role,
+      };
+
+      expect(result).toStrictEqual(
+        role === "company_representative"
+          ? { account, company: null }
+          : { account }
+      );
+      expect(harness.loadCalls).toStrictEqual(
+        role === "company_representative"
+          ? [
+              { role, session: null },
+              { role, session: null },
+            ]
+          : [{ role, session: null }]
+      );
     }
   );
 

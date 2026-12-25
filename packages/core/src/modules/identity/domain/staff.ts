@@ -34,6 +34,7 @@ export interface StaffAccountDetail {
   id: string;
   name: string;
   roles: Role[];
+  state: StaffAccountState;
 }
 
 export interface NewInvitation {

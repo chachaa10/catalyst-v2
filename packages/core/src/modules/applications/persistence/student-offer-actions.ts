@@ -627,6 +627,15 @@ export const acceptStudentOffer = async (
       return Result.fail(decodedPostingId.failure);
     }
 
+    const postingCompany = await tx.posting.findUnique({
+      select: { companyId: true },
+      where: { id: decodedPostingId.success },
+    });
+
+    if (postingCompany !== null) {
+      await tx.$queryRaw`SELECT id FROM companies WHERE id = ${postingCompany.companyId} FOR SHARE`;
+    }
+
     const decodedOffer = await readOfferForStudent(
       tx,
       input.offerId,

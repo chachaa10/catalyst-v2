@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  canEditPosting,
   canPublishPosting,
+  canReopenPosting,
   postingAcceptance,
   postingFieldProblems,
 } from "./posting-policy";
@@ -68,5 +70,65 @@ describe("posting deadline boundary", () => {
     expect(canPublishPosting(factsWithStatus("draft"), now)).toBe(
       postingAcceptance(factsWithStatus("published"), now).allowed
     );
+  });
+});
+
+describe("posting takedown policy", () => {
+  it("allows correction edits only while a takedown is open for correction", () => {
+    const takenDown = {
+      ...factsWithStatus("closed"),
+      applicationCount: 3,
+      takedownStatus: "taken_down" as const,
+    };
+
+    const returned = {
+      ...takenDown,
+      takedownStatus: "returned" as const,
+    };
+
+    const underReview = {
+      ...takenDown,
+      takedownStatus: "pending_review" as const,
+    };
+
+    expect(canEditPosting(takenDown)).toBeTruthy();
+    expect(canEditPosting(returned)).toBeTruthy();
+    expect(canEditPosting(underReview)).toBeFalsy();
+  });
+
+  it("blocks publication and reopening until Auditor approval clears the takedown", () => {
+    const draft = {
+      ...factsWithStatus("draft"),
+      takedownStatus: "approved" as const,
+    };
+
+    expect(canPublishPosting(draft, deadline)).toBeTruthy();
+    expect(
+      canPublishPosting(
+        { ...draft, takedownStatus: "taken_down" as const },
+        deadline
+      )
+    ).toBeFalsy();
+    expect(
+      canPublishPosting(
+        { ...draft, takedownStatus: "pending_review" as const },
+        deadline
+      )
+    ).toBeFalsy();
+    expect(
+      canPublishPosting(
+        { ...draft, takedownStatus: "returned" as const },
+        deadline
+      )
+    ).toBeFalsy();
+    expect(
+      canReopenPosting(
+        {
+          ...factsWithStatus("closed"),
+          takedownStatus: "taken_down" as const,
+        },
+        deadline
+      )
+    ).toBeFalsy();
   });
 });

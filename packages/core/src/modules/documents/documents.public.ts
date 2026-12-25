@@ -26,12 +26,19 @@ export type {
 
 export {
   authorizePrivateUpload,
+  authorizeStoredFileDownload,
+  checkStoredFileAccess,
   openPrivateFile,
   recordCheckedUpload,
   recordUpload,
+  storeCompanyLogo,
 } from "./application/files";
 
-export type { PrivateFileGrant, RecordUploadInput } from "./application/files";
+export type {
+  PrivateFileGrant,
+  RecordUploadInput,
+  StoredFileDownloadAccess,
+} from "./application/files";
 
 export {
   purgeExpiredFiles,

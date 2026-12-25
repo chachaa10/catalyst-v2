@@ -15,6 +15,7 @@ import type {
 import type {
   PostingFacts,
   PostingStatus,
+  PostingTakedownCategory,
 } from "@core/modules/internships/domain/posting-policy";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -36,6 +37,15 @@ export interface ProgramOption {
 export interface PostingOutcome {
   readonly auditEvents: readonly AuditInput[];
   readonly posting: PostingDetail;
+}
+
+export interface PostingRecipient {
+  readonly email: string;
+  readonly userId: string;
+}
+
+export interface PostingTakedownOutcome extends PostingOutcome {
+  readonly representativeRecipients: readonly PostingRecipient[];
 }
 
 export interface PostingsQuery {
@@ -131,6 +141,29 @@ export interface InternshipsRepositoryContract {
     companyId: string;
     postingId: string;
   }) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly requestPostingRepublishReview: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+    postingId: string;
+  }) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly reviewPostingRepublish: (input: {
+    actorId: string;
+    actorRole: string;
+    decision: "approve" | "return";
+    note: string | null;
+    now: Date;
+    postingId: string;
+  }) => Effect.Effect<PostingTakedownOutcome, InternshipError>;
+  readonly takeDownPosting: (input: {
+    actorId: string;
+    actorRole: string;
+    category: PostingTakedownCategory;
+    explanation: string;
+    now: Date;
+    postingId: string;
+  }) => Effect.Effect<PostingTakedownOutcome, InternshipError>;
   readonly updatePosting: (
     input: PostingWriteInput & { postingId: string }
   ) => Effect.Effect<PostingOutcome, InternshipError>;

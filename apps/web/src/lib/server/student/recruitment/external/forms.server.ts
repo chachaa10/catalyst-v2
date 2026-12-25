@@ -5,7 +5,6 @@ import {
 import type {
   EvidenceInput,
   InternshipInput,
-  NewCompanyInput,
   SupervisorInput,
 } from "@catalyst-v2/core/placements";
 import { fail } from "@sveltejs/kit";
@@ -71,12 +70,18 @@ export const decodeForm = async <A, I>(
 
   if (!result.ok) {
     const failure = diagnose(result.error, labels);
+    const status = failure.status ?? 500;
+
+    if (status >= 500) {
+      console.error(result.error);
+    }
 
     return {
       ok: false as const,
-      response: fail(failure.status ?? 400, {
+      response: fail(status, {
         error: failure.message,
         fieldErrors: failure.fieldErrors ?? {},
+        message: failure.message,
       }),
     };
   }
@@ -86,17 +91,23 @@ export const decodeForm = async <A, I>(
 
 export const failureResponse = (cause: unknown) => {
   const failure = diagnose(cause, labels);
+  const status = failure.status ?? 500;
 
-  return fail(failure.status ?? 400, {
+  if (status >= 500) {
+    console.error(cause);
+  }
+
+  return fail(status, {
     error: failure.message,
     fieldErrors: failure.fieldErrors ?? {},
+    message: failure.message,
   });
 };
 
 export const fieldError = (
   error: string,
   fieldErrors: Record<string, string>
-) => fail(400, { error, fieldErrors });
+) => fail(400, { error, fieldErrors, message: error });
 
 export const companyCandidate = (formData: FormData) => ({
   addressLine: formText(formData, "addressLine"),
@@ -140,26 +151,6 @@ export const evidenceCandidate = (formData: FormData) => ({
   evidenceType: formText(formData, "evidenceType"),
   evidenceVersion: formText(formData, "evidenceVersion"),
 });
-
-export const companyStepProblems = (company: NewCompanyInput) => {
-  if (
-    company.representativeEmail.trim().length === 0 &&
-    company.representativePhone.trim().length === 0
-  ) {
-    const message =
-      "Enter an email address or phone number for the representative.";
-
-    return {
-      fieldErrors: {
-        representativeEmail: message,
-        representativePhone: message,
-      },
-      message,
-    };
-  }
-
-  return null;
-};
 
 export const internshipStepProblems = (internship: InternshipInput) => {
   const problem = dateOrderProblem(

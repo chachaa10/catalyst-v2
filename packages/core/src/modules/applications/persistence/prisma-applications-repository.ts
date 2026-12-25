@@ -21,6 +21,10 @@ import type {
   ApplicationsQuery,
 } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
+import type {
+  PostingTakedownCancelledInterview,
+  PostingTakedownPortContract,
+} from "@core/modules/applications/application/ports/posting-takedown-port";
 import type { StudentApplicationPortContract } from "@core/modules/applications/application/ports/student-application-port";
 import type {
   RecordedDocumentUpload,
@@ -39,6 +43,8 @@ import {
   sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
 import {
+  companyEvidenceRestrictedFor,
+  isPostingTakedownActive,
   libraryDocumentProblemFor,
   postingOpenProblemFor,
   sendOfferProblemFor,
@@ -97,6 +103,7 @@ import type { StudentPostingRecord, TransactionClient } from "./student-shared";
 type ApplicationsCapabilityAdapterContract = ApplicationSubmissionPortContract &
   ApplicationReviewPortContract &
   OfferManagementPortContract &
+  PostingTakedownPortContract &
   StudentApplicationPortContract &
   StudentDocumentPortContract &
   StudentOfferPortContract;
@@ -867,6 +874,15 @@ const applyInTransaction = async (
 ) => {
   const studentId = await requireStudentProfile(tx, input.actorId);
 
+  const postingRef = await tx.posting.findFirst({
+    select: { companyId: true },
+    where: slugOrIdWhere(input.postingId),
+  });
+
+  if (postingRef !== null) {
+    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${postingRef.companyId} FOR SHARE`;
+  }
+
   const decodedPosting = await resolvePosting(tx, input.postingId);
 
   if (Result.isFailure(decodedPosting)) {
@@ -978,6 +994,14 @@ const reviewApplicationInTransaction = async (
     throw applicationNotFoundError("application");
   }
 
+  if (isPostingTakedownActive(current.posting.takedownStatus)) {
+    throw applicationConflictError("posting_taken_down");
+  }
+
+  if (current.posting.company.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
+  }
+
   const domainStatus = applicationStatusToDomain(current.status);
 
   if (!canTransition(domainStatus, input.status)) {
@@ -1041,10 +1065,50 @@ const sendOfferInTransaction = async (
   }
 
   const posting = decodedPosting.success;
+  const offerNow = new Date();
+
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    throw applicationConflictError("posting_taken_down");
+  }
+
+  await tx.$queryRaw`SELECT id FROM companies WHERE id = ${posting.company.id} FOR SHARE`;
+
+  const freshCompany = await tx.company.findUnique({
+    select: {
+      archivedAt: true,
+      status: true,
+      suspendedAt: true,
+      vacantAt: true,
+    },
+    where: { id: posting.company.id },
+  });
+
+  if (freshCompany === null || freshCompany.archivedAt !== null) {
+    throw applicationConflictError("company_unverified");
+  }
+
+  if (
+    freshCompany.status === "suspended" ||
+    freshCompany.suspendedAt !== null
+  ) {
+    throw applicationConflictError("company_suspended");
+  }
+
+  if (freshCompany.status !== "verified") {
+    throw applicationConflictError("company_unverified");
+  }
+
+  if (freshCompany.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
+  }
+
+  if (companyEvidenceRestrictedFor(posting.company, offerNow)) {
+    throw applicationConflictError("evidence_restricted");
+  }
 
   await tx.$queryRaw`SELECT id FROM postings WHERE id = ${posting.id} FOR UPDATE`;
 
-  if ((await slotsFreeFor(tx, posting, new Date())) < 1) {
+  if ((await slotsFreeFor(tx, posting, offerNow)) < 1) {
     throw applicationConflictError("posting_no_free_slot");
   }
 
@@ -1217,59 +1281,384 @@ const respondOfferImpl = async (
   });
 };
 
+const postingCompanyRecipients = async (
+  db: TransactionClient,
+  company: {
+    companyRepresentatives: readonly { userId: bigint | null }[];
+    employerUserId: bigint | null;
+  }
+) => {
+  const representativeIds = new Set<bigint>();
+
+  if (company.employerUserId !== null) {
+    representativeIds.add(company.employerUserId);
+  }
+
+  for (const representative of company.companyRepresentatives) {
+    if (representative.userId !== null) {
+      representativeIds.add(representative.userId);
+    }
+  }
+
+  if (representativeIds.size === 0) {
+    return [];
+  }
+
+  const users = await db.user.findMany({
+    orderBy: { id: "asc" },
+    select: { email: true, id: true },
+    where: { id: { in: [...representativeIds] } },
+  });
+
+  return users.map((user) => ({
+    email: user.email,
+    userId: String(user.id),
+  }));
+};
+
+const postingStudentRecipients = (
+  applications: readonly {
+    student: { email: string; id: bigint };
+  }[]
+) => {
+  const recipients = new Map<string, { email: string; userId: string }>();
+
+  for (const application of applications) {
+    recipients.set(String(application.student.id), {
+      email: application.student.email,
+      userId: String(application.student.id),
+    });
+  }
+
+  return [...recipients.values()];
+};
+
+const groupAuditsBySlug = <T extends { entitySlug: string | null }>(
+  rows: readonly T[]
+) => {
+  const grouped = new Map<string, T[]>();
+
+  for (const row of rows) {
+    if (row.entitySlug === null) {
+      continue;
+    }
+
+    const existing = grouped.get(row.entitySlug) ?? [];
+    existing.push(row);
+    grouped.set(row.entitySlug, existing);
+  }
+
+  return grouped;
+};
+
+const latestInterviewAudit = <T extends { action: string; id: bigint }>(
+  rows: readonly T[]
+) => {
+  let latest: T | undefined;
+
+  for (const row of rows) {
+    if (row.action === "application.interview") {
+      latest = row;
+    }
+  }
+
+  return latest;
+};
+
+const scheduleInterviewReminder = async (
+  tx: TransactionClient,
+  application: {
+    id: bigint;
+    posting: {
+      company: { registeredName: string };
+      positionTitle: string;
+    };
+    slug: string;
+    studentId: bigint;
+  },
+  scheduledAt: Date
+) => {
+  const student = await tx.user.findUnique({
+    select: { email: true },
+    where: { id: application.studentId },
+  });
+
+  if (student === null) {
+    return;
+  }
+
+  await tx.job.deleteMany({
+    where: {
+      idempotencyKey: {
+        startsWith: `interview-reminder:${application.slug}:`,
+      },
+      status: { in: ["pending", "retry"] },
+      subjectType: "application",
+    },
+  });
+
+  const reminderAt = new Date(scheduledAt.getTime() - 86_400_000);
+
+  if (reminderAt.getTime() <= Date.now()) {
+    return;
+  }
+
+  await tx.job.create({
+    data: {
+      idempotencyKey: `interview-reminder:${application.slug}:${scheduledAt.toISOString()}`,
+      jobType: "email_notification",
+      nextAttemptAt: reminderAt,
+      payload: {
+        recipientEmail: student.email,
+        template: "student_interview_reminder",
+        variables: {
+          company: application.posting.company.registeredName,
+          role: application.posting.positionTitle,
+          scheduledAt: scheduledAt.toISOString(),
+        },
+      },
+      status: "pending",
+      subjectId: application.id,
+      subjectSlug: application.slug,
+      subjectType: "application",
+    },
+  });
+};
+
+const applyPostingTakedownImpl = async (
+  db: TransactionClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    now: Date;
+    postingId: string;
+  }
+) => {
+  const posting = await db.posting.findFirst({
+    select: {
+      company: {
+        select: {
+          companyRepresentatives: {
+            select: { userId: true },
+            where: { status: "active", userId: { not: null } },
+          },
+          employerUserId: true,
+          registeredName: true,
+        },
+      },
+      id: true,
+      positionTitle: true,
+      slug: true,
+    },
+    where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
+  });
+
+  if (posting === null) {
+    throw applicationNotFoundError("posting");
+  }
+
+  const representativeRecipients = await postingCompanyRecipients(
+    db,
+    posting.company
+  );
+
+  const applications = await db.application.findMany({
+    orderBy: { id: "asc" },
+    select: {
+      id: true,
+      slug: true,
+      student: { select: { email: true, id: true } },
+    },
+    where: { postingId: posting.id },
+  });
+
+  const studentRecipients = postingStudentRecipients(applications);
+  const applicationSlugs = applications.map((application) => application.slug);
+
+  const auditRows =
+    applicationSlugs.length === 0
+      ? []
+      : await db.auditLog.findMany({
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: {
+            action: true,
+            entitySlug: true,
+            id: true,
+            newValues: true,
+          },
+          where: {
+            action: {
+              in: ["application.interview", "application.interview_cancel"],
+            },
+            entitySlug: { in: applicationSlugs },
+            entityType: "application",
+          },
+        });
+
+  const auditsBySlug = groupAuditsBySlug(auditRows);
+  const auditEvents: ApplicationAuditEvent[] = [];
+  const cancelledInterviews: PostingTakedownCancelledInterview[] = [];
+  const reminderApplicationSlugs: string[] = [];
+
+  for (const application of applications) {
+    const rows = auditsBySlug.get(application.slug) ?? [];
+    const latestInterview = latestInterviewAudit(rows);
+
+    if (latestInterview === undefined) {
+      continue;
+    }
+
+    const metadata = metadataOf(latestInterview.newValues);
+    const scheduledAt = stringField(metadata, "scheduledAt");
+
+    if (scheduledAt === null) {
+      continue;
+    }
+
+    const scheduledMs = Date.parse(scheduledAt);
+
+    if (Number.isNaN(scheduledMs) || scheduledMs <= input.now.getTime()) {
+      continue;
+    }
+
+    const alreadyCancelled = rows.some(
+      (row) =>
+        row.action === "application.interview_cancel" &&
+        row.id > latestInterview.id
+    );
+
+    if (alreadyCancelled) {
+      continue;
+    }
+
+    const mode = stringField(metadata, "mode") ?? "onsite";
+
+    auditEvents.push({
+      action: "application.interview_cancel",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      metadata: {
+        applicationId: application.slug,
+        cancelledAt: input.now.toISOString(),
+        mode,
+        scheduledAt,
+      },
+      outcome: "done",
+      reason: "The posting is no longer available.",
+      targetId: application.slug,
+      targetType: "application",
+    });
+
+    reminderApplicationSlugs.push(application.slug);
+
+    cancelledInterviews.push({
+      applicationId: String(application.id),
+      applicationSlug: application.slug,
+      companyName: posting.company.registeredName,
+      representativeRecipients,
+      role: posting.positionTitle,
+      scheduledAt,
+      student: {
+        email: application.student.email,
+        userId: String(application.student.id),
+      },
+    });
+  }
+
+  const deletedReminders =
+    reminderApplicationSlugs.length === 0
+      ? { count: 0 }
+      : await db.job.deleteMany({
+          where: {
+            OR: reminderApplicationSlugs.map((slug) => ({
+              idempotencyKey: { startsWith: `interview-reminder:${slug}:` },
+            })),
+            status: { in: ["pending", "retry"] },
+            subjectType: "application",
+          },
+        });
+
+  return {
+    auditEvents,
+    cancelledInterviews,
+    companyName: posting.company.registeredName,
+    postingSlug: posting.slug,
+    remindersCancelled: deletedReminders.count,
+    representativeRecipients,
+    role: posting.positionTitle,
+    studentRecipients,
+  };
+};
+
+const addInterviewInTransaction = async (
+  db: TransactionClient,
+  input: Parameters<ApplicationReviewPortContract["addInterview"]>[0]
+) => {
+  const decodedCurrent = await readApplication(
+    db,
+    input.interview.applicationId
+  );
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+  const company = await resolveCompany(db, input.actor);
+
+  if (current.posting.companyId !== company.id) {
+    throw applicationNotFoundError("application");
+  }
+
+  if (isPostingTakedownActive(current.posting.takedownStatus)) {
+    throw applicationConflictError("posting_taken_down");
+  }
+
+  if (current.posting.company.vacantAt !== null) {
+    throw applicationConflictError("company_vacant");
+  }
+
+  const domainStatus = applicationStatusToDomain(current.status);
+
+  if (!canTransition(domainStatus, "interview")) {
+    throw applicationConflictError("application_interview_transition_invalid");
+  }
+
+  await scheduleInterviewReminder(db, current, input.interview.scheduledAt);
+
+  return Result.map(toDetail(current), (application) => ({
+    application,
+    auditEvents: [
+      {
+        action: "application.interview",
+        actorId: input.actor.userId,
+        actorRole: input.actor.role,
+        metadata: {
+          mode: input.interview.mode,
+          notes: input.interview.notes,
+          scheduledAt: input.interview.scheduledAt.toISOString(),
+        },
+        outcome: "done",
+        targetId: current.slug,
+        targetType: "application",
+      },
+    ] satisfies ApplicationAuditEvent[],
+  }));
+};
+
 const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
     ...prismaOfferExpiryRepository,
 
+    applyPostingTakedown: (input) =>
+      dbResultCall("posting_takedown", async () =>
+        Result.succeed(await applyPostingTakedownImpl(db, input))
+      ),
+
     addInterview: (input) =>
       dbResultCall(
         "record_interview",
-        async () =>
-          await runWithClient(db, async (tx) => {
-            const decodedCurrent = await readApplication(
-              tx,
-              input.interview.applicationId
-            );
-
-            if (Result.isFailure(decodedCurrent)) {
-              return Result.fail(decodedCurrent.failure);
-            }
-
-            const current = decodedCurrent.success;
-
-            const company = await resolveCompany(tx, input.actor);
-
-            if (current.posting.companyId !== company.id) {
-              throw applicationNotFoundError("application");
-            }
-
-            const domainStatus = applicationStatusToDomain(current.status);
-
-            if (!canTransition(domainStatus, "interview")) {
-              throw applicationConflictError(
-                "application_interview_transition_invalid"
-              );
-            }
-
-            return Result.map(toDetail(current), (application) => ({
-              application,
-              auditEvents: [
-                {
-                  action: "application.interview",
-                  actorId: input.actor.userId,
-                  actorRole: input.actor.role,
-                  metadata: {
-                    mode: input.interview.mode,
-                    notes: input.interview.notes,
-                    scheduledAt: input.interview.scheduledAt.toISOString(),
-                  },
-                  outcome: "done",
-                  targetId: current.slug,
-                  targetType: "application",
-                },
-              ] satisfies ApplicationAuditEvent[],
-            }));
-          })
+        async () => await addInterviewInTransaction(db, input)
       ),
 
     apply: (input) =>
@@ -1516,6 +1905,8 @@ export const createPrismaApplicationsAdapter = () => {
     addInterview: (input) =>
       runOnRepository((repo) => repo.addInterview(input)),
     apply: (input) => runOnRepository((repo) => repo.apply(input)),
+    applyPostingTakedown: (input) =>
+      runOnRepository((repo) => repo.applyPostingTakedown(input)),
     getApplication: (input) =>
       runOnRepository((repo) => repo.getApplication(input)),
     listApplications: (query) =>

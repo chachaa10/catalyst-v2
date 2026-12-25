@@ -41,6 +41,11 @@
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
     "effect": "catalog:",
-    "fflate": "^0.8.4"
+    "fflate": "^0.8.4",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "7"
+  },
+  "devDependencies": {
+    "@types/pngjs": "^6.0.5"
   }
 }

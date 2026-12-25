@@ -101,6 +101,8 @@ const placementValidationCopy: PlacementValidationCopy = {
   adviser_scope_invalid: () => "Choose an adviser of this school.",
   external_company_verified_required: () =>
     "Choose a verified company from the directory.",
+  external_host_evidence_required: () =>
+    "Upload business evidence and correct each returned item before submitting the host.",
   external_company_details_required: () => "Enter the company details.",
   external_evidence_version_required: () => "Enter the evidence version label.",
   external_proof_required: () => "Upload a proof of acceptance file.",

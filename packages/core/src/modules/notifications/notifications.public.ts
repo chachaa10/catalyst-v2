@@ -41,7 +41,11 @@ export type { EmailJobSendResult } from "./application/relay-email-jobs";
 
 export type { NoticeSendResult } from "./application/deliver-notices";
 
-export { queueStudentNotice } from "./application/notice-outbox";
+export {
+  queueRepresentativeNotice,
+  queueStudentNotice,
+  queueTransactionalEmail,
+} from "./application/notice-outbox";
 
 export { NoticeMailer } from "./application/ports/notice-mailer";
 
@@ -207,6 +211,7 @@ export type {
   NoticeOutboxEvent,
   NoticeOutboxRepositoryContract,
   PendingNotification,
+  TransactionalEmailJobInput,
 } from "./application/ports/notice-outbox-repository";
 
 export { NoticeReadsRepository } from "./application/ports/notice-reads-repository";
@@ -232,6 +237,8 @@ export type {
   NotificationRow,
   NotificationStatus,
   NoticeOutboxPayload,
+  RepresentativeNoticeInput,
+  RepresentativeNoticeTemplate,
   StudentNoticeInput,
   StudentNoticeTemplate,
 } from "./domain/notification";
@@ -252,6 +259,8 @@ export {
   notificationStatusForJob,
   notificationStatuses,
   notificationTypeForTemplate,
+  representativeNoticeEvent,
+  representativeNoticeTemplates,
   studentNoticeEvent,
   studentNoticeTemplates,
   noticeRetryDelaysMinutes,

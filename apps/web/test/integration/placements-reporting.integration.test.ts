@@ -9,12 +9,18 @@ import {
   sendQueuedNotices,
 } from "@catalyst-v2/core/notifications";
 import {
+  getCompany,
+  listCompanies,
+  listCompanyPlacements,
+} from "@catalyst-v2/core/organizations";
+import {
   endPlacement,
   getPlacement,
   listPlacements,
 } from "@catalyst-v2/core/placements";
 import {
   decideDataRequest,
+  exportReport,
   listArchive,
   listDataRequests,
   listOwnDataRequests,
@@ -380,6 +386,116 @@ describe("placements through the placements facade", () => {
         ],
         completed: ["placement-completed-soon"],
       });
+    });
+  });
+
+  it("excludes external placements from representative searches and direct reads even after claim", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Private Student",
+        n: 72,
+        studentCode: "20260072",
+      });
+
+      const rep = await makeUser(db, base, {
+        name: "Host Owner",
+        slug: "host-owner",
+        email: "owner@example.org",
+        role: "company_representative",
+      });
+
+      const file = await db.file.create({
+        data: {
+          slug: "proof-private",
+          storageKey: "proof-private",
+          originalFilename: "proof.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 20n,
+          uploadedById: student.id,
+        },
+      });
+
+      const request = await db.externalPlacementRequest.create({
+        data: {
+          slug: "private-proposal",
+          studentId: student.id,
+          companyId: base.companyId,
+          proofOfAcceptanceFileId: file.id,
+          positionTitle: "Designer",
+          status: "confirmed",
+          companyReviewStatus: "approved",
+        },
+      });
+
+      const placement = await db.placement.create({
+        data: {
+          companyId: base.companyId,
+          externalRequestId: request.id,
+          source: "external",
+          studentId: student.id,
+          programId: base.programId,
+          slug: "private-placement",
+          positionTitle: "Designer",
+          requiredHoursSnapshot: 300,
+          status: "active",
+        },
+      });
+
+      const actor = {
+        ...actorFor(base, rep, "company_representative"),
+        scopeType: "company" as const,
+        scopeId: "acme",
+      };
+
+      const read = async () => ({
+        list: await run(listPlacements({ actor, search: "" })),
+        search: await run(listPlacements({ actor, search: "Private" })),
+        direct: await run(
+          outcomeOf(getPlacement({ actor, placementId: placement.slug }))
+        ),
+      });
+
+      const hidden = {
+        list: [],
+        search: [],
+        direct: { code: "NOT_FOUND", message: "Placement not found." },
+      };
+
+      await expect(read()).resolves.toStrictEqual(hidden);
+      await db.company.update({
+        where: { id: base.companyId },
+        data: { employerUserId: rep.id },
+      });
+      await expect(read()).resolves.toStrictEqual(hidden);
+      const detail = await run(getCompany({ actor, companyId: "acme" }));
+      const listed = await run(listCompanies({ actor, search: "Acme" }));
+      const companyPlacements = await run(listCompanyPlacements({ actor }));
+      expect({
+        activePlacements: detail.activePlacements,
+        companyPlacements: companyPlacements.map((row) => row.id),
+        listed: listed.map((row) => ({
+          activePlacements: row.activePlacements,
+          id: row.id,
+        })),
+      }).toStrictEqual({
+        activePlacements: 0,
+        companyPlacements: [],
+        listed: [{ activePlacements: 0, id: "acme" }],
+      });
+      await expect(
+        run(
+          outcomeOf(
+            exportReport({
+              actor,
+              filter: {},
+              slug: "student-progress",
+              now: new Date(),
+            })
+          )
+        )
+      ).resolves.toMatchObject({ code: "FORBIDDEN" });
     });
   });
 

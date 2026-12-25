@@ -80,6 +80,16 @@ const postingStatusSchema = Schema.Literals([
 
 const postingSkillTypeSchema = Schema.Literals(["required", "preferred"]);
 
+const postingTakedownStatusSchema = Schema.NullOr(
+  Schema.Literals([
+    "taken_down",
+    "pending_review",
+    "returned",
+    "approved",
+    "cleared",
+  ])
+);
+
 const workArrangementSchema = Schema.Literals(["onsite"]);
 
 const scanStatusSchema = Schema.Literals(["pending", "clean", "infected"]);
@@ -111,12 +121,16 @@ const applicationOfferSchema = Schema.Struct({
 });
 
 const applicationPostingSchema = Schema.Struct({
-  company: Schema.Struct({ registeredName: Schema.String }),
+  company: Schema.Struct({
+    registeredName: Schema.String,
+    vacantAt: Schema.NullOr(Schema.Date),
+  }),
   companyId: Schema.BigInt,
   id: Schema.BigInt,
   positionTitle: Schema.String,
   postingPrograms: array(Schema.Struct({ program: applicationProgramSchema })),
   slug: Schema.String,
+  takedownStatus: postingTakedownStatusSchema,
 });
 
 export const applicationRecordSchema = Schema.Struct({
@@ -165,12 +179,23 @@ export const studentPostingRecordSchema = Schema.Struct({
     archivedAt: Schema.NullOr(Schema.Date),
     description: Schema.NullOr(Schema.String),
     employerUserId: Schema.NullOr(Schema.BigInt),
+    evidenceObligations: array(
+      Schema.Struct({
+        corrections: Schema.Finite,
+        expiry: Schema.NullOr(Schema.Date),
+        extensionStart: Schema.NullOr(Schema.Date),
+        pending: Schema.Boolean,
+        required: Schema.Boolean,
+        submitted: Schema.NullOr(Schema.Date),
+      })
+    ),
     id: Schema.BigInt,
     industry: Schema.String,
     registeredName: Schema.String,
     slug: Schema.String,
     status: companyStatusSchema,
     suspendedAt: Schema.NullOr(Schema.Date),
+    vacantAt: Schema.NullOr(Schema.Date),
     website: Schema.NullOr(Schema.String),
   }),
   companyId: Schema.BigInt,
@@ -198,6 +223,7 @@ export const studentPostingRecordSchema = Schema.Struct({
   schedule: Schema.NullOr(Schema.String),
   slug: Schema.String,
   status: postingStatusSchema,
+  takedownStatus: postingTakedownStatusSchema,
   workArrangement: workArrangementSchema,
 });
 

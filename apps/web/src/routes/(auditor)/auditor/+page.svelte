@@ -1,4 +1,6 @@
 <script lang="ts">
+ import { resolve } from '$app/paths';
+ import { Button } from '#lib/components/ui/button/index.js';
 	import ClipboardListIcon from "@hugeicons/core-free-icons/ClipboardListIcon";
 	import ShieldCheckIcon from "@hugeicons/core-free-icons/ShieldCheckIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -46,7 +48,19 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
-	{#if data.summary.kind === "error"}
+	<div class="flex flex-wrap gap-2">
+		<Button href={resolve('auditor/queue')}>Verification queue</Button>
+		<Button href={resolve('auditor/evidence')}>
+			Evidence renewals
+		</Button>
+		<Button href={resolve('auditor/postings')} variant="outline">
+			Posting takedowns
+		</Button>
+		<Button href={resolve('auditor/companies')} variant="outline">
+			Company directory
+		</Button>
+	</div>
+ {#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />
 	{:else if data.summary.kind === "empty"}
 		<HomeEmpty

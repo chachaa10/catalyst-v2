@@ -25,6 +25,7 @@ import type {
   LibraryFileRow,
   LibraryWorkspaceData,
 } from "@core/modules/documents/domain/library-policy";
+import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -455,10 +456,6 @@ const isAllowed = async (
     return false;
   }
 
-  if (actor.role === "auditor") {
-    return owner.ownerType === "company";
-  }
-
   if (actor.role === "student") {
     return await studentAllows(db, actorId, owner);
   }
@@ -681,6 +678,40 @@ interface AccessResult {
   file: PrivateFile | null;
   scope: string;
 }
+
+const resolveRecordAccess = async (
+  db: DatabaseClient,
+  actor: Actor,
+  record: FileRecord
+) => {
+  const ownerResult = await deriveOwner(db, record);
+
+  if (Result.isFailure(ownerResult)) {
+    return Result.fail(ownerResult.failure);
+  }
+
+  const owner = ownerResult.success;
+  const actorId = toBigIntId(actor.userId);
+
+  const ownStudentUpload =
+    actor.role === "student" &&
+    actorId !== null &&
+    record.uploadedById === actorId;
+
+  const allowed = ownStudentUpload || (await isAllowed(db, actor, owner));
+
+  return pipe(
+    toPrivateFile(record, owner),
+    Result.map(
+      (value) =>
+        ({
+          allowed,
+          file: value,
+          scope: owner.ownerType,
+        }) satisfies AccessResult
+    )
+  );
+};
 
 const libraryStudentFor = async (db: DatabaseClient, actorId: string) => {
   const userId = toBigIntId(actorId);
@@ -978,6 +1009,27 @@ const createLibraryFileInRepository = async (
 
 const createDocumentsRepositoryFor = (db: DatabaseClient) =>
   ({
+    createCompanyLogoFile: (input) =>
+      dbResultCall("record_file", async () => {
+        const actorId = toBigIntId(input.actorId) ?? 0n;
+
+        const row = await db.file.create({
+          data: {
+            mimeType: input.mimeType,
+            originalFilename: input.fileName,
+            scanStatus: "clean",
+            sizeBytes: BigInt(input.sizeBytes),
+            slug: randomUUID(),
+            storageKey: input.storageKey,
+            uploadedById: actorId,
+            visibility: "public",
+          },
+          select: { id: true, slug: true },
+        });
+
+        return Result.succeed({ id: String(row.id), slug: row.slug });
+      }),
+
     createDocument: (input: DocumentUploadInput) =>
       dbResultCall("record_file", async () => {
         const ownerResult = await getUploadOwner(db, input);
@@ -1076,36 +1128,31 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
           } satisfies AccessResult);
         }
 
-        const ownerResult = await deriveOwner(db, record);
+        return await resolveRecordAccess(db, input.actor, record);
+      }),
 
-        if (Result.isFailure(ownerResult)) {
-          return Result.fail(ownerResult.failure);
+    resolveAccessByStorageKey: (input) =>
+      dbResultCall<AccessResult | null>("check_file", async () => {
+        const record = await db.file.findFirst({
+          select: fileSelect,
+          where: { storageKey: input.storageKey },
+        });
+
+        if (record === null) {
+          return Result.succeed(null);
         }
 
-        const owner = ownerResult.success;
-        const actorId = toBigIntId(input.actor.userId);
+        return await resolveRecordAccess(db, input.actor, record);
+      }),
 
-        const ownStudentUpload =
-          input.actor.role === "student" &&
-          actorId !== null &&
-          record.uploadedById === actorId;
+    isVerificationEvidence: (storageKey) =>
+      dbResultCall("check_file", async () => {
+        const evidence = await db.companyDocument.findFirst({
+          select: { id: true },
+          where: { file: { storageKey } },
+        });
 
-        const allowed =
-          ownStudentUpload || (await isAllowed(db, input.actor, owner));
-
-        const file = toPrivateFile(record, owner);
-
-        return pipe(
-          file,
-          Result.map(
-            (value) =>
-              ({
-                allowed,
-                file: value,
-                scope: owner.ownerType,
-              }) satisfies AccessResult
-          )
-        );
+        return Result.succeed(evidence !== null);
       }),
 
     listLibrary: (actorId) =>
@@ -1179,10 +1226,16 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.resolveUploadOwner(input)),
     resolveAccess: (input) =>
       runOnRepository((repo) => repo.resolveAccess(input)),
+    resolveAccessByStorageKey: (input) =>
+      runOnRepository((repo) => repo.resolveAccessByStorageKey(input)),
+    isVerificationEvidence: (storageKey) =>
+      runOnRepository((repo) => repo.isVerificationEvidence(storageKey)),
     listLibrary: (actorId) =>
       runOnRepository((repo) => repo.listLibrary(actorId)),
     createLibraryFile: (input) =>
       runOnRepository((repo) => repo.createLibraryFile(input)),
+    createCompanyLogoFile: (input) =>
+      runOnRepository((repo) => repo.createCompanyLogoFile(input)),
     sumStoredBytes: runOnRepository((repo) => repo.sumStoredBytes),
     listExpiredUnreferencedFiles: (input) =>
       runOnRepository((repo) => repo.listExpiredUnreferencedFiles(input)),

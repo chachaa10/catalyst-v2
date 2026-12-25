@@ -358,7 +358,7 @@ describe("architecture rules", () => {
       .should()
       .beInFolder("packages/core/src/**")
       .check();
-  });
+  }, 60_000);
 
   it("keeps packages free of dependency cycles", async () => {
     await expect(

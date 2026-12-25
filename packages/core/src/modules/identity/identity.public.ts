@@ -172,13 +172,35 @@ export {
 
 export { AdviserDeactivationGuard } from "./application/ports/adviser-deactivation-guard";
 
+export { RepresentativeDeactivationContinuity } from "./application/ports/representative-deactivation-continuity";
+
+export type {
+  RepresentativeDeactivationContinuityContract,
+  RepresentativeVacancyOutcome,
+} from "./application/ports/representative-deactivation-continuity";
+
 export type { AdviserDeactivationGuardContract } from "./application/ports/adviser-deactivation-guard";
+
+export { AuditorDeactivationContinuity } from "./application/ports/auditor-deactivation-continuity";
+
+export type {
+  AuditorDeactivationContinuityContract,
+  AuditorDeactivationRelease,
+} from "./application/ports/auditor-deactivation-continuity";
 
 export { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 
 export type { DenialAuditWriterContract } from "./application/ports/denial-audit-writer";
 
 export { IdentityRepository } from "./application/ports/identity-repository";
+
+export { AuthorityAccountWorkflow } from "./application/ports/authority-account-workflow";
+
+export type {
+  AuthorityAccountContact,
+  AuthorityAccountIdentity,
+  AuthorityAccountWorkflowContract,
+} from "./application/ports/authority-account-workflow";
 
 export type { IdentityRepositoryContract } from "./application/ports/identity-repository";
 

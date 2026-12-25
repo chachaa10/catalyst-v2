@@ -48,7 +48,14 @@ export const companyRecordSchema = Schema.Struct({
     postings: Schema.Finite,
   }),
   address: Schema.String,
-  companyRepresentatives: array(Schema.Struct({ fullName: Schema.String })),
+  companyRepresentatives: array(
+    Schema.Struct({
+      email: Schema.String,
+      fullName: Schema.String,
+      isAuthorizedRepresentative: Schema.Boolean,
+      userId: Schema.NullOr(Schema.BigInt),
+    })
+  ),
   contactEmail: Schema.String,
   contactPhone: Schema.String,
   description: Schema.NullOr(Schema.String),
@@ -60,6 +67,8 @@ export const companyRecordSchema = Schema.Struct({
   status: companyStatusSchema,
   statusReason: Schema.NullOr(Schema.String),
   submittedById: Schema.NullOr(Schema.BigInt),
+  vacantAt: Schema.NullOr(Schema.Date),
+  vacancyReason: Schema.NullOr(Schema.String),
   verifiedById: Schema.NullOr(Schema.BigInt),
   website: Schema.NullOr(Schema.String),
 });

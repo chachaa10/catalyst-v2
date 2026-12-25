@@ -279,7 +279,11 @@ const studentScopeFor: (viewer: StudentViewer) => Prisma.UserWhereInput = (
       OR: [
         {
           placementsStudent: {
-            some: { company: { slug: viewer.companyId } },
+            some: {
+              company: { slug: viewer.companyId },
+              externalRequestId: null,
+              source: "internal",
+            },
           },
         },
         {

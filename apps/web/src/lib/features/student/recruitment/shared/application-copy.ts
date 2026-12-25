@@ -46,12 +46,18 @@ const reapplyReasonCopy = new Map<string, string>([
     "You already have an ongoing application for this posting.",
   ],
   ["company_unavailable", "The company cannot accept applications right now."],
+  ["company_vacant", "The company is not recruiting right now."],
   ["deadline_passed", "The application deadline passed."],
+  [
+    "evidence_restricted",
+    "The company needs to renew expired evidence before accepting applications.",
+  ],
   ["enrollment_required", "You must be enrolled in the active term."],
   ["ongoing_placement_exists", "You already hold an ongoing placement."],
   ["posting_closed", "The posting is closed."],
   ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_program_mismatch", "This posting is for another program."],
+  ["posting_taken_down", "The posting is unavailable."],
   ["posting_year_level_too_low", "This posting needs a higher year level."],
   ["reapply_allowed", "You may submit a new application for this posting."],
   [
@@ -67,7 +73,12 @@ const offerBlockedCopy = new Map<string, string>([
   ["application_no_longer_open", "The application is no longer open."],
   ["company_suspended", "The school suspended recruitment for this company."],
   ["company_unavailable", "The company is no longer available."],
+  ["company_vacant", "The company is not recruiting right now."],
   ["company_unverified", "The company is not verified for recruitment."],
+  [
+    "evidence_restricted",
+    "The company needs to renew expired evidence before recruiting.",
+  ],
   ["enrollment_required", "You must be enrolled in the active term."],
   ["offer_expired", "The offer expired."],
   ["offer_no_longer_open", "The offer is not open."],
@@ -76,6 +87,7 @@ const offerBlockedCopy = new Map<string, string>([
   ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_not_open", "The posting is not open."],
   ["posting_program_mismatch", "This posting is for another program."],
+  ["posting_taken_down", "The posting is unavailable."],
   ["posting_year_level_too_low", "This posting needs a higher year level."],
   [
     "program_required_hours_missing",
@@ -106,6 +118,17 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
   company_unverified: {
     actionLabel: "Explore internships",
     message: "The company is not verified for recruitment.",
+    nextStep: "Look for another verified company or check back later.",
+  },
+  company_vacant: {
+    actionLabel: "Explore internships",
+    message: "The company is not recruiting right now.",
+    nextStep: "Look for another verified company or check back later.",
+  },
+  evidence_restricted: {
+    actionLabel: "Explore internships",
+    message:
+      "The company needs to renew expired evidence before accepting applications.",
     nextStep: "Look for another verified company or check back later.",
   },
   deadline_passed: {
@@ -148,6 +171,11 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
     actionLabel: "Open profile",
     message: "This posting is for another program.",
     nextStep: "Check your enrollment details or look for another posting.",
+  },
+  posting_taken_down: {
+    actionLabel: "Explore internships",
+    message: "The posting is unavailable.",
+    nextStep: "Look for another open posting.",
   },
   posting_year_level_too_low: {
     actionLabel: "Open profile",

@@ -20,6 +20,7 @@ export interface AuditInput {
   actorRole: string | null;
   metadata?: AuditMetadata | null;
   outcome: AuditOutcome;
+  previousValues?: AuditMetadata | null;
   reason?: string | null;
   requestId?: string | null;
   targetId?: string | null;
@@ -103,6 +104,7 @@ export const auditTargetTypes = [
   "section",
   "time_record",
   "user",
+  "verification_request",
   "weekly_report",
 ] as const;
 

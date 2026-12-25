@@ -184,6 +184,7 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
   const documentRows = await db.companyDocument.findMany({
     orderBy: { versionNo: "asc" },
     select: {
+      createdAt: true,
       file: {
         select: {
           originalFilename: true,
@@ -385,6 +386,36 @@ const representativeIdentity = async (
   return await companyIdentity(db, subject);
 };
 
+const assigned = async (
+  db: DatabaseClient,
+  reference: string,
+  actorId: string
+) => {
+  const ownerId = BigInt(actorId);
+
+  const owner = await db.user.findFirst({
+    where: { id: ownerId, status: "active", role: "auditor", banned: false },
+    select: { institutionId: true },
+  });
+
+  if (!owner || owner.institutionId === null) {
+    return false;
+  }
+
+  const entry = await db.verificationRequest.findFirst({
+    where: {
+      reference,
+      institutionId: owner.institutionId,
+      ownerId,
+      completedAt: null,
+      activityAt: { gt: new Date(Date.now() - 5 * 86_400_000) },
+    },
+    select: { id: true },
+  });
+
+  return entry !== null;
+};
+
 const requestDetail = async (db: DatabaseClient, requestId: string) => {
   const subject = await resolveRecruitmentSubject(db, requestId);
 
@@ -501,6 +532,7 @@ const evidenceFileFor = async (
 export const company_managerReviewReads = (db: DatabaseClient) =>
   ({
     readCompanyManagerDetail: ({
+      company_managerId,
       requestId,
     }: {
       company_managerId: string;
@@ -509,7 +541,10 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: () =>
           verificationDatabaseError("could_not_read_the_review_request"),
-        try: async () => await requestDetail(db, requestId),
+        try: async () =>
+          (await assigned(db, requestId, company_managerId))
+            ? await requestDetail(db, requestId)
+            : null,
       }),
     readCompanyManagerEvidence: ({
       company_managerId,
@@ -524,7 +559,14 @@ export const company_managerReviewReads = (db: DatabaseClient) =>
         catch: () =>
           verificationDatabaseError("could_not_read_the_evidence_file"),
         try: async () =>
-          await evidenceFileFor(db, company_managerId, documentId, requestId),
+          (await assigned(db, requestId, company_managerId))
+            ? await evidenceFileFor(
+                db,
+                company_managerId,
+                documentId,
+                requestId
+              )
+            : audited(null, []),
       }),
   }) satisfies Pick<
     RecruitmentReviewRepositoryPort,

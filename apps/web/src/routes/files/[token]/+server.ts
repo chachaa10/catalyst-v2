@@ -1,9 +1,11 @@
+import { authorizeStoredFileDownload } from "@catalyst-v2/core/documents";
 import { getActor } from "@catalyst-v2/core/identity";
 import { error } from "@sveltejs/kit";
 import { Result } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { authorizeFileDownload } from "#lib/server/file-download-access.server.ts";
+import type { FileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { verifyFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { readStoredFile } from "#lib/server/file-storage.server.ts";
 import { ENV } from "@/env.server";
@@ -22,19 +24,10 @@ const encodeFileName = (fileName: string) =>
 const contentDisposition = (grant: { fileName: string; inline: boolean }) =>
   `${grant.inline ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodeFileName(grant.fileName)}`;
 
-const respondWithFile = async (
-  token: string,
-  includeBody: boolean,
+const authorizeGrant = async (
+  grant: FileDownloadGrant,
   session: App.Locals["session"]
 ) => {
-  const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
-
-  if (Result.isFailure(verified)) {
-    error(404, "The file is not available.");
-  }
-
-  const grant = verified.success;
-
   const access = await authorizeFileDownload({
     grant,
     loadActor: async (userId) => {
@@ -52,6 +45,58 @@ const respondWithFile = async (
   }
 
   if (access === "not_found") {
+    error(404, "The file is not available.");
+  }
+};
+
+const loadGrantActor = async (grant: FileDownloadGrant) => {
+  if (grant.userId === undefined) {
+    return { actor: null, ok: true as const };
+  }
+
+  const actor = await runServerEffect(getActor({ userId: grant.userId }));
+
+  if (!actor.ok) {
+    return { error: actor.error, ok: false as const };
+  }
+
+  return { actor: actor.value, ok: true as const };
+};
+
+const respondWithFile = async (
+  token: string,
+  includeBody: boolean,
+  session: App.Locals["session"]
+) => {
+  const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
+
+  if (Result.isFailure(verified)) {
+    error(404, "The file is not available.");
+  }
+
+  const grant = verified.success;
+
+  await authorizeGrant(grant, session);
+  const loadedActor = await loadGrantActor(grant);
+
+  if (!loadedActor.ok) {
+    error(503, "The file is not available.");
+  }
+
+  const access = await runServerEffect(
+    authorizeStoredFileDownload({
+      actor: loadedActor.actor,
+      grantRole: grant.role,
+      grantUserId: grant.userId,
+      storageKey: grant.key,
+    })
+  );
+
+  if (!access.ok || access.value === "unavailable") {
+    error(503, "The file is not available.");
+  }
+
+  if (access.value === "not_found") {
     error(404, "The file is not available.");
   }
 

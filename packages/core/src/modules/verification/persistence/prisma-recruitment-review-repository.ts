@@ -17,6 +17,10 @@ import {
   verificationValidationError,
 } from "@core/modules/verification/application/verification-errors";
 import type { VerificationDatabaseReason } from "@core/modules/verification/application/verification-errors";
+import {
+  evidenceRestrictedAt,
+  evidenceToday,
+} from "@core/modules/verification/domain/evidence";
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
@@ -179,9 +183,14 @@ const rowForSubject = async (
 };
 
 const requireSubject = async (client: TxClient, requestId: string) => {
+  const queued = await client.verificationRequest.findUnique({
+    where: { reference: requestId },
+    select: { id: true },
+  });
+
   const subject = await resolveRecruitmentSubject(client, requestId);
 
-  if (subject === null) {
+  if (subject === null || queued !== null) {
     throw verificationNotFoundError("review_request_not_found");
   }
 
@@ -493,9 +502,10 @@ const decideRepresentative = async (
 
 const assertCanSubmit = (
   input: SubmitEvidenceInput,
-  membership: Awaited<ReturnType<typeof membershipFor>>
+  membership: Awaited<ReturnType<typeof membershipFor>>,
+  combinedRegistration: boolean
 ) => {
-  if (!membership.active) {
+  if (combinedRegistration || !membership.active) {
     throw verificationConflictError(
       "an_active_company_membership_is_needed_to_act_for_the_company"
     );
@@ -796,19 +806,51 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             (a, b) => a.createdAt.localeCompare(b.createdAt)
           );
 
+          if (query.actorRole === "auditor") {
+            const assignments = await db.verificationRequest.findMany({
+              where: {
+                ownerId: BigInt(query.company_managerId ?? 0),
+                completedAt: null,
+              },
+              select: { reference: true },
+            });
+
+            const owned = new Set(assignments.map((entry) => entry.reference));
+
+            return rows.filter((row) => owned.has(row.id));
+          }
+
           return query.openOnly
             ? rows.filter((row) => row.closedAt === null)
             : rows;
         },
       }),
 
-    readClearance: (input: { companyId: string; userId: string | null }) =>
+    readClearance: (input: {
+      companyId: string;
+      today: Date;
+      userId: string | null;
+    }) =>
       Effect.tryPromise({
         catch: (cause) =>
           asVerificationError(cause, "could_not_read_the_clearance"),
         try: async () => {
           const company = await requireCompany(db, input.companyId);
           const membership = await membershipFor(db, company, input.userId);
+
+          const obligations = await db.evidenceObligation.findMany({
+            where: { companyId: company.id },
+            select: {
+              corrections: true,
+              expiry: true,
+              extensionStart: true,
+              pending: true,
+              required: true,
+              submitted: true,
+            },
+          });
+
+          const today = evidenceToday(input.today);
           let representativeReview: RecruitmentSubmissionStatus | null = null;
 
           if (membership.representative !== null) {
@@ -822,6 +864,10 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           return {
             companyReview: companySubmissionStatus(company),
             companySuspended: company.status === "suspended",
+            companyVacant: company.vacantAt !== null,
+            evidenceRestricted: obligations.some((item) =>
+              evidenceRestrictedAt(item, today)
+            ),
             membershipActive: membership.active,
             representativeReview,
           } satisfies RecruitmentClearance;
@@ -837,7 +883,12 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const company = await requireCompany(db, input.companyId);
             const membership = await membershipFor(db, company, input.actorId);
 
-            assertCanSubmit(input, membership);
+            const combined = await db.registrationVersion.findFirst({
+              where: { companyId: company.id },
+              select: { id: true },
+            });
+
+            assertCanSubmit(input, membership, combined !== null);
 
             const files = await resolveFiles(db, input);
 
@@ -854,6 +905,39 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
               input,
               membership
             );
+
+            if (input.kind === "company_registration") {
+              const facts = await db.company.findUniqueOrThrow({
+                where: { id: company.id },
+                select: {
+                  institutionId: true,
+                  registeredName: true,
+                  industry: true,
+                },
+              });
+
+              const applicantId = BigInt(input.actorId);
+              await db.verificationRequest.upsert({
+                where: { reference: requestId },
+                update: {},
+                create: {
+                  reference: requestId,
+                  applicantId,
+                  institutionId: facts.institutionId,
+                  companyName: facts.registeredName,
+                  industry: facts.industry,
+                  organizationType: "Not provided",
+                  city: "Not provided",
+                  province: "Not provided",
+                  kind: "registration",
+                  missing: ["Representative authority"],
+                  duplicates: [],
+                  events: {
+                    create: { action: "submit", actorId: applicantId },
+                  },
+                },
+              });
+            }
 
             return audited(
               {

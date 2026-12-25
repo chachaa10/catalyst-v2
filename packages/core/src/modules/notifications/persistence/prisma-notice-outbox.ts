@@ -12,15 +12,15 @@ export const appendNoticeOutbox = async (
   input: { availableAt?: Date; payload: NoticeOutboxPayload }
 ) => {
   const recipientId = toBigIntId(input.payload.recipientUserId);
-  const slug = randomUUID();
+  const slug = input.payload.dedupeKey ?? randomUUID();
 
   const content = noticeContentOf({
     template: input.payload.template,
     variables: input.payload.variables,
   });
 
-  const notification = await client.notification.create({
-    data: {
+  const existing = await client.notification.upsert({
+    create: {
       body: content.body,
       notificationType: content.notificationType,
       recipientId: recipientId ?? 0n,
@@ -30,11 +30,13 @@ export const appendNoticeOutbox = async (
       title: content.title,
     },
     select: { id: true, slug: true },
+    update: {},
+    where: { slug },
   });
 
-  const job = await client.job.create({
-    data: {
-      idempotencyKey: `notification:${notification.slug}`,
+  const job = await client.job.upsert({
+    create: {
+      idempotencyKey: `notification:${existing.slug}`,
       jobType: "email_notification",
       nextAttemptAt: input.availableAt ?? new Date(),
       payload: {
@@ -43,11 +45,13 @@ export const appendNoticeOutbox = async (
         variables: input.payload.variables,
       },
       status: "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
+      subjectId: existing.id,
+      subjectSlug: existing.slug,
       subjectType: "notification",
     },
     select: { id: true },
+    update: {},
+    where: { idempotencyKey: `notification:${existing.slug}` },
   });
 
   return { id: String(job.id) };

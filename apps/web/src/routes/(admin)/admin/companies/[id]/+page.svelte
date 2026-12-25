@@ -4,6 +4,7 @@
 	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -116,12 +117,39 @@
 					<p class="mt-1 max-w-3xl text-sm">{data.company.value.rejectionReason}</p>
 				</div>
 			{/if}
+		</section>
 
-			{#if data.company.value.suspensionReason}
-				<div class="rounded-lg border border-state-danger-ink/30 bg-state-danger-soft px-3 py-2.5">
-					<p class="text-xs font-semibold tracking-wide text-state-danger-ink uppercase">Suspension reason</p>
-					<p class="mt-1 max-w-3xl text-sm">{data.company.value.suspensionReason}</p>
-				</div>
+		<section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6" aria-label="Representative access">
+			<div class="flex flex-wrap items-center gap-2">
+				<h2 class="text-base font-semibold">Representative access</h2>
+				{#if data.company.value.vacantAt}
+					<StatusBadge label="Representative vacancy" tone="warning" />
+				{/if}
+			</div>
+			{#if data.company.value.vacantAt}
+				<p class="text-sm text-muted-foreground">
+					Recruitment is paused until an eligible successor is approved. Company verification, placements and history stay intact.
+				</p>
+				{#if data.company.value.vacancyReason}
+					<p class="text-sm">{data.company.value.vacancyReason}</p>
+				{/if}
+			{:else if data.company.value.representativeUserId}
+				<p class="text-sm">
+					{data.company.value.representativeName ?? "Representative"} · {data.company.value.representativeEmail ?? "No email"}
+				</p>
+				<ConfirmAction
+					action="?/deactivateRepresentative"
+					label="Deactivate representative"
+					title="Deactivate this company representative?"
+					description="The representative loses access and recruitment pauses. Company verification, placements, applications and history stay intact."
+					submitLabel="Deactivate representative"
+					fields={{ userId: data.company.value.representativeUserId }}
+					reasonLabel="Reason"
+					reasonRequired
+					variant="destructive"
+				/>
+			{:else}
+				<p class="text-sm text-muted-foreground">No active representative is recorded.</p>
 			{/if}
 		</section>
 

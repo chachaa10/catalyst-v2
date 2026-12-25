@@ -23,10 +23,6 @@ interface DialogProps {
   children?: Snippet;
 }
 
-interface VerificationLayoutData {
-  term: { name: string; state: string } | null;
-}
-
 interface AdminLayoutData {
   actor: {
     assignmentId: string;
@@ -47,14 +43,6 @@ type TermsData = Awaited<
   >
 > &
   AdminLayoutData;
-
-type VerificationData = Awaited<
-  ReturnType<
-    typeof import("../../src/routes/(admin)/admin/verification/[id]/+page.server.ts").load
-  >
-> &
-  AdminLayoutData &
-  VerificationLayoutData;
 
 vi.mock(import("$app/forms"), () => ({
   enhance: () => ({ destroy: () => {} }),
@@ -158,9 +146,6 @@ vi.mock(import(selectPath), () => ({
 const { default: TermsPage } =
   await import("../../src/routes/(admin)/admin/terms/[id]/+page.svelte");
 
-const { default: VerificationPage } =
-  await import("../../src/routes/(admin)/admin/verification/[id]/+page.svelte");
-
 const adminLayoutData: AdminLayoutData = {
   actor: {
     assignmentId: "assignment-1",
@@ -199,33 +184,6 @@ const termsData: (archived: boolean) => TermsData = (archived) => ({
   },
   termRanges: [],
 });
-
-const verificationData: VerificationData = {
-  ...adminLayoutData,
-  verificationCase: {
-    ok: true,
-    value: {
-      id: "case-1",
-      companyName: "Acme Corp",
-      companyId: "company-1",
-      company_managerId: null,
-      company_managerName: "Jane Doe",
-      status: "submitted",
-      programCode: "CS",
-      programId: "program-1",
-      termCode: "2026-1",
-      termId: "term-1",
-      ageDays: 12,
-      submittedAt: "2026-06-01T00:00:00.000Z",
-      decisionDate: null,
-      reopenedAt: null,
-      reopenedById: null,
-      decisionReason: null,
-    },
-  },
-  managers: { ok: true, value: [] },
-  term: { name: "2026 A.Y. First Semester", state: "active" },
-};
 
 const clickTrigger = async (name: string) => {
   const trigger = screen
@@ -274,22 +232,5 @@ describe("confirm dialog copy", () => {
         "The term leaves active lists. You can restore it later."
       ).textContent
     ).toBe("The term leaves active lists. You can restore it later.");
-  });
-
-  it("names the effect when a case returns to the submitted queue", async () => {
-    render(VerificationPage, {
-      props: { data: verificationData, form: null },
-    });
-
-    await clickTrigger("Reopen case");
-
-    expect(
-      screen.getByRole("heading", { name: "Reopen this case?" }).textContent
-    ).toBe("Reopen this case?");
-    expect(
-      screen.getByText(
-        "The case returns to the submitted queue with your reason."
-      ).textContent
-    ).toBe("The case returns to the submitted queue with your reason.");
   });
 });

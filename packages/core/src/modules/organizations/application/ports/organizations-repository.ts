@@ -2,7 +2,11 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { AdminNoticeInput } from "@core/modules/notifications/notifications.public";
 import type { OrganizationsError } from "@core/modules/organizations/application/organizations-errors";
 import type {
-  CompanyDecision,
+  ArchiveBlockerCode,
+  CompanyLifecycleState,
+  RestorationEvidenceGap,
+} from "@core/modules/organizations/domain/company-lifecycle";
+import type {
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
@@ -43,8 +47,47 @@ export interface CompanyDetail extends CompanyRow {
   contactName: string;
   description: string | null;
   rejectionReason: string | null;
+  representativeEmail: string | null;
+  representativeName: string | null;
+  representativeUserId: string | null;
   suspensionReason: string | null;
+  vacantAt: string | null;
+  vacancyReason: string | null;
   website: string | null;
+}
+
+export interface CompanyDirectoryRow {
+  archivedAt: string | null;
+  archiveReason: string | null;
+  id: string;
+  lastRecruitmentActivityAt: string | null;
+  name: string;
+  status: CompanyLifecycleState;
+  statusReason: string | null;
+  verifiedAt: string | null;
+}
+
+export interface CompanyLifecycleHistoryRow {
+  action: string;
+  actorName: string | null;
+  actorRole: string | null;
+  createdAt: string;
+  id: string;
+  reason: string | null;
+  value: string | null;
+}
+
+export interface CompanyLifecycleDetail extends CompanyDirectoryRow {
+  archivedByName: string | null;
+  archivedFromStatus: string | null;
+  blockers: readonly ArchiveBlockerCode[];
+  evidenceGaps: readonly RestorationEvidenceGap[];
+  evidenceRestricted: boolean;
+  history: readonly CompanyLifecycleHistoryRow[];
+  industry: string;
+  postingTakedowns: number;
+  restorationPending: boolean;
+  suspended: boolean;
 }
 
 export interface MembershipRow {
@@ -99,8 +142,28 @@ export interface MembershipRequestOutcome extends AuditEvents {
   readonly noticeEvents: readonly NoticeEvent[];
 }
 
-export interface CompanyDecisionOutcome extends AuditEvents {
+export interface RepresentativeCompanyProfile {
+  readonly companyId: string;
+  readonly contactEmail: string;
+  readonly contactPhone: string;
+  readonly description: string | null;
+  readonly logoFileSlug: string | null;
+  readonly name: string;
+  readonly website: string | null;
+}
+
+export interface CompanyProfileUpdateOutcome extends AuditEvents {
   readonly company: CompanyDetail;
+}
+
+export interface CompanyArchiveOutcome extends AuditEvents {
+  readonly company: CompanyLifecycleDetail;
+}
+
+export interface CompanyRestoreOutcome extends AuditEvents {
+  readonly approvalReused: boolean;
+  readonly company: CompanyLifecycleDetail;
+  readonly requestedEvidence: readonly RestorationEvidenceGap[];
 }
 
 export interface MembershipDecisionOutcome extends AuditEvents {
@@ -111,10 +174,71 @@ export interface CompanyResubmitOutcome extends AuditEvents {
   readonly company: CompanyDetail;
 }
 
+export interface CompanyEvidenceRestorationOutcome extends AuditEvents {
+  readonly completed: boolean;
+}
+
 export interface OrganizationsRepositoryPort {
   readonly actorIsActiveEmployer: (input: {
     userId: string;
   }) => RepositoryEffect<boolean>;
+
+  readonly archiveCompany: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    institutionId: string | null;
+    now: Date;
+    reason: string;
+    today: Date;
+  }) => RepositoryEffect<CompanyArchiveOutcome>;
+
+  readonly getRepresentativeCompanyProfile: (input: {
+    actorId: string;
+  }) => RepositoryEffect<RepresentativeCompanyProfile | null>;
+
+  readonly updateCompanyProfile: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+    profile: {
+      contactEmail?: string | undefined;
+      contactPhone?: string | undefined;
+      description?: string | undefined;
+      logoFileId?: string | null | undefined;
+      website?: string | undefined;
+    };
+  }) => RepositoryEffect<CompanyProfileUpdateOutcome>;
+
+  readonly completeEvidenceRestoration: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+  }) => RepositoryEffect<CompanyEvidenceRestorationOutcome>;
+
+  readonly getCompanyLifecycle: (input: {
+    companyId: string;
+    institutionId: string | null;
+    today: Date;
+  }) => RepositoryEffect<CompanyLifecycleDetail | null>;
+
+  readonly listCompanyLifecycle: (input: {
+    institutionId: string | null;
+    search: string;
+    status?: CompanyLifecycleState;
+    today: Date;
+  }) => RepositoryEffect<CompanyDirectoryRow[]>;
+
+  readonly restoreCompany: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    institutionId: string | null;
+    now: Date;
+    reason: string;
+    today: Date;
+  }) => RepositoryEffect<CompanyRestoreOutcome>;
 
   readonly findCompaniesByAddress: (input: {
     address: string;
@@ -142,13 +266,6 @@ export interface OrganizationsRepositoryPort {
     now: Date;
     proofFileId: string;
   }) => RepositoryEffect<MembershipRequestOutcome>;
-  readonly decideCompany: (input: {
-    actorId: string;
-    actorRole: string;
-    companyId: string;
-    decision: CompanyDecision;
-    reason: string;
-  }) => RepositoryEffect<CompanyDecisionOutcome>;
   readonly decideMembership: (input: {
     actorId: string;
     actorRole: string;

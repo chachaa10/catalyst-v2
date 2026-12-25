@@ -3,6 +3,7 @@ import { Data } from "effect";
 export type ApplicationDatabaseReason =
   | "authorize"
   | "expire_offers"
+  | "posting_takedown"
   | "record_interview"
   | "submit_application"
   | "read_application"

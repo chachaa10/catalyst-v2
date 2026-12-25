@@ -28,7 +28,9 @@ import {
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   canWithdrawApplicationStatus,
+  companyEvidenceRestrictedFor,
   eligibilityProblemReasonsFor,
+  isPostingTakedownActive,
   nextActorFor,
   philippineDeadlineEndMs,
 } from "@core/modules/applications/domain/application-rules";
@@ -152,7 +154,7 @@ export const applicationSelect = {
   },
   posting: {
     select: {
-      company: { select: { registeredName: true } },
+      company: { select: { registeredName: true, vacantAt: true } },
       companyId: true,
       id: true,
       positionTitle: true,
@@ -162,6 +164,7 @@ export const applicationSelect = {
         take: 1,
       },
       slug: true,
+      takedownStatus: true,
     },
   },
   rejectionReason: true,
@@ -299,6 +302,7 @@ const interviewRowsFor = (rows: AuditWithActor[]) =>
     .filter((row) =>
       [
         "application.interview",
+        "application.interview_cancel",
         "application.interview_confirm",
         "application.interview_reschedule_request",
       ].includes(row.action)
@@ -349,7 +353,13 @@ export const buildInterviewSummary = (rowInputs: AuditWithActor[]) =>
 
       const latestReschedule = rescheduleRows.at(-1);
 
+      const cancelRow = later.find(
+        (row) => row.action === "application.interview_cancel"
+      );
+
       return {
+        cancelled: cancelRow !== undefined,
+        cancelledAt: cancelRow?.createdAt.toISOString() ?? null,
         confirmed: confirmRow !== undefined,
         confirmedAt: confirmRow?.createdAt.toISOString() ?? null,
         mode: stringField(metadata, "mode") ?? "onsite",
@@ -397,6 +407,7 @@ const interviewActiveFor = (
   interview: StudentInterviewSummary | null
 ) =>
   interview !== null &&
+  interview.cancelled !== true &&
   ["submitted", "under_review", "shortlisted", "offered"].includes(status);
 
 const listNextStepFor = (input: {
@@ -669,6 +680,14 @@ const timelineEventPartsByAction = new Map<
       detail: interviewTimelineDetail(metadata),
       kind: "interview",
       title: "Interview scheduled",
+    }),
+  ],
+  [
+    "application.interview_cancel",
+    ({ row }) => ({
+      detail: row.reason ?? "The interview was cancelled.",
+      kind: "interview",
+      title: "Interview cancelled",
     }),
   ],
   [
@@ -997,11 +1016,13 @@ const interviewActionsFor = (
 ) => ({
   canConfirm:
     interview !== null &&
+    interview.cancelled !== true &&
     !interview.confirmed &&
     !interview.pendingReschedule &&
     canWithdrawApplicationStatus(status),
   canRequestReschedule:
     interview !== null &&
+    interview.cancelled !== true &&
     !interview.pendingReschedule &&
     canWithdrawApplicationStatus(status),
 });
@@ -1147,6 +1168,24 @@ type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema>;
 const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   const blocked: StudentDocumentBlocker[] = [];
 
+  if (isPostingTakedownActive(posting.takedownStatus)) {
+    blocked.push(
+      blockedProblemOf({
+        code: "posting_taken_down",
+        href: "/student/postings",
+      })
+    );
+  }
+
+  if (posting.company.vacantAt !== null) {
+    blocked.push(
+      blockedProblemOf({
+        code: "company_vacant",
+        href: "/student/postings",
+      })
+    );
+  }
+
   if (
     posting.company.status !== "verified" ||
     posting.company.suspendedAt !== null
@@ -1157,6 +1196,15 @@ const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
           posting.company.suspendedAt === null
             ? "company_unverified"
             : "company_suspended",
+        href: "/student/postings",
+      })
+    );
+  }
+
+  if (companyEvidenceRestrictedFor(posting.company, now)) {
+    blocked.push(
+      blockedProblemOf({
+        code: "evidence_restricted",
         href: "/student/postings",
       })
     );

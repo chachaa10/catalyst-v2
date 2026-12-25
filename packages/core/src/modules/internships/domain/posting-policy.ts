@@ -2,6 +2,84 @@ export const postingStatuses = ["draft", "published", "closed"] as const;
 
 export type PostingStatus = (typeof postingStatuses)[number];
 
+export const postingStatusLabels: Record<PostingStatus, string> = {
+  closed: "Closed",
+  draft: "Draft",
+  published: "Published",
+};
+
+export const postingTakedownCategories = [
+  "misleading_information",
+  "inappropriate_content",
+  "unauthorized_fees",
+  "fraudulent_recruitment",
+  "duplicate_or_spam",
+  "ineligible_duties",
+  "school_policy_violation",
+  "other",
+] as const;
+
+export type PostingTakedownCategory =
+  (typeof postingTakedownCategories)[number];
+
+export const postingTakedownCategoryLabels: Record<
+  PostingTakedownCategory,
+  string
+> = {
+  duplicate_or_spam: "Duplicate or spam posting",
+  fraudulent_recruitment: "Fraudulent recruitment",
+  inappropriate_content: "Inappropriate content",
+  ineligible_duties: "Ineligible duties",
+  misleading_information: "Misleading information",
+  other: "Other",
+  school_policy_violation: "School policy violation",
+  unauthorized_fees: "Unauthorized fees",
+};
+
+export const isPostingTakedownCategory = (
+  value: string
+): value is PostingTakedownCategory =>
+  postingTakedownCategories.some((category) => category === value);
+
+export const postingTakedownStatuses = [
+  "taken_down",
+  "pending_review",
+  "returned",
+  "approved",
+  "cleared",
+] as const;
+
+export type PostingTakedownStatus = (typeof postingTakedownStatuses)[number];
+
+export const isPostingTakedownStatus = (
+  value: string
+): value is PostingTakedownStatus =>
+  postingTakedownStatuses.some((status) => status === value);
+
+export const postingTakedownStatusLabels: Record<
+  PostingTakedownStatus,
+  string
+> = {
+  approved: "Approved for republication",
+  cleared: "Cleared",
+  pending_review: "Awaiting Auditor review",
+  returned: "Returned for correction",
+  taken_down: "Taken down",
+};
+
+export const postingTakedownExplanationMinLength = 5;
+export const postingTakedownExplanationMaxLength = 2000;
+export const postingReviewNoteMaxLength = 2000;
+
+export const activePostingTakedownStatuses = [
+  "taken_down",
+  "pending_review",
+  "returned",
+] as const;
+
+export const isPostingTakedownActive = (status: string | null | undefined) =>
+  activePostingTakedownStatuses.some((value) => value === status);
+
 export const workModes = ["onsite"] as const;
 
 export type WorkMode = (typeof workModes)[number];
@@ -15,9 +93,11 @@ export interface PostingFacts {
   applicationDeadline: Date;
 
   companyId: string;
+  companyVacant?: boolean;
   filledSlots: number;
   slots: number;
   status: PostingStatus;
+  takedownStatus?: PostingTakedownStatus | null;
   termState: "planned" | "active" | "closed";
 }
 
@@ -33,13 +113,16 @@ export interface PostingFields {
 }
 
 export const canEditPosting = (facts: PostingFacts) =>
-  facts.status !== "closed" && facts.applicationCount === 0;
+  facts.takedownStatus === "taken_down" ||
+  facts.takedownStatus === "returned" ||
+  (facts.status !== "closed" && facts.applicationCount === 0);
 
 export const publishBlockCodes = [
   "not_a_draft",
   "term_not_active",
   "deadline_passed",
   "free_slot_missing",
+  "takedown_review_required",
 ] as const;
 
 export type PublishBlockCode = (typeof publishBlockCodes)[number];
@@ -48,6 +131,8 @@ export const publishBlockMessages: Record<PublishBlockCode, string> = {
   deadline_passed: "The deadline has passed.",
   free_slot_missing: "The posting holds no free slot.",
   not_a_draft: "The posting is not a draft.",
+  takedown_review_required:
+    "The posting needs Auditor review before republication.",
   term_not_active: "The term takes no new posting.",
 };
 
@@ -57,6 +142,10 @@ export interface PublishBlock {
 }
 
 const publishBlockCodeOf = (facts: PostingFacts, now: Date) => {
+  if (isPostingTakedownActive(facts.takedownStatus)) {
+    return "takedown_review_required" satisfies PublishBlockCode;
+  }
+
   if (facts.status !== "draft") {
     return "not_a_draft" satisfies PublishBlockCode;
   }
@@ -88,10 +177,12 @@ export const canPublishPosting = (facts: PostingFacts, now: Date) =>
   publishBlockCodeOf(facts, now) === null;
 
 export const canClosePosting = (facts: PostingFacts) =>
-  facts.status === "published";
+  facts.status === "published" &&
+  !isPostingTakedownActive(facts.takedownStatus);
 
 export const canReopenPosting = (facts: PostingFacts, now: Date) =>
   facts.status === "closed" &&
+  !isPostingTakedownActive(facts.takedownStatus) &&
   facts.termState === "active" &&
   facts.applicationDeadline.getTime() > now.getTime();
 

@@ -1,4 +1,9 @@
-import type { PostingStatus, WorkMode } from "./posting-policy";
+import type {
+  PostingStatus,
+  PostingTakedownCategory,
+  PostingTakedownStatus,
+  WorkMode,
+} from "./posting-policy";
 
 export interface PostingRow {
   applicationCount: number;
@@ -29,6 +34,13 @@ export interface PostingRow {
   programCode: string;
   slots: number;
   status: PostingStatus;
+  takedownAt: string | null;
+  takedownCategory: PostingTakedownCategory | null;
+  takedownExplanation: string | null;
+  takedownRequestedAt: string | null;
+  takedownReviewNote: string | null;
+  takedownReviewedAt: string | null;
+  takedownStatus: PostingTakedownStatus | null;
   title: string;
   workMode: WorkMode;
 }

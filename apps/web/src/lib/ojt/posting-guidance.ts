@@ -8,6 +8,8 @@ const fixByCode: Record<PublishBlockCode, string> = {
   deadline_passed: "Set a later application deadline, then publish.",
   free_slot_missing: "Add one slot or more, then publish.",
   not_a_draft: "Open a draft posting.",
+  takedown_review_required:
+    "Correct the posting and wait for Company Auditor approval before republication.",
   term_not_active: "Wait for the school to open the term.",
 };
 

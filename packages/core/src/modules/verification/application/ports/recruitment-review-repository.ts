@@ -59,7 +59,8 @@ export interface RecruitmentEvidenceDownload {
 export interface RecruitmentClearance {
   companyReview: RecruitmentSubmissionStatus | null;
   companySuspended: boolean;
-
+  companyVacant: boolean;
+  evidenceRestricted: boolean;
   membershipActive: boolean;
   representativeReview: RecruitmentSubmissionStatus | null;
 }
@@ -138,6 +139,7 @@ export interface RecruitmentReviewRepositoryContract {
 
   readonly readClearance: (input: {
     companyId: string;
+    today: Date;
     userId: string | null;
   }) => Effect.Effect<RecruitmentClearance, VerificationError>;
   readonly submitEvidence: (

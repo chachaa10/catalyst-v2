@@ -1,8 +1,11 @@
 import { Data } from "effect";
 
 export type OrganizationsConflictReason =
+  | "company_already_archived"
   | "company_already_held"
+  | "company_archival_blocked"
   | "company_decision_invalid"
+  | "company_not_archived"
   | "company_not_rejected"
   | "employer_holds_another_company"
   | "membership_claim_pending"

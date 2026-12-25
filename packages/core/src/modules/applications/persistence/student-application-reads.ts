@@ -354,6 +354,7 @@ const interviewsForApplications = async (
       action: {
         in: [
           "application.interview",
+          "application.interview_cancel",
           "application.interview_confirm",
           "application.interview_reschedule_request",
         ],

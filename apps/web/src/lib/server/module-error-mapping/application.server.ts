@@ -168,12 +168,17 @@ const applicationConflictCopy: Record<
     "The application does not return to shortlist.",
   company_suspended: "The school suspended recruitment for this company.",
   company_unavailable: "The company is no longer available.",
+  company_vacant:
+    "The company has no active representative. Recruitment is paused until a successor is approved.",
+  evidence_restricted:
+    "The company needs to renew expired evidence before recruiting.",
   company_unverified: "The company is not verified for recruitment.",
   enrollment_required: "You must be enrolled in the active term.",
   file_not_ready_for_download: "The file is not ready for download.",
   file_not_ready_for_sharing: "The file is not ready for sharing.",
   interview_attendance_already_confirmed:
     "You already confirmed attendance for this interview.",
+  interview_cancelled: "The interview was cancelled.",
   interview_not_scheduled: "No interview is scheduled for this application.",
   interview_reschedule_already_requested:
     "A reschedule request is already waiting for the employer.",
@@ -185,6 +190,7 @@ const applicationConflictCopy: Record<
   posting_archived: "The posting is no longer open.",
   posting_no_free_slot: "The posting holds no free slot.",
   posting_not_open: "The posting is not open.",
+  posting_taken_down: "The posting is unavailable.",
   posting_program_mismatch: "This posting is for another program.",
   program_required_hours_missing: "The program has no required hours target.",
   reapply_not_allowed:
@@ -198,6 +204,7 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   confirm_interview: "Could not confirm the interview.",
   expire_offers: "Could not expire the offers.",
   load_application_form: "Could not load the application form.",
+  posting_takedown: "Could not record the posting takedown.",
   read_account_key: "Could not read your account key.",
   read_application: "Could not read the application.",
   read_applications: "Could not read the applications.",
@@ -496,6 +503,8 @@ const identityConflictCopy: Record<IdentityConflictReason, string> = {
   an_active_admin_already_exists: "An active Admin already exists.",
   you_cannot_deactivate_the_last_active_admin:
     "You cannot deactivate the last active admin.",
+  you_cannot_deactivate_the_last_active_auditor:
+    "You cannot deactivate the last active auditor.",
 };
 
 const identityDatabaseCopy: Record<IdentityDatabaseReason, string> = {

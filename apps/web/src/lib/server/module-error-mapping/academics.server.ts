@@ -507,9 +507,11 @@ const organizationsValidationCopy: Record<
   company_name_address_required: "Enter the company name and address.",
   company_required: "Choose the company to join.",
   employer_account_invalid: "The employer account is invalid.",
+  profile_invalid: "Check the public company profile fields.",
   proof_file_missing: "Attach proof of authority for this company.",
   proof_required: "Attach proof of authority for this company.",
   reason_required: "The reason is needed.",
+  reason_too_long: "Keep the reason to 2000 characters or fewer.",
   reviewer_account_invalid: "The reviewer account is invalid.",
 };
 
@@ -524,7 +526,11 @@ const organizationsForbiddenCopy: Record<OrganizationsForbiddenReason, string> =
     active_employer_only: "An active employer account asks to join a company.",
     active_membership_required:
       "An active membership is needed to read the company placements.",
+    active_representative_required:
+      "Only the active company representative can change the public company profile.",
     company_account_only: "The company placements belong to a company account.",
+    company_deletion_not_allowed:
+      "Companies are archived instead of permanently deleted.",
     employer_account_only: "The membership belongs to the employer account.",
   };
 
@@ -532,7 +538,11 @@ const organizationsConflictCopy: Record<
   Exclude<OrganizationsConflictReason, "company_already_held">,
   string
 > = {
+  company_already_archived: "This company is already archived.",
+  company_archival_blocked:
+    "Resolve active recruitment commitments before archiving this company.",
   company_decision_invalid: "This company cannot take that decision.",
+  company_not_archived: "Only an archived company can be restored.",
   company_not_rejected: "Only a rejected company can be resubmitted.",
   employer_holds_another_company:
     "This employer already belongs to another company in this institution.",
@@ -541,7 +551,9 @@ const organizationsConflictCopy: Record<
 };
 
 const organizationsDatabaseCopy: Record<OrganizationsDatabaseReason, string> = {
+  archive_company: "Could not archive the company.",
   authorize: "Could not check permissions.",
+  complete_evidence_restoration: "Could not complete company restoration.",
   create_company: "Could not create the company.",
   decide_company: "Could not decide the company.",
   decide_membership: "Could not decide the membership.",
@@ -549,11 +561,14 @@ const organizationsDatabaseCopy: Record<OrganizationsDatabaseReason, string> = {
   read_account: "Could not read the account.",
   read_companies: "Could not read the companies.",
   read_company: "Could not read the company.",
+  read_company_lifecycle: "Could not read the company directory.",
   read_memberships: "Could not read the memberships.",
   read_membership: "Could not read the membership.",
   read_placements: "Could not read the placements.",
   request_membership: "Could not request the membership.",
   resubmit_company: "Could not resubmit the company.",
+  restore_company: "Could not restore the company.",
+  update_company_profile: "Could not update the public company profile.",
 };
 
 export const mapOrganizationsFailure: (

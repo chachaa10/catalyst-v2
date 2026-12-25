@@ -2,13 +2,22 @@ import { Effect, Schema } from "effect";
 
 import {
   postingDescriptionMinLength,
+  postingReviewNoteMaxLength,
   postingSlotLimit,
   postingStatuses,
+  postingTakedownCategories,
+  postingTakedownExplanationMaxLength,
+  postingTakedownExplanationMinLength,
   postingTitleMinLength,
   workModes,
 } from "./domain/posting-policy.js";
 
 export const postingStatusSchema = Schema.Literals(postingStatuses);
+
+export const postingTakedownCategorySchema = Schema.Literals(
+  postingTakedownCategories
+);
+
 export const workModeSchema = Schema.Literals(workModes);
 
 export const postingFormSchema = Schema.Struct({
@@ -79,6 +88,40 @@ export const postingIdSchema = Schema.Struct({
   ),
 });
 
+export const takeDownPostingSchema = Schema.Struct({
+  category: postingTakedownCategorySchema,
+  explanation: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(postingTakedownExplanationMinLength),
+      Schema.isMaxLength(postingTakedownExplanationMaxLength)
+    )
+  ),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const requestPostingRepublishReviewSchema = Schema.Struct({
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const reviewPostingRepublishSchema = Schema.Struct({
+  decision: Schema.Literals(["approve", "return"]),
+  note: Schema.optional(
+    Schema.NullOr(
+      Schema.String.pipe(
+        Schema.check(Schema.isMaxLength(postingReviewNoteMaxLength))
+      )
+    )
+  ),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
 export const postingListQuerySchema = Schema.Struct({
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
@@ -90,6 +133,18 @@ export const postingListQuerySchema = Schema.Struct({
 export type PostingFormPayload = Schema.Schema.Type<typeof postingFormSchema>;
 
 export type ClosePostingPayload = Schema.Schema.Type<typeof closePostingSchema>;
+
+export type TakeDownPostingPayload = Schema.Schema.Type<
+  typeof takeDownPostingSchema
+>;
+
+export type RequestPostingRepublishReviewPayload = Schema.Schema.Type<
+  typeof requestPostingRepublishReviewSchema
+>;
+
+export type ReviewPostingRepublishPayload = Schema.Schema.Type<
+  typeof reviewPostingRepublishSchema
+>;
 
 export type PostingListQuery = Schema.Schema.Type<
   typeof postingListQuerySchema

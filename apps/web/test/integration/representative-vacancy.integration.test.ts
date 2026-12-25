@@ -1,0 +1,1340 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  applyToPosting,
+  respondToOffer,
+  reviewApplication,
+  scheduleInterview,
+  sendOffer,
+} from "@catalyst-v2/core/applications";
+import { deactivateAccount } from "@catalyst-v2/core/identity";
+import type { Actor } from "@catalyst-v2/core/identity";
+import {
+  createPosting,
+  listPostings,
+  publishPosting,
+  updatePosting,
+} from "@catalyst-v2/core/internships";
+import { createExternalRegistrationService } from "@catalyst-v2/core/placements";
+import {
+  authorityDesk,
+  authorityReview,
+  checkRecruitmentGate,
+  decideAuthority,
+  requestAuthority,
+  updateVerification,
+} from "@catalyst-v2/core/verification";
+import type { Database } from "@catalyst-v2/db";
+import { afterAll, describe, it } from "vite-plus/test";
+
+import {
+  closeTestDatabase,
+  outcomeOf,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
+
+const addDays = (date: Date, days: number) =>
+  new Date(date.getTime() + days * 86_400_000);
+
+const actorOf = (
+  user: { id: bigint; slug: string },
+  role: Actor["role"],
+  scopeId: string,
+  scopeType: Actor["scopeType"]
+) =>
+  ({
+    assignmentId: user.slug,
+    role,
+    scopeId,
+    scopeType,
+    userId: String(user.id),
+  }) satisfies Actor;
+
+const seedVacancyWorld = async (db: Database) => {
+  const { actor: adminActor, institutionId } = await seedAdmin(db);
+  const institution = BigInt(institutionId);
+  const now = new Date();
+
+  const makeUser = async (
+    slug: string,
+    role: "auditor" | "company_representative" | "student"
+  ) => {
+    const user = await db.user.create({
+      data: {
+        email: `${slug}@vacancy.test`,
+        givenName: "Test",
+        institutionId: institution,
+        name: slug,
+        role,
+        slug,
+        status: "active",
+        surname: "User",
+      },
+    });
+
+    if (role === "student") {
+      await db.studentProfile.create({
+        data: { studentId: String(user.id).slice(0, 8), userId: user.id },
+      });
+    }
+
+    return user;
+  };
+
+  const representative = await makeUser(
+    "vacancy-rep",
+    "company_representative"
+  );
+
+  const incoming = await makeUser("vacancy-incoming", "company_representative");
+  const auditor = await makeUser("vacancy-auditor", "auditor");
+  const student = await makeUser("vacancy-student", "student");
+  const offerStudent = await makeUser("vacancy-offer-student", "student");
+
+  const company = await db.company.create({
+    data: {
+      address: "Manila",
+      contactEmail: representative.email,
+      contactPhone: "12345",
+      employerUserId: representative.id,
+      industry: "Technology",
+      institutionId: institution,
+      registeredName: "Vacancy Test Company",
+      slug: "vacancy-test-company",
+      source: "employer_registered",
+      status: "verified",
+    },
+  });
+
+  const representativeRow = await db.companyRepresentative.create({
+    data: {
+      companyId: company.id,
+      email: representative.email,
+      fullName: representative.name,
+      isAuthorizedRepresentative: true,
+      jobTitle: "Director",
+      slug: "vacancy-representative-row",
+      status: "active",
+      userId: representative.id,
+    },
+  });
+
+  await db.companyVerificationReview.create({
+    data: {
+      companyId: company.id,
+      decision: "approved",
+      newStatus: "verified",
+      previousStatus: "pending_verification",
+      reason: "Verified business identity.",
+      reviewerId: auditor.id,
+      slug: "vacancy-company-review",
+    },
+  });
+
+  const term = await db.academicTerm.create({
+    data: {
+      academicYear: "2026-2027",
+      code: "VACANCY-2026-1",
+      endDate: addDays(now, 180),
+      institutionId: institution,
+      name: "Vacancy Term",
+      semester: "first",
+      slug: "vacancy-term",
+      startDate: addDays(now, -30),
+      status: "active",
+    },
+  });
+
+  const program = await db.program.create({
+    data: {
+      abbreviation: "BSIT",
+      institutionId: institution,
+      name: "BS Information Technology",
+      ojtStartYear: 3,
+      requiredHoursDefault: 300,
+      slug: "vacancy-bsit",
+      totalYearLevels: 4,
+    },
+  });
+
+  const section = await db.section.create({
+    data: {
+      generatedName: "BSIT 3-A",
+      programId: program.id,
+      sectionIdentifier: "A",
+      slug: "vacancy-bsit-3a",
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  const enrollment = await db.enrollment.create({
+    data: {
+      programId: program.id,
+      sectionId: section.id,
+      slug: "vacancy-enrollment",
+      studentId: student.id,
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  const posting = await db.posting.create({
+    data: {
+      availableSlots: 3,
+      companyId: company.id,
+      createdById: representative.id,
+      deadline: addDays(now, 30),
+      description: "Build and test software applications with the team.",
+      eligibleAllPrograms: true,
+      expectedStartDate: addDays(now, 35),
+      location: "Manila",
+      positionTitle: "OJT Developer",
+      publishedAt: now,
+      slug: "vacancy-posting",
+      status: "published",
+      workArrangement: "onsite",
+    },
+  });
+
+  const application = await db.application.create({
+    data: {
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      slug: "vacancy-application",
+      status: "submitted",
+      studentId: student.id,
+    },
+  });
+
+  const internalPlacement = await db.placement.create({
+    data: {
+      companyId: company.id,
+      confirmedAt: addDays(now, -10),
+      creditCeilingHoursSnapshot: 480,
+      enrollmentId: enrollment.id,
+      officialStartDate: addDays(now, -5),
+      positionTitle: posting.positionTitle,
+      postingId: posting.id,
+      programId: program.id,
+      requiredHoursSnapshot: 300,
+      sectionId: section.id,
+      slug: "vacancy-internal-placement",
+      source: "internal",
+      status: "active",
+      studentId: student.id,
+    },
+  });
+
+  const offerEnrollment = await db.enrollment.create({
+    data: {
+      programId: program.id,
+      sectionId: section.id,
+      slug: "vacancy-offer-enrollment",
+      studentId: offerStudent.id,
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  const offerApplication = await db.application.create({
+    data: {
+      enrollmentId: offerEnrollment.id,
+      postingId: posting.id,
+      slug: "vacancy-offer-application",
+      status: "submitted",
+      studentId: offerStudent.id,
+    },
+  });
+
+  const externalStudent = await makeUser("vacancy-external-student", "student");
+
+  const externalEnrollment = await db.enrollment.create({
+    data: {
+      programId: program.id,
+      sectionId: section.id,
+      slug: "vacancy-external-enrollment",
+      studentId: externalStudent.id,
+      termId: term.id,
+      yearLevel: 3,
+    },
+  });
+
+  const externalPlacement = await db.placement.create({
+    data: {
+      companyId: company.id,
+      confirmedAt: addDays(now, -9),
+      enrollmentId: externalEnrollment.id,
+      officialStartDate: addDays(now, -4),
+      positionTitle: "External Intern",
+      programId: program.id,
+      requiredHoursSnapshot: 300,
+      sectionId: section.id,
+      slug: "vacancy-external-placement",
+      source: "external",
+      status: "active",
+      studentId: externalStudent.id,
+    },
+  });
+
+  const session = await db.session.create({
+    data: {
+      expiresAt: addDays(now, 1),
+      token: "vacancy-representative-session",
+      userId: representative.id,
+    },
+  });
+
+  return {
+    adminActor,
+    application,
+    auditor,
+    auditorActor: actorOf(auditor, "auditor", institutionId, "institution"),
+    company,
+    enrollment,
+    externalPlacement,
+    externalStudent,
+    institution,
+    internalPlacement,
+    incoming,
+    now,
+    offerApplication,
+    offerEnrollment,
+    offerStudent,
+    posting,
+    program,
+    representative,
+    representativeActor: actorOf(
+      representative,
+      "company_representative",
+      company.slug,
+      "company"
+    ),
+    representativeRow,
+    section,
+    session,
+    student,
+    studentActor: actorOf(
+      student,
+      "student",
+      String(student.id),
+      "institution"
+    ),
+    offerStudentActor: actorOf(
+      offerStudent,
+      "student",
+      String(offerStudent.id),
+      "institution"
+    ),
+    term,
+  };
+};
+
+const authorityEvidence = readFileSync(
+  new URL("../registration-1.jpg", import.meta.url)
+).toString("base64");
+
+describe("representative vacancy", () => {
+  afterAll(async () => {
+    await closeTestDatabase();
+  });
+
+  it("preserves verification, placements and history when deactivation leaves no successor", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      const deactivated = await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      assert.deepEqual(deactivated, {
+        active: false,
+        userId: String(world.representative.id),
+      });
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      assert.equal(company.status, "verified");
+      assert.equal(company.suspendedAt, null);
+      assert.equal(company.employerUserId, null);
+      assert.notEqual(company.vacantAt, null);
+
+      const representativeRow =
+        await db.companyRepresentative.findUniqueOrThrow({
+          where: { id: world.representativeRow.id },
+        });
+
+      assert.equal(representativeRow.status, "replaced");
+      assert.equal(representativeRow.isAuthorizedRepresentative, false);
+      assert.notEqual(representativeRow.validTo, null);
+
+      assert.equal(
+        await db.session.count({
+          where: { userId: world.representative.id },
+        }),
+        0
+      );
+      assert.equal(
+        await db.companyVerificationReview.count({
+          where: { companyId: world.company.id },
+        }),
+        1
+      );
+
+      const internalPlacement = await db.placement.findUniqueOrThrow({
+        where: { id: world.internalPlacement.id },
+      });
+
+      const externalPlacement = await db.placement.findUniqueOrThrow({
+        where: { id: world.externalPlacement.id },
+      });
+
+      assert.equal(internalPlacement.status, "active");
+      assert.equal(externalPlacement.status, "active");
+
+      const duplicate = await run(
+        outcomeOf(
+          deactivateAccount({
+            actor: world.adminActor,
+            reason: "Representative left the company.",
+            userId: String(world.representative.id),
+          })
+        )
+      );
+
+      assert.notEqual(duplicate.code, "ok");
+    });
+  });
+
+  it("blocks recruitment, cancels upcoming interviews and reminders once, and preserves applications without rejecting them", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      await run(
+        scheduleInterview({
+          actor: world.representativeActor,
+          applicationId: world.application.slug,
+          mode: "video",
+          notes: "Bring a portfolio.",
+          scheduledAt: addDays(world.now, 2).toISOString(),
+        })
+      );
+
+      const sent = await run(
+        sendOffer({
+          actor: world.representativeActor,
+          applicationId: world.offerApplication.slug,
+          responseDeadline: addDays(world.now, 7).toISOString(),
+        })
+      );
+
+      const draft = await run(
+        createPosting({
+          actor: world.representativeActor,
+          input: {
+            applicationDeadline: addDays(world.now, 20)
+              .toISOString()
+              .slice(0, 10),
+            conditions: null,
+            description: "A draft posting prepared before the vacancy.",
+            endsAt: addDays(world.now, 50).toISOString().slice(0, 10),
+            location: "Manila",
+            programId: world.program.slug,
+            slots: 1,
+            startsAt: addDays(world.now, 30).toISOString().slice(0, 10),
+            title: "Vacancy Draft",
+            workMode: "onsite",
+          },
+        })
+      );
+
+      assert.equal(
+        await db.job.count({
+          where: {
+            idempotencyKey: {
+              startsWith: `interview-reminder:${world.application.slug}:`,
+            },
+          },
+        }),
+        1
+      );
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      await run(
+        outcomeOf(
+          deactivateAccount({
+            actor: world.adminActor,
+            reason: "Representative left the company.",
+            userId: String(world.representative.id),
+          })
+        )
+      );
+
+      assert.equal(
+        await db.auditLog.count({
+          where: {
+            action: "application.interview_cancel",
+            entitySlug: world.application.slug,
+            entityType: "application",
+          },
+        }),
+        1
+      );
+      assert.equal(
+        await db.job.count({
+          where: {
+            idempotencyKey: {
+              startsWith: `interview-reminder:${world.application.slug}:`,
+            },
+          },
+        }),
+        0
+      );
+
+      const application = await db.application.findUniqueOrThrow({
+        where: { id: world.application.id },
+      });
+
+      const offerApplication = await db.application.findUniqueOrThrow({
+        where: { id: world.offerApplication.id },
+      });
+
+      assert.equal(application.status, "submitted");
+      assert.equal(application.rejectionReason, null);
+      assert.equal(offerApplication.status, "offered");
+
+      const studentNotices = await db.notification.findMany({
+        where: { recipientId: world.student.id },
+      });
+
+      assert.equal(studentNotices.length, 1);
+      assert.match(studentNotices[0]?.title ?? "", /cancelled/iu);
+      assert.doesNotMatch(studentNotices[0]?.body ?? "", /@vacancy\.test/u);
+      assert.doesNotMatch(
+        studentNotices[0]?.body ?? "",
+        /external|placement/iu
+      );
+
+      const gate = await run(
+        outcomeOf(
+          checkRecruitmentGate({
+            companyId: world.company.slug,
+            userId: String(world.representative.id),
+          })
+        )
+      );
+
+      assert.deepEqual(gate, {
+        code: "FORBIDDEN",
+        message:
+          "The company has no active representative. Recruitment is paused until a successor is approved.",
+      });
+
+      const offerBlocked = await run(
+        outcomeOf(
+          sendOffer({
+            actor: world.representativeActor,
+            applicationId: world.application.slug,
+            responseDeadline: addDays(world.now, 7).toISOString(),
+          })
+        )
+      );
+
+      assert.equal(offerBlocked.code, "CONFLICT");
+
+      const reviewBlocked = await run(
+        outcomeOf(
+          reviewApplication({
+            actor: world.representativeActor,
+            applicationId: world.application.slug,
+            status: "shortlisted",
+          })
+        )
+      );
+
+      assert.equal(reviewBlocked.code, "CONFLICT");
+
+      const interviewBlocked = await run(
+        outcomeOf(
+          scheduleInterview({
+            actor: world.representativeActor,
+            applicationId: world.application.slug,
+            mode: "video",
+            notes: "Try again.",
+            scheduledAt: addDays(world.now, 4).toISOString(),
+          })
+        )
+      );
+
+      assert.equal(interviewBlocked.code, "CONFLICT");
+
+      const applyBlocked = await run(
+        outcomeOf(
+          applyToPosting({
+            actor: world.studentActor,
+            consent: true,
+            endorsementDocumentId: "endorsement",
+            postingId: world.posting.slug,
+            resumeDocumentId: "resume",
+            sharingAcknowledged: true,
+          })
+        )
+      );
+
+      assert.equal(applyBlocked.code, "CONFLICT");
+      assert.match(applyBlocked.message, /no active representative/iu);
+
+      const publishBlocked = await run(
+        outcomeOf(
+          publishPosting({
+            actor: world.representativeActor,
+            postingId: draft.id,
+          })
+        )
+      );
+
+      assert.equal(publishBlocked.code, "FORBIDDEN");
+      assert.match(publishBlocked.message, /no active representative/iu);
+
+      const createBlocked = await run(
+        outcomeOf(
+          createPosting({
+            actor: world.representativeActor,
+            input: {
+              applicationDeadline: addDays(world.now, 20)
+                .toISOString()
+                .slice(0, 10),
+              conditions: null,
+              description: "A new posting created while the company is vacant.",
+              endsAt: addDays(world.now, 50).toISOString().slice(0, 10),
+              location: "Manila",
+              programId: world.program.slug,
+              slots: 1,
+              startsAt: addDays(world.now, 30).toISOString().slice(0, 10),
+              title: "New Vacancy Posting",
+              workMode: "onsite",
+            },
+          })
+        )
+      );
+
+      assert.equal(createBlocked.code, "CONFLICT");
+
+      const updateBlocked = await run(
+        outcomeOf(
+          updatePosting({
+            actor: world.representativeActor,
+            input: {
+              applicationDeadline: addDays(world.now, 21)
+                .toISOString()
+                .slice(0, 10),
+              conditions: null,
+              description:
+                "A draft posting updated while the company is vacant.",
+              endsAt: addDays(world.now, 50).toISOString().slice(0, 10),
+              location: "Manila",
+              programId: world.program.slug,
+              slots: 1,
+              startsAt: addDays(world.now, 30).toISOString().slice(0, 10),
+              title: "Vacancy Draft",
+              workMode: "onsite",
+            },
+            postingId: draft.id,
+          })
+        )
+      );
+
+      assert.equal(updateBlocked.code, "CONFLICT");
+
+      const acceptance = await run(
+        outcomeOf(
+          respondToOffer({
+            acknowledged: true,
+            actor: world.offerStudentActor,
+            offerId: sent.offer.id,
+            response: "accept",
+          })
+        )
+      );
+
+      assert.equal(acceptance.code, "CONFLICT");
+      assert.equal(
+        await db.offer.count({
+          where: { slug: sent.offer.id, status: "pending" },
+        }),
+        1
+      );
+    });
+  });
+
+  it("allows a new claim during vacancy and restores recruitment after successor approval", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      const incomingBefore = actorOf(
+        world.incoming,
+        "company_representative",
+        String(world.institution),
+        "institution"
+      );
+
+      const hiddenPostings = await run(
+        listPostings({
+          actor: world.studentActor,
+          scope: "all",
+          search: "Vacancy Test",
+        })
+      );
+
+      assert.equal(hiddenPostings.length, 0);
+
+      const desk = await run(authorityDesk(incomingBefore, "Vacancy Test"));
+
+      assert.equal(desk?.length, 1);
+      assert.equal(desk?.[0]?.slug, world.company.slug);
+      assert.equal(desk?.[0]?.represented, false);
+
+      const reference = await run(
+        requestAuthority(incomingBefore, {
+          company: world.company.slug,
+          evidence: authorityEvidence,
+          field: "authority",
+          reason: "Take over the vacant company.",
+          value: "",
+        })
+      );
+
+      assert.ok(reference !== null);
+
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: reference ?? "",
+        })
+      );
+
+      const review = await run(
+        authorityReview(world.auditorActor, reference ?? "")
+      );
+
+      assert.ok(review);
+
+      const approved = await run(
+        decideAuthority(
+          world.auditorActor,
+          reference ?? "",
+          "approve",
+          "Successor approved."
+        )
+      );
+
+      assert.equal(approved, true);
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      assert.equal(company.employerUserId, world.incoming.id);
+      assert.equal(company.vacantAt, null);
+      assert.equal(company.vacancyReason, null);
+      assert.equal(company.status, "verified");
+      assert.equal(company.suspendedAt, null);
+
+      const representatives = await db.companyRepresentative.findMany({
+        orderBy: { id: "asc" },
+        where: { companyId: world.company.id },
+      });
+
+      assert.equal(
+        representatives.filter(
+          (row) =>
+            row.status === "active" &&
+            row.isAuthorizedRepresentative &&
+            row.userId === world.incoming.id
+        ).length,
+        1
+      );
+      assert.equal(
+        representatives.filter(
+          (row) =>
+            row.status === "active" &&
+            row.isAuthorizedRepresentative &&
+            row.userId === world.representative.id
+        ).length,
+        0
+      );
+
+      const gate = await run(
+        checkRecruitmentGate({
+          companyId: world.company.slug,
+          userId: String(world.incoming.id),
+        })
+      );
+
+      assert.equal(gate.allowed, true);
+      assert.equal(gate.code, "allowed");
+
+      const visiblePostings = await run(
+        listPostings({
+          actor: world.studentActor,
+          scope: "all",
+          search: "Vacancy Test",
+        })
+      );
+
+      assert.equal(visiblePostings.length, 1);
+      assert.equal(visiblePostings[0]?.id, world.posting.slug);
+
+      const successorActor = actorOf(
+        world.incoming,
+        "company_representative",
+        world.company.slug,
+        "company"
+      );
+
+      await run(
+        scheduleInterview({
+          actor: successorActor,
+          applicationId: world.application.slug,
+          mode: "video",
+          notes: "Rescheduled after succession.",
+          scheduledAt: addDays(world.now, 5).toISOString(),
+        })
+      );
+
+      const interviews = await db.auditLog.count({
+        where: {
+          action: "application.interview",
+          entitySlug: world.application.slug,
+          entityType: "application",
+        },
+      });
+
+      assert.equal(interviews, 1);
+
+      const storedApplication = await db.application.findUniqueOrThrow({
+        where: { id: world.application.id },
+      });
+
+      assert.equal(storedApplication.status, "submitted");
+      assert.equal(storedApplication.rejectionReason, null);
+    });
+  });
+
+  it("resolves a replacement request racing a vacancy into one successor or a clean vacancy", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      const outgoing = actorOf(
+        world.representative,
+        "company_representative",
+        world.company.slug,
+        "company"
+      );
+
+      const incoming = actorOf(
+        world.incoming,
+        "company_representative",
+        String(world.institution),
+        "institution"
+      );
+
+      const reference = await run(
+        requestAuthority(incoming, {
+          company: world.company.slug,
+          evidence: authorityEvidence,
+          field: "authority",
+          reason: "Take over through replacement.",
+          value: "",
+        })
+      );
+
+      assert.ok(reference !== null);
+
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: reference ?? "",
+        })
+      );
+
+      const deactivation = await run(
+        outcomeOf(
+          deactivateAccount({
+            actor: world.adminActor,
+            reason: "Representative left the company.",
+            userId: String(world.representative.id),
+          })
+        )
+      );
+
+      assert.equal(deactivation.code, "ok");
+
+      const decision = await run(
+        decideAuthority(
+          world.auditorActor,
+          reference ?? "",
+          "approve",
+          "Successor approved."
+        )
+      );
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      const activeRepresentatives = await db.companyRepresentative.findMany({
+        where: {
+          companyId: world.company.id,
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: { not: null },
+        },
+      });
+
+      assert.equal(activeRepresentatives.length, 0);
+      assert.equal(company.employerUserId, null);
+      assert.notEqual(company.vacantAt, null);
+
+      const request = await db.verificationRequest.findUniqueOrThrow({
+        where: { reference: reference ?? "" },
+      });
+
+      assert.equal(request.status, "withdrawn");
+      assert.notEqual(request.completedAt, null);
+      assert.equal(decision, false);
+
+      const nextClaim = await run(
+        requestAuthority(incoming, {
+          company: world.company.slug,
+          evidence: authorityEvidence,
+          field: "authority",
+          reason: "Claim the vacant company.",
+          value: "",
+        })
+      );
+
+      assert.ok(nextClaim !== null);
+
+      const oldAccount = await db.user.findUniqueOrThrow({
+        where: { id: world.representative.id },
+      });
+
+      assert.equal(oldAccount.status, "deactivated");
+
+      assert.equal(
+        await db.companyRepresentative.count({
+          where: {
+            companyId: world.company.id,
+            isAuthorizedRepresentative: true,
+            status: "active",
+            userId: world.representative.id,
+          },
+        }),
+        0
+      );
+
+      assert.equal(outgoing.role, "company_representative");
+    });
+  });
+
+  it("lets replacement win cleanly when it commits before the outgoing deactivation", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      const incoming = actorOf(
+        world.incoming,
+        "company_representative",
+        String(world.institution),
+        "institution"
+      );
+
+      const reference = await run(
+        requestAuthority(incoming, {
+          company: world.company.slug,
+          evidence: authorityEvidence,
+          field: "authority",
+          reason: "Take over through replacement.",
+          value: "",
+        })
+      );
+
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: reference ?? "",
+        })
+      );
+
+      const approved = await run(
+        decideAuthority(
+          world.auditorActor,
+          reference ?? "",
+          "approve",
+          "Successor approved."
+        )
+      );
+
+      assert.equal(approved, true);
+
+      const deactivated = await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      assert.equal(deactivated.active, false);
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      assert.equal(company.employerUserId, world.incoming.id);
+      assert.equal(company.vacantAt, null);
+      assert.equal(company.vacancyReason, null);
+      assert.equal(
+        await db.companyRepresentative.count({
+          where: {
+            companyId: world.company.id,
+            isAuthorizedRepresentative: true,
+            status: "active",
+            userId: world.incoming.id,
+          },
+        }),
+        1
+      );
+      assert.equal(
+        await db.companyRepresentative.count({
+          where: {
+            companyId: world.company.id,
+            isAuthorizedRepresentative: true,
+            status: "active",
+            userId: world.representative.id,
+          },
+        }),
+        0
+      );
+    });
+  });
+
+  it("keeps recruitment paused after successor approval until other eligibility checks pass", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      const incoming = actorOf(
+        world.incoming,
+        "company_representative",
+        String(world.institution),
+        "institution"
+      );
+
+      const rule = await db.evidenceRule.create({
+        data: {
+          actorId: world.auditor.id,
+          alternatives: "",
+          applicability: "all",
+          correctionInstructions: "Upload a current copy.",
+          formats: "JPEG",
+          institutionId: world.institution,
+          instructions: "Provide a current registration certificate.",
+          justification: "Verify current company registration.",
+          maxKb: 1000,
+          name: "Registration certificate",
+          organizationTypes: "*",
+          required: true,
+          trackExpiry: true,
+          version: 1,
+        },
+      });
+
+      await db.evidenceObligation.create({
+        data: {
+          companyId: world.company.id,
+          corrections: 0,
+          expiry: addDays(world.now, -60),
+          name: "Registration certificate",
+          pending: false,
+          required: true,
+          ruleId: rule.id,
+          submitted: null,
+        },
+      });
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      const reference = await run(
+        requestAuthority(incoming, {
+          company: world.company.slug,
+          evidence: authorityEvidence,
+          field: "authority",
+          reason: "Take over the vacant company.",
+          value: "",
+        })
+      );
+
+      await run(
+        updateVerification(world.auditorActor, {
+          action: "claim",
+          reference: reference ?? "",
+        })
+      );
+      assert.equal(
+        await run(
+          decideAuthority(
+            world.auditorActor,
+            reference ?? "",
+            "approve",
+            "Successor approved."
+          )
+        ),
+        true
+      );
+
+      const blocked = await run(
+        outcomeOf(
+          checkRecruitmentGate({
+            companyId: world.company.slug,
+            userId: String(world.incoming.id),
+          })
+        )
+      );
+
+      assert.equal(blocked.code, "FORBIDDEN");
+      assert.match(blocked.message, /evidence/iu);
+
+      await db.evidenceObligation.update({
+        data: { expiry: addDays(world.now, 30) },
+        where: {
+          companyId_name: {
+            companyId: world.company.id,
+            name: "Registration certificate",
+          },
+        },
+      });
+
+      const allowed = await run(
+        checkRecruitmentGate({
+          companyId: world.company.slug,
+          userId: String(world.incoming.id),
+        })
+      );
+
+      assert.equal(allowed.allowed, true);
+      assert.equal(allowed.code, "allowed");
+    });
+  });
+
+  it("continues external host placement verification independently during vacancy", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      const student = await db.user.create({
+        data: {
+          email: "vacancy-external-proposal@vacancy.test",
+          givenName: "External",
+          institutionId: world.institution,
+          name: "External Proposal",
+          role: "student",
+          slug: "vacancy-external-proposal",
+          status: "active",
+          surname: "Student",
+        },
+      });
+
+      const file = await db.file.create({
+        data: {
+          mimeType: "application/pdf",
+          originalFilename: "proof.pdf",
+          scanStatus: "clean",
+          sizeBytes: 20n,
+          slug: "vacancy-external-proof",
+          storageKey: "vacancy-external-proof",
+          uploadedById: student.id,
+        },
+      });
+
+      const requestReference = "vacancy-external-request";
+      await db.externalPlacementRequest.create({
+        data: {
+          companyId: world.company.id,
+          positionTitle: "External Developer",
+          proofOfAcceptanceFileId: file.id,
+          responsibilities: "Build systems",
+          schedule: "Weekdays",
+          slug: requestReference,
+          status: "draft",
+          studentId: student.id,
+          studentNotes: `ext-meta: ${JSON.stringify({
+            companyMode: "verified",
+            evidenceType: "acceptance_letter",
+            evidenceVersion: "1",
+            supervisorPosition: "Director",
+          })}`,
+          supervisorContact: "supervisor@example.org",
+          supervisorName: "Supervisor",
+          workLocation: "Manila",
+        },
+      });
+
+      const service = createExternalRegistrationService();
+
+      const applicant = {
+        assignmentId: student.slug,
+        role: "student",
+        scopeId: String(world.institution),
+        scopeType: "institution",
+        userId: String(student.id),
+      } satisfies Actor;
+
+      await run(
+        service.submitRequest({
+          actor: applicant,
+          business: "",
+          requestId: requestReference,
+        })
+      );
+
+      const request = await db.externalPlacementRequest.findUniqueOrThrow({
+        where: { slug: requestReference },
+      });
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      assert.equal(request.status, "submitted");
+      assert.equal(request.companyReviewStatus, "not_required");
+      assert.equal(company.status, "verified");
+      assert.notEqual(company.vacantAt, null);
+      assert.equal(
+        await db.verificationRequest.count({
+          where: { reference: requestReference },
+        }),
+        0
+      );
+    });
+  });
+
+  it("notifies pending offer and application students through the notice outbox and records vacancy history", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      await run(
+        sendOffer({
+          actor: world.representativeActor,
+          applicationId: world.offerApplication.slug,
+          responseDeadline: addDays(world.now, 7).toISOString(),
+        })
+      );
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      const notices = await db.notification.findMany({
+        orderBy: { id: "asc" },
+        where: {
+          recipientId: { in: [world.student.id, world.offerStudent.id] },
+        },
+      });
+
+      assert.equal(notices.length, 2);
+
+      for (const notice of notices) {
+        const title = notice.title ?? "";
+        const body = notice.body ?? "";
+
+        assert.match(title, /Recruitment paused/iu);
+        assert.doesNotMatch(body, /@vacancy\.test/u);
+        assert.doesNotMatch(body, /external|placement/iu);
+      }
+
+      const noticeIds = notices.map((notice) => notice.id);
+
+      const jobs = await db.job.findMany({
+        orderBy: { id: "asc" },
+        where: {
+          status: "pending",
+          subjectId: { in: noticeIds },
+          subjectType: "notification",
+        },
+      });
+
+      assert.equal(jobs.length, 2);
+      assert.deepEqual(
+        jobs
+          .map((job) => job.idempotencyKey ?? "")
+          .toSorted((a, b) => a.localeCompare(b)),
+        notices
+          .map((notice) => `notification:${notice.slug}`)
+          .toSorted((a, b) => a.localeCompare(b))
+      );
+
+      const vacancyAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "company.representative_vacancy",
+          entityId: world.company.id,
+          entityType: "company",
+        },
+      });
+
+      const previousText = JSON.stringify(vacancyAudit.previousValues);
+      const nextText = JSON.stringify(vacancyAudit.newValues);
+
+      assert.match(
+        previousText,
+        new RegExp(`"employerUserId":"${String(world.representative.id)}"`, "u")
+      );
+      assert.match(previousText, /"recordVersion":\d+/u);
+      assert.match(previousText, /"status":"verified"/u);
+      assert.match(nextText, /"employerUserId":null/u);
+      assert.match(nextText, /"outcome":"done"/u);
+      assert.match(nextText, /"recruitment":"disabled"/u);
+      assert.match(nextText, /"status":"verified"/u);
+      assert.match(nextText, /"vacantAt":"\d{4}-\d\d-\d\dT/u);
+    });
+  });
+});

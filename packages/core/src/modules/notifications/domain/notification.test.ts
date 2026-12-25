@@ -28,13 +28,78 @@ const rowFor = (input: { id: string; status: NotificationRow["status"] }) =>
 
 describe("Notification rules", () => {
   it("maps notice templates to notification types and falls back to new_message", () => {
-    expect(notificationTypeForTemplate("admin_company_submission")).toBe(
-      "company_verification"
-    );
-    expect(notificationTypeForTemplate("student_war_returned")).toBe(
-      "weekly_report_review"
-    );
-    expect(notificationTypeForTemplate("unknown_template")).toBe("new_message");
+    expect({
+      adminAssigned: notificationTypeForTemplate("admin_verification_assigned"),
+      adminCompanySubmission: notificationTypeForTemplate(
+        "admin_company_submission"
+      ),
+      adminRelease: notificationTypeForTemplate("admin_verification_release"),
+      adminReminder: notificationTypeForTemplate("admin_verification_reminder"),
+      representativeDecision: notificationTypeForTemplate(
+        "representative_verification_decision"
+      ),
+      studentDecision: notificationTypeForTemplate(
+        "student_verification_decision"
+      ),
+      studentResubmission: notificationTypeForTemplate(
+        "student_verification_resubmission"
+      ),
+      studentVacancy: notificationTypeForTemplate("student_vacancy_notice"),
+      studentWarReturned: notificationTypeForTemplate("student_war_returned"),
+      unknown: notificationTypeForTemplate("unknown_template"),
+    }).toStrictEqual({
+      adminAssigned: "company_verification",
+      adminCompanySubmission: "company_verification",
+      adminRelease: "company_verification",
+      adminReminder: "company_verification",
+      representativeDecision: "company_verification",
+      studentDecision: "company_verification",
+      studentResubmission: "company_verification",
+      studentVacancy: "application",
+      studentWarReturned: "weekly_report_review",
+      unknown: "new_message",
+    });
+  });
+
+  it("renders decision, resubmission and vacancy notice content", () => {
+    expect(
+      noticeContentOf({
+        template: "student_verification_decision",
+        variables: { body: "Approved for recruitment.", title: "Registration" },
+      })
+    ).toStrictEqual({
+      body: "Approved for recruitment.",
+      notificationType: "company_verification",
+      title: "Verification decision: Registration",
+    });
+
+    expect(
+      noticeContentOf({
+        template: "student_verification_resubmission",
+        variables: {
+          body: "The applicant corrected the request.",
+          title: "REG-1",
+        },
+      })
+    ).toStrictEqual({
+      body: "The applicant corrected the request.",
+      notificationType: "company_verification",
+      title: "Verification request resubmitted: REG-1",
+    });
+
+    expect(
+      noticeContentOf({
+        template: "student_vacancy_notice",
+        variables: {
+          body: "The company has a vacancy. Open Catalyst to review your application.",
+          title: "Company vacancy notice",
+        },
+      })
+    ).toStrictEqual({
+      body: "The company has a vacancy. Open Catalyst to review your application.",
+      notificationType: "application",
+      title: "Company vacancy notice",
+    });
   });
 
   it("renders notice content and type from one domain rule", () => {

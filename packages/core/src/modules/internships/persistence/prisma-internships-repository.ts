@@ -9,6 +9,7 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   internshipConflictError,
   internshipDatabaseError,
+  internshipForbiddenError,
   internshipNotFoundError,
   internshipValidationError,
   isInternshipError,
@@ -17,6 +18,7 @@ import type { InternshipDatabaseReason } from "@core/modules/internships/applica
 import type {
   InternshipsRepositoryContract,
   PostingOutcome,
+  PostingTakedownOutcome,
   PostingWriteInput,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
@@ -35,12 +37,16 @@ import type {
 import type {
   PostingFacts,
   PostingStatus,
+  PostingTakedownCategory,
 } from "@core/modules/internships/domain/posting-policy";
 import {
   canClosePosting,
   canEditPosting,
   canPublishPosting,
   canReopenPosting,
+  isPostingTakedownActive,
+  isPostingTakedownCategory,
+  isPostingTakedownStatus,
 } from "@core/modules/internships/domain/posting-policy";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import {
@@ -134,6 +140,7 @@ const postingSelect = {
       industry: true,
       registeredName: true,
       slug: true,
+      vacantAt: true,
       website: true,
     },
   },
@@ -168,6 +175,13 @@ const postingSelect = {
   reviewReason: true,
   slug: true,
   status: true,
+  takedownAt: true,
+  takedownCategory: true,
+  takedownExplanation: true,
+  takedownRequestedAt: true,
+  takedownReviewNote: true,
+  takedownReviewedAt: true,
+  takedownStatus: true,
   workArrangement: true,
 } as const satisfies Prisma.PostingSelect;
 
@@ -230,6 +244,12 @@ const companyWhere = (value: string) => {
   return where;
 };
 
+const takedownCategoryOf = (value: string | null) =>
+  value !== null && isPostingTakedownCategory(value) ? value : null;
+
+const takedownStatusOf = (value: string | null) =>
+  value !== null && isPostingTakedownStatus(value) ? value : null;
+
 const startDateOf = (record: PostingRecord) =>
   record.expectedStartDate ?? record.deadline;
 
@@ -271,6 +291,13 @@ const rowFromRecord = (record: PostingRecord) => {
     termState: "active",
     slots: record.availableSlots,
     status: postingStatusToDomain(record.status),
+    takedownAt: record.takedownAt?.toISOString() ?? null,
+    takedownCategory: takedownCategoryOf(record.takedownCategory),
+    takedownExplanation: record.takedownExplanation,
+    takedownRequestedAt: record.takedownRequestedAt?.toISOString() ?? null,
+    takedownReviewNote: record.takedownReviewNote,
+    takedownReviewedAt: record.takedownReviewedAt?.toISOString() ?? null,
+    takedownStatus: takedownStatusOf(record.takedownStatus),
     title: record.positionTitle,
     workMode: record.workArrangement,
   } satisfies PostingRow;
@@ -302,9 +329,11 @@ const factsFromRecord = (record: PostingRecord) =>
     applicationCount: record._count.applications,
     applicationDeadline: record.deadline,
     companyId: record.company.slug,
+    companyVacant: record.company.vacantAt !== null,
     filledSlots: record._count.placements,
     slots: record.availableSlots,
     status: postingStatusToDomain(record.status),
+    takedownStatus: takedownStatusOf(record.takedownStatus),
     termState: "active",
   }) satisfies PostingFacts;
 
@@ -319,6 +348,18 @@ const assertPostingEditable = (
   slots: number,
   applicationCount: number
 ) => {
+  if (facts.companyVacant === true) {
+    throw internshipConflictError("representative_vacant");
+  }
+
+  if (facts.takedownStatus === "pending_review") {
+    throw internshipConflictError("posting_correction_under_review");
+  }
+
+  if (facts.takedownStatus === "approved") {
+    throw internshipConflictError("posting_correction_approved");
+  }
+
   if (!canEditPosting(facts)) {
     throw internshipConflictError(
       applicationCount > 0
@@ -349,7 +390,7 @@ const resolveProgramId = async (client: TransactionClient, ref: string) => {
 
 const resolveCompany = async (client: TransactionClient, ref: string) => {
   const company = await client.company.findFirst({
-    select: { id: true, slug: true },
+    select: { id: true, slug: true, vacantAt: true },
     where: { archivedAt: null, ...companyWhere(ref) },
   });
 
@@ -388,6 +429,100 @@ const readPosting = async (
   }
 
   return Result.succeed(decoded.success);
+};
+
+const lockPostingById = async (client: TransactionClient, id: bigint) => {
+  await client.$queryRaw<{ id: bigint }[]>`
+    SELECT id FROM "postings" WHERE id = ${id} FOR UPDATE
+  `;
+};
+
+const assertPostingNotVacant = (vacantAt: Date | null) => {
+  if (vacantAt !== null) {
+    throw internshipConflictError("representative_vacant");
+  }
+};
+
+const assertPostingOwnedByCompany = (
+  posting: { company: { slug: string }; companyId: bigint },
+  companyId: string
+) => {
+  if (
+    posting.company.slug !== companyId &&
+    String(posting.companyId) !== companyId
+  ) {
+    throw internshipNotFoundError("posting_not_found");
+  }
+};
+
+const assertRepublishReviewRequestable = (status: string | null) => {
+  if (status === "pending_review") {
+    throw internshipConflictError("posting_takedown_review_pending");
+  }
+
+  if (status !== "taken_down" && status !== "returned") {
+    throw internshipConflictError("posting_not_taken_down");
+  }
+};
+
+const readPostingById = async (client: TransactionClient, id: bigint) => {
+  const record = await client.posting.findUnique({
+    select: postingSelect,
+    where: { id },
+  });
+
+  if (record === null) {
+    throw internshipNotFoundError("posting_not_found");
+  }
+
+  return decodeRowResult(postingRecordSchema, record);
+};
+
+const representativeRecipientsFor = async (
+  client: TransactionClient,
+  companyId: bigint
+) => {
+  const company = await client.company.findUnique({
+    select: {
+      companyRepresentatives: {
+        select: { userId: true },
+        where: { status: "active", userId: { not: null } },
+      },
+      employerUserId: true,
+    },
+    where: { id: companyId },
+  });
+
+  if (company === null) {
+    return [];
+  }
+
+  const userIds = new Set<bigint>();
+
+  if (company.employerUserId !== null) {
+    userIds.add(company.employerUserId);
+  }
+
+  for (const representative of company.companyRepresentatives) {
+    if (representative.userId !== null) {
+      userIds.add(representative.userId);
+    }
+  }
+
+  if (userIds.size === 0) {
+    return [];
+  }
+
+  const users = await client.user.findMany({
+    orderBy: { id: "asc" },
+    select: { email: true, id: true },
+    where: { id: { in: [...userIds] }, status: "active" },
+  });
+
+  return users.map((user) => ({
+    email: user.email,
+    userId: String(user.id),
+  }));
 };
 
 const toDate = (date: string) => new Date(date);
@@ -472,7 +607,7 @@ const findStudentPostings = async (
 
   const studentWhere: Prisma.PostingWhereInput = {
     ...where,
-    company: { archivedAt: null, status: { not: "suspended" } },
+    company: { archivedAt: null, status: { not: "suspended" }, vacantAt: null },
   };
 
   const conditions: Prisma.PostingWhereInput[] = [];
@@ -977,8 +1112,271 @@ const toSavedSearchRecord = (recordInput: {
       }) satisfies SavedSearchRecord
   );
 
+const assertCompanyCanPublishPosting = async (
+  db: DatabaseClient,
+  companyId: bigint
+) => {
+  await db.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} FOR SHARE`;
+
+  const company = await db.company.findUnique({
+    select: { archivedAt: true, status: true, suspendedAt: true },
+    where: { id: companyId },
+  });
+
+  if (company === null) {
+    throw internshipForbiddenError("company_review_missing");
+  }
+
+  if (company.status === "suspended" || company.suspendedAt !== null) {
+    throw internshipForbiddenError("company_suspended");
+  }
+
+  if (company.archivedAt !== null || company.status !== "verified") {
+    throw internshipForbiddenError("company_review_missing");
+  }
+};
+
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
+    takeDownPosting: (input: {
+      actorId: string;
+      actorRole: string;
+      category: PostingTakedownCategory;
+      explanation: string;
+      now: Date;
+      postingId: string;
+    }) =>
+      dbResultCall("could_not_take_down_the_posting", async () => {
+        const found = await db.posting.findFirst({
+          select: { id: true },
+          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
+        });
+
+        if (found === null) {
+          throw internshipNotFoundError("posting_not_found");
+        }
+
+        await lockPostingById(db, found.id);
+
+        const decodedCurrent = await readPostingById(db, found.id);
+
+        if (Result.isFailure(decodedCurrent)) {
+          return Result.fail(decodedCurrent.failure);
+        }
+
+        const current = decodedCurrent.success;
+
+        if (isPostingTakedownActive(current.takedownStatus)) {
+          throw internshipConflictError("posting_already_taken_down");
+        }
+
+        if (
+          postingStatusToDomain(current.status) !== "published" &&
+          postingStatusToDomain(current.status) !== "closed"
+        ) {
+          throw internshipConflictError(
+            "only_a_published_posting_can_be_taken_down"
+          );
+        }
+
+        const updated = await db.posting.update({
+          data: {
+            closedAt: null,
+            reviewReason: null,
+            status: "inactive",
+            takedownAt: input.now,
+            takedownCategory: input.category,
+            takedownExplanation: input.explanation,
+            takedownRequestedAt: null,
+            takedownReviewNote: null,
+            takedownReviewedAt: null,
+            takedownReviewedById: null,
+            takedownStatus: "taken_down",
+            takenDownById: actorBigIntId(input.actorId),
+          },
+          select: postingSelect,
+          where: { id: current.id },
+        });
+
+        const representativeRecipients = await representativeRecipientsFor(
+          db,
+          current.companyId
+        );
+
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.takedown",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              category: input.category,
+              companyId: current.company.slug,
+            },
+            outcome: "done",
+            reason: input.explanation,
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
+
+        return Result.map(
+          toDetail(updated),
+          (posting) =>
+            ({
+              auditEvents,
+              posting,
+              representativeRecipients,
+            }) satisfies PostingTakedownOutcome
+        );
+      }),
+
+    requestPostingRepublishReview: (input: {
+      actorId: string;
+      actorRole: string;
+      companyId: string;
+      now: Date;
+      postingId: string;
+    }) =>
+      dbResultCall("could_not_request_posting_republish", async () => {
+        const found = await db.posting.findFirst({
+          select: { id: true },
+          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
+        });
+
+        if (found === null) {
+          throw internshipNotFoundError("posting_not_found");
+        }
+
+        await lockPostingById(db, found.id);
+
+        const decodedCurrent = await readPostingById(db, found.id);
+
+        if (Result.isFailure(decodedCurrent)) {
+          return Result.fail(decodedCurrent.failure);
+        }
+
+        const current = decodedCurrent.success;
+
+        assertPostingOwnedByCompany(current, input.companyId);
+        assertPostingNotVacant(current.company.vacantAt);
+        assertRepublishReviewRequestable(current.takedownStatus);
+
+        const updated = await db.posting.update({
+          data: {
+            takedownRequestedAt: input.now,
+            takedownStatus: "pending_review",
+          },
+          select: postingSelect,
+          where: { id: current.id },
+        });
+
+        const auditEvents: AuditInput[] = [
+          {
+            action: "posting.republish_request",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            outcome: "done",
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
+
+        return Result.map(
+          toDetail(updated),
+          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        );
+      }),
+
+    reviewPostingRepublish: (input: {
+      actorId: string;
+      actorRole: string;
+      decision: "approve" | "return";
+      note: string | null;
+      now: Date;
+      postingId: string;
+    }) =>
+      dbResultCall("could_not_review_posting_republish", async () => {
+        const found = await db.posting.findFirst({
+          select: { id: true },
+          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
+        });
+
+        if (found === null) {
+          throw internshipNotFoundError("posting_not_found");
+        }
+
+        await lockPostingById(db, found.id);
+
+        const decodedCurrent = await readPostingById(db, found.id);
+
+        if (Result.isFailure(decodedCurrent)) {
+          return Result.fail(decodedCurrent.failure);
+        }
+
+        const current = decodedCurrent.success;
+
+        assertPostingNotVacant(current.company.vacantAt);
+
+        if (current.takedownStatus !== "pending_review") {
+          throw internshipConflictError("posting_takedown_review_not_pending");
+        }
+
+        const reviewedById = actorBigIntId(input.actorId);
+
+        const updated = await db.posting.update({
+          data:
+            input.decision === "approve"
+              ? {
+                  closedAt: null,
+                  reviewReason: null,
+                  status: "draft",
+                  takedownReviewNote: input.note,
+                  takedownReviewedAt: input.now,
+                  takedownReviewedById: reviewedById,
+                  takedownStatus: "approved",
+                }
+              : {
+                  takedownReviewNote: input.note,
+                  takedownReviewedAt: input.now,
+                  takedownReviewedById: reviewedById,
+                  takedownStatus: "returned",
+                },
+          select: postingSelect,
+          where: { id: current.id },
+        });
+
+        const representativeRecipients = await representativeRecipientsFor(
+          db,
+          current.companyId
+        );
+
+        const auditEvents: AuditInput[] = [
+          {
+            action:
+              input.decision === "approve"
+                ? "posting.republish_approve"
+                : "posting.republish_return",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: { decision: input.decision },
+            outcome: "done",
+            reason: input.note,
+            targetId: current.slug,
+            targetType: "posting",
+          },
+        ];
+
+        return Result.map(
+          toDetail(updated),
+          (posting) =>
+            ({
+              auditEvents,
+              posting,
+              representativeRecipients,
+            }) satisfies PostingTakedownOutcome
+        );
+      }),
+
     closePosting: (input: PostingTargetInput & { reason: string }) =>
       dbResultCall("could_not_close_the_posting", async () => {
         const decodedRecord = await readPosting(
@@ -1045,6 +1443,11 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         }
 
         const company = decodedCompany.success;
+
+        if (company.vacantAt !== null) {
+          throw internshipConflictError("representative_vacant");
+        }
+
         const programId = decodedProgramId.success;
         const createdById = actorBigIntId(input.actorId);
 
@@ -1157,7 +1560,7 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           where: {
             archivedAt: null,
             availableSlots: { gt: 0 },
-            company: { archivedAt: null, status: "verified" },
+            company: { archivedAt: null, status: "verified", vacantAt: null },
             status: "published",
           },
         });
@@ -1451,17 +1854,27 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.fail(decodedFacts.failure);
         }
 
+        if (isPostingTakedownActive(current.takedownStatus)) {
+          throw internshipConflictError("posting_takedown_review_required");
+        }
+
         if (!canPublishPosting(decodedFacts.success, new Date())) {
           throw internshipConflictError(
             "the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline"
           );
         }
 
+        await assertCompanyCanPublishPosting(db, current.companyId);
+
         const updated = await db.posting.update({
           data: {
             publishedAt: new Date(),
             reviewReason: null,
             status: "published",
+            takedownStatus:
+              current.takedownStatus === "approved"
+                ? "cleared"
+                : current.takedownStatus,
           },
           select: postingSelect,
           where: { id: current.id },
@@ -1503,11 +1916,17 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.fail(decodedFacts.failure);
         }
 
+        if (isPostingTakedownActive(current.takedownStatus)) {
+          throw internshipConflictError("posting_takedown_review_required");
+        }
+
         if (!canReopenPosting(decodedFacts.success, new Date())) {
           throw internshipConflictError(
             "a_posting_reopens_before_its_deadline_while_the_term_is_active"
           );
         }
+
+        await assertCompanyCanPublishPosting(db, current.companyId);
 
         const updated = await db.posting.update({
           data: { closedAt: null, reviewReason: null, status: "published" },
@@ -1642,6 +2061,12 @@ export const createPrismaInternshipsRepository = () => {
       runOnRepository((repo) => repo.publishPosting(input)),
     reopenPosting: (input) =>
       runOnRepository((repo) => repo.reopenPosting(input)),
+    requestPostingRepublishReview: (input) =>
+      runOnRepository((repo) => repo.requestPostingRepublishReview(input)),
+    reviewPostingRepublish: (input) =>
+      runOnRepository((repo) => repo.reviewPostingRepublish(input)),
+    takeDownPosting: (input) =>
+      runOnRepository((repo) => repo.takeDownPosting(input)),
     updatePosting: (input) =>
       runOnRepository((repo) => repo.updatePosting(input)),
   };
