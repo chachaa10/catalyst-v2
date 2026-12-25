@@ -1,0 +1,75 @@
+import { Buffer } from "node:buffer";
+
+import {
+  authorityDesk,
+  requestAuthority,
+} from "@catalyst-v2/core/verification";
+import { error, fail } from "@sveltejs/kit";
+
+import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { textOf } from "#lib/server/admin-load.server.ts";
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
+
+import type { Actions, PageServerLoad } from "./$types";
+
+export const load = (async ({ locals, url }) => {
+  const { actor, account } = await loadRoleHome(locals.session, "student");
+
+  const query = url.searchParams.get("search") ?? "";
+  const result = await runServerEffect(authorityDesk(actor, query));
+
+  if (!result.ok) {
+    console.error(result.error);
+    error(500, "Could not load company requests.");
+  }
+
+  if (!result.value) {
+    error(403, "Company requests are unavailable.");
+  }
+
+  return { account, query, hosts: result.value };
+}) satisfies PageServerLoad;
+
+export const actions = {
+  default: async ({ locals, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "student");
+    const body = await request.formData();
+    const file = body.get("evidence");
+
+    if (
+      !(file instanceof File) ||
+      file.type !== "image/jpeg" ||
+      file.size > 1_200_000 ||
+      file.size === 0
+    ) {
+      return fail(400, { message: "Choose a JPEG file up to 1.2 MB." });
+    }
+
+    const result = await runServerEffect(
+      requestAuthority(actor, {
+        company: textOf(body, "company"),
+        field: textOf(body, "field"),
+        value: textOf(body, "value"),
+        reason: textOf(body, "reason"),
+        evidence: Buffer.from(await file.arrayBuffer()).toString("base64"),
+      })
+    );
+
+    if (!result.ok) {
+      console.error(result.error);
+
+      return fail(500, { message: "Could not save the request. Try again." });
+    }
+
+    if (result.value === null) {
+      return fail(409, {
+        message:
+          "Check the evidence, reason and company status. The request was not saved.",
+      });
+    }
+
+    return {
+      message: `Submitted for Auditor review: ${result.value}. Approved details remain in effect.`,
+    };
+  },
+} satisfies Actions;

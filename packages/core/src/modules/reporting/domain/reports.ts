@@ -160,6 +160,7 @@ export interface ReportFilter {
   allTerms?: boolean;
   company_managerId?: string | null;
   companyId?: string | null;
+  internalOnly?: boolean;
 
   from?: string | null;
   programId?: string | null;

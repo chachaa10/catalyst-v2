@@ -452,7 +452,11 @@ const dedicatedReview = async (
     return item !== null;
   }
 
-  if (row.kind !== "registration" && row.kind !== "proposal") {
+  if (
+    !["registration", "proposal", "claim", "replacement", "change"].includes(
+      row.kind
+    )
+  ) {
     return false;
   }
 

@@ -220,11 +220,11 @@ const toCompanyDetail = (recordInput: CompanyRecord) =>
     )
   );
 
-const representativeSelect = {
+const internalCompanySelect = {
   ...companySelect,
   _count: {
     select: {
-      placements: { where: { externalRequestId: null, source: "internal" } },
+      placements: { where: { source: "internal", externalRequestId: null } },
       postings: true,
     },
   },
@@ -953,8 +953,8 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           orderBy: { confirmedAt: "desc" },
           where: {
             company: { slug: input.companyId },
-            externalRequestId: null,
             source: "internal",
+            externalRequestId: null,
           },
         });
 
@@ -1088,7 +1088,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         const record = await db.company.findFirst({
           select:
             viewer.role === "company_representative"
-              ? representativeSelect
+              ? internalCompanySelect
               : companySelect,
           where: { ...companyWhereFor(viewer), archivedAt: null, slug: id },
         });
@@ -1107,7 +1107,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           select:
             query.companyId === undefined
               ? companySelect
-              : representativeSelect,
+              : internalCompanySelect,
           where: companiesWhere(query),
         });
 

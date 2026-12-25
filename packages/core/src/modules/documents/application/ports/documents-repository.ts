@@ -91,6 +91,10 @@ export interface DocumentsRepositoryContract {
     actor: Actor;
     documentId: string;
   }) => Effect.Effect<FileAccess, DocumentError>;
+  readonly resolveAccessByStorageKey: (input: {
+    actor: Actor;
+    storageKey: string;
+  }) => Effect.Effect<FileAccess | null, DocumentError>;
   readonly listLibrary: (
     actorId: string
   ) => Effect.Effect<LibraryWorkspaceData, DocumentError>;

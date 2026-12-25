@@ -187,6 +187,15 @@ export interface PrivateFileGrant {
   expiresIn: number;
 }
 
+export const checkStoredFileAccess = Effect.fn(
+  "documents.checkStoredFileAccess"
+)(function* checkStoredFileAccess(input: { actor: Actor; storageKey: string }) {
+  const repository = yield* DocumentsRepository;
+  const access = yield* repository.resolveAccessByStorageKey(input);
+
+  return access === null ? null : access.allowed;
+});
+
 export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
   function* openPrivateFile(input: { actor: Actor; documentId: string }) {
     yield* authorizeDocument({

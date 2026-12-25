@@ -33,6 +33,9 @@
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>
 	<div class="flex flex-wrap gap-2">
+		<Button href={resolve('company-representative/authority')}>
+			Company claims and changes
+		</Button>
 		<Button href={resolve('company-representative/registration')}>
 			Company registration
 		</Button>
