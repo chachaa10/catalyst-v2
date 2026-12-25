@@ -46,6 +46,7 @@ const recruitmentGateCodeSchema = Schema.Literals([
   "company_review_returned",
   "company_suspended",
   "membership_inactive",
+  "evidence_restricted",
   "representative_review_missing",
   "representative_review_open",
   "representative_review_rejected",

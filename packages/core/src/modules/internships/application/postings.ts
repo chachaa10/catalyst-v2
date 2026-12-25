@@ -122,6 +122,7 @@ const requireRecruitmentGate = (input: {
           reason === "company_suspended" ||
           reason === "membership_inactive" ||
           reason === "company_review_missing" ||
+          reason === "evidence_restricted" ||
           reason === "company_review_open" ||
           reason === "company_review_returned" ||
           reason === "company_review_rejected" ||

@@ -4,6 +4,7 @@ export type ApplicationConflictReason =
   | "company_unavailable"
   | "company_suspended"
   | "company_unverified"
+  | "evidence_restricted"
   | "posting_not_open"
   | "posting_archived"
   | "application_deadline_passed"

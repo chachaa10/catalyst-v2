@@ -1,16 +1,15 @@
-import { Buffer } from "node:buffer";
-
 import { resolveDuplicateSchema } from "@core/modules/verification/verification.contract";
 import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Option, Schema } from "effect";
-import jpeg from "jpeg-js";
 
 import {
   findDuplicateCandidates,
   readDuplicateComparison,
   syncDuplicateCandidates,
 } from "./duplicates";
+import { attachEvidenceForNewCompany } from "./evidence";
+import { jpegRendition } from "./image-preview";
 import { principal, transaction, transition } from "./queue";
 
 export const registrationLabels = {
@@ -85,20 +84,8 @@ const incomplete = (fields: Fields) =>
   fields["declaration"] !== "Confirmed" ||
   branches(fields).length === 0;
 
-const preview = (value: string) =>
-  Effect.try(() => {
-    const { data, width, height } = jpeg.decode(Buffer.from(value, "base64"), {
-      useTArray: true,
-      maxResolutionInMP: 4,
-      maxMemoryUsageInMB: 64,
-      tolerantDecoding: false,
-    });
-
-    return jpeg.encode({ data, width, height }, 80).data.toString("base64");
-  }).pipe(Effect.orElseSucceed(() => ""));
-
 export const businessPreview = (value: string) =>
-  value.length > 1_600_000 ? Effect.succeed("") : preview(value);
+  value.length > 1_600_000 ? Effect.succeed("") : jpegRendition(value);
 
 export const proposalLabels = Object.fromEntries(
   Object.entries(registrationLabels).filter(([key]) =>
@@ -729,7 +716,7 @@ export const saveRegistration = Effect.fn("registration.save")(
         return null;
       }
 
-      if (files.includes(key) && (yield* preview(value)) === "") {
+      if (files.includes(key) && (yield* jpegRendition(value)) === "") {
         return null;
       }
 
@@ -1003,7 +990,7 @@ export const registrationPreview = Effect.fn("registration.preview")(
       return null;
     }
 
-    const image = yield* preview(value);
+    const image = yield* jpegRendition(value);
 
     return image === "" ? null : image;
   }
@@ -1180,7 +1167,8 @@ export const decideRegistration = Effect.fn("registration.decide")(
       actorId: bigint,
       company: { recordVersion: number },
       user: { email: string },
-      now: Date
+      now: Date,
+      institutionId: bigint
     ) => {
       if (action === "approve") {
         await approveCompany(
@@ -1193,6 +1181,11 @@ export const decideRegistration = Effect.fn("registration.decide")(
           user.email,
           now
         );
+        await attachEvidenceForNewCompany(db, {
+          companyId,
+          institutionId,
+          organizationType: fields["organizationType"] ?? "",
+        });
       } else {
         await db.company.update({
           where: { id: companyId, recordVersion: company.recordVersion },
@@ -1481,7 +1474,8 @@ export const decideRegistration = Effect.fn("registration.decide")(
         actorId,
         company,
         user,
-        now
+        now,
+        institutionId
       );
 
       await db.verificationEvent.create({

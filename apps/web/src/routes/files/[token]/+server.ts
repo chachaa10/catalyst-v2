@@ -1,3 +1,4 @@
+import { checkStoredFileAccess } from "@catalyst-v2/core/documents";
 import { getActor } from "@catalyst-v2/core/identity";
 import { isVerificationEvidence } from "@catalyst-v2/core/verification";
 import { error } from "@sveltejs/kit";
@@ -5,6 +6,7 @@ import { Result } from "effect";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { authorizeFileDownload } from "#lib/server/file-download-access.server.ts";
+import type { FileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { verifyFileDownloadGrant } from "#lib/server/file-download-token.server.ts";
 import { readStoredFile } from "#lib/server/file-storage.server.ts";
 import { ENV } from "@/env.server";
@@ -23,19 +25,10 @@ const encodeFileName = (fileName: string) =>
 const contentDisposition = (grant: { fileName: string; inline: boolean }) =>
   `${grant.inline ? "inline" : "attachment"}; filename="document"; filename*=UTF-8''${encodeFileName(grant.fileName)}`;
 
-const respondWithFile = async (
-  token: string,
-  includeBody: boolean,
+const authorizeGrant = async (
+  grant: FileDownloadGrant,
   session: App.Locals["session"]
 ) => {
-  const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
-
-  if (Result.isFailure(verified)) {
-    error(404, "The file is not available.");
-  }
-
-  const grant = verified.success;
-
   const access = await authorizeFileDownload({
     grant,
     loadActor: async (userId) => {
@@ -55,14 +48,67 @@ const respondWithFile = async (
   if (access === "not_found") {
     error(404, "The file is not available.");
   }
+};
 
-  if (grant.role === "auditor" || grant.userId === undefined) {
-    const evidence = await runServerEffect(isVerificationEvidence(grant.key));
-
-    if (!evidence.ok || evidence.value) {
-      error(404, "The file is not available.");
-    }
+const requireCurrentRecordAccess = async (grant: FileDownloadGrant) => {
+  if (grant.userId === undefined) {
+    return;
   }
+
+  const actor = await runServerEffect(getActor({ userId: grant.userId }));
+
+  if (!actor.ok) {
+    error(503, "The file is not available.");
+  }
+
+  if (actor.value === null) {
+    error(404, "The file is not available.");
+  }
+
+  const allowed = await runServerEffect(
+    checkStoredFileAccess({
+      actor: actor.value,
+      storageKey: grant.key,
+    })
+  );
+
+  if (!allowed.ok) {
+    error(503, "The file is not available.");
+  }
+
+  if (allowed.value === false) {
+    error(404, "The file is not available.");
+  }
+};
+
+const requireAllowedKind = async (grant: FileDownloadGrant) => {
+  if (grant.role !== "auditor" && grant.userId !== undefined) {
+    return;
+  }
+
+  const evidence = await runServerEffect(isVerificationEvidence(grant.key));
+
+  if (!evidence.ok || evidence.value) {
+    error(404, "The file is not available.");
+  }
+};
+
+const respondWithFile = async (
+  token: string,
+  includeBody: boolean,
+  session: App.Locals["session"]
+) => {
+  const verified = verifyFileDownloadGrant(token, ENV.BETTER_AUTH_SECRET);
+
+  if (Result.isFailure(verified)) {
+    error(404, "The file is not available.");
+  }
+
+  const grant = verified.success;
+
+  await authorizeGrant(grant, session);
+  await requireCurrentRecordAccess(grant);
+  await requireAllowedKind(grant);
 
   const stored = await runServerEffect(readStoredFile(grant.key));
 

@@ -52,6 +52,12 @@
 {#if (row.kind==='registration'||row.kind==='proposal') && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
 <Button href={`${resolve('auditor/registration')}?reference=${encodeURIComponent(row.reference)}`}>{row.kind==='proposal'?'Review external host':'Review registration'}</Button>
 {/if}
+{#if row.kind==='renewal' && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
+<Button href={`${resolve('auditor/evidence')}?reference=${encodeURIComponent(row.reference)}`}>Review renewal</Button>
+{/if}
+{#if ['claim','replacement','change'].includes(row.kind) && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
+<Button href={`${resolve('auditor/authority')}?reference=${encodeURIComponent(row.reference)}`}>Review request</Button>
+{/if}
 {#if row.claimable}
 <form method="POST" action={resolve("auditor/queue")} use:enhance={()=>{pending=row.reference;return async({update})=>{pending='';await update();};}}>
 <Input type="hidden" name="reference" value={row.reference}/><Button type="submit" disabled={pending!==''} aria-busy={pending===row.reference}>{pending===row.reference?'Claiming…':'Claim request'}</Button>

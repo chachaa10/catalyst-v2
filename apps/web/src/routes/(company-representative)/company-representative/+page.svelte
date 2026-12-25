@@ -32,7 +32,20 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>
- <Button href={resolve('company-representative/registration')}>Company registration</Button>
+	<div class="flex flex-wrap gap-2">
+		<Button href={resolve('company-representative/authority')}>
+			Company claims and changes
+		</Button>
+		<Button href={resolve('company-representative/registration')}>
+			Company registration
+		</Button>
+		<Button
+			href={resolve('company-representative/evidence')}
+			variant="outline"
+		>
+			Evidence renewals
+		</Button>
+	</div>
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />
 	{:else if data.summary.kind === "empty"}

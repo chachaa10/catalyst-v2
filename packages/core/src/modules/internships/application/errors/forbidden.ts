@@ -7,6 +7,7 @@ export type InternshipForbiddenReason =
   | "company_review_rejected"
   | "company_review_returned"
   | "company_suspended"
+  | "evidence_restricted"
   | "internship_discovery_belongs_to_the_student_account"
   | "membership_inactive"
   | "recruitment_not_allowed"

@@ -23,12 +23,54 @@ export type {
 } from "./application/verification-errors";
 
 export {
+  decideEvidence,
+  defineEvidenceRule,
+  evidenceDesk,
+  evidencePreview,
+  evidenceReview,
+  requestEvidenceCompliance,
+  submitEvidence,
+} from "./application/evidence";
+
+export type { EvidenceRuleInput } from "./application/evidence";
+
+export {
+  addEvidenceDays,
+  companyEvidenceRestrictedAt,
+  evidenceApplicabilities,
+  evidenceApplicabilityLabels,
+  evidenceCorrectionEnd,
+  evidenceDateKey,
+  evidenceDeadlineAt,
+  evidenceExtensionDays,
+  evidenceFormatChoices,
+  evidenceFormats,
+  evidenceGraceDays,
+  evidenceRestrictedAt,
+  evidenceReturnState,
+  evidenceStatusAt,
+  evidenceToday,
+  normalizeEvidenceFormats,
+  ruleAppliesToNewApplication,
+} from "./domain/evidence";
+
+export type { EvidenceObligationFacts } from "./domain/evidence";
+
+export {
   isVerificationEvidence,
   submitVerification,
   verificationQueue,
   updateVerification,
   sweepVerification,
 } from "./application/queue";
+
+export {
+  authorityDesk,
+  issueAuthorityEmail,
+  requestAuthority,
+  authorityReview,
+  decideAuthority,
+} from "./application/authority";
 
 export {
   registrationLabels,
