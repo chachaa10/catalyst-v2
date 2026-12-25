@@ -446,9 +446,13 @@ export const updateVerification = Effect.fn("verification.update")(
 
       if (
         !row ||
-        (["registration", "claim", "replacement", "change"].includes(
-          row.kind
-        ) &&
+        ([
+          "registration",
+          "proposal",
+          "claim",
+          "replacement",
+          "change",
+        ].includes(row.kind) &&
           ["approve", "reject", "revision", "resubmit", "withdraw"].includes(
             action
           ) &&

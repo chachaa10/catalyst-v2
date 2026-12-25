@@ -1,0 +1,200 @@
+import { fileURLToPath } from "node:url";
+
+import { createPrismaClient } from "@catalyst-v2/db";
+import { expect, test } from "@playwright/test";
+
+import { signInWithMfa } from "./admin.fixture";
+import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
+import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+
+const url = guardE2eDatabase(e2eDatabaseUrl());
+
+test.beforeAll(async () => {
+  await seedAuthRolesFixture(url);
+});
+
+test("Student proposes an external host and Auditor verifies the business only", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000);
+
+  page.setDefaultTimeout(60_000);
+
+  const db = createPrismaClient({ DATABASE_URL: url });
+  const student = AUTH_ROLE_USERS.find((u) => u.role === "student");
+  const auditor = AUTH_ROLE_USERS.find((u) => u.role === "auditor");
+
+  if (!student || !auditor) {
+    throw new Error("Missing users");
+  }
+
+  const user = await db.user.findUniqueOrThrow({
+    where: { slug: student.slug },
+  });
+
+  if (user.institutionId === null) {
+    throw new Error("Missing institution");
+  }
+
+  await db.externalPlacementRequest.updateMany({
+    where: {
+      studentId: user.id,
+      status: {
+        in: [
+          "draft",
+          "submitted",
+          "under_review",
+          "needs_revision",
+          "approved",
+        ],
+      },
+    },
+    data: { status: "withdrawn" },
+  });
+
+  const profile = await db.studentProfile.findUnique({
+    where: { userId: user.id },
+  });
+
+  if (profile === null) {
+    await db.studentProfile.create({
+      data: {
+        studentId: String(90_000_000n + (user.id % 9_999_999n)),
+        userId: user.id,
+      },
+    });
+  }
+
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const companyName = `Elm Design ${suffix}`;
+
+  const proof = fileURLToPath(
+    new URL("../registration-1.jpg", import.meta.url)
+  );
+
+  await signInWithMfa(page, { ...student, role: "student" });
+  await page.evaluate(() => {
+    localStorage.clear();
+  });
+  await page.goto("/student/external/new?step=1");
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+  await expect(page.getByText("Authorized company representative")).toHaveCount(
+    0
+  );
+  await expect(page.getByLabel("Representative full name")).toHaveCount(0);
+
+  await page.locator("#external-registered-name").fill(companyName);
+  await page.locator("#external-industry").fill("Design");
+  await page.locator("#external-address-line").fill("11 Road");
+  await page.locator("#external-city").fill("Manila");
+  await page
+    .locator("#external-business-email")
+    .fill(`elm-${suffix}@example.org`);
+  await page.locator("#external-business-phone").fill("09171234567");
+  await page.waitForFunction((name) => {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      const value = key === null ? null : localStorage.getItem(key);
+
+      if (value !== null && value.includes(name)) {
+        return true;
+      }
+    }
+
+    return false;
+  }, companyName);
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL(/step=2/u);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+
+  await page.locator("#external-position-title").fill("Designer");
+  await page.locator("#external-responsibilities").fill("Design");
+  await page.locator("#external-work-location").fill("Manila");
+  await page.locator("#external-schedule").fill("Weekdays");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL(/step=3/u);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+
+  await page.locator("#external-supervisor-name").fill("Ana Yu");
+  await page.locator("#external-supervisor-position").fill("Director");
+  await page.locator("#external-supervisor-email").fill("ana@example.org");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL(/step=4/u);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+
+  await page.locator("#external-evidence-version").fill("1");
+  await page.locator("#external-proof-file").setInputFiles(proof);
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await page.waitForURL(/step=5/u);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+
+  const requestSlug = new URL(page.url()).searchParams.get("request");
+
+  if (requestSlug === null || requestSlug.length === 0) {
+    throw new Error("Missing request slug");
+  }
+
+  await page.locator("#business").setInputFiles(proof);
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page).toHaveURL(new RegExp(`external/${requestSlug}`, "u"));
+
+  const reviewer = await browser.newPage();
+  reviewer.setDefaultTimeout(60_000);
+  await signInWithMfa(reviewer, { ...auditor, role: "auditor" });
+  await reviewer.getByRole("link", { name: "Verification queue" }).click();
+  const row = reviewer.getByRole("article").filter({ hasText: requestSlug });
+  await row.getByRole("button", { name: "Claim request" }).click();
+  await expect(
+    reviewer.getByText(`You claimed ${requestSlug}`, { exact: false })
+  ).toBeVisible();
+  await reviewer.getByRole("link", { name: "My reviews" }).click();
+  await expect(row).toContainText("Under review");
+  await row.getByRole("link", { name: "Review external host" }).click();
+  await expect(reviewer.getByText("Authority evidence")).toHaveCount(0);
+  await reviewer.locator("#source").fill("City registry 123");
+  await reviewer.locator("#evidence").setInputFiles(proof);
+  await reviewer.locator("#notes").fill("Checked the active business permit");
+  await reviewer.getByRole("radio", { name: "Verify host" }).click();
+  await reviewer.locator("#confirm").click();
+  await reviewer.getByRole("button", { name: "Record decision" }).click();
+  await expect(reviewer).toHaveURL(/queue\?view=completed/u);
+  await reviewer.close();
+
+  await page.reload();
+  await expect(page.getByText("Host verification history")).toBeVisible();
+  await expect(
+    page.getByText("Host verified. Adviser review is separate.")
+  ).toBeVisible();
+
+  const request = await db.externalPlacementRequest.findUniqueOrThrow({
+    where: { slug: requestSlug },
+    include: { company: true, placement: true },
+  });
+
+  const representatives = await db.companyRepresentative.count({
+    where: { companyId: request.companyId },
+  });
+
+  expect({
+    companyReviewStatus: request.companyReviewStatus,
+    companyStatus: request.company.status,
+    placement: request.placement,
+    representatives,
+    reviewedByAdviserId: request.reviewedByAdviserId,
+    status: request.status,
+  }).toStrictEqual({
+    companyReviewStatus: "approved",
+    companyStatus: "verified",
+    placement: null,
+    representatives: 0,
+    reviewedByAdviserId: null,
+    status: "submitted",
+  });
+  await db.$disconnect();
+});

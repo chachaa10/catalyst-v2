@@ -314,6 +314,7 @@ export interface SaveDocumentsRepositoryInput {
 }
 
 export interface SubmitRepositoryInput {
+  readonly business: string;
   readonly actor: Actor;
   readonly requestSlug: string;
   readonly metadata: ExternalRequestMetadata;

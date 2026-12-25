@@ -104,7 +104,7 @@ test("representative claims a verified host with authority evidence alone", asyn
   await db.company.create({
     data: {
       address: "Manila",
-      contactEmail: "host@example.org",
+      contactEmail: `host@authority-${tag}.test`,
       contactPhone: "12345",
       industry: "Retail",
       institutionId: seeded.institution.id,
@@ -171,7 +171,7 @@ test("replacement keeps outgoing access until approval and transfers protected c
   const host = await db.company.create({
     data: {
       address: "Old Address",
-      contactEmail: "host@example.org",
+      contactEmail: `host@replacement-${tag}.test`,
       contactPhone: "12345",
       employerUserId: outgoing.user.id,
       industry: "Retail",
@@ -198,7 +198,7 @@ test("replacement keeps outgoing access until approval and transfers protected c
   const draft = await db.company.create({
     data: {
       address: "Draft Address",
-      contactEmail: "draft@example.org",
+      contactEmail: `draft@draft-${tag}.test`,
       contactPhone: "12345",
       employerUserId: incoming.user.id,
       industry: "Retail",
@@ -342,7 +342,7 @@ test("student proposes a correction for an unrepresented host through Auditor re
   await db.company.create({
     data: {
       address: "10 Old Road",
-      contactEmail: "host@example.org",
+      contactEmail: `host@correction-${tag}.test`,
       contactPhone: "12345",
       industry: "Retail",
       institutionId: seeded.institution.id,

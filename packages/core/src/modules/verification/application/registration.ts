@@ -91,6 +91,259 @@ export const preview = (value: string) =>
     return jpeg.encode({ data, width, height }, 80).data.toString("base64");
   }).pipe(Effect.orElseSucceed(() => ""));
 
+export const businessPreview = (value: string) =>
+  value.length > 1_600_000 ? Effect.succeed("") : preview(value);
+
+export const proposalLabels = Object.fromEntries(
+  Object.entries(registrationLabels).filter(([key]) =>
+    [
+      "companyName",
+      "industry",
+      "address",
+      "contactEmail",
+      "contactPhone",
+      "business",
+    ].includes(key)
+  )
+);
+
+const proposalLocation = (address: string) =>
+  address.split(",").at(-1)?.trim() ?? "";
+
+const correctedBusiness = (business: string, previous: Fields) =>
+  business || (previous["business"] ?? "");
+
+export const proposalHistory = (actor: Actor, reference: string) =>
+  transaction(async (db) => {
+    if (actor.role !== "student") {
+      return [];
+    }
+
+    const student = await principal(db, actor);
+
+    if (!student || student.institutionId === null) {
+      return [];
+    }
+
+    const events = await db.verificationEvent.findMany({
+      where: {
+        reference,
+        request: {
+          kind: "proposal",
+          applicantId: student.id,
+          institutionId: student.institutionId,
+        },
+        action: {
+          in: [
+            "submit",
+            "revision",
+            "resubmit",
+            "approve",
+            "reject",
+            "withdraw",
+          ],
+        },
+      },
+      orderBy: { id: "asc" },
+    });
+
+    return events.map((event) => {
+      const fields = read(event.text);
+
+      const feedback = Object.entries(proposalLabels)
+        .filter(([key]) => Boolean(fields[key]))
+        .map(([key, label]) => `${label}: ${fields[key]}`);
+
+      const message =
+        new Map([
+          ["submit", "Host submitted"],
+          ["resubmit", "Corrections submitted"],
+          ["withdraw", "Request withdrawn"],
+        ]).get(event.action) ??
+        fields["message"] ??
+        "Host reviewed";
+
+      return [message, ...feedback, fields["summary"]]
+        .filter(Boolean)
+        .join("\n");
+    });
+  });
+
+export const withdrawProposal = async (
+  db: DatabaseClient,
+  applicantId: bigint,
+  reference: string
+) => {
+  const result = await db.verificationRequest.updateMany({
+    where: { reference, kind: "proposal", applicantId, completedAt: null },
+    data: {
+      version: { increment: 1 },
+      completedAt: new Date(),
+      status: "withdrawn",
+      activityAt: null,
+    },
+  });
+
+  if (result.count) {
+    await db.verificationEvent.create({
+      data: { reference, action: "withdraw", actorId: applicantId },
+    });
+  }
+};
+
+export const enqueueProposal = async (
+  db: DatabaseClient,
+  actor: Actor,
+  reference: string,
+  companyId: bigint,
+  business: string
+) => {
+  const student = await principal(db, actor);
+
+  if (
+    actor.role !== "student" ||
+    student === null ||
+    student.institutionId === null
+  ) {
+    return false;
+  }
+
+  const applicantId = student.id;
+  const { institutionId } = student;
+
+  const company = await db.company.findFirst({
+    where: {
+      id: companyId,
+      submittedById: applicantId,
+      institutionId,
+      source: "student_submitted",
+      status: "pending_verification",
+      employerUserId: null,
+      archivedAt: null,
+      externalPlacementRequests: {
+        some: {
+          slug: reference,
+          studentId: applicantId,
+          status: "submitted",
+          companyReviewStatus: "pending",
+        },
+      },
+    },
+  });
+
+  if (!company) {
+    return false;
+  }
+
+  const prior = await versionFor(db, reference);
+
+  const current = await db.verificationRequest.findUnique({
+    where: { reference },
+  });
+
+  const previous = read(prior?.payload);
+
+  const feedback = await db.verificationEvent.findFirst({
+    where: { reference, action: "revision" },
+    orderBy: { id: "desc" },
+  });
+
+  const returned = read(feedback?.text);
+
+  const fields = {
+    companyName: company.registeredName,
+    industry: company.industry,
+    address: company.address,
+    contactEmail: company.contactEmail,
+    contactPhone: company.contactPhone,
+    business: correctedBusiness(business, previous),
+  };
+
+  if (
+    !fields.business ||
+    Object.entries(fields).some(
+      ([key, value]) => Boolean(returned[key]) && previous[key] === value
+    )
+  ) {
+    return false;
+  }
+
+  const candidates = await matches(db, institutionId, fields.companyName);
+  const now = new Date();
+
+  const details = {
+    companyName: fields.companyName,
+    industry: fields.industry,
+    city: proposalLocation(fields.address),
+    province: "",
+    organizationType: "",
+    missing: [],
+    duplicates: candidates.map((c) => c.registeredName),
+  };
+
+  if (current) {
+    if (
+      current.kind !== "proposal" ||
+      current.institutionId !== institutionId ||
+      prior?.companyId !== companyId
+    ) {
+      return false;
+    }
+
+    const next = await transition(
+      db,
+      current,
+      actor,
+      { action: "resubmit", reference },
+      now
+    );
+
+    if (!next) {
+      return false;
+    }
+
+    await db.verificationRequest.update({
+      where: { reference, version: current.version },
+      data: {
+        ...details,
+        ...next,
+        version: { increment: 1 },
+        resubmittedAt: now,
+        activityAt: next.ownerId === null ? null : now,
+        reminded: false,
+      },
+    });
+  } else {
+    await db.verificationRequest.create({
+      data: {
+        ...details,
+        reference,
+        institutionId,
+        applicantId,
+        kind: "proposal",
+      },
+    });
+  }
+
+  await db.registrationVersion.create({
+    data: {
+      reference,
+      companyId,
+      revision: (prior?.revision ?? 0) + 1,
+      payload: JSON.stringify(fields),
+    },
+  });
+  await db.verificationEvent.create({
+    data: {
+      reference,
+      action: current ? "resubmit" : "submit",
+      actorId: applicantId,
+    },
+  });
+
+  return true;
+};
+
 const representative = async (db: DatabaseClient, actor: Actor) => {
   if (actor.role !== "company_representative") {
     return null;
@@ -527,7 +780,7 @@ const owned = async (db: DatabaseClient, actor: Actor, reference: string) => {
   const row = await db.verificationRequest.findFirst({
     where: {
       reference,
-      kind: "registration",
+      kind: { in: ["registration", "proposal"] },
       institutionId: user.institutionId,
       ownerId: user.id,
       completedAt: null,
@@ -576,7 +829,18 @@ export const registrationReview = (actor: Actor, reference: string) =>
       reference,
       revision: version.revision,
       fields: publicFields(fields),
-      missing: [...row.missing, ...missing(fields)],
+      proposal: row.kind === "proposal",
+      reviews: await db.proposalReview.findMany({
+        where: { reference },
+        select: { revision: true, source: true, notes: true },
+        orderBy: { revision: "asc" },
+      }),
+      missing: [
+        ...row.missing,
+        ...missing(fields).filter(
+          (key) => row.kind !== "proposal" || key in proposalLabels
+        ),
+      ],
       history: events.map((event) => read(event.text)),
     };
   });
@@ -629,6 +893,9 @@ const decision = Schema.Struct({
   feedback: fieldsSchema,
   summary: Schema.optional(Schema.String),
   category: Schema.optional(Schema.String),
+  notes: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.String),
+  evidence: Schema.optional(Schema.String),
 });
 
 const approveCompany = async (
@@ -698,11 +965,42 @@ const approveCompany = async (
       });
 };
 
+const reviewRecord = Effect.fn("proposal.reviewRecord")(function* reviewRecord(
+  input: typeof decision.Type
+) {
+  const notes = input.notes?.trim() ?? "";
+  const source = input.source?.trim() ?? "";
+  const image = input.evidence ?? "";
+  const evidence = image ? yield* businessPreview(image) : "";
+
+  if ((image && !evidence) || notes.length > 4000 || source.length > 1000) {
+    return null;
+  }
+
+  return { notes, source, evidence };
+});
+
+const proposalStatus = {
+  approve: { status: "submitted", companyReviewStatus: "approved" },
+  revision: {
+    status: "needs_revision",
+    companyReviewStatus: "revision_requested",
+  },
+  reject: { status: "rejected", companyReviewStatus: "rejected" },
+} as const;
+
 export const decideRegistration = Effect.fn("registration.decide")(
   function* decideRegistration(actor: Actor, input: typeof decision.Type) {
     const { reference, action, confirmed, revision, feedback, category } =
       yield* Schema.decodeEffect(decision)(input);
 
+    const record = yield* reviewRecord(input);
+
+    if (!record) {
+      return false;
+    }
+
+    const { notes, source, evidence } = record;
     const summary = input.summary?.trim() ?? "";
     const affected = keys.filter((key) => Boolean(feedback[key]?.trim()));
 
@@ -807,7 +1105,173 @@ export const decideRegistration = Effect.fn("registration.decide")(
       });
     };
 
+    const invalidProposal = (fields: Fields) =>
+      affected.some((key) => !(key in proposalLabels)) ||
+      category === "Invalid authority" ||
+      (action === "approve" &&
+        (!notes ||
+          (!source && !evidence) ||
+          (fields["business"] ?? "") === ""));
+
     const completedAt = (now: Date) => (action === "revision" ? null : now);
+
+    const validPackage = (
+      proposal: boolean,
+      fields: Fields,
+      missingItems: string[]
+    ) =>
+      proposal
+        ? !invalidProposal(fields)
+        : action !== "approve" || (!missingItems.length && !incomplete(fields));
+
+    const parties = async (
+      db: DatabaseClient,
+      proposal: boolean,
+      companyId: bigint,
+      institutionId: bigint,
+      applicantId: bigint
+    ) => {
+      const company = await db.company.findFirst({
+        where: {
+          id: companyId,
+          institutionId,
+          ...(proposal
+            ? {
+                employerUserId: null,
+                submittedById: applicantId,
+                status: "pending_verification" as const,
+                externalPlacementRequests: {
+                  some: {
+                    slug: reference,
+                    studentId: applicantId,
+                    status: "submitted" as const,
+                    companyReviewStatus: "pending" as const,
+                  },
+                },
+              }
+            : {
+                employerUserId: applicantId,
+                status: {
+                  in: [
+                    "draft" as const,
+                    "needs_revision" as const,
+                    "rejected" as const,
+                  ],
+                },
+              }),
+          archivedAt: null,
+        },
+      });
+
+      const user = await db.user.findFirst({
+        where: {
+          id: applicantId,
+          role: proposal ? "student" : "company_representative",
+          status: "active",
+          banned: false,
+        },
+      });
+
+      return { company, user };
+    };
+
+    const decideHost = async (
+      db: DatabaseClient,
+      row: { id: bigint; companyName: string; applicantId: bigint },
+      company: { address: string; id: bigint; recordVersion: number },
+      now: Date,
+      actorId: bigint
+    ) => {
+      const { applicantId } = row;
+      const companyId = company.id;
+
+      const items = Object.entries(proposalLabels)
+        .filter(([key]) => affected.includes(key))
+        .map(([key, label]) => `${label}: ${feedback[key]}`);
+
+      const reason = [...items, summary].filter(Boolean).join("\n");
+
+      const outcome = {
+        approve: "Host verified. Adviser review is separate.",
+        revision: "Correct these items and resubmit.",
+        reject: "Host rejected. Contact the school.",
+      }[action];
+
+      await db.proposalReview.create({
+        data: {
+          reference,
+          revision,
+          auditorId: actorId,
+          notes,
+          source,
+          evidence,
+        },
+      });
+      await db.externalPlacementRequest.update({
+        where: {
+          slug: reference,
+          studentId: applicantId,
+          companyId,
+          status: "submitted",
+          companyReviewStatus: "pending",
+        },
+        data: {
+          ...proposalStatus[action],
+          managerReviewReason: reason || null,
+          reviewedByManagerId: actorId,
+        },
+      });
+      await db.company.update({
+        where: {
+          id: companyId,
+          recordVersion: company.recordVersion,
+          status: "pending_verification",
+          employerUserId: null,
+        },
+        data: {
+          status: (
+            {
+              approve: "verified",
+              revision: "needs_revision",
+              reject: "rejected",
+            } as const
+          )[action],
+          recordVersion: { increment: 1 },
+          verifiedById: action === "approve" ? actorId : null,
+          verifiedAt: action === "approve" ? now : null,
+        },
+      });
+
+      if (action === "approve") {
+        await db.companyBranch.create({
+          data: { companyId, address: company.address },
+        });
+      }
+
+      await db.verificationEvent.create({
+        data: {
+          reference,
+          actorId,
+          ownerId: actorId,
+          action,
+          text: JSON.stringify({ ...read(text), message: outcome }),
+        },
+      });
+      await db.notification.create({
+        data: {
+          slug: crypto.randomUUID(),
+          recipientId: applicantId,
+          notificationType: "company_verification",
+          subjectType: "verification_request",
+          subjectId: row.id,
+          subjectSlug: reference,
+          title: `External host: ${row.companyName}`,
+          body: [outcome, reason].join("\n"),
+        },
+      });
+
+      return true;
+    };
 
     return yield* transaction(async (db) => {
       const context = await owned(db, actor, reference);
@@ -818,7 +1282,9 @@ export const decideRegistration = Effect.fn("registration.decide")(
 
       const { row, version, fields } = context;
 
-      if (action === "approve" && (row.missing.length || incomplete(fields))) {
+      const proposal = row.kind === "proposal";
+
+      if (!validPackage(proposal, fields, row.missing)) {
         return false;
       }
 
@@ -839,24 +1305,13 @@ export const decideRegistration = Effect.fn("registration.decide")(
       const { applicantId, institutionId } = row;
       const { companyId } = version;
 
-      const company = await db.company.findFirst({
-        where: {
-          id: companyId,
-          institutionId,
-          employerUserId: applicantId,
-          status: { in: ["draft", "needs_revision", "rejected"] },
-          archivedAt: null,
-        },
-      });
-
-      const user = await db.user.findFirst({
-        where: {
-          id: applicantId,
-          role: "company_representative",
-          status: "active",
-          banned: false,
-        },
-      });
+      const { company, user } = await parties(
+        db,
+        proposal,
+        companyId,
+        institutionId,
+        applicantId
+      );
 
       if (!company || !user) {
         return false;
@@ -878,6 +1333,10 @@ export const decideRegistration = Effect.fn("registration.decide")(
       }
 
       const actorId = BigInt(actor.userId);
+
+      if (proposal) {
+        return await decideHost(db, row, company, now, actorId);
+      }
 
       await applyOutcome(
         db,

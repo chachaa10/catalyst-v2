@@ -16,11 +16,17 @@ import {
   listCompanies,
   listCompanyPlacements,
 } from "@catalyst-v2/core/organizations";
-import { getPlacement, listPlacements } from "@catalyst-v2/core/placements";
+import {
+  createExternalRegistrationService,
+  getPlacement,
+  listPlacements,
+} from "@catalyst-v2/core/placements";
 import { readReport } from "@catalyst-v2/core/reporting";
 import {
   submitVerification,
   checkRecruitmentGate,
+  enqueueProposal,
+  proposalHistory,
   requestAuthority,
   issueAuthorityEmail,
   decideAuthority,
@@ -36,7 +42,7 @@ import {
   sweepVerification,
 } from "@catalyst-v2/core/verification";
 import { createPrismaClient } from "@db/index";
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, ManagedRuntime, Option, Schema } from "effect";
 import { it, describe, expect, afterAll } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
@@ -367,6 +373,318 @@ describe("company registration", () => {
     await expect(account()).resolves.toMatchObject({
       email: input.value,
       emailVerified: true,
+    });
+  });
+
+  it("verifies only the business and keeps the proposal private after claim", async () => {
+    const { applicant, first, user } = await fixture("external-host");
+    const studentId = BigInt(applicant.userId);
+
+    const company = await db.company.create({
+      data: {
+        slug: "external-host",
+        registeredName: "Cedar Works",
+        source: "student_submitted",
+        submittedById: studentId,
+        institutionId: BigInt(first.scopeId),
+        industry: "Design",
+        address: "11 Road",
+        contactEmail: "cedar@example.org",
+        contactPhone: "12345",
+        status: "pending_verification",
+      },
+    });
+
+    const file = await db.file.create({
+      data: {
+        slug: "acceptance",
+        storageKey: "acceptance",
+        originalFilename: "proof.jpg",
+        mimeType: "image/jpeg",
+        sizeBytes: 20n,
+        uploadedById: studentId,
+      },
+    });
+
+    const reference = "private-host";
+    await db.externalPlacementRequest.create({
+      data: {
+        slug: reference,
+        studentId,
+        companyId: company.id,
+        proofOfAcceptanceFileId: file.id,
+        positionTitle: "Designer",
+        status: "submitted",
+        companyReviewStatus: "pending",
+      },
+    });
+
+    const enqueue = async (business: string) =>
+      await db.$transaction(
+        async (tx) =>
+          await enqueueProposal(tx, applicant, reference, company.id, business)
+      );
+
+    await enqueue(fields.business);
+    await expect(
+      run(updateVerification(first, { reference, action: "claim" }))
+    ).resolves.toBeTruthy();
+
+    const decision = {
+      reference,
+      revision: 1,
+      confirmed: true,
+      action: "approve" as const,
+      feedback: {},
+    };
+
+    await expect(
+      (async () => [
+        await run(decideRegistration(first, decision)),
+        await run(
+          decideRegistration(first, { ...decision, notes: "Checked registry" })
+        ),
+        await run(
+          decideRegistration(first, {
+            ...decision,
+            source: "https://registry.gov.ph/123",
+          })
+        ),
+      ])()
+    ).resolves.toStrictEqual([false, false, false]);
+    await expect(
+      run(
+        decideRegistration(first, {
+          ...decision,
+          action: "revision",
+          feedback: { business: "Replace image" },
+          notes: "Image unclear",
+        })
+      )
+    ).resolves.toBeTruthy();
+    await db.externalPlacementRequest.update({
+      where: { slug: reference },
+      data: { status: "submitted", companyReviewStatus: "pending" },
+    });
+    await db.company.update({
+      where: { id: company.id },
+      data: { status: "pending_verification" },
+    });
+    await enqueue(image(2));
+    await run(
+      decideRegistration(first, {
+        ...decision,
+        revision: 2,
+        source: "https://registry.gov.ph/123",
+        notes: "Checked registry",
+        evidence: image(2),
+      })
+    );
+
+    await expect(
+      db.externalPlacementRequest.findUnique({
+        where: { slug: reference },
+        include: { placement: true },
+      })
+    ).resolves.toMatchObject({
+      companyReviewStatus: "approved",
+      status: "submitted",
+      reviewedByAdviserId: null,
+      placement: null,
+    });
+    const rep = await user("claimant", "company_representative");
+    await db.company.update({
+      where: { id: company.id },
+      data: { employerUserId: BigInt(rep.userId) },
+    });
+
+    const preview = await run(
+      registrationPreview(rep, reference, 2, "business")
+    );
+
+    const review = await run(registrationReview(rep, reference));
+
+    const versions = await db.registrationVersion.count({
+      where: { reference },
+    });
+
+    const storedVersions = await db.registrationVersion.findMany({
+      where: { reference },
+      orderBy: { revision: "asc" },
+    });
+
+    const reviews = await db.proposalReview.findMany({
+      where: { reference },
+      orderBy: { revision: "asc" },
+    });
+
+    const notices = await db.notification.findMany({
+      where: { recipientId: studentId, subjectSlug: reference },
+    });
+
+    const feedback = await run(proposalHistory(applicant, reference));
+    const denied = await run(proposalHistory(rep, reference));
+    const peer = await user("peer", "student");
+    const unrelated = await run(proposalHistory(peer, reference));
+
+    const representatives = await db.companyRepresentative.count({
+      where: { companyId: company.id },
+    });
+
+    const storedBusiness = storedVersions.map((version) => {
+      const decoded = Schema.decodeOption(
+        Schema.fromJsonString(Schema.Struct({ business: Schema.String }))
+      )(version.payload);
+
+      return Option.isSome(decoded) ? decoded.value.business : "";
+    });
+
+    const feedbackText = JSON.stringify(feedback);
+    const noticeText = notices.map((notice) => notice.body).join("\n");
+
+    expect({
+      preview,
+      review,
+      versions,
+      feedback,
+      denied,
+      unrelated,
+      representatives,
+      reviews: reviews.map((row) => ({
+        evidenceMatchesOriginal: row.evidence === image(2),
+        hasEvidence: row.evidence.length > 0,
+        notes: row.notes,
+        revision: row.revision,
+        source: row.source,
+      })),
+      storedBusiness,
+      feedbackLeaks:
+        feedbackText.includes("Checked registry") ||
+        feedbackText.includes("registry.gov.ph") ||
+        feedbackText.includes("Image unclear"),
+      noticeCount: notices.length,
+      noticeLeaks:
+        noticeText.includes("Checked registry") ||
+        noticeText.includes("registry.gov.ph"),
+    }).toStrictEqual({
+      preview: null,
+      review: null,
+      versions: 2,
+      feedback: [
+        "Host submitted",
+        "Correct these items and resubmit.\nBusiness evidence: Replace image",
+        "Corrections submitted",
+        "Host verified. Adviser review is separate.",
+      ],
+      denied: [],
+      unrelated: [],
+      representatives: 0,
+      reviews: [
+        {
+          evidenceMatchesOriginal: false,
+          hasEvidence: false,
+          notes: "Image unclear",
+          revision: 1,
+          source: "",
+        },
+        {
+          evidenceMatchesOriginal: false,
+          hasEvidence: true,
+          notes: "Checked registry",
+          revision: 2,
+          source: "https://registry.gov.ph/123",
+        },
+      ],
+      storedBusiness: [fields.business, image(2)],
+      feedbackLeaks: false,
+      noticeCount: 2,
+      noticeLeaks: false,
+    });
+  });
+
+  it("reuses a verified company without creating a host verification request", async () => {
+    const { applicant, first } = await fixture("verified-host");
+    const studentId = BigInt(applicant.userId);
+
+    const company = await db.company.create({
+      data: {
+        slug: "verified-host",
+        registeredName: "Cedar Works",
+        source: "employer_registered",
+        institutionId: BigInt(first.scopeId),
+        industry: "Design",
+        address: "11 Road",
+        contactEmail: "cedar@example.org",
+        contactPhone: "12345",
+        status: "verified",
+      },
+    });
+
+    const file = await db.file.create({
+      data: {
+        slug: "verified-proof",
+        storageKey: "verified-proof",
+        originalFilename: "proof.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 20n,
+        scanStatus: "clean",
+        uploadedById: studentId,
+      },
+    });
+
+    const reference = "verified-proposal";
+
+    await db.externalPlacementRequest.create({
+      data: {
+        slug: reference,
+        studentId,
+        companyId: company.id,
+        proofOfAcceptanceFileId: file.id,
+        positionTitle: "Designer",
+        responsibilities: "Design",
+        workLocation: "Manila",
+        schedule: "Weekdays",
+        supervisorName: "Ana Yu",
+        supervisorContact: "ana@example.org",
+        studentNotes: `ext-meta: ${JSON.stringify({ companyMode: "verified", evidenceVersion: "1", evidenceType: "acceptance_letter", supervisorPosition: "Director" })}`,
+        status: "draft",
+      },
+    });
+
+    const service = createExternalRegistrationService();
+
+    const result = await run(
+      service.submitRequest({
+        actor: applicant,
+        requestId: reference,
+        business: "",
+      })
+    );
+
+    const request = await db.externalPlacementRequest.findUniqueOrThrow({
+      where: { slug: reference },
+    });
+
+    const verificationCount = await db.verificationRequest.count({
+      where: { reference },
+    });
+
+    const storedCompany = await db.company.findUniqueOrThrow({
+      where: { id: company.id },
+    });
+
+    expect({
+      companyReviewStatus: request.companyReviewStatus,
+      companyStatus: storedCompany.status,
+      requestSlug: result.requestSlug,
+      status: request.status,
+      verificationCount,
+    }).toStrictEqual({
+      companyReviewStatus: "not_required",
+      companyStatus: "verified",
+      requestSlug: reference,
+      status: "submitted",
+      verificationCount: 0,
     });
   });
 

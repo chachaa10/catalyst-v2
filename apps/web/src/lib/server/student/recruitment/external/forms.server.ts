@@ -5,7 +5,6 @@ import {
 import type {
   EvidenceInput,
   InternshipInput,
-  NewCompanyInput,
   SupervisorInput,
 } from "@catalyst-v2/core/placements";
 import { fail } from "@sveltejs/kit";
@@ -140,26 +139,6 @@ export const evidenceCandidate = (formData: FormData) => ({
   evidenceType: formText(formData, "evidenceType"),
   evidenceVersion: formText(formData, "evidenceVersion"),
 });
-
-export const companyStepProblems = (company: NewCompanyInput) => {
-  if (
-    company.representativeEmail.trim().length === 0 &&
-    company.representativePhone.trim().length === 0
-  ) {
-    const message =
-      "Enter an email address or phone number for the representative.";
-
-    return {
-      fieldErrors: {
-        representativeEmail: message,
-        representativePhone: message,
-      },
-      message,
-    };
-  }
-
-  return null;
-};
 
 export const internshipStepProblems = (internship: InternshipInput) => {
   const problem = dateOrderProblem(
