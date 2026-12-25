@@ -34,6 +34,7 @@ export type PlacementValidationReason =
   | "adviser_scope_invalid"
   | "external_company_verified_required"
   | "external_company_details_required"
+  | "external_host_evidence_required"
   | "external_evidence_version_required"
   | "external_proof_required"
   | "external_proof_upload_required"

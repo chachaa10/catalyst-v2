@@ -243,12 +243,6 @@
 		return parts.join(", ");
 	});
 
-	const hasRepresentativeDetails = $derived(
-		companyMode === "new" &&
-			(representativeFullName.trim().length > 0 ||
-				representativePosition.trim().length > 0)
-	);
-
 	const submitBlocked = $derived(
 		pending !== "" ||
 			requestSlug === null ||
@@ -656,13 +650,6 @@
 		};
 
 		return submit;
-	};
-
-	const fillFromRepresentative = () => {
-		supervisorName = representativeFullName;
-		supervisorPosition = representativePosition;
-		supervisorEmail = representativeEmail;
-		supervisorPhone = representativePhone;
 	};
 
 	const copyCompanyAddress = () => {
@@ -1230,70 +1217,7 @@
 											<Field.FieldError>{fieldErrors["description"]}</Field.FieldError>
 										{/if}
 									</Field.Field>
-									<Field.Field class="sm:col-span-2">
-										<Separator />
-									</Field.Field>
-									<Field.Field class="sm:col-span-2">
-										<h3 class="text-base font-semibold">Authorized company representative</h3>
-										<Field.FieldDescription>
-											Add a representative name, position and at least one contact
-											channel: email or phone.
-										</Field.FieldDescription>
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["representativeFullName"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-rep-name">Representative full name</Field.FieldLabel>
-										<Input
-											id="external-rep-name"
-											name="representativeFullName"
-											bind:value={representativeFullName}
-											aria-invalid={fieldErrors["representativeFullName"] ? "true" : undefined}
-											maxlength={150}
-										/>
-										{#if fieldErrors["representativeFullName"]}
-											<Field.FieldError>{fieldErrors["representativeFullName"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["representativePosition"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-rep-position">Representative position</Field.FieldLabel>
-										<Input
-											id="external-rep-position"
-											name="representativePosition"
-											bind:value={representativePosition}
-											aria-invalid={fieldErrors["representativePosition"] ? "true" : undefined}
-											maxlength={100}
-										/>
-										{#if fieldErrors["representativePosition"]}
-											<Field.FieldError>{fieldErrors["representativePosition"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["representativeEmail"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-rep-email">Representative email address (optional)</Field.FieldLabel>
-										<Input
-											id="external-rep-email"
-											name="representativeEmail"
-											type="email"
-											bind:value={representativeEmail}
-											aria-invalid={fieldErrors["representativeEmail"] ? "true" : undefined}
-											maxlength={254}
-										/>
-										{#if fieldErrors["representativeEmail"]}
-											<Field.FieldError>{fieldErrors["representativeEmail"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
-									<Field.Field data-invalid={fieldErrors["representativePhone"] ? "true" : undefined}>
-										<Field.FieldLabel for="external-rep-phone">Representative phone number (optional)</Field.FieldLabel>
-										<Input
-											id="external-rep-phone"
-											name="representativePhone"
-											type="tel"
-											bind:value={representativePhone}
-											aria-invalid={fieldErrors["representativePhone"] ? "true" : undefined}
-											maxlength={30}
-										/>
-										{#if fieldErrors["representativePhone"]}
-											<Field.FieldError>{fieldErrors["representativePhone"]}</Field.FieldError>
-										{/if}
-									</Field.Field>
+
 								</Field.FieldGroup>
 
 								{#if duplicateMatches.length > 0}
@@ -1544,30 +1468,8 @@
 						<div>
 							<h2 class="text-lg font-semibold">Step 3 · Supervisor</h2>
 							<p class="mt-1 text-sm text-muted-foreground">
-								Name the person who will supervise your work. Use the same-person
-								shortcut when the representative also supervises you; all fields stay
+								Name the person who will supervise your work. All fields stay
 								editable.
-							</p>
-						</div>
-
-						<div class="flex flex-wrap items-center gap-2">
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								disabled={!hasRepresentativeDetails}
-								onclick={fillFromRepresentative}
-							>
-								Use representative details
-							</Button>
-							<p class="text-xs text-muted-foreground">
-								{#if hasRepresentativeDetails}
-									Copies the representative name, position, email and phone into the
-									supervisor fields.
-								{:else}
-									Representative details are available only when you propose a new
-									company. Enter the supervisor directly.
-								{/if}
 							</p>
 						</div>
 
@@ -2010,12 +1912,34 @@
 
 							<form
 								method="POST"
-								action="?/submit"
+								action="?/submit" enctype="multipart/form-data"
 								novalidate
 								class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5"
 								use:enhance={enhanceFor("submit", true)}
 							>
 								<input type="hidden" name="request" value={currentRequest.slug} />
+								{#if currentRequest.companyMode === "new" && currentRequest.companyStatus !== "verified"}
+									<Field.Field>
+										<Field.FieldLabel for="business">
+											Business evidence
+											{currentRequest.status === "needs_revision"
+												? "(optional unless returned)"
+												: ""}
+										</Field.FieldLabel>
+										<Input
+											id="business"
+											name="business"
+											type="file"
+											accept="image/jpeg"
+											required={currentRequest.status === "draft"}
+										/>
+										<Field.FieldDescription>
+											Upload a business permit or registration certificate as a JPEG up
+											to 1.2 MB and 4 megapixels. The Auditor checks the host only.
+											Your adviser reviews placement evidence separately.
+										</Field.FieldDescription>
+									</Field.Field>
+								{/if}
 								{#if currentRequest.status === "needs_revision"}
 									<Alert.Root class="border-state-warning-ink/30 bg-state-warning-soft">
 										<Alert.Title>Resubmitting after changes</Alert.Title>

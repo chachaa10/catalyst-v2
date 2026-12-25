@@ -33,6 +33,7 @@ export interface ExternalDetailErrorData {
 }
 
 export interface ExternalDetailReadyData {
+  readonly hostHistory: readonly string[];
   readonly kind: "ready";
   readonly request: ExternalRequestDetailView;
 }

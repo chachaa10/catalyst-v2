@@ -23,6 +23,7 @@ import { ReportingRepository } from "./ports/reporting-repository";
 import {
   reportingDatabaseError,
   reportingNotFoundError,
+  reportingForbiddenError,
 } from "./reporting-errors";
 import { authorizeReporting } from "./transaction";
 
@@ -63,13 +64,15 @@ const guardRead = (input: {
   actor: Actor;
   slug: string;
 }) =>
-  authorizeReporting({
-    action: input.action,
-    actor: input.actor,
-    resource: "report",
-    targetId: input.slug,
-    targetType: "report",
-  });
+  input.actor.role === "company_representative"
+    ? Effect.fail(reportingForbiddenError("action_not_allowed"))
+    : authorizeReporting({
+        action: input.action,
+        actor: input.actor,
+        resource: "report",
+        targetId: input.slug,
+        targetType: "report",
+      });
 
 export const readReport = Effect.fn("reporting.readReport")(
   function* readReport(input: {

@@ -283,6 +283,8 @@ const companyScopeFor = async (db: Database, companyId: string | null) => {
     ? Result.succeed<{ id: bigint }>({ id: -1n })
     : Result.map(decodeRowResult(idRowSchema, companyRow), (row) => ({
         companyId: row.id,
+        externalRequestId: null,
+        source: "internal" as const,
       }));
 };
 

@@ -49,8 +49,8 @@
 <p>{row.organizationType} · {row.industry} · {row.city}, {row.province}</p>
 <p>{row.missing.length?`Missing: ${row.missing.join(', ')}`:'Complete'} · Possible duplicates: {row.duplicates.join(', ')||'None'}</p>
 {#if row.myStatus}<p>{statuses[row.myStatus]}</p>{/if}
-{#if row.kind==='registration' && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
-<Button href={`${resolve('auditor/registration')}?reference=${encodeURIComponent(row.reference)}`}>Review registration</Button>
+{#if (row.kind==='registration'||row.kind==='proposal') && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}
+<Button href={`${resolve('auditor/registration')}?reference=${encodeURIComponent(row.reference)}`}>{row.kind==='proposal'?'Review external host':'Review registration'}</Button>
 {/if}
 
 {#if row.kind==='renewal' && (row.myStatus==='reviewing'||row.myStatus==='resubmitted')}

@@ -452,7 +452,7 @@ const dedicatedReview = async (
     return item !== null;
   }
 
-  if (row.kind !== "registration") {
+  if (row.kind !== "registration" && row.kind !== "proposal") {
     return false;
   }
 

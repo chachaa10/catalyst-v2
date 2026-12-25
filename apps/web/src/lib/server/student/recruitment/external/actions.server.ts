@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 import {
   acknowledgeSchema,
   createDraftNewSchema,
@@ -10,6 +12,7 @@ import {
   verifiedCompanySelectionSchema,
   withdrawSchema,
 } from "@catalyst-v2/core/placements";
+import { businessPreview } from "@catalyst-v2/core/verification";
 import { fail, redirect } from "@sveltejs/kit";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -20,7 +23,6 @@ import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import {
   companyCandidate,
-  companyStepProblems,
   decodeForm,
   evidenceCandidate,
   failureResponse,
@@ -181,11 +183,6 @@ const saveCompanyStepAction = async (
   }
 
   const company = companyFieldsOf(decoded.value);
-  const problems = companyStepProblems(company);
-
-  if (problems !== null) {
-    return fieldError(problems.message, problems.fieldErrors);
-  }
 
   const confirmNewCompany = formText(formData, "confirmNewCompany") === "true";
 
@@ -479,11 +476,6 @@ const saveNewDraftDocumentsAction = async (
   }
 
   const company = companyFieldsOf(decoded.value);
-  const companyProblems = companyStepProblems(company);
-
-  if (companyProblems !== null) {
-    return fieldError(companyProblems.message, companyProblems.fieldErrors);
-  }
 
   const internship = internshipFieldsOf(decoded.value);
   const internshipProblems = internshipStepProblems(internship);
@@ -624,8 +616,33 @@ export const submitRequestAction = async (event: {
     });
   }
 
+  const upload = formData.get("business");
+  let business = "";
+
+  if (upload instanceof File && upload.size) {
+    if (upload.size > 1_200_000) {
+      return fieldError("Choose business evidence up to 1.2 MB.", {
+        business: "File too large.",
+      });
+    }
+
+    const result = await runServerEffect(
+      businessPreview(
+        Buffer.from(await upload.arrayBuffer()).toString("base64")
+      )
+    );
+
+    if (!result.ok || !result.value) {
+      return fieldError("Upload a valid JPEG of the business evidence.", {
+        business: "Choose a JPEG up to 4 megapixels.",
+      });
+    }
+
+    business = result.value;
+  }
+
   const result = await runServerEffect(
-    externalRegistrationService.submitRequest({ actor, requestId })
+    externalRegistrationService.submitRequest({ actor, requestId, business })
   );
 
   if (!result.ok) {

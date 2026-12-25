@@ -1,6 +1,9 @@
+import { Buffer } from "node:buffer";
+
 import {
   registrationReview,
   registrationLabels,
+  proposalLabels,
   decideRegistration,
   rejectionCategories,
 } from "@catalyst-v2/core/verification";
@@ -31,7 +34,7 @@ export const load = (async ({ locals, url }) => {
   return {
     account,
     review: result.value,
-    labels: registrationLabels,
+    labels: result.value.proposal ? proposalLabels : registrationLabels,
     categories: rejectionCategories,
   };
 }) satisfies PageServerLoad;
@@ -51,12 +54,25 @@ export const actions = {
     }
 
     const reference = textOf(body, "reference");
+    const upload = body.get("evidence");
+
+    if (upload instanceof File && upload.size > 1_200_000) {
+      return fail(400, { message: "Choose a JPEG up to 1.2 MB." });
+    }
+
+    const evidence =
+      upload instanceof File
+        ? Buffer.from(await upload.arrayBuffer()).toString("base64")
+        : "";
 
     const result = await runServerEffect(
       decideRegistration(actor, {
         reference,
         revision: Number(body.get("revision")),
         action,
+        evidence,
+        notes: textOf(body, "notes"),
+        source: textOf(body, "source"),
         confirmed: body.has("confirm"),
         feedback: Object.fromEntries(
           Object.keys(registrationLabels).map((key) => [key, textOf(body, key)])
@@ -83,7 +99,9 @@ export const actions = {
 
     cookies.set(
       "registration-result",
-      `${reference}: ${{ approve: "Company and representative approved", revision: "Whole registration returned", reject: "Registration rejected" }[action]}. Representative notified.`,
+      body.has("notes")
+        ? `${reference}: ${{ approve: "Host verified", revision: "Host returned for correction", reject: "Host rejected" }[action]}. Student notified.`
+        : `${reference}: ${{ approve: "Company and representative approved", revision: "Whole registration returned", reject: "Registration rejected" }[action]}. Representative notified.`,
       { path: "/auditor/queue", maxAge: 60 }
     );
 
