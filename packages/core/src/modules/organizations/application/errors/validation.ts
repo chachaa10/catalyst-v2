@@ -4,6 +4,7 @@ export type OrganizationsValidationReason =
   | "company_name_address_required"
   | "company_required"
   | "employer_account_invalid"
+  | "profile_invalid"
   | "proof_file_missing"
   | "proof_required"
   | "reason_required"

@@ -1,5 +1,6 @@
 import {
   blocksAdminLockout,
+  defaultGrantsFor,
   lockoutCriticalGrants,
 } from "@core/modules/identity/domain/permissions";
 import { describe, expect, it } from "vite-plus/test";
@@ -51,5 +52,13 @@ describe(blocksAdminLockout, () => {
         rowFor("adviser", "permission", "update", false),
       ])
     ).toBeFalsy();
+  });
+
+  it("keeps admin company grants read-only without suspension actions", () => {
+    const companyGrants = defaultGrantsFor("admin").filter((grant) =>
+      grant.startsWith("company:")
+    );
+
+    expect(companyGrants).toStrictEqual(["company:read"]);
   });
 });

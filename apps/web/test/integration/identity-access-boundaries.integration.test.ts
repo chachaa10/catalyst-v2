@@ -1243,16 +1243,20 @@ describe("identity and access boundaries", () => {
             },
           });
           expect(updated.name).toBe(nextName);
+
+          const account = {
+            email: updated.email,
+            name: nextName,
+            role: entry.expectedRole,
+          };
+
+          const expectedLoaded =
+            entry.expectedRole === "company_representative"
+              ? { account, company: null }
+              : { account };
+
           expect(loaded).toStrictEqual(
-            entry.expectedRole === "student"
-              ? null
-              : {
-                  account: {
-                    email: updated.email,
-                    name: nextName,
-                    role: entry.expectedRole,
-                  },
-                }
+            entry.expectedRole === "student" ? null : expectedLoaded
           );
         })
       );

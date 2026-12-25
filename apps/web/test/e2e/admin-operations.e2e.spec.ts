@@ -199,11 +199,6 @@ test.describe("admin operations", () => {
       value: "rejected",
       visible: false,
     });
-    await applyCompanyStatus(page, {
-      label: "Suspended",
-      value: "suspended",
-      visible: false,
-    });
 
     await status.click();
     await page

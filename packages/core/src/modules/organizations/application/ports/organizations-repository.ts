@@ -7,7 +7,6 @@ import type {
   RestorationEvidenceGap,
 } from "@core/modules/organizations/domain/company-lifecycle";
 import type {
-  CompanyDecision,
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
@@ -143,7 +142,17 @@ export interface MembershipRequestOutcome extends AuditEvents {
   readonly noticeEvents: readonly NoticeEvent[];
 }
 
-export interface CompanyDecisionOutcome extends AuditEvents {
+export interface RepresentativeCompanyProfile {
+  readonly companyId: string;
+  readonly contactEmail: string;
+  readonly contactPhone: string;
+  readonly description: string | null;
+  readonly logoFileSlug: string | null;
+  readonly name: string;
+  readonly website: string | null;
+}
+
+export interface CompanyProfileUpdateOutcome extends AuditEvents {
   readonly company: CompanyDetail;
 }
 
@@ -179,6 +188,24 @@ export interface OrganizationsRepositoryPort {
     reason: string;
     today: Date;
   }) => RepositoryEffect<CompanyArchiveOutcome>;
+
+  readonly getRepresentativeCompanyProfile: (input: {
+    actorId: string;
+  }) => RepositoryEffect<RepresentativeCompanyProfile | null>;
+
+  readonly updateCompanyProfile: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+    profile: {
+      contactEmail?: string | undefined;
+      contactPhone?: string | undefined;
+      description?: string | undefined;
+      logoFileId?: string | null | undefined;
+      website?: string | undefined;
+    };
+  }) => RepositoryEffect<CompanyProfileUpdateOutcome>;
 
   readonly getCompanyLifecycle: (input: {
     companyId: string;
@@ -229,13 +256,6 @@ export interface OrganizationsRepositoryPort {
     now: Date;
     proofFileId: string;
   }) => RepositoryEffect<MembershipRequestOutcome>;
-  readonly decideCompany: (input: {
-    actorId: string;
-    actorRole: string;
-    companyId: string;
-    decision: CompanyDecision;
-    reason: string;
-  }) => RepositoryEffect<CompanyDecisionOutcome>;
   readonly decideMembership: (input: {
     actorId: string;
     actorRole: string;

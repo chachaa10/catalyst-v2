@@ -24,8 +24,6 @@ export type {
 
 export { archiveCompany } from "./application/archive-company";
 
-export { decideCompany } from "./application/decide-company";
-
 export { deleteCompany } from "./application/delete-company";
 
 export { getCompanyLifecycle } from "./application/get-company-lifecycle";
@@ -33,6 +31,10 @@ export { getCompanyLifecycle } from "./application/get-company-lifecycle";
 export { listCompanyDirectory } from "./application/list-company-directory";
 
 export { restoreCompany } from "./application/restore-company";
+
+export { updateCompanyProfile } from "./application/update-company-profile";
+
+export { getRepresentativeCompanyProfile } from "./application/get-representative-company-profile";
 
 export { decideMembership } from "./application/decide-membership";
 
@@ -69,17 +71,18 @@ export type {
   CompanyLifecycleHistoryRow,
   CompanyPlacementRow,
   CompanyProfileInput,
+  CompanyProfileUpdateOutcome,
   CompanyRestoreOutcome,
   CompanyRow,
   EmployerSignupResult,
   MembershipRow,
+  RepresentativeCompanyProfile,
 } from "./application/ports/organizations-repository";
 
 export {
   archiveBlockerCodes,
   archiveBlockerLabels,
   archiveBlockersFor,
-  companyEvidenceCurrentAt,
   companyEvidenceGapMessage,
   companyLifecycleStateLabels,
   companyLifecycleStates,
@@ -88,6 +91,8 @@ export {
   restorationEvidenceGaps,
   restorationPlanFor,
 } from "./domain/company-lifecycle";
+
+export { companyEvidenceCurrentAt } from "@core/modules/verification/verification.public";
 
 export type {
   ArchiveBlockerCode,
@@ -102,14 +107,12 @@ export type {
 } from "./domain/company-lifecycle";
 
 export {
-  companyTransition,
   membershipTransition,
   needsReason,
   resubmitTransition,
 } from "./domain/company-policy";
 
 export type {
-  CompanyDecision,
   CompanyStatus,
   MembershipDecision,
   MembershipStatus,
@@ -117,14 +120,14 @@ export type {
 
 export {
   archiveCompanySchema,
-  companyDecisionSchema,
   companyDirectoryQuerySchema,
   companyLifecycleStateSchema,
   companyListQuerySchema,
+  companyPublicProfileSchema,
   restoreCompanySchema,
+  updateCompanyProfileSchema,
   companyProfileSchema,
   companyStatusSchema,
-  decideCompanySchema,
   decideMembershipSchema,
   membershipDecisionSchema,
   membershipListQuerySchema,
@@ -140,7 +143,7 @@ export type {
   CompanyListQuery,
   CompanyProfile,
   RestoreCompanyInput,
-  DecideCompanyInput,
+  UpdateCompanyProfileInput,
   DecideMembershipInput,
   MembershipListQuery,
   RequestMembershipInput,

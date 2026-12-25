@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 
+import { FileStorage } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   publishPosting,
@@ -12,8 +14,10 @@ import {
   deleteCompany,
   findMatchingCompany,
   getCompanyLifecycle,
+  getRepresentativeCompanyProfile,
   listCompanyDirectory,
   restoreCompany,
+  updateCompanyProfile,
 } from "@catalyst-v2/core/organizations";
 import type { ArchiveBlockerCode } from "@catalyst-v2/core/organizations";
 import {
@@ -25,7 +29,7 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Effect, ManagedRuntime } from "effect";
+import { Effect, Layer, ManagedRuntime } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
@@ -1073,5 +1077,150 @@ describe("company archive and restoration", () => {
       await runtime.dispose();
       await client.$disconnect();
     }
+  });
+
+  it("lets an active representative edit public profile fields with an audit diff", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db, "profile");
+
+      const before = await run(
+        getRepresentativeCompanyProfile({ actor: world.repActor })
+      );
+
+      assert.ok(before);
+      assert.equal(before.companyId, world.company.slug);
+
+      const updated = await run(
+        updateCompanyProfile({
+          actor: world.repActor,
+          companyId: world.company.slug,
+          profile: {
+            contactEmail: "public@profile.test",
+            contactPhone: "555-0100",
+            description: "Updated public description",
+            website: "https://profile.example",
+          },
+        })
+      );
+
+      assert.equal(updated.description, "Updated public description");
+      assert.equal(updated.website, "https://profile.example");
+      assert.equal(updated.contactEmail, "public@profile.test");
+
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "company.profile.update",
+          entitySlug: world.company.slug,
+        },
+      });
+
+      assert.equal(audit.reason, null);
+      assert.deepEqual(audit.previousValues, {
+        contactEmail: world.rep.email,
+        contactPhone: "12345",
+        description: null,
+        logoFileId: null,
+        website: null,
+      });
+
+      const invalid = await run(
+        outcomeOf(
+          updateCompanyProfile({
+            actor: world.repActor,
+            companyId: world.company.slug,
+            profile: { contactEmail: "not-an-email" },
+          })
+        )
+      );
+
+      assert.equal(invalid.code, "VALIDATION");
+
+      const denied = await run(
+        outcomeOf(
+          updateCompanyProfile({
+            actor: world.studentActor,
+            companyId: world.company.slug,
+            profile: { description: "No access" },
+          })
+        )
+      );
+
+      assert.equal(denied.code, "FORBIDDEN");
+    });
+  });
+
+  it("stores and removes a company logo through the active representative profile", async () => {
+    const uploads: {
+      bytes: Uint8Array;
+      contentType: string;
+      key: string;
+    }[] = [];
+
+    const storage = Layer.succeed(
+      FileStorage,
+      FileStorage.of({
+        delete: () => Effect.void,
+        downloadLink: () => Effect.succeed("/files/test"),
+        upload: (input) =>
+          Effect.sync(() => {
+            uploads.push(input);
+          }),
+      })
+    );
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const world = await seedWorld(db, "logo-profile");
+        const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+        const logo = Buffer.from(bytes).toString("base64");
+
+        const updated = await run(
+          updateCompanyProfile({
+            actor: world.repActor,
+            companyId: world.company.slug,
+            profile: {
+              logo,
+              logoFileName: "logo.jpg",
+              logoMimeType: "image/jpeg",
+            },
+          })
+        );
+
+        assert.equal(updated.name, world.company.registeredName);
+        assert.equal(uploads.length, 1);
+        assert.equal(uploads[0]?.contentType, "image/jpeg");
+        assert.ok(uploads[0]?.key.startsWith("files/"));
+        assert.deepEqual(uploads[0]?.bytes, bytes);
+
+        const withLogo = await db.company.findUniqueOrThrow({
+          where: { id: world.company.id },
+        });
+
+        assert.notEqual(withLogo.logoFileId, null);
+
+        const afterLogo = await run(
+          getRepresentativeCompanyProfile({ actor: world.repActor })
+        );
+
+        assert.notEqual(afterLogo?.logoFileSlug, null);
+
+        const removed = await run(
+          updateCompanyProfile({
+            actor: world.repActor,
+            companyId: world.company.slug,
+            profile: { removeLogo: true },
+          })
+        );
+
+        assert.equal(removed.name, world.company.registeredName);
+
+        const withoutLogo = await db.company.findUniqueOrThrow({
+          where: { id: world.company.id },
+        });
+
+        assert.equal(withoutLogo.logoFileId, null);
+      },
+      { fileStorage: storage }
+    );
   });
 });
