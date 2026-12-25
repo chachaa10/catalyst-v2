@@ -196,6 +196,61 @@ export const checkStoredFileAccess = Effect.fn(
   return access === null ? null : access.allowed;
 });
 
+export type StoredFileDownloadAccess = "allow" | "not_found" | "unavailable";
+
+export const authorizeStoredFileDownload = Effect.fn(
+  "documents.authorizeStoredFileDownload"
+)(function* authorizeStoredFileDownload(input: {
+  actor: Actor | null;
+  grantRole: string | undefined;
+  grantUserId: string | undefined;
+  storageKey: string;
+}) {
+  if (input.grantUserId !== undefined) {
+    if (input.actor === null) {
+      return "not_found" satisfies StoredFileDownloadAccess;
+    }
+
+    const access = yield* checkStoredFileAccess({
+      actor: input.actor,
+      storageKey: input.storageKey,
+    }).pipe(
+      Effect.match({
+        onFailure: () => "unavailable" as const,
+        onSuccess: (allowed) =>
+          allowed === false ? ("not_found" as const) : ("allow" as const),
+      })
+    );
+
+    if (access !== "allow") {
+      return access;
+    }
+  }
+
+  if (input.grantRole === "auditor" || input.grantUserId === undefined) {
+    const repository = yield* DocumentsRepository;
+
+    const evidence = yield* repository
+      .isVerificationEvidence(input.storageKey)
+      .pipe(
+        Effect.match({
+          onFailure: () => null,
+          onSuccess: (isEvidence) => isEvidence,
+        })
+      );
+
+    if (evidence === null) {
+      return "unavailable" satisfies StoredFileDownloadAccess;
+    }
+
+    if (evidence) {
+      return "not_found" satisfies StoredFileDownloadAccess;
+    }
+  }
+
+  return "allow" satisfies StoredFileDownloadAccess;
+});
+
 export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
   function* openPrivateFile(input: { actor: Actor; documentId: string }) {
     yield* authorizeDocument({

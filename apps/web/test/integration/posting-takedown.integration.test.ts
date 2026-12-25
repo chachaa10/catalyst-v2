@@ -1096,6 +1096,130 @@ describe("posting takedown", () => {
       );
     });
   });
+
+  it("takes down a closed posting with live commitments and refuses a draft posting", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const firstApplication = await db.application.create({
+        data: {
+          enrollmentId: world.enrollmentFor(String(world.firstStudent.id)),
+          postingId: world.posting.id,
+          slug: "closed-posting-interview-application",
+          status: "submitted",
+          studentId: world.firstStudent.id,
+        },
+      });
+
+      const secondApplication = await db.application.create({
+        data: {
+          enrollmentId: world.enrollmentFor(String(world.secondStudent.id)),
+          postingId: world.posting.id,
+          slug: "closed-posting-offer-application",
+          status: "submitted",
+          studentId: world.secondStudent.id,
+        },
+      });
+
+      await run(
+        scheduleInterview({
+          actor: world.representativeActor,
+          applicationId: firstApplication.slug,
+          mode: "video",
+          notes: "Bring your portfolio",
+          scheduledAt: addDays(world.now, 2).toISOString(),
+        })
+      );
+
+      await run(
+        sendOffer({
+          actor: world.representativeActor,
+          applicationId: secondApplication.slug,
+          responseDeadline: addDays(world.now, 7).toISOString(),
+        })
+      );
+
+      const closed = await run(
+        closePosting({
+          actor: world.representativeActor,
+          postingId: world.posting.slug,
+          reason: "Intake ended for this term.",
+        })
+      );
+
+      assert.equal(closed.status, "closed");
+      assert.equal(closed.takedownStatus, null);
+
+      const takenDown = await run(
+        takeDownPosting({
+          actor: world.auditorActor,
+          category: "misleading_information",
+          explanation: "The closed posting still misleads applicants.",
+          postingId: world.posting.slug,
+        })
+      );
+
+      assert.equal(takenDown.takedownStatus, "taken_down");
+
+      const stored = await db.posting.findUniqueOrThrow({
+        where: { id: world.posting.id },
+      });
+
+      assert.equal(stored.status, "inactive");
+      assert.equal(stored.takedownStatus, "taken_down");
+      assert.equal(
+        await db.application.count({ where: { postingId: world.posting.id } }),
+        2
+      );
+      assert.equal(
+        await db.auditLog.count({
+          where: {
+            action: "application.interview_cancel",
+            entitySlug: firstApplication.slug,
+            entityType: "application",
+          },
+        }),
+        1
+      );
+
+      const draft = await run(
+        createPosting({
+          actor: world.representativeActor,
+          input: {
+            applicationDeadline: addDays(world.now, 20)
+              .toISOString()
+              .slice(0, 10),
+            conditions: null,
+            description: "Draft posting description for refusal check.",
+            endsAt: addDays(world.now, 50).toISOString().slice(0, 10),
+            location: "Manila",
+            programId: world.program.slug,
+            slots: 2,
+            startsAt: addDays(world.now, 30).toISOString().slice(0, 10),
+            title: "Draft Refusal Developer",
+            workMode: "onsite",
+          },
+        })
+      );
+
+      assert.deepEqual(
+        await run(
+          outcomeOf(
+            takeDownPosting({
+              actor: world.auditorActor,
+              category: "misleading_information",
+              explanation: "Draft postings are not takedown eligible.",
+              postingId: draft.id,
+            })
+          )
+        ),
+        {
+          code: "CONFLICT",
+          message: "Only a published or closed posting can be taken down.",
+        }
+      );
+    });
+  });
 });
 
 const raceDatabaseUrl = testDatabaseUrl();

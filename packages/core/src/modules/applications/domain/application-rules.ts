@@ -1,3 +1,4 @@
+import { isPostingTakedownActive } from "@core/modules/internships/internships.public";
 import {
   companyEvidenceRestrictedAt,
   evidenceToday,
@@ -9,6 +10,8 @@ import type {
   StudentInterviewSummary,
 } from "./application";
 import { canTransition } from "./application-policy";
+
+export { isPostingTakedownActive } from "@core/modules/internships/internships.public";
 
 type FactId = bigint | string;
 
@@ -52,11 +55,6 @@ export type PostingOpenProblem =
   | "posting_not_open"
   | "posting_taken_down"
   | "application_deadline_passed";
-
-export const isPostingTakedownActive = (status: string | null | undefined) =>
-  status === "taken_down" ||
-  status === "pending_review" ||
-  status === "returned";
 
 const postingProblem = (reason: PostingOpenProblem) => reason;
 

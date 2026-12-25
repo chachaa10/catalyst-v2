@@ -354,7 +354,7 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
   free_slot_missing: "The posting holds no free slot.",
   not_a_draft: "The posting is not a draft.",
   only_a_published_posting_can_be_taken_down:
-    "Only a published posting can be taken down.",
+    "Only a published or closed posting can be taken down.",
   only_a_published_posting_closes: "Only a published posting closes.",
   posting_already_taken_down: "The posting is already taken down.",
   posting_correction_approved:

@@ -1124,6 +1124,16 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
         return await resolveRecordAccess(db, input.actor, record);
       }),
 
+    isVerificationEvidence: (storageKey) =>
+      dbResultCall("check_file", async () => {
+        const evidence = await db.companyDocument.findFirst({
+          select: { id: true },
+          where: { file: { storageKey } },
+        });
+
+        return Result.succeed(evidence !== null);
+      }),
+
     listLibrary: (actorId) =>
       dbResultCall(
         "load_documents",
@@ -1197,6 +1207,8 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.resolveAccess(input)),
     resolveAccessByStorageKey: (input) =>
       runOnRepository((repo) => repo.resolveAccessByStorageKey(input)),
+    isVerificationEvidence: (storageKey) =>
+      runOnRepository((repo) => repo.isVerificationEvidence(storageKey)),
     listLibrary: (actorId) =>
       runOnRepository((repo) => repo.listLibrary(actorId)),
     createLibraryFile: (input) =>

@@ -7,6 +7,7 @@ import type {
   Prisma,
 } from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
+import { activePostingTakedownStatuses } from "@core/modules/internships/internships.public";
 import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import type { OrganizationsDatabaseReason } from "@core/modules/organizations/application/organizations-errors";
 import {
@@ -1509,7 +1510,7 @@ const readCompanyLifecycle = async (
       db.posting.count({
         where: {
           companyId: company.id,
-          takedownStatus: { in: ["taken_down", "pending_review", "returned"] },
+          takedownStatus: { in: [...activePostingTakedownStatuses] },
         },
       }),
     ]);

@@ -1170,7 +1170,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipConflictError("posting_already_taken_down");
         }
 
-        if (postingStatusToDomain(current.status) !== "published") {
+        if (
+          postingStatusToDomain(current.status) !== "published" &&
+          postingStatusToDomain(current.status) !== "closed"
+        ) {
           throw internshipConflictError(
             "only_a_published_posting_can_be_taken_down"
           );

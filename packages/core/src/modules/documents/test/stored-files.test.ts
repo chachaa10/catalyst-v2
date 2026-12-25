@@ -28,6 +28,7 @@ const unusedRepository = {
   deleteExpiredUnreferencedFile: () =>
     Effect.die("unexpected expired file delete"),
   findFile: () => Effect.die("unexpected file read"),
+  isVerificationEvidence: () => Effect.die("unexpected evidence check"),
   listExpiredUnreferencedFiles: () =>
     Effect.die("unexpected expired file list"),
   listLibrary: () => Effect.die("unexpected library list"),

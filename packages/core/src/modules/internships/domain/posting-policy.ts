@@ -72,9 +72,7 @@ export const activePostingTakedownStatuses = [
 ] as const;
 
 export const isPostingTakedownActive = (status: string | null | undefined) =>
-  status === "taken_down" ||
-  status === "pending_review" ||
-  status === "returned";
+  activePostingTakedownStatuses.some((value) => value === status);
 
 export const workModes = ["onsite"] as const;
 

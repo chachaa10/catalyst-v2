@@ -30,6 +30,7 @@ import {
   canWithdrawApplicationStatus,
   companyEvidenceRestrictedFor,
   eligibilityProblemReasonsFor,
+  isPostingTakedownActive,
   nextActorFor,
   philippineDeadlineEndMs,
 } from "@core/modules/applications/domain/application-rules";
@@ -1167,11 +1168,7 @@ type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema>;
 const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
   const blocked: StudentDocumentBlocker[] = [];
 
-  if (
-    posting.takedownStatus === "taken_down" ||
-    posting.takedownStatus === "pending_review" ||
-    posting.takedownStatus === "returned"
-  ) {
+  if (isPostingTakedownActive(posting.takedownStatus)) {
     blocked.push(
       blockedProblemOf({
         code: "posting_taken_down",

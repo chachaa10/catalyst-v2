@@ -95,6 +95,9 @@ export interface DocumentsRepositoryContract {
     actor: Actor;
     storageKey: string;
   }) => Effect.Effect<FileAccess | null, DocumentError>;
+  readonly isVerificationEvidence: (
+    storageKey: string
+  ) => Effect.Effect<boolean, DocumentError>;
   readonly listLibrary: (
     actorId: string
   ) => Effect.Effect<LibraryWorkspaceData, DocumentError>;
