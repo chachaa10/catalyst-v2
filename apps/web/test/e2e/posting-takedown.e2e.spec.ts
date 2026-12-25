@@ -14,19 +14,52 @@ const seedPostingTakedownFixture = async () => {
   const seeded = await seedAuthRolesFixture(url);
   const auditor = seeded.users.find((user) => user.role === "auditor");
 
-  const representative = seeded.users.find(
-    (user) => user.role === "company_representative"
-  );
-
   const student = seeded.users.find((user) => user.role === "student");
 
-  if (!auditor || !representative || !student) {
+  if (!auditor || !student) {
     throw new Error("Missing role fixture");
   }
 
   const db = createPrismaClient({ DATABASE_URL: url });
   const now = new Date();
   const addDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+  const representativeFields = {
+    archivedAt: null,
+    banned: false,
+    birthday: new Date("2003-04-05"),
+    email: "takedown.representative@catalyst.seed",
+    emailVerified: true,
+    gender: "Female",
+    givenName: "Takedown",
+    institutionId: seeded.institution.id,
+    mustChangePassword: false,
+    name: "Takedown Representative",
+    phoneNumber: "09171234567",
+    role: "company_representative" as const,
+    status: "active" as const,
+    surname: "Representative",
+    termsPolicyId: seeded.termsPolicy.id,
+  };
+  const representative = await db.user.upsert({
+    where: { slug: "e2e-takedown-rep" },
+    create: { slug: "e2e-takedown-rep", ...representativeFields },
+    update: representativeFields,
+  });
+  await db.policyAcceptance.upsert({
+    where: {
+      userId_termsPolicyId_privacyPolicyId: {
+        privacyPolicyId: seeded.privacyPolicy.id,
+        termsPolicyId: seeded.termsPolicy.id,
+        userId: representative.id,
+      },
+    },
+    create: {
+      privacyPolicyId: seeded.privacyPolicy.id,
+      termsPolicyId: seeded.termsPolicy.id,
+      userId: representative.id,
+    },
+    update: {},
+  });
 
   await db.auditLog.deleteMany({
     where: {
