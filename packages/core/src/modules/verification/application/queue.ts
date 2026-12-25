@@ -3,6 +3,8 @@ import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Clock, Effect, Schema } from "effect";
 
+import { verificationForbiddenError } from "./verification-errors";
+
 const day = 86_400_000;
 
 const kinds = Schema.Literals([
@@ -185,7 +187,11 @@ export const verificationQueue = Effect.fn("verification.queue")(
       const views = {
         all: {},
         mine,
-        unassigned: { ownerId: null, completedAt: null },
+        unassigned: {
+          ownerId: null,
+          completedAt: null,
+          status: { not: "revision" },
+        },
         revision: { status: "revision" },
         resubmitted: { status: "resubmitted" },
         completed: { completedAt: { not: null } },
@@ -238,6 +244,136 @@ export const verificationQueue = Effect.fn("verification.queue")(
     });
   }
 );
+
+export interface AdminVerificationAssignmentRow {
+  readonly assignedAuditorId: string | null;
+  readonly assignedAuditorName: string | null;
+  readonly companyName: string;
+  readonly reference: string;
+  readonly status: typeof statuses.Type;
+}
+
+export interface AdminVerificationAssignments {
+  readonly auditors: readonly { readonly id: string; readonly name: string }[];
+  readonly requests: readonly AdminVerificationAssignmentRow[];
+}
+
+const adminAssignmentFilters = Schema.Struct({
+  search: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(120))
+    )
+  ),
+});
+
+const adminAssignmentWhere = (institutionId: bigint, search: string) => {
+  const base = { completedAt: null, institutionId } as const;
+
+  if (search === "") {
+    return base;
+  }
+
+  return {
+    ...base,
+    companyName: { contains: search, mode: "insensitive" as const },
+  };
+};
+
+const adminAssignmentRow = (
+  request: {
+    companyName: string;
+    ownerId: bigint | null;
+    reference: string;
+    status: typeof statuses.Type;
+  },
+  ownerNames: ReadonlyMap<bigint, string>
+) =>
+  ({
+    assignedAuditorId:
+      request.ownerId === null ? null : String(request.ownerId),
+    assignedAuditorName:
+      request.ownerId === null
+        ? null
+        : (ownerNames.get(request.ownerId) ?? null),
+    companyName: request.companyName,
+    reference: request.reference,
+    status: request.status,
+  }) satisfies AdminVerificationAssignmentRow;
+
+export const adminVerificationAssignments = Effect.fn(
+  "verification.adminAssignments"
+)(function* adminVerificationAssignments(input: {
+  actor: Actor;
+  search?: string;
+}) {
+  if (input.actor.role !== "admin") {
+    return yield* verificationForbiddenError(
+      "only_an_admin_can_assign_a_request"
+    );
+  }
+
+  const adminFilters = yield* Schema.decodeEffect(adminAssignmentFilters)({
+    search: input.search,
+  });
+
+  return yield* transaction(async (db) => {
+    const admin = await principal(db, input.actor);
+
+    if (!admin || admin.institutionId === null) {
+      return { auditors: [], requests: [] };
+    }
+
+    const { institutionId } = admin;
+    const search = adminFilters.search ?? "";
+
+    const auditors = await db.user.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+      where: { ...active, institutionId, role: "auditor" },
+    });
+
+    const requests = await db.verificationRequest.findMany({
+      orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+      select: {
+        companyName: true,
+        ownerId: true,
+        reference: true,
+        status: true,
+      },
+      where: adminAssignmentWhere(institutionId, search),
+    });
+
+    const ownerIds = [
+      ...new Set(
+        requests.flatMap((request) =>
+          request.ownerId === null ? [] : [request.ownerId]
+        )
+      ),
+    ];
+
+    const owners =
+      ownerIds.length === 0
+        ? []
+        : await db.user.findMany({
+            select: { id: true, name: true },
+            where: { id: { in: ownerIds } },
+          });
+
+    const ownerNames = new Map(owners.map((owner) => [owner.id, owner.name]));
+
+    const result: AdminVerificationAssignments = {
+      auditors: auditors.map((auditor) => ({
+        id: String(auditor.id),
+        name: auditor.name,
+      })),
+      requests: requests.map((request) =>
+        adminAssignmentRow(request, ownerNames)
+      ),
+    };
+
+    return result;
+  });
+});
 
 type RequestRow = NonNullable<
   Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>

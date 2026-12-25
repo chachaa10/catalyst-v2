@@ -22,7 +22,13 @@ export type {
   VerificationValidationReason,
 } from "./application/verification-errors";
 
+export type {
+  AdminVerificationAssignmentRow,
+  AdminVerificationAssignments,
+} from "./application/queue";
+
 export {
+  adminVerificationAssignments,
   isVerificationEvidence,
   submitVerification,
   verificationQueue,

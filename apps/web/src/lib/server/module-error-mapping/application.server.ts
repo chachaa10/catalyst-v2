@@ -496,6 +496,8 @@ const identityConflictCopy: Record<IdentityConflictReason, string> = {
   an_active_admin_already_exists: "An active Admin already exists.",
   you_cannot_deactivate_the_last_active_admin:
     "You cannot deactivate the last active admin.",
+  you_cannot_deactivate_the_last_active_auditor:
+    "You cannot deactivate the last active auditor.",
 };
 
 const identityDatabaseCopy: Record<IdentityDatabaseReason, string> = {

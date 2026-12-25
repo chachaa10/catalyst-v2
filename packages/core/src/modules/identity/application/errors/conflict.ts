@@ -8,7 +8,8 @@ export type IdentityConflictReason =
   | "this_account_is_already_deactivated"
   | "this_role_is_already_active"
   | "an_active_admin_already_exists"
-  | "you_cannot_deactivate_the_last_active_admin";
+  | "you_cannot_deactivate_the_last_active_admin"
+  | "you_cannot_deactivate_the_last_active_auditor";
 
 export class IdentityConflictError extends Data.TaggedError(
   "IdentityConflictError"

@@ -752,6 +752,7 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
                 id: String(user.id),
                 name: user.name,
                 roles: [roleToDomain[user.role]],
+                state: stateOf(user),
               }
         );
       }),
@@ -763,6 +764,54 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           where: { role: DatabaseUserRole.admin, status: "active" },
         }),
     }),
+
+    countActiveAuditors: Effect.tryPromise({
+      catch: () => identityDatabaseError("could_not_change_the_account"),
+      try: async () =>
+        await db.user.count({
+          where: {
+            archivedAt: null,
+            banned: false,
+            role: DatabaseUserRole.auditor,
+            status: "active",
+          },
+        }),
+    }),
+
+    notifyAuditorDeactivation: (input) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const admins = await db.user.findMany({
+          select: { id: true },
+          where: {
+            archivedAt: null,
+            banned: false,
+            role: DatabaseUserRole.admin,
+            status: "active",
+          },
+        });
+
+        if (admins.length === 0) {
+          return Result.succeed(undefined);
+        }
+
+        const releasedText = `${input.released} unfinished verification ${input.released === 1 ? "request" : "requests"} returned to the shared queue.`;
+        const revisionText = `${input.waitingRevisions} applicant ${input.waitingRevisions === 1 ? "revision remains" : "revisions remain"} waiting until resubmission.`;
+
+        await db.notification.createMany({
+          data: admins.map((admin) => ({
+            body: `${input.name} was deactivated. ${releasedText} ${revisionText} Reason: ${input.reason}`,
+            notificationType: "company_verification" as const,
+            recipientId: admin.id,
+            slug: randomUUID(),
+            subjectId: BigInt(input.auditorId),
+            subjectSlug: null,
+            subjectType: "staff_account",
+            title: "Company Auditor deactivated",
+          })),
+        });
+
+        return Result.succeed(undefined);
+      }),
 
     hasUserWithEmail: (email) =>
       Effect.tryPromise({
@@ -862,10 +911,17 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         const user = decoded.success;
 
         await db.user.update({
-          data: {
-            banned: !input.active,
-            status: input.active ? "active" : "deactivated",
-          },
+          data: input.active
+            ? {
+                banned: false,
+                status: "active",
+              }
+            : {
+                banned: true,
+                invitationTokenExpiresAt: null,
+                invitationTokenHash: null,
+                status: "deactivated",
+              },
           where: { id: user.id },
         });
 
@@ -873,6 +929,16 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           await db.session.deleteMany({
             where: {
               OR: [{ userId: user.id }, { impersonatedById: user.id }],
+            },
+          });
+          await db.verification.deleteMany({
+            where: { value: String(user.id) },
+          });
+          await db.job.deleteMany({
+            where: {
+              status: { in: ["pending", "retry"] },
+              subjectId: user.id,
+              subjectType: { in: ["activation", "assisted_recovery"] },
             },
           });
         }
@@ -1499,6 +1565,9 @@ const createActiveIdentityRepository = () => {
     getStaffAccount: (userId) =>
       runOnRepository((repo) => repo.getStaffAccount(userId)),
     countActiveAdmins: runOnRepository((repo) => repo.countActiveAdmins),
+    countActiveAuditors: runOnRepository((repo) => repo.countActiveAuditors),
+    notifyAuditorDeactivation: (input) =>
+      runOnRepository((repo) => repo.notifyAuditorDeactivation(input)),
     hasUserWithEmail: (email) =>
       runOnRepository((repo) => repo.hasUserWithEmail(email)),
     hasPendingInvitation: (email) =>

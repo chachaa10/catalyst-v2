@@ -64,6 +64,8 @@ const row = {
 const unusedIdentity = {
   consumeInvitationActivation: () => Effect.die("unexpected activation"),
   countActiveAdmins: Effect.die("unexpected admin count"),
+  countActiveAuditors: Effect.die("unexpected auditor count"),
+  notifyAuditorDeactivation: () => Effect.die("unexpected auditor notice"),
   createAssignment: () => Effect.die("unexpected assignment"),
   createDeploymentAdmin: () => Effect.die("unexpected deployment admin"),
   createInvitation: () => Effect.die("unexpected invitation"),
