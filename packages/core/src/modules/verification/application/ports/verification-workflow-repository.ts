@@ -1,14 +1,29 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
+import type { AuthorityAccountWorkflow } from "@core/modules/identity/identity.public";
+import type { AuthorityCompanyWorkflow } from "@core/modules/organizations/organizations.public";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
 import type {
   DuplicateReason,
   DuplicateReviewStatus,
 } from "@core/modules/verification/domain/duplicate-review";
+import type { AuthorityField } from "@core/modules/verification/domain/authority-policy";
+import type {
+  AuthorityDecisionInput,
+  AuthorityRequestInput,
+} from "@core/modules/verification/verification.contract";
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
-export type WorkflowEffect<A> = Effect.Effect<A, VerificationError>;
+export type WorkflowEffect<A, R = never> = Effect.Effect<
+  A,
+  VerificationError,
+  R
+>;
+
+export type AuthorityWorkflowServices =
+  | AuthorityAccountWorkflow
+  | AuthorityCompanyWorkflow;
 
 export interface VerificationNoticeRecipient {
   readonly email: string;
@@ -37,10 +52,40 @@ export interface VerificationNoticeEvent {
   readonly variables?: Record<string, string>;
 }
 
+export interface VerificationEmailEvent {
+  readonly availableAt?: Date;
+  readonly idempotencyKey?: string;
+  readonly subject: string;
+  readonly subjectType: string;
+  readonly text: string;
+  readonly to: string;
+  readonly userId?: string;
+}
+
 export interface WorkflowResult<T> {
   readonly auditEvents: readonly AuditInput[];
+  readonly emailEvents?: readonly VerificationEmailEvent[];
   readonly noticeEvents: readonly VerificationNoticeEvent[];
   readonly value: T;
+}
+
+export interface AuthorityDeskHost {
+  readonly address: string;
+  readonly own: boolean;
+  readonly registeredName: string;
+  readonly represented: boolean;
+  readonly slug: string;
+}
+
+export interface AuthorityReviewView {
+  readonly applicant: string;
+  readonly company: string;
+  readonly evidence: string;
+  readonly field: AuthorityField;
+  readonly from: string;
+  readonly kind: string;
+  readonly reason: string;
+  readonly value: string;
 }
 
 export type VerificationQueueKind =
@@ -291,6 +336,36 @@ export interface VerificationWorkflowRepositoryContract {
     now: Date;
     reference: string;
   }) => WorkflowEffect<WorkflowResult<boolean>>;
+  readonly authorityDesk: (
+    actor: Actor,
+    search?: string
+  ) => WorkflowEffect<AuthorityDeskHost[] | null, AuthorityWorkflowServices>;
+  readonly authorityReview: (input: {
+    actor: Actor;
+    now: Date;
+    reference: string;
+  }) => WorkflowEffect<AuthorityReviewView | null, AuthorityWorkflowServices>;
+  readonly decideAuthority: (input: {
+    action: AuthorityDecisionInput["decision"];
+    actor: Actor;
+    category?: string | undefined;
+    now: Date;
+    reason: string;
+    reference: string;
+  }) => WorkflowEffect<WorkflowResult<boolean>, AuthorityWorkflowServices>;
+  readonly issueAuthorityEmail: (
+    actor: Actor,
+    address: string,
+    now: Date
+  ) => WorkflowEffect<WorkflowResult<string | null>, AuthorityWorkflowServices>;
+  readonly requestAuthority: (input: {
+    actor: Actor;
+    input: AuthorityRequestInput;
+    now: Date;
+  }) => WorkflowEffect<
+    WorkflowResult<string | null>,
+    AuthorityWorkflowServices
+  >;
   readonly isVerificationEvidence: (
     storageKey: string
   ) => WorkflowEffect<boolean>;

@@ -1,10 +1,12 @@
 import { Layer, Effect } from "effect";
 
 import { identityDatabaseError } from "./application/identity-errors";
+import { AuthorityAccountWorkflow } from "./application/ports/authority-account-workflow";
 import { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 import { IdentityRepository } from "./application/ports/identity-repository";
 import { TermsRepository } from "./application/ports/terms-repository";
 import { createDenialAuditWriter } from "./application/record-denial";
+import { createPrismaAuthorityAccountWorkflow } from "./persistence/prisma-authority-account-workflow";
 import { createPrismaIdentityRepository } from "./persistence/prisma-identity-repository";
 import { createPrismaTermsRepository } from "./persistence/prisma-terms-repository";
 
@@ -47,8 +49,14 @@ const TermsRepositoryLive = Layer.succeed(
   TermsRepository.of(createPrismaTermsRepository())
 );
 
+const AuthorityAccountWorkflowLive = Layer.succeed(
+  AuthorityAccountWorkflow,
+  AuthorityAccountWorkflow.of(createPrismaAuthorityAccountWorkflow())
+);
+
 export const IdentityLayer = Layer.mergeAll(
   IdentityRepositoryLive,
   DenialAuditWriterLive,
-  TermsRepositoryLive
+  TermsRepositoryLive,
+  AuthorityAccountWorkflowLive
 );

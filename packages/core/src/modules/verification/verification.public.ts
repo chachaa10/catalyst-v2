@@ -86,6 +86,33 @@ export {
   decideAuthority,
 } from "./application/authority";
 
+export type { AuthorityDeskHost } from "./application/ports/verification-workflow-repository";
+
+export {
+  authorityFieldLimits,
+  authorityFieldValues,
+  authorityValueLimitFor,
+} from "./domain/authority-policy";
+
+export type { AuthorityField } from "./domain/authority-policy";
+
+export { verificationRejectionCategories } from "./domain/rejection-policy";
+
+export type { VerificationRejectionCategory } from "./domain/rejection-policy";
+
+export {
+  authorityDecisionSchema,
+  authorityEmailVerificationSchema,
+  authorityFieldSchema,
+  authorityRequestSchema,
+} from "./verification.contract";
+
+export type {
+  AuthorityDecisionInput,
+  AuthorityEmailVerificationInput,
+  AuthorityRequestInput,
+} from "./verification.contract";
+
 export {
   registrationLabels,
   enqueueProposal,

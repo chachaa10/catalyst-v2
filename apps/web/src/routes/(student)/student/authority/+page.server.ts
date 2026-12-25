@@ -2,9 +2,11 @@ import { Buffer } from "node:buffer";
 
 import {
   authorityDesk,
+  authorityRequestSchema,
   requestAuthority,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
+import { Option, Schema } from "effect";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
@@ -45,13 +47,29 @@ export const actions = {
       return fail(400, { message: "Choose a JPEG file up to 1.2 MB." });
     }
 
+    const decoded = Schema.decodeUnknownOption(authorityRequestSchema)({
+      company: textOf(body, "company"),
+      evidence: Buffer.from(await file.arrayBuffer()).toString("base64"),
+      field: textOf(body, "field"),
+      reason: textOf(body, "reason"),
+      value: textOf(body, "value"),
+    });
+
+    if (Option.isNone(decoded)) {
+      return fail(400, {
+        message:
+          "Check the evidence, reason and company status. The request was not saved.",
+      });
+    }
+
     const result = await runServerEffect(
       requestAuthority(actor, {
-        company: textOf(body, "company"),
-        field: textOf(body, "field"),
-        value: textOf(body, "value"),
-        reason: textOf(body, "reason"),
-        evidence: Buffer.from(await file.arrayBuffer()).toString("base64"),
+        company: decoded.value.company,
+        evidence: decoded.value.evidence,
+        field: decoded.value.field,
+        proof: decoded.value.proof ?? "",
+        reason: decoded.value.reason,
+        value: decoded.value.value,
       })
     );
 

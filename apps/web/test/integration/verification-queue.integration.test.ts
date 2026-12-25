@@ -1354,7 +1354,13 @@ describe("claims, protected changes and replacement", () => {
     );
 
     const rejectedResult = await run(
-      decideAuthority(first, rejected, "reject", "Registry mismatch")
+      decideAuthority(
+        first,
+        rejected,
+        "reject",
+        "Registry mismatch",
+        "Unverifiable business"
+      )
     );
 
     const companyAfterReject = await companyById(host.id);

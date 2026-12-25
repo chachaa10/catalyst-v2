@@ -44,6 +44,7 @@ export type { NoticeSendResult } from "./application/deliver-notices";
 export {
   queueRepresentativeNotice,
   queueStudentNotice,
+  queueTransactionalEmail,
 } from "./application/notice-outbox";
 
 export { NoticeMailer } from "./application/ports/notice-mailer";
@@ -210,6 +211,7 @@ export type {
   NoticeOutboxEvent,
   NoticeOutboxRepositoryContract,
   PendingNotification,
+  TransactionalEmailJobInput,
 } from "./application/ports/notice-outbox-repository";
 
 export { NoticeReadsRepository } from "./application/ports/notice-reads-repository";

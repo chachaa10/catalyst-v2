@@ -10,6 +10,13 @@ import { Effect } from "effect";
 
 import { resolveDuplicate } from "./workflow-duplicates";
 import {
+  authorityDesk,
+  authorityReview,
+  decideAuthority,
+  issueAuthorityEmail,
+  requestAuthority,
+} from "./workflow-authority";
+import {
   adminVerificationAssignments,
   isVerificationEvidence,
   submitVerification,
@@ -74,6 +81,9 @@ export const createPrismaVerificationWorkflowRepository = () =>
             input.now
           )
       ),
+    authorityDesk,
+    authorityReview,
+    decideAuthority,
     isVerificationEvidence: (storageKey) =>
       onDatabase(
         "could_not_read_the_evidence_file",
@@ -110,6 +120,9 @@ export const createPrismaVerificationWorkflowRepository = () =>
       ),
     saveRegistration: (input) =>
       mapped(saveRegistration(input.actor, input.input, input.now)),
+    issueAuthorityEmail: (actor, address, now) =>
+      issueAuthorityEmail({ actor, address, now }),
+    requestAuthority,
     submitVerification: (input) =>
       onDatabase(
         "could_not_complete_the_action",

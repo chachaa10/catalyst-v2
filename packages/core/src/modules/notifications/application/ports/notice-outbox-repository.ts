@@ -27,6 +27,16 @@ export interface RetryNoticeOutcome {
   readonly notice: NotificationRow;
 }
 
+export interface TransactionalEmailJobInput {
+  readonly availableAt?: Date;
+  readonly idempotencyKey?: string;
+  readonly subject: string;
+  readonly subjectType: string;
+  readonly text: string;
+  readonly to: string;
+  readonly userId?: string;
+}
+
 export interface NoticeOutboxRepositoryContract {
   readonly claimOutboxEvents: (input: {
     limit: number;
@@ -40,6 +50,9 @@ export interface NoticeOutboxRepositoryContract {
     availableAt: Date;
     payload: NoticeOutboxPayload;
   }) => RepositoryEffect<{ id: string }>;
+  readonly enqueueTransactionalEmail: (
+    input: TransactionalEmailJobInput
+  ) => RepositoryEffect<{ id: string }>;
   readonly recordDelivery: (input: {
     error?: string | null;
     id: string;
