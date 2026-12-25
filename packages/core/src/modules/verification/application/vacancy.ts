@@ -282,14 +282,17 @@ const lockPendingReplacements = async (
     return pending;
   }
 
-  for (const row of pending) {
-    await db.$queryRaw`
-      SELECT id FROM verification_requests
-      WHERE id = ${row.id}
-      ORDER BY id
-      FOR UPDATE
-    `;
-  }
+  await Promise.all(
+    pending.map(
+      async (row) =>
+        await db.$queryRaw`
+        SELECT id FROM verification_requests
+        WHERE id = ${row.id}
+        ORDER BY id
+        FOR UPDATE
+      `
+    )
+  );
 
   return pending;
 };
