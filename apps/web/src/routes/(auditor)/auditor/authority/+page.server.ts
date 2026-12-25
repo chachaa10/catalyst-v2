@@ -4,7 +4,7 @@ import {
   decideAuthority,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 
 import {
   reviewFailure,
@@ -16,6 +16,13 @@ import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const authorityLabels = {
+  category: "rejection category",
+  decision: "decision",
+  reason: "decision reason",
+  reference: "request reference",
+} as const;
 
 export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(locals.session, "auditor");
@@ -58,28 +65,28 @@ export const actions = {
     const reference =
       textOf(body, "reference") || (url.searchParams.get("reference") ?? "");
 
-    const decoded = Schema.decodeOption(authorityDecisionSchema)({
-      category: textOf(body, "category") || undefined,
-      decision: action,
-      reason,
-      reference,
-    });
+    const decoded = await runServerEffect(
+      Schema.decodeEffect(authorityDecisionSchema)({
+        category: textOf(body, "category") || undefined,
+        decision: action,
+        reason,
+        reference,
+      })
+    );
 
-    if (Option.isNone(decoded)) {
-      const message = "Select a decision and write the reason.";
-
-      return fail(400, {
-        error: message,
-        fieldErrors: {},
-        message,
-      });
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, authorityLabels);
     }
 
     const review = await runServerEffect(
       authorityReview(actor, decoded.value.reference)
     );
 
-    if (!review.ok || !review.value) {
+    if (!review.ok) {
+      return reviewFailure(review.error, authorityLabels);
+    }
+
+    if (!review.value) {
       const message = "Claim this request before reviewing it.";
 
       return fail(403, {
@@ -100,7 +107,7 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, authorityLabels);
     }
 
     if (!result.value) {

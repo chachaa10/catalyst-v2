@@ -1,5 +1,3 @@
-import { Buffer } from "node:buffer";
-
 import {
   registrationDecisionSchema,
   registrationReview,
@@ -13,13 +11,37 @@ import {
 import { error, fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { reviewNoteAction } from "#lib/features/company/verification/review-feedback.server.ts";
+import {
+  reviewFailure,
+  reviewNoteAction,
+} from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
+import { readFileUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const decisionLabels = {
+  ...registrationLabels,
+  action: "decision",
+  category: "rejection category",
+  confirmed: "confirmation",
+  evidence: "supporting evidence",
+  feedback: "feedback",
+  notes: "internal notes",
+  reference: "registration request",
+  revision: "registration version",
+  source: "official source",
+  summary: "decision summary",
+} as const;
+
+const duplicateLabels = {
+  candidateCompanyId: "company match",
+  reason: "resolution note",
+  reference: "registration request",
+  status: "resolution",
+} as const;
 
 export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(locals.session, "auditor");
@@ -45,16 +67,6 @@ export const load = (async ({ locals, url }) => {
   };
 }) satisfies PageServerLoad;
 
-const failureForm = (cause: unknown) => {
-  const failure = diagnose(cause);
-
-  return fail(failure.status ?? 500, {
-    error: failure.message,
-    fieldErrors: failure.fieldErrors ?? {},
-    message: failure.message,
-  });
-};
-
 const resolveDuplicateForm = async (
   actor: Parameters<typeof resolveDuplicate>[0],
   body: FormData
@@ -69,13 +81,13 @@ const resolveDuplicateForm = async (
   );
 
   if (!decoded.ok) {
-    return failureForm(decoded.error);
+    return reviewFailure(decoded.error, duplicateLabels);
   }
 
   const result = await runServerEffect(resolveDuplicate(actor, decoded.value));
 
   if (!result.ok) {
-    return failureForm(result.error);
+    return reviewFailure(result.error, duplicateLabels);
   }
 
   if (!result.value) {
@@ -124,10 +136,15 @@ export const actions = {
     }
 
     const reference = textOf(body, "reference");
-    const upload = body.get("evidence");
 
-    if (upload instanceof File && upload.size > 1_200_000) {
-      const message = "Choose a JPEG up to 1.2 MB.";
+    const upload = await readFileUpload(body.get("evidence"), {
+      allowedTypes: null,
+      maxBytes: 1_200_000,
+      messages: { tooLarge: "Choose a JPEG up to 1.2 MB." },
+    });
+
+    if (upload.problem !== undefined) {
+      const message = upload.problem;
 
       return fail(400, {
         error: message,
@@ -136,10 +153,7 @@ export const actions = {
       });
     }
 
-    const evidence =
-      upload instanceof File
-        ? Buffer.from(await upload.arrayBuffer()).toString("base64")
-        : "";
+    const evidence = upload.file?.base64 ?? "";
 
     const decoded = await runServerEffect(
       Schema.decodeEffect(registrationDecisionSchema)({
@@ -159,7 +173,7 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return failureForm(decoded.error);
+      return reviewFailure(decoded.error, decisionLabels);
     }
 
     const result = await runServerEffect(
@@ -167,7 +181,7 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failureForm(result.error);
+      return reviewFailure(result.error, decisionLabels);
     }
 
     if (!result.value) {

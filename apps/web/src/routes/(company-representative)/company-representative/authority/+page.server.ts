@@ -1,5 +1,3 @@
-import { Buffer } from "node:buffer";
-
 import {
   authorityDesk,
   authorityEmailVerificationSchema,
@@ -8,14 +6,25 @@ import {
   requestAuthority,
 } from "@catalyst-v2/core/verification";
 import { error, fail } from "@sveltejs/kit";
-import { Option, Schema } from "effect";
+import { Schema } from "effect";
 
 import { reviewFailure } from "#lib/features/company/verification/review-feedback.server.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
+import { readImageUpload } from "#lib/server/upload.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
+
+const authorityLabels = {
+  address: "new account email",
+  company: "company",
+  evidence: "supporting evidence",
+  field: "detail to correct",
+  proof: "verification code",
+  reason: "reason",
+  value: "proposed value",
+} as const;
 
 export const load = (async ({ locals, url }) => {
   const { actor, account } = await loadRoleHome(
@@ -48,26 +57,21 @@ export const actions = {
     const body = await request.formData();
 
     if (body.get("intent") === "verify") {
-      const decoded = Schema.decodeOption(authorityEmailVerificationSchema)({
-        address: textOf(body, "address"),
-      });
+      const decoded = await runServerEffect(
+        Schema.decodeEffect(authorityEmailVerificationSchema)({
+          address: textOf(body, "address"),
+        })
+      );
 
-      if (Option.isNone(decoded)) {
-        const message =
-          "Check the new email address and wait one minute before retrying.";
-
-        return fail(400, {
-          error: message,
-          fieldErrors: { address: message },
-          message,
-        });
+      if (!decoded.ok) {
+        return reviewFailure(decoded.error, authorityLabels);
       }
 
       const to = decoded.value.address.toLowerCase();
       const issued = await runServerEffect(issueAuthorityEmail(actor, to));
 
       if (!issued.ok) {
-        return reviewFailure(issued.error);
+        return reviewFailure(issued.error, authorityLabels);
       }
 
       if (issued.value === null) {
@@ -87,15 +91,19 @@ export const actions = {
       };
     }
 
-    const file = body.get("evidence");
+    const upload = await readImageUpload(body.get("evidence"), {
+      acceptedTypes: ["image/jpeg"],
+      maxBytes: 1_200_000,
+      messages: {
+        missing: "Choose a JPEG file up to 1.2 MB.",
+        tooLarge: "Choose a JPEG file up to 1.2 MB.",
+        type: "Choose a JPEG file up to 1.2 MB.",
+      },
+      required: true,
+    });
 
-    if (
-      !(file instanceof File) ||
-      file.type !== "image/jpeg" ||
-      file.size > 1_200_000 ||
-      file.size === 0
-    ) {
-      const message = "Choose a JPEG file up to 1.2 MB.";
+    if (upload.problem !== undefined || upload.file === undefined) {
+      const message = upload.problem ?? "Choose a JPEG file up to 1.2 MB.";
 
       return fail(400, {
         error: message,
@@ -104,20 +112,19 @@ export const actions = {
       });
     }
 
-    const decoded = Schema.decodeUnknownOption(authorityRequestSchema)({
-      company: textOf(body, "company"),
-      evidence: Buffer.from(await file.arrayBuffer()).toString("base64"),
-      field: textOf(body, "field"),
-      proof: textOf(body, "proof"),
-      reason: textOf(body, "reason"),
-      value: textOf(body, "value"),
-    });
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(authorityRequestSchema)({
+        company: textOf(body, "company"),
+        evidence: upload.file.base64,
+        field: textOf(body, "field"),
+        proof: textOf(body, "proof"),
+        reason: textOf(body, "reason"),
+        value: textOf(body, "value"),
+      })
+    );
 
-    if (Option.isNone(decoded)) {
-      const message =
-        "Check the evidence, reason and company status. The request was not saved.";
-
-      return fail(400, { error: message, fieldErrors: {}, message });
+    if (!decoded.ok) {
+      return reviewFailure(decoded.error, authorityLabels);
     }
 
     const result = await runServerEffect(
@@ -132,7 +139,7 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return reviewFailure(result.error);
+      return reviewFailure(result.error, authorityLabels);
     }
 
     if (result.value === null) {
