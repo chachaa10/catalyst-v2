@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { Prisma } from "@catalyst-v2/db/generated";
 import {
   noticeContentOf,
   studentNoticeTemplates,
@@ -283,12 +282,14 @@ const lockPendingReplacements = async (
     return pending;
   }
 
-  await db.$queryRaw`
-    SELECT id FROM verification_requests
-    WHERE id IN (${Prisma.join(pending.map((row) => row.id))})
-    ORDER BY id
-    FOR UPDATE
-  `;
+  for (const row of pending) {
+    await db.$queryRaw`
+      SELECT id FROM verification_requests
+      WHERE id = ${row.id}
+      ORDER BY id
+      FOR UPDATE
+    `;
+  }
 
   return pending;
 };

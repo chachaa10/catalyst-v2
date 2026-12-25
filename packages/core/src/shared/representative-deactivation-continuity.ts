@@ -1,5 +1,7 @@
-import { RepresentativeDeactivationContinuity } from "@core/modules/identity/application/ports/representative-deactivation-continuity";
-import { identityDatabaseError } from "@core/modules/identity/identity.public";
+import {
+  identityDatabaseError,
+  RepresentativeDeactivationContinuity,
+} from "@core/modules/identity/identity.public";
 import { vacateRepresentativeWith } from "@core/modules/verification/verification.public";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Layer } from "effect";

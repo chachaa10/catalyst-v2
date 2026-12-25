@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import {
   companyEvidenceCurrentAt,
   evidenceCorrectionEnd,
@@ -137,7 +136,9 @@ const scope = async (db: DatabaseClient, actor: Actor) => {
     return null;
   }
 
-  const repWhere: Prisma.CompanyWhereInput = {
+  const repWhere: NonNullable<
+    NonNullable<Parameters<DatabaseClient["company"]["findMany"]>[0]>["where"]
+  > = {
     AND: [
       {
         OR: [
