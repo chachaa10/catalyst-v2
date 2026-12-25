@@ -148,6 +148,47 @@ export const resolveDuplicateSchema = Schema.Struct({
   status: Schema.Literals(["confirmed", "dismissed"]),
 });
 
+const registrationRevisionSchema = Schema.Union([
+  Schema.Finite,
+  Schema.FiniteFromString,
+]);
+
+export const registrationSubmissionSchema = Schema.Struct({
+  declared: Schema.optional(Schema.Boolean),
+  draft: Schema.optional(Schema.Boolean),
+  fields: Schema.Record(Schema.String, Schema.String),
+  reference: Schema.optional(Schema.String),
+  revision: Schema.optional(registrationRevisionSchema),
+  search: Schema.optional(Schema.String),
+});
+
+export const registrationDecisionSchema = Schema.Struct({
+  action: Schema.Literals(["approve", "revision", "reject"]),
+  category: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(80)))
+  ),
+  confirmed: Schema.Boolean,
+  evidence: Schema.optional(Schema.String),
+  feedback: Schema.Record(Schema.String, Schema.String),
+  notes: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(4000)))
+  ),
+  reference: Schema.NonEmptyString,
+  revision: registrationRevisionSchema,
+  source: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))
+  ),
+  summary: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(2000)))
+  ),
+});
+
+export const registrationPreviewQuerySchema = Schema.Struct({
+  item: Schema.Literals(["business", "authority"]),
+  reference: Schema.NonEmptyString,
+  revision: registrationRevisionSchema,
+});
+
 export type SubmitCompanyRegistrationPayload = Schema.Schema.Type<
   typeof submitCompanyRegistrationSchema
 >;
@@ -193,6 +234,7 @@ export const vacateRepresentativeSchema = Schema.Struct({
 
 export type VacateRepresentativeInput = Schema.Schema.Type<
   typeof vacateRepresentativeSchema
+>;
 
 export const evidenceRuleSchema = Schema.Struct({
   alternatives: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))),
@@ -284,4 +326,16 @@ export type EvidenceSubmissionPayload = Schema.Schema.Type<
 
 export type EvidenceDecisionPayload = Schema.Schema.Type<
   typeof evidenceDecisionSchema
+>;
+
+export type RegistrationSubmissionPayload = Schema.Schema.Type<
+  typeof registrationSubmissionSchema
+>;
+
+export type RegistrationDecisionPayload = Schema.Schema.Type<
+  typeof registrationDecisionSchema
+>;
+
+export type RegistrationPreviewQuery = Schema.Schema.Type<
+  typeof registrationPreviewQuerySchema
 >;

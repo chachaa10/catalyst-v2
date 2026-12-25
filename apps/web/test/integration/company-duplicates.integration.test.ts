@@ -277,7 +277,7 @@ describe("company duplicate review", () => {
     }).toMatchObject({
       auditActor: true,
       auditReason: "Same business address and evidence",
-      duplicateStatus: "draft",
+      duplicateStatus: "pending_verification",
       mergedInto: [null, null],
       originalReps: 1,
       originalStatus: "verified",
@@ -414,7 +414,7 @@ describe("company duplicate review", () => {
     }).toStrictEqual({
       confirmed: true,
       duplicateReps: 0,
-      duplicateStatus: "draft",
+      duplicateStatus: "pending_verification",
       noticesAdded: 1,
       originalReps: 1,
     });
@@ -467,9 +467,8 @@ describe("company duplicate review", () => {
       },
     });
 
-    const queued = await db.$transaction(
-      async (tx) =>
-        await enqueueProposal(tx, student, reference, company.id, image(1))
+    const queued = await run(
+      enqueueProposal(student, reference, company.id, image(1))
     );
 
     const queue = await run(verificationQueue(first, { view: "unassigned" }));
@@ -747,10 +746,10 @@ describe("company duplicate review", () => {
       resolved,
       secondStatus: secondAfter.status,
     }).toStrictEqual({
-      firstStatus: "draft",
+      firstStatus: "pending_verification",
       reps: 0,
       resolved: true,
-      secondStatus: "draft",
+      secondStatus: "pending_verification",
     });
   });
 

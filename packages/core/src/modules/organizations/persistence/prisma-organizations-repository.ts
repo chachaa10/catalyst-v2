@@ -850,18 +850,22 @@ const lifecycleCompanyWhere = (ref: string, institutionId: string | null) => {
   const byId: Prisma.CompanyWhereInput =
     numeric === null ? { slug: ref } : { OR: [{ slug: ref }, { id: numeric }] };
 
+  const notDraft: Prisma.CompanyWhereInput = {
+    status: { not: "draft" },
+  };
+
   if (institutionId === null) {
-    return byId;
+    return { AND: [byId, notDraft] };
   }
 
   const institution = toBigIntId(institutionId);
 
-  const institutionWhere =
+  const institutionWhere: Prisma.CompanyWhereInput =
     institution === null
       ? { institution: { slug: institutionId } }
       : { institutionId: institution };
 
-  return { AND: [byId, institutionWhere] };
+  return { AND: [byId, institutionWhere, notDraft] };
 };
 
 const companyRuleMatchesOrganization = (
@@ -1920,7 +1924,7 @@ const lifecycleWhereFor = (status: CompanyLifecycleState) => {
   if (status === "pending_verification") {
     return {
       archivedAt: null,
-      status: { in: ["pending_verification", "draft"] },
+      status: "pending_verification",
     } satisfies Prisma.CompanyWhereInput;
   }
 
@@ -1931,7 +1935,7 @@ const listCompanyLifecycleRows = async (
   db: DatabaseClient,
   input: Parameters<OrganizationsRepositoryPort["listCompanyLifecycle"]>[0]
 ) => {
-  const where: Prisma.CompanyWhereInput = {};
+  const where: Prisma.CompanyWhereInput = { status: { not: "draft" } };
 
   if (input.status !== undefined) {
     Object.assign(where, lifecycleWhereFor(input.status));

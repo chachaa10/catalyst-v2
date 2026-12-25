@@ -20,11 +20,17 @@ import {
   publicCompanyOption,
   supervisorContactOf,
 } from "@core/modules/placements/domain/external-registration";
+import {
+  enqueueProposal,
+  withdrawProposal,
+} from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
+import { toBigIntId } from "@core/shared/keys";
 import { Effect, Predicate } from "effect";
 
 import {
   placementConflictError,
+  placementDatabaseError,
   placementForbiddenError,
   placementNotFoundError,
   placementValidationError,
@@ -1317,12 +1323,37 @@ export const createExternalRegistrationServiceWith = (
 
         return yield* commitPlacementWrite(
           "submit_registration",
-          repo.submitRequest({
-            business: input.business ?? "",
-            actor: input.actor,
-            metadata,
-            notes: detail.notes,
-            requestSlug: detail.slug,
+          Effect.gen(function* submitRegistrationWithVerification() {
+            const outcome = yield* repo.submitRequest({
+              business: input.business ?? "",
+              actor: input.actor,
+              metadata,
+              notes: detail.notes,
+              requestSlug: detail.slug,
+            });
+
+            const { value } = outcome;
+
+            if (value.pendingProposal !== null) {
+              const enqueued = yield* enqueueProposal(
+                input.actor,
+                value.pendingProposal.reference,
+                BigInt(value.pendingProposal.companyId),
+                input.business ?? ""
+              ).pipe(
+                Effect.mapError((cause) =>
+                  placementDatabaseError("submit_registration", cause)
+                )
+              );
+
+              if (!enqueued) {
+                return yield* placementValidationError(
+                  "external_host_evidence_required"
+                );
+              }
+            }
+
+            return { ...outcome, value };
           })
         );
       }),
@@ -1337,10 +1368,24 @@ export const createExternalRegistrationServiceWith = (
 
         return yield* commitPlacementWrite(
           "withdraw_request",
-          repo.withdrawRequest({
-            actor: input.actor,
-            reason: input.reason,
-            requestSlug: input.requestId,
+          Effect.gen(function* withdrawWithVerification() {
+            const outcome = yield* repo.withdrawRequest({
+              actor: input.actor,
+              reason: input.reason,
+              requestSlug: input.requestId,
+            });
+
+            const applicantId = toBigIntId(input.actor.userId);
+
+            if (applicantId !== null) {
+              yield* withdrawProposal(applicantId, input.requestId).pipe(
+                Effect.mapError((cause) =>
+                  placementDatabaseError("withdraw_request", cause)
+                )
+              );
+            }
+
+            return outcome;
           })
         );
       }),
