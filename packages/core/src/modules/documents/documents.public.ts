@@ -26,6 +26,7 @@ export type {
 
 export {
   authorizePrivateUpload,
+  checkStoredFileAccess,
   openPrivateFile,
   recordCheckedUpload,
   recordUpload,

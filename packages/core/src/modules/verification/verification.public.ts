@@ -31,6 +31,14 @@ export {
 } from "./application/queue";
 
 export {
+  authorityDesk,
+  issueAuthorityEmail,
+  requestAuthority,
+  authorityReview,
+  decideAuthority,
+} from "./application/authority";
+
+export {
   registrationLabels,
   registrationDesk,
   saveRegistration,

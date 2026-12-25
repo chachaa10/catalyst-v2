@@ -26,6 +26,14 @@ export const listMemberships = Effect.fn("organizations.listMemberships")(
           : null,
       targetType: "membership",
     });
+
+    if (
+      input.actor.role === "company_representative" &&
+      (companyId === undefined || companyId.length === 0)
+    ) {
+      return [];
+    }
+
     const repository = yield* OrganizationsRepository;
 
     const query: Parameters<typeof repository.listMemberships>[0] = {

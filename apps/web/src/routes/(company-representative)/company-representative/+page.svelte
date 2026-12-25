@@ -32,6 +32,7 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={Building02Icon}>
+ <Button href={resolve('company-representative/authority')}>Company claims and changes</Button>
  <Button href={resolve('company-representative/registration')}>Company registration</Button>
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />

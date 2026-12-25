@@ -26,6 +26,14 @@ export const listCompanies = Effect.fn("organizations.listCompanies")(
           : null,
       targetType: "company",
     });
+
+    if (
+      input.actor.role === "company_representative" &&
+      (companyId === undefined || companyId.length === 0)
+    ) {
+      return [];
+    }
+
     const repository = yield* OrganizationsRepository;
 
     const query: Parameters<typeof repository.listCompanies>[0] = {

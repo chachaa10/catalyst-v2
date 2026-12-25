@@ -220,6 +220,16 @@ const toCompanyDetail = (recordInput: CompanyRecord) =>
     )
   );
 
+const internalCompanySelect = {
+  ...companySelect,
+  _count: {
+    select: {
+      placements: { where: { source: "internal", externalRequestId: null } },
+      postings: true,
+    },
+  },
+} as const;
+
 const companyWhereFor: (viewer: {
   role: string;
   userId: string;
@@ -941,7 +951,11 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             student: { select: { name: true } },
           },
           orderBy: { confirmedAt: "desc" },
-          where: { company: { slug: input.companyId } },
+          where: {
+            company: { slug: input.companyId },
+            source: "internal",
+            externalRequestId: null,
+          },
         });
 
         const rows = Result.all(
@@ -1072,7 +1086,10 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
     getCompany: (id, viewer) =>
       dbResultCall("read_company", async () => {
         const record = await db.company.findFirst({
-          select: companySelect,
+          select:
+            viewer.role === "company_representative"
+              ? internalCompanySelect
+              : companySelect,
           where: { ...companyWhereFor(viewer), archivedAt: null, slug: id },
         });
 
@@ -1087,7 +1104,10 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
       dbResultCall("read_companies", async () => {
         const rows = await db.company.findMany({
           orderBy: { registeredName: "asc" },
-          select: companySelect,
+          select:
+            query.companyId === undefined
+              ? companySelect
+              : internalCompanySelect,
           where: companiesWhere(query),
         });
 

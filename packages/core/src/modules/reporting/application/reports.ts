@@ -22,6 +22,7 @@ import type {
 import { ReportingRepository } from "./ports/reporting-repository";
 import {
   reportingDatabaseError,
+  reportingForbiddenError,
   reportingNotFoundError,
 } from "./reporting-errors";
 import { authorizeReporting } from "./transaction";
@@ -58,6 +59,39 @@ export type ReportResult =
       updatedAt: string | null;
     };
 
+const companyReportSlugs = new Set<string>([
+  "company-engagement",
+  "student-progress",
+]);
+
+const scopedReportFilter = (
+  actor: Actor,
+  filter: ReportFilter,
+  slug: string
+) => {
+  if (actor.role !== "company_representative") {
+    return filter;
+  }
+
+  if (
+    actor.scopeType !== "company" ||
+    actor.scopeId === null ||
+    actor.scopeId === ""
+  ) {
+    return null;
+  }
+
+  if (!companyReportSlugs.has(slug)) {
+    return null;
+  }
+
+  return {
+    ...filter,
+    companyId: actor.scopeId,
+    internalOnly: true,
+  } satisfies ReportFilter;
+};
+
 const guardRead = (input: {
   action: "export" | "read";
   actor: Actor;
@@ -84,10 +118,16 @@ export const readReport = Effect.fn("reporting.readReport")(
       return yield* reportingNotFoundError("report_not_found");
     }
 
+    const filter = scopedReportFilter(input.actor, input.filter, input.slug);
+
+    if (filter === null) {
+      return yield* reportingForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* ReportingRepository;
 
     if (input.slug === "admin-global") {
-      const global = yield* repository.readAdminGlobal(input.filter);
+      const global = yield* repository.readAdminGlobal(filter);
 
       const rows: ReportRow[] = [
         {
@@ -137,13 +177,13 @@ export const readReport = Effect.fn("reporting.readReport")(
     let page: ReportTablePage;
 
     if (input.slug === "student-progress") {
-      page = yield* repository.listStudentProgress(input.filter);
+      page = yield* repository.listStudentProgress(filter);
     } else if (input.slug === "company-engagement") {
-      page = yield* repository.listCompanyEngagement(input.filter);
+      page = yield* repository.listCompanyEngagement(filter);
     } else if (input.slug === "adviser-workload") {
-      page = yield* repository.listAdviserWorkload(input.filter);
+      page = yield* repository.listAdviserWorkload(filter);
     } else {
-      page = yield* repository.listAccreditationCompliance(input.filter);
+      page = yield* repository.listAccreditationCompliance(filter);
     }
 
     return {
@@ -165,7 +205,14 @@ export const listReportSummaries = Effect.fn("reporting.listReportSummaries")(
     });
     const summaries: ReportSummary[] = [];
 
-    for (const definition of reportDefinitions) {
+    const definitions =
+      input.actor.role === "company_representative"
+        ? reportDefinitions.filter((definition) =>
+            companyReportSlugs.has(definition.slug)
+          )
+        : reportDefinitions;
+
+    for (const definition of definitions) {
       const result = yield* readReport({
         actor: input.actor,
         filter: input.filter,

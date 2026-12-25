@@ -79,7 +79,7 @@ const incomplete = (fields: Fields) =>
   fields["declaration"] !== "Confirmed" ||
   branches(fields).length === 0;
 
-const preview = (value: string) =>
+export const preview = (value: string) =>
   Effect.try(() => {
     const { data, width, height } = jpeg.decode(Buffer.from(value, "base64"), {
       useTArray: true,

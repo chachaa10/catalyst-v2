@@ -32,6 +32,8 @@ const unusedRepository = {
     Effect.die("unexpected expired file list"),
   listLibrary: () => Effect.die("unexpected library list"),
   resolveAccess: () => Effect.die("unexpected access check"),
+  resolveAccessByStorageKey: () =>
+    Effect.die("unexpected storage key access check"),
   resolveUploadOwner: () => Effect.die("unexpected upload owner check"),
   sumStoredBytes: Effect.die("unexpected stored bytes sum"),
 } satisfies DocumentsRepositoryContract;
