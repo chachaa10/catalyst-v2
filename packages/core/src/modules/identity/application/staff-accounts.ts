@@ -4,7 +4,10 @@ import {
   reasonMaxLength,
   reasonMinLength,
 } from "@core/modules/identity/domain/staff";
-import type { StaffRole } from "@core/modules/identity/domain/staff";
+import type {
+  StaffAccountDetail,
+  StaffRole,
+} from "@core/modules/identity/domain/staff";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { Data, Effect } from "effect";
@@ -17,6 +20,7 @@ import {
 } from "./identity-errors";
 import { recordIdentityAudits } from "./identity-event-recording";
 import { AdviserDeactivationGuard } from "./ports/adviser-deactivation-guard";
+import { AuditorDeactivationContinuity } from "./ports/auditor-deactivation-continuity";
 import { IdentityRepository } from "./ports/identity-repository";
 import { inIdentityAdminLimitTransaction } from "./transaction";
 
@@ -30,6 +34,56 @@ class AdviserDeactivationBlockedError extends Data.TaggedError(
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const ensureStaffDeactivationAllowed = (account: StaffAccountDetail) =>
+  Effect.gen(function* ensureStaffDeactivationAllowedEffect() {
+    const repository = yield* IdentityRepository;
+
+    if (account.roles.includes("admin")) {
+      const admins = yield* repository.countActiveAdmins;
+
+      if (admins <= 1) {
+        return yield* identityConflictError(
+          "you_cannot_deactivate_the_last_active_admin"
+        );
+      }
+    }
+
+    if (account.roles.includes("auditor") && account.state === "active") {
+      const auditors = yield* repository.countActiveAuditors;
+
+      if (auditors <= 1) {
+        return yield* identityConflictError(
+          "you_cannot_deactivate_the_last_active_auditor"
+        );
+      }
+    }
+
+    return true;
+  });
+
+const completeAuditorDeactivation = (input: {
+  account: StaffAccountDetail;
+  actorId: string;
+  reason: string;
+}) =>
+  Effect.gen(function* completeAuditorDeactivationEffect() {
+    const repository = yield* IdentityRepository;
+    const continuity = yield* AuditorDeactivationContinuity;
+
+    const release = yield* continuity.releaseWorkFor({
+      actorId: input.actorId,
+      auditorId: input.account.id,
+    });
+
+    yield* repository.notifyAuditorDeactivation({
+      auditorId: input.account.id,
+      name: input.account.name,
+      reason: input.reason,
+      released: release.released,
+      waitingRevisions: release.waitingRevisions,
+    });
+  });
 
 export interface InviteStaffInput {
   releaseAt?: Date | undefined;
@@ -192,15 +246,19 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
     return yield* inIdentityAdminLimitTransaction(
       "could_not_change_the_account",
       Effect.gen(function* deactivateAccountTransaction() {
-        if (account.roles.includes("admin")) {
-          const admins = yield* repository.countActiveAdmins;
+        const current = yield* repository.getStaffAccount(input.userId);
 
-          if (admins <= 1) {
-            return yield* identityConflictError(
-              "you_cannot_deactivate_the_last_active_admin"
-            );
-          }
+        if (!current) {
+          return yield* identityNotFoundError("account_not_found");
         }
+
+        if (current.deactivatedAt) {
+          return yield* identityConflictError(
+            "this_account_is_already_deactivated"
+          );
+        }
+
+        yield* ensureStaffDeactivationAllowed(current);
 
         const outcome = yield* repository.setAccountActive({
           active: false,
@@ -214,6 +272,14 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
           outcome.auditEvents,
           "could_not_change_the_account"
         );
+
+        if (current.roles.includes("auditor")) {
+          yield* completeAuditorDeactivation({
+            account: current,
+            actorId: input.actor.userId,
+            reason,
+          });
+        }
 
         return { active: false, userId: input.userId };
       })

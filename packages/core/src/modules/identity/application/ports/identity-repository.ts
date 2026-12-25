@@ -127,6 +127,14 @@ export interface IdentityRepositoryContract {
     userId: string
   ) => Effect.Effect<StaffAccountDetail | null, IdentityError>;
   readonly countActiveAdmins: Effect.Effect<number, IdentityError>;
+  readonly countActiveAuditors: Effect.Effect<number, IdentityError>;
+  readonly notifyAuditorDeactivation: (input: {
+    auditorId: string;
+    name: string;
+    reason: string;
+    released: number;
+    waitingRevisions: number;
+  }) => Effect.Effect<void, IdentityError>;
   readonly hasUserWithEmail: (
     email: string
   ) => Effect.Effect<boolean, IdentityError>;

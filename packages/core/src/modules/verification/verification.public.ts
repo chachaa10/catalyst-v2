@@ -22,6 +22,20 @@ export type {
   VerificationValidationReason,
 } from "./application/verification-errors";
 
+export type {
+  AdminVerificationAssignmentRow,
+  AdminVerificationAssignments,
+} from "./application/queue";
+
+export {
+  adminVerificationAssignments,
+  isVerificationEvidence,
+  submitVerification,
+  verificationQueue,
+  updateVerification,
+  sweepVerification,
+} from "./application/queue";
+
 export {
   decideEvidence,
   defineEvidenceRule,
@@ -57,14 +71,6 @@ export {
 export type { EvidenceObligationFacts } from "./domain/evidence";
 
 export {
-  isVerificationEvidence,
-  submitVerification,
-  verificationQueue,
-  updateVerification,
-  sweepVerification,
-} from "./application/queue";
-
-export {
   authorityDesk,
   issueAuthorityEmail,
   requestAuthority,
@@ -85,6 +91,7 @@ export {
   registrationPreview,
   decideRegistration,
   rejectionCategories,
+  resolveDuplicate,
 } from "./application/registration";
 
 export { assignCase } from "./application/assign-case";
@@ -154,6 +161,26 @@ export type {
 } from "./domain/recruitment-review";
 
 export {
+  duplicateReasonLabels,
+  duplicateReasons,
+  duplicateResolutionStatuses,
+  duplicateReviewStatusLabels,
+  duplicateReviewStatuses,
+} from "./domain/duplicate-review";
+
+export type {
+  DuplicateInput,
+  DuplicateReason,
+  DuplicateResolutionStatus,
+  DuplicateReviewStatus,
+} from "./domain/duplicate-review";
+
+export type {
+  DuplicateComparison,
+  DuplicateComparisonCandidate,
+} from "./application/duplicates";
+
+export {
   canAssignRequest,
   canClaimRequest,
   canDecideRequest,
@@ -188,6 +215,7 @@ export type {
   DecideReviewRequestPayload,
   ReassignCaseInput,
   ReopenCaseInput,
+  ResolveDuplicateInput,
   ReviewRequestQuery,
   SubmitCompanyRegistrationPayload,
   SubmitRepresentativeEvidencePayload,
@@ -202,6 +230,7 @@ export {
   recruitmentReviewKindSchema,
   recruitmentSubmissionStatusSchema,
   reviewRequestQuerySchema,
+  resolveDuplicateSchema,
   submitCompanyRegistrationSchema,
   submitRepresentativeEvidenceSchema,
 } from "./verification.contract";

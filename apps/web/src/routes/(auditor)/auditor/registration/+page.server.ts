@@ -6,6 +6,7 @@ import {
   proposalLabels,
   decideRegistration,
   rejectionCategories,
+  resolveDuplicate,
 } from "@catalyst-v2/core/verification";
 import { error, fail, redirect } from "@sveltejs/kit";
 
@@ -39,10 +40,57 @@ export const load = (async ({ locals, url }) => {
   };
 }) satisfies PageServerLoad;
 
+const resolveDuplicateForm = async (
+  actor: Parameters<typeof resolveDuplicate>[0],
+  body: FormData
+) => {
+  const reference = textOf(body, "reference");
+  const status = body.get("status");
+
+  if (status !== "confirmed" && status !== "dismissed") {
+    return fail(400, { message: "Choose one duplicate resolution." });
+  }
+
+  const result = await runServerEffect(
+    resolveDuplicate(actor, {
+      candidateCompanyId: textOf(body, "candidateCompanyId"),
+      reason: textOf(body, "reason"),
+      reference,
+      status,
+    })
+  );
+
+  if (!result.ok) {
+    console.error(result.error);
+
+    return fail(500, {
+      message: "Could not resolve the duplicate. Try again.",
+    });
+  }
+
+  if (!result.value) {
+    return fail(409, {
+      message: "Check your assignment and the duplicate candidate.",
+    });
+  }
+
+  return {
+    duplicateMessage:
+      status === "confirmed"
+        ? `Duplicate confirmed for ${reference}. Both company records remain separate.`
+        : `Marked as separate from ${reference}.`,
+  };
+};
+
 export const actions = {
   default: async ({ locals, request, cookies }) => {
     const { actor } = await loadRoleHome(locals.session, "auditor");
     const body = await request.formData();
+
+    if (body.get("intent") === "resolveDuplicate") {
+      return await resolveDuplicateForm(actor, body);
+    }
+
     const action = body.get("decision");
 
     if (

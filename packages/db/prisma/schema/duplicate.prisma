@@ -1,0 +1,26 @@
+enum DuplicateReviewStatus {
+  possible  @map("possible")
+  confirmed @map("confirmed")
+  dismissed @map("dismissed")
+}
+
+model CompanyDuplicateReview {
+  id                 BigInt                @id @default(autoincrement())
+  institutionId      BigInt                @map("institution_id")
+  reference          String                @map("reference")
+  companyId          BigInt                @map("company_id")
+  candidateCompanyId BigInt                @map("candidate_company_id")
+  status             DuplicateReviewStatus @default(possible)
+  reasons            String[]
+  reason             String?
+  resolvedById       BigInt?               @map("resolved_by_id")
+  resolvedAt         DateTime?             @map("resolved_at") @db.Timestamptz(6)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([reference, candidateCompanyId])
+  @@index([institutionId, reference])
+  @@index([companyId])
+  @@index([candidateCompanyId])
+  @@map("company_duplicate_reviews")
+}

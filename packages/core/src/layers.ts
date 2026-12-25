@@ -19,6 +19,7 @@ import { RequirementsLayer } from "./modules/requirements/requirements.layer";
 import { StudentsLayer } from "./modules/students/students.layer";
 import { VerificationLayer } from "./modules/verification/verification.layer";
 import { AdviserDeactivationGuardLive } from "./shared/adviser-deactivation-guard";
+import { AuditorDeactivationContinuityLive } from "./shared/auditor-deactivation-continuity";
 import { DatabaseService } from "./shared/database";
 import type { ResiliencePolicy } from "./shared/resilience";
 import { TransactionService } from "./shared/transaction";
@@ -56,6 +57,7 @@ export const createAppLayer = (
 
   const appLayer = Layer.mergeAll(
     AdviserDeactivationGuardLive,
+    AuditorDeactivationContinuityLive,
     notifications,
     ApplicationsLayer,
     AuditLayer,

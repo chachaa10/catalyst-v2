@@ -160,7 +160,7 @@
 			<div class="min-w-0">
 				<h2 id="access-exceptions-title" class="text-base font-semibold">Access exceptions</h2>
 				<p class="text-sm text-muted-foreground">
-					Deactivated advisers and company managers cannot sign in. Reactivate an account, or move the work it holds to a new owner.
+					Deactivated advisers and company auditors cannot sign in. Reactivate an account, or move the work it holds to a new owner.
 				</p>
 			</div>
 		</div>
