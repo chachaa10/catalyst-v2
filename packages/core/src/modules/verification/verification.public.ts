@@ -92,15 +92,13 @@ export {
   registrationPreview,
   decideRegistration,
   rejectionCategories,
-  resolveDuplicate,
 } from "./application/registration";
+
+export { resolveDuplicate } from "./application/duplicates";
 
 export { assignCase } from "./application/assign-case";
 
-export {
-  vacateRepresentative,
-  vacateRepresentativeWith,
-} from "./application/vacancy";
+export { vacateRepresentative } from "./application/vacancy";
 
 export type { RepresentativeVacancyOutcome } from "./application/vacancy";
 
@@ -188,6 +186,9 @@ export type {
 export type {
   DuplicateComparison,
   DuplicateComparisonCandidate,
+  DuplicateComparisonSide,
+  DuplicateHistoryEvent,
+  DuplicateHistoryRequest,
 } from "./application/duplicates";
 
 export {
@@ -213,8 +214,10 @@ export {
 export {
   assignCaseSchema,
   caseListQuerySchema,
+  duplicateInputSchema,
   reassignCaseSchema,
   reopenCaseSchema,
+  vacateRepresentativeSchema,
   verificationStatusSchema,
 } from "./verification.contract";
 
@@ -223,12 +226,14 @@ export type {
   AssignReviewRequestPayload,
   CaseListQuery,
   DecideReviewRequestPayload,
+  DuplicateInputPayload,
   ReassignCaseInput,
   ReopenCaseInput,
   ResolveDuplicateInput,
   ReviewRequestQuery,
   SubmitCompanyRegistrationPayload,
   SubmitRepresentativeEvidencePayload,
+  VacateRepresentativeInput,
 } from "./verification.contract";
 
 export {

@@ -1253,4 +1253,88 @@ describe("representative vacancy", () => {
       );
     });
   });
+
+  it("notifies pending offer and application students through the notice outbox and records vacancy history", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      await run(
+        sendOffer({
+          actor: world.representativeActor,
+          applicationId: world.offerApplication.slug,
+          responseDeadline: addDays(world.now, 7).toISOString(),
+        })
+      );
+
+      await run(
+        deactivateAccount({
+          actor: world.adminActor,
+          reason: "Representative left the company.",
+          userId: String(world.representative.id),
+        })
+      );
+
+      const notices = await db.notification.findMany({
+        orderBy: { id: "asc" },
+        where: {
+          recipientId: { in: [world.student.id, world.offerStudent.id] },
+        },
+      });
+
+      assert.equal(notices.length, 2);
+
+      for (const notice of notices) {
+        const title = notice.title ?? "";
+        const body = notice.body ?? "";
+
+        assert.match(title, /Recruitment paused/iu);
+        assert.doesNotMatch(body, /@vacancy\.test/u);
+        assert.doesNotMatch(body, /external|placement/iu);
+      }
+
+      const noticeIds = notices.map((notice) => notice.id);
+
+      const jobs = await db.job.findMany({
+        orderBy: { id: "asc" },
+        where: {
+          status: "pending",
+          subjectId: { in: noticeIds },
+          subjectType: "notification",
+        },
+      });
+
+      assert.equal(jobs.length, 2);
+      assert.deepEqual(
+        jobs
+          .map((job) => job.idempotencyKey ?? "")
+          .toSorted((a, b) => a.localeCompare(b)),
+        notices
+          .map((notice) => `notification:${notice.slug}`)
+          .toSorted((a, b) => a.localeCompare(b))
+      );
+
+      const vacancyAudit = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "company.representative_vacancy",
+          entityId: world.company.id,
+          entityType: "company",
+        },
+      });
+
+      const previousText = JSON.stringify(vacancyAudit.previousValues);
+      const nextText = JSON.stringify(vacancyAudit.newValues);
+
+      assert.match(
+        previousText,
+        new RegExp(`"employerUserId":"${String(world.representative.id)}"`, "u")
+      );
+      assert.match(previousText, /"recordVersion":\d+/u);
+      assert.match(previousText, /"status":"verified"/u);
+      assert.match(nextText, /"employerUserId":null/u);
+      assert.match(nextText, /"outcome":"done"/u);
+      assert.match(nextText, /"recruitment":"disabled"/u);
+      assert.match(nextText, /"status":"verified"/u);
+      assert.match(nextText, /"vacantAt":"\d{4}-\d\d-\d\dT/u);
+    });
+  });
 });

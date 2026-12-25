@@ -8,6 +8,7 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
+import { resolveDuplicate } from "./workflow-duplicates";
 import {
   adminVerificationAssignments,
   isVerificationEvidence,
@@ -16,6 +17,7 @@ import {
   updateVerification,
   verificationQueue,
 } from "./workflow-queue";
+import { vacateRepresentativeWith } from "./workflow-vacancy";
 
 const asVerificationError = (
   cause: unknown,
@@ -45,6 +47,16 @@ export const createPrismaVerificationWorkflowRepository = () =>
       onDatabase(
         "could_not_read_the_evidence_file",
         async (db) => await isVerificationEvidence(db, storageKey)
+      ),
+    resolveDuplicate: (input) =>
+      onDatabase(
+        "could_not_decide_the_request",
+        async (db) => await resolveDuplicate(db, input)
+      ),
+    vacateRepresentative: (input) =>
+      onDatabase(
+        "could_not_complete_the_action",
+        async (db) => await vacateRepresentativeWith(db, input)
       ),
     submitVerification: (input) =>
       onDatabase(

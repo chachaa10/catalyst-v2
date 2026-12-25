@@ -1,5 +1,9 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { VerificationError } from "@core/modules/verification/application/verification-errors";
+import type {
+  DuplicateReason,
+  DuplicateReviewStatus,
+} from "@core/modules/verification/domain/duplicate-review";
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -99,6 +103,52 @@ export interface AdminVerificationAssignments {
   readonly requests: readonly AdminVerificationAssignmentRow[];
 }
 
+export interface RepresentativeVacancyOutcome {
+  readonly cancelledInterviews: number;
+  readonly notifiedStudents: number;
+  readonly remindersCancelled: number;
+  readonly vacated: boolean;
+}
+
+export interface DuplicateHistoryEvent {
+  readonly action: string;
+  readonly at: string;
+}
+
+export interface DuplicateHistoryRequest {
+  readonly completedAt: string | null;
+  readonly events: readonly DuplicateHistoryEvent[];
+  readonly kind: string;
+  readonly reference: string;
+  readonly status: string;
+  readonly submittedAt: string;
+}
+
+export interface DuplicateComparisonSide {
+  readonly address: string;
+  readonly branches: readonly string[];
+  readonly companyId: string;
+  readonly history: readonly DuplicateHistoryRequest[];
+  readonly name: string;
+  readonly registrationNumber: string;
+  readonly verificationStatus?: string | null;
+  readonly verifiedAt?: string | null;
+}
+
+export interface DuplicateComparisonCandidate extends DuplicateComparisonSide {
+  readonly reason: string | null;
+  readonly reasons: readonly DuplicateReason[];
+  readonly resolvedAt: string | null;
+  readonly resolvedByName: string | null;
+  readonly status: DuplicateReviewStatus;
+  readonly statusLabel: string;
+}
+
+export interface DuplicateComparison {
+  readonly candidates: readonly DuplicateComparisonCandidate[];
+  readonly incoming: DuplicateComparisonSide;
+}
+
 export interface VerificationQueueFilters {
   readonly assigned?: string | undefined;
   readonly date?: string | undefined;
@@ -149,6 +199,20 @@ export interface VerificationWorkflowRepositoryContract {
     actor: Actor;
     search?: string | undefined;
   }) => WorkflowEffect<AdminVerificationAssignments>;
+  readonly resolveDuplicate: (input: {
+    actor: Actor;
+    candidateCompanyId: string;
+    now: Date;
+    reason?: string | undefined;
+    reference: string;
+    status: "confirmed" | "dismissed";
+  }) => WorkflowEffect<WorkflowResult<boolean>>;
+  readonly vacateRepresentative: (input: {
+    actorId: string;
+    now: Date;
+    reason: string;
+    userId: string;
+  }) => WorkflowEffect<WorkflowResult<RepresentativeVacancyOutcome>>;
   readonly isVerificationEvidence: (
     storageKey: string
   ) => WorkflowEffect<boolean>;

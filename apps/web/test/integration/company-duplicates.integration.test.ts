@@ -753,4 +753,82 @@ describe("company duplicate review", () => {
       secondStatus: "draft",
     });
   });
+
+  it("queues the duplicate notice outbox job and records old and new audit values", async () => {
+    const { first, otherRep, user } = await fixture("duplicates-outbox");
+    const verifiedRep = await user("verified-rep", "company_representative");
+
+    const original = await submitRegistration(verifiedRep);
+    await approve(first, original.reference);
+
+    const duplicate = await submitRegistration(otherRep, {
+      address: "11 Road",
+      branches: "North\nSouth",
+      companyName: "Maple Studio",
+      contactEmail: "maple@maple.test",
+      contactPhone: "55555",
+      registrationNumber: "MS999",
+    });
+
+    const company = await db.company.findFirstOrThrow({
+      where: {
+        registeredName: "Cedar Works",
+        institutionId: BigInt(first.scopeId),
+      },
+    });
+
+    await claim(first, duplicate.reference);
+
+    const resolved = await run(
+      resolveDuplicate(first, {
+        reference: duplicate.reference,
+        candidateCompanyId: String(company.id),
+        status: "confirmed",
+        reason: "Same business address and evidence",
+      })
+    );
+
+    const [audit, notice] = await Promise.all([
+      db.auditLog.findFirstOrThrow({
+        where: {
+          action: "company.duplicate.confirm",
+          entitySlug: duplicate.reference,
+        },
+      }),
+      db.notification.findFirstOrThrow({
+        where: {
+          recipientId: BigInt(otherRep.userId),
+          subjectSlug: duplicate.reference,
+        },
+      }),
+    ]);
+
+    const job = await db.job.findFirstOrThrow({
+      where: {
+        idempotencyKey: `notification:${notice.slug}`,
+        subjectType: "notification",
+      },
+    });
+
+    expect(audit.newValues).toMatchObject({
+      candidateCompanyId: String(company.id),
+      reason: "Same business address and evidence",
+      status: "confirmed",
+    });
+    expect(JSON.stringify(audit.newValues)).toContain('"companyId":"');
+    expect(audit.previousValues).toMatchObject({
+      candidateCompanyId: String(company.id),
+      reasons: ["address"],
+      status: "possible",
+    });
+    expect({
+      jobStatus: job.status,
+      jobType: job.jobType,
+      resolved,
+    }).toStrictEqual({
+      jobStatus: "pending",
+      jobType: "email_notification",
+      resolved: true,
+    });
+  });
 });

@@ -171,3 +171,26 @@ export type ReviewRequestQuery = Schema.Schema.Type<
 export type ResolveDuplicateInput = Schema.Schema.Type<
   typeof resolveDuplicateSchema
 >;
+
+export const duplicateInputSchema = Schema.Struct({
+  address: Schema.optional(Schema.String),
+  branches: Schema.optional(Schema.String),
+  companyName: Schema.optional(Schema.String),
+  contactEmail: Schema.optional(Schema.String),
+  contactPhone: Schema.optional(Schema.String),
+  registrationNumber: Schema.optional(Schema.String),
+});
+
+export type DuplicateInputPayload = Schema.Schema.Type<
+  typeof duplicateInputSchema
+>;
+
+export const vacateRepresentativeSchema = Schema.Struct({
+  actorId: Schema.String,
+  reason: Schema.String.pipe(Schema.check(Schema.isMaxLength(2000))),
+  userId: Schema.String,
+});
+
+export type VacateRepresentativeInput = Schema.Schema.Type<
+  typeof vacateRepresentativeSchema
+>;
