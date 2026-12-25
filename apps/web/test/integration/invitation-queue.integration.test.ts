@@ -503,7 +503,7 @@ describe("invitation durable queue", () => {
         })
       );
 
-      const dispatch = (at: Date, outcome: "accepted" | "quota") =>
+      const dispatch = (at: Date, outcome: "accepted" | "transient") =>
         dispatchInvitation({
           now: at,
           secret: "expiry-secret",
@@ -518,7 +518,7 @@ describe("invitation durable queue", () => {
             }),
         });
 
-      const quota = await run(dispatch(start, "quota"));
+      const transient = await run(dispatch(start, "transient"));
       const expired = await run(dispatch(now, "accepted"));
 
       const failedJob = await db.job.findFirstOrThrow({
@@ -540,14 +540,14 @@ describe("invitation durable queue", () => {
           status: failedJob.status,
         },
         fresh,
-        quota,
+        transient,
         reissued,
         sentCount: sent.length,
       }).toStrictEqual({
         expired: "idle",
         failedJob: { lastError: "reissue", status: "failed" },
         fresh: "accepted",
-        quota: "quota",
+        transient: "transient",
         reissued: true,
         sentCount: 2,
       });
