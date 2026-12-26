@@ -12,11 +12,12 @@
 	import type { InboxContextData } from "./types.ts";
 
 	interface Props {
+		basePath?: string;
 		contexts: InboxContextData[];
 		filters: InboxFilterState;
 	}
 
-	let { contexts, filters }: Props = $props();
+	let { basePath = "/student/inbox", contexts, filters }: Props = $props();
 </script>
 
 <Card.Root class="min-w-0">
@@ -54,7 +55,7 @@
 								{context.contextLabel}
 							</p>
 						</div>
-						<InboxContextForm {context} {filters} />
+						<InboxContextForm {basePath} {context} {filters} />
 					</li>
 				{/each}
 			</ul>

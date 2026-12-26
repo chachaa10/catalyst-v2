@@ -68,7 +68,7 @@
 					{@const selected = selectedSlug === thread.slug}
 					<li>
 						<a
-							href={resolve(toAppPath(inboxThreadHref(thread.slug, filters)))}
+							href={resolve(toAppPath(inboxThreadHref(thread.slug, filters, basePath)))}
 							aria-current={selected ? "page" : undefined}
 							class={cn(
 								"relative flex flex-col gap-1 px-4 py-3.5 no-underline outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

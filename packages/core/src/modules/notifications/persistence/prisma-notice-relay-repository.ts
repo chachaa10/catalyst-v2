@@ -10,6 +10,7 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result, Schema } from "effect";
 
+import { applicationConversationAccessForActor } from "./inbox-prisma-repository";
 import { notificationSelect } from "./notification-queries";
 import type { NotificationRecord } from "./notification-queries";
 import {
@@ -54,9 +55,14 @@ const deliveryJobOf = (
           job.idempotencyKey ??
           `notification:${row.slug}:delivery:${String(job.id)}`,
         leaseExpiresAt: job.leaseExpiresAt,
+        notificationId: String(notification.id),
         recipientEmail:
           recipientEmail.length > 0 ? recipientEmail : row.recipient.email,
+        recipientUserId: String(notification.recipientId),
+        relatedId: notification.subjectSlug,
+        relatedType: notification.subjectType,
         subject: row.title,
+        template: payload.template,
       } satisfies NoticeDeliveryJob);
     }
   );
@@ -73,6 +79,47 @@ interface NoticeOutcomeDraft {
 }
 
 const queueRepository = createPrismaEmailQueueRepository();
+
+const recipientAuthorizedImpl = async (
+  db: Parameters<typeof applicationConversationAccessForActor>[0],
+  notificationIdInput: string
+) => {
+  const notificationId = toBigIntId(notificationIdInput);
+
+  if (notificationId === null) {
+    return false;
+  }
+
+  const notification = await db.notification.findUnique({
+    select: {
+      recipientId: true,
+      subjectSlug: true,
+      subjectType: true,
+    },
+    where: { id: notificationId },
+  });
+
+  if (notification === null) {
+    return false;
+  }
+
+  if (notification.subjectType !== "internship_application") {
+    return true;
+  }
+
+  const subjectSlug = notification.subjectSlug?.trim() ?? "";
+
+  if (subjectSlug.length === 0) {
+    return false;
+  }
+
+  const access = await applicationConversationAccessForActor(db, {
+    actorId: String(notification.recipientId),
+    applicationSlug: subjectSlug,
+  });
+
+  return access?.authorized === true;
+};
 
 export const createPrismaNoticeRelayRepository = () =>
   ({
@@ -155,6 +202,14 @@ export const createPrismaNoticeRelayRepository = () =>
 
       return queueRepository.recordOutcome(outcome).pipe(Effect.asVoid);
     },
+    recipientAuthorized: (input) =>
+      withActiveDatabase((db) =>
+        Effect.tryPromise({
+          catch: (cause) => asNotificationError(cause, "read_notice_queue"),
+          try: async () =>
+            await recipientAuthorizedImpl(db, input.notificationId),
+        })
+      ),
     releaseClaimed: (input) => {
       const ids = input.ids
         .map((id) => toBigIntId(id))

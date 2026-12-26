@@ -113,10 +113,20 @@
 				<span class="text-xs text-muted-foreground">Attempt {application.attemptNumber} · Submitted {formatPhilippineDateTime(application.submittedAt)}</span>
 			</div>
 		</div>
-		<Button href={`/company-representative/applications?postingId=${encodeURIComponent(application.postingId)}`} variant="outline">
-			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
-			Back to applications
-		</Button>
+		<div class="flex flex-wrap items-center gap-2">
+			{#if !application.accessRevoked}
+				<Button
+					href={`/company-representative/inbox?about=internship_application:${encodeURIComponent(application.applicationId)}`}
+					variant="outline"
+				>
+					Open conversation
+				</Button>
+			{/if}
+			<Button href={`/company-representative/applications?postingId=${encodeURIComponent(application.postingId)}`} variant="outline">
+				<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
+				Back to applications
+			</Button>
+		</div>
 	</div>
 
 	{#if shownError !== null}
