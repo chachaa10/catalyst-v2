@@ -41,11 +41,16 @@ export const inboxQuery = (filters: InboxFilterState) => {
   return text.length > 0 ? `?${text}` : "";
 };
 
-export const inboxHref = (filters: InboxFilterState) =>
-  `/student/inbox${inboxQuery(filters)}`;
+export const inboxHref = (
+  filters: InboxFilterState,
+  basePath = "/student/inbox"
+) => `${basePath}${inboxQuery(filters)}`;
 
-export const inboxThreadHref = (slug: string, filters: InboxFilterState) =>
-  `/student/inbox/${encodeURIComponent(slug)}${inboxQuery(filters)}`;
+export const inboxThreadHref = (
+  slug: string,
+  filters: InboxFilterState,
+  basePath = "/student/inbox"
+) => `${basePath}/${encodeURIComponent(slug)}${inboxQuery(filters)}`;
 
 export const inboxBaseHref = (filters: InboxFilterState) =>
   `/student/inbox${inboxQuery(filters)}`;

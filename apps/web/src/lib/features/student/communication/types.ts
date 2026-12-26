@@ -35,6 +35,7 @@ export interface InboxParticipantData {
 }
 
 export interface InboxThreadData {
+  canAttach: boolean;
   canReply: boolean;
   closedReason: string | null;
   contextLabel: string;

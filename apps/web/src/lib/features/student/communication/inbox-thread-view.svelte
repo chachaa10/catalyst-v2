@@ -34,12 +34,19 @@
 
 	interface Props {
 		actionData: InboxThreadActionData | undefined;
+		basePath?: string;
 		filters: InboxFilterState;
 		sendNonce: string;
 		thread: InboxThreadData;
 	}
 
-	let { actionData, filters, sendNonce, thread }: Props = $props();
+	let {
+		actionData,
+		basePath = "/student/inbox",
+		filters,
+		sendNonce,
+		thread,
+	}: Props = $props();
 
 	const participantsLine = $derived(
 		thread.participants
@@ -55,7 +62,7 @@
 
 <div class="flex min-w-0 flex-col gap-4">
 	<Button
-		href={inboxHref(filters)}
+		href={inboxHref(filters, basePath)}
 		variant="ghost"
 		class="min-h-11 self-start lg:hidden"
 	>

@@ -3,6 +3,7 @@ import type {
   InboxAttachmentMetaInput,
   InboxAudience,
   InboxMessageRecord,
+  InboxParticipantSeed,
 } from "@core/modules/notifications/domain/inbox-types";
 import { Context } from "effect";
 
@@ -29,6 +30,7 @@ export interface AnnouncementInquiryWriteOutcome {
 export interface InboxWritesRepositoryContract {
   readonly createInboxMessage: (input: {
     actorId: string;
+    actorRole: string;
     attachments: InboxAttachmentMetaInput[];
     body: string;
     now: Date;
@@ -37,6 +39,7 @@ export interface InboxWritesRepositoryContract {
   }) => RepositoryEffect<InboxMessageWriteOutcome>;
   readonly createInboxThread: (input: {
     actorId: string;
+    actorRole: string;
     audience: InboxAudience;
     now: Date;
     subjectId: string;
@@ -44,6 +47,17 @@ export interface InboxWritesRepositoryContract {
     subjectType: string;
     title: string;
   }) => RepositoryEffect<InboxThreadWriteOutcome>;
+  readonly ensureApplicationConversationThread: (input: {
+    actorId: string;
+    actorRole: string;
+    now: Date;
+    participants: readonly InboxParticipantSeed[];
+    subjectId: string;
+    subjectSlug: string;
+    title: string;
+  }) => RepositoryEffect<
+    InboxThreadWriteOutcome & { readonly created: boolean }
+  >;
   readonly markInboxThreadRead: (input: {
     now: Date;
     threadId: string;

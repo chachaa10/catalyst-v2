@@ -1,5 +1,6 @@
 import {
   badAddressReason,
+  isMessageNoticeTemplate,
   notificationAddressPattern,
   noticeLeaseExpiresAt,
   noticeMaxAttempts,
@@ -9,7 +10,10 @@ import { Effect } from "effect";
 import { emailQueueRetryDecision } from "./email-queue";
 import { NoticeMailer } from "./ports/notice-mailer";
 import { NoticeRelayRepository } from "./ports/notice-relay-repository";
-import type { NoticeRelayRepositoryContract } from "./ports/notice-relay-repository";
+import type {
+  NoticeDeliveryJob,
+  NoticeRelayRepositoryContract,
+} from "./ports/notice-relay-repository";
 import { inNotificationTransaction } from "./transaction";
 
 export interface NoticeSendResult {
@@ -23,6 +27,31 @@ const noticeSendLimit = 50;
 const reasonMaxLength = 200;
 
 const quotaPattern = /quota|daily.?limit|rate.?limit|sending.?limit/iu;
+
+const noticeJobBlockedReason = (input: {
+  job: NoticeDeliveryJob;
+  repository: NoticeRelayRepositoryContract;
+}) =>
+  Effect.gen(function* noticeJobBlockedReasonEffect() {
+    if (isMessageNoticeTemplate(input.job.template)) {
+      const authorized = yield* inNotificationTransaction(
+        "read_notice_queue",
+        input.repository.recipientAuthorized({
+          notificationId: input.job.notificationId,
+        })
+      );
+
+      if (!authorized) {
+        return "recipient unavailable";
+      }
+    }
+
+    if (!notificationAddressPattern.test(input.job.recipientEmail)) {
+      return badAddressReason;
+    }
+
+    return null;
+  });
 
 export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
   function* relayDueNotices(input: {
@@ -59,11 +88,13 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
     let failed = 0;
 
     for (const [index, job] of jobs.entries()) {
-      if (!notificationAddressPattern.test(job.recipientEmail)) {
+      const blockedReason = yield* noticeJobBlockedReason({ job, repository });
+
+      if (blockedReason !== null) {
         yield* inNotificationTransaction(
           "record_notice_delivery",
           repository.recordJobOutcome({
-            error: badAddressReason,
+            error: blockedReason,
             id: job.id,
             leaseExpiresAt: job.leaseExpiresAt,
             nextAttemptAt: null,

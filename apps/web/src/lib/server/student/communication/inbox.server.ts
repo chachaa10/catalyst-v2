@@ -135,8 +135,11 @@ export const inboxQueryString = (input: InboxFilterInput) => {
   return text.length > 0 ? `?${text}` : "";
 };
 
-export const inboxThreadHref = (slug: string, filters: InboxFilterInput) =>
-  `/student/inbox/${encodeURIComponent(slug)}${inboxQueryString(filters)}`;
+export const inboxThreadHref = (
+  slug: string,
+  filters: InboxFilterInput,
+  basePath = "/student/inbox"
+) => `${basePath}/${encodeURIComponent(slug)}${inboxQueryString(filters)}`;
 
 const mapList = (view: InboxListView) => ({
   category: view.category,
@@ -166,19 +169,24 @@ const mapContexts = (contexts: readonly InboxContextView[]) =>
     subjectType: context.subjectType,
   }));
 
-const mapThread = (thread: InboxThreadView, threadSlug: string) => {
+const mapThread = (
+  thread: InboxThreadView,
+  threadSlug: string,
+  basePath = "/student/inbox"
+) => {
   const attachmentData = (
     items: InboxThreadView["messages"][number]["attachments"]
   ) =>
     items.map((attachment) => ({
       fileName: attachment.fileName,
-      href: `/student/inbox/${encodeURIComponent(threadSlug)}/files/${encodeURIComponent(attachment.id)}`,
+      href: `${basePath}/${encodeURIComponent(threadSlug)}/files/${encodeURIComponent(attachment.id)}`,
       id: attachment.id,
       mimeType: attachment.mimeType,
       sizeBytes: attachment.sizeBytes,
     }));
 
   return {
+    canAttach: thread.canAttach,
     canReply: thread.canReply,
     closedReason: thread.closedReason,
     contextLabel: thread.contextLabel,
@@ -328,6 +336,7 @@ export type InboxThreadPageRead =
 
 export const readThreadPage = async (input: {
   actor: Actor;
+  basePath?: string;
   filters: InboxFilterInput;
   threadSlug: string;
 }) => {
@@ -370,7 +379,11 @@ export const readThreadPage = async (input: {
   return {
     kind: "ready",
     list,
-    thread: mapThread(threadResult.value, input.threadSlug),
+    thread: mapThread(
+      threadResult.value,
+      input.threadSlug,
+      input.basePath ?? "/student/inbox"
+    ),
   } satisfies InboxThreadPageRead;
 };
 
@@ -387,6 +400,7 @@ export type InboxStartOutcome =
 
 export const startConversationFromForm = async (input: {
   actor: Actor;
+  basePath?: string;
   filters: InboxFilterInput;
   formData: FormData;
 }) => {
@@ -439,7 +453,11 @@ export const startConversationFromForm = async (input: {
     value: {
       created,
       label,
-      redirectTo: inboxThreadHref(slug, input.filters),
+      redirectTo: inboxThreadHref(
+        slug,
+        input.filters,
+        input.basePath ?? "/student/inbox"
+      ),
       slug,
       text,
       title,
@@ -704,7 +722,7 @@ export type InboxAttachmentOutcome =
     }
   | { readonly ok: false; readonly message: string; readonly status: number };
 
-export const openInboxAttachmentForStudent = async (input: {
+export const openInboxAttachmentForActor = async (input: {
   actor: Actor;
   fileId: string;
   threadSlug: string;
@@ -737,3 +755,5 @@ export const openInboxAttachmentForStudent = async (input: {
     status: 503,
   } satisfies InboxAttachmentOutcome;
 };
+
+export const openInboxAttachmentForStudent = openInboxAttachmentForActor;

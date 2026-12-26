@@ -2,10 +2,22 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { NoticeOutboxPayload } from "@core/modules/notifications/domain/notification";
-import { noticeContentOf } from "@core/modules/notifications/domain/notification";
+import {
+  isMessageNoticeTemplate,
+  messageEmailEnabledFromSetting,
+  messageEmailSettingKey,
+  noticeContentOf,
+} from "@core/modules/notifications/domain/notification";
 import { toBigIntId } from "@core/shared/keys";
+import { Option, Schema } from "effect";
 
-type NoticeClient = Pick<Database, "job" | "notification">;
+type NoticeClient = Pick<Database, "job" | "notification" | "systemSetting">;
+
+const messageEmailSettingSchema = Schema.Union([
+  Schema.Boolean,
+  Schema.String,
+  Schema.Null,
+]);
 
 export const appendNoticeOutbox = async (
   client: NoticeClient,
@@ -33,6 +45,27 @@ export const appendNoticeOutbox = async (
     update: {},
     where: { slug },
   });
+
+  if (isMessageNoticeTemplate(input.payload.template)) {
+    const setting = await client.systemSetting.findUnique({
+      select: { settingValue: true },
+      where: { settingKey: messageEmailSettingKey },
+    });
+
+    const decoded =
+      setting === null
+        ? Option.none()
+        : Schema.decodeUnknownOption(messageEmailSettingSchema)(
+            setting.settingValue
+          );
+
+    if (
+      Option.isSome(decoded) &&
+      !messageEmailEnabledFromSetting(decoded.value)
+    ) {
+      return { id: String(existing.id) };
+    }
+  }
 
   const job = await client.job.upsert({
     create: {

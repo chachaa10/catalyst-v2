@@ -29,6 +29,7 @@ export const studentNoticeTemplates = {
   clearanceReturned: "student_clearance_returned",
   interviewCancelled: "student_interview_cancelled",
   interviewReminder: "student_interview_reminder",
+  messageReceived: "student_message_received",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
@@ -47,6 +48,7 @@ export type StudentNoticeTemplate =
 
 export const representativeNoticeTemplates = {
   interviewCancelled: "representative_interview_cancelled",
+  messageReceived: "representative_message_received",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
@@ -71,6 +73,7 @@ const notificationTypes = {
   admin_verification_reminder: "company_verification",
   admin_verification_resubmission: "company_verification",
   representative_interview_cancelled: "application",
+  representative_message_received: "new_message",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
@@ -87,6 +90,7 @@ const notificationTypes = {
   student_external_host_notice: "external_placement",
   student_interview_cancelled: "application",
   student_interview_reminder: "application",
+  student_message_received: "new_message",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
@@ -112,6 +116,39 @@ export const notificationTypeForTemplate = (template: string) =>
   notificationTypeEntries.find(([key]) => key === template)?.[1] ??
   "new_message";
 
+export const messageNoticeTemplates = [
+  studentNoticeTemplates.messageReceived,
+  representativeNoticeTemplates.messageReceived,
+] as const;
+
+export const isMessageNoticeTemplate = (template: string) =>
+  messageNoticeTemplates.some((value) => value === template);
+
+export const messageEmailSettingKey = "notifications.message_email_enabled";
+
+export type MessageEmailSettingValue = boolean | string | null;
+
+export const messageEmailEnabledFromSetting = (
+  value: MessageEmailSettingValue
+) => {
+  if (value === false) {
+    return false;
+  }
+
+  if (value === true || value === null) {
+    return true;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  return (
+    normalized !== "false" &&
+    normalized !== "0" &&
+    normalized !== "off" &&
+    normalized !== "disabled"
+  );
+};
+
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.applicationRejected]:
     "Update on your application: <role> at <company>",
@@ -127,6 +164,7 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.interviewCancelled]: "An interview was cancelled",
   [studentNoticeTemplates.interviewReminder]:
     "Interview reminder: <role> at <company>",
+  [studentNoticeTemplates.messageReceived]: "New message in Catalyst",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report was accepted",
   [studentNoticeTemplates.narrativeReturned]:
@@ -161,6 +199,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "An upcoming interview for <role> at <company> was cancelled. Open Catalyst to review your application.",
   [studentNoticeTemplates.interviewReminder]:
     "Your interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review your application.",
+  [studentNoticeTemplates.messageReceived]:
+    "You have a new message in an authorized conversation. Open Catalyst to read it.",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
   [studentNoticeTemplates.narrativeReturned]:
@@ -188,6 +228,7 @@ const representativeNoticeSubjects: Record<
 > = {
   [representativeNoticeTemplates.interviewCancelled]:
     "Interview cancelled: <role>",
+  [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
   [representativeNoticeTemplates.postingCorrectionApproved]:
     "Posting approved for republication: <role>",
   [representativeNoticeTemplates.postingCorrectionReturned]:
@@ -205,6 +246,8 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
   {
     [representativeNoticeTemplates.interviewCancelled]:
       "An upcoming interview for <role> was cancelled because the posting was taken down. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.messageReceived]:
+      "You have a new message in an authorized conversation. Open Catalyst to read it.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:
