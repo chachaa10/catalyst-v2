@@ -1,5 +1,6 @@
 import type {
   StudentApplicationDetail,
+  StudentApplicationDraft,
   StudentApplicationListItem,
 } from "@catalyst-v2/core/applications";
 
@@ -20,14 +21,13 @@ export type ApplicationsPageData =
   | {
       kind: "error";
       message: string;
-      ownerKey: string;
       tab: ApplicationTab;
     }
   | {
       counts: ApplicationsCounts;
+      drafts: StudentApplicationDraft[];
       items: StudentApplicationListItem[];
       kind: "ready";
-      ownerKey: string;
       tab: ApplicationTab;
     };
 

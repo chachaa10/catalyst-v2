@@ -4,6 +4,12 @@ import type {
   OfferStatus,
 } from "./application-policy";
 
+export interface PostingApplicationRequirement {
+  instructions: string | null;
+  key: string;
+  label: string;
+}
+
 export interface ApplicationRow {
   applicationId: string;
   companyName: string;
@@ -25,6 +31,8 @@ export interface ApplicationDetail extends ApplicationRow {
   offerId: string | null;
   consentAt: string;
   endorsementDocumentId: string | null;
+  branchName: string | null;
+  coverNote: string | null;
   interview: {
     id: string;
     mode: InterviewMode;
@@ -33,6 +41,8 @@ export interface ApplicationDetail extends ApplicationRow {
   } | null;
   rejectionReason: string | null;
   resumeDocumentId: string;
+  submittedDocuments: StudentSubmittedDocument[];
+  submittedTerms: StudentApplicationTerms | null;
 }
 
 export interface OfferRow {
@@ -59,13 +69,110 @@ export interface StudentDocumentRef {
   id: string;
   isProfileResume: boolean;
   sizeBytes: number;
-  type: "resume" | "endorsement_letter";
+  type: "resume" | "endorsement_letter" | "other";
   uploadedAt: string;
 }
 
 export interface StudentDocumentLibrary {
   endorsements: StudentDocumentRef[];
+  others: StudentDocumentRef[];
   resumes: StudentDocumentRef[];
+}
+
+export const applicationRequirementKinds = [
+  "resume",
+  "endorsement_letter",
+  "additional_document",
+] as const;
+
+export type ApplicationRequirementKind =
+  (typeof applicationRequirementKinds)[number];
+
+export interface StudentApplicationRequirement {
+  instructions: string | null;
+  key: string;
+  kind: ApplicationRequirementKind;
+  label: string;
+  required: true;
+  source: "posting" | "school";
+}
+
+export interface StudentApplyBranch {
+  accepting: boolean;
+  address: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  id: string;
+  target: number;
+}
+
+export interface StudentApplyRecipient {
+  address: string;
+  companyName: string;
+  contactEmail: string;
+  contactPhone: string;
+  representativeName: string | null;
+}
+
+export interface StudentApplicationTerms {
+  allowanceCategory: string | null;
+  allowanceCentavos: number | null;
+  allowanceContext: string;
+  applicationRequirements: readonly PostingApplicationRequirement[];
+  branchId: string | null;
+  branchName: string | null;
+  companyName: string;
+  companySlug: string;
+  deadline: string;
+  description: string;
+  eligibleAllPrograms: boolean;
+  expectedStartDate: string | null;
+  location: string;
+  programLabel: string;
+  qualifications: string | null;
+  responsibilities: string | null;
+  schedule: string | null;
+  title: string;
+  workArrangement: string;
+}
+
+export interface StudentApplicationDraft {
+  branchId: string | null;
+  branchName: string | null;
+  companyName: string;
+  coverNote: string;
+  endorsementDocumentId: string | null;
+  location: string;
+  postingSlug: string;
+  postingTitle: string;
+  requirementFiles: Record<string, string>;
+  resumeDocumentId: string | null;
+  step: 1 | 2 | 3;
+  updatedAt: string;
+}
+
+export interface StudentApplicationPreviewDocument {
+  document: StudentDocumentRef | null;
+  requirement: StudentApplicationRequirement;
+  satisfied: boolean;
+}
+
+export interface StudentApplicationPreview {
+  applicant: StudentApplyApplicant;
+  blocked: StudentDocumentBlocker[];
+  branch: StudentApplyBranch | null;
+  branches: StudentApplyBranch[];
+  checklist: StudentApplicationRequirement[];
+  contacts: {
+    email: string;
+    phone: string | null;
+  };
+  coverNote: string;
+  documents: StudentApplicationPreviewDocument[];
+  posting: StudentApplyPosting;
+  ready: boolean;
+  recipient: StudentApplyRecipient;
+  terms: StudentApplicationTerms;
 }
 
 export const studentApplyBlockerCodes = [
@@ -77,6 +184,7 @@ export const studentApplyBlockerCodes = [
   "enrollment_required",
   "evidence_restricted",
   "missing_endorsement",
+  "missing_requirement",
   "missing_resume",
   "no_slots",
   "ongoing_placement",
@@ -95,8 +203,11 @@ export interface StudentDocumentBlocker {
 }
 
 export interface StudentApplyPosting {
+  allowanceCategory: string | null;
   allowanceCentavos: number | null;
   allowanceContext: string;
+  applicationRequirements: readonly PostingApplicationRequirement[];
+  branchBased: boolean;
   companyIndustry: string;
   companyName: string;
   companySlug: string;
@@ -129,11 +240,16 @@ export interface StudentApplyApplicant {
 export interface StudentApplyContext {
   applicant: StudentApplyApplicant;
   blocked: StudentDocumentBlocker[];
+  branches: StudentApplyBranch[];
+  checklist: StudentApplicationRequirement[];
   defaultEndorsementId: string | null;
   defaultResumeId: string | null;
   documents: StudentDocumentLibrary;
+  draft: StudentApplicationDraft | null;
+  endorsementRequired: boolean;
   existingApplicationSlug: string | null;
   posting: StudentApplyPosting;
+  recipient: StudentApplyRecipient;
   warnings: StudentDocumentBlocker[];
 }
 
@@ -154,6 +270,7 @@ export interface StudentInterviewSummary {
 
 export interface StudentApplicationListItem {
   applicationId: string;
+  branchName: string | null;
   canWithdraw: boolean;
   companyName: string;
   companySlug: string;
@@ -211,6 +328,9 @@ export interface StudentSubmittedDocument {
   downloadHref: string;
   fileName: string;
   id: string;
+  kind: ApplicationRequirementKind;
+  label: string;
+  requirementKey: string | null;
   uploadedAt: string;
 }
 
@@ -236,6 +356,8 @@ export interface StudentApplicationDetail extends StudentApplicationListItem {
   consentText: string;
   coverNote: string | null;
   endorsement: StudentSubmittedDocument | null;
+  submittedDocuments: StudentSubmittedDocument[];
+  submittedTerms: StudentApplicationTerms | null;
   interviewActions: {
     canConfirm: boolean;
     canRequestReschedule: boolean;

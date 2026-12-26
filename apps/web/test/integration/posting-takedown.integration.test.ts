@@ -1740,7 +1740,9 @@ describe("branch application intake", () => {
 
       assert.equal(updated.status, "closed");
       assert.ok(
-        updated.publication?.branches.every(({ closedAt }) => closedAt !== null)
+        updated.publication?.branches.every(
+          ({ closedAt }) => closedAt !== null
+        ) === true
       );
 
       const reopened = await run(

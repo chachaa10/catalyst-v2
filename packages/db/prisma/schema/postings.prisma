@@ -34,6 +34,7 @@ model Posting {
   archivedAt          DateTime?       @map("archived_at") @db.Timestamptz(6)
   archivedById        BigInt?         @map("archived_by_id")
   archiveReason       String?         @map("archive_reason") @db.Text
+  applicationRequirements Json?       @map("application_requirements") @db.JsonB
   takedownStatus      String?         @map("takedown_status") @db.VarChar(20)
   takedownCategory    String?         @map("takedown_category") @db.VarChar(40)
   takedownExplanation String?         @map("takedown_explanation") @db.Text
@@ -56,6 +57,7 @@ model Posting {
   postingPrograms  PostingProgram[]  @relation("PostingProgram_posting_id")
   postingSkills    PostingSkill[]    @relation("PostingSkill_posting_id")
   applications     Application[]     @relation("Application_posting_id")
+  applicationDrafts ApplicationDraft[] @relation("ApplicationDraft_posting_id")
   placements       Placement[]       @relation("Placement_posting_id")
 
   @@index([companyId, status], map: "postings_company_id_status_idx")
@@ -102,10 +104,17 @@ model Application {
   slug            String            @unique @map("slug") @db.VarChar(160)
   studentId       BigInt            @map("student_id")
   postingId       BigInt            @map("posting_id")
+  branchId        BigInt?           @map("branch_id")
   enrollmentId    BigInt?           @map("enrollment_id")
   resumeFileId    BigInt?           @map("resume_file_id")
+  endorsementFileId BigInt?         @map("endorsement_file_id")
   status          ApplicationStatus @default(submitted) @map("status")
   coverNote       String?           @map("cover_note") @db.Text
+  acknowledgedAt  DateTime?         @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgmentText String?        @map("acknowledgment_text") @db.Text
+  acknowledgmentVersion String?     @map("acknowledgment_version") @db.VarChar(20)
+  termsSnapshot   Json?             @map("terms_snapshot") @db.JsonB
+  documentsSnapshot Json?           @map("documents_snapshot") @db.JsonB
   rejectionReason String?           @map("rejection_reason") @db.Text
   decidedById     BigInt?           @map("decided_by_id")
   decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
@@ -116,8 +125,10 @@ model Application {
 
   student    User        @relation("Application_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   posting    Posting     @relation("Application_posting_id", fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  branch     PostingBranch? @relation("Application_branch_id", fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   enrollment Enrollment? @relation("Application_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   resumeFile File?       @relation("Application_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  endorsementFile File?  @relation("Application_endorsement_file_id", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   offers     Offer[]     @relation("Offer_application_id")
   placement  Placement?  @relation("Placement_application_id")
@@ -127,7 +138,36 @@ model Application {
   @@index([decidedById], map: "idx_applications_decided_by_id")
   @@index([enrollmentId], map: "idx_applications_enrollment_id")
   @@index([resumeFileId], map: "idx_applications_resume_file_id")
+  @@index([branchId], map: "idx_applications_branch_id")
+  @@index([endorsementFileId], map: "idx_applications_endorsement_file_id")
   @@map("applications")
+}
+
+model ApplicationDraft {
+  id                BigInt   @id @default(autoincrement()) @map("id")
+  studentId         BigInt   @map("student_id")
+  postingId         BigInt   @map("posting_id")
+  branchId          BigInt?  @map("branch_id")
+  coverNote         String?  @map("cover_note") @db.Text
+  resumeFileId      BigInt?  @map("resume_file_id")
+  endorsementFileId BigInt?  @map("endorsement_file_id")
+  requirementFiles  Json?    @map("requirement_files") @db.JsonB
+  step              Int      @default(1) @map("step")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student         User          @relation("ApplicationDraft_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  posting         Posting       @relation("ApplicationDraft_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  branch          PostingBranch? @relation("ApplicationDraft_branch_id", fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  resumeFile      File?         @relation("ApplicationDraft_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  endorsementFile File?         @relation("ApplicationDraft_endorsement_file_id", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([studentId, postingId], map: "uq_application_draft_student_posting")
+  @@index([postingId], map: "idx_application_drafts_posting_id")
+  @@index([branchId], map: "idx_application_drafts_branch_id")
+  @@index([resumeFileId], map: "idx_application_drafts_resume_file_id")
+  @@index([endorsementFileId], map: "idx_application_drafts_endorsement_file_id")
+  @@map("application_drafts")
 }
 
 model Offer {
@@ -193,8 +233,10 @@ model PostingBranch {
   target     Int
   closedAt   DateTime? @map("closed_at") @db.Timestamptz(6)
   closeReason String? @map("close_reason") @db.VarChar(500)
-  posting    Posting @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
-  location   CompanyBranch @relation(fields: [locationId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  posting      Posting        @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  location     CompanyBranch  @relation(fields: [locationId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  applications Application[]  @relation("Application_branch_id")
+  applicationDrafts ApplicationDraft[] @relation("ApplicationDraft_branch_id")
 
   @@unique([postingId, locationId])
   @@index([locationId, companyId])

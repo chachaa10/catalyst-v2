@@ -57,9 +57,11 @@ import {
 } from "@core/modules/internships/domain/posting-policy";
 import {
   draftDate,
+  normalizeRequirementKey,
   postingDateInManila,
   postingDateOf,
 } from "@core/modules/internships/domain/publication";
+import type { PostingApplicationRequirement } from "@core/modules/internships/domain/publication";
 import type { PublicationDraft } from "@core/modules/internships/publication.contract";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import {
@@ -70,7 +72,7 @@ import {
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 import {
   bookmarkPayloadSchema,
@@ -81,11 +83,12 @@ import {
   discoveryStudentProfileRowSchema,
   enrollmentDiscoveryRowSchema,
   idRowSchema,
+  jsonObjectSchema,
+  postingApplicationRequirementsSchema,
   postingRecordSchema,
   programIdRowSchema,
   programOptionRowSchema,
   publicCompanyPayloadSchema,
-  jsonObjectSchema,
   savedSearchRowSchema,
   studentSkillRowSchema,
 } from "./internships-row-schemas";
@@ -151,6 +154,7 @@ const publicTermsSelect = {
 const postingSelect = {
   ...publicTermsSelect,
   allowReapply: true,
+  applicationRequirements: true,
   branchBased: true,
   eligibleAllPrograms: true,
   publicationAt: true,
@@ -305,6 +309,18 @@ const branchesOf = (record: Pick<PostingRecord, "branches">) =>
     target: branch.target,
   }));
 
+const applicationRequirementsOf = (record: {
+  applicationRequirements: unknown;
+}) => {
+  const decoded = Schema.decodeUnknownOption(
+    postingApplicationRequirementsSchema
+  )(record.applicationRequirements);
+
+  return (Option.getOrNull(decoded) ?? []).map(
+    ({ instructions, key, label }) => ({ instructions, key, label })
+  );
+};
+
 const rowFromRecord = (record: PostingRecord) => {
   const program = programOf(record);
   const startsAt = startDateOf(record);
@@ -367,6 +383,7 @@ const detailFromRecord = (record: PostingRecord) => {
       ? {
           allowanceCategory: record.allowanceCategory,
           allowReapply: record.allowReapply,
+          applicationRequirements: applicationRequirementsOf(record),
           branches: branchesOf(record),
           deadline:
             postingDateOf(record.deadline) === draftDate
@@ -1760,13 +1777,64 @@ const assertLegacyPostingWrite = (
   }
 };
 
+const resolveApplicationRequirements = async (
+  db: DatabaseClient,
+  keys: readonly string[]
+) => {
+  const uniqueKeys = [...new Set(keys.map(normalizeRequirementKey))].filter(
+    (key) => key.length > 0
+  );
+
+  if (uniqueKeys.length === 0) {
+    return [] satisfies PostingApplicationRequirement[];
+  }
+
+  const rows = await db.requirement.findMany({
+    orderBy: { name: "asc" },
+    select: { instructions: true, name: true, slug: true },
+    where: {
+      isCurrent: true,
+      stage: "pre_deployment",
+      status: "active",
+    },
+  });
+
+  const byKey = new Map(
+    rows.map((row) => [normalizeRequirementKey(row.slug), row] as const)
+  );
+
+  const selected: PostingApplicationRequirement[] = [];
+
+  for (const key of uniqueKeys) {
+    const row = byKey.get(key);
+
+    if (row === undefined) {
+      throw internshipValidationError(
+        "choose_approved_application_requirements"
+      );
+    }
+
+    selected.push({
+      instructions: row.instructions,
+      key: row.slug,
+      label: row.name,
+    });
+  }
+
+  return selected;
+};
+
 const draftWriteFields = (
   draft: PublicationDraft,
-  branches: readonly { address: string; target: number }[]
+  branches: readonly { address: string; target: number }[],
+  applicationRequirements: readonly PostingApplicationRequirement[]
 ) => ({
   allowanceCategory: draft.allowanceCategory,
   allowanceCentavos: null,
   allowReapply: draft.allowReapply,
+  applicationRequirements: applicationRequirements.map(
+    ({ instructions, key, label }) => ({ instructions, key, label })
+  ),
   availableSlots: branches.reduce((sum, branch) => sum + branch.target, 0),
   branchBased: true,
   deadline: toDate(draft.deadline || draftDate),
@@ -1819,7 +1887,13 @@ const saveDraftRecord = async (
     : await activePrograms(db, company.institutionId, draft.programIds);
 
   const skills = await activePostingSkills(db, draft.skills ?? []);
-  const data = draftWriteFields(draft, branches);
+
+  const applicationRequirements = await resolveApplicationRequirements(
+    db,
+    draft.applicationRequirements ?? []
+  );
+
+  const data = draftWriteFields(draft, branches, applicationRequirements);
 
   const branchRows = branches.map(({ locationId, target }) => ({
     locationId,
@@ -2023,7 +2097,7 @@ const publicationMethods = (db: DatabaseClient) =>
       dbResultCall("could_not_read_the_programs", async () => {
         const company = await companyPublicationScope(db, companyId);
 
-        const [locations, programs, skills] = await Promise.all([
+        const [locations, programs, skills, requirements] = await Promise.all([
           db.companyBranch.findMany({
             orderBy: { address: "asc" },
             select: { address: true, id: true },
@@ -2039,9 +2113,25 @@ const publicationMethods = (db: DatabaseClient) =>
             select: { name: true, slug: true },
             where: { archivedAt: null },
           }),
+          db.requirement.findMany({
+            orderBy: { name: "asc" },
+            select: { instructions: true, name: true, slug: true },
+            where: {
+              isCurrent: true,
+              stage: "pre_deployment",
+              status: "active",
+            },
+          }),
         ]);
 
         return Result.succeed({
+          applicationRequirements: requirements.map(
+            ({ instructions, name, slug }) => ({
+              instructions,
+              key: slug,
+              label: name,
+            })
+          ),
           locations: locations.map(({ address, id }) => ({
             address,
             id: String(id),
@@ -2115,6 +2205,7 @@ const publicationMethods = (db: DatabaseClient) =>
           data: {
             allowanceCategory: current.allowanceCategory,
             allowReapply: current.allowReapply,
+            applicationRequirements: current.applicationRequirements ?? [],
             availableSlots: current.branches.reduce(
               (sum, branch) => sum + branch.target,
               0

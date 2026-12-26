@@ -220,7 +220,14 @@ export { publicationDraftSchema } from "./publication.contract";
 
 export type {
   CompanyLocationOption,
+  PostingApplicationRequirement,
   PostingBranchView,
+} from "./domain/publication";
+
+export {
+  allowanceCategories,
+  allowanceCategoryLabels,
+  normalizeRequirementKey,
 } from "./domain/publication";
 
 export {

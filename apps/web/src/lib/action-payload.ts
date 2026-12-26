@@ -108,6 +108,15 @@ export const actionFieldErrorOf = (
   return errors[field];
 };
 
+export const actionDataOf = (payload: ActionRecord | undefined) => {
+  const data = payload?.["data"];
+
+  return isActionRecord(data) ? data : payload;
+};
+
+export const actionDidSucceed = (payload: ActionRecord | undefined) =>
+  payload === undefined || payload["type"] === "success";
+
 export interface InboxSendSuccessPayload {
   readonly attachmentCount: number;
   readonly createdAt: string;
@@ -159,7 +168,7 @@ export interface UploadedDocumentPayload {
   readonly id: string;
   readonly isProfileResume: boolean;
   readonly sizeBytes: number;
-  readonly type: "resume" | "endorsement_letter";
+  readonly type: "endorsement_letter" | "other" | "resume";
   readonly uploadedAt: string;
 }
 
@@ -182,7 +191,7 @@ export const uploadedDocumentOf = (data: ActionRecord | undefined) => {
     !isString(id) ||
     !isBoolean(isProfileResume) ||
     !isNumber(sizeBytes) ||
-    (type !== "resume" && type !== "endorsement_letter") ||
+    (type !== "resume" && type !== "endorsement_letter" && type !== "other") ||
     !isString(uploadedAt)
   ) {
     return null;

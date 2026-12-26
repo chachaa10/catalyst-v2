@@ -92,6 +92,15 @@ export const postingFormValues = (posting: PostingDetail) => {
 export const parsePublicationForm = (body: FormData) => ({
   allowanceCategory: textOf(body, "allowanceCategory") || null,
   allowReapply: body.has("allowReapply"),
+  applicationRequirements: body.getAll("requirement").flatMap((value) => {
+    if (value instanceof File) {
+      return [];
+    }
+
+    const trimmed = value.trim();
+
+    return trimmed.length > 0 ? [trimmed] : [];
+  }),
   branches: [...body.entries()].flatMap(([name, value]) =>
     name.startsWith("target-") &&
     !(value instanceof File) &&
@@ -118,6 +127,7 @@ export const parsePublicationForm = (body: FormData) => ({
 export const postingDraftSeed = (title: string) => ({
   allowanceCategory: null,
   allowReapply: true,
+  applicationRequirements: [],
   branches: [],
   deadline: "",
   department: "",

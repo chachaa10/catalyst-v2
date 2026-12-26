@@ -23,7 +23,11 @@ export type ApplicationDatabaseReason =
   | "read_your_offers"
   | "record_uploaded_file"
   | "request_interview_time"
-  | "withdraw_offer";
+  | "withdraw_offer"
+  | "save_application_draft"
+  | "discard_application_draft"
+  | "read_application_drafts"
+  | "preview_application";
 
 export class ApplicationDatabaseError extends Data.TaggedError(
   "ApplicationDatabaseError"

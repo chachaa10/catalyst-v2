@@ -88,6 +88,7 @@ const FEATURE_FLAGS: readonly { flagKey: string; description: string }[] = [
 ];
 
 const SYSTEM_SETTINGS: readonly (readonly [string, Prisma.InputJsonValue])[] = [
+  ["applications.endorsement_required", true],
   ["auth.rate_limit.max_requests", 100],
   ["auth.rate_limit.window_seconds", 60],
   ["auth.signin_max_requests", 30],

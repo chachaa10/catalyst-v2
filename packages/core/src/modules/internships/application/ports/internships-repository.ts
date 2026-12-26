@@ -17,7 +17,10 @@ import type {
   PostingStatus,
   PostingTakedownCategory,
 } from "@core/modules/internships/domain/posting-policy";
-import type { CompanyLocationOption } from "@core/modules/internships/domain/publication";
+import type {
+  PostingApplicationRequirement,
+  CompanyLocationOption,
+} from "@core/modules/internships/domain/publication";
 import type { PublicationDraft } from "@core/modules/internships/publication.contract";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -97,6 +100,7 @@ export interface InternshipsRepositoryContract {
   ) => Effect.Effect<PostingDeadlineOutcome | null, InternshipError>;
   readonly listPublicationOptions: (companyId: string) => Effect.Effect<
     {
+      applicationRequirements: PostingApplicationRequirement[];
       locations: CompanyLocationOption[];
       programs: ProgramOption[];
       skills: { name: string; slug: string }[];

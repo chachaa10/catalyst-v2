@@ -542,6 +542,7 @@ export const reapplyEligibilityOutcomeFor = (input: {
   const { posting } = input;
 
   const problem = postingIntakeProblem(posting, input.now);
+
   const reapplyReasons = {
     application_deadline_passed: "deadline_passed",
     company_suspended: "company_unavailable",
@@ -552,6 +553,7 @@ export const reapplyEligibilityOutcomeFor = (input: {
     posting_not_open: "posting_closed",
     posting_taken_down: "posting_taken_down",
   } as const;
+
   if (problem !== null) {
     return reapplyDenied(reapplyReasons[problem]);
   }
@@ -608,6 +610,7 @@ export const notApplicableReapplyStateFor = () => ({
 type LibraryDocumentValidationReason =
   | "resume_document_missing"
   | "endorsement_document_missing"
+  | "requirement_document_missing"
   | "document_not_owned";
 
 type LibraryDocumentProblem =
@@ -627,12 +630,16 @@ export const libraryDocumentProblemFor = (input: {
     profileResume: boolean;
     uploadType: string | null;
   } | null;
-  type: "resume" | "endorsement_letter";
+  type: "resume" | "endorsement_letter" | "other";
 }) => {
-  const missingReason =
-    input.type === "resume"
-      ? "resume_document_missing"
-      : "endorsement_document_missing";
+  let missingReason: LibraryDocumentValidationReason =
+    "requirement_document_missing";
+
+  if (input.type === "resume") {
+    missingReason = "resume_document_missing";
+  } else if (input.type === "endorsement_letter") {
+    missingReason = "endorsement_document_missing";
+  }
 
   if (input.file === null) {
     return validationProblem(missingReason);
@@ -654,7 +661,7 @@ export const libraryDocumentProblemFor = (input: {
     return null;
   }
 
-  if (input.file.uploadType !== "endorsement_letter") {
+  if (input.file.uploadType !== input.type) {
     return validationProblem(missingReason);
   }
 

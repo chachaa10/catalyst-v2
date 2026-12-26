@@ -47,6 +47,16 @@
         <dd>{terms.allowReapply ? "Allowed" : "Unavailable"}</dd>
       </div>
     </dl>
+    {#if terms.applicationRequirements.length > 0}
+      <div>
+        <h4 class="font-medium">Additional application files</h4>
+        <ul class="list-disc pl-5">
+          {#each terms.applicationRequirements as requirement (requirement.key)}
+            <li>{requirement.label}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
     {#if terms.branches.length > 0}
       <div>
         <h4 class="font-medium">Onsite workplaces</h4>

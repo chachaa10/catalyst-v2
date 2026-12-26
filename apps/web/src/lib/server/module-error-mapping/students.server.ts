@@ -277,6 +277,8 @@ const internshipValidationCopy: Record<InternshipValidationReason, string> = {
   choose_distinct_registered_locations:
     "Choose distinct locations registered to this company and enter a positive target for each.",
   choose_an_allowance_category: "Choose an allowance classification.",
+  choose_approved_application_requirements:
+    "Choose only approved application requirements.",
   choose_distinct_posting_skills:
     "Choose each active skill once, as required or preferred.",
   choose_company_programs:

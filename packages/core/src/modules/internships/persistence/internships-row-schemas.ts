@@ -113,6 +113,20 @@ const publicTerms = {
   department: Schema.NullOr(Schema.String),
 };
 
+export const postingRequirementValues = Schema.mutable(
+  Schema.Array(
+    Schema.Struct({
+      instructions: Schema.NullOr(Schema.String),
+      key: Schema.String,
+      label: Schema.String,
+    })
+  )
+);
+
+export const postingApplicationRequirementsSchema = Schema.NullOr(
+  postingRequirementValues
+);
+
 export const postingRecordSchema = Schema.Struct({
   _count: Schema.Struct({
     applications: Schema.Finite,
@@ -120,6 +134,7 @@ export const postingRecordSchema = Schema.Struct({
   }),
   ...publicTerms,
   allowReapply: Schema.Boolean,
+  applicationRequirements: postingApplicationRequirementsSchema,
   branchBased: Schema.Boolean,
   eligibleAllPrograms: Schema.Boolean,
   publicationAt: Schema.NullOr(Schema.Date),
