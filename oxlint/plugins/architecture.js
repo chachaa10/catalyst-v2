@@ -229,6 +229,119 @@ const applicationNoPersistence = defineRule({
   },
 });
 
+const rawDatabaseHelpers = new Set([
+  "repositoryOnActiveDatabase",
+  "withActiveDatabase",
+]);
+
+const applicationDatabaseAccessAllowed = (filename) => {
+  const normalized = normalize(filename);
+
+  return (
+    /(?:^|\/)packages\/core\/src\/modules\/[^/]+\/application\/transaction\.ts$/u.test(
+      normalized
+    ) ||
+    /(?:^|\/)packages\/core\/src\/modules\/identity\/application\/reissue-invitation\.ts$/u.test(
+      normalized
+    ) ||
+    /(?:^|\/)packages\/core\/src\/modules\/verification\/application\/legacy-workflow-support\.ts$/u.test(
+      normalized
+    )
+  );
+};
+
+const isSharedTransactionModule = (filename, source) => {
+  const resolved = resolveCoreSource(filename, source);
+
+  if (resolved === null) {
+    return false;
+  }
+
+  return /(?:^|\/)packages\/core\/src\/shared\/transaction(?:\.[cm]?[jt]sx?)?$/u.test(
+    normalize(resolved)
+  );
+};
+
+const rawDatabaseImport = (node) => {
+  if (node.type === "ImportNamespaceSpecifier") {
+    return true;
+  }
+
+  if (node.type === "ImportDefaultSpecifier") {
+    return true;
+  }
+
+  if (node.type !== "ImportSpecifier" && node.type !== "ExportSpecifier") {
+    return false;
+  }
+
+  const imported = node.imported ?? node.local;
+
+  const name =
+    imported.type === "Identifier" ? imported.name : String(imported.value);
+
+  return rawDatabaseHelpers.has(name);
+};
+
+const applicationNoDatabaseAccess = defineRule({
+  create(context) {
+    const info = moduleLayerOf(context.physicalFilename);
+
+    if (
+      info === null ||
+      info.layer !== "application" ||
+      applicationDatabaseAccessAllowed(context.physicalFilename)
+    ) {
+      return {};
+    }
+
+    const check = (node) => {
+      const source = node.source?.value;
+
+      if (
+        !isString(source) ||
+        !isSharedTransactionModule(context.physicalFilename, source)
+      ) {
+        return;
+      }
+
+      if (node.exportKind === "type" || node.importKind === "type") {
+        return;
+      }
+
+      if (node.type === "ExportAllDeclaration") {
+        context.report({ messageId: "database", node });
+
+        return;
+      }
+
+      const specifiers = node.specifiers ?? [];
+
+      if (specifiers.some(rawDatabaseImport)) {
+        context.report({ messageId: "database", node });
+      }
+    };
+
+    return {
+      ExportAllDeclaration: check,
+      ExportNamedDeclaration: check,
+      ImportDeclaration: check,
+    };
+  },
+  meta: {
+    docs: {
+      description:
+        "Reject application code importing raw database helpers from the shared transaction module.",
+    },
+    messages: {
+      database:
+        "Application code must use a port instead of accessing the database directly.",
+    },
+    schema: [],
+    type: "problem",
+  },
+});
+
 const isTransactionServiceFile = (filename) =>
   /(?:^|\/)packages\/core\/src\/shared\/transaction\.ts$/u.test(
     normalize(filename)
@@ -844,6 +957,7 @@ const exhaustiveErrorMapping = defineRule({
 export default definePlugin({
   meta: { name: "catalyst-architecture" },
   rules: {
+    "application-no-database-access": applicationNoDatabaseAccess,
     "application-no-persistence": applicationNoPersistence,
     "exhaustive-error-mapping": exhaustiveErrorMapping,
     "persistence-no-raw-writes": persistenceNoRawWrites,

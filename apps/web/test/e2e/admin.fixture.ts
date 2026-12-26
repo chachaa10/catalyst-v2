@@ -450,6 +450,7 @@ export const seedE2eAdminFixture = async (databaseUrl: string) => {
 export const gotoSettled = async (page: Page, path: string, attempt = 0) => {
   try {
     await page.goto(path, { waitUntil: "domcontentloaded" });
+    await page.waitForLoadState("networkidle");
   } catch (error) {
     if (attempt >= 2) {
       throw error;
