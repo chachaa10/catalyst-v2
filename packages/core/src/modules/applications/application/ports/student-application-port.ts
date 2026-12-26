@@ -5,16 +5,23 @@ import type {
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 
-import type { ApplicationAuditEvent } from "./applications-ports";
+import type {
+  ApplicationAuditEvent,
+  InterviewNoticeFacts,
+  StudentInterviewMutationOutcome,
+} from "./applications-ports";
 import type { ApplicationsRepositoryEffect } from "./repository-effect";
 
 export interface StudentApplicationPortContract {
   readonly confirmInterview: (input: {
     actor: Actor;
     applicationId: string;
+    interviewId?: string | null | undefined;
+    now?: Date | undefined;
   }) => ApplicationsRepositoryEffect<{
     application: StudentApplicationDetail;
     auditEvents: readonly ApplicationAuditEvent[];
+    notice?: InterviewNoticeFacts | null;
   }>;
   readonly getStudentApplicationDetail: (input: {
     actor: Actor;
@@ -29,11 +36,23 @@ export interface StudentApplicationPortContract {
   readonly requestInterviewReschedule: (input: {
     actor: Actor;
     applicationId: string;
+    interviewId?: string | null | undefined;
+    now?: Date | undefined;
+    proposedDurationMinutes?: number | null | undefined;
+    proposedStartsAt?: Date | null | undefined;
     reason: string;
   }) => ApplicationsRepositoryEffect<{
     application: StudentApplicationDetail;
     auditEvents: readonly ApplicationAuditEvent[];
+    notice: InterviewNoticeFacts | null;
   }>;
+  readonly respondInterviewAlternative: (input: {
+    actor: Actor;
+    decisionReason?: string | null | undefined;
+    now?: Date | undefined;
+    requestId: string;
+    response: "accept" | "decline";
+  }) => ApplicationsRepositoryEffect<StudentInterviewMutationOutcome>;
 }
 
 export class StudentApplicationPort extends Context.Service<

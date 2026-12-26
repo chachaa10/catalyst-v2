@@ -36,7 +36,11 @@ export type ApplicationConflictReason =
   | "interview_not_scheduled"
   | "interview_attendance_already_confirmed"
   | "interview_cancelled"
-  | "interview_reschedule_already_requested";
+  | "interview_not_active"
+  | "interview_reschedule_already_requested"
+  | "interview_reschedule_not_pending"
+  | "interview_reschedule_alternative_unavailable"
+  | "interview_attendance_already_recorded";
 
 export class ApplicationConflictError extends Data.TaggedError(
   "ApplicationConflictError"

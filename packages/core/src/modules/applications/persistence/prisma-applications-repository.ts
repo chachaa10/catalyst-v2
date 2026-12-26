@@ -22,10 +22,7 @@ import type {
   BulkReviewResultItem,
 } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
-import type {
-  PostingTakedownCancelledInterview,
-  PostingTakedownPortContract,
-} from "@core/modules/applications/application/ports/posting-takedown-port";
+import type { PostingTakedownPortContract } from "@core/modules/applications/application/ports/posting-takedown-port";
 import type { StudentApplicationPortContract } from "@core/modules/applications/application/ports/student-application-port";
 import type {
   RecordedDocumentUpload,
@@ -33,6 +30,7 @@ import type {
 } from "@core/modules/applications/application/ports/student-document-port";
 import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
 import type {
+  ApplicationDetail,
   ApplicationRow,
   StudentApplicationRequirement,
 } from "@core/modules/applications/domain/application";
@@ -74,7 +72,6 @@ import {
   termsSnapshotFor,
   termsSnapshotOf,
   toApplicationDocumentResponse,
-  toDetail,
   toOffer,
   toRow,
 } from "./application-row-mappers";
@@ -91,6 +88,18 @@ import {
   attemptContextFor,
   employerDetailFor,
 } from "./employer-application-reads";
+import {
+  cancelFutureInterviewsWithClient,
+  cancelInterviewRoundWithClient,
+  changeInterviewRoundWithClient,
+  confirmStudentInterviewRoundWithClient,
+  decideInterviewRescheduleWithClient,
+  recordInterviewAttendanceWithClient,
+  requestInterviewRescheduleWithClient,
+  respondInterviewAlternativeWithClient,
+  scheduleInterviewRoundWithClient,
+} from "./interview-rounds";
+import type { CancelledInterviewNotice } from "./interview-rounds";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
   discardStudentApplicationDraftFor,
@@ -109,10 +118,6 @@ import {
   loadStudentOfferDetail,
   loadStudentOffers,
 } from "./student-application-reads";
-import {
-  confirmStudentInterview,
-  requestStudentInterviewReschedule,
-} from "./student-interview-actions";
 import {
   acceptStudentOffer,
   declineStudentOffer,
@@ -827,7 +832,12 @@ const requireSendable = async (
 
 const withdrawApplicationInTransaction = async (
   tx: TransactionClient,
-  input: { actor: Actor; applicationId: string; reason: string | null }
+  input: {
+    actor: Actor;
+    applicationId: string;
+    now?: Date | undefined;
+    reason: string | null;
+  }
 ) => {
   const studentId = await requireStudentProfile(tx, input.actor.userId);
 
@@ -849,7 +859,7 @@ const withdrawApplicationInTransaction = async (
     throw applicationConflictError("application_not_withdrawable");
   }
 
-  const now = new Date();
+  const now = input.now ?? new Date();
 
   const releasedOffers = await tx.offer.findMany({
     orderBy: { createdAt: "asc" },
@@ -879,7 +889,17 @@ const withdrawApplicationInTransaction = async (
     throw applicationConflictError("application_not_withdrawable");
   }
 
+  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    applicationIds: [current.id],
+    kind: "withdrawal",
+    now,
+    reason: input.reason ?? "Application withdrawn.",
+  });
+
   const auditEvents: ApplicationAuditEvent[] = [
+    ...cancelled.auditEvents,
     {
       action: "application.withdraw",
       actorId: input.actor.userId,
@@ -924,6 +944,7 @@ const withdrawApplicationInTransaction = async (
     (application) => ({
       application,
       auditEvents,
+      interviewNotices: cancelled.cancellations,
     })
   );
 };
@@ -1405,6 +1426,13 @@ const reviewNoticeFor = (
   };
 };
 
+const emptyInterviewCancellations = () => {
+  const auditEvents: ApplicationAuditEvent[] = [];
+  const cancellations: CancelledInterviewNotice[] = [];
+
+  return { auditEvents, cancellations };
+};
+
 const reviewApplicationInTransaction = async (
   tx: TransactionClient,
   input: Parameters<ApplicationReviewPortContract["reviewApplication"]>[0]
@@ -1416,7 +1444,7 @@ const reviewApplicationInTransaction = async (
   }
 
   const { current, domainStatus } = reviewable.success;
-  const now = new Date();
+  const now = input.now ?? new Date();
 
   const update = reviewUpdateFor({
     actorId: input.actor.userId,
@@ -1463,7 +1491,24 @@ const reviewApplicationInTransaction = async (
         })
       : [];
 
-  const auditEvents: ApplicationAuditEvent[] = [reviewAudit, ...offerAudits];
+  const cancelled =
+    input.status === "rejected"
+      ? await cancelFutureInterviewsWithClient(tx, {
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          applicationIds: [current.id],
+          kind: "rejection",
+          now,
+          reason: input.note ?? "Application rejected.",
+        })
+      : emptyInterviewCancellations();
+
+  const auditEvents: ApplicationAuditEvent[] = [
+    reviewAudit,
+    ...offerAudits,
+    ...cancelled.auditEvents,
+  ];
+
   const decodedRefreshed = await readApplication(tx, current.slug);
 
   if (Result.isFailure(decodedRefreshed)) {
@@ -1475,6 +1520,7 @@ const reviewApplicationInTransaction = async (
     (application) => ({
       application,
       auditEvents,
+      interviewNotices: cancelled.cancellations,
       notice: reviewNoticeFor(input, current),
       status: input.status,
     })
@@ -1711,6 +1757,7 @@ const respondOfferImpl = async (
     application: toRow(decodedApplication.success),
     auditEvents: Result.succeed(outcome.auditEvents),
     confirmation: Result.succeed(outcome.confirmation),
+    interviewNotices: Result.succeed(outcome.interviewNotices ?? []),
     offer: toOffer({
       applicationSlug: outcome.applicationSlug,
       ...outcome.offer,
@@ -1770,98 +1817,6 @@ const postingStudentRecipients = (
   return [...recipients.values()];
 };
 
-const groupAuditsBySlug = <T extends { entitySlug: string | null }>(
-  rows: readonly T[]
-) => {
-  const grouped = new Map<string, T[]>();
-
-  for (const row of rows) {
-    if (row.entitySlug === null) {
-      continue;
-    }
-
-    const existing = grouped.get(row.entitySlug) ?? [];
-    existing.push(row);
-    grouped.set(row.entitySlug, existing);
-  }
-
-  return grouped;
-};
-
-const latestInterviewAudit = <T extends { action: string; id: bigint }>(
-  rows: readonly T[]
-) => {
-  let latest: T | undefined;
-
-  for (const row of rows) {
-    if (row.action === "application.interview") {
-      latest = row;
-    }
-  }
-
-  return latest;
-};
-
-const scheduleInterviewReminder = async (
-  tx: TransactionClient,
-  application: {
-    id: bigint;
-    posting: {
-      company: { registeredName: string };
-      positionTitle: string;
-    };
-    slug: string;
-    studentId: bigint;
-  },
-  scheduledAt: Date
-) => {
-  const student = await tx.user.findUnique({
-    select: { email: true },
-    where: { id: application.studentId },
-  });
-
-  if (student === null) {
-    return;
-  }
-
-  await tx.job.deleteMany({
-    where: {
-      idempotencyKey: {
-        startsWith: `interview-reminder:${application.slug}:`,
-      },
-      status: { in: ["pending", "retry"] },
-      subjectType: "application",
-    },
-  });
-
-  const reminderAt = new Date(scheduledAt.getTime() - 86_400_000);
-
-  if (reminderAt.getTime() <= Date.now()) {
-    return;
-  }
-
-  await tx.job.create({
-    data: {
-      idempotencyKey: `interview-reminder:${application.slug}:${scheduledAt.toISOString()}`,
-      jobType: "email_notification",
-      nextAttemptAt: reminderAt,
-      payload: {
-        recipientEmail: student.email,
-        template: "student_interview_reminder",
-        variables: {
-          company: application.posting.company.registeredName,
-          role: application.posting.positionTitle,
-          scheduledAt: scheduledAt.toISOString(),
-        },
-      },
-      status: "pending",
-      subjectId: application.id,
-      subjectSlug: application.slug,
-      subjectType: "application",
-    },
-  });
-};
-
 const applyPostingTakedownImpl = async (
   db: TransactionClient,
   input: {
@@ -1910,117 +1865,30 @@ const applyPostingTakedownImpl = async (
   });
 
   const studentRecipients = postingStudentRecipients(applications);
-  const applicationSlugs = applications.map((application) => application.slug);
 
-  const auditRows =
-    applicationSlugs.length === 0
-      ? []
-      : await db.auditLog.findMany({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: {
-            action: true,
-            entitySlug: true,
-            id: true,
-            newValues: true,
-          },
-          where: {
-            action: {
-              in: ["application.interview", "application.interview_cancel"],
-            },
-            entitySlug: { in: applicationSlugs },
-            entityType: "application",
-          },
-        });
-
-  const auditsBySlug = groupAuditsBySlug(auditRows);
-  const auditEvents: ApplicationAuditEvent[] = [];
-  const cancelledInterviews: PostingTakedownCancelledInterview[] = [];
-  const reminderApplicationSlugs: string[] = [];
-
-  for (const application of applications) {
-    const rows = auditsBySlug.get(application.slug) ?? [];
-    const latestInterview = latestInterviewAudit(rows);
-
-    if (latestInterview === undefined) {
-      continue;
-    }
-
-    const metadata = metadataOf(latestInterview.newValues);
-    const scheduledAt = stringField(metadata, "scheduledAt");
-
-    if (scheduledAt === null) {
-      continue;
-    }
-
-    const scheduledMs = Date.parse(scheduledAt);
-
-    if (Number.isNaN(scheduledMs) || scheduledMs <= input.now.getTime()) {
-      continue;
-    }
-
-    const alreadyCancelled = rows.some(
-      (row) =>
-        row.action === "application.interview_cancel" &&
-        row.id > latestInterview.id
-    );
-
-    if (alreadyCancelled) {
-      continue;
-    }
-
-    const mode = stringField(metadata, "mode") ?? "onsite";
-
-    auditEvents.push({
-      action: "application.interview_cancel",
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: {
-        applicationId: application.slug,
-        cancelledAt: input.now.toISOString(),
-        mode,
-        scheduledAt,
-      },
-      outcome: "done",
-      reason: "The posting is no longer available.",
-      targetId: application.slug,
-      targetType: "application",
-    });
-
-    reminderApplicationSlugs.push(application.slug);
-
-    cancelledInterviews.push({
-      applicationId: String(application.id),
-      applicationSlug: application.slug,
-      companyName: posting.company.registeredName,
-      representativeRecipients,
-      role: posting.positionTitle,
-      scheduledAt,
-      student: {
-        email: application.student.email,
-        userId: String(application.student.id),
-      },
-    });
-  }
-
-  const deletedReminders =
-    reminderApplicationSlugs.length === 0
-      ? { count: 0 }
-      : await db.job.deleteMany({
-          where: {
-            OR: reminderApplicationSlugs.map((slug) => ({
-              idempotencyKey: { startsWith: `interview-reminder:${slug}:` },
-            })),
-            status: { in: ["pending", "retry"] },
-            subjectType: "application",
-          },
-        });
+  const cancelled = await cancelFutureInterviewsWithClient(db, {
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    kind: "takedown",
+    now: input.now,
+    postingId: posting.id,
+    reason: "The posting is no longer available.",
+  });
 
   return {
-    auditEvents,
-    cancelledInterviews,
+    auditEvents: cancelled.auditEvents,
+    cancelledInterviews: cancelled.cancellations.map((notice) => ({
+      applicationId: notice.applicationId,
+      applicationSlug: notice.applicationId,
+      companyName: notice.companyName,
+      representativeRecipients: notice.representatives,
+      role: notice.role,
+      scheduledAt: notice.scheduledAt,
+      student: notice.student,
+    })),
     companyName: posting.company.registeredName,
     postingSlug: posting.slug,
-    remindersCancelled: deletedReminders.count,
+    remindersCancelled: cancelled.remindersCancelled,
     representativeRecipients,
     role: posting.positionTitle,
     studentRecipients,
@@ -2031,6 +1899,26 @@ const addInterviewInTransaction = async (
   db: TransactionClient,
   input: Parameters<ApplicationReviewPortContract["addInterview"]>[0]
 ) => {
+  const now = input.now ?? new Date();
+
+  const outcome = await scheduleInterviewRoundWithClient(db, {
+    actor: input.actor,
+    applicationId: input.interview.applicationId,
+    durationMinutes: input.interview.durationMinutes,
+    instructions: input.interview.instructions ?? input.interview.notes ?? null,
+    location: input.interview.location,
+    mode: input.interview.mode,
+    now,
+    phoneContact: input.interview.phoneContact,
+    startsAt: input.interview.scheduledAt,
+    title: input.interview.title,
+    videoLink: input.interview.videoLink,
+  });
+
+  if (Result.isFailure(outcome)) {
+    return Result.fail(outcome.failure);
+  }
+
   const decodedCurrent = await readApplication(
     db,
     input.interview.applicationId
@@ -2040,47 +1928,17 @@ const addInterviewInTransaction = async (
     return Result.fail(decodedCurrent.failure);
   }
 
-  const current = decodedCurrent.success;
-  const company = await resolveCompany(db, input.actor);
+  const detail = await employerDetailFor(db, decodedCurrent.success);
 
-  if (current.posting.companyId !== company.id) {
-    throw applicationNotFoundError("application");
+  if (Result.isFailure(detail)) {
+    return Result.fail(detail.failure);
   }
 
-  if (isPostingTakedownActive(current.posting.takedownStatus)) {
-    throw applicationConflictError("posting_taken_down");
-  }
-
-  if (current.posting.company.vacantAt !== null) {
-    throw applicationConflictError("company_vacant");
-  }
-
-  const domainStatus = applicationStatusToDomain(current.status);
-
-  if (!canTransition(domainStatus, "interview")) {
-    throw applicationConflictError("application_interview_transition_invalid");
-  }
-
-  await scheduleInterviewReminder(db, current, input.interview.scheduledAt);
-
-  return Result.map(toDetail(current), (application) => ({
-    application,
-    auditEvents: [
-      {
-        action: "application.interview",
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        metadata: {
-          mode: input.interview.mode,
-          notes: input.interview.notes,
-          scheduledAt: input.interview.scheduledAt.toISOString(),
-        },
-        outcome: "done",
-        targetId: current.slug,
-        targetType: "application",
-      },
-    ] satisfies ApplicationAuditEvent[],
-  }));
+  return Result.succeed({
+    application: detail.success,
+    auditEvents: outcome.success.auditEvents,
+    notice: outcome.success.notice,
+  });
 };
 
 const skippedResult = (input: {
@@ -2503,6 +2361,18 @@ const bulkReviewApplicationsInTransaction = async (
 
   await releaseBulkOffers(tx, input, appliedOffers);
 
+  const cancelled =
+    input.status === "rejected"
+      ? await cancelFutureInterviewsWithClient(tx, {
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          applicationIds: successfulPlans.map((plan) => plan.record.id),
+          kind: "rejection",
+          now: input.now,
+          reason: input.reason ?? "Application rejected.",
+        })
+      : emptyInterviewCancellations();
+
   const batchId = randomUUID();
 
   const outcomes = plans.map((plan) =>
@@ -2517,8 +2387,12 @@ const bulkReviewApplicationsInTransaction = async (
   );
 
   return Result.succeed({
-    auditEvents: outcomes.flatMap((outcome) => outcome.audits),
+    auditEvents: [
+      ...outcomes.flatMap((outcome) => outcome.audits),
+      ...cancelled.auditEvents,
+    ],
     batchId,
+    interviewNotices: cancelled.cancellations,
     notices: outcomes.flatMap((outcome) =>
       outcome.notice === null ? [] : [outcome.notice]
     ),
@@ -2653,6 +2527,22 @@ const employerApplicationDocumentFor = async (
   return Result.succeed(toApplicationDocumentResponse(decodedFile.success));
 };
 
+const employerDetailAfter: (
+  db: TransactionClient,
+  ref: string
+) => Promise<Result.Result<ApplicationDetail, RowDecodeError>> = async (
+  db,
+  ref
+) => {
+  const decoded = await readApplication(db, ref);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return await employerDetailFor(db, decoded.success);
+};
+
 const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
     ...prismaOfferExpiryRepository,
@@ -2667,6 +2557,134 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         "record_interview",
         async () => await addInterviewInTransaction(db, input)
       ),
+
+    cancelInterview: (input) =>
+      dbResultCall("cancel_interview", async () => {
+        const outcome = await cancelInterviewRoundWithClient(db, {
+          actor: input.actor,
+          interviewId: input.interviewId,
+          now: input.now ?? new Date(),
+          reason: input.reason,
+        });
+
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
+        }
+
+        const application = await employerDetailAfter(
+          db,
+          outcome.success.applicationId
+        );
+
+        if (Result.isFailure(application)) {
+          return Result.fail(application.failure);
+        }
+
+        return Result.succeed({
+          application: application.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
+        });
+      }),
+
+    changeInterview: (input) =>
+      dbResultCall("change_interview", async () => {
+        const outcome = await changeInterviewRoundWithClient(db, {
+          actor: input.actor,
+          durationMinutes: input.durationMinutes,
+          instructions: input.instructions,
+          interviewId: input.interviewId,
+          location: input.location,
+          mode: input.mode,
+          now: input.now ?? new Date(),
+          phoneContact: input.phoneContact,
+          reason: input.reason,
+          startsAt: input.scheduledAt,
+          title: input.title,
+          videoLink: input.videoLink,
+        });
+
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
+        }
+
+        const application = await employerDetailAfter(
+          db,
+          outcome.success.applicationId
+        );
+
+        if (Result.isFailure(application)) {
+          return Result.fail(application.failure);
+        }
+
+        return Result.succeed({
+          application: application.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
+        });
+      }),
+
+    decideInterviewReschedule: (input) =>
+      dbResultCall("decide_interview_reschedule", async () => {
+        const outcome = await decideInterviewRescheduleWithClient(db, {
+          actor: input.actor,
+          decision: input.decision,
+          decisionReason: input.decisionReason,
+          durationMinutes: input.durationMinutes,
+          now: input.now ?? new Date(),
+          requestId: input.requestId,
+          startsAt: input.scheduledAt,
+        });
+
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
+        }
+
+        const application = await employerDetailAfter(
+          db,
+          outcome.success.applicationId
+        );
+
+        if (Result.isFailure(application)) {
+          return Result.fail(application.failure);
+        }
+
+        return Result.succeed({
+          application: application.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
+        });
+      }),
+
+    recordInterviewAttendance: (input) =>
+      dbResultCall("record_interview_attendance", async () => {
+        const outcome = await recordInterviewAttendanceWithClient(db, {
+          actor: input.actor,
+          interviewId: input.interviewId,
+          note: input.note,
+          now: input.now ?? new Date(),
+          outcome: input.outcome,
+        });
+
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
+        }
+
+        const application = await employerDetailAfter(
+          db,
+          outcome.success.applicationId
+        );
+
+        if (Result.isFailure(application)) {
+          return Result.fail(application.failure);
+        }
+
+        return Result.succeed({
+          application: application.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
+        });
+      }),
 
     apply: (input) =>
       dbResultCall("submit_application", async () => {
@@ -2809,10 +2827,15 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
     confirmInterview: (input) =>
       dbResultCall("confirm_interview", async () => {
-        const decodedEvents = await confirmStudentInterview(db, input);
+        const outcome = await confirmStudentInterviewRoundWithClient(db, {
+          actor: input.actor,
+          applicationId: input.applicationId,
+          interviewId: input.interviewId,
+          now: input.now ?? new Date(),
+        });
 
-        if (Result.isFailure(decodedEvents)) {
-          return Result.fail(decodedEvents.failure);
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
         }
 
         const decodedApplication = await loadStudentApplicationDetail(
@@ -2827,7 +2850,8 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
         return Result.succeed({
           application: decodedApplication.success,
-          auditEvents: decodedEvents.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: null,
         });
       }),
 
@@ -2922,13 +2946,18 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
     requestInterviewReschedule: (input) =>
       dbResultCall("request_interview_time", async () => {
-        const decodedEvents = await requestStudentInterviewReschedule(
-          db,
-          input
-        );
+        const outcome = await requestInterviewRescheduleWithClient(db, {
+          actor: input.actor,
+          applicationId: input.applicationId,
+          interviewId: input.interviewId,
+          now: input.now ?? new Date(),
+          proposedDurationMinutes: input.proposedDurationMinutes,
+          proposedStartsAt: input.proposedStartsAt,
+          reason: input.reason,
+        });
 
-        if (Result.isFailure(decodedEvents)) {
-          return Result.fail(decodedEvents.failure);
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
         }
 
         const decodedApplication = await loadStudentApplicationDetail(
@@ -2943,7 +2972,39 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
 
         return Result.succeed({
           application: decodedApplication.success,
-          auditEvents: decodedEvents.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
+        });
+      }),
+
+    respondInterviewAlternative: (input) =>
+      dbResultCall("decide_interview_reschedule", async () => {
+        const outcome = await respondInterviewAlternativeWithClient(db, {
+          actor: input.actor,
+          decisionReason: input.decisionReason,
+          now: input.now ?? new Date(),
+          requestId: input.requestId,
+          response: input.response,
+        });
+
+        if (Result.isFailure(outcome)) {
+          return Result.fail(outcome.failure);
+        }
+
+        const decodedApplication = await loadStudentApplicationDetail(
+          db,
+          input.actor,
+          outcome.success.applicationId
+        );
+
+        if (Result.isFailure(decodedApplication)) {
+          return Result.fail(decodedApplication.failure);
+        }
+
+        return Result.succeed({
+          application: decodedApplication.success,
+          auditEvents: outcome.success.auditEvents,
+          notice: outcome.success.notice,
         });
       }),
 
@@ -2966,6 +3027,14 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.expireOffers(input)),
     addInterview: (input) =>
       runOnRepository((repo) => repo.addInterview(input)),
+    cancelInterview: (input) =>
+      runOnRepository((repo) => repo.cancelInterview(input)),
+    changeInterview: (input) =>
+      runOnRepository((repo) => repo.changeInterview(input)),
+    decideInterviewReschedule: (input) =>
+      runOnRepository((repo) => repo.decideInterviewReschedule(input)),
+    recordInterviewAttendance: (input) =>
+      runOnRepository((repo) => repo.recordInterviewAttendance(input)),
     apply: (input) => runOnRepository((repo) => repo.apply(input)),
     discardDraft: (input) =>
       runOnRepository((repo) => repo.discardDraft(input)),
@@ -3011,6 +3080,8 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.confirmInterview(input)),
     requestInterviewReschedule: (input) =>
       runOnRepository((repo) => repo.requestInterviewReschedule(input)),
+    respondInterviewAlternative: (input) =>
+      runOnRepository((repo) => repo.respondInterviewAlternative(input)),
     listStudentOffers: (input) =>
       runOnRepository((repo) => repo.listStudentOffers(input)),
     getStudentOfferDetail: (input) =>

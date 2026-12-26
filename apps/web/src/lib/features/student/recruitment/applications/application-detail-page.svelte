@@ -11,6 +11,7 @@
 	import type { SubmitFunction } from "$app/forms";
 
 	import {
+		actionDataOf,
 		actionErrorOf,
 		actionFieldErrorOf,
 		isActionRecord,
@@ -22,13 +23,18 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import { formatStudentDate, formatStudentDateTime } from "#lib/features/student/format.ts";
 
-	import type { StudentApplicationEvent } from "@catalyst-v2/core/applications";
+	import type {
+		StudentApplicationDetail,
+		StudentApplicationEvent,
+		StudentInterviewSummary,
+	} from "@catalyst-v2/core/applications";
 
 	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 	import type { ApplicationDetailPageData } from "./types.ts";
@@ -146,6 +152,109 @@
 		event.reason !== event.detail
 			? event.reason
 			: null;
+
+	let rescheduleRoundId = $state("");
+	let alternativeBusy = $state<string | null>(null);
+	let alternativeError = $state<string | null>(null);
+
+	const interviewsFor = (application: StudentApplicationDetail) => {
+		if (application.interviews && application.interviews.length > 0) {
+			return application.interviews;
+		}
+
+		if (application.interview === null) {
+			return [];
+		}
+
+		return [application.interview];
+	};
+
+	const roundCanConfirm = (
+		round: StudentInterviewSummary | null,
+		canWithdraw: boolean
+	) =>
+		round !== null &&
+		round.cancelled !== true &&
+		!round.confirmed &&
+		!round.pendingReschedule &&
+		canWithdraw;
+
+	const roundCanRequest = (
+		round: StudentInterviewSummary | null,
+		canWithdraw: boolean
+	) =>
+		round !== null &&
+		round.cancelled !== true &&
+		!round.pendingReschedule &&
+		canWithdraw;
+
+	const pendingRequestOf = (round: StudentInterviewSummary) =>
+		round.rescheduleRequests.find(
+			(request) =>
+				request.status === "pending" ||
+				request.status === "alternative_proposed"
+		) ?? null;
+
+	const rescheduleStatusLabel = (status: string | undefined) => {
+		if (status === "approved") {
+			return "Approved";
+		}
+
+		if (status === "alternative_proposed") {
+			return "Alternative proposed";
+		}
+
+		if (status === "declined") {
+			return "Declined";
+		}
+
+		if (status === "withdrawn") {
+			return "Withdrawn";
+		}
+
+		if (status === "cancelled") {
+			return "Cancelled";
+		}
+
+		return "Waiting for response";
+	};
+
+	const handleAlternative: (requestId: string) => SubmitFunction =
+		(requestId) => () => {
+		alternativeBusy = requestId;
+		alternativeError = null;
+
+		return async ({ result, update }) => {
+			if (result.type === "failure") {
+				const payload =
+					"data" in result && isActionRecord(result.data)
+						? actionDataOf(result.data)
+						: undefined;
+
+				alternativeBusy = null;
+				alternativeError =
+					actionErrorOf(payload) ??
+					"Could not answer the alternative time. Try again.";
+
+				return;
+			}
+
+			if (result.type === "error") {
+				alternativeBusy = null;
+				alternativeError = "Could not answer the alternative time. Try again.";
+
+				return;
+			}
+
+			alternativeBusy = null;
+			await update();
+		};
+	};
+
+	const openReschedule = (roundId: string) => {
+		rescheduleRoundId = roundId;
+		rescheduleOpen = true;
+	};
 </script>
 
 {#if data.kind === "error"}
@@ -159,6 +268,7 @@
 {:else}
 	{@const application = data.application}
 	{@const interview = application.interview}
+	{@const interviews = interviewsFor(application)}
 	<div class="flex flex-col gap-5">
 		<PageHeader
 			title={application.postingTitle}
@@ -404,152 +514,269 @@
 			</section>
 		{/if}
 
-		{#if interview !== null}
+		{#if interviews.length > 0}
 			<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="interview-heading">
 				<div class="flex flex-wrap items-start justify-between gap-3">
 					<div>
-						<h2 id="interview-heading" class="text-base font-semibold text-foreground">Interview</h2>
-						<div class="mt-1 flex flex-wrap items-center gap-2">
-							<StatusBadge
-								label={interviewStateLabel(interview) ?? "Interview scheduled"}
-								tone={interview.pendingReschedule ? "attention" : interview.confirmed ? "success" : "active"}
-							/>
-						</div>
-					</div>
-					<div class="flex flex-wrap items-center gap-2">
-						{#if application.interviewActions.canConfirm}
-							<form method="POST" action="?/confirmInterview" novalidate use:enhance={handleConfirm}>
-								<Button type="submit" disabled={confirmBusy} aria-busy={confirmBusy} class="min-h-9">
-									{#if confirmBusy}
-										<Spinner data-icon="inline-start" />
-									{:else}
-										<HugeiconsIcon icon={Tick02Icon} data-icon="inline-start" aria-hidden="true" />
-									{/if}
-									{confirmBusy ? "Confirming attendance…" : "Confirm attendance"}
-								</Button>
-							</form>
-						{/if}
-						{#if application.interviewActions.canRequestReschedule}
-							<Dialog.Root bind:open={rescheduleOpen}>
-								<Dialog.Trigger>
-									{#snippet child({ props })}
-										<Button {...props} type="button" variant="outline" class="min-h-9">
-											Request reschedule
-										</Button>
-									{/snippet}
-								</Dialog.Trigger>
-								<Dialog.Content class="max-w-md">
-									<Dialog.Header>
-										<Dialog.Title>Request a new interview time</Dialog.Title>
-										<Dialog.Description>
-											The original schedule stays until the employer approves a change. Explain why you need a different time.
-										</Dialog.Description>
-									</Dialog.Header>
-									<form method="POST" action="?/rescheduleInterview" novalidate class="mt-4 flex flex-col gap-4" use:enhance={handleReschedule}>
-										{#if rescheduleError}
-											<Alert.Root variant="destructive">
-												<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-												<Alert.Title>We could not send the request</Alert.Title>
-												<Alert.Description>{rescheduleError}</Alert.Description>
-											</Alert.Root>
-										{/if}
-										<Field.Field data-invalid={rescheduleFieldError !== null}>
-											<Field.FieldLabel for={rescheduleReasonId}>Reason for reschedule</Field.FieldLabel>
-											<Textarea
-												id={rescheduleReasonId}
-												name="reason"
-												rows={3}
-												maxlength={500}
-												aria-invalid={rescheduleFieldError !== null}
-												placeholder="Explain the conflict with the scheduled time."
-											/>
-											{#if rescheduleFieldError}
-												<Field.FieldError>{rescheduleFieldError}</Field.FieldError>
-											{/if}
-										</Field.Field>
-										<div class="flex flex-wrap justify-end gap-2">
-											<Dialog.Close>
-												{#snippet child({ props })}
-													<Button {...props} type="button" variant="outline" disabled={rescheduleBusy}>
-														Cancel
-													</Button>
-												{/snippet}
-											</Dialog.Close>
-											<Button type="submit" disabled={rescheduleBusy} aria-busy={rescheduleBusy}>
-												{#if rescheduleBusy}
-													<Spinner data-icon="inline-start" />
-												{/if}
-												{rescheduleBusy ? "Sending request…" : "Send reschedule request"}
-											</Button>
-										</div>
-									</form>
-								</Dialog.Content>
-							</Dialog.Root>
-						{/if}
+						<h2 id="interview-heading" class="text-base font-semibold text-foreground">Interviews</h2>
+						<p class="mt-1 text-sm text-muted-foreground">
+							Each round keeps its own time, mode, RSVP and attendance. Times show in Philippine time.
+						</p>
 					</div>
 				</div>
 
-				{#if confirmError}
-					<Alert.Root variant="destructive" class="mt-3">
-						<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-						<Alert.Title>We could not confirm attendance</Alert.Title>
-						<Alert.Description>{confirmError}</Alert.Description>
-					</Alert.Root>
-				{/if}
-
-				<dl class="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-border bg-background p-3 text-sm sm:grid-cols-2">
-					<div>
-						<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
-							<HugeiconsIcon icon={Calendar03Icon} class="size-3.5" aria-hidden="true" />
-							Scheduled time
-						</dt>
-						<dd class="mt-0.5 font-medium text-foreground">
-							{formatPhilippineDateTime(interview.scheduledAt)}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-xs text-muted-foreground">Mode</dt>
-						<dd class="mt-0.5 font-medium text-foreground">
-							{interviewModeLabel(interview.mode)}
-						</dd>
-					</div>
-					{#if interview.notes}
-						<div class="sm:col-span-2">
-							<dt class="text-xs text-muted-foreground">Details and instructions</dt>
-							<dd class="mt-0.5 text-sm leading-5 whitespace-pre-line text-foreground">
-								{interview.notes}
-							</dd>
+				{#each interviews as round, index (round.id ?? `${round.roundNumber ?? index}-${round.scheduledAt}`)}
+					{@const pendingRequest = pendingRequestOf(round)}
+					<article class="mt-4 rounded-lg border border-border bg-background p-3" aria-labelledby={`interview-round-${round.id ?? index}`}>
+						<div class="flex flex-wrap items-start justify-between gap-3">
+							<div>
+								<h3 id={`interview-round-${round.id ?? index}`} class="text-sm font-semibold text-foreground">
+									{round.title ?? `Round ${round.roundNumber ?? index + 1}`}
+								</h3>
+								<div class="mt-1 flex flex-wrap items-center gap-2">
+									<StatusBadge
+										label={interviewStateLabel(round) ?? "Interview scheduled"}
+										tone={round.cancelled ? "neutral" : round.attendanceOutcome === "completed" ? "success" : round.pendingReschedule ? "attention" : round.confirmed ? "success" : "active"}
+									/>
+									<span class="text-xs text-muted-foreground">
+										{interviewModeLabel(round.mode)} · {formatPhilippineDateTime(round.scheduledAt)} · {round.durationMinutes ?? 30} minutes
+									</span>
+								</div>
+							</div>
+							<div class="flex flex-wrap items-center gap-2">
+								{#if roundCanConfirm(round, application.canWithdraw)}
+									<form method="POST" action="?/confirmInterview" novalidate use:enhance={handleConfirm}>
+										<input type="hidden" name="applicationId" value={application.applicationId} />
+										<input type="hidden" name="interviewId" value={round.id ?? ""} />
+										<Button type="submit" disabled={confirmBusy} aria-busy={confirmBusy} class="min-h-9">
+											{#if confirmBusy}
+												<Spinner data-icon="inline-start" />
+											{:else}
+												<HugeiconsIcon icon={Tick02Icon} data-icon="inline-start" aria-hidden="true" />
+											{/if}
+											{confirmBusy ? "Confirming presence…" : "Confirm attendance"}
+										</Button>
+									</form>
+								{/if}
+								{#if roundCanRequest(round, application.canWithdraw) && round.id}
+									<Button type="button" variant="outline" class="min-h-9" onclick={() => openReschedule(round.id ?? "")}>
+										Request another time
+									</Button>
+								{/if}
+							</div>
 						</div>
-					{/if}
-				</dl>
-				{#if interview.confirmed && interview.confirmedAt}
-					<p class="mt-3 text-sm text-foreground">
-						Attendance confirmed {formatStudentDateTime(interview.confirmedAt)}.
-					</p>
-				{/if}
-				{#if interview.pendingReschedule}
-					<Alert.Root class="mt-3 border-state-warning-ink/30 bg-state-warning-soft">
-						<Alert.Title>Reschedule request waiting for the employer</Alert.Title>
-						<Alert.Description>
-							The original schedule on {formatPhilippineDateTime(interview.scheduledAt)} remains in place until the employer approves a change.
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-				{#if interview.rescheduleRequests.length > 0}
-					<div class="mt-4">
-						<h3 class="text-sm font-semibold text-foreground">Reschedule requests</h3>
-						<ul class="mt-2 flex flex-col gap-2">
-							{#each interview.rescheduleRequests as request, index (index)}
-								<li class="rounded-lg border border-border bg-background p-3 text-sm">
-									<p class="text-xs text-muted-foreground">
-										Requested {formatStudentDateTime(request.requestedAt)}
-									</p>
-									<p class="mt-1 text-foreground">{request.reason ?? "No reason recorded."}</p>
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
+
+						{#if confirmError && interview?.id === round.id}
+							<Alert.Root variant="destructive" class="mt-3">
+								<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+								<Alert.Title>We could not confirm attendance</Alert.Title>
+								<Alert.Description>{confirmError}</Alert.Description>
+							</Alert.Root>
+						{/if}
+
+						<dl class="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-border bg-card p-3 text-sm sm:grid-cols-2">
+							<div>
+								<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
+									<HugeiconsIcon icon={Calendar03Icon} class="size-3.5" aria-hidden="true" />
+									Scheduled time
+								</dt>
+								<dd class="mt-0.5 font-medium text-foreground">{formatPhilippineDateTime(round.scheduledAt)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Mode and duration</dt>
+								<dd class="mt-0.5 font-medium text-foreground">
+									{interviewModeLabel(round.mode)} · {round.durationMinutes ?? 30} minutes
+								</dd>
+							</div>
+							{#if round.originalStartsAt && round.originalStartsAt !== round.scheduledAt}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Original appointment</dt>
+									<dd class="mt-0.5 text-sm text-muted-foreground">
+										Originally {formatPhilippineDateTime(round.originalStartsAt)}. Changed {round.scheduleVersion && round.scheduleVersion > 1 ? `${round.scheduleVersion - 1} time(s)` : "after approval"}.
+									</dd>
+								</div>
+							{/if}
+							{#if round.mode === "onsite" && round.location}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Location</dt>
+									<dd class="mt-0.5 text-sm whitespace-pre-line text-foreground">{round.location}</dd>
+								</div>
+							{/if}
+							{#if round.mode === "phone" && round.phoneContact}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Phone instructions</dt>
+									<dd class="mt-0.5 text-sm whitespace-pre-line text-foreground">{round.phoneContact}</dd>
+								</div>
+							{/if}
+							{#if round.mode === "video" && round.videoLink}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Video meeting link</dt>
+									<dd class="mt-0.5 text-sm break-all text-foreground">{round.videoLink}</dd>
+								</div>
+							{/if}
+							{#if round.instructions ?? round.notes}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Details and instructions</dt>
+									<dd class="mt-0.5 text-sm leading-5 whitespace-pre-line text-foreground">{round.instructions ?? round.notes}</dd>
+								</div>
+							{/if}
+							<div>
+								<dt class="text-xs text-muted-foreground">RSVP</dt>
+								<dd class="mt-0.5 font-medium text-foreground">
+									{round.confirmed ? `Confirmed ${round.confirmedAt ? formatStudentDateTime(round.confirmedAt) : ""}` : "Optional and not yet answered"}
+								</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Actual attendance</dt>
+								<dd class="mt-0.5 font-medium text-foreground">
+									{#if round.attendanceOutcome === "completed"}
+										Completed{round.attendanceRecordedAt ? ` ${formatStudentDateTime(round.attendanceRecordedAt)}` : ""}
+									{:else if round.attendanceOutcome === "absent"}
+										Absent{round.attendanceRecordedAt ? ` ${formatStudentDateTime(round.attendanceRecordedAt)}` : ""}
+									{:else}
+										Not recorded
+									{/if}
+								</dd>
+							</div>
+							{#if round.attendanceNote}
+								<div class="sm:col-span-2">
+									<dt class="text-xs text-muted-foreground">Attendance note</dt>
+									<dd class="mt-0.5 text-sm text-foreground">{round.attendanceNote}</dd>
+								</div>
+							{/if}
+						</dl>
+
+						{#if round.overlapWarnings?.studentConflict}
+							<Alert.Root class="mt-3 border-state-warning-ink/30 bg-state-warning-soft">
+								<Alert.Title>Overlap with another interview</Alert.Title>
+								<Alert.Description>You have another interview scheduled at an overlapping time. Check your schedule and request a new time if needed.</Alert.Description>
+							</Alert.Root>
+						{/if}
+
+						{#if round.cancelled}
+							<Alert.Root class="mt-3">
+								<Alert.Title>This interview was cancelled</Alert.Title>
+								<Alert.Description>{round.cancelReason ?? "The interview is no longer scheduled. Open Catalyst to review your application."}</Alert.Description>
+							</Alert.Root>
+						{/if}
+
+						{#if pendingRequest && !round.cancelled}
+							<Alert.Root class="mt-3 border-state-warning-ink/30 bg-state-warning-soft">
+								<Alert.Title>
+									{pendingRequest.status === "alternative_proposed" ? "Employer proposed another time" : "Reschedule request waiting for the employer"}
+								</Alert.Title>
+								<Alert.Description>
+									{#if pendingRequest.status === "alternative_proposed" && pendingRequest.alternativeStartsAt}
+										The employer proposed {formatPhilippineDateTime(pendingRequest.alternativeStartsAt)}. The original time {formatPhilippineDateTime(round.scheduledAt)} remains until you accept.
+									{:else}
+										The original schedule on {formatPhilippineDateTime(round.scheduledAt)} remains in place until the employer approves a change.
+									{/if}
+								</Alert.Description>
+								{#if pendingRequest.status === "alternative_proposed" && pendingRequest.id}
+									<form method="POST" action="?/respondAlternative" class="mt-3 flex flex-col gap-2" use:enhance={handleAlternative(pendingRequest.id)}>
+										<input type="hidden" name="requestId" value={pendingRequest.id} />
+										<Field.Field>
+											<Field.FieldLabel for={`alternative-reason-${pendingRequest.id}`}>Reason for declining (optional)</Field.FieldLabel>
+											<Textarea id={`alternative-reason-${pendingRequest.id}`} name="reason" rows={2} maxlength={500} />
+										</Field.Field>
+										{#if alternativeError}
+											<p class="text-sm text-destructive">{alternativeError}</p>
+										{/if}
+										<div class="flex flex-wrap gap-2">
+											<Button type="submit" name="response" value="accept" disabled={alternativeBusy === pendingRequest.id} aria-busy={alternativeBusy === pendingRequest.id}>
+												{alternativeBusy === pendingRequest.id ? "Saving…" : "Accept alternative time"}
+											</Button>
+											<Button type="submit" name="response" value="decline" variant="outline" disabled={alternativeBusy === pendingRequest.id}>
+												Decline alternative
+											</Button>
+										</div>
+									</form>
+								{/if}
+							</Alert.Root>
+						{/if}
+
+						{#if round.rescheduleRequests.length > 0}
+							<div class="mt-4">
+								<h4 class="text-sm font-semibold text-foreground">Reschedule history</h4>
+								<ul class="mt-2 flex flex-col gap-2">
+									{#each round.rescheduleRequests as item, requestIndex (item.id ?? requestIndex)}
+										<li class="rounded-lg border border-border bg-card p-3 text-sm">
+											<p class="text-xs text-muted-foreground">
+												{rescheduleStatusLabel(item.status)} · Requested {formatStudentDateTime(item.requestedAt)}
+											</p>
+											<p class="mt-1 text-foreground">{item.reason ?? "No reason recorded."}</p>
+											{#if item.status === "alternative_proposed" && item.alternativeStartsAt}
+												<p class="mt-1 text-xs text-muted-foreground">Proposed time: {formatPhilippineDateTime(item.alternativeStartsAt)}</p>
+											{/if}
+											{#if item.decisionReason}
+												<p class="mt-1 text-xs text-muted-foreground">Decision reason: {item.decisionReason}</p>
+											{/if}
+										</li>
+									{/each}
+								</ul>
+							</div>
+						{/if}
+					</article>
+				{/each}
+
+				<Dialog.Root bind:open={rescheduleOpen}>
+					<Dialog.Content class="max-w-md">
+						<Dialog.Header>
+							<Dialog.Title>Request a new interview time</Dialog.Title>
+							<Dialog.Description>
+								The original schedule stays until the employer approves a change. You can suggest an optional alternative time.
+							</Dialog.Description>
+						</Dialog.Header>
+						<form method="POST" action="?/rescheduleInterview" novalidate class="mt-4 flex flex-col gap-4" use:enhance={handleReschedule}>
+							<input type="hidden" name="applicationId" value={application.applicationId} />
+							<input type="hidden" name="interviewId" value={rescheduleRoundId} />
+							{#if rescheduleError}
+								<Alert.Root variant="destructive">
+									<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+									<Alert.Title>We could not send the request</Alert.Title>
+									<Alert.Description>{rescheduleError}</Alert.Description>
+								</Alert.Root>
+							{/if}
+							<Field.Field data-invalid={rescheduleFieldError !== null}>
+								<Field.FieldLabel for={rescheduleReasonId}>Reason for reschedule</Field.FieldLabel>
+								<Textarea
+									id={rescheduleReasonId}
+									name="reason"
+									rows={3}
+									maxlength={500}
+									aria-invalid={rescheduleFieldError !== null}
+									placeholder="Explain the conflict with the scheduled time."
+								/>
+								{#if rescheduleFieldError}
+									<Field.FieldError>{rescheduleFieldError}</Field.FieldError>
+								{/if}
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for={`reschedule-alternative-${rescheduleReasonId}`}>Suggested alternative time (optional)</Field.FieldLabel>
+								<Input id={`reschedule-alternative-${rescheduleReasonId}`} name="proposedStartsAt" type="datetime-local" />
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for={`reschedule-duration-${rescheduleReasonId}`}>Alternative duration in minutes (optional)</Field.FieldLabel>
+								<Input id={`reschedule-duration-${rescheduleReasonId}`} name="proposedDurationMinutes" type="number" min={5} max={480} />
+							</Field.Field>
+							<div class="flex flex-wrap justify-end gap-2">
+								<Dialog.Close>
+									{#snippet child({ props })}
+										<Button {...props} type="button" variant="outline" disabled={rescheduleBusy}>
+											Cancel
+										</Button>
+									{/snippet}
+								</Dialog.Close>
+								<Button type="submit" disabled={rescheduleBusy} aria-busy={rescheduleBusy}>
+									{#if rescheduleBusy}
+										<Spinner data-icon="inline-start" />
+									{/if}
+									{rescheduleBusy ? "Sending request…" : "Send reschedule request"}
+								</Button>
+							</div>
+						</form>
+					</Dialog.Content>
+				</Dialog.Root>
 			</section>
 		{/if}
 

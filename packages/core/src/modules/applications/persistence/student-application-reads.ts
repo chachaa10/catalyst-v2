@@ -56,6 +56,12 @@ import { metadataOf, nestedRecord, stringField } from "./application-values";
 import { attemptContextFor } from "./employer-application-reads";
 import type { AttemptContext } from "./employer-application-reads";
 import {
+  interviewSummaryOf,
+  loadInterviewRecordsForApplications,
+  primaryInterviewSummaryFor,
+  summariesWithWarnings,
+} from "./interview-rounds";
+import {
   endorsementRequiredFor,
   loadStudentApplicationDraft,
 } from "./student-application-drafts";
@@ -291,7 +297,13 @@ const reapplyStateFor = async (
 const toListBase = async (
   client: TransactionClient,
   record: StudentApplicationRecord,
-  interviews: Map<string, StudentInterviewSummary | null>,
+  interviews: Map<
+    string,
+    {
+      interviews: StudentInterviewSummary[];
+      primary: StudentInterviewSummary | null;
+    }
+  >,
   input: {
     attemptNumber: number;
     enrollment: EnrollmentFacts;
@@ -301,7 +313,7 @@ const toListBase = async (
     studentId: bigint;
   }
 ) => {
-  const interview = interviews.get(record.slug) ?? null;
+  const interview = interviews.get(record.slug)?.primary ?? null;
 
   const postingVisible =
     postingOpenProblemFor({ now: input.now, posting: record.posting }) === null;
@@ -370,17 +382,42 @@ const attemptContextsFor = (records: readonly StudentApplicationRecord[]) => {
   return contexts;
 };
 
-const interviewsForApplications = async (
+interface InterviewListData {
+  interviews: StudentInterviewSummary[];
+  primary: StudentInterviewSummary | null;
+}
+
+const interviewListDataFor = async (
   client: TransactionClient,
-  slugs: string[]
+  record: StudentApplicationRecord,
+  rounds: Parameters<typeof summariesWithWarnings>[1]["records"],
+  now: Date
 ) => {
-  const result = new Map<string, StudentInterviewSummary | null>();
-  const filtered = slugs.filter((slug) => slug.length > 0);
+  const interviews = await summariesWithWarnings(client, {
+    application: {
+      id: record.id,
+      posting: { companyId: record.posting.companyId },
+      studentId: record.studentId,
+    },
+    records: rounds,
+  });
 
-  if (filtered.length === 0) {
-    return Result.succeed(result);
-  }
+  const primaryRecord = primaryInterviewSummaryFor(rounds, now);
 
+  const primary =
+    primaryRecord === null
+      ? null
+      : (interviews.find(
+          (summary) => summary.id === String(primaryRecord.id)
+        ) ?? interviewSummaryOf(primaryRecord));
+
+  return { interviews, primary } satisfies InterviewListData;
+};
+
+const fallbackInterviewDataFor = async (
+  client: TransactionClient,
+  missingSlugs: readonly string[]
+) => {
   const rowInputs = await client.auditLog.findMany({
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: auditSelect,
@@ -393,7 +430,7 @@ const interviewsForApplications = async (
           "application.interview_reschedule_request",
         ],
       },
-      entitySlug: { in: filtered },
+      entitySlug: { in: [...missingSlugs] },
       entityType: "application",
     },
   });
@@ -419,16 +456,82 @@ const interviewsForApplications = async (
     grouped.set(row.entitySlug, list);
   }
 
-  const summaries = Result.all(
-    filtered.map((slug) => buildInterviewSummary(grouped.get(slug) ?? []))
-  );
+  return Result.all(
+    missingSlugs.map((slug) => {
+      const summaryResult = buildInterviewSummary(grouped.get(slug) ?? []);
 
-  if (Result.isFailure(summaries)) {
-    return Result.fail(summaries.failure);
+      if (Result.isFailure(summaryResult)) {
+        return Result.fail(summaryResult.failure);
+      }
+
+      const data: InterviewListData = {
+        interviews:
+          summaryResult.success === null ? [] : [summaryResult.success],
+        primary: summaryResult.success,
+      };
+
+      return Result.succeed([slug, data] as const);
+    })
+  );
+};
+
+const interviewsForRecords = async (
+  client: TransactionClient,
+  records: readonly StudentApplicationRecord[],
+  now: Date
+) => {
+  const filtered = records.filter((record) => record.slug.length > 0);
+  const result = new Map<string, InterviewListData>();
+
+  if (filtered.length === 0) {
+    return Result.succeed(result);
   }
 
-  for (const [index, slug] of filtered.entries()) {
-    result.set(slug, summaries.success[index] ?? null);
+  const loaded = await loadInterviewRecordsForApplications(
+    client,
+    filtered.map((record) => record.id)
+  );
+
+  if (Result.isFailure(loaded)) {
+    return Result.fail(loaded.failure);
+  }
+
+  const resolved = await Promise.all(
+    filtered.map(async (record) => {
+      const rounds = loaded.success.get(String(record.id)) ?? [];
+
+      return {
+        data:
+          rounds.length === 0
+            ? null
+            : await interviewListDataFor(client, record, rounds, now),
+        slug: record.slug,
+      };
+    })
+  );
+
+  const missingSlugs: string[] = [];
+
+  for (const entry of resolved) {
+    if (entry.data === null) {
+      missingSlugs.push(entry.slug);
+    } else {
+      result.set(entry.slug, entry.data);
+    }
+  }
+
+  if (missingSlugs.length === 0) {
+    return Result.succeed(result);
+  }
+
+  const fallback = await fallbackInterviewDataFor(client, missingSlugs);
+
+  if (Result.isFailure(fallback)) {
+    return Result.fail(fallback.failure);
+  }
+
+  for (const [slug, data] of fallback.success) {
+    result.set(slug, data);
   }
 
   return Result.succeed(result);
@@ -463,10 +566,7 @@ export const loadStudentApplicationList = async (
     await Promise.all([
       activeEnrollmentFor(client, studentId),
       ongoingPlacementFor(client, studentId),
-      interviewsForApplications(
-        client,
-        records.map((record) => record.slug)
-      ),
+      interviewsForRecords(client, records, now),
     ]);
 
   if (Result.isFailure(decodedEnrollment)) {
@@ -596,15 +696,16 @@ export const loadStudentApplicationDetail = async (
   const applicationAudits = decodedApplicationAudits.success;
   const offerAudits = decodedOfferAudits.success;
 
-  const decodedInterview = buildInterviewSummary(applicationAudits);
+  const decodedInterview = await interviewsForRecords(client, [record], now);
 
   if (Result.isFailure(decodedInterview)) {
     return Result.fail(decodedInterview.failure);
   }
 
-  const interviews = new Map<string, StudentInterviewSummary | null>([
-    [record.slug, decodedInterview.success],
-  ]);
+  const interviewData = decodedInterview.success.get(record.slug) ?? {
+    interviews: [],
+    primary: null,
+  };
 
   const attemptContext = await attemptContextFor(client, record);
 
@@ -612,14 +713,19 @@ export const loadStudentApplicationDetail = async (
     return Result.fail(attemptContext.failure);
   }
 
-  const decodedBase = await toListBase(client, record, interviews, {
-    attemptNumber: attemptContext.success.attemptNumber,
-    enrollment,
-    now,
-    placement,
-    previousAttempts: attemptContext.success.previousAttempts,
-    studentId,
-  });
+  const decodedBase = await toListBase(
+    client,
+    record,
+    new Map([[record.slug, interviewData]]),
+    {
+      attemptNumber: attemptContext.success.attemptNumber,
+      enrollment,
+      now,
+      placement,
+      previousAttempts: attemptContext.success.previousAttempts,
+      studentId,
+    }
+  );
 
   if (Result.isFailure(decodedBase)) {
     return Result.fail(decodedBase.failure);
@@ -633,7 +739,8 @@ export const loadStudentApplicationDetail = async (
   return studentApplicationDetailFor({
     applicationAudits,
     base,
-    interview: interviews.get(record.slug) ?? null,
+    interview: interviewData.primary,
+    interviews: interviewData.interviews,
     offerAudits,
     postingVisible,
     record,

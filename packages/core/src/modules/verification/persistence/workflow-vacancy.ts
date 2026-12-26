@@ -1,4 +1,5 @@
 import { Prisma } from "@catalyst-v2/db/generated";
+import { cancelFutureInterviewsWithClient } from "@core/modules/applications/applications.public";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   noticeContentOf,
@@ -23,79 +24,6 @@ const emptyOutcome = {
     vacated: false,
   },
 } satisfies WorkflowResult<RepresentativeVacancyOutcome>;
-
-const interviewMetadataSchema = Schema.Struct({
-  mode: Schema.optional(Schema.String),
-  scheduledAt: Schema.optional(Schema.String),
-});
-
-interface InterviewAuditRow {
-  action: string;
-  id: bigint;
-  newValues: unknown;
-}
-
-const latestInterviewState = (rows: readonly InterviewAuditRow[]) => {
-  const latest = rows.findLast((row) => row.action === "application.interview");
-
-  if (latest === undefined) {
-    return null;
-  }
-
-  const cancelled = rows.some(
-    (row) => row.action === "application.interview_cancel" && row.id > latest.id
-  );
-
-  return cancelled ? null : latest;
-};
-
-interface CancelledInterviewPlan {
-  application: {
-    id: bigint;
-    slug: string;
-    status: string;
-    student: { email: string; id: bigint; role: string };
-    posting: { positionTitle: string };
-  };
-  mode: string;
-  scheduledAt: string;
-}
-
-const cancellationPlanFor = (
-  application: CancelledInterviewPlan["application"],
-  latest: InterviewAuditRow | null,
-  now: Date
-) => {
-  if (latest === null) {
-    return null;
-  }
-
-  const decoded = Schema.decodeUnknownOption(interviewMetadataSchema)(
-    latest.newValues
-  );
-
-  if (Option.isNone(decoded)) {
-    return null;
-  }
-
-  const { scheduledAt } = decoded.value;
-
-  if (scheduledAt === undefined || scheduledAt.length === 0) {
-    return null;
-  }
-
-  const scheduledMs = Date.parse(scheduledAt);
-
-  if (Number.isNaN(scheduledMs) || scheduledMs <= now.getTime()) {
-    return null;
-  }
-
-  return {
-    application,
-    mode: decoded.value.mode ?? "onsite",
-    scheduledAt,
-  };
-};
 
 const activeApplicationStatuses = new Set([
   "offered",
@@ -126,111 +54,92 @@ const cancelCompanyInterviews = async (
     where: { posting: { companyId: input.companyId } },
   });
 
-  if (applications.length === 0) {
-    const emptyAudits: AuditInput[] = [];
-    const emptyNotices: VerificationNoticeEvent[] = [];
-    const emptySlugs: string[] = [];
-
-    return {
-      auditEvents: emptyAudits,
-      cancelledInterviews: 0,
-      noticeEvents: emptyNotices,
-      reminderSlugs: emptySlugs,
-    };
-  }
-
-  const slugs = applications.map((application) => application.slug);
-
-  const rows = await db.auditLog.findMany({
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { action: true, entitySlug: true, id: true, newValues: true },
-    where: {
-      action: {
-        in: ["application.interview", "application.interview_cancel"],
-      },
-      entitySlug: { in: slugs },
-      entityType: "application",
-    },
-  });
-
-  const bySlug = new Map<string, InterviewAuditRow[]>();
-
-  for (const row of rows) {
-    if (row.entitySlug === null) {
-      continue;
-    }
-
-    const list = bySlug.get(row.entitySlug) ?? [];
-    list.push(row);
-    bySlug.set(row.entitySlug, list);
-  }
-
-  const plans = applications.flatMap((application) => {
-    const plan = cancellationPlanFor(
-      application,
-      latestInterviewState(bySlug.get(application.slug) ?? []),
-      input.now
-    );
-
-    return plan === null ? [] : [plan];
-  });
-
-  const auditEvents: AuditInput[] = plans.map((plan) => ({
-    action: "application.interview_cancel",
+  const cancelled = await cancelFutureInterviewsWithClient(db, {
     actorId: input.actorId === null ? null : String(input.actorId),
     actorRole: input.actorId === null ? "system" : "admin",
-    metadata: {
-      applicationId: plan.application.slug,
-      cancelledAt: input.now.toISOString(),
-      mode: plan.mode,
-      scheduledAt: plan.scheduledAt,
-    },
-    outcome: "done",
-    previousValues: {
-      scheduledAt: plan.scheduledAt,
-      status: plan.application.status,
-    },
+    companyId: input.companyId,
+    kind: "vacancy",
+    now: input.now,
     reason: "The company cannot continue recruitment.",
-    targetId: plan.application.slug,
-    targetType: "application",
+  });
+
+  const auditEvents: AuditInput[] = cancelled.auditEvents.map((event) => ({
+    action: event.action,
+    actorId: event.actorId,
+    actorRole: event.actorRole,
+    metadata: event.metadata ?? null,
+    outcome: event.outcome,
+    previousValues: {
+      roundId: Option.getOrElse(
+        Schema.decodeUnknownOption(Schema.String)(
+          event.metadata?.["roundId"] ?? null
+        ),
+        () => ""
+      ),
+    },
+    reason: event.reason ?? null,
+    targetId: event.targetId ?? null,
+    targetType: event.targetType,
   }));
 
   const noticeEvents: VerificationNoticeEvent[] = [];
   const notified = new Set<string>();
 
-  const planByApplication = new Map(
-    plans.map((plan) => [plan.application.id, plan])
-  );
-
-  for (const plan of plans) {
+  for (const notice of cancelled.cancellations) {
     const content = noticeContentOf({
       template: studentNoticeTemplates.interviewCancelled,
       variables: {
         company: input.companyName,
-        role: plan.application.posting.positionTitle,
+        role: notice.role,
       },
     });
 
-    const id = String(plan.application.student.id);
-
-    notified.add(id);
+    notified.add(notice.student.userId);
     noticeEvents.push({
       body: content.body,
-      dedupeKey: `vacancy-interview-${plan.application.slug}-${id}`,
+      dedupeKey: `vacancy-interview-${notice.applicationId}-${notice.roundId}-${notice.student.userId}`,
       kind: "interview_cancelled",
       recipient: {
-        email: plan.application.student.email,
-        id,
-        role: plan.application.student.role,
+        email: notice.student.email,
+        id: notice.student.userId,
+        role: "student",
       },
-      relatedId: plan.application.slug,
+      relatedId: notice.applicationId,
       relatedType: "application",
       title: content.title,
       variables: {
         company: input.companyName,
-        role: plan.application.posting.positionTitle,
+        role: notice.role,
       },
     });
+
+    for (const representative of notice.representatives) {
+      const representativeContent = noticeContentOf({
+        template: "representative_interview_cancelled",
+        variables: {
+          company: input.companyName,
+          role: notice.role,
+        },
+      });
+
+      noticeEvents.push({
+        body: representativeContent.body,
+        dedupeKey: `vacancy-interview-${notice.applicationId}-${notice.roundId}-${representative.userId}-representative`,
+        kind: "interview_cancelled",
+        recipient: {
+          email: representative.email,
+          id: representative.userId,
+          role: "company_representative",
+        },
+        relatedId: notice.applicationId,
+        relatedType: "application",
+        title: representativeContent.title,
+        variables: {
+          company: input.companyName,
+          role: notice.role,
+        },
+      });
+    }
   }
 
   for (const application of applications) {
@@ -238,8 +147,7 @@ const cancelCompanyInterviews = async (
 
     if (
       notified.has(id) ||
-      !activeApplicationStatuses.has(application.status) ||
-      planByApplication.has(application.id)
+      !activeApplicationStatuses.has(application.status)
     ) {
       continue;
     }
@@ -265,9 +173,9 @@ const cancelCompanyInterviews = async (
 
   return {
     auditEvents,
-    cancelledInterviews: plans.length,
+    cancelledInterviews: cancelled.cancelledCount,
     noticeEvents,
-    reminderSlugs: plans.map((plan) => plan.application.slug),
+    remindersCancelled: cancelled.remindersCancelled,
   };
 };
 
@@ -528,24 +436,7 @@ const vacate = async (
     now: input.now,
   });
 
-  const reminderPrefixes = interviews.reminderSlugs.map(
-    (slug) => `interview-reminder:${slug}:`
-  );
-
-  const deletedReminderJobs =
-    reminderPrefixes.length === 0
-      ? null
-      : await db.job.deleteMany({
-          where: {
-            OR: reminderPrefixes.map((prefix) => ({
-              idempotencyKey: { startsWith: prefix },
-            })),
-            status: { in: ["pending", "retry"] },
-            subjectType: "application",
-          },
-        });
-
-  const deletedReminders = deletedReminderJobs?.count ?? 0;
+  const deletedReminders = interviews.remindersCancelled;
 
   return {
     auditEvents: [

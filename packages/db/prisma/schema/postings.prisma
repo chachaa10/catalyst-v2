@@ -135,6 +135,8 @@ model Application {
   decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   offers     Offer[]     @relation("Offer_application_id")
   placement  Placement?  @relation("Placement_application_id")
+  interviewRounds          InterviewRound[]            @relation("InterviewRound_application_id")
+  interviewRescheduleRequests InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_application_id")
 
   @@index([studentId, status], map: "applications_student_id_status_idx")
   @@index([postingId, status], map: "applications_posting_id_status_idx")

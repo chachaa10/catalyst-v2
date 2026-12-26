@@ -31,6 +31,8 @@ import {
   pendingCompetingOfferRowSchema,
   studentOfferRecordSchema,
 } from "./application-row-schemas";
+import { cancelFutureInterviewsWithClient } from "./interview-rounds";
+import type { CancelledInterviewNotice } from "./interview-rounds";
 import {
   activeEnrollmentFor,
   cohortSnapshotFor,
@@ -53,6 +55,7 @@ export interface OfferMutationOutcome {
   applicationSlug: string;
   auditEvents: readonly ApplicationAuditEvent[];
   confirmation: OfferAcceptanceConfirmation | null;
+  interviewNotices?: readonly CancelledInterviewNotice[];
   offer: {
     createdAt: Date;
     expiresAt: Date | null;
@@ -494,7 +497,22 @@ const closeCompetingRecordsFor = async (
     }
   }
 
-  return Result.succeed({ competingApplications, pendingCompetingOffers });
+  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+    actorId: input.actorId,
+    actorRole: "student",
+    applicationIds: competingIds,
+    kind: "competing_closure",
+    now: input.now,
+    reason: "Another offer was accepted.",
+  });
+
+  input.events.push(...cancelled.auditEvents);
+
+  return Result.succeed({
+    competingApplications,
+    interviewNotices: cancelled.cancellations,
+    pendingCompetingOffers,
+  });
 };
 
 const closeOutstandingExternalRequestsFor = async (
@@ -694,7 +712,7 @@ export const acceptStudentOffer = async (
       return Result.fail(decodedCompetitors.failure);
     }
 
-    const { competingApplications, pendingCompetingOffers } =
+    const { competingApplications, interviewNotices, pendingCompetingOffers } =
       decodedCompetitors.success;
 
     const decodedRequests = await closeOutstandingExternalRequestsFor(tx, {
@@ -803,6 +821,7 @@ export const acceptStudentOffer = async (
       applicationSlug,
       auditEvents,
       confirmation,
+      interviewNotices,
       offer: {
         createdAt: offer.createdAt,
         expiresAt: offer.expiresAt,
@@ -889,6 +908,7 @@ export const declineStudentOffer = async (
       applicationSlug: offer.application.slug,
       auditEvents,
       confirmation: null,
+      interviewNotices: [],
       offer: {
         createdAt: offer.createdAt,
         expiresAt: offer.expiresAt,

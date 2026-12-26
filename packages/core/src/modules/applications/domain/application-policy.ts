@@ -59,6 +59,45 @@ export const interviewModes = ["onsite", "phone", "video"] as const;
 
 export type InterviewMode = (typeof interviewModes)[number];
 
+export const interviewAttendanceOutcomes = ["completed", "absent"] as const;
+
+export type InterviewAttendanceOutcome =
+  (typeof interviewAttendanceOutcomes)[number];
+
+export const interviewRescheduleStatuses = [
+  "pending",
+  "approved",
+  "alternative_proposed",
+  "declined",
+  "withdrawn",
+  "cancelled",
+] as const;
+
+export type InterviewRescheduleStatus =
+  (typeof interviewRescheduleStatuses)[number];
+
+export const interviewCancellationKinds = [
+  "withdrawal",
+  "rejection",
+  "competing_closure",
+  "takedown",
+  "vacancy",
+  "representative",
+] as const;
+
+export type InterviewCancellationKind =
+  (typeof interviewCancellationKinds)[number];
+
+export const defaultInterviewDurationMinutes = 30;
+export const minInterviewDurationMinutes = 5;
+export const maxInterviewDurationMinutes = 480;
+export const interviewReminderLeadMinutes = [1440, 60] as const;
+export const interviewTitleMaxLength = 160;
+export const interviewInstructionsMaxLength = 2000;
+export const interviewLocationMaxLength = 300;
+export const interviewPhoneContactMaxLength = 80;
+export const interviewVideoLinkMaxLength = 500;
+
 export const activeApplicationStatuses: readonly ApplicationStatus[] = [
   "submitted",
   "under_review",

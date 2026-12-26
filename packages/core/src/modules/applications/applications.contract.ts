@@ -111,15 +111,192 @@ export const scheduleInterviewSchema = Schema.Struct({
   applicationId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+  durationMinutes: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(5),
+        Schema.isLessThanOrEqualTo(480)
+      )
+    )
+  ),
+  instructions: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
+    )
+  ),
+  location: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(300))
+    )
+  ),
   mode: interviewModeSchema,
   notes: Schema.optional(
     Schema.String.pipe(
       Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
     )
   ),
+  phoneContact: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
+  ),
   scheduledAt: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+  title: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(160))
+    )
+  ),
+  videoLink: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500))
+    )
+  ),
+});
+
+export const changeInterviewSchema = Schema.Struct({
+  durationMinutes: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(5),
+        Schema.isLessThanOrEqualTo(480)
+      )
+    )
+  ),
+  instructions: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
+    )
+  ),
+  interviewId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  location: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(300))
+    )
+  ),
+  mode: Schema.optional(interviewModeSchema),
+  phoneContact: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMaxLength(80)))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+  scheduledAt: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  title: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(160))
+    )
+  ),
+  videoLink: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500))
+    )
+  ),
+});
+
+export const cancelInterviewSchema = Schema.Struct({
+  interviewId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+});
+
+export const approveInterviewRescheduleSchema = Schema.Struct({
+  durationMinutes: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(5),
+        Schema.isLessThanOrEqualTo(480)
+      )
+    )
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  scheduledAt: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+});
+
+export const proposeInterviewAlternativeSchema = Schema.Struct({
+  durationMinutes: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(5),
+        Schema.isLessThanOrEqualTo(480)
+      )
+    )
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  scheduledAt: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const declineInterviewRescheduleSchema = Schema.Struct({
+  reason: Schema.String.pipe(
+    Schema.check(
+      Schema.isTrimmed(),
+      Schema.isMinLength(reasonMinLength),
+      Schema.isMaxLength(reasonMaxLength)
+    )
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const respondInterviewAlternativeSchema = Schema.Struct({
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  requestId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  response: Schema.Literals(["accept", "decline"]),
+});
+
+export const recordInterviewAttendanceSchema = Schema.Struct({
+  interviewId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  note: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  outcome: Schema.Literals(["completed", "absent"]),
 });
 
 export const sendOfferSchema = Schema.Struct({
@@ -159,11 +336,29 @@ export const confirmInterviewSchema = Schema.Struct({
   applicationId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+  interviewId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
 });
 
 export const requestInterviewRescheduleSchema = Schema.Struct({
   applicationId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  interviewId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  proposedDurationMinutes: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(5),
+        Schema.isLessThanOrEqualTo(480)
+      )
+    )
+  ),
+  proposedStartsAt: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
   ),
   reason: Schema.String.pipe(
     Schema.check(
@@ -308,4 +503,32 @@ export type BulkReviewApplicationsPayload = Schema.Schema.Type<
 
 export type ApplicationDocumentPayload = Schema.Schema.Type<
   typeof applicationDocumentSchema
+>;
+
+export type ChangeInterviewPayload = Schema.Schema.Type<
+  typeof changeInterviewSchema
+>;
+
+export type CancelInterviewPayload = Schema.Schema.Type<
+  typeof cancelInterviewSchema
+>;
+
+export type ApproveInterviewReschedulePayload = Schema.Schema.Type<
+  typeof approveInterviewRescheduleSchema
+>;
+
+export type ProposeInterviewAlternativePayload = Schema.Schema.Type<
+  typeof proposeInterviewAlternativeSchema
+>;
+
+export type DeclineInterviewReschedulePayload = Schema.Schema.Type<
+  typeof declineInterviewRescheduleSchema
+>;
+
+export type RespondInterviewAlternativePayload = Schema.Schema.Type<
+  typeof respondInterviewAlternativeSchema
+>;
+
+export type RecordInterviewAttendancePayload = Schema.Schema.Type<
+  typeof recordInterviewAttendanceSchema
 >;

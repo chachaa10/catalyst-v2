@@ -152,6 +152,20 @@ export const seedApplicationE2eFixture = async (databaseUrl: string) => {
     await db.applicationDraft.deleteMany({
       where: { posting: { slug: APPLICATION_E2E_POSTING_SLUG } },
     });
+
+    const fixtureApplications = await db.application.findMany({
+      select: { id: true },
+      where: { posting: { slug: APPLICATION_E2E_POSTING_SLUG } },
+    });
+
+    const fixtureApplicationIds = fixtureApplications.map((row) => row.id);
+
+    await db.interviewRescheduleRequest.deleteMany({
+      where: { applicationId: { in: fixtureApplicationIds } },
+    });
+    await db.interviewRound.deleteMany({
+      where: { applicationId: { in: fixtureApplicationIds } },
+    });
     await db.application.deleteMany({
       where: { posting: { slug: APPLICATION_E2E_POSTING_SLUG } },
     });

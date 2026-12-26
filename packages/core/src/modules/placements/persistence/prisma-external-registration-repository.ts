@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
+import { cancelFutureInterviewsWithClient } from "@core/modules/applications/applications.public";
 import type { AuditMetadata } from "@core/modules/audit/audit.public";
+import {
+  representativeNoticeTemplates,
+  studentNoticeTemplates,
+} from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
   placementNotFoundError,
@@ -2299,6 +2304,54 @@ const closeCompetingApplications = async (
         reason: "External placement confirmed.",
         targetId: application.slug,
         targetType: "application",
+      });
+    }
+  }
+
+  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+    actorId: String(actorId),
+    actorRole: "student",
+    applicationIds: competingApplications.map((row) => row.id),
+    kind: "competing_closure",
+    now: confirmedAt,
+    reason: "Another placement was confirmed.",
+  });
+
+  for (const event of cancelled.auditEvents) {
+    events.audits.push({
+      action: event.action,
+      actorId: event.actorId,
+      actorRole: event.actorRole,
+      metadata: event.metadata ?? null,
+      outcome: event.outcome,
+      reason: event.reason ?? null,
+      targetId: event.targetId ?? null,
+      targetType: event.targetType,
+    });
+  }
+
+  for (const notice of cancelled.cancellations) {
+    const variables = {
+      company: notice.companyName,
+      role: notice.role,
+      scheduledAt: notice.scheduledAt,
+    };
+
+    events.notices.push({
+      recipient: notice.student,
+      relatedId: notice.applicationId,
+      relatedType: "application",
+      template: studentNoticeTemplates.interviewCancelled,
+      variables,
+    });
+
+    for (const representative of notice.representatives) {
+      events.representativeNotices.push({
+        recipient: representative,
+        relatedId: notice.applicationId,
+        relatedType: "application",
+        template: representativeNoticeTemplates.interviewCancelled,
+        variables,
       });
     }
   }

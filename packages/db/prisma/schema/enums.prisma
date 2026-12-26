@@ -377,3 +377,32 @@ enum WeeklyReportStatus {
 enum WorkArrangement {
   onsite @map("onsite")
 }
+
+enum InterviewMode {
+  onsite @map("onsite")
+  phone  @map("phone")
+  video  @map("video")
+}
+
+enum InterviewAttendanceOutcome {
+  completed @map("completed")
+  absent    @map("absent")
+}
+
+enum InterviewRescheduleStatus {
+  pending              @map("pending")
+  approved             @map("approved")
+  alternative_proposed @map("alternative_proposed")
+  declined             @map("declined")
+  withdrawn            @map("withdrawn")
+  cancelled            @map("cancelled")
+}
+
+enum InterviewCancellationKind {
+  withdrawal        @map("withdrawal")
+  rejection         @map("rejection")
+  competing_closure @map("competing_closure")
+  takedown          @map("takedown")
+  vacancy           @map("vacancy")
+  representative    @map("representative")
+}

@@ -22,6 +22,8 @@
 	} from "#lib/components/ui/card/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -92,6 +94,157 @@
 			(left, right) => right.attemptNumber - left.attemptNumber
 		)
 	);
+
+	let interviewPending = $state<string | null>(null);
+	let interviewError = $state<string | null>(null);
+	let interviewMessage = $state("");
+	let scheduleMode = $state<"onsite" | "phone" | "video">("onsite");
+	let attendanceOutcome = $state<"completed" | "absent">("completed");
+
+	const interviewsFor = () => {
+		if (application.interviews && application.interviews.length > 0) {
+			return application.interviews;
+		}
+
+		if (application.interview === null) {
+			return [];
+		}
+
+		return [application.interview];
+	};
+
+	const roundStatusLabel = (round: NonNullable<typeof application.interview>) => {
+		if (round.cancelled) {
+			return "Cancelled";
+		}
+
+		if (round.attendanceOutcome === "completed") {
+			return "Completed";
+		}
+
+		if (round.attendanceOutcome === "absent") {
+			return "Absent";
+		}
+
+		const latest = round.rescheduleRequests.at(-1);
+
+		if (latest?.status === "alternative_proposed") {
+			return "Alternative proposed";
+		}
+
+		if (latest?.status === "pending") {
+			return "Reschedule requested";
+		}
+
+		if (round.confirmed) {
+			return "RSVP confirmed";
+		}
+
+		return "Scheduled";
+	};
+
+	const roundStatusTone = (round: NonNullable<typeof application.interview>) => {
+		if (round.cancelled) {
+			return "neutral" as const;
+		}
+
+		if (round.attendanceOutcome === "completed") {
+			return "success" as const;
+		}
+
+		if (round.attendanceOutcome === "absent") {
+			return "warning" as const;
+		}
+
+		if (round.rescheduleRequests.some((request) => request.status === "pending")) {
+			return "attention" as const;
+		}
+
+		if (round.confirmed) {
+			return "success" as const;
+		}
+
+		return "active" as const;
+	};
+
+	const pendingRequestsOf = (round: NonNullable<typeof application.interview>) =>
+		round.rescheduleRequests.filter((request) => request.status === "pending");
+
+	const rescheduleStatusLabel = (status: string | undefined) => {
+		if (status === "approved") {
+			return "Approved";
+		}
+
+		if (status === "alternative_proposed") {
+			return "Alternative proposed";
+		}
+
+		if (status === "declined") {
+			return "Declined";
+		}
+
+		if (status === "withdrawn") {
+			return "Withdrawn";
+		}
+
+		if (status === "cancelled") {
+			return "Cancelled";
+		}
+
+		return "Waiting for decision";
+	};
+
+	const interviewFailureMessage = (
+		result: { type: string; data?: unknown }
+	) => {
+		if (result.type !== "failure" && result.type !== "error") {
+			return null;
+		}
+
+		const payload =
+			result.type === "failure" && isActionRecord(result.data)
+				? actionDataOf(result.data)
+				: undefined;
+
+		return (
+			actionErrorOf(payload) ??
+			"Could not complete the interview action. Try again."
+		);
+	};
+
+	const interviewSuccessMessage = (result: {
+		type: string;
+		data?: unknown;
+	}) => {
+		const payload =
+			result.type === "success" && isActionRecord(result.data)
+				? actionDataOf(result.data)
+				: undefined;
+
+		return isString(payload?.["message"]) ? payload["message"] : "";
+	};
+
+	const enhanceInterview: (name: string) => SubmitFunction =
+		(name) => () => {
+			interviewPending = name;
+			interviewError = null;
+			interviewMessage = "";
+
+			return async ({ result, update }) => {
+				const failure = interviewFailureMessage(result);
+
+				if (failure !== null) {
+					interviewPending = null;
+					interviewError = failure;
+
+					return;
+				}
+
+				interviewMessage = interviewSuccessMessage(result);
+				interviewPending = null;
+				await update({ reset: false });
+			};
+		};
 </script>
 
 <div class="flex flex-col gap-5">
@@ -227,6 +380,318 @@
 					</Dialog.Root>
 				{/if}
 			</div>
+		</CardContent>
+	</Card>
+
+	<Card>
+		<CardHeader>
+			<h3 class="text-base font-semibold">Interview rounds</h3>
+			<p class="text-sm text-muted-foreground">
+				Schedule individual rounds, answer reschedule requests and record actual attendance separately from RSVP. Times use Philippine time.
+			</p>
+		</CardHeader>
+		<CardContent class="flex flex-col gap-5">
+			{#if interviewError !== null}
+				<Alert.Root variant="destructive">
+					<Alert.Title>Interview action not completed</Alert.Title>
+					<Alert.Description>{interviewError}</Alert.Description>
+				</Alert.Root>
+			{/if}
+			{#if interviewMessage.length > 0}
+				<Alert.Root role="status">
+					<Alert.Title>Interview updated</Alert.Title>
+					<Alert.Description>{interviewMessage}</Alert.Description>
+				</Alert.Root>
+			{/if}
+
+			{#each interviewsFor() as round, index (round.id ?? `${round.roundNumber ?? index}-${round.scheduledAt}`)}
+				<article class="rounded-lg border border-border bg-background p-4" aria-labelledby={`employer-interview-${round.id ?? index}`}>
+					<div class="flex flex-wrap items-start justify-between gap-3">
+						<div>
+							<h4 id={`employer-interview-${round.id ?? index}`} class="text-sm font-semibold">
+								{round.title ?? `Round ${round.roundNumber ?? index + 1}`}
+							</h4>
+							<div class="mt-1 flex flex-wrap items-center gap-2">
+								<StatusBadge label={roundStatusLabel(round)} tone={roundStatusTone(round)} />
+								<span class="text-xs text-muted-foreground">
+									{round.mode} · {formatPhilippineDateTime(round.scheduledAt)} · {round.durationMinutes ?? 30} min
+								</span>
+							</div>
+						</div>
+					</div>
+					<dl class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+						<div>
+							<dt class="text-xs text-muted-foreground">Original appointment</dt>
+							<dd class="mt-0.5 font-medium">{formatPhilippineDateTime(round.originalStartsAt ?? round.scheduledAt)}</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">RSVP status</dt>
+							<dd class="mt-0.5 font-medium">{round.confirmed ? `Confirmed ${round.confirmedAt ? formatPhilippineDateTime(round.confirmedAt) : ""}` : "Optional, not answered"}</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Actual attendance</dt>
+							<dd class="mt-0.5 font-medium">
+								{round.attendanceOutcome === "completed" ? "Completed" : round.attendanceOutcome === "absent" ? "Absent" : "Not recorded"}
+								{#if round.attendanceRecordedAt}
+									· {formatPhilippineDateTime(round.attendanceRecordedAt)}
+								{/if}
+							</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Schedule version</dt>
+							<dd class="mt-0.5 font-medium">{round.scheduleVersion ?? 1}</dd>
+						</div>
+						{#if round.location}
+							<div class="sm:col-span-2">
+								<dt class="text-xs text-muted-foreground">Location</dt>
+								<dd class="mt-0.5 text-sm whitespace-pre-line">{round.location}</dd>
+							</div>
+						{/if}
+						{#if round.phoneContact}
+							<div class="sm:col-span-2">
+								<dt class="text-xs text-muted-foreground">Phone instructions</dt>
+								<dd class="mt-0.5 text-sm whitespace-pre-line">{round.phoneContact}</dd>
+							</div>
+						{/if}
+						{#if round.videoLink}
+							<div class="sm:col-span-2">
+								<dt class="text-xs text-muted-foreground">Video link</dt>
+								<dd class="mt-0.5 text-sm break-all">{round.videoLink}</dd>
+							</div>
+						{/if}
+						{#if round.instructions ?? round.notes}
+							<div class="sm:col-span-2">
+								<dt class="text-xs text-muted-foreground">Instructions</dt>
+								<dd class="mt-0.5 text-sm whitespace-pre-line">{round.instructions ?? round.notes}</dd>
+							</div>
+						{/if}
+						{#if round.attendanceNote}
+							<div class="sm:col-span-2">
+								<dt class="text-xs text-muted-foreground">Attendance note</dt>
+								<dd class="mt-0.5 text-sm">{round.attendanceNote}</dd>
+							</div>
+						{/if}
+					</dl>
+
+					{#if round.overlapWarnings?.representativeConflict || round.overlapWarnings?.studentConflict}
+						<Alert.Root class="mt-3">
+							<Alert.Title>Overlap warning</Alert.Title>
+							<Alert.Description>
+								{#if round.overlapWarnings?.representativeConflict}
+									Another interview in your company schedule overlaps this time.
+								{/if}
+								{#if round.overlapWarnings?.studentConflict}
+									The student has another interview at an overlapping time.
+								{/if}
+								No unrelated appointment details are shown.
+							</Alert.Description>
+						</Alert.Root>
+					{/if}
+
+					{#if round.cancelled}
+						<Alert.Root class="mt-3">
+							<Alert.Title>Interview cancelled</Alert.Title>
+							<Alert.Description>{round.cancelReason ?? "The upcoming interview was cancelled."}</Alert.Description>
+						</Alert.Root>
+					{/if}
+
+					{#if round.rescheduleRequests.length > 0}
+						<div class="mt-4">
+							<h5 class="text-sm font-semibold">Reschedule requests</h5>
+							<ul class="mt-2 flex flex-col gap-2">
+								{#each round.rescheduleRequests as request, requestIndex (request.id ?? requestIndex)}
+									<li class="rounded-lg border border-border bg-card p-3 text-sm">
+										<p class="text-xs text-muted-foreground">
+											{rescheduleStatusLabel(request.status)} · Requested {formatPhilippineDateTime(request.requestedAt)}
+										</p>
+										<p class="mt-1">{request.reason ?? "No reason recorded."}</p>
+										{#if request.proposedStartsAt || request.alternativeStartsAt}
+											<p class="mt-1 text-xs text-muted-foreground">
+												Requested or proposed time: {formatPhilippineDateTime(request.alternativeStartsAt ?? request.proposedStartsAt)}
+											</p>
+										{/if}
+										{#if request.decisionReason}
+											<p class="mt-1 text-xs text-muted-foreground">Decision reason: {request.decisionReason}</p>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+
+					{#each pendingRequestsOf(round) as request (request.id ?? request.proposedStartsAt ?? request.requestedAt)}
+						{#if request.id}
+							<div class="mt-3 grid gap-3 rounded-lg border border-border bg-card p-3">
+								<form method="POST" action="?/approveReschedule" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("approve")}>
+									<input type="hidden" name="requestId" value={request.id} />
+									<Field.Field>
+										<Field.FieldLabel for={`approve-time-${request.id}`}>Approved time (optional)</Field.FieldLabel>
+										<Input id={`approve-time-${request.id}`} name="scheduledAt" type="datetime-local" />
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for={`approve-duration-${request.id}`}>Duration minutes (optional)</Field.FieldLabel>
+										<Input id={`approve-duration-${request.id}`} name="durationMinutes" type="number" min={5} max={480} />
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for={`approve-reason-${request.id}`}>Decision reason (optional)</Field.FieldLabel>
+										<Input id={`approve-reason-${request.id}`} name="reason" maxlength={500} />
+									</Field.Field>
+									<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "approve"}>
+										{interviewPending === "approve" ? "Approving…" : "Approve reschedule"}
+									</Button>
+								</form>
+								<form method="POST" action="?/proposeAlternative" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("alternative")}>
+									<input type="hidden" name="requestId" value={request.id} />
+									<Field.Field>
+										<Field.FieldLabel for={`alternative-time-${request.id}`}>Alternative time</Field.FieldLabel>
+										<Input id={`alternative-time-${request.id}`} name="scheduledAt" type="datetime-local" required />
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for={`alternative-duration-${request.id}`}>Duration minutes (optional)</Field.FieldLabel>
+										<Input id={`alternative-duration-${request.id}`} name="durationMinutes" type="number" min={5} max={480} />
+									</Field.Field>
+									<Button type="submit" variant="outline" disabled={interviewPending !== null} aria-busy={interviewPending === "alternative"}>
+										{interviewPending === "alternative" ? "Proposing…" : "Propose alternative"}
+									</Button>
+								</form>
+								<form method="POST" action="?/declineReschedule" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("decline")}>
+									<input type="hidden" name="requestId" value={request.id} />
+									<Field.Field>
+										<Field.FieldLabel for={`decline-reason-${request.id}`}>Decline reason</Field.FieldLabel>
+										<Input id={`decline-reason-${request.id}`} name="reason" required minlength={5} maxlength={500} />
+									</Field.Field>
+									<Button type="submit" variant="destructive" disabled={interviewPending !== null} aria-busy={interviewPending === "decline"}>
+										{interviewPending === "decline" ? "Declining…" : "Decline reschedule"}
+									</Button>
+								</form>
+							</div>
+						{/if}
+					{/each}
+
+					{#if !round.cancelled && round.id}
+						<div class="mt-3 grid gap-3 sm:grid-cols-2">
+							{#if !round.attendanceOutcome}
+								<form method="POST" action="?/recordAttendance" class="flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("attendance")}>
+									<input type="hidden" name="interviewId" value={round.id} />
+									<Field.Field>
+										<Field.FieldLabel for={`attendance-outcome-${round.id}`}>Actual attendance</Field.FieldLabel>
+										<Select.Root type="single" name="outcome" bind:value={attendanceOutcome} items={[{ label: "Completed", value: "completed" }, { label: "Absent", value: "absent" }]}>
+											<Select.Trigger id={`attendance-outcome-${round.id}`} class="w-full">
+												<Select.Value placeholder="Choose outcome" />
+											</Select.Trigger>
+											<Select.Content>
+												<Select.Item value="completed">Completed</Select.Item>
+												<Select.Item value="absent">Absent</Select.Item>
+											</Select.Content>
+										</Select.Root>
+									</Field.Field>
+									<Field.Field>
+										<Field.FieldLabel for={`attendance-note-${round.id}`}>Attendance note (optional)</Field.FieldLabel>
+										<Input id={`attendance-note-${round.id}`} name="note" maxlength={500} />
+									</Field.Field>
+									<Button type="submit" variant="outline" disabled={interviewPending !== null} aria-busy={interviewPending === "attendance"}>
+										{interviewPending === "attendance" ? "Recording…" : "Record attendance"}
+									</Button>
+								</form>
+							{/if}
+						</div>
+
+						<details class="mt-3 rounded-lg border border-border bg-card p-3">
+							<summary class="cursor-pointer text-sm font-medium">Change time or cancel this round</summary>
+							<form method="POST" action="?/changeInterview" class="mt-3 grid gap-3 sm:grid-cols-2" use:enhance={enhanceInterview("change")}>
+								<input type="hidden" name="interviewId" value={round.id} />
+								<Field.Field>
+									<Field.FieldLabel for={`change-time-${round.id}`}>New time (optional)</Field.FieldLabel>
+									<Input id={`change-time-${round.id}`} name="scheduledAt" type="datetime-local" />
+								</Field.Field>
+								<Field.Field>
+									<Field.FieldLabel for={`change-duration-${round.id}`}>Duration minutes (optional)</Field.FieldLabel>
+									<Input id={`change-duration-${round.id}`} name="durationMinutes" type="number" min={5} max={480} />
+								</Field.Field>
+								<Field.Field>
+									<Field.FieldLabel for={`change-title-${round.id}`}>Title (optional)</Field.FieldLabel>
+									<Input id={`change-title-${round.id}`} name="title" maxlength={160} />
+								</Field.Field>
+								<Field.Field>
+									<Field.FieldLabel for={`change-reason-${round.id}`}>Change reason</Field.FieldLabel>
+									<Textarea id={`change-reason-${round.id}`} name="reason" rows={2} required minlength={5} maxlength={500} />
+								</Field.Field>
+								<div class="sm:col-span-2 flex flex-wrap gap-2">
+									<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "change"}>
+										{interviewPending === "change" ? "Saving…" : "Save new time"}
+									</Button>
+								</div>
+							</form>
+							<form method="POST" action="?/cancelInterview" class="mt-3 flex flex-wrap items-end gap-2" use:enhance={enhanceInterview("cancel")}>
+								<input type="hidden" name="interviewId" value={round.id} />
+								<Field.Field>
+									<Field.FieldLabel for={`cancel-reason-${round.id}`}>Cancellation reason</Field.FieldLabel>
+									<Input id={`cancel-reason-${round.id}`} name="reason" required minlength={5} maxlength={500} />
+								</Field.Field>
+								<Button type="submit" variant="destructive" disabled={interviewPending !== null} aria-busy={interviewPending === "cancel"}>
+									{interviewPending === "cancel" ? "Cancelling…" : "Cancel interview"}
+								</Button>
+							</form>
+						</details>
+					{/if}
+				</article>
+			{:else}
+				<p class="text-sm text-muted-foreground">No interview rounds are scheduled yet.</p>
+			{/each}
+
+			{#if !application.accessRevoked}
+				<details class="rounded-lg border border-border bg-card p-3" open={application.interview === null}>
+					<summary class="cursor-pointer text-sm font-medium">Schedule another interview round</summary>
+					<form method="POST" action="?/scheduleInterview" class="mt-3 grid gap-3 sm:grid-cols-2" use:enhance={enhanceInterview("schedule")}>
+						<Field.Field>
+							<Field.FieldLabel for="interview-mode">Mode</Field.FieldLabel>
+							<Select.Root type="single" name="mode" bind:value={scheduleMode} items={[{ label: "Onsite", value: "onsite" }, { label: "Phone", value: "phone" }, { label: "Video", value: "video" }]}>
+								<Select.Trigger id="interview-mode" class="w-full">
+									<Select.Value placeholder="Choose mode" />
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Item value="onsite">Onsite</Select.Item>
+									<Select.Item value="phone">Phone</Select.Item>
+									<Select.Item value="video">Video</Select.Item>
+								</Select.Content>
+							</Select.Root>
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-time">Interview time</Field.FieldLabel>
+							<Input id="interview-time" name="scheduledAt" type="datetime-local" required />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-duration">Duration minutes (optional, default 30)</Field.FieldLabel>
+							<Input id="interview-duration" name="durationMinutes" type="number" min={5} max={480} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-title">Round title (optional)</Field.FieldLabel>
+							<Input id="interview-title" name="title" maxlength={160} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-location">Onsite location (optional)</Field.FieldLabel>
+							<Textarea id="interview-location" name="location" rows={2} maxlength={300} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-phone">Phone contact or instructions (optional)</Field.FieldLabel>
+							<Input id="interview-phone" name="phoneContact" maxlength={80} />
+						</Field.Field>
+						<Field.Field>
+							<Field.FieldLabel for="interview-video">Video meeting link (optional)</Field.FieldLabel>
+							<Input id="interview-video" name="videoLink" maxlength={500} />
+						</Field.Field>
+						<Field.Field class="sm:col-span-2">
+							<Field.FieldLabel for="interview-instructions">Instructions (optional)</Field.FieldLabel>
+							<Textarea id="interview-instructions" name="instructions" rows={3} maxlength={2000} />
+						</Field.Field>
+						<div class="sm:col-span-2 flex flex-wrap gap-2">
+							<Button type="submit" disabled={interviewPending !== null} aria-busy={interviewPending === "schedule"}>
+								{interviewPending === "schedule" ? "Scheduling…" : "Schedule interview"}
+							</Button>
+						</div>
+					</form>
+				</details>
+			{/if}
 		</CardContent>
 	</Card>
 

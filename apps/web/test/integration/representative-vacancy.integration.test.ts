@@ -464,7 +464,7 @@ describe("representative vacancy", () => {
             },
           },
         }),
-        1
+        4
       );
 
       await run(
@@ -495,6 +495,13 @@ describe("representative vacancy", () => {
         }),
         1
       );
+
+      const cancelledRound = await db.interviewRound.findFirstOrThrow({
+        where: { applicationId: world.application.id },
+      });
+
+      assert.notEqual(cancelledRound.cancelledAt, null);
+      assert.equal(cancelledRound.cancelKind, "vacancy");
       assert.equal(
         await db.job.count({
           where: {
@@ -522,11 +529,14 @@ describe("representative vacancy", () => {
         where: { recipientId: world.student.id },
       });
 
-      assert.equal(studentNotices.length, 1);
-      assert.match(studentNotices[0]?.title ?? "", /cancelled/iu);
-      assert.doesNotMatch(studentNotices[0]?.body ?? "", /@vacancy\.test/u);
+      const cancellationNotice = studentNotices.find((notice) =>
+        /cancelled/iu.test(notice.title)
+      );
+
+      assert.ok(cancellationNotice);
+      assert.doesNotMatch(cancellationNotice.body ?? "", /@vacancy\.test/u);
       assert.doesNotMatch(
-        studentNotices[0]?.body ?? "",
+        cancellationNotice.body ?? "",
         /external|placement/iu
       );
 
@@ -834,6 +844,25 @@ describe("representative vacancy", () => {
       });
 
       assert.equal(interviews, 1);
+
+      const rounds = await db.interviewRound.findMany({
+        orderBy: { roundNumber: "asc" },
+        where: { applicationId: world.application.id },
+      });
+
+      assert.equal(rounds.length, 1);
+      assert.equal(rounds[0]?.cancelledAt, null);
+      assert.equal(
+        await db.job.count({
+          where: {
+            idempotencyKey: {
+              startsWith: `interview-reminder:${world.application.slug}:`,
+            },
+            status: "pending",
+          },
+        }),
+        4
+      );
 
       const storedApplication = await db.application.findUniqueOrThrow({
         where: { id: world.application.id },

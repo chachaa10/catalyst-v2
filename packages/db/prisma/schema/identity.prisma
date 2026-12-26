@@ -129,6 +129,10 @@ model User {
   auditLogs                                  AuditLog[]                  @relation("AuditLog_actor_id")
   systemSettings                             SystemSetting[]             @relation("SystemSetting_updated_by_id")
   featureFlags                               FeatureFlag[]               @relation("FeatureFlag_updated_by_id")
+  interviewRoundsCreated                    InterviewRound[]            @relation("InterviewRound_created_by_id")
+  interviewRoundsAttendanceRecorded         InterviewRound[]            @relation("InterviewRound_attendance_recorded_by_id")
+  interviewRescheduleRequestsRequested      InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_requested_by_id")
+  interviewRescheduleRequestsDecided        InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_decided_by_id")
 
   @@index([role, status], map: "users_role_status_idx")
   @@index([archivedById], map: "idx_users_archived_by_id")

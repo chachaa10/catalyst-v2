@@ -26,6 +26,7 @@ import type {
   StudentPlacementConfirmation,
   StudentReapplyState,
   StudentSubmittedDocument,
+  InterviewRoundWarnings,
 } from "@core/modules/applications/domain/application";
 import { applicationChecklistFor } from "@core/modules/applications/domain/application-checklist";
 import {
@@ -457,10 +458,69 @@ export const toRow = (
     rowFromRecord(record, context?.attemptNumber ?? 1)
   );
 
+const branchNameOf = (
+  terms: StudentApplicationTerms | null,
+  record: Pick<ApplicationRecord, "branch">
+) => terms?.branchName ?? record.branch?.location.address ?? null;
+
+const endorsementDocumentIdOf = (input: {
+  record: ApplicationRecord;
+  revoked: boolean;
+  submittedDocuments: readonly StudentSubmittedDocument[];
+}) =>
+  input.revoked
+    ? null
+    : (input.submittedDocuments.find(
+        (document) => document.kind === "endorsement_letter"
+      )?.id ??
+      input.record.endorsementFile?.slug ??
+      null);
+
+const resumeDocumentIdOf = (record: ApplicationRecord, revoked: boolean) =>
+  revoked ? "" : (record.resumeFile?.slug ?? "");
+
+const interviewsListOf = (
+  interviews: readonly StudentInterviewSummary[] | undefined,
+  interview: StudentInterviewSummary | null
+) => {
+  if (interviews !== undefined) {
+    return [...interviews];
+  }
+
+  return interview === null ? [] : [interview];
+};
+
+const detailOfferFieldsFor = (
+  offer: ApplicationRecord["offers"][number] | undefined,
+  context:
+    | {
+        attemptNumber?: number | undefined;
+        interview?: StudentInterviewSummary | null | undefined;
+        interviews?: readonly StudentInterviewSummary[] | undefined;
+        interviewWarnings?: InterviewRoundWarnings | null | undefined;
+        previousAttempts?: readonly ApplicationAttemptSummary[] | undefined;
+        timeline?: readonly StudentApplicationEvent[] | undefined;
+      }
+    | undefined
+) => ({
+  interview: context?.interview ?? null,
+  interviews: context?.interviews === undefined ? [] : [...context.interviews],
+  interviewWarnings: context?.interviewWarnings ?? null,
+  offerId: offer?.slug ?? null,
+  previousAttempts:
+    context?.previousAttempts === undefined
+      ? []
+      : [...context.previousAttempts],
+  timeline: context?.timeline === undefined ? [] : [...context.timeline],
+});
+
 export const toDetail = (
   recordInput: ApplicationRecord,
   context?: {
     attemptNumber?: number | undefined;
+    interview?: ApplicationDetail["interview"];
+    interviews?: ApplicationDetail["interviews"];
+    interviewWarnings?: ApplicationDetail["interviewWarnings"];
     previousAttempts?: readonly ApplicationAttemptSummary[] | undefined;
     timeline?: readonly StudentApplicationEvent[] | undefined;
   }
@@ -486,26 +546,20 @@ export const toDetail = (
             ...row,
             accessRevoked: revoked,
             applicant: employerApplicantFor(record),
-            branchName:
-              terms?.branchName ?? record.branch?.location.address ?? null,
+            branchName: branchNameOf(terms, record),
             consentAt: record.appliedAt.toISOString(),
             coverNote: revoked ? null : record.coverNote,
             documents: employerDocumentsFor(record),
-            endorsementDocumentId: revoked
-              ? null
-              : (submittedDocuments.find(
-                  (document) => document.kind === "endorsement_letter"
-                )?.id ??
-                record.endorsementFile?.slug ??
-                null),
-            interview: null,
-            offerId: offer?.slug ?? null,
-            previousAttempts: [...(context?.previousAttempts ?? [])],
+            endorsementDocumentId: endorsementDocumentIdOf({
+              record,
+              revoked,
+              submittedDocuments,
+            }),
+            ...detailOfferFieldsFor(offer, context),
             rejectionReason: record.rejectionReason,
-            resumeDocumentId: revoked ? "" : (record.resumeFile?.slug ?? ""),
+            resumeDocumentId: resumeDocumentIdOf(record, revoked),
             submittedDocuments,
             submittedTerms: terms,
-            timeline: [...(context?.timeline ?? [])],
           }) satisfies ApplicationDetail
       );
     }
@@ -954,6 +1008,32 @@ const offerAcceptanceTimelineDetail = (metadata: Prisma.JsonObject | null) => {
   return `Closed ${closed} competing ${closed === 1 ? "application" : "applications"}, withdrew ${offers} ${offers === 1 ? "offer" : "offers"} and closed ${requests} external ${requests === 1 ? "request" : "requests"}.`;
 };
 
+const interviewChangeTimelineDetail = (metadata: Prisma.JsonObject | null) => {
+  const previous = philippineDateTimeLabel(
+    stringField(metadata, "previousScheduledAt")
+  );
+
+  const next = philippineDateTimeLabel(stringField(metadata, "scheduledAt"));
+  const reason = stringField(metadata, "reason");
+
+  if (previous !== null && next !== null) {
+    return `${previous} to ${next}${reason === null ? "" : ` · ${reason}`}`;
+  }
+
+  return reason;
+};
+
+const interviewAttendanceTimelineDetail = (
+  metadata: Prisma.JsonObject | null
+) => {
+  const outcome = stringField(metadata, "outcome");
+  const note = stringField(metadata, "attendanceNote");
+
+  return [outcome === null ? null : `Outcome: ${outcome}`, note]
+    .filter(Boolean)
+    .join(" · ");
+};
+
 const timelineEventPartsByAction = new Map<
   string,
   (input: TimelineEventInput) => TimelineEventParts
@@ -975,11 +1055,61 @@ const timelineEventPartsByAction = new Map<
     }),
   ],
   [
+    "application.interview_attendance",
+    ({ metadata }) => ({
+      detail: interviewAttendanceTimelineDetail(metadata),
+      kind: "interview_attendance",
+      title: "Interview attendance recorded",
+    }),
+  ],
+  [
     "application.interview_cancel",
     ({ row }) => ({
       detail: row.reason ?? "The interview was cancelled.",
       kind: "interview",
       title: "Interview cancelled",
+    }),
+  ],
+  [
+    "application.interview_change",
+    ({ metadata }) => ({
+      detail: interviewChangeTimelineDetail(metadata),
+      kind: "interview",
+      title: "Interview time changed",
+    }),
+  ],
+  [
+    "application.interview_reschedule_accept",
+    ({ metadata }) => ({
+      detail: interviewChangeTimelineDetail(metadata),
+      kind: "interview_reschedule_decision",
+      title: "Alternative interview time accepted",
+    }),
+  ],
+  [
+    "application.interview_reschedule_alternative",
+    ({ metadata, row }) => ({
+      detail:
+        philippineDateTimeLabel(stringField(metadata, "alternativeStartsAt")) ??
+        row.reason,
+      kind: "interview_reschedule_decision",
+      title: "Alternative interview time proposed",
+    }),
+  ],
+  [
+    "application.interview_reschedule_approve",
+    ({ metadata, row }) => ({
+      detail: interviewChangeTimelineDetail(metadata) ?? row.reason,
+      kind: "interview_reschedule_decision",
+      title: "Reschedule approved",
+    }),
+  ],
+  [
+    "application.interview_reschedule_decline",
+    ({ row }) => ({
+      detail: row.reason ?? "The reschedule request was declined.",
+      kind: "interview_reschedule_decision",
+      title: "Reschedule declined",
     }),
   ],
   [
@@ -1401,6 +1531,7 @@ export const studentApplicationDetailFor = (input: {
   applicationAudits: AuditWithActor[];
   base: StudentApplicationListItem;
   interview: StudentInterviewSummary | null;
+  interviews?: readonly StudentInterviewSummary[];
   offerAudits: AuditWithActor[];
   postingVisible: boolean;
   record: StudentApplicationRecord;
@@ -1463,10 +1594,7 @@ export const studentApplicationDetailFor = (input: {
                     document !== null
                 );
 
-          const branchName =
-            terms?.branchName ??
-            record.branch?.location.address ??
-            base.branchName;
+          const branchName = branchNameOf(terms, record) ?? base.branchName;
 
           return Result.succeed({
             ...base,
@@ -1474,6 +1602,7 @@ export const studentApplicationDetailFor = (input: {
             branchName,
             endorsement,
             interview,
+            interviews: interviewsListOf(input.interviews, interview),
             interviewActions: interviewActionsFor(record.status, interview),
             location: branchName ?? terms?.location ?? base.location,
             offer: latestOfferSummaryFor(latestOffer),

@@ -28,7 +28,12 @@ export const studentNoticeTemplates = {
   studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
   interviewCancelled: "student_interview_cancelled",
+  interviewChanged: "student_interview_changed",
+  interviewInvited: "student_interview_invited",
   interviewReminder: "student_interview_reminder",
+  interviewRescheduleAlternative: "student_interview_reschedule_alternative",
+  interviewRescheduleApproved: "student_interview_reschedule_approved",
+  interviewRescheduleDeclined: "student_interview_reschedule_declined",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
@@ -47,6 +52,14 @@ export type StudentNoticeTemplate =
 
 export const representativeNoticeTemplates = {
   interviewCancelled: "representative_interview_cancelled",
+  interviewChanged: "representative_interview_changed",
+  interviewReminder: "representative_interview_reminder",
+  interviewRescheduleAlternative:
+    "representative_interview_reschedule_alternative",
+  interviewRescheduleApproved: "representative_interview_reschedule_approved",
+  interviewRescheduleDeclined: "representative_interview_reschedule_declined",
+  interviewRescheduleRequested: "representative_interview_reschedule_requested",
+  interviewScheduled: "representative_interview_scheduled",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
@@ -71,6 +84,13 @@ const notificationTypes = {
   admin_verification_reminder: "company_verification",
   admin_verification_resubmission: "company_verification",
   representative_interview_cancelled: "application",
+  representative_interview_changed: "application",
+  representative_interview_reminder: "application",
+  representative_interview_reschedule_alternative: "application",
+  representative_interview_reschedule_approved: "application",
+  representative_interview_reschedule_declined: "application",
+  representative_interview_reschedule_requested: "application",
+  representative_interview_scheduled: "application",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
@@ -86,7 +106,12 @@ const notificationTypes = {
   student_clearance_returned: "document_review",
   student_external_host_notice: "external_placement",
   student_interview_cancelled: "application",
+  student_interview_changed: "application",
+  student_interview_invited: "application",
   student_interview_reminder: "application",
+  student_interview_reschedule_alternative: "application",
+  student_interview_reschedule_approved: "application",
+  student_interview_reschedule_declined: "application",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
@@ -125,8 +150,18 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction",
   [studentNoticeTemplates.interviewCancelled]: "An interview was cancelled",
+  [studentNoticeTemplates.interviewChanged]:
+    "Interview time changed: <role> at <company>",
+  [studentNoticeTemplates.interviewInvited]:
+    "Interview invitation: <role> at <company>",
   [studentNoticeTemplates.interviewReminder]:
     "Interview reminder: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleAlternative]:
+    "Interview alternative proposed: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleApproved]:
+    "Interview reschedule approved: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleDeclined]:
+    "Interview reschedule declined: <role> at <company>",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report was accepted",
   [studentNoticeTemplates.narrativeReturned]:
@@ -159,8 +194,18 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your initial folder needs a correction. Open Catalyst, read the reason, and submit the full corrected set.",
   [studentNoticeTemplates.interviewCancelled]:
     "An upcoming interview for <role> at <company> was cancelled. Open Catalyst to review your application.",
+  [studentNoticeTemplates.interviewChanged]:
+    "Your interview for <role> at <company> moved to <scheduledAt>. Open Catalyst to review the updated invitation and respond again.",
+  [studentNoticeTemplates.interviewInvited]:
+    "You are invited to an interview for <role> at <company> on <scheduledAt>. Open Catalyst to review the details and respond.",
   [studentNoticeTemplates.interviewReminder]:
     "Your interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review your application.",
+  [studentNoticeTemplates.interviewRescheduleAlternative]:
+    "An alternative interview time for <role> at <company> was proposed for <alternativeScheduledAt>. Open Catalyst to accept or decline it. The original time remains until you accept.",
+  [studentNoticeTemplates.interviewRescheduleApproved]:
+    "Your interview for <role> at <company> was rescheduled to <scheduledAt>. Open Catalyst to review the updated invitation and respond again.",
+  [studentNoticeTemplates.interviewRescheduleDeclined]:
+    "Your interview reschedule request for <role> at <company> was declined. Open Catalyst to review the reason. The original time remains.",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
   [studentNoticeTemplates.narrativeReturned]:
@@ -188,6 +233,20 @@ const representativeNoticeSubjects: Record<
 > = {
   [representativeNoticeTemplates.interviewCancelled]:
     "Interview cancelled: <role>",
+  [representativeNoticeTemplates.interviewChanged]:
+    "Interview time changed: <role>",
+  [representativeNoticeTemplates.interviewReminder]:
+    "Interview reminder: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleAlternative]:
+    "Interview alternative proposed: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleApproved]:
+    "Interview reschedule approved: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleDeclined]:
+    "Interview reschedule declined: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleRequested]:
+    "Reschedule requested: <role> at <company>",
+  [representativeNoticeTemplates.interviewScheduled]:
+    "Interview scheduled: <role> at <company>",
   [representativeNoticeTemplates.postingCorrectionApproved]:
     "Posting approved for republication: <role>",
   [representativeNoticeTemplates.postingCorrectionReturned]:
@@ -204,7 +263,21 @@ const representativeNoticeSubjects: Record<
 const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
   {
     [representativeNoticeTemplates.interviewCancelled]:
-      "An upcoming interview for <role> was cancelled because the posting was taken down. Open Catalyst to review the application.",
+      "An upcoming interview for <role> was cancelled. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewChanged]:
+      "An interview for <role> moved to <scheduledAt>. Open Catalyst to review the updated schedule.",
+    [representativeNoticeTemplates.interviewReminder]:
+      "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleAlternative]:
+      "An alternative interview time for <role> at <company> was proposed for <alternativeScheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleApproved]:
+      "The interview reschedule for <role> at <company> was approved. The interview is now at <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleDeclined]:
+      "The interview reschedule for <role> at <company> was declined. Reason: <reason>. The original time remains.",
+    [representativeNoticeTemplates.interviewRescheduleRequested]:
+      "The student requested another interview time for <role> at <company>. Reason: <reason>. Open Catalyst to approve, propose another time or decline.",
+    [representativeNoticeTemplates.interviewScheduled]:
+      "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:

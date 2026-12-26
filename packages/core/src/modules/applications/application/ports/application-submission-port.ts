@@ -66,6 +66,7 @@ export interface ApplicationSubmissionPortContract {
   readonly withdrawApplication: (input: {
     actor: Actor;
     applicationId: string;
+    now?: Date | undefined;
     reason: string | null;
   }) => ApplicationsRepositoryEffect<WithdrawnApplication>;
 }

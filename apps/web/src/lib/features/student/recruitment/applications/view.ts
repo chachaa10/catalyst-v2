@@ -121,6 +121,24 @@ export const interviewStateLabel = (
     return null;
   }
 
+  if (interview.cancelled === true) {
+    return "Cancelled";
+  }
+
+  if (interview.attendanceOutcome === "completed") {
+    return "Completed";
+  }
+
+  if (interview.attendanceOutcome === "absent") {
+    return "Absent";
+  }
+
+  const latestRequest = interview.rescheduleRequests.at(-1);
+
+  if (latestRequest?.status === "alternative_proposed") {
+    return "Alternative proposed";
+  }
+
   if (interview.pendingReschedule) {
     return "Reschedule requested";
   }
@@ -137,6 +155,10 @@ export const isApproachingInterview = (
   nowMs: number
 ) => {
   if (interview === null) {
+    return false;
+  }
+
+  if (interview.cancelled === true) {
     return false;
   }
 
@@ -183,7 +205,9 @@ export const timelineKindLabel = (kind: string) => {
   if (
     kind === "interview" ||
     kind === "interview_confirm" ||
-    kind === "interview_reschedule"
+    kind === "interview_reschedule" ||
+    kind === "interview_reschedule_decision" ||
+    kind === "interview_attendance"
   ) {
     return "Interview";
   }
