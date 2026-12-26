@@ -26,11 +26,11 @@ import {
   startOrResumeInboxThread,
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
-import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
 import type {
   RepresentativeNoticeTemplate,
   StudentNoticeTemplate,
 } from "@core/modules/notifications/notifications.public";
+import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
@@ -1375,6 +1375,9 @@ export const getOfferCompanyPdf = Effect.fn("applications.getOfferCompanyPdf")(
   }
 );
 
+const conversationFailure = (cause: unknown) =>
+  applicationDatabaseError("request_offer_extension", cause);
+
 export const requestOfferExtension = Effect.fn(
   "applications.requestOfferExtension"
 )(function* requestOfferExtension(input: {
@@ -1440,28 +1443,25 @@ export const requestOfferExtension = Effect.fn(
         now,
         subjectSlug: outcome.application.applicationId,
         subjectType: "internship_application",
-      }).pipe(
-        Effect.match({
-          onFailure: () => null,
-          onSuccess: (value) => value,
-        })
-      );
+      }).pipe(Effect.mapError(conversationFailure));
 
-      if (started !== null && started.kind === "thread") {
-        const body =
-          reason.length === 0
-            ? `I request an extension for this internship offer until ${outcome.request.requestedUntil}.`
-            : `I request an extension for this internship offer until ${outcome.request.requestedUntil}. Reason: ${reason}`;
-
-        yield* sendInboxMessage({
-          actor: input.actor,
-          attachments: [],
-          body,
-          nonce: outcome.request.id,
-          now,
-          threadSlug: started.slug,
-        }).pipe(Effect.ignore);
+      if (started.kind === "unavailable") {
+        return yield* conversationFailure(started.reason);
       }
+
+      const body =
+        reason.length === 0
+          ? `I request an extension for this internship offer until ${outcome.request.requestedUntil}.`
+          : `I request an extension for this internship offer until ${outcome.request.requestedUntil}. Reason: ${reason}`;
+
+      yield* sendInboxMessage({
+        actor: input.actor,
+        attachments: [],
+        body,
+        nonce: outcome.request.id,
+        now,
+        threadSlug: started.slug,
+      }).pipe(Effect.mapError(conversationFailure));
 
       return {
         application: outcome.application,

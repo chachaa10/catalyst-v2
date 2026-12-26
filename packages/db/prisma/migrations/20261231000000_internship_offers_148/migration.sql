@@ -32,6 +32,19 @@ CREATE INDEX "idx_offers_accepted_branch_id" ON "offers" ("accepted_branch_id");
 CREATE INDEX "idx_offers_company_pdf_file_id" ON "offers" ("company_pdf_file_id");
 CREATE INDEX "idx_offers_resolved_by_id" ON "offers" ("resolved_by_id");
 
+WITH history AS (
+  SELECT id,
+    row_number() OVER versions AS version_no,
+    lag(id) OVER versions AS previous_offer_id
+  FROM offers
+  WINDOW versions AS (PARTITION BY application_id ORDER BY created_at, id)
+)
+UPDATE offers o
+SET version_no = history.version_no,
+    previous_offer_id = history.previous_offer_id
+FROM history
+WHERE o.id = history.id AND history.version_no > 1;
+
 CREATE UNIQUE INDEX "uq_one_pending_offer_per_application"
   ON "offers" ("application_id")
   WHERE "status" = 'pending';
@@ -112,7 +125,8 @@ LEFT JOIN (
   SELECT posting_id, count(*)::int AS confirmed_count
   FROM placements
   WHERE posting_id IS NOT NULL
-    AND status IN ('pending_requirements', 'pending_deployment', 'active', 'inactive', 'pending_completion_review')
+    AND source = 'internal'
+    AND status IN ('pending_requirements', 'pending_deployment', 'active', 'inactive', 'pending_completion_review', 'completed')
   GROUP BY posting_id
 ) cc ON cc.posting_id = p.id
 LEFT JOIN (

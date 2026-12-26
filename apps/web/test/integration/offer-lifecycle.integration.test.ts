@@ -16,6 +16,7 @@ import {
 } from "@catalyst-v2/core/applications";
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
 import {
@@ -47,7 +48,7 @@ const actorOf = (
 
 const seedOfferWorld = async (
   db: Database,
-  input?: { studentCount?: number }
+  input?: { studentCount?: number; manilaTarget?: number }
 ) => {
   const { actor: adminActor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
@@ -152,7 +153,7 @@ const seedOfferWorld = async (
       const user = await makeUser(`offer-student-${suffix}`, "student");
 
       await db.studentProfile.create({
-        data: { studentId: `2026300${suffix}`, userId: user.id },
+        data: { studentId: String(20_263_000 + suffix), userId: user.id },
       });
       await db.enrollment.create({
         data: {
@@ -177,11 +178,11 @@ const seedOfferWorld = async (
     data: {
       allowanceCategory: "with_allowance",
       allowanceCentavos: 50_000n,
-      availableSlots: 3,
+      availableSlots: (input?.manilaTarget ?? 1) + 2,
       branchBased: true,
       branches: {
         create: [
-          { locationId: manilaLocation.id, target: 1 },
+          { locationId: manilaLocation.id, target: input?.manilaTarget ?? 1 },
           { locationId: cebuLocation.id, target: 2 },
         ],
       },
@@ -559,6 +560,55 @@ describe("internship offer lifecycle", () => {
           message: "Choose up to 3 offers to compare.",
         }
       );
+    });
+  });
+
+  it("honors ten valid offers for a branch with a target of five", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedOfferWorld(db, {
+        manilaTarget: 5,
+        studentCount: 10,
+      });
+
+      const issued = await run(
+        Effect.forEach(
+          world.applications,
+          (application) =>
+            sendOffer({
+              actor: world.representativeActor,
+              applicationId: application.slug,
+              branchId: String(world.manilaBranch.id),
+            }),
+          { concurrency: 1 }
+        )
+      );
+
+      assert.equal(issued.length, 10);
+
+      for (const [index, result] of issued.entries()) {
+        assert.equal(result.targetWarning?.exceedsTarget, index >= 5);
+      }
+
+      const accepted = await run(
+        Effect.forEach(
+          issued,
+          ({ offer }, index) =>
+            respondToOffer({
+              acknowledged: true,
+              actor: studentAt(world, index).actor,
+              offerId: offer.id,
+              response: "accept",
+            }),
+          { concurrency: 1 }
+        )
+      );
+
+      for (const result of accepted) {
+        assert.equal(
+          result.confirmation?.acceptedBranchId,
+          String(world.manilaBranch.id)
+        );
+      }
     });
   });
 
