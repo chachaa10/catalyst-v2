@@ -9,8 +9,46 @@ import svelte from "ultracite/oxlint/svelte";
 import vitest from "ultracite/oxlint/vitest";
 import { defineConfig } from "vite-plus";
 
+const cacheInputs = [
+  { pattern: "**/*", base: "workspace" as const },
+  "!node_modules/**",
+  "!.git/**",
+  "!.pi/**",
+  "!test-results/**",
+  "!playwright-report/**",
+  "!**/.svelte-kit/**",
+  "!**/.evlog/**",
+  "!**/.wrangler/**",
+  "!**/.cloudflare/**",
+  "!**/.devtools/**",
+  "!**/coverage/**",
+  "!**/.dev.vars",
+  "!**/*.log",
+  "!packages/db/prisma/generated/**",
+  "!packages/db/prisma/generated-cloudflare/**",
+];
+
 export default defineConfig({
   defaultPackage: "./apps/web",
+  run: {
+    tasks: {
+      "ci:db-generate": {
+        command: "bun run db:generate:workspace",
+        cache: { input: cacheInputs, env: ["NODE_ENV"] },
+      },
+      "ci:typecheck": {
+        command: "bun run typecheck:workspace",
+        cache: { input: cacheInputs, env: ["NODE_ENV"] },
+      },
+      "ci:build": {
+        command: "bun run build:workspace",
+        cache: {
+          input: cacheInputs,
+          env: ["APP_ENV", "NODE_ENV", "_VARLOCK_ENV_KEY"],
+        },
+      },
+    },
+  },
   lint: {
     env: core.env,
     extends: [

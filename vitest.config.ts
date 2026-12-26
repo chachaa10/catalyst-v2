@@ -109,6 +109,20 @@ const integrationTests = roots.map(
 
 const componentTests = roots.map((root) => `${root}/**/*.component.test.ts`);
 
+const mockedIntegrationTests = [
+  "apps/web/src/lib/correction-email.integration.test.ts",
+  "apps/web/src/lib/server/student/account/test/profile-action-failure.integration.test.ts",
+  "apps/web/src/lib/server/test/correction-routing.integration.test.ts",
+  "apps/web/src/lib/server/test/email-worker.integration.test.ts",
+  "apps/web/src/lib/server/test/student-onboarding.integration.test.ts",
+  "apps/web/src/lib/server/test/terms-acceptance.integration.test.ts",
+  "apps/web/src/routes/(admin)/admin/terms/[id]/term-state.integration.test.ts",
+  "apps/web/src/routes/(auth)/sign-up/company-representative/test/employer-signup-duplicate-email.integration.test.ts",
+  "apps/web/test/integration/activation-onboarding.integration.test.ts",
+  "apps/web/test/integration/auth-email-quota-pause.integration.test.ts",
+  "apps/web/test/integration/identity-access-boundaries.integration.test.ts",
+];
+
 export default defineConfig({
   resolve,
   test: {
@@ -134,8 +148,19 @@ export default defineConfig({
         plugins: [wasmModulePlugin],
         test: {
           globalSetup: ["apps/web/test/integration/global-setup.ts"],
+          exclude: mockedIntegrationTests,
           include: integrationTests,
+          isolate: false,
           name: "integration",
+          setupFiles: ["apps/web/test/integration/setup.ts"],
+        },
+      },
+      {
+        plugins: [wasmModulePlugin],
+        test: {
+          globalSetup: ["apps/web/test/integration/global-setup.ts"],
+          include: mockedIntegrationTests,
+          name: "integration-mocked",
           setupFiles: ["apps/web/test/integration/setup.ts"],
         },
       },

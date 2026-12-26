@@ -10,6 +10,28 @@ import {
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
 const credentialTest = /@admin-credential/u;
 
+const appProject = { name: "app", grepInvert: credentialTest };
+
+const credentialProject = {
+  name: "admin-credential",
+  grep: credentialTest,
+  workers: 1,
+};
+
+const projects = (() => {
+  const mode = process.env["E2E_CREDENTIAL_TESTS"];
+
+  if (mode === "off") {
+    return [appProject];
+  }
+
+  if (mode === "only") {
+    return [credentialProject];
+  }
+
+  return [{ ...appProject, teardown: "admin-credential" }, credentialProject];
+})();
+
 export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -23,10 +45,7 @@ export default defineConfig({
     baseURL,
     trace: "retain-on-failure",
   },
-  projects: [
-    { name: "app", grepInvert: credentialTest, teardown: "admin-credential" },
-    { name: "admin-credential", grep: credentialTest, workers: 1 },
-  ],
+  projects,
   webServer: {
     command: `mkdir -p ../../.pi/logs && bunx vp dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock > ../../.pi/logs/e2e-dev-server.log 2>&1`,
     cwd: "apps/web",
