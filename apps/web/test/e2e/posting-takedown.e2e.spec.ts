@@ -510,7 +510,7 @@ test("mobile Auditor can take down a posting from the review page", async ({
   }
 });
 
-test("a representative publishes registered branches from a private draft", async ({
+test("a representative cancels a schedule and publishes registered branches after a failed schedule", async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -540,7 +540,8 @@ test("a representative publishes registered branches from a private draft", asyn
       .click();
     await expect(repPage).toHaveURL(/\/postings\/branch-publication-intern-/u);
 
-    const publishedSlug = new URL(repPage.url()).pathname.split("/").at(-1);
+    const { pathname } = new URL(repPage.url());
+    const publishedSlug = pathname.slice(pathname.lastIndexOf("/") + 1);
     const studentUrl = `/student/postings/${publishedSlug}`;
     const privateLink = await studentPage.goto(studentUrl);
     expect(privateLink?.status()).toBe(404);
@@ -576,6 +577,70 @@ test("a representative publishes registered branches from a private draft", asyn
     await expect(
       repPage.getByRole("article").getByText("With allowance", { exact: true })
     ).toBeVisible();
+
+    const manilaTime = new Date(Date.now() + 32 * 3_600_000)
+      .toISOString()
+      .slice(0, 16);
+
+    const schedule = async () => {
+      await repPage
+        .getByLabel("Publication date and time (Philippine time)")
+        .fill(manilaTime);
+      await repPage
+        .getByRole("button", { name: "Schedule publication", exact: true })
+        .click();
+      await expect(
+        repPage.getByRole("heading", { name: "Scheduled publication" })
+      ).toBeVisible();
+    };
+
+    await schedule();
+    const scheduledLink = await studentPage.goto(studentUrl);
+    expect(scheduledLink?.status()).toBe(404);
+    await repPage
+      .getByRole("button", { name: "Cancel scheduled publication" })
+      .click();
+    await expect(
+      repPage.getByText("The posting is a private draft.", { exact: false })
+    ).toBeVisible();
+    await repPage.getByRole("button", { name: "Preview posting" }).click();
+    await schedule();
+
+    const { companyId } = await db.posting.update({
+      data: { publicationAt: new Date(Date.now() - 60_000) },
+      where: { slug: publishedSlug },
+    });
+
+    await db.company.update({
+      data: { status: "suspended" },
+      where: { id: companyId },
+    });
+
+    const worker = await repPage.request.post("/api/internal/email-worker", {
+      headers: {
+        "x-catalyst-worker-secret": process.env.BETTER_AUTH_SECRET ?? "",
+      },
+    });
+
+    expect(worker.ok()).toBe(true);
+    await db.company.update({
+      data: { status: "verified" },
+      where: { id: companyId },
+    });
+
+    const failedLink = await studentPage.goto(studentUrl);
+    expect(failedLink?.status()).toBe(404);
+    await repPage.reload();
+    await expect(
+      repPage.getByText("Scheduled publication failed", { exact: true })
+    ).toBeVisible();
+    await repPage.getByRole("button", { name: "Preview posting" }).click();
+    await expect(
+      repPage.getByRole("heading", { name: "Student preview" })
+    ).toBeVisible();
+    await expect(
+      repPage.getByRole("button", { name: "Schedule publication", exact: true })
+    ).toHaveCount(0);
     await repPage
       .getByRole("button", { name: "Publish posting", exact: true })
       .click();

@@ -123,6 +123,7 @@ export const postingRecordSchema = Schema.Struct({
   publicationAt: Schema.NullOr(Schema.Date),
   publicationById: Schema.NullOr(Schema.BigInt),
   publicationFailure: Schema.NullOr(Schema.String),
+  recordVersion: Schema.Int,
   responsibilities: Schema.NullOr(Schema.String),
   availableSlots: Schema.Finite,
   closedAt: Schema.NullOr(Schema.Date),

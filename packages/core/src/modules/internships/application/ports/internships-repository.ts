@@ -70,6 +70,7 @@ export interface PublicationTarget {
 export interface PublicationSchedule {
   companyId: string;
   postingId: string;
+  recordVersion: number;
   userId: string;
   at: Date;
 }
@@ -105,7 +106,11 @@ export interface InternshipsRepositoryContract {
     companyId: string;
     postingId: string;
   }) => Effect.Effect<
-    { posting: PostingDetail; scheduledById: string | null },
+    {
+      posting: PostingDetail;
+      recordVersion: number;
+      scheduledById: string | null;
+    },
     InternshipError
   >;
   readonly listDuePublications: (

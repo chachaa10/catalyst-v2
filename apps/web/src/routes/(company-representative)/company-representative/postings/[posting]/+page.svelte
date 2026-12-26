@@ -226,15 +226,17 @@
                     {pendingAction === "publish" ? "Publishing…" : "Publish posting"}
                   </Button>
                 </form>
-                <form class="flex flex-wrap items-end gap-2" method="POST" action="?/schedule" use:enhance={enhanceAction("schedule")}>
-                  <div class="grid gap-2">
-                    <Label for="publication-time">Publication date and time (Philippine time)</Label>
-                    <Input id="publication-time" type="datetime-local" name="scheduledFor" required />
-                  </div>
-                  <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "schedule"}>
-                    {pendingAction === "schedule" ? "Scheduling…" : "Schedule publication"}
-                  </Button>
-                </form>
+                {#if !posting.publication.failure}
+                  <form class="flex flex-wrap items-end gap-2" method="POST" action="?/schedule" use:enhance={enhanceAction("schedule")}>
+                    <div class="grid gap-2">
+                      <Label for="publication-time">Publication date and time (Philippine time)</Label>
+                      <Input id="publication-time" type="datetime-local" name="scheduledFor" required />
+                    </div>
+                    <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "schedule"}>
+                      {pendingAction === "schedule" ? "Scheduling…" : "Schedule publication"}
+                    </Button>
+                  </form>
+                {/if}
               </div>
             {/if}
           </CardContent>
