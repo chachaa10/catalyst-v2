@@ -170,6 +170,11 @@ const invitationMessageOf = (
         jobId: job.id,
         leaseExpiresAt,
         message: { email: user.email, expiresAt, idempotencyKey, token },
+        provisionalToken:
+          user.invitationTokenHash === null &&
+          user.invitationTokenExpiresAt === null
+            ? { userId: job.subjectId, hash: invitationTokenHash }
+            : null,
       },
     };
   });
@@ -240,6 +245,55 @@ const claimInvitation = (
     return yield* prepareClaimedJob(job, now, input.secret, queue);
   });
 
+const clearRefusedInvitation = (
+  queue: EmailQueueServiceContract,
+  input: {
+    jobId: bigint;
+    leaseExpiresAt: Date;
+    userId: bigint;
+    hash: string;
+    email: string;
+    expiresAt: Date;
+  }
+) =>
+  Effect.gen(function* clearRefusedInvitationEffect() {
+    yield* queue.acquireLock.pipe(Effect.mapError(queueFailure));
+
+    yield* withActiveDatabase((db) =>
+      Effect.tryPromise({
+        catch: databaseFailure,
+        try: async () => {
+          const ownedJob = await db.job.findUnique({
+            where: {
+              id: input.jobId,
+              leaseExpiresAt: input.leaseExpiresAt,
+              status: "processing",
+            },
+            select: { id: true },
+          });
+
+          if (ownedJob === null) {
+            return;
+          }
+
+          await db.user.updateMany({
+            where: {
+              id: input.userId,
+              email: input.email,
+              status: "pending_activation",
+              invitationTokenHash: input.hash,
+              invitationTokenExpiresAt: input.expiresAt,
+            },
+            data: {
+              invitationTokenHash: null,
+              invitationTokenExpiresAt: null,
+            },
+          });
+        },
+      })
+    );
+  });
+
 const recordInvitationOutcome = (
   queue: EmailQueueServiceContract,
   input: {
@@ -293,12 +347,24 @@ export const dispatchInvitation = Effect.fn("identity.dispatchInvitation")(
 
     yield* inIdentityTransaction(
       reason,
-      recordInvitationOutcome(queue, {
-        attempts: claim.attempts,
-        jobId: claim.jobId,
-        leaseExpiresAt: claim.leaseExpiresAt,
-        now,
-        outcome,
+      Effect.gen(function* finishDispatch() {
+        if (outcome === "quota" && claim.provisionalToken !== null) {
+          yield* clearRefusedInvitation(queue, {
+            ...claim.provisionalToken,
+            jobId: claim.jobId,
+            leaseExpiresAt: claim.leaseExpiresAt,
+            email: claim.message.email,
+            expiresAt: claim.message.expiresAt,
+          });
+        }
+
+        yield* recordInvitationOutcome(queue, {
+          attempts: claim.attempts,
+          jobId: claim.jobId,
+          leaseExpiresAt: claim.leaseExpiresAt,
+          now,
+          outcome,
+        });
       })
     );
 

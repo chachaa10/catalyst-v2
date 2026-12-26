@@ -369,7 +369,8 @@ describe("identity staff invitations", () => {
         await deliver(3_800_000, "accepted", "other@test.local"),
         await deliver(86_400_000, "accepted", "other@test.local"),
       ]).toStrictEqual(["idle", "accepted"]);
-      expect(sent.slice(0, 3)).toStrictEqual([sent[0], sent[0], sent[0]]);
+      const resumed = { ...sent[0], expiresAt: new Date(start + 262_800_000) };
+      expect(sent.slice(1, 3)).toStrictEqual([resumed, resumed]);
       expect(sent[0]?.expiresAt.getTime()).toBe(start + 259_200_000);
     });
   });
