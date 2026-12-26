@@ -154,7 +154,9 @@ test("representative and student schedule, reschedule, confirm and record attend
     await page.waitForLoadState("networkidle");
 
     await expect(
-      page.getByText("Reschedule requested", { exact: true })
+      page
+        .getByRole("article")
+        .getByText("Reschedule requested", { exact: true })
     ).toBeVisible();
     await page.getByRole("button", { name: "Approve reschedule" }).click();
     await expect(page.getByText(/Reschedule approved/u).first()).toBeVisible({
