@@ -239,7 +239,6 @@ describe("the term create form model", () => {
     ]);
     expect(termCreateStateOptions).toStrictEqual([
       { label: "Planned", value: "planned" },
-      { label: "Active", value: "active" },
     ]);
     expect(termEditStateOptions).toStrictEqual([
       { label: "Planned", value: "planned" },

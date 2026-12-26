@@ -43,7 +43,6 @@ export const termSemesterOptions: TermSemesterOption[] = [
 
 export const termCreateStateOptions: TermOption[] = [
   { label: "Planned", value: "planned" },
-  { label: "Active", value: "active" },
 ];
 
 export const termEditStateOptions: TermOption[] = [

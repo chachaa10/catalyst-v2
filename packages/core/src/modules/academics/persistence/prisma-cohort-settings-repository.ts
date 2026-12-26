@@ -266,13 +266,33 @@ const validateSetting = (row: SettingRow) =>
     requiredHours: row.requiredHours,
   });
 
-const configuredSettingsForTerm: (
-  db: Tx,
-  term: TermRecord
-) => Promise<Result.Result<readonly SettingRow[], CohortError>> = async (
-  db,
-  term
-) => await listSettings(db, term.id);
+type CohortTerm = Pick<TermRecord, "code" | "id" | "institutionId">;
+
+const requireConfiguredCohorts = async (db: Tx, term: CohortTerm) => {
+  const missing = await db.program.findMany({
+    orderBy: { abbreviation: "asc" },
+    select: { abbreviation: true },
+    where: {
+      cohortSettings: { none: { termId: term.id } },
+      institutionId: term.institutionId,
+      OR: [
+        { adviserAssignments: { some: { status: "active", termId: term.id } } },
+        { enrollments: { some: { status: "enrolled", termId: term.id } } },
+      ],
+    },
+  });
+
+  return missing.length === 0
+    ? Result.succeed(undefined)
+    : failWith<undefined>(
+        cohortValidationError([
+          {
+            field: "requiredHours",
+            message: `Configure cohort hours before activation for ${missing.map((program) => program.abbreviation).join(", ")}.`,
+          },
+        ])
+      );
+};
 
 const hoursDiff = (before: SettingRow, after: SettingRow) => {
   const changes: string[] = [];
@@ -374,7 +394,7 @@ const lockTermSettings: (
     actorId: string;
     actorRole: string;
     actorBigInt: bigint;
-    term: TermRecord;
+    term: CohortTerm;
     reason: string;
   }
 ) => Promise<
@@ -383,7 +403,7 @@ const lockTermSettings: (
     CohortError
   >
 > = async (db, input) => {
-  const settingsResult = await configuredSettingsForTerm(db, input.term);
+  const settingsResult = await listSettings(db, input.term.id);
 
   if (Result.isFailure(settingsResult)) {
     return failWith(settingsResult.failure);
@@ -443,13 +463,14 @@ const lockTermSettings: (
   return Result.succeed({ events, locked });
 };
 
-const activateTerm: (
+export const activateTerm: (
   db: Tx,
   input: {
+    activeTermPolicy: "reject" | "replace";
     actorId: string;
     actorRole: string;
     actorBigInt: bigint;
-    term: TermRecord;
+    term: CohortTerm & Pick<TermRecord, "slug" | "status">;
     reason: string;
     action: string;
     closed: string[];
@@ -485,6 +506,20 @@ const activateTerm: (
     },
   });
 
+  if (input.activeTermPolicy === "reject" && activeTerms.length > 0) {
+    return failWith(
+      cohortConflictError(
+        "Only one active term is allowed. Close the active term first."
+      )
+    );
+  }
+
+  const configured = await requireConfiguredCohorts(db, input.term);
+
+  if (Result.isFailure(configured)) {
+    return failWith(configured.failure);
+  }
+
   await sequential(activeTerms, async (active) => {
     await db.academicTerm.update({
       data: { status: "closed", updatedById: input.actorBigInt },
@@ -494,10 +529,20 @@ const activateTerm: (
     input.closed.push(active.slug);
   });
 
-  await db.academicTerm.update({
+  const activated = await db.academicTerm.updateMany({
     data: { status: "active", updatedById: input.actorBigInt },
-    where: { id: input.term.id },
+    where: {
+      archivedAt: null,
+      id: input.term.id,
+      status: input.term.status === "closed" ? "closed" : "upcoming",
+    },
   });
+
+  if (activated.count !== 1) {
+    return failWith(
+      cohortConflictError("The term changed. Reload and try again.")
+    );
+  }
 
   const events: AuditInput[] = [
     ...activeTerms.map((active) =>
@@ -1146,6 +1191,7 @@ const applyScheduledActivation: (
 
   const activation = await activateTerm(db, {
     action: "term.transition",
+    activeTermPolicy: "replace",
     actorBigInt: input.actor.id,
     actorId: input.actorId,
     actorRole: input.actorRole,
@@ -1795,6 +1841,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
 
         const activation = await activateTerm(db, {
           action: "term.override",
+          activeTermPolicy: "replace",
           actorBigInt: actor.id,
           actorId: input.actorId,
           actorRole: input.actorRole,

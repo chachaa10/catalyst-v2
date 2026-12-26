@@ -22,7 +22,7 @@ const termFieldLabels = {
   endsAt: "Enter an end date.",
   semester: "Choose a semester: First Semester, Second Semester, or Mid Year.",
   startsAt: "Enter a start date.",
-  state: "Choose a state: Planned or Active.",
+  state: "Choose a state: Planned.",
 } satisfies Record<string, string>;
 
 const termFieldOrder = ["startsAt", "endsAt", "semester", "state"] as const;
@@ -79,7 +79,7 @@ export const actions = {
         endsAt: decoded.value.endsAt,
         semester: decoded.value.semester,
         startsAt: decoded.value.startsAt,
-        state: decoded.value.state ?? "planned",
+        state: decoded.value.state,
       })
     );
 

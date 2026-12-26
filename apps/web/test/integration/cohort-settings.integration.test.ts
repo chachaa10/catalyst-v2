@@ -11,6 +11,7 @@ import {
   scheduleTermTransitions,
   setAdviserCohortSettings,
   setRequiredHours,
+  setTermState,
   snapshotPlacementCohort,
 } from "@catalyst-v2/core/academics";
 import type { Actor } from "@catalyst-v2/core/identity";
@@ -656,6 +657,116 @@ describe("cohort settings, term copying and scheduled transitions", () => {
     });
   });
 
+  it("requires configured hours and freezes the cohort when the term state command activates", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviser, adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const row = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      const placement = await createPlacementForTerm(db, {
+        enrollmentId: 0n,
+        institutionId,
+        programId: program.id,
+        studentId: 1n,
+        termId: row.id,
+      });
+
+      const activate = () =>
+        setTermState({
+          actor,
+          id: term.id,
+          note: "Open cohort",
+          state: "active",
+        });
+
+      await expect(run(execute, outcomeOf(activate()))).resolves.toStrictEqual({
+        code: "VALIDATION",
+        message: "Configure cohort hours before activation for BSIS.",
+      });
+      expect({
+        term: await db.academicTerm.findUnique({ where: { id: row.id } }),
+        placement: await db.placement.findUnique({
+          where: { id: placement.id },
+        }),
+      }).toMatchObject({
+        term: { status: "upcoming" },
+        placement: { pefThresholdHoursSnapshot: null },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: row.id,
+      });
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 490,
+          termId: term.id,
+        })
+      );
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "Synthetic cohort ceiling",
+          pefThresholdHours: 420,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      await expect(run(execute, activate())).resolves.toMatchObject({
+        state: "active",
+      });
+
+      const setting = await run(
+        execute,
+        getCohortSettings({ actor, programId: program.slug, termId: term.id })
+      );
+
+      expect({
+        ...setting,
+        locked: setting?.lockedAt instanceof Date,
+      }).toMatchObject({
+        creditCeilingHours: 500,
+        locked: true,
+        lockedById: actor.userId,
+        pefThresholdHours: 420,
+        requiredHours: 490,
+      });
+      await expect(
+        db.placement.findUnique({ where: { id: placement.id } })
+      ).resolves.toMatchObject({
+        creditCeilingHoursSnapshot: 500,
+        pefThresholdHoursSnapshot: 420,
+        requiredHoursSnapshot: 490,
+      });
+    });
+  });
+
   it("runs deterministic atomic scheduled transitions including Mid Year and single-active-term override", async () => {
     await withTestDatabase(async ({ db, run: execute }) => {
       const { actor, institutionId } = await seedAdmin(db);
@@ -823,6 +934,42 @@ describe("cohort settings, term copying and scheduled transitions", () => {
           termId: first.id,
         },
       });
+
+      const midYearDate = new Date("2028-01-02T00:00:00.000Z");
+
+      const blockedMidYear = await run(
+        execute,
+        outcomeOf(runScheduledTransitions({ actor, now: midYearDate }))
+      );
+
+      expect(blockedMidYear).toStrictEqual({
+        code: "VALIDATION",
+        message: "Configure cohort hours before activation for BSIS.",
+      });
+      await expect(
+        db.academicTerm.findMany({
+          where: { slug: { in: [first.id, midYear.id] } },
+          orderBy: { startDate: "asc" },
+          select: { slug: true, status: true },
+        })
+      ).resolves.toStrictEqual([
+        { slug: first.id, status: "active" },
+        { slug: midYear.id, status: "upcoming" },
+      ]);
+
+      const configureHours = async (termId: string) =>
+        await run(
+          execute,
+          setRequiredHours({
+            actor,
+            programId: program.slug,
+            requiredHours: 486,
+            termId,
+          })
+        );
+
+      await configureHours(midYear.id);
+      await configureHours(nextFirst.id);
 
       const activatedMidYear = await run(
         execute,

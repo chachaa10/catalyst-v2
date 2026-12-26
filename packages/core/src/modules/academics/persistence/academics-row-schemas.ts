@@ -192,6 +192,7 @@ export const termLookupSchema = Schema.Struct({
 
 export const termStateSchema = Schema.Struct({
   archivedAt: Schema.NullOr(Schema.Date),
+  code: Schema.String,
   id: Schema.BigInt,
   institutionId: Schema.BigInt,
   slug: Schema.String,
