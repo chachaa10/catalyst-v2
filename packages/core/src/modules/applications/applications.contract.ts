@@ -1,8 +1,10 @@
 import { Effect, Schema } from "effect";
 
 import {
+  applicationOutcomes,
   applicationStatuses,
   coverNoteMaxLength,
+  employerBulkReviewStatuses,
   interviewModes,
   offerStatuses,
   reasonMaxLength,
@@ -10,6 +12,12 @@ import {
 } from "./domain/application-policy.js";
 
 export const applicationStatusSchema = Schema.Literals(applicationStatuses);
+export const applicationOutcomeSchema = Schema.Literals(applicationOutcomes);
+
+export const employerBulkReviewStatusSchema = Schema.Literals(
+  employerBulkReviewStatuses
+);
+
 export const offerStatusSchema = Schema.Literals(offerStatuses);
 export const interviewModeSchema = Schema.Literals(interviewModes);
 
@@ -22,7 +30,13 @@ export const applySchema = Schema.Struct({
     Schema.String.pipe(Schema.check(Schema.isMaxLength(coverNoteMaxLength)))
   ),
   endorsementDocumentId: Schema.optional(
-    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
+    Schema.String.pipe(
+      Schema.check(
+        Schema.isTrimmed(),
+        Schema.isMinLength(1),
+        Schema.isMaxLength(160)
+      )
+    )
   ),
   postingId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -172,7 +186,63 @@ export const expireOffersSchema = Schema.Struct({
   ),
 });
 
+export const compareApplicationsSchema = Schema.Struct({
+  applicationIds: Schema.Array(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const bulkReviewApplicationItemSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  expectedOutcome: Schema.optional(applicationOutcomeSchema),
+  expectedRecordVersion: Schema.optional(
+    Schema.Number.pipe(Schema.check(Schema.isInt()))
+  ),
+});
+
+export const bulkReviewApplicationsSchema = Schema.Struct({
+  applicationIds: Schema.optional(
+    Schema.Array(
+      Schema.String.pipe(
+        Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+      )
+    )
+  ),
+  applications: Schema.optional(Schema.Array(bulkReviewApplicationItemSchema)),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  status: employerBulkReviewStatusSchema,
+});
+
+export const applicationDocumentSchema = Schema.Struct({
+  applicationId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  documentId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
 export const applicationListQuerySchema = Schema.Struct({
+  branchId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
+  ),
+  outcome: Schema.optional(applicationOutcomeSchema),
+  postingId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
+  ),
+  read: Schema.optional(Schema.Literals(["read", "unread"])),
   search: Schema.String.pipe(
     Schema.check(Schema.isMaxLength(120)),
     Schema.withDecodingDefault(Effect.succeed(""))
@@ -227,3 +297,15 @@ export type ApplicationListQuery = Schema.Schema.Type<
 >;
 
 export type ExpireOffersPayload = Schema.Schema.Type<typeof expireOffersSchema>;
+
+export type CompareApplicationsPayload = Schema.Schema.Type<
+  typeof compareApplicationsSchema
+>;
+
+export type BulkReviewApplicationsPayload = Schema.Schema.Type<
+  typeof bulkReviewApplicationsSchema
+>;
+
+export type ApplicationDocumentPayload = Schema.Schema.Type<
+  typeof applicationDocumentSchema
+>;

@@ -135,6 +135,8 @@ export const postingRecordSchema = Schema.Struct({
   ...publicTerms,
   allowReapply: Schema.Boolean,
   applicationRequirements: postingApplicationRequirementsSchema,
+  archiveReason: Schema.NullOr(Schema.String),
+  archivedAt: Schema.NullOr(Schema.Date),
   branchBased: Schema.Boolean,
   eligibleAllPrograms: Schema.Boolean,
   publicationAt: Schema.NullOr(Schema.Date),

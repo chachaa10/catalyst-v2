@@ -72,7 +72,14 @@ const companyScopeOf = (actor: Actor) =>
 const authorizeCompanyPosting = Effect.fn(
   "internships.authorizeCompanyPosting"
 )(function* authorizeCompanyPosting(input: {
-  action: "close" | "create" | "publish" | "read" | "reopen" | "update";
+  action:
+    | "archive"
+    | "close"
+    | "create"
+    | "publish"
+    | "read"
+    | "reopen"
+    | "update";
   actor: Actor;
   postingId?: string | undefined;
 }) {
@@ -753,6 +760,61 @@ export const closePosting = Effect.fn("internships.closePosting")(
         yield* recordInternshipAudits(
           outcome.auditEvents,
           "could_not_close_the_posting"
+        );
+
+        return outcome.posting;
+      })
+    );
+  }
+);
+
+export const archivePosting = Effect.fn("internships.archivePosting")(
+  function* archivePosting(input: {
+    actor: Actor;
+    postingId: string;
+    reason?: string | null | undefined;
+  }) {
+    yield* authorizeCompanyPosting({
+      action: "archive",
+      actor: input.actor,
+      postingId: input.postingId,
+    });
+
+    const reason = input.reason?.trim() ?? "";
+
+    if (reason.length > 500) {
+      return yield* internshipValidationError(
+        "keep_the_archive_reason_to_500_characters_or_fewer"
+      );
+    }
+
+    const facts = yield* ownedFacts({
+      actor: input.actor,
+      postingId: input.postingId,
+    });
+
+    const repository = yield* InternshipsRepository;
+
+    return yield* inInternshipTransaction(
+      "could_not_archive_the_posting",
+      Effect.gen(function* archivePostingTransaction() {
+        yield* requireCurrentPostingRepresentative({
+          actorId: input.actor.userId,
+          companyId: facts.companyId,
+        });
+
+        const outcome = yield* repository.archivePosting({
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          companyId: facts.companyId,
+          now: yield* DateTime.nowAsDate,
+          postingId: input.postingId,
+          reason: reason.length === 0 ? null : reason,
+        });
+
+        yield* recordInternshipAudits(
+          outcome.auditEvents,
+          "could_not_archive_the_posting"
         );
 
         return outcome.posting;

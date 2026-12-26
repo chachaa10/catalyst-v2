@@ -8,6 +8,7 @@ import type {
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
+  applicationForbiddenError,
   applicationNotFoundError,
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
@@ -16,6 +17,9 @@ import type { ApplicationSubmissionPortContract } from "@core/modules/applicatio
 import type {
   ApplicationAuditEvent,
   ApplicationsQuery,
+  BulkReviewDecisionInput,
+  BulkReviewOutcome,
+  BulkReviewResultItem,
 } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
 import type {
@@ -42,6 +46,7 @@ import {
   canTransition,
   consentText,
   coverNoteMaxLength,
+  employerAccessRevoked,
   endorsementMaxBytes,
   resumeMaxBytes,
   sharingAcknowledgmentText,
@@ -61,22 +66,31 @@ import { withActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect, Result } from "effect";
 
 import {
+  applicationOutcomeOf,
   applicationSelect,
   applicationStatusesToDatabase,
   applicationStatusToDomain,
+  snapshotDocumentIds,
   termsSnapshotFor,
+  termsSnapshotOf,
+  toApplicationDocumentResponse,
   toDetail,
   toOffer,
   toRow,
 } from "./application-row-mappers";
 import type { ApplicationRecord } from "./application-row-mappers";
 import {
+  applicationDocumentFileRowSchema,
   applicationRecordSchema,
   auditNewValuesRowSchema,
   offerRecordSchema,
   studentPostingRecordSchema,
 } from "./application-row-schemas";
 import { metadataOf, stringField } from "./application-values";
+import {
+  attemptContextFor,
+  employerDetailFor,
+} from "./employer-application-reads";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
   discardStudentApplicationDraftFor,
@@ -533,9 +547,14 @@ const requireApplicationEligibility = async (
     throw applicationConflictError("reapply_not_allowed");
   }
 
+  const priorAttemptCount = await client.application.count({
+    where: { postingId: posting.id, studentId: input.studentId },
+  });
+
   return Result.succeed({
     enrollment,
     priorAttempt,
+    priorAttemptCount,
   });
 };
 
@@ -570,7 +589,7 @@ const readOffer = async (client: TransactionClient, ref: string) => {
   return decodeRowResult(offerRecordSchema, offer);
 };
 
-const visibleDetailFor = async (
+const visibleApplicationFor = async (
   client: TransactionClient,
   actor: Actor,
   record: ApplicationRecord
@@ -579,7 +598,7 @@ const visibleDetailFor = async (
     const studentId = toBigIntId(actor.userId);
 
     return record.studentId === studentId
-      ? toDetail(record)
+      ? await employerDetailFor(client, record)
       : Result.succeed(null);
   }
 
@@ -593,84 +612,172 @@ const visibleDetailFor = async (
     }
 
     const company = await client.company.findFirst({
-      select: { id: true },
+      select: { employerUserId: true, id: true, slug: true },
       where: slugOrIdWhere(actor.scopeId),
     });
 
-    return company !== null && record.posting.companyId === company.id
-      ? toDetail(record)
-      : Result.succeed(null);
+    if (
+      company === null ||
+      record.posting.companyId !== company.id ||
+      !(await membershipActive(client, company, actor.userId))
+    ) {
+      return Result.succeed(null);
+    }
+
+    if (record.readAt === null) {
+      const readAt = new Date();
+
+      const updated = await client.application.update({
+        data: { readAt },
+        select: { id: true },
+        where: { id: record.id },
+      });
+
+      if (updated.id === record.id) {
+        return await employerDetailFor(client, { ...record, readAt });
+      }
+    }
+
+    return await employerDetailFor(client, record);
   }
 
-  return toDetail(record);
+  return await employerDetailFor(client, record);
+};
+
+const listScopeWhereFor = async (client: TransactionClient, actor: Actor) => {
+  if (actor.role === "student") {
+    const studentId = toBigIntId(actor.userId);
+
+    return studentId === null
+      ? null
+      : ({ studentId } satisfies Prisma.ApplicationWhereInput);
+  }
+
+  if (actor.role !== "company_representative") {
+    return {} satisfies Prisma.ApplicationWhereInput;
+  }
+
+  if (
+    actor.scopeType !== "company" ||
+    actor.scopeId === null ||
+    actor.scopeId.length === 0
+  ) {
+    return null;
+  }
+
+  const company = await client.company.findFirst({
+    select: { employerUserId: true, id: true, slug: true },
+    where: slugOrIdWhere(actor.scopeId),
+  });
+
+  if (
+    company === null ||
+    !(await membershipActive(client, company, actor.userId))
+  ) {
+    return null;
+  }
+
+  return {
+    posting: { companyId: company.id },
+  } satisfies Prisma.ApplicationWhereInput;
+};
+
+const listFilterWhereFor = (query: ApplicationsQuery) => {
+  const filters: Prisma.ApplicationWhereInput[] = [];
+  const search = query.search.trim();
+
+  if (search.length > 0) {
+    filters.push({
+      OR: [
+        {
+          posting: {
+            positionTitle: { contains: search, mode: "insensitive" },
+          },
+        },
+        {
+          posting: {
+            company: {
+              registeredName: { contains: search, mode: "insensitive" },
+            },
+          },
+        },
+      ],
+    });
+  }
+
+  if (query.status !== undefined) {
+    filters.push({
+      status: { in: applicationStatusesToDatabase(query.status) },
+    });
+  }
+
+  if (query.outcome !== undefined) {
+    filters.push({ status: query.outcome });
+  }
+
+  if (query.postingId !== undefined) {
+    filters.push({ posting: slugOrIdWhere(query.postingId) });
+  }
+
+  if (query.branchId !== undefined) {
+    filters.push({ branchId: toBigIntId(query.branchId) ?? -1n });
+  }
+
+  if (query.read === "read") {
+    filters.push({ readAt: { not: null } });
+  }
+
+  if (query.read === "unread") {
+    filters.push({ readAt: null });
+  }
+
+  return (
+    filters.length === 0 ? {} : { AND: filters }
+  ) satisfies Prisma.ApplicationWhereInput;
 };
 
 const listWhereFor = async (
   client: TransactionClient,
   query: ApplicationsQuery
 ) => {
-  const where: Prisma.ApplicationWhereInput = {};
+  const scope = await listScopeWhereFor(client, query.actor);
 
-  if (query.actor.role === "student") {
-    const studentId = toBigIntId(query.actor.userId);
-
-    if (studentId === null) {
-      return null;
-    }
-
-    where.studentId = studentId;
+  if (scope === null) {
+    return null;
   }
 
-  if (query.actor.role === "company_representative") {
-    if (
-      query.actor.scopeType !== "company" ||
-      query.actor.scopeId === null ||
-      query.actor.scopeId.length === 0
-    ) {
-      return null;
-    }
+  const filter = listFilterWhereFor(query);
 
-    const company = await client.company.findFirst({
-      select: { employerUserId: true, id: true, slug: true },
-      where: slugOrIdWhere(query.actor.scopeId),
-    });
-
-    if (company === null) {
-      return null;
-    }
-
-    if (!(await membershipActive(client, company, query.actor.userId))) {
-      return null;
-    }
-
-    where.posting = { companyId: company.id };
+  if (Object.keys(scope).length === 0) {
+    return filter;
   }
 
-  const search = query.search.trim();
-
-  if (search.length > 0) {
-    where.OR = [
-      { posting: { positionTitle: { contains: search, mode: "insensitive" } } },
-      {
-        posting: {
-          company: {
-            registeredName: { contains: search, mode: "insensitive" },
-          },
-        },
-      },
-    ];
+  if (Object.keys(filter).length === 0) {
+    return scope;
   }
 
-  if (query.status !== undefined) {
-    where.status = { in: applicationStatusesToDatabase(query.status) };
+  return { AND: [scope, filter] } satisfies Prisma.ApplicationWhereInput;
+};
+
+const rowWithAttemptFor = async (
+  client: TransactionClient,
+  record: ApplicationRecord
+) => {
+  const attemptContext = await attemptContextFor(client, record);
+
+  if (Result.isFailure(attemptContext)) {
+    return Result.fail(attemptContext.failure);
   }
 
-  return where;
+  return toRow(record, {
+    attemptNumber: attemptContext.success.attemptNumber,
+  });
 };
 
 const reviewUpdateFor = (input: {
   actorId: string;
   note: string | null;
+  now?: Date;
   status: ApplicationStatus;
 }) => {
   if (input.status === "interview") {
@@ -682,11 +789,12 @@ const reviewUpdateFor = (input: {
 
   const data: Prisma.ApplicationUncheckedUpdateInput = {
     rejectionReason: input.status === "rejected" ? input.note : null,
+    recordVersion: { increment: 1 },
     status: dbStatus,
   };
 
   if (input.status === "rejected") {
-    data.decidedAt = new Date();
+    data.decidedAt = input.now ?? new Date();
     data.decidedById = toBigIntId(input.actorId);
   }
 
@@ -755,7 +863,12 @@ const withdrawApplicationInTransaction = async (
   });
 
   const withdrawn = await tx.application.updateMany({
-    data: { status: "withdrawn" },
+    data: {
+      recordVersion: { increment: 1 },
+      status: "withdrawn",
+      withdrawalReason: input.reason,
+      withdrawnAt: now,
+    },
     where: {
       id: current.id,
       status: { in: withdrawableApplicationStatuses },
@@ -798,10 +911,21 @@ const withdrawApplicationInTransaction = async (
     return Result.fail(decodedRefreshed.failure);
   }
 
-  return Result.map(toRow(decodedRefreshed.success), (application) => ({
-    application,
-    auditEvents,
-  }));
+  const attemptContext = await attemptContextFor(tx, current);
+
+  if (Result.isFailure(attemptContext)) {
+    return Result.fail(attemptContext.failure);
+  }
+
+  return Result.map(
+    toRow(decodedRefreshed.success, {
+      attemptNumber: attemptContext.success.attemptNumber,
+    }),
+    (application) => ({
+      application,
+      auditEvents,
+    })
+  );
 };
 
 const recordStudentDocumentUploadFor = async (
@@ -1091,7 +1215,9 @@ const applyInTransaction = async (
     return Result.fail(decodedEligibility.failure);
   }
 
-  const { enrollment, priorAttempt } = decodedEligibility.success;
+  const { enrollment, priorAttempt, priorAttemptCount } =
+    decodedEligibility.success;
+
   const endorsementRequired = await endorsementRequiredFor(tx);
 
   const checklist = applicationChecklistFor({
@@ -1167,16 +1293,20 @@ const applyInTransaction = async (
     submission: { ...input, postingId: posting.slug },
   });
 
-  return Result.map(toRow(created), (application) => ({
-    application,
-    auditEvents,
-  }));
+  return Result.map(
+    toRow(created, { attemptNumber: priorAttemptCount + 1 }),
+    (application) => ({
+      application,
+      auditEvents,
+    })
+  );
 };
 
-const reviewApplicationInTransaction = async (
+const reviewableApplicationFor = async (
   tx: TransactionClient,
   input: Parameters<ApplicationReviewPortContract["reviewApplication"]>[0]
 ) => {
+  const company = await resolveCompany(tx, input.actor);
   const decodedCurrent = await readApplication(tx, input.applicationId);
 
   if (Result.isFailure(decodedCurrent)) {
@@ -1184,7 +1314,6 @@ const reviewApplicationInTransaction = async (
   }
 
   const current = decodedCurrent.success;
-  const company = await resolveCompany(tx, input.actor);
 
   if (current.posting.companyId !== company.id) {
     throw applicationNotFoundError("application");
@@ -1198,46 +1327,158 @@ const reviewApplicationInTransaction = async (
     throw applicationConflictError("company_vacant");
   }
 
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("application");
+  }
+
   const domainStatus = applicationStatusToDomain(current.status);
 
   if (!canTransition(domainStatus, input.status)) {
     throw applicationConflictError("application_review_transition_invalid");
   }
 
+  return Result.succeed({ current, domainStatus });
+};
+
+const releasePendingOffersFor = async (
+  tx: TransactionClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    applicationId: bigint;
+    applicationSlug: string;
+    now: Date;
+    reason: string | null;
+  }
+) => {
+  const offers = await tx.offer.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { slug: true },
+    where: { applicationId: input.applicationId, status: "pending" },
+  });
+
+  if (offers.length === 0) {
+    return [] satisfies ApplicationAuditEvent[];
+  }
+
+  await tx.offer.updateMany({
+    data: { respondedAt: input.now, status: "withdrawn" },
+    where: { applicationId: input.applicationId, status: "pending" },
+  });
+
+  return offers.map(
+    (offer) =>
+      ({
+        action: "offer.withdraw",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: { applicationId: input.applicationSlug },
+        outcome: "done",
+        reason: input.reason,
+        targetId: offer.slug,
+        targetType: "offer",
+      }) satisfies ApplicationAuditEvent
+  );
+};
+
+const reviewNoticeFor = (
+  input: Parameters<ApplicationReviewPortContract["reviewApplication"]>[0],
+  current: ApplicationRecord
+) => {
+  if (
+    input.status !== "under_review" &&
+    input.status !== "shortlisted" &&
+    input.status !== "rejected"
+  ) {
+    return null;
+  }
+
+  const terms = termsSnapshotOf(current.termsSnapshot);
+
+  return {
+    companyName: terms?.companyName ?? current.posting.company.registeredName,
+    recipient: {
+      email: current.student.email,
+      userId: String(current.student.id),
+    },
+    role: terms?.title ?? current.posting.positionTitle,
+  };
+};
+
+const reviewApplicationInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationReviewPortContract["reviewApplication"]>[0]
+) => {
+  const reviewable = await reviewableApplicationFor(tx, input);
+
+  if (Result.isFailure(reviewable)) {
+    return Result.fail(reviewable.failure);
+  }
+
+  const { current, domainStatus } = reviewable.success;
+  const now = new Date();
+
   const update = reviewUpdateFor({
     actorId: input.actor.userId,
     note: input.note,
+    now,
     status: input.status,
   });
 
   if (update !== null) {
-    await tx.application.update({
+    const updated = await tx.application.updateMany({
       data: update,
-      where: { slug: current.slug },
+      where: {
+        id: current.id,
+        recordVersion: current.recordVersion,
+        status: current.status,
+      },
     });
+
+    if (updated.count !== 1) {
+      throw applicationConflictError("application_review_transition_invalid");
+    }
   }
 
+  const reviewAudit = {
+    action: "application.review",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: { from: domainStatus, to: input.status },
+    outcome: "done",
+    reason: input.note,
+    targetId: current.slug,
+    targetType: "application",
+  } satisfies ApplicationAuditEvent;
+
+  const offerAudits =
+    input.status === "rejected"
+      ? await releasePendingOffersFor(tx, {
+          actorId: input.actor.userId,
+          actorRole: input.actor.role,
+          applicationId: current.id,
+          applicationSlug: current.slug,
+          now,
+          reason: input.note,
+        })
+      : [];
+
+  const auditEvents: ApplicationAuditEvent[] = [reviewAudit, ...offerAudits];
   const decodedRefreshed = await readApplication(tx, current.slug);
 
   if (Result.isFailure(decodedRefreshed)) {
     return Result.fail(decodedRefreshed.failure);
   }
 
-  return Result.map(toDetail(decodedRefreshed.success), (application) => ({
-    application,
-    auditEvents: [
-      {
-        action: "application.review",
-        actorId: input.actor.userId,
-        actorRole: input.actor.role,
-        metadata: { from: domainStatus, to: input.status },
-        outcome: "done",
-        reason: input.note,
-        targetId: current.slug,
-        targetType: "application",
-      },
-    ] satisfies ApplicationAuditEvent[],
-  }));
+  return Result.map(
+    await employerDetailFor(tx, decodedRefreshed.success),
+    (application) => ({
+      application,
+      auditEvents,
+      notice: reviewNoticeFor(input, current),
+      status: input.status,
+    })
+  );
 };
 
 const sendOfferInTransaction = async (
@@ -1842,6 +2083,576 @@ const addInterviewInTransaction = async (
   }));
 };
 
+const skippedResult = (input: {
+  applicationId: string;
+  currentOutcome: ReturnType<typeof applicationOutcomeOf>;
+  currentRecordVersion: number;
+  reason: NonNullable<BulkReviewResultItem["reason"]>;
+  studentName: string;
+}) =>
+  ({
+    applicationId: input.applicationId,
+    currentOutcome: input.currentOutcome,
+    currentRecordVersion: input.currentRecordVersion,
+    outcome: input.currentOutcome,
+    reason: input.reason,
+    result: "skipped",
+    studentName: input.studentName,
+  }) satisfies BulkReviewResultItem;
+
+type BulkInput = Parameters<
+  ApplicationReviewPortContract["bulkReviewApplications"]
+>[0];
+
+type BulkSkipReason = NonNullable<BulkReviewResultItem["reason"]>;
+
+interface BulkUpdatePlan {
+  from: ReturnType<typeof applicationStatusToDomain>;
+  item: BulkReviewDecisionInput;
+  kind: "update";
+  record: ApplicationRecord;
+  update: Prisma.ApplicationUncheckedUpdateInput;
+}
+
+interface BulkSkipPlan {
+  item: BulkReviewDecisionInput;
+  kind: "skip";
+  reason: BulkSkipReason;
+  record: ApplicationRecord;
+}
+
+type BulkPlan = BulkSkipPlan | BulkUpdatePlan;
+
+const uniqueBulkItems = (items: readonly BulkReviewDecisionInput[]) => {
+  const seen = new Set<string>();
+
+  return items.filter((item) => {
+    if (seen.has(item.applicationId)) {
+      return false;
+    }
+
+    seen.add(item.applicationId);
+
+    return true;
+  });
+};
+
+const loadBulkRecordsFor = async (
+  tx: TransactionClient,
+  items: readonly BulkReviewDecisionInput[]
+) => {
+  const recordInputs = await Promise.all(
+    items.map(async (item) => {
+      const query = tx.application.findFirst({
+        select: applicationSelect,
+        where: slugOrIdWhere(item.applicationId),
+      });
+
+      return await query;
+    })
+  );
+
+  const records = recordInputs.filter(
+    (record): record is NonNullable<typeof record> => record !== null
+  );
+
+  if (records.length !== recordInputs.length) {
+    throw applicationNotFoundError("application");
+  }
+
+  return Result.all(
+    records.map((record) => decodeRowResult(applicationRecordSchema, record))
+  );
+};
+
+const bulkPlanFor = (
+  record: ApplicationRecord,
+  item: BulkReviewDecisionInput,
+  input: BulkInput,
+  postingId: bigint,
+  companyId: bigint
+) => {
+  if (
+    record.posting.companyId !== companyId ||
+    record.posting.id !== postingId
+  ) {
+    throw applicationNotFoundError("application");
+  }
+
+  const currentOutcome = applicationOutcomeOf(record.status);
+
+  const skip = (reason: BulkSkipReason) =>
+    ({
+      item,
+      kind: "skip",
+      reason,
+      record,
+    }) satisfies BulkSkipPlan;
+
+  if (
+    (item.expectedOutcome !== undefined &&
+      item.expectedOutcome !== currentOutcome) ||
+    (item.expectedRecordVersion !== undefined &&
+      item.expectedRecordVersion !== record.recordVersion)
+  ) {
+    return skip("changed");
+  }
+
+  if (currentOutcome === input.status) {
+    return skip("status_unchanged");
+  }
+
+  const domainStatus = applicationStatusToDomain(record.status);
+  const targetStatus: ApplicationStatus = input.status;
+
+  if (!canTransition(domainStatus, targetStatus)) {
+    return skip(
+      currentOutcome === "withdrawn"
+        ? "withdrawn_application"
+        : "review_transition_invalid"
+    );
+  }
+
+  const update = reviewUpdateFor({
+    actorId: input.actor.userId,
+    note: input.status === "rejected" ? input.reason : null,
+    now: input.now,
+    status: targetStatus,
+  });
+
+  if (update === null) {
+    return skip("review_transition_invalid");
+  }
+
+  return {
+    from: domainStatus,
+    item,
+    kind: "update",
+    record,
+    update,
+  } satisfies BulkUpdatePlan;
+};
+
+const bulkSkipAudit = (
+  plan: BulkSkipPlan,
+  input: BulkInput,
+  batchId: string
+) => {
+  const event: ApplicationAuditEvent = {
+    action: "application.review_skipped",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: {
+      batchId,
+      currentOutcome: applicationOutcomeOf(plan.record.status),
+      currentRecordVersion: plan.record.recordVersion,
+      expectedOutcome: plan.item.expectedOutcome ?? null,
+      expectedRecordVersion: plan.item.expectedRecordVersion ?? null,
+      reason: plan.reason,
+      to: input.status,
+    },
+    outcome: "denied",
+    reason: plan.reason,
+    targetId: plan.record.slug,
+    targetType: "application",
+  };
+
+  return event;
+};
+
+const bulkReviewAudit = (
+  plan: BulkUpdatePlan,
+  input: BulkInput,
+  batchId: string
+) => {
+  const event: ApplicationAuditEvent = {
+    action: "application.review",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: {
+      batchId,
+      expectedOutcome: plan.item.expectedOutcome ?? null,
+      expectedRecordVersion: plan.item.expectedRecordVersion ?? null,
+      from: plan.from,
+      to: input.status,
+    },
+    outcome: "done",
+    reason: input.reason,
+    targetId: plan.record.slug,
+    targetType: "application",
+  };
+
+  return event;
+};
+
+const bulkOfferWithdrawAudits = (
+  plan: BulkUpdatePlan,
+  input: BulkInput,
+  batchId: string,
+  offers: readonly { applicationId: bigint; id: bigint; slug: string }[]
+) =>
+  offers.flatMap((offer) => {
+    if (offer.applicationId !== plan.record.id) {
+      return [];
+    }
+
+    const event: ApplicationAuditEvent = {
+      action: "offer.withdraw",
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      metadata: { applicationId: plan.record.slug, batchId },
+      outcome: "done",
+      reason: input.reason,
+      targetId: offer.slug,
+      targetType: "offer",
+    };
+
+    return [event];
+  });
+
+const bulkNoticeFor = (plan: BulkUpdatePlan, input: BulkInput) => {
+  const terms = termsSnapshotOf(plan.record.termsSnapshot);
+
+  return {
+    applicationId: plan.record.slug,
+    companyName:
+      terms?.companyName ?? plan.record.posting.company.registeredName,
+    outcome: input.status,
+    recipient: {
+      email: plan.record.student.email,
+      userId: String(plan.record.student.id),
+    },
+    role: terms?.title ?? plan.record.posting.positionTitle,
+  } satisfies BulkReviewOutcome["notices"][number];
+};
+
+const pendingOffersForBulk = async (
+  tx: TransactionClient,
+  plans: readonly BulkUpdatePlan[],
+  status: BulkInput["status"]
+) => {
+  if (status !== "rejected" || plans.length === 0) {
+    return [] satisfies { applicationId: bigint; id: bigint; slug: string }[];
+  }
+
+  return await tx.offer.findMany({
+    orderBy: [{ applicationId: "asc" }, { createdAt: "asc" }],
+    select: { applicationId: true, id: true, slug: true },
+    where: {
+      applicationId: { in: plans.map((plan) => plan.record.id) },
+      status: "pending",
+    },
+  });
+};
+
+const applyBulkUpdates = async (
+  tx: TransactionClient,
+  plans: readonly BulkUpdatePlan[]
+) =>
+  await Promise.all(
+    plans.map(async (plan) => {
+      const updated = await tx.application.updateMany({
+        data: plan.update,
+        where: {
+          id: plan.record.id,
+          recordVersion: plan.record.recordVersion,
+          status: plan.record.status,
+        },
+      });
+
+      return updated.count === 1;
+    })
+  );
+
+const releaseBulkOffers = async (
+  tx: TransactionClient,
+  input: BulkInput,
+  offers: readonly { id: bigint }[]
+) => {
+  if (offers.length === 0) {
+    return;
+  }
+
+  await tx.offer.updateMany({
+    data: { respondedAt: input.now, status: "withdrawn" },
+    where: { id: { in: offers.map((offer) => offer.id) }, status: "pending" },
+  });
+};
+
+const bulkOutcomeFor = (
+  plan: BulkPlan,
+  applied: boolean,
+  input: BulkInput,
+  batchId: string,
+  offers: readonly { applicationId: bigint; id: bigint; slug: string }[]
+) => {
+  if (plan.kind === "skip") {
+    return {
+      audits: [bulkSkipAudit(plan, input, batchId)],
+      notice: null,
+      result: skippedResult({
+        applicationId: plan.record.slug,
+        currentOutcome: applicationOutcomeOf(plan.record.status),
+        currentRecordVersion: plan.record.recordVersion,
+        reason: plan.reason,
+        studentName: plan.record.student.name,
+      }) satisfies BulkReviewResultItem,
+    };
+  }
+
+  if (!applied) {
+    const changed = {
+      item: plan.item,
+      kind: "skip",
+      reason: "changed",
+      record: plan.record,
+    } satisfies BulkSkipPlan;
+
+    return bulkOutcomeFor(changed, false, input, batchId, offers);
+  }
+
+  return {
+    audits: [
+      bulkReviewAudit(plan, input, batchId),
+      ...bulkOfferWithdrawAudits(plan, input, batchId, offers),
+    ],
+    notice: bulkNoticeFor(plan, input),
+    result: {
+      applicationId: plan.record.slug,
+      currentOutcome: applicationOutcomeOf(plan.record.status),
+      currentRecordVersion: plan.record.recordVersion + 1,
+      outcome: input.status,
+      reason: null,
+      result: "updated",
+      studentName: plan.record.student.name,
+    } satisfies BulkReviewResultItem,
+  };
+};
+
+const bulkReviewApplicationsInTransaction = async (
+  tx: TransactionClient,
+  input: BulkInput
+) => {
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("application");
+  }
+
+  const decodedPosting = await resolvePosting(tx, input.postingId);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
+
+  if (posting.company.id !== company.id) {
+    throw applicationNotFoundError("application");
+  }
+
+  const openProblem = postingOpenProblemFor({ now: input.now, posting });
+
+  if (openProblem !== null) {
+    throw applicationConflictError(openProblem);
+  }
+
+  const items = uniqueBulkItems(input.items);
+  const decodedRecords = await loadBulkRecordsFor(tx, items);
+
+  if (Result.isFailure(decodedRecords)) {
+    return Result.fail(decodedRecords.failure);
+  }
+
+  const plans = decodedRecords.success.map((record, index) =>
+    bulkPlanFor(
+      record,
+      items[index] ?? { applicationId: record.slug },
+      input,
+      posting.id,
+      company.id
+    )
+  );
+
+  const updatePlans = plans.filter(
+    (plan): plan is BulkUpdatePlan => plan.kind === "update"
+  );
+
+  const updatedFlags = await applyBulkUpdates(tx, updatePlans);
+
+  const flagsByRecord = new Map(
+    updatePlans.map(
+      (plan, index) =>
+        [String(plan.record.id), updatedFlags[index] === true] as const
+    )
+  );
+
+  const rejectedOffers = await pendingOffersForBulk(
+    tx,
+    updatePlans,
+    input.status
+  );
+
+  const successfulPlans = updatePlans.filter(
+    (plan) => flagsByRecord.get(String(plan.record.id)) === true
+  );
+
+  const appliedOffers = rejectedOffers.filter((offer) =>
+    successfulPlans.some((plan) => plan.record.id === offer.applicationId)
+  );
+
+  await releaseBulkOffers(tx, input, appliedOffers);
+
+  const batchId = randomUUID();
+
+  const outcomes = plans.map((plan) =>
+    bulkOutcomeFor(
+      plan,
+      plan.kind === "skip" ||
+        flagsByRecord.get(String(plan.record.id)) === true,
+      input,
+      batchId,
+      appliedOffers
+    )
+  );
+
+  return Result.succeed({
+    auditEvents: outcomes.flatMap((outcome) => outcome.audits),
+    batchId,
+    notices: outcomes.flatMap((outcome) =>
+      outcome.notice === null ? [] : [outcome.notice]
+    ),
+    results: outcomes.map((outcome) => outcome.result),
+    status: input.status,
+  } satisfies BulkReviewOutcome);
+};
+
+const compareApplicationsInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationReviewPortContract["compareApplications"]>[0]
+) => {
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("application");
+  }
+
+  const decodedPosting = await resolvePosting(tx, input.postingId);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
+
+  if (posting.company.id !== company.id) {
+    throw applicationValidationError("application_compare_unavailable");
+  }
+
+  const details = await Promise.all(
+    input.applicationIds.map(async (applicationId) => {
+      const recordInput = await tx.application.findFirst({
+        select: applicationSelect,
+        where: slugOrIdWhere(applicationId),
+      });
+
+      if (recordInput === null) {
+        throw applicationValidationError("application_compare_unavailable");
+      }
+
+      const decoded = decodeRowResult(applicationRecordSchema, recordInput);
+
+      if (Result.isFailure(decoded)) {
+        return Result.fail(decoded.failure);
+      }
+
+      const record = decoded.success;
+
+      if (record.posting.companyId !== company.id) {
+        throw applicationValidationError("application_compare_unavailable");
+      }
+
+      if (record.posting.id !== posting.id) {
+        throw applicationConflictError("application_compare_posting_mismatch");
+      }
+
+      return await employerDetailFor(tx, record);
+    })
+  );
+
+  return Result.all(details);
+};
+
+const employerApplicationDocumentFor = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationReviewPortContract["getApplicationDocument"]>[0]
+) => {
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("document");
+  }
+
+  const decodedCurrent = await readApplication(tx, input.applicationId);
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+
+  if (current.posting.companyId !== company.id) {
+    throw applicationNotFoundError("document");
+  }
+
+  if (employerAccessRevoked(applicationOutcomeOf(current.status))) {
+    throw applicationForbiddenError("application_access_revoked");
+  }
+
+  const allowed = snapshotDocumentIds(current.documentsSnapshot);
+
+  if (current.resumeFile !== null) {
+    allowed.add(current.resumeFile.slug);
+  }
+
+  if (current.endorsementFile !== null) {
+    allowed.add(current.endorsementFile.slug);
+  }
+
+  if (!allowed.has(input.documentId)) {
+    throw applicationNotFoundError("document");
+  }
+
+  const fileInput = await tx.file.findUnique({
+    select: {
+      mimeType: true,
+      originalFilename: true,
+      scanStatus: true,
+      storageKey: true,
+    },
+    where: { slug: input.documentId },
+  });
+
+  if (fileInput === null) {
+    throw applicationNotFoundError("document");
+  }
+
+  const decodedFile = decodeRowResult(
+    applicationDocumentFileRowSchema,
+    fileInput
+  );
+
+  if (Result.isFailure(decodedFile)) {
+    return Result.fail(decodedFile.failure);
+  }
+
+  if (decodedFile.success.scanStatus === "infected") {
+    throw applicationConflictError("file_not_ready_for_download");
+  }
+
+  return Result.succeed(toApplicationDocumentResponse(decodedFile.success));
+};
+
 const createApplicationsRepositoryFor = (db: TransactionClient) =>
   ({
     ...prismaOfferExpiryRepository,
@@ -1910,8 +2721,18 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
           return Result.fail(decodedRecord.failure);
         }
 
-        return await visibleDetailFor(db, input.actor, decodedRecord.success);
+        return await visibleApplicationFor(
+          db,
+          input.actor,
+          decodedRecord.success
+        );
       }),
+
+    getApplicationDocument: (input) =>
+      dbResultCall(
+        "read_document",
+        async () => await employerApplicationDocumentFor(db, input)
+      ),
 
     listApplications: (query: ApplicationsQuery) =>
       dbResultCall("read_applications", async () => {
@@ -1937,8 +2758,26 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
           return Result.fail(decoded.failure);
         }
 
-        return Result.all(decoded.success.map(toRow));
+        const rows = await Promise.all(
+          decoded.success.map(
+            async (record) => await rowWithAttemptFor(db, record)
+          )
+        );
+
+        return Result.all(rows);
       }),
+
+    bulkReviewApplications: (input) =>
+      dbResultCall(
+        "bulk_review",
+        async () => await bulkReviewApplicationsInTransaction(db, input)
+      ),
+
+    compareApplications: (input) =>
+      dbResultCall(
+        "compare_applications",
+        async () => await compareApplicationsInTransaction(db, input)
+      ),
 
     respondOffer: (input) =>
       Effect.gen(function* respondOfferEffect() {
@@ -2137,8 +2976,14 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.applyPostingTakedown(input)),
     getApplication: (input) =>
       runOnRepository((repo) => repo.getApplication(input)),
+    getApplicationDocument: (input) =>
+      runOnRepository((repo) => repo.getApplicationDocument(input)),
     listApplications: (query) =>
       runOnRepository((repo) => repo.listApplications(query)),
+    bulkReviewApplications: (input) =>
+      runOnRepository((repo) => repo.bulkReviewApplications(input)),
+    compareApplications: (input) =>
+      runOnRepository((repo) => repo.compareApplications(input)),
     respondOffer: (input) =>
       runOnRepository((repo) => repo.respondOffer(input)),
     reviewApplication: (input) =>

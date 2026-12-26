@@ -156,6 +156,14 @@ export interface InternshipsRepositoryContract {
     postingId: string;
     reason: string;
   }) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly archivePosting: (input: {
+    actorId: string;
+    actorRole: string;
+    companyId: string;
+    now: Date;
+    postingId: string;
+    reason: string | null;
+  }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly createPosting: (
     input: PostingWriteInput
   ) => Effect.Effect<PostingOutcome, InternshipError>;

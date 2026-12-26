@@ -24,7 +24,11 @@ export type ApplicationValidationReason =
   | "endorsement_document_missing"
   | "document_not_owned"
   | "employer_account_invalid"
-  | "offer_compare_unavailable";
+  | "offer_compare_unavailable"
+  | "application_compare_limit"
+  | "application_compare_unavailable"
+  | "bulk_review_empty"
+  | "bulk_review_status_invalid";
 
 export class ApplicationValidationError extends Data.TaggedError(
   "ApplicationValidationError"

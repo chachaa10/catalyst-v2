@@ -91,29 +91,48 @@ export const postingIntakeProblem = (
   }
 
   const expired = now >= postingDeadlineCutoff(posting.deadline);
+
   if (posting.status === "closed" && posting.reviewReason === null && expired) {
     return "application_deadline_passed";
   }
+
   if (posting.status !== "published") {
     return "posting_not_open";
   }
 
   const branches = posting.branches ?? [];
-  const selected = branchId === undefined
-    ? branches
-    : branches.filter((branch) => String(branch.id) === branchId);
+
+  const selected =
+    branchId === undefined
+      ? branches
+      : branches.filter((branch) => String(branch.id) === branchId);
 
   if (branchId !== undefined && selected.length === 0) {
     return "posting_not_open";
   }
-  if (selected.length > 0 && selected.every((branch) => branch.closedAt !== null && branch.closeReason !== null && branch.closeReason !== undefined)) {
+
+  if (
+    selected.length > 0 &&
+    selected.every(
+      (branch) =>
+        branch.closedAt !== null &&
+        branch.closeReason !== null &&
+        branch.closeReason !== undefined
+    )
+  ) {
     return "posting_not_open";
   }
+
   if (expired) {
     return "application_deadline_passed";
   }
-  if (selected.length > 0 && selected.every((branch) => branch.closedAt !== null)) {
+
+  if (
+    selected.length > 0 &&
+    selected.every((branch) => branch.closedAt !== null)
+  ) {
     return "posting_not_open";
   }
+
   return null;
 };

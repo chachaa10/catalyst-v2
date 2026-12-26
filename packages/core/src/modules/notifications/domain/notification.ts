@@ -21,6 +21,9 @@ export type AdminNoticeTemplate =
   (typeof adminNoticeTemplates)[keyof typeof adminNoticeTemplates];
 
 export const studentNoticeTemplates = {
+  applicationRejected: "student_application_rejected",
+  applicationShortlisted: "student_application_shortlisted",
+  applicationUnderReview: "student_application_under_review",
   clearanceCleared: "student_clearance_cleared",
   studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
@@ -76,6 +79,9 @@ const notificationTypes = {
   representative_verification_notice: "company_verification",
   representative_verification_resubmission: "company_verification",
   student_announcement: "announcement",
+  student_application_rejected: "application",
+  student_application_shortlisted: "application",
+  student_application_under_review: "application",
   student_clearance_cleared: "document_review",
   student_clearance_returned: "document_review",
   student_external_host_notice: "external_placement",
@@ -107,6 +113,12 @@ export const notificationTypeForTemplate = (template: string) =>
   "new_message";
 
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
+  [studentNoticeTemplates.applicationRejected]:
+    "Update on your application: <role> at <company>",
+  [studentNoticeTemplates.applicationShortlisted]:
+    "You are shortlisted: <role> at <company>",
+  [studentNoticeTemplates.applicationUnderReview]:
+    "Your application is under review: <role> at <company>",
   [studentNoticeTemplates.clearanceCleared]: "You are cleared to start OJT",
   [studentNoticeTemplates.studentAnnouncement]:
     "New notice for <sectionCode>: <title>",
@@ -135,6 +147,12 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
 };
 
 const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
+  [studentNoticeTemplates.applicationRejected]:
+    "Your application for <role> at <company> was not selected. Open Catalyst to read the reason and your attempt history.",
+  [studentNoticeTemplates.applicationShortlisted]:
+    "Your application for <role> at <company> was shortlisted. Open Catalyst to review your application.",
+  [studentNoticeTemplates.applicationUnderReview]:
+    "Your application for <role> at <company> is under review. Open Catalyst to review your application.",
   [studentNoticeTemplates.clearanceCleared]:
     "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
   [studentNoticeTemplates.clearanceReturned]:

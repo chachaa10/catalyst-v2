@@ -51,6 +51,12 @@
 		>
 			Internship postings
 		</Button>
+		<Button
+			href={resolve('company-representative/applications')}
+			variant="outline"
+		>
+			Applicant review
+		</Button>
 	</div>
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />

@@ -95,6 +95,17 @@ export const postingIdSchema = Schema.Struct({
   ),
 });
 
+export const archivePostingSchema = Schema.Struct({
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500))
+    )
+  ),
+});
+
 export const takeDownPostingSchema = Schema.Struct({
   category: postingTakedownCategorySchema,
   explanation: Schema.String.pipe(
@@ -140,6 +151,10 @@ export const postingListQuerySchema = Schema.Struct({
 export type PostingFormPayload = Schema.Schema.Type<typeof postingFormSchema>;
 
 export type ClosePostingPayload = Schema.Schema.Type<typeof closePostingSchema>;
+
+export type ArchivePostingPayload = Schema.Schema.Type<
+  typeof archivePostingSchema
+>;
 
 export type TakeDownPostingPayload = Schema.Schema.Type<
   typeof takeDownPostingSchema

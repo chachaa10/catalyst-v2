@@ -4,6 +4,7 @@ import {
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
 import type {
+  ApplicationAttemptSummary,
   StudentApplicationPreview,
   StudentApplicationPreviewDocument,
   StudentApplyContext,
@@ -24,6 +25,7 @@ import type { Schema } from "effect";
 import { Result } from "effect";
 
 import {
+  attemptSummaryFor,
   buildInterviewSummary,
   snapshotDocumentIds,
   sortStudentOfferRows,
@@ -51,6 +53,8 @@ import {
   uploadAuditRowSchema,
 } from "./application-row-schemas";
 import { metadataOf, nestedRecord, stringField } from "./application-values";
+import { attemptContextFor } from "./employer-application-reads";
+import type { AttemptContext } from "./employer-application-reads";
 import {
   endorsementRequiredFor,
   loadStudentApplicationDraft,
@@ -289,9 +293,11 @@ const toListBase = async (
   record: StudentApplicationRecord,
   interviews: Map<string, StudentInterviewSummary | null>,
   input: {
+    attemptNumber: number;
     enrollment: EnrollmentFacts;
     now: Date;
     placement: PlacementFacts;
+    previousAttempts: readonly ApplicationAttemptSummary[];
     studentId: bigint;
   }
 ) => {
@@ -309,11 +315,59 @@ const toListBase = async (
   });
 
   return toStudentApplicationListItem({
+    attemptNumber: input.attemptNumber,
     interview,
     postingVisible,
+    previousAttempts: input.previousAttempts,
     reapply,
     record,
   });
+};
+
+const compareStudentAttempts = (
+  left: StudentApplicationRecord,
+  right: StudentApplicationRecord
+) => {
+  const time = left.appliedAt.getTime() - right.appliedAt.getTime();
+
+  if (time !== 0) {
+    return time;
+  }
+
+  if (left.id < right.id) {
+    return -1;
+  }
+
+  return left.id > right.id ? 1 : 0;
+};
+
+const attemptContextsFor = (records: readonly StudentApplicationRecord[]) => {
+  const byPosting = new Map<string, StudentApplicationRecord[]>();
+
+  for (const record of records) {
+    const key = String(record.postingId);
+    const list = byPosting.get(key) ?? [];
+
+    list.push(record);
+    byPosting.set(key, list);
+  }
+
+  const contexts = new Map<string, AttemptContext>();
+
+  for (const list of byPosting.values()) {
+    const sorted = list.toSorted(compareStudentAttempts);
+
+    for (const [index, record] of sorted.entries()) {
+      contexts.set(record.slug, {
+        attemptNumber: index + 1,
+        previousAttempts: sorted
+          .slice(0, index)
+          .map((row, rowIndex) => attemptSummaryFor(row, rowIndex + 1)),
+      } satisfies AttemptContext);
+    }
+  }
+
+  return contexts;
 };
 
 const interviewsForApplications = async (
@@ -431,16 +485,24 @@ export const loadStudentApplicationList = async (
   const placement = decodedPlacement.success;
   const interviews = decodedInterviews.success;
 
+  const contexts = attemptContextsFor(records);
+
   const bases = await Promise.all(
-    records.map(
-      async (record) =>
-        await toListBase(client, record, interviews, {
-          enrollment,
-          now,
-          placement,
-          studentId,
-        })
-    )
+    records.map(async (record) => {
+      const context = contexts.get(record.slug) ?? {
+        attemptNumber: 1,
+        previousAttempts: [],
+      };
+
+      return await toListBase(client, record, interviews, {
+        attemptNumber: context.attemptNumber,
+        enrollment,
+        now,
+        placement,
+        previousAttempts: context.previousAttempts,
+        studentId,
+      });
+    })
   );
 
   return Result.all(bases);
@@ -544,10 +606,18 @@ export const loadStudentApplicationDetail = async (
     [record.slug, decodedInterview.success],
   ]);
 
+  const attemptContext = await attemptContextFor(client, record);
+
+  if (Result.isFailure(attemptContext)) {
+    return Result.fail(attemptContext.failure);
+  }
+
   const decodedBase = await toListBase(client, record, interviews, {
+    attemptNumber: attemptContext.success.attemptNumber,
     enrollment,
     now,
     placement,
+    previousAttempts: attemptContext.success.previousAttempts,
     studentId,
   });
 

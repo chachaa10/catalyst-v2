@@ -31,7 +31,7 @@ import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, pipe, Result } from "effect";
+import { Effect, pipe, Predicate, Result } from "effect";
 
 import {
   companyDocumentOwnerRowSchema,
@@ -416,39 +416,100 @@ const adviserAllows = async (
   return false;
 };
 
+const revokedApplicationStatuses = ["rejected", "withdrawn", "closed"] as const;
+
+const snapshotDocumentIds = (value: Prisma.JsonValue) => {
+  if (!Predicate.isObject(value)) {
+    return [];
+  }
+
+  const { entries } = value;
+
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+
+  return entries.flatMap((entry) => {
+    if (!Predicate.isObject(entry)) {
+      return [];
+    }
+
+    const { documentId } = entry;
+
+    return Predicate.isString(documentId) ? [documentId] : [];
+  });
+};
+
+const accessibleCompanyIdsFor = async (db: DatabaseClient, actorId: bigint) => {
+  const companies = await db.company.findMany({
+    select: { id: true, slug: true },
+    where: {
+      OR: [
+        { employerUserId: actorId },
+        {
+          employerClaims: {
+            some: { claimantId: actorId, status: "approved" },
+          },
+        },
+        {
+          companyRepresentatives: {
+            some: { status: "active", userId: actorId },
+          },
+        },
+      ],
+    },
+  });
+
+  return companies;
+};
+
 const employerAllows = async (
   db: DatabaseClient,
   actorId: bigint,
-  owner: DerivedOwner
+  owner: DerivedOwner,
+  file: FileRecord
 ) => {
-  if (owner.ownerType === "company") {
-    const company = await db.company.findFirst({
-      select: { id: true },
-      where: { employerUserId: actorId, slug: owner.ownerId },
-    });
+  const companies = await accessibleCompanyIdsFor(db, actorId);
 
-    return company !== null;
+  if (companies.length === 0) {
+    return false;
   }
 
-  if (owner.ownerType === "application") {
-    const application = await db.application.findFirst({
-      select: { id: true },
-      where: {
-        posting: { company: { employerUserId: actorId } },
-        slug: owner.ownerId,
-      },
-    });
-
-    return application !== null;
+  if (
+    owner.ownerType === "company" &&
+    companies.some((company) => company.slug === owner.ownerId)
+  ) {
+    return true;
   }
 
-  return false;
+  const companyIds = companies.map((company) => company.id);
+
+  const applications = await db.application.findMany({
+    select: {
+      documentsSnapshot: true,
+      endorsementFileId: true,
+      resumeFileId: true,
+      slug: true,
+    },
+    where: {
+      posting: { companyId: { in: companyIds } },
+      status: { notIn: [...revokedApplicationStatuses] },
+    },
+  });
+
+  return applications.some(
+    (application) =>
+      application.resumeFileId === file.id ||
+      application.endorsementFileId === file.id ||
+      snapshotDocumentIds(application.documentsSnapshot).includes(file.slug)
+  );
 };
 
 const isAllowed = async (
   db: DatabaseClient,
   actor: ActorLike,
-  owner: DerivedOwner
+  owner: DerivedOwner,
+  file: FileRecord
 ) => {
   const actorId = toBigIntId(actor.userId);
 
@@ -465,7 +526,7 @@ const isAllowed = async (
   }
 
   if (actor.role === "company_representative") {
-    return await employerAllows(db, actorId, owner);
+    return await employerAllows(db, actorId, owner, file);
   }
 
   return false;
@@ -698,7 +759,8 @@ const resolveRecordAccess = async (
     actorId !== null &&
     record.uploadedById === actorId;
 
-  const allowed = ownStudentUpload || (await isAllowed(db, actor, owner));
+  const allowed =
+    ownStudentUpload || (await isAllowed(db, actor, owner, record));
 
   return pipe(
     toPrivateFile(record, owner),

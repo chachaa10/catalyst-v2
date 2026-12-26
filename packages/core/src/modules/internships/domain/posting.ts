@@ -52,6 +52,8 @@ export interface PostingRow {
 }
 
 export interface PostingDetail extends PostingRow {
+  archiveReason?: string | null;
+  archivedAt?: string | null;
   intakeCutoff?: string;
   publication?:
     | {

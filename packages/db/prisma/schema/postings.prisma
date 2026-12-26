@@ -116,8 +116,11 @@ model Application {
   termsSnapshot   Json?             @map("terms_snapshot") @db.JsonB
   documentsSnapshot Json?           @map("documents_snapshot") @db.JsonB
   rejectionReason String?           @map("rejection_reason") @db.Text
+  withdrawalReason String?          @map("withdrawal_reason") @db.Text
   decidedById     BigInt?           @map("decided_by_id")
   decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
+  withdrawnAt     DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  readAt          DateTime?         @map("read_at") @db.Timestamptz(6)
   appliedAt       DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
   recordVersion   Int               @default(1) @map("record_version")
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)

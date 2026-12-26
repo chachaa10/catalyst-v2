@@ -305,7 +305,7 @@
 								<span>{item.location}</span>
 							</p>
 							<p class="mt-1 text-xs text-muted-foreground">
-								Submitted {formatStudentDateTime(item.submittedAt)}
+								Attempt {item.attemptNumber} · Submitted {formatStudentDateTime(item.submittedAt)}
 							</p>
 						</div>
 						<div class="flex flex-col items-start gap-1.5 sm:items-end">
