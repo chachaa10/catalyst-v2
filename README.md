@@ -38,6 +38,8 @@ See [the command list](AGENTS.md#commands) for the checks and [package scripts](
 
 The integration setup creates one migrated template database and clones it per Vitest worker. The e2e setup creates a guarded `catalyst_e2e_` database, runs migrations, and serves the app with the Vite dev server and emulated Cloudflare bindings. Never point Playwright at the development database. Do not run the full e2e suite for local changes.
 
+The [Check workflow](.github/workflows/check.yml) uses a shared [setup action](.github/actions/setup/action.yml) that caches Bun downloads, dependencies, and the generated Prisma client. Formatting and linting, typechecking, architecture rules, the Worker size guard, unit and component tests, plain integration tests, and mocked integration tests each run once. Vite Task caches typecheck, `db:generate`, and non-production builds with explicit source inputs, and the workflow restores that task cache between runs. CI splits browser journeys into role shards and a dedicated credential job. Run `bun run check:role-coverage` after you add or retag a browser spec or change module mocks in an integration test. That check verifies exact-once coverage of role and cross-role journeys, credential isolation, and the isolated mock suite list.
+
 ## Environment and deployment
 
 Varlock generates typed accessors from each package `.env.schema` file. Do not commit secret values. Run `bun run env:generate` after a schema change. A standalone tool that needs app values must load that package schema and environment. Code generation alone does not initialize values for later commands. Bun automatic env loading is disabled in [bunfig.toml](bunfig.toml).
@@ -60,7 +62,7 @@ APP_ENV=production bun run deploy:prod
 
 Set `BETTER_AUTH_URL` to the deployed HTTPS origin. The R2 binding is local during `bun run dev`, so uploads need no cloud credentials in development. `bun run --cwd apps/web preview` runs the built Worker locally with `varlock-wrangler dev`. Run `bun run cf:typegen` after changing [wrangler.jsonc](apps/web/wrangler.jsonc) or the web env schema.
 
-Pushes to `main` deploy production automatically through the [Check workflow](.github/workflows/check.yml). The deploy job runs after static checks, the Worker size guard, unit and integration tests, and browser journeys pass. It builds the production Worker, applies pending production migrations, and deploys with `varlock-wrangler deploy`.
+Pushes to `main` deploy production automatically through the [Check workflow](.github/workflows/check.yml). The deploy job runs after static checks, the Worker size guard, unit and integration tests, role browser shards, and credential browser journeys pass. It builds the production Worker without the shared task cache, applies pending production migrations, and deploys with `varlock-wrangler deploy`.
 
 Add these GitHub Actions secrets before the first automatic deploy:
 
