@@ -106,6 +106,11 @@ export const createTerm = Effect.fn("academics.createTerm")(
       resource: "term",
       targetType: "term",
     });
+
+    if (input.state !== "planned") {
+      return yield* academicsValidationError("term_create_planned");
+    }
+
     const startsAt = parseTermDate(input.startsAt);
     const endsAt = parseTermDate(input.endsAt);
 
@@ -134,7 +139,6 @@ export const createTerm = Effect.fn("academics.createTerm")(
         endsAt,
         name: identity.name,
         startsAt,
-        state: input.state,
       })
     );
   }

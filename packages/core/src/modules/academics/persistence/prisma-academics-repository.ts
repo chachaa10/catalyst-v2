@@ -65,7 +65,10 @@ import {
   txAssignmentSchema,
   userLookupSchema,
 } from "./academics-row-schemas";
-import { activateTerm } from "./prisma-cohort-settings-repository";
+import {
+  activateTerm,
+  lockTermLifecycle,
+} from "./prisma-cohort-settings-repository";
 
 type Contract = typeof AcademicsRepository.Service;
 
@@ -820,10 +823,6 @@ const createTermInTransaction = async (
   tx: Tx,
   input: Parameters<Contract["createTerm"]>[0]
 ) => {
-  if (input.state !== "planned") {
-    throw academicsValidationError("term_create_planned");
-  }
-
   const institutionResult = await ensureInstitution(tx);
 
   if (Result.isFailure(institutionResult)) {
@@ -911,10 +910,11 @@ const setTermStateInTransaction = Effect.fn(
   tx: Tx,
   input: Parameters<Contract["setTermState"]>[0]
 ) {
-  const term = yield* dbResultCall(
-    "set_term_state",
-    async () => await findTermBySlugTx(tx, input.id)
-  );
+  const term = yield* dbResultCall("set_term_state", async () => {
+    await lockTermLifecycle(tx);
+
+    return await findTermBySlugTx(tx, input.id);
+  });
 
   if (term.archivedAt !== null) {
     return yield* academicsConflictError("term_archived");
@@ -978,6 +978,7 @@ const updateTermInTransaction = async (
   tx: Tx,
   input: Parameters<Contract["updateTerm"]>[0]
 ) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {
@@ -1068,6 +1069,7 @@ const updateTermInTransaction = async (
 };
 
 const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {
@@ -1126,6 +1128,7 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
 };
 
 const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {

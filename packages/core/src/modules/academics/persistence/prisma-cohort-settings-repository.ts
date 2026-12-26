@@ -463,6 +463,10 @@ const lockTermSettings: (
   return Result.succeed({ events, locked });
 };
 
+export const lockTermLifecycle = async (db: Tx) => {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-academic-term-lifecycle'))`;
+};
+
 export const activateTerm: (
   db: Tx,
   input: {
@@ -610,6 +614,7 @@ const loadEditableCohortContext: (
     CohortError
   >
 > = async (db, input) => {
+  await lockTermLifecycle(db);
   const actorResult = await findUser(db, input.actorId);
 
   if (Result.isFailure(actorResult)) {
@@ -1514,6 +1519,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
     cohortDbCall<AuditOutcome<readonly CohortSettingRecord[]>>(
       "Could not lock the cohort settings.",
       async (db) => {
+        await lockTermLifecycle(db);
         const actorResult = await findUser(db, input.actorId);
 
         if (Result.isFailure(actorResult)) {
@@ -1615,6 +1621,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
     cohortDbCall<AuditOutcome<TermCopyResult>>(
       "Could not copy the term settings and sections.",
       async (db) => {
+        await lockTermLifecycle(db);
         const actorResult = await findUser(db, input.actorId);
 
         if (Result.isFailure(actorResult)) {
@@ -1685,6 +1692,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
     cohortDbCall<AuditOutcome<TermScheduleRecord>>(
       "Could not save the term transition schedule.",
       async (db) => {
+        await lockTermLifecycle(db);
         const actorResult = await findUser(db, input.actorId);
 
         if (Result.isFailure(actorResult)) {
@@ -1751,6 +1759,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
     cohortDbCall<AuditOutcome<ScheduledTransitionResult>>(
       "Could not run the scheduled term transitions.",
       async (db) => {
+        await lockTermLifecycle(db);
         const actorResult = await findUser(db, input.actorId);
 
         if (Result.isFailure(actorResult)) {
@@ -1808,6 +1817,7 @@ const createRepository: () => CohortSettingsRepositoryContract = () => ({
     cohortDbCall<AuditOutcome<ScheduledTransitionResult>>(
       "Could not apply the manual term override.",
       async (db) => {
+        await lockTermLifecycle(db);
         const actorResult = await findUser(db, input.actorId);
 
         if (Result.isFailure(actorResult)) {
