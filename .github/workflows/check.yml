@@ -222,6 +222,7 @@ jobs:
           path: |
             playwright-report
             test-results
+            .pi/logs/e2e-dev-server.log
           retention-days: 7
 
   e2e:
