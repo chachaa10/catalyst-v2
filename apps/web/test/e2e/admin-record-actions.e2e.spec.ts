@@ -106,7 +106,6 @@ test.describe("admin record actions", () => {
       await page.getByLabel("Start date", { exact: true }).fill("2055-08-17");
       await page.getByLabel("End date", { exact: true }).fill("2055-12-18");
       await pickOption(page, "Semester", "First Semester", true);
-      await pickOption(page, "State", "Planned", true);
 
       await expect(
         page.getByText(REC_TERM_NAME, { exact: true })

@@ -14,8 +14,24 @@ const chooseOption = async (
   triggerName: string,
   optionName: string
 ) => {
-  await page.getByRole("combobox", { name: triggerName, exact: true }).click();
-  await page.getByRole("option", { name: optionName, exact: true }).click();
+  const trigger = page.getByRole("combobox", {
+    name: triggerName,
+    exact: true,
+  });
+
+  const option = page.getByRole("option", {
+    name: optionName,
+    exact: true,
+  });
+
+  await expect(async () => {
+    if ((await option.count()) === 0) {
+      await trigger.click();
+    }
+
+    await expect(option).toHaveCount(1, { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await option.click();
 };
 
 test.describe("terms", () => {
