@@ -1,9 +1,12 @@
 import type {
+  ApplicationOutcome,
   ApplicationStatus,
+  EmployerBulkReviewStatus,
   InterviewMode,
 } from "@core/modules/applications/domain/application-policy";
 import {
   coverNoteMaxLength,
+  employerBulkReviewStatuses,
   employerReviewStatuses,
   endorsementMaxBytes,
   offerDeadlineIsValid,
@@ -37,7 +40,10 @@ import {
 } from "./application-errors";
 import { ApplicationReviewPort } from "./ports/application-review-port";
 import { ApplicationSubmissionPort } from "./ports/application-submission-port";
-import type { ApplicationAuditEvent } from "./ports/applications-ports";
+import type {
+  ApplicationAuditEvent,
+  BulkReviewDecisionInput,
+} from "./ports/applications-ports";
 import { OfferManagementPort } from "./ports/offer-management-port";
 import { PostingTakedownPort } from "./ports/posting-takedown-port";
 import { StudentApplicationPort } from "./ports/student-application-port";
@@ -135,6 +141,47 @@ const trimmedOrNull = (value?: string | null) => {
   const text = value.trim().slice(0, reasonMaxLength);
 
   return text.length === 0 ? null : text;
+};
+
+const reviewNoticeTemplateFor = (status: ApplicationStatus) => {
+  if (status === "under_review") {
+    return studentNoticeTemplates.applicationUnderReview;
+  }
+
+  if (status === "shortlisted") {
+    return studentNoticeTemplates.applicationShortlisted;
+  }
+
+  if (status === "rejected") {
+    return studentNoticeTemplates.applicationRejected;
+  }
+
+  return null;
+};
+
+const queueReviewNotice = (input: {
+  applicationId: string;
+  companyName: string;
+  reason: ApplicationDatabaseReason;
+  recipient: { email: string; userId: string };
+  role: string;
+  status: ApplicationStatus;
+}) => {
+  const template = reviewNoticeTemplateFor(input.status);
+
+  if (template === null) {
+    return Effect.void;
+  }
+
+  return queueStudentNotice({
+    recipient: input.recipient,
+    relatedId: input.applicationId,
+    relatedType: "application",
+    template,
+    variables: { company: input.companyName, role: input.role },
+  }).pipe(
+    Effect.mapError((cause) => applicationDatabaseError(input.reason, cause))
+  );
 };
 
 export const applyToPosting = Effect.fn("applications.applyToPosting")(
@@ -388,6 +435,16 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
       return yield* applicationValidationError("review_status_invalid");
     }
 
+    const note = input.note?.trim() ?? "";
+
+    if (note.length > reasonMaxLength) {
+      return yield* applicationValidationError("reason_too_long");
+    }
+
+    if (input.status === "rejected" && note.length < reasonMinLength) {
+      return yield* applicationValidationError("reason_too_short");
+    }
+
     const repository = yield* ApplicationReviewPort;
 
     return yield* inApplicationTransaction(
@@ -396,17 +453,190 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
         const outcome = yield* repository.reviewApplication({
           actor: input.actor,
           applicationId: input.applicationId,
-          note: trimmedOrNull(input.note),
+          note: note.length === 0 ? null : note,
           status: input.status,
         });
 
         yield* recordApplicationAudits(outcome.auditEvents, "save_review");
+
+        if (outcome.notice !== null) {
+          yield* queueReviewNotice({
+            applicationId: outcome.application.applicationId,
+            companyName: outcome.notice.companyName,
+            reason: "save_review",
+            recipient: outcome.notice.recipient,
+            role: outcome.notice.role,
+            status: input.status,
+          });
+        }
 
         return outcome.application;
       })
     );
   }
 );
+
+export const bulkReviewApplications = Effect.fn(
+  "applications.bulkReviewApplications"
+)(function* bulkReviewApplications(input: {
+  actor: Actor;
+  applications?: readonly BulkReviewDecisionInput[] | undefined;
+  applicationIds?: readonly string[] | undefined;
+  postingId: string;
+  reason?: string | null | undefined;
+  status: EmployerBulkReviewStatus;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "review",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+
+  if (!employerBulkReviewStatuses.some((status) => status === input.status)) {
+    return yield* applicationValidationError("bulk_review_status_invalid");
+  }
+
+  const items =
+    input.applications ??
+    (input.applicationIds ?? []).map((applicationId) => ({
+      applicationId,
+    }));
+
+  if (items.length === 0) {
+    return yield* applicationValidationError("bulk_review_empty");
+  }
+
+  const reason = input.reason?.trim() ?? "";
+
+  if (reason.length > reasonMaxLength) {
+    return yield* applicationValidationError("reason_too_long");
+  }
+
+  if (input.status === "rejected" && reason.length < reasonMinLength) {
+    return yield* applicationValidationError("reason_too_short");
+  }
+
+  const repository = yield* ApplicationReviewPort;
+  const now = yield* DateTime.nowAsDate;
+
+  return yield* inApplicationTransaction(
+    "bulk_review",
+    Effect.gen(function* bulkReviewApplicationsEffect() {
+      const outcome = yield* repository.bulkReviewApplications({
+        actor: input.actor,
+        items,
+        now,
+        postingId: input.postingId,
+        reason: reason.length === 0 ? null : reason,
+        status: input.status,
+      });
+
+      yield* recordApplicationAudits(outcome.auditEvents, "bulk_review");
+
+      for (const notice of outcome.notices) {
+        yield* queueReviewNotice({
+          applicationId: notice.applicationId,
+          companyName: notice.companyName,
+          reason: "bulk_review",
+          recipient: notice.recipient,
+          role: notice.role,
+          status: input.status,
+        });
+      }
+
+      return {
+        batchId: outcome.batchId,
+        results: outcome.results,
+        status: outcome.status,
+      };
+    })
+  );
+});
+
+export const compareApplications = Effect.fn(
+  "applications.compareApplications"
+)(function* compareApplications(input: {
+  actor: Actor;
+  applicationIds: readonly string[];
+  postingId: string;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+
+  const unique = [
+    ...new Set(input.applicationIds.map((id) => id.trim())),
+  ].filter((id) => id.length > 0);
+
+  if (unique.length > 3) {
+    return yield* applicationValidationError("application_compare_limit");
+  }
+
+  if (unique.length === 0) {
+    return [];
+  }
+
+  const repository = yield* ApplicationReviewPort;
+
+  return yield* inApplicationTransaction(
+    "compare_applications",
+    repository.compareApplications({
+      actor: input.actor,
+      applicationIds: unique,
+      postingId: input.postingId,
+    })
+  );
+});
+
+export const getCompanyApplicationDocument = Effect.fn(
+  "applications.getCompanyApplicationDocument"
+)(function* getCompanyApplicationDocument(input: {
+  actor: Actor;
+  applicationId: string;
+  documentId: string;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "download",
+    actor: input.actor,
+    resource: "document",
+    targetId: input.documentId,
+    targetType: "document",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+  const repository = yield* ApplicationReviewPort;
+
+  return yield* inApplicationTransaction(
+    "read_document",
+    repository.getApplicationDocument({
+      actor: input.actor,
+      applicationId: input.applicationId,
+      documentId: input.documentId,
+    })
+  );
+});
 
 export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
   function* scheduleInterview(input: {
@@ -669,8 +899,12 @@ export const expireOffers = Effect.fn("applications.expireOffers")(
 export const listApplications = Effect.fn("applications.listApplications")(
   function* listApplications(input: {
     actor: Actor;
+    branchId?: string | undefined;
+    outcome?: ApplicationOutcome | undefined;
+    postingId?: string | undefined;
+    read?: "read" | "unread" | undefined;
     search: string;
-    status?: ApplicationStatus;
+    status?: ApplicationStatus | undefined;
   }) {
     yield* authorizeApplication({
       action: "read",
@@ -689,19 +923,41 @@ export const listApplications = Effect.fn("applications.listApplications")(
       query.status = input.status;
     }
 
+    if (input.outcome !== undefined) {
+      query.outcome = input.outcome;
+    }
+
+    if (input.postingId !== undefined && input.postingId.trim().length > 0) {
+      query.postingId = input.postingId.trim();
+    }
+
+    if (input.branchId !== undefined && input.branchId.trim().length > 0) {
+      query.branchId = input.branchId.trim();
+    }
+
+    if (input.read !== undefined) {
+      query.read = input.read;
+    }
+
     return yield* repository.listApplications(query);
   }
 );
 
 export const getApplication = Effect.fn("applications.getApplication")(
   function* getApplication(input: { actor: Actor; applicationId: string }) {
-    yield* authorizeApplication({
-      action: "read",
+    const scope = companyScope(input.actor);
+
+    const authorization = {
+      action: "read" as const,
       actor: input.actor,
-      resource: "application",
+      resource: "application" as const,
       targetId: input.applicationId,
       targetType: "application",
-    });
+    };
+
+    yield* authorizeApplication(
+      scope === null ? authorization : { ...authorization, scope }
+    );
     const repository = yield* ApplicationReviewPort;
 
     const application = yield* repository.getApplication({

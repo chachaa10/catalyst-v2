@@ -155,6 +155,8 @@ const postingSelect = {
   ...publicTermsSelect,
   allowReapply: true,
   applicationRequirements: true,
+  archiveReason: true,
+  archivedAt: true,
   branchBased: true,
   eligibleAllPrograms: true,
   publicationAt: true,
@@ -375,6 +377,8 @@ const detailFromRecord = (record: PostingRecord) => {
 
   return {
     ...rowFromRecord(record),
+    archiveReason: record.archiveReason,
+    archivedAt: record.archivedAt?.toISOString() ?? null,
     closeReason: record.reviewReason,
     intakeCutoff: postingDeadlineCutoff(record.deadline).toISOString(),
     programId: firstProgram?.slug ?? "",
@@ -2685,6 +2689,54 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         });
       }),
 
+    archivePosting: (input) =>
+      dbResultCall("could_not_archive_the_posting", async () => {
+        const decoded = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
+        const record = decoded.success;
+
+        if (record.status !== "closed") {
+          throw internshipConflictError("posting_not_closed");
+        }
+
+        const unresolved = await db.application.count({
+          where: {
+            postingId: record.id,
+            status: {
+              notIn: ["rejected", "withdrawn", "offer_accepted", "closed"],
+            },
+          },
+        });
+
+        if (unresolved > 0) {
+          throw internshipConflictError("posting_has_unresolved_applications");
+        }
+
+        const updated = await db.posting.update({
+          data: {
+            archiveReason: input.reason,
+            archivedAt: input.now,
+            archivedById: actorBigIntId(input.actorId),
+            recordVersion: { increment: 1 },
+            status: "archived",
+          },
+          select: postingSelect,
+          where: { id: record.id },
+        });
+
+        return publicationOutcome(updated, {
+          ...publicationAudit(input, "posting.archive", record.slug, {
+            companyId: record.company.slug,
+            unresolvedApplications: unresolved,
+          }),
+          reason: input.reason,
+        });
+      }),
+
     createPosting: (input: PostingWriteInput) =>
       dbResultCall("could_not_create_the_posting", async () => {
         const decodedCompany = await resolveCompany(db, input.companyId);
@@ -3244,6 +3296,8 @@ export const createPrismaInternshipsRepository = () => {
       runOnRepository((repo) => repo.listDuePublications(now)),
     setPublicationSchedule: (input) =>
       runOnRepository((repo) => repo.setPublicationSchedule(input)),
+    archivePosting: (input) =>
+      runOnRepository((repo) => repo.archivePosting(input)),
     closePosting: (input) =>
       runOnRepository((repo) => repo.closePosting(input)),
     createPosting: (input) =>

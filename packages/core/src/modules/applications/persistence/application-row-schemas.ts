@@ -105,11 +105,17 @@ const programSchema = Schema.Struct({
 
 const applicationProgramSchema = Schema.Struct({
   abbreviation: Schema.String,
+  id: Schema.BigInt,
+  name: Schema.String,
+  ojtStartYear: Schema.Finite,
+  requiredHoursDefault: Schema.Finite,
+  slug: Schema.String,
 });
 
 const applicationEnrollmentSchema = Schema.Struct({
   program: applicationProgramSchema,
   programId: Schema.BigInt,
+  section: Schema.NullOr(Schema.Struct({ generatedName: Schema.String })),
   yearLevel: Schema.Finite,
 });
 
@@ -121,16 +127,44 @@ const applicationOfferSchema = Schema.Struct({
 });
 
 const applicationPostingSchema = Schema.Struct({
+  allowReapply: Schema.Boolean,
+  archivedAt: Schema.NullOr(Schema.Date),
+  branchBased: Schema.Boolean,
+  branches: array(
+    Schema.Struct({
+      closedAt: Schema.NullOr(Schema.Date),
+      closeReason: Schema.NullOr(Schema.String),
+      id: Schema.BigInt,
+      location: Schema.Struct({ address: Schema.String }),
+      target: Schema.Finite,
+    })
+  ),
   company: Schema.Struct({
     registeredName: Schema.String,
     vacantAt: Schema.NullOr(Schema.Date),
   }),
   companyId: Schema.BigInt,
+  deadline: Schema.Date,
   id: Schema.BigInt,
   positionTitle: Schema.String,
   postingPrograms: array(Schema.Struct({ program: applicationProgramSchema })),
+  postingSkills: array(
+    Schema.Struct({
+      skill: Schema.Struct({ name: Schema.String, slug: Schema.String }),
+      skillType: Schema.Literals(["required", "preferred"]),
+    })
+  ),
   slug: Schema.String,
+  status: postingStatusSchema,
   takedownStatus: postingTakedownStatusSchema,
+});
+
+const applicationStudentSkillSchema = Schema.Struct({
+  skill: Schema.Struct({
+    archivedAt: Schema.NullOr(Schema.Date),
+    name: Schema.String,
+    slug: Schema.String,
+  }),
 });
 
 export const applicationRecordSchema = Schema.Struct({
@@ -146,6 +180,8 @@ export const applicationRecordSchema = Schema.Struct({
   ),
   branchId: Schema.NullOr(Schema.BigInt),
   coverNote: Schema.NullOr(Schema.String),
+  decidedAt: Schema.NullOr(Schema.Date),
+  decidedById: Schema.NullOr(Schema.BigInt),
   documentsSnapshot: Schema.NullOr(jsonObjectSchema),
   endorsementFile: Schema.NullOr(
     Schema.Struct({
@@ -161,14 +197,33 @@ export const applicationRecordSchema = Schema.Struct({
   id: Schema.BigInt,
   offers: array(applicationOfferSchema),
   posting: applicationPostingSchema,
+  readAt: Schema.NullOr(Schema.Date),
+  recordVersion: Schema.Finite,
   rejectionReason: Schema.NullOr(Schema.String),
-  resumeFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
+  resumeFile: Schema.NullOr(
+    Schema.Struct({
+      createdAt: Schema.Date,
+      id: Schema.BigInt,
+      originalFilename: Schema.String,
+      scanStatus: scanStatusSchema,
+      slug: Schema.String,
+    })
+  ),
   resumeFileId: Schema.NullOr(Schema.BigInt),
   slug: Schema.String,
   status: applicationDatabaseStatusSchema,
-  student: Schema.Struct({ name: Schema.String }),
+  student: Schema.Struct({
+    email: Schema.String,
+    id: Schema.BigInt,
+    name: Schema.String,
+    phoneNumber: Schema.NullOr(Schema.String),
+    studentProfile: Schema.NullOr(Schema.Struct({ studentId: Schema.String })),
+    studentSkills: array(applicationStudentSkillSchema),
+  }),
   studentId: Schema.BigInt,
   termsSnapshot: Schema.NullOr(jsonObjectSchema),
+  withdrawalReason: Schema.NullOr(Schema.String),
+  withdrawnAt: Schema.NullOr(Schema.Date),
 });
 
 export const offerRecordSchema = Schema.Struct({
@@ -278,6 +333,16 @@ export const studentPostingRecordSchema = Schema.Struct({
   workArrangement: workArrangementSchema,
 });
 
+export const attemptSummaryRowSchema = Schema.Struct({
+  appliedAt: Schema.Date,
+  decidedAt: Schema.NullOr(Schema.Date),
+  id: Schema.BigInt,
+  rejectionReason: Schema.NullOr(Schema.String),
+  slug: Schema.String,
+  status: applicationDatabaseStatusSchema,
+  withdrawalReason: Schema.NullOr(Schema.String),
+});
+
 export const enrollmentRecordSchema = Schema.Struct({
   id: Schema.BigInt,
   program: programSchema,
@@ -374,6 +439,7 @@ export const studentApplicationRecordSchema = Schema.Struct({
   }),
   studentId: Schema.BigInt,
   termsSnapshot: Schema.NullOr(jsonObjectSchema),
+  withdrawalReason: Schema.NullOr(Schema.String),
 });
 
 export const studentOfferRecordSchema = Schema.Struct({

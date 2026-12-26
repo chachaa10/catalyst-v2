@@ -4,8 +4,11 @@ import type {
   Prisma,
 } from "@catalyst-v2/db/generated";
 import type {
+  ApplicationAttemptSummary,
   ApplicationDetail,
   ApplicationRow,
+  EmployerApplicationApplicant,
+  EmployerApplicationDocument,
   OfferRow,
   StudentApplicationDetail,
   StudentApplicationDraft,
@@ -27,9 +30,13 @@ import type {
 import { applicationChecklistFor } from "@core/modules/applications/domain/application-checklist";
 import {
   consentText,
+  employerAccessRevoked,
   sharingAcknowledgmentText,
 } from "@core/modules/applications/domain/application-policy";
-import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
+import type {
+  ApplicationOutcome,
+  ApplicationStatus,
+} from "@core/modules/applications/domain/application-policy";
 import {
   canWithdrawApplicationStatus,
   eligibilityProblemReasonsFor,
@@ -155,6 +162,8 @@ export const applicationSelect = {
   },
   branchId: true,
   coverNote: true,
+  decidedAt: true,
+  decidedById: true,
   documentsSnapshot: true,
   endorsementFile: {
     select: {
@@ -167,8 +176,18 @@ export const applicationSelect = {
   endorsementFileId: true,
   enrollment: {
     select: {
-      program: { select: { abbreviation: true } },
+      program: {
+        select: {
+          abbreviation: true,
+          id: true,
+          name: true,
+          ojtStartYear: true,
+          requiredHoursDefault: true,
+          slug: true,
+        },
+      },
       programId: true,
+      section: { select: { generatedName: true } },
       yearLevel: true,
     },
   },
@@ -177,36 +196,117 @@ export const applicationSelect = {
   offers: {
     orderBy: { createdAt: "desc" },
     select: { createdAt: true, expiresAt: true, slug: true, status: true },
-    take: 1,
   },
   posting: {
     select: {
+      allowReapply: true,
+      archivedAt: true,
+      branchBased: true,
+      branches: {
+        orderBy: { id: "asc" },
+        select: {
+          closedAt: true,
+          closeReason: true,
+          id: true,
+          location: { select: { address: true } },
+          target: true,
+        },
+      },
       company: { select: { registeredName: true, vacantAt: true } },
       companyId: true,
+      deadline: true,
       id: true,
       positionTitle: true,
       postingPrograms: {
         orderBy: { programId: "asc" },
-        select: { program: { select: { abbreviation: true } } },
-        take: 1,
+        select: {
+          program: {
+            select: {
+              abbreviation: true,
+              id: true,
+              name: true,
+              ojtStartYear: true,
+              requiredHoursDefault: true,
+              slug: true,
+            },
+          },
+        },
+      },
+      postingSkills: {
+        orderBy: { id: "asc" },
+        select: {
+          skill: { select: { name: true, slug: true } },
+          skillType: true,
+        },
       },
       slug: true,
+      status: true,
       takedownStatus: true,
     },
   },
+  readAt: true,
+  recordVersion: true,
   rejectionReason: true,
-  resumeFile: { select: { slug: true } },
+  resumeFile: {
+    select: {
+      createdAt: true,
+      id: true,
+      originalFilename: true,
+      scanStatus: true,
+      slug: true,
+    },
+  },
   resumeFileId: true,
   slug: true,
   status: true,
-  student: { select: { name: true } },
+  student: {
+    select: {
+      email: true,
+      id: true,
+      name: true,
+      phoneNumber: true,
+      studentProfile: { select: { studentId: true } },
+      studentSkills: {
+        select: {
+          skill: { select: { archivedAt: true, name: true, slug: true } },
+        },
+      },
+    },
+  },
   studentId: true,
   termsSnapshot: true,
+  withdrawalReason: true,
+  withdrawnAt: true,
 } as const satisfies Prisma.ApplicationSelect;
 
 export type ApplicationRecord = Prisma.ApplicationGetPayload<{
   select: typeof applicationSelect;
 }>;
+
+export const applicationOutcomeOf = (status: DbApplicationStatus) =>
+  status satisfies ApplicationOutcome;
+
+export const attemptSummaryFor = (
+  record: Pick<
+    ApplicationRecord,
+    | "appliedAt"
+    | "decidedAt"
+    | "rejectionReason"
+    | "slug"
+    | "status"
+    | "withdrawalReason"
+  >,
+  attemptNumber: number
+) =>
+  ({
+    applicationId: record.slug,
+    attemptNumber,
+    decidedAt: record.decidedAt?.toISOString() ?? null,
+    outcome: applicationOutcomeOf(record.status),
+    rejectionReason: record.rejectionReason,
+    submittedAt: record.appliedAt.toISOString(),
+    withdrawalReason: record.withdrawalReason,
+  }) satisfies ApplicationAttemptSummary;
 
 const programCodeFor = (record: ApplicationRecord) => {
   const first = record.posting.postingPrograms[0]?.program.abbreviation;
@@ -218,10 +318,70 @@ const programCodeFor = (record: ApplicationRecord) => {
   return record.enrollment?.program.abbreviation ?? "";
 };
 
-const nextStepFor = (record: ApplicationRecord) => {
-  const [offer] = record.offers;
+const programNameFor = (record: ApplicationRecord) =>
+  record.enrollment?.program.name ??
+  record.posting.postingPrograms[0]?.program.name ??
+  "";
 
-  if (offer === undefined || offer.status !== "pending") {
+const normalizedSkill = (value: string) => value.trim().toLowerCase();
+
+const employerApplicantFor = (record: ApplicationRecord) => {
+  const revoked = employerAccessRevoked(applicationOutcomeOf(record.status));
+
+  const skills = revoked
+    ? []
+    : record.student.studentSkills
+        .filter((row) => row.skill.archivedAt === null)
+        .map((row) => row.skill.name)
+        .toSorted((left, right) => left.localeCompare(right));
+
+  const skillSet = new Set(skills.map(normalizedSkill));
+  const { postingSkills } = record.posting;
+
+  const matched = (type: "preferred" | "required") =>
+    postingSkills
+      .filter((row) => row.skillType === type)
+      .map((row) => row.skill.name)
+      .filter((name) => skillSet.has(normalizedSkill(name)));
+
+  return {
+    email: revoked ? null : record.student.email,
+    fullName: record.student.name,
+    matchedPreferredSkills: matched("preferred"),
+    matchedRequiredSkills: matched("required"),
+    phone: revoked ? null : record.student.phoneNumber,
+    programCode: programCodeFor(record),
+    programName: programNameFor(record),
+    requiredHours: record.enrollment?.program.requiredHoursDefault ?? null,
+    sectionName: record.enrollment?.section?.generatedName ?? null,
+    skills,
+    studentId: record.student.studentProfile?.studentId ?? null,
+    yearLevel: record.enrollment?.yearLevel ?? 0,
+  } satisfies EmployerApplicationApplicant;
+};
+
+const employerDocumentsFor = (record: ApplicationRecord) => {
+  if (employerAccessRevoked(applicationOutcomeOf(record.status))) {
+    return [] satisfies EmployerApplicationDocument[];
+  }
+
+  return snapshotEntriesOf(record.documentsSnapshot).map(
+    (entry) =>
+      ({
+        downloadHref: `/company-representative/applications/${record.slug}/documents/${entry.documentId}`,
+        fileName: entry.fileName,
+        id: entry.documentId,
+        kind: entry.kind,
+        label: entry.label,
+        uploadedAt: entry.uploadedAt,
+      }) satisfies EmployerApplicationDocument
+  );
+};
+
+const nextStepFor = (record: ApplicationRecord) => {
+  const offer = record.offers.find((item) => item.status === "pending");
+
+  if (offer === undefined) {
     return { at: null, note: null };
   }
 
@@ -261,67 +421,91 @@ export const submittedDocumentsFromSnapshot = (
 export const snapshotDocumentIds = (value: Prisma.JsonValue | null) =>
   new Set(snapshotEntriesOf(value).map((entry) => entry.documentId));
 
-const rowFromRecord = (record: ApplicationRecord) => {
+const rowFromRecord = (record: ApplicationRecord, attemptNumber: number) => {
   const [offer] = record.offers;
   const nextStep = nextStepFor(record);
   const terms = termsSnapshotOf(record.termsSnapshot);
 
   return {
     applicationId: record.slug,
+    attemptNumber,
+    branchName: terms?.branchName ?? record.branch?.location.address ?? null,
     companyName: terms?.companyName ?? record.posting.company.registeredName,
     nextStepAt: nextStep.at,
     nextStepNote: nextStep.note,
     offerDeadline: offer?.expiresAt?.toISOString() ?? null,
     offerStatus: offer === undefined ? null : offerStatusToDomain(offer.status),
+    outcome: applicationOutcomeOf(record.status),
     postingId: record.posting.slug,
     postingTitle: terms?.title ?? record.posting.positionTitle,
     programCode: programCodeFor(record),
+    readAt: record.readAt?.toISOString() ?? null,
+    recordVersion: record.recordVersion,
     status: applicationStatusToDomain(record.status),
     studentName: record.student.name,
     submittedAt: record.appliedAt.toISOString(),
+    withdrawalReason: record.withdrawalReason,
     yearLevel: record.enrollment?.yearLevel ?? 0,
   } satisfies ApplicationRow;
 };
 
-export const toRow = (recordInput: ApplicationRecord) =>
-  Result.map(
-    decodeRowResult(applicationRecordSchema, recordInput),
-    rowFromRecord
+export const toRow = (
+  recordInput: ApplicationRecord,
+  context?: { attemptNumber?: number | undefined }
+) =>
+  Result.map(decodeRowResult(applicationRecordSchema, recordInput), (record) =>
+    rowFromRecord(record, context?.attemptNumber ?? 1)
   );
 
-export const toDetail = (recordInput: ApplicationRecord) =>
+export const toDetail = (
+  recordInput: ApplicationRecord,
+  context?: {
+    attemptNumber?: number | undefined;
+    previousAttempts?: readonly ApplicationAttemptSummary[] | undefined;
+    timeline?: readonly StudentApplicationEvent[] | undefined;
+  }
+) =>
   Result.flatMap(
     decodeRowResult(applicationRecordSchema, recordInput),
     (record) => {
       const [offer] = record.offers;
       const terms = termsSnapshotOf(record.termsSnapshot);
 
-      const submittedDocuments = submittedDocumentsFromSnapshot(
-        record.documentsSnapshot,
-        record.slug
+      const revoked = employerAccessRevoked(
+        applicationOutcomeOf(record.status)
       );
 
+      const submittedDocuments = revoked
+        ? []
+        : submittedDocumentsFromSnapshot(record.documentsSnapshot, record.slug);
+
       return Result.map(
-        toRow(record),
+        toRow(record, { attemptNumber: context?.attemptNumber }),
         (row) =>
           ({
             ...row,
+            accessRevoked: revoked,
+            applicant: employerApplicantFor(record),
             branchName:
               terms?.branchName ?? record.branch?.location.address ?? null,
             consentAt: record.appliedAt.toISOString(),
-            coverNote: record.coverNote,
-            endorsementDocumentId:
-              submittedDocuments.find(
-                (document) => document.kind === "endorsement_letter"
-              )?.id ??
-              record.endorsementFile?.slug ??
-              null,
+            coverNote: revoked ? null : record.coverNote,
+            documents: employerDocumentsFor(record),
+            endorsementDocumentId: revoked
+              ? null
+              : (submittedDocuments.find(
+                  (document) => document.kind === "endorsement_letter"
+                )?.id ??
+                record.endorsementFile?.slug ??
+                null),
             interview: null,
             offerId: offer?.slug ?? null,
+            previousAttempts: [...(context?.previousAttempts ?? [])],
             rejectionReason: record.rejectionReason,
-            resumeDocumentId: record.resumeFile?.slug ?? "",
+            resumeDocumentId: revoked ? "" : (record.resumeFile?.slug ?? ""),
             submittedDocuments,
             submittedTerms: terms,
+            timeline: [...(context?.timeline ?? [])],
           }) satisfies ApplicationDetail
       );
     }
@@ -541,8 +725,10 @@ const studentListOfferFor = (record: StudentApplicationRecord) => {
 };
 
 export const toStudentApplicationListItem = (input: {
+  attemptNumber: number;
   interview: StudentInterviewSummary | null;
   postingVisible: boolean;
+  previousAttempts: readonly ApplicationAttemptSummary[];
   reapply: StudentReapplyState;
   record: StudentApplicationRecord;
 }) => {
@@ -564,6 +750,7 @@ export const toStudentApplicationListItem = (input: {
 
       return {
         applicationId: record.slug,
+        attemptNumber: input.attemptNumber,
         branchName: identity.branchName,
         canWithdraw: canWithdrawApplicationStatus(record.status),
         companyName: identity.companyName,
@@ -584,11 +771,13 @@ export const toStudentApplicationListItem = (input: {
         postingSlug: record.posting.slug,
         postingTitle: identity.postingTitle,
         postingVisible: input.postingVisible,
+        previousAttempts: [...input.previousAttempts],
         programCode: studentProgramCode(record),
         programName: studentProgramName(record),
         reapply: input.reapply,
         status: record.status,
         submittedAt: record.appliedAt.toISOString(),
+        withdrawalReason: record.withdrawalReason,
         yearLevel: record.enrollment?.yearLevel ?? 0,
       } satisfies StudentApplicationListItem;
     }
@@ -678,7 +867,7 @@ const philippineDateTimeLabel = (value: Date | string | null | undefined) => {
 
 interface TimelineEventInput {
   metadata: Prisma.JsonObject | null;
-  offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>;
+  offersBySlug: Map<string, { expiresAt: Date | null }>;
   row: AuditWithActor;
 }
 
@@ -888,7 +1077,7 @@ const timelineEventPartsByAction = new Map<
 
 export const timelineEventFor = (
   rowInput: AuditWithActor,
-  offersBySlug: Map<string, StudentApplicationRecord["offers"][number]>
+  offersBySlug: Map<string, { expiresAt: Date | null }>
 ) =>
   Result.map(decodeRowResult(auditWithActorSchema, rowInput), (row) => {
     const metadata = metadataOf(row.newValues);

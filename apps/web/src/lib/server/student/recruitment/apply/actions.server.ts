@@ -367,7 +367,7 @@ export const submitApplicationAction = async ({
     branchId: optionalText(formData, "branchId"),
     consent,
     coverNote: formText(formData, "coverNote"),
-    endorsementDocumentId: formText(formData, "endorsementDocumentId"),
+    endorsementDocumentId: optionalText(formData, "endorsementDocumentId"),
     postingId,
     requirementFiles: requirementFilesFrom(formData),
     resumeDocumentId: formText(formData, "resumeDocumentId"),

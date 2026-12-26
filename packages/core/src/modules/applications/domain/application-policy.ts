@@ -12,6 +12,39 @@ export const applicationStatuses = [
 
 export type ApplicationStatus = (typeof applicationStatuses)[number];
 
+export const applicationOutcomes = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_accepted",
+  "offer_declined",
+  "rejected",
+  "withdrawn",
+  "closed",
+  "expired",
+] as const;
+
+export type ApplicationOutcome = (typeof applicationOutcomes)[number];
+
+export const revokedEmployerAccessOutcomes: readonly ApplicationOutcome[] = [
+  "rejected",
+  "withdrawn",
+  "closed",
+];
+
+export const employerAccessRevoked = (outcome: ApplicationOutcome) =>
+  revokedEmployerAccessOutcomes.includes(outcome);
+
+export const employerBulkReviewStatuses = [
+  "under_review",
+  "shortlisted",
+  "rejected",
+] as const;
+
+export type EmployerBulkReviewStatus =
+  (typeof employerBulkReviewStatuses)[number];
+
 export const offerStatuses = [
   "open",
   "accepted",

@@ -15,6 +15,8 @@ export type InternshipConflictReason =
   | "posting_already_taken_down"
   | "posting_correction_approved"
   | "posting_correction_under_review"
+  | "posting_has_unresolved_applications"
+  | "posting_not_closed"
   | "posting_not_taken_down"
   | "posting_takedown_review_not_pending"
   | "posting_takedown_review_pending"

@@ -297,6 +297,8 @@ const internshipValidationCopy: Record<InternshipValidationReason, string> = {
   enter_a_valid_date: "Enter a valid date.",
   enter_one_slot_or_more: "Enter one slot or more.",
   enter_the_work_location: "Enter the work location.",
+  keep_the_archive_reason_to_500_characters_or_fewer:
+    "Keep the archive reason to 500 characters or fewer.",
   keep_the_review_note_to_2000_characters_or_fewer:
     "Keep the review note to 2000 characters or fewer.",
   keep_the_takedown_explanation_to_2000_characters_or_fewer:
@@ -380,6 +382,9 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
     "The posting correction is already approved for republication.",
   posting_correction_under_review:
     "The posting correction is under Auditor review.",
+  posting_has_unresolved_applications:
+    "Resolve every remaining application one at a time before archiving.",
+  posting_not_closed: "Only a closed posting can be archived.",
   posting_not_taken_down: "The posting is not under a takedown.",
   posting_takedown_review_not_pending:
     "The posting has no correction waiting for Auditor review.",
@@ -402,6 +407,7 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
 
 const internshipDatabaseCopy: Record<InternshipDatabaseReason, string> = {
   authorize: "Could not read the permissions.",
+  could_not_archive_the_posting: "Could not archive the posting.",
   could_not_close_the_posting: "Could not close the posting.",
   could_not_create_the_posting: "Could not create the posting.",
   could_not_delete_the_search: "Could not delete the search.",

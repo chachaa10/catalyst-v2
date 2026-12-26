@@ -38,6 +38,7 @@ export {
 } from "./application/discovery";
 
 export {
+  archivePosting,
   closePosting,
   createPosting,
   correctPublishedPosting,
@@ -113,6 +114,7 @@ export {
 } from "./domain/posting-policy";
 
 export {
+  archivePostingSchema,
   closePostingSchema,
   postingFormSchema,
   postingIdSchema,
@@ -127,6 +129,7 @@ export {
 } from "./internships.contract";
 
 export type {
+  ArchivePostingPayload,
   ClosePostingPayload,
   PostingFormPayload,
   PostingListQuery,

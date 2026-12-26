@@ -398,6 +398,7 @@ export const studentApplicationSelect = {
   },
   studentId: true,
   termsSnapshot: true,
+  withdrawalReason: true,
 } as const satisfies Prisma.ApplicationSelect;
 
 export type StudentApplicationRecord = Prisma.ApplicationGetPayload<{

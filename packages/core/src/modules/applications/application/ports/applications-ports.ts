@@ -5,7 +5,9 @@ import type {
   OfferRow,
 } from "@core/modules/applications/domain/application";
 import type {
+  ApplicationOutcome,
   ApplicationStatus,
+  EmployerBulkReviewStatus,
   InterviewMode,
 } from "@core/modules/applications/domain/application-policy";
 import type {
@@ -55,8 +57,81 @@ export interface InterviewInput {
 
 export interface ApplicationsQuery {
   actor: Actor;
+  branchId?: string | undefined;
+  outcome?: ApplicationOutcome | undefined;
+  postingId?: string | undefined;
+  read?: "read" | "unread" | undefined;
   search: string;
   status?: ApplicationStatus;
+}
+
+export interface BulkReviewDecisionInput {
+  applicationId: string;
+  expectedOutcome?: ApplicationOutcome | undefined;
+  expectedRecordVersion?: number | undefined;
+}
+
+export interface BulkReviewResultItem {
+  applicationId: string;
+  currentOutcome: ApplicationOutcome | null;
+  currentRecordVersion: number | null;
+  outcome: ApplicationOutcome | null;
+  result: "skipped" | "updated";
+  reason:
+    | "changed"
+    | "not_found"
+    | "review_transition_invalid"
+    | "status_unchanged"
+    | "withdrawn_application"
+    | null;
+  studentName: string | null;
+}
+
+export interface ApplicationNoticeRecipient {
+  email: string;
+  userId: string;
+}
+
+export interface BulkReviewNotice {
+  applicationId: string;
+  companyName: string;
+  outcome: ApplicationOutcome;
+  recipient: ApplicationNoticeRecipient;
+  role: string;
+}
+
+export interface BulkReviewOutcome {
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly batchId: string;
+  readonly notices: readonly BulkReviewNotice[];
+  readonly results: readonly BulkReviewResultItem[];
+  readonly status: EmployerBulkReviewStatus;
+}
+
+export interface BulkReviewInput {
+  actor: Actor;
+  items: readonly BulkReviewDecisionInput[];
+  now: Date;
+  postingId: string;
+  reason: string | null;
+  status: EmployerBulkReviewStatus;
+}
+
+export interface ReviewedApplication {
+  readonly application: ApplicationDetail;
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly notice: {
+    companyName: string;
+    recipient: ApplicationNoticeRecipient;
+    role: string;
+  } | null;
+  readonly status: ApplicationStatus;
+}
+
+export interface EmployerApplicationDocumentDownload {
+  fileName: string;
+  mimeType: string;
+  storageKey: string;
 }
 
 export interface ExpiredOfferResult {
@@ -87,10 +162,5 @@ export interface OfferMutationValue {
 }
 
 export interface OfferMutationOutcome extends OfferMutationValue {
-  readonly auditEvents: readonly ApplicationAuditEvent[];
-}
-
-export interface ReviewedApplication {
-  readonly application: ApplicationDetail;
   readonly auditEvents: readonly ApplicationAuditEvent[];
 }

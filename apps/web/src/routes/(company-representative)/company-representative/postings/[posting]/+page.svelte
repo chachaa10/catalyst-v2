@@ -391,6 +391,45 @@
 			</Card>
 		{/if}
 
+		{#if posting.status === "closed"}
+			<Card>
+				<CardHeader>
+					<h2 class="text-lg font-semibold">Archive posting</h2>
+				</CardHeader>
+				<CardContent class="grid gap-3">
+					{#if data.remainingApplications === 0}
+						<p class="text-sm text-muted-foreground">
+							Every remaining application is resolved. Archiving keeps placement and audit history.
+						</p>
+						<div>
+							<ConfirmAction
+								action="?/archive"
+								label="Archive posting"
+								title="Archive this closed posting?"
+								description="The posting leaves active lists. Placements and audit history stay."
+								submitLabel="Archive posting"
+								reasonLabel="Archive reason (optional)"
+							/>
+						</div>
+					{:else}
+						<Alert>
+							<AlertTitle>Resolve remaining applications first</AlertTitle>
+							<AlertDescription>
+								{data.remainingApplications === null
+									? "Resolve every remaining application individually before archiving."
+									: `${data.remainingApplications} application${data.remainingApplications === 1 ? "" : "s"} still need an individual decision before archiving.`}
+							</AlertDescription>
+						</Alert>
+						<div>
+							<Button href={resolve("company-representative/applications") + `?postingId=${encodeURIComponent(posting.id)}`} variant="outline">
+								Review applications
+							</Button>
+						</div>
+					{/if}
+				</CardContent>
+			</Card>
+		{/if}
+
     {#if canManageIntake}
       <Card>
         <CardHeader>

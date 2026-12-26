@@ -23,6 +23,7 @@ export type ApplicationConflictReason =
   | "application_offer_already_open"
   | "application_interview_transition_invalid"
   | "application_review_transition_invalid"
+  | "application_compare_posting_mismatch"
   | "application_not_withdrawable"
   | "offer_expired"
   | "offer_not_open"

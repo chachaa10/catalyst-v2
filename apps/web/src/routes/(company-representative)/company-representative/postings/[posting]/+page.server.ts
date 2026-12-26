@@ -1,5 +1,8 @@
 import { resolve } from "$app/paths";
+import { listApplications } from "@catalyst-v2/core/applications";
 import {
+  archivePosting,
+  archivePostingSchema,
   closePosting,
   closePostingSchema,
   correctPublishedPosting,
@@ -84,9 +87,36 @@ export const load = (async ({ cookies, locals, params }) => {
     error(failure.status ?? 500, failure.message);
   }
 
+  const applicationsResult =
+    postingResult.value.status === "closed"
+      ? await runServerEffect(
+          listApplications({
+            actor,
+            postingId: params.posting,
+            search: "",
+          })
+        )
+      : null;
+
+  if (applicationsResult !== null && !applicationsResult.ok) {
+    const failure = diagnose(applicationsResult.error);
+    error(failure.status ?? 500, failure.message);
+  }
+
+  const remainingApplications =
+    applicationsResult !== null && applicationsResult.ok
+      ? applicationsResult.value.filter(
+          (item) =>
+            !["rejected", "withdrawn", "offer_accepted", "closed"].includes(
+              item.outcome
+            )
+        ).length
+      : null;
+
   return {
     account,
     flash: takePostingFlash(cookies),
+    remainingApplications,
     deadlineElapsed:
       postingResult.value.intakeCutoff !== undefined &&
       Date.parse(postingResult.value.intakeCutoff) <= Date.now(),
@@ -271,6 +301,34 @@ export const actions = {
       cookies,
       `Deleted the private draft for ${result.value.title || "the untitled posting"}.`,
       "Draft deleted"
+    );
+
+    return redirect(303, resolve("company-representative/postings"));
+  },
+  archive: async ({ cookies, locals, params, request }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const body = await request.formData();
+    const reason = textOf(body, "reason");
+
+    const result = await runServerEffect(
+      Schema.decodeEffect(archivePostingSchema)({
+        postingId: params.posting,
+        reason: reason.length === 0 ? undefined : reason,
+      }).pipe(Effect.flatMap((target) => archivePosting({ actor, ...target })))
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    setPostingFlash(
+      cookies,
+      `Archived ${result.value.title || "the posting"}. Placements and audit history are kept.`,
+      "Posting archived"
     );
 
     return redirect(303, resolve("company-representative/postings"));

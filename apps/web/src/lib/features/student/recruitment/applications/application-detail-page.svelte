@@ -162,7 +162,7 @@
 	<div class="flex flex-col gap-5">
 		<PageHeader
 			title={application.postingTitle}
-			description={`${application.companyName}${application.branchName ? ` · ${application.branchName}` : ""} · Submitted ${formatStudentDateTime(application.submittedAt)}`}
+			description={`${application.companyName}${application.branchName ? ` · ${application.branchName}` : ""} · Attempt ${application.attemptNumber} · Submitted ${formatStudentDateTime(application.submittedAt)}`}
 		>
 			<Button href="/student/applications" variant="outline">
 				<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
@@ -244,8 +244,16 @@
 			{#if application.rejectionReason}
 				<Alert.Root variant="destructive" class="mt-4">
 					<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
-					<Alert.Title>Employer feedback</Alert.Title>
+					<Alert.Title>Reason for the decision</Alert.Title>
 					<Alert.Description>{application.rejectionReason}</Alert.Description>
+				</Alert.Root>
+			{/if}
+
+			{#if application.withdrawalReason}
+				<Alert.Root class="mt-4">
+					<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+					<Alert.Title>Your withdrawal reason</Alert.Title>
+					<Alert.Description>{application.withdrawalReason}</Alert.Description>
 				</Alert.Root>
 			{/if}
 
@@ -302,6 +310,39 @@
 					Open My placement
 					<HugeiconsIcon icon={ArrowRight01Icon} data-icon="inline-end" aria-hidden="true" />
 				</Button>
+			</section>
+		{/if}
+
+		{#if application.previousAttempts.length > 0}
+			<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="previous-attempts-heading">
+				<h2 id="previous-attempts-heading" class="text-base font-semibold text-foreground">
+					Previous attempts
+				</h2>
+				<ul class="mt-3 flex flex-col gap-2">
+					{#each application.previousAttempts.toSorted((left, right) => right.attemptNumber - left.attemptNumber) as attempt (attempt.applicationId)}
+						<li class="rounded-lg border border-border bg-background p-3">
+							<div class="flex flex-wrap items-start justify-between gap-2">
+								<div>
+									<p class="text-sm font-medium text-foreground">
+										Attempt {attempt.attemptNumber} · {applicationStatusLabel(attempt.outcome)}
+									</p>
+									<p class="mt-0.5 text-xs text-muted-foreground">
+										Submitted {formatStudentDateTime(attempt.submittedAt)}
+									</p>
+									{#if attempt.rejectionReason}
+										<p class="mt-1 text-sm text-muted-foreground">Reason: {attempt.rejectionReason}</p>
+									{/if}
+									{#if attempt.withdrawalReason}
+										<p class="mt-1 text-sm text-muted-foreground">Withdrawal reason: {attempt.withdrawalReason}</p>
+									{/if}
+								</div>
+								<Button href={`/student/applications/${attempt.applicationId}`} variant="outline" size="sm" class="min-h-9">
+									View attempt
+								</Button>
+							</div>
+						</li>
+					{/each}
+				</ul>
 			</section>
 		{/if}
 

@@ -42,9 +42,24 @@ const applicationValidationCopy: Record<
   ApplicationValidationReason,
   { readonly field?: string; readonly message: string }
 > = {
+  application_compare_limit: {
+    field: "applicationIds",
+    message: "Choose up to 3 candidates to compare.",
+  },
+  application_compare_unavailable: {
+    field: "applicationIds",
+    message: "One of the selected applications is not available to compare.",
+  },
   branch_required: {
     field: "branchId",
     message: "Choose an accepting workplace for this application.",
+  },
+  bulk_review_empty: {
+    message: "Choose at least one application for a bulk decision.",
+  },
+  bulk_review_status_invalid: {
+    field: "status",
+    message: "Choose a bulk review action.",
   },
   consent_required: {
     field: "consent",
@@ -152,6 +167,8 @@ const applicationNotFoundCopy: Record<ApplicationNotFoundReason, string> = {
 const applicationForbiddenCopy: Record<ApplicationForbiddenReason, string> = {
   action_not_allowed: "You do not have permission for this action.",
   admin_sweep_only: "The offer sweep belongs to the Admin job.",
+  application_access_revoked:
+    "The applicant withdrew or was rejected. Contact details and files are no longer available.",
   student_account_only: "This page belongs to the student account.",
 };
 
@@ -161,6 +178,8 @@ const applicationConflictCopy: Record<
 > = {
   application_already_open:
     "You already have an ongoing application for this posting.",
+  application_compare_posting_mismatch:
+    "Compare candidates only from the same posting.",
   application_deadline_passed: "The application deadline passed.",
   application_interview_transition_invalid:
     "The application does not take an interview.",
@@ -208,6 +227,8 @@ const applicationConflictCopy: Record<
 const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   answer_offer: "Could not answer the offer.",
   authorize: "Could not check permissions.",
+  bulk_review: "Could not save the bulk review.",
+  compare_applications: "Could not compare the applications.",
   compare_offers: "Could not compare the offers.",
   confirm_interview: "Could not confirm the interview.",
   discard_application_draft: "Could not discard the application draft.",

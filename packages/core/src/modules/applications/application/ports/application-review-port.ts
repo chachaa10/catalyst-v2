@@ -12,6 +12,9 @@ import { Context } from "effect";
 import type {
   ApplicationsQuery,
   ApplicationAuditEvent,
+  BulkReviewInput,
+  BulkReviewOutcome,
+  EmployerApplicationDocumentDownload,
   ReviewedApplication,
 } from "./applications-ports";
 import type { ApplicationsRepositoryEffect } from "./repository-effect";
@@ -29,10 +32,23 @@ export interface ApplicationReviewPortContract {
     application: ApplicationDetail;
     auditEvents: readonly ApplicationAuditEvent[];
   }>;
+  readonly bulkReviewApplications: (
+    input: BulkReviewInput
+  ) => ApplicationsRepositoryEffect<BulkReviewOutcome>;
+  readonly compareApplications: (input: {
+    actor: Actor;
+    applicationIds: readonly string[];
+    postingId: string;
+  }) => ApplicationsRepositoryEffect<ApplicationDetail[]>;
   readonly getApplication: (input: {
     actor: Actor;
     applicationId: string;
   }) => ApplicationsRepositoryEffect<ApplicationDetail | null>;
+  readonly getApplicationDocument: (input: {
+    actor: Actor;
+    applicationId: string;
+    documentId: string;
+  }) => ApplicationsRepositoryEffect<EmployerApplicationDocumentDownload>;
   readonly listApplications: (
     query: ApplicationsQuery
   ) => ApplicationsRepositoryEffect<ApplicationRow[]>;

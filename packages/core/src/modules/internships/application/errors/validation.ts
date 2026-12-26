@@ -17,6 +17,7 @@ export type InternshipValidationReason =
   | "enter_a_valid_date"
   | "enter_one_slot_or_more"
   | "enter_the_work_location"
+  | "keep_the_archive_reason_to_500_characters_or_fewer"
   | "keep_the_review_note_to_2000_characters_or_fewer"
   | "keep_the_takedown_explanation_to_2000_characters_or_fewer"
   | "sign_in_to_save_bookmarks"

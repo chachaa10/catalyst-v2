@@ -1,4 +1,5 @@
 import type {
+  ApplicationOutcome,
   ApplicationStatus,
   InterviewMode,
   OfferStatus,
@@ -10,8 +11,44 @@ export interface PostingApplicationRequirement {
   label: string;
 }
 
+export interface ApplicationAttemptSummary {
+  applicationId: string;
+  attemptNumber: number;
+  decidedAt: string | null;
+  outcome: ApplicationOutcome;
+  rejectionReason: string | null;
+  submittedAt: string;
+  withdrawalReason: string | null;
+}
+
+export interface EmployerApplicationApplicant {
+  email: string | null;
+  fullName: string;
+  matchedPreferredSkills: string[];
+  matchedRequiredSkills: string[];
+  phone: string | null;
+  programCode: string;
+  programName: string;
+  requiredHours: number | null;
+  sectionName: string | null;
+  skills: string[];
+  studentId: string | null;
+  yearLevel: number;
+}
+
+export interface EmployerApplicationDocument {
+  downloadHref: string;
+  fileName: string;
+  id: string;
+  kind: ApplicationRequirementKind;
+  label: string;
+  uploadedAt: string;
+}
+
 export interface ApplicationRow {
   applicationId: string;
+  attemptNumber: number;
+  branchName: string | null;
   companyName: string;
 
   submittedAt: string;
@@ -19,30 +56,39 @@ export interface ApplicationRow {
   nextStepNote: string | null;
   offerDeadline: string | null;
   offerStatus: OfferStatus | null;
+  outcome: ApplicationOutcome;
   postingId: string;
   postingTitle: string;
   programCode: string;
+  readAt: string | null;
+  recordVersion: number;
   status: ApplicationStatus;
   studentName: string;
+  withdrawalReason: string | null;
   yearLevel: number;
 }
 
 export interface ApplicationDetail extends ApplicationRow {
+  accessRevoked: boolean;
+  applicant: EmployerApplicationApplicant;
   offerId: string | null;
   consentAt: string;
   endorsementDocumentId: string | null;
   branchName: string | null;
   coverNote: string | null;
+  documents: EmployerApplicationDocument[];
   interview: {
     id: string;
     mode: InterviewMode;
     notes: string | null;
     scheduledAt: string;
   } | null;
+  previousAttempts: ApplicationAttemptSummary[];
   rejectionReason: string | null;
   resumeDocumentId: string;
   submittedDocuments: StudentSubmittedDocument[];
   submittedTerms: StudentApplicationTerms | null;
+  timeline: StudentApplicationEvent[];
 }
 
 export interface OfferRow {
@@ -270,6 +316,7 @@ export interface StudentInterviewSummary {
 
 export interface StudentApplicationListItem {
   applicationId: string;
+  attemptNumber: number;
   branchName: string | null;
   canWithdraw: boolean;
   companyName: string;
@@ -287,11 +334,13 @@ export interface StudentApplicationListItem {
   postingSlug: string;
   postingTitle: string;
   postingVisible: boolean;
+  previousAttempts: ApplicationAttemptSummary[];
   programCode: string;
   programName: string;
   reapply: StudentReapplyState;
   status: StudentApplicationStatus;
   submittedAt: string;
+  withdrawalReason: string | null;
   yearLevel: number;
 }
 

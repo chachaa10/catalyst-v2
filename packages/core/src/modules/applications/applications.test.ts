@@ -47,17 +47,23 @@ const actor: Actor = {
 
 const row = {
   applicationId: "application-1",
+  attemptNumber: 1,
+  branchName: null,
   companyName: "Acme",
   nextStepAt: null,
   nextStepNote: null,
   offerDeadline: null,
   offerStatus: null,
+  outcome: "submitted",
   postingId: "posting-1",
   postingTitle: "Developer Intern",
   programCode: "BSIT",
+  readAt: null,
+  recordVersion: 1,
   status: "submitted",
   studentName: "Olga Offered",
   submittedAt: "2026-06-01T00:00:00.000Z",
+  withdrawalReason: null,
   yearLevel: 3,
 } satisfies ApplicationRow;
 
@@ -115,7 +121,10 @@ const identityRepository = {
 
 const unusedReviewPort = {
   addInterview: () => Effect.die("unexpected interview"),
+  bulkReviewApplications: () => Effect.die("unexpected bulk review"),
+  compareApplications: () => Effect.die("unexpected application compare"),
   getApplication: () => Effect.die("unexpected application read"),
+  getApplicationDocument: () => Effect.die("unexpected application document"),
   listApplications: () => Effect.die("unexpected application list"),
   reviewApplication: () => Effect.die("unexpected review"),
 } satisfies ApplicationReviewPortContract;

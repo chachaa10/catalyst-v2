@@ -25,11 +25,14 @@ export type {
 export {
   applyPostingTakedown,
   applyToPosting,
+  bulkReviewApplications,
+  compareApplications,
   compareStudentOffers,
   confirmInterviewAttendance,
   discardStudentApplicationDraft,
   expireOffers,
   getApplication,
+  getCompanyApplicationDocument,
   getStudentApplicationDetail,
   getStudentApplicationDocument,
   getStudentApplyContext,
@@ -82,7 +85,14 @@ export type { StudentOfferPortContract } from "./application/ports/student-offer
 
 export type {
   ApplicationsQuery,
+  ApplicationNoticeRecipient,
   ApplyInput,
+  BulkReviewDecisionInput,
+  BulkReviewInput,
+  BulkReviewNotice,
+  BulkReviewOutcome,
+  BulkReviewResultItem,
+  EmployerApplicationDocumentDownload,
   ExpiredOfferRecord,
   ExpiredOfferResult,
   InterviewInput,
@@ -90,9 +100,12 @@ export type {
 } from "./application/ports/applications-ports";
 
 export type {
+  ApplicationAttemptSummary,
   ApplicationDetail,
   ApplicationRow,
   ApplicationRequirementKind,
+  EmployerApplicationApplicant,
+  EmployerApplicationDocument,
   OfferAcceptanceConfirmation,
   OfferAcceptancePreview,
   OfferRow,
@@ -128,8 +141,10 @@ export {
 } from "./domain/application-checklist";
 
 export type {
+  ApplicationOutcome,
   ApplicationStatus,
   EligibilityFacts,
+  EmployerBulkReviewStatus,
   InterviewMode,
   OfferStatus,
 } from "./domain/application-policy";
@@ -137,26 +152,35 @@ export type {
 export {
   activeApplicationStatuses,
   applicationAcknowledgmentVersion,
-  endorsementMaxBytes,
-  isExpiredOffer,
-  statusAfterExpiry,
+  applicationOutcomes,
   applicationStatuses,
   canTransition,
   coverNoteMaxLength,
   eligibilityProblems,
+  employerAccessRevoked,
+  employerBulkReviewStatuses,
   employerReviewStatuses,
+  endorsementMaxBytes,
   interviewModes,
   isActiveApplication,
+  isExpiredOffer,
   offerDeadlineIsValid,
   offerIsExpired,
   offerStatuses,
   reasonMaxLength,
   reasonMinLength,
+  revokedEmployerAccessOutcomes,
   resumeMaxBytes,
+  statusAfterExpiry,
 } from "./domain/application-policy";
 
 export {
+  applicationDocumentSchema,
   applicationListQuerySchema,
+  applicationOutcomeSchema,
+  bulkReviewApplicationItemSchema,
+  bulkReviewApplicationsSchema,
+  compareApplicationsSchema,
   compareOffersSchema,
   confirmInterviewSchema,
   discardApplicationDraftSchema,
@@ -177,7 +201,10 @@ export {
 } from "./applications.contract";
 
 export type {
+  ApplicationDocumentPayload,
   ApplicationListQuery,
+  BulkReviewApplicationsPayload,
+  CompareApplicationsPayload,
   DiscardApplicationDraftPayload,
   ExpireOffersPayload,
   ApplyPayload,
