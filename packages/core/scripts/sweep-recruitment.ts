@@ -2,6 +2,7 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { Config, Effect } from "effect";
 
 import { createAppLayer } from "../src/layers";
+import { runOfferDeadlineJobs } from "../src/modules/applications/applications.public";
 import {
   runPostingDeadlineJobs,
   runScheduledPostingPublications,
@@ -21,8 +22,9 @@ const program = Effect.gen(function* runRecruitmentSweep() {
   yield* Effect.gen(function* runRecruitmentJobs() {
     const publications = yield* runScheduledPostingPublications({});
     const deadlines = yield* runPostingDeadlineJobs({});
+    const offers = yield* runOfferDeadlineJobs({});
 
-    return { deadlines, publications };
+    return { deadlines, offers, publications };
   }).pipe(Effect.provide(createAppLayer(db)));
 });
 

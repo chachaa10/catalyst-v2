@@ -1055,7 +1055,8 @@ export const loadStudentOffers = async (
 export const loadStudentOfferDetail = async (
   client: TransactionClient,
   actor: Actor,
-  offerId: string
+  offerId: string,
+  now: Date
 ) => {
   const studentId = studentIdOf(actor);
 
@@ -1080,14 +1081,25 @@ export const loadStudentOfferDetail = async (
     throw applicationNotFoundError("offer");
   }
 
-  const now = new Date();
+  const historyInputs = await client.offer.findMany({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: studentOfferWithPostingSelect,
+    where: { applicationId: offer.applicationId },
+  });
+
+  const history = historyInputs.flatMap((row) => {
+    const decoded = decodeRowResult(studentOfferRecordSchema, row);
+
+    return Result.isSuccess(decoded) ? [decoded.success] : [];
+  });
+
   const decodedPreview = await buildOfferPreview(client, offer, studentId, now);
 
   if (Result.isFailure(decodedPreview)) {
     return Result.fail(decodedPreview.failure);
   }
 
-  return toStudentOfferDetail(offer, decodedPreview.success);
+  return toStudentOfferDetail(offer, decodedPreview.success, history);
 };
 
 export const loadOfferComparison = async (

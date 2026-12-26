@@ -27,6 +27,7 @@
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -43,7 +44,12 @@
 		philippineTimeRemaining
 	} from "#lib/features/student/recruitment/shared/format.ts";
 	import type { OfferDetailPageData } from "./types.ts";
-	import { offerPayLabel, offerStatusLabel, offerStatusTone } from "./view.ts";
+	import {
+		manilaDateTimeInputValue,
+		offerPayLabel,
+		offerStatusLabel,
+		offerStatusTone
+	} from "./view.ts";
 
 	interface Props {
 		data: OfferDetailPageData;
@@ -54,16 +60,24 @@
 	let nowMs = $state(Date.now());
 	let acceptOpen = $state(false);
 	let acceptAck = $state(false);
+	let alternateAck = $state(false);
 	let acceptBusy = $state(false);
 	let acceptError = $state<string | null>(null);
 	let acceptFieldError = $state<string | null>(null);
+	let alternateFieldError = $state<string | null>(null);
 	let declineOpen = $state(false);
 	let declineBusy = $state(false);
 	let declineError = $state<string | null>(null);
 	let declineFieldError = $state<string | null>(null);
+	let extensionBusy = $state(false);
+	let extensionError = $state<string | null>(null);
+	let extensionFieldError = $state<string | null>(null);
 	const idPrefix = $props.id();
 	const declineReasonId = `${idPrefix}-decline-reason`;
 	const acceptAckId = `${idPrefix}-accept-ack`;
+	const alternateAckId = `${idPrefix}-alternate-ack`;
+	const extensionDeadlineId = `${idPrefix}-extension-deadline`;
+	const extensionReasonId = `${idPrefix}-extension-reason`;
 
 	onMount(() => {
 		nowMs = Date.now();
@@ -79,6 +93,7 @@
 		acceptBusy = true;
 		acceptError = null;
 		acceptFieldError = null;
+		alternateFieldError = null;
 
 		return async ({ result, update }) => {
 			if (result.type === "failure") {
@@ -92,6 +107,9 @@
 					"Could not accept the offer. Review the offer and try again.";
 				acceptFieldError =
 					actionFieldErrorOf(payload, "acknowledged") ?? null;
+				alternateFieldError =
+					actionFieldErrorOf(payload, "alternateBranchAcknowledged") ??
+					null;
 
 				return;
 			}
@@ -105,6 +123,41 @@
 
 			acceptBusy = false;
 			acceptOpen = false;
+			await update();
+		};
+	};
+
+	const extensionHandler: SubmitFunction = () => {
+		extensionBusy = true;
+		extensionError = null;
+		extensionFieldError = null;
+
+		return async ({ result, update }) => {
+			if (result.type === "failure") {
+				const payload = isActionRecord(result.data)
+					? result.data
+					: undefined;
+
+				extensionBusy = false;
+				extensionError =
+					actionErrorOf(payload) ??
+					"Could not request an extension. Try again.";
+				extensionFieldError =
+					actionFieldErrorOf(payload, "requestedUntil") ??
+					actionFieldErrorOf(payload, "reason") ??
+					null;
+
+				return;
+			}
+
+			if (result.type === "error") {
+				extensionBusy = false;
+				extensionError = "Could not request an extension. Try again.";
+
+				return;
+			}
+
+			extensionBusy = false;
 			await update();
 		};
 	};
@@ -177,12 +230,16 @@
 					<p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 						<span class="inline-flex items-center gap-1">
 							<HugeiconsIcon icon={MapPinIcon} class="size-4" aria-hidden="true" />
-							{offer.location}
+							{offer.offeredLocation}
 						</span>
 						<span aria-hidden="true">·</span>
 						<span>{offer.workArrangement}</span>
 						<span aria-hidden="true">·</span>
 						<span>{offer.programLabel}</span>
+					</p>
+					<p class="mt-1 text-xs text-muted-foreground">
+						Applied location: {offer.appliedLocation}
+						{offer.alternateLocation ? " · Alternate location proposed" : ""}
 					</p>
 					<div class="mt-3 flex flex-wrap items-center gap-2">
 						<StatusBadge label={offerStatusLabel(offer.status)} tone={offerStatusTone(offer.status)} />
@@ -224,6 +281,25 @@
 				</Alert.Root>
 			{/if}
 
+			{#if offer.alternateLocation}
+				<Alert.Root class="mt-4">
+					<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
+					<Alert.Title>Alternate workplace proposed</Alert.Title>
+					<Alert.Description>
+						The company proposed {offer.offeredLocation} instead of your applied location {offer.appliedLocation}. Accepting requires separate express consent to the alternate location.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+
+			{#if offer.companyPdf}
+				<div class="mt-4">
+					<Button href={offer.companyPdf.href} variant="outline" size="sm" class="min-h-9">
+						<HugeiconsIcon icon={File02Icon} data-icon="inline-start" aria-hidden="true" />
+						Download company PDF: {offer.companyPdf.fileName}
+					</Button>
+				</div>
+			{/if}
+
 			<dl class="mt-5 grid grid-cols-1 gap-4 rounded-lg border border-border bg-background p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
 				<div>
 					<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -240,6 +316,10 @@
 						Schedule
 					</dt>
 					<dd class="mt-1 font-semibold text-foreground">{offer.schedule ?? "Not stated"}</dd>
+				</div>
+				<div>
+					<dt class="text-xs text-muted-foreground">Offer version</dt>
+					<dd class="mt-1 font-semibold text-foreground">Version {offer.versionNo}</dd>
 				</div>
 				<div>
 					<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -325,6 +405,63 @@
 			</div>
 		</section>
 
+		<section class="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="offer-letter-heading">
+			<h2 id="offer-letter-heading" class="text-base font-semibold text-foreground">Issued offer letter</h2>
+			<p class="mt-1 text-sm text-muted-foreground">{offer.letter.title}</p>
+			<p class="mt-3 text-sm leading-6 whitespace-pre-line text-foreground/90">{offer.letter.body}</p>
+			<p class="mt-3 text-xs text-muted-foreground">
+				Generated {formatPhilippineDateTime(offer.letter.issuedAt)} for deadline {formatPhilippineDateTime(offer.letter.responseDeadline)}.
+			</p>
+		</section>
+
+		{#if pending}
+			<section class="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="offer-extension-heading">
+				<h2 id="offer-extension-heading" class="text-base font-semibold text-foreground">Request more time</h2>
+				<p class="mt-1 text-sm text-muted-foreground">
+					The request is posted in the application conversation. The current deadline {formatPhilippineDateTime(offer.responseDeadline)} stays in force until the representative approves a new deadline before it expires.
+				</p>
+				{#if offer.extensionRequests.length > 0}
+					<ul class="mt-3 flex flex-col gap-2">
+						{#each offer.extensionRequests as request (request.id)}
+							<li class="rounded-lg border border-border bg-background p-3 text-sm">
+								<p class="font-medium">Requested until {formatPhilippineDateTime(request.requestedUntil)} · {request.status}</p>
+								{#if request.reason}
+									<p class="mt-1 text-muted-foreground">Reason: {request.reason}</p>
+								{/if}
+								{#if request.decisionReason}
+									<p class="mt-1 text-xs text-muted-foreground">{request.decisionReason}</p>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				<form method="POST" action="?/requestExtension" class="mt-4 flex flex-col gap-4" use:enhance={extensionHandler}>
+					{#if extensionError}
+						<Alert.Root variant="destructive">
+							<Alert.Title>We could not request an extension</Alert.Title>
+							<Alert.Description>{extensionError}</Alert.Description>
+						</Alert.Root>
+					{/if}
+					<Field.Field data-invalid={extensionFieldError !== null}>
+						<Field.FieldLabel for={extensionDeadlineId}>Requested deadline</Field.FieldLabel>
+						<Input id={extensionDeadlineId} name="requestedUntil" type="datetime-local" required value={manilaDateTimeInputValue(offer.responseDeadline)} />
+					</Field.Field>
+					<Field.Field>
+						<Field.FieldLabel for={extensionReasonId}>Reason (optional)</Field.FieldLabel>
+						<Textarea id={extensionReasonId} name="reason" rows={2} maxlength={500} />
+					</Field.Field>
+					{#if extensionFieldError}
+						<Field.FieldError>{extensionFieldError}</Field.FieldError>
+					{/if}
+					<div>
+						<Button type="submit" variant="outline" disabled={extensionBusy} aria-busy={extensionBusy}>
+							{extensionBusy ? "Requesting extension…" : "Request extension"}
+						</Button>
+					</div>
+				</form>
+			</section>
+		{/if}
+
 		<section class="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="offer-response-heading">
 			<h2 id="offer-response-heading" class="text-base font-semibold text-foreground">
 				Your response
@@ -355,6 +492,37 @@
 					</div>
 				</dl>
 
+				{#if preview.targetSummary}
+					<dl class="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-border bg-background p-3 text-sm sm:grid-cols-3">
+						<div>
+							<dt class="text-xs text-muted-foreground">Confirmed placements at this branch</dt>
+							<dd class="mt-0.5 font-semibold text-foreground">
+								{preview.targetSummary.confirmedPlacements} of {preview.targetSummary.target}
+							</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Other valid pending offers</dt>
+							<dd class="mt-0.5 font-semibold text-foreground">
+								{preview.targetSummary.pendingOffers}
+							</dd>
+						</div>
+						<div>
+							<dt class="text-xs text-muted-foreground">Projected after acceptance</dt>
+							<dd class="mt-0.5 font-semibold text-foreground">
+								{preview.targetSummary.projectedIfAccepted}
+							</dd>
+						</div>
+					</dl>
+					{#if preview.targetSummary.exceedsTarget}
+						<Alert.Root class="mt-3">
+							<Alert.Title>Target warning</Alert.Title>
+							<Alert.Description>
+								This acceptance would exceed the branch target of {preview.targetSummary.target}. The offer remains valid and can still be accepted.
+							</Alert.Description>
+						</Alert.Root>
+					{/if}
+				{/if}
+
 				{#if preview.blockedReasons.length > 0}
 					<Alert.Root variant="destructive" class="mt-4">
 						<HugeiconsIcon icon={AlertCircleIcon} aria-hidden="true" />
@@ -378,7 +546,7 @@
 							<Dialog.Header>
 								<Dialog.Title>Accept offer from {offer.companyName}?</Dialog.Title>
 								<Dialog.Description>
-									Accepting confirms one placement for {offer.role}. The school rechecks eligibility, company status, availability, reservation and single-placement rules.
+									Accepting confirms one placement for {offer.role} at {offer.offeredLocation}. The school rechecks eligibility, company status and the single-placement rule.
 								</Dialog.Description>
 							</Dialog.Header>
 							<form method="POST" action="?/acceptOffer" novalidate class="mt-4 flex flex-col gap-4" use:enhance={acceptHandler}>
@@ -460,7 +628,26 @@
 									{/if}
 								</Field.Field>
 
+								{#if preview.requiresAlternateBranchConsent}
+									<Field.Field data-invalid={alternateFieldError !== null}>
+										<Field.Field orientation="horizontal" class="items-start">
+											<Checkbox
+												id={alternateAckId}
+												bind:checked={alternateAck}
+												aria-invalid={alternateFieldError !== null}
+											/>
+											<Field.FieldLabel for={alternateAckId} class="font-normal">
+												{preview.alternateBranchConsentText ?? `I consent to the alternate location ${preview.offeredLocation} instead of my applied location ${preview.appliedLocation}.`}
+											</Field.FieldLabel>
+										</Field.Field>
+										{#if alternateFieldError}
+											<Field.FieldError>{alternateFieldError}</Field.FieldError>
+										{/if}
+									</Field.Field>
+								{/if}
+
 								<input type="hidden" name="acknowledged" value={acceptAck ? "true" : "false"} />
+								<input type="hidden" name="alternateBranchAcknowledged" value={alternateAck ? "true" : "false"} />
 								<div class="flex flex-wrap justify-end gap-2">
 									<Dialog.Close>
 										{#snippet child({ props })}
@@ -469,7 +656,7 @@
 											</Button>
 										{/snippet}
 									</Dialog.Close>
-									<Button type="submit" disabled={acceptBusy} aria-busy={acceptBusy}>
+									<Button type="submit" disabled={acceptBusy || (preview.requiresAlternateBranchConsent && !alternateAck)} aria-busy={acceptBusy}>
 										{#if acceptBusy}
 											<Spinner data-icon="inline-start" />
 										{:else}
@@ -551,5 +738,27 @@
 				</div>
 			{/if}
 		</section>
+
+		{#if offer.history.length > 1}
+			<section class="rounded-xl border border-border bg-card p-4 sm:p-5" aria-labelledby="offer-history-heading">
+				<h2 id="offer-history-heading" class="text-base font-semibold text-foreground">Offer history</h2>
+				<ul class="mt-3 flex flex-col gap-2">
+					{#each offer.history as item (item.id)}
+						<li class="rounded-lg border border-border bg-background p-3 text-sm">
+							<p class="font-medium">Version {item.versionNo} · {offerStatusLabel(item.status)}</p>
+							<p class="mt-1 text-xs text-muted-foreground">
+								Deadline {formatPhilippineDateTime(item.responseDeadline)} · Offered location {item.offeredLocation}
+							</p>
+							{#if item.withdrawnReason}
+								<p class="mt-1">Withdrawal reason: {item.withdrawnReason}</p>
+							{/if}
+							{#if item.declineReason}
+								<p class="mt-1">Decline reason: {item.declineReason}</p>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	</div>
 {/if}

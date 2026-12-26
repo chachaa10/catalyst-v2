@@ -107,13 +107,13 @@ describe("offer response rule", () => {
     expect(offerResponseConflictFor({ ...offer, now })).toBeNull();
   });
 
-  it("accepts a response exactly at the offer deadline", () => {
+  it("rejects a response exactly at the offer deadline", () => {
     expect(
       offerResponseConflictFor({
         ...offer,
         now: offer.offerExpiresAt,
       })
-    ).toBeNull();
+    ).toBe("offer_expired");
   });
 
   it("rejects a response strictly after the offer deadline", () => {
@@ -155,7 +155,6 @@ describe("offer acceptance rule", () => {
       offerAcceptanceProblemFor({
         applicationStatus: "offered",
         enrollment,
-        freeSlots: 1,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -170,7 +169,6 @@ describe("offer acceptance rule", () => {
       offerAcceptanceProblemFor({
         applicationStatus: "offered",
         enrollment,
-        freeSlots: 0,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -191,7 +189,6 @@ describe("offer acceptance rule", () => {
           ...enrollment,
           program: { ojtStartYear: 3, requiredHoursDefault: 0 },
         },
-        freeSlots: 1,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -208,7 +205,6 @@ describe("offer acceptance preview rule", () => {
       offerAcceptanceBlockedReasonsFor({
         applicationStatus: "offered",
         enrollment: null,
-        freeSlots: 0,
         now,
         offerExpiresAt: new Date("2026-05-01T00:00:00.000Z"),
         offerStatus: "pending",
@@ -217,7 +213,6 @@ describe("offer acceptance preview rule", () => {
       })
     ).toStrictEqual([
       "offer_expired",
-      "posting_no_free_slot",
       "ongoing_placement_exists",
       "enrollment_required",
       "program_required_hours_missing",

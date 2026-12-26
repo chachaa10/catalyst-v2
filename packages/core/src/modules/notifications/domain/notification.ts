@@ -33,6 +33,11 @@ export const studentNoticeTemplates = {
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
+  offerExtensionDenied: "student_offer_extension_denied",
+  offerExtended: "student_offer_extended",
+  offerIssued: "student_offer_issued",
+  offerReminder: "student_offer_reminder",
+  offerWithdrawn: "student_offer_withdrawn",
   postingTakenDown: "student_posting_taken_down",
   verificationDecision: "student_verification_decision",
   verificationNotice: "student_verification_notice",
@@ -49,6 +54,7 @@ export type StudentNoticeTemplate =
 export const representativeNoticeTemplates = {
   interviewCancelled: "representative_interview_cancelled",
   messageReceived: "representative_message_received",
+  offerOutcome: "representative_offer_outcome",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
@@ -74,6 +80,7 @@ const notificationTypes = {
   admin_verification_resubmission: "company_verification",
   representative_interview_cancelled: "application",
   representative_message_received: "new_message",
+  representative_offer_outcome: "offer",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
@@ -94,6 +101,11 @@ const notificationTypes = {
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
+  student_offer_extension_denied: "offer",
+  student_offer_extended: "offer",
+  student_offer_issued: "offer",
+  student_offer_reminder: "offer",
+  student_offer_withdrawn: "offer",
   student_posting_taken_down: "posting_review",
   student_vacancy_notice: "application",
   student_verification_decision: "company_verification",
@@ -170,6 +182,14 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.narrativeReturned]:
     "Your Narrative Report needs a correction",
   [studentNoticeTemplates.offerExpired]: "Your offer expired",
+  [studentNoticeTemplates.offerExtensionDenied]:
+    "Extension request declined: <role>",
+  [studentNoticeTemplates.offerExtended]: "Offer deadline extended: <role>",
+  [studentNoticeTemplates.offerIssued]: "Internship offer: <role> at <company>",
+  [studentNoticeTemplates.offerReminder]:
+    "Offer deadline approaching: <role> at <company>",
+  [studentNoticeTemplates.offerWithdrawn]:
+    "Offer withdrawn: <role> at <company>",
   [studentNoticeTemplates.postingTakenDown]:
     "An internship posting is no longer available",
   [studentNoticeTemplates.verificationDecision]:
@@ -207,6 +227,16 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your Narrative Report needs a correction. Open Catalyst, read the reason, and submit the corrected report.",
   [studentNoticeTemplates.offerExpired]:
     "Your offer passed its answer deadline. Open Catalyst to read the application state.",
+  [studentNoticeTemplates.offerExtensionDenied]:
+    "The company declined the extension request for <role> at <company>. The response deadline remains <responseDeadline>. Open Catalyst to review the offer.",
+  [studentNoticeTemplates.offerExtended]:
+    "The company approved a new response deadline of <responseDeadline> for <role> at <company>. Open Catalyst to review the offer.",
+  [studentNoticeTemplates.offerIssued]:
+    "You received an internship offer for <role> at <company>. The response deadline is <responseDeadline>. Open Catalyst to review the issued terms and letter.",
+  [studentNoticeTemplates.offerReminder]:
+    "Your offer for <role> at <company> expires at <responseDeadline>. Open Catalyst to respond or request more time in the application conversation.",
+  [studentNoticeTemplates.offerWithdrawn]:
+    "The company withdrew the offer for <role> at <company>. Reason: <reason>. Open Catalyst to review the application.",
   [studentNoticeTemplates.postingTakenDown]:
     "An internship posting you applied to is no longer available. Open Catalyst to review your application.",
   [studentNoticeTemplates.studentAnnouncement]:
@@ -229,6 +259,8 @@ const representativeNoticeSubjects: Record<
   [representativeNoticeTemplates.interviewCancelled]:
     "Interview cancelled: <role>",
   [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
+  [representativeNoticeTemplates.offerOutcome]:
+    "Offer <outcome>: <studentName> for <role>",
   [representativeNoticeTemplates.postingCorrectionApproved]:
     "Posting approved for republication: <role>",
   [representativeNoticeTemplates.postingCorrectionReturned]:
@@ -248,6 +280,8 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "An upcoming interview for <role> was cancelled because the posting was taken down. Open Catalyst to review the application.",
     [representativeNoticeTemplates.messageReceived]:
       "You have a new message in an authorized conversation. Open Catalyst to read it.",
+    [representativeNoticeTemplates.offerOutcome]:
+      "The offer for <studentName> for <role> is now <outcome>. Response deadline: <responseDeadline>. Open Catalyst to review the offer history.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:

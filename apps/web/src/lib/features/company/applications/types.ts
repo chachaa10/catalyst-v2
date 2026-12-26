@@ -1,5 +1,6 @@
 import type {
   ApplicationDetail,
+  ApplicationOfferContext,
   ApplicationOutcome,
   ApplicationRow,
   ApplicationStatus,
@@ -38,6 +39,7 @@ export interface ApplicationsPageData {
 export interface ApplicationDetailPageData {
   account: RoleHomeAccount;
   application: ApplicationDetail;
+  offerContext: ApplicationOfferContext;
 }
 
 export interface ApplicationComparePageData {

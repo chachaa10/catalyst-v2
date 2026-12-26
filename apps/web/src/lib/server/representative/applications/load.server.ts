@@ -2,6 +2,7 @@ import {
   applicationListQuerySchema,
   compareApplications,
   getApplication,
+  getApplicationOfferContext,
   listApplications,
 } from "@catalyst-v2/core/applications";
 import { getPosting, listPostings } from "@catalyst-v2/core/internships";
@@ -116,9 +117,10 @@ export const loadRepresentativeApplicationDetail = async (
     "company_representative"
   );
 
-  const result = await runServerEffect(
-    getApplication({ actor, applicationId })
-  );
+  const [result, offerContextResult] = await Promise.all([
+    runServerEffect(getApplication({ actor, applicationId })),
+    runServerEffect(getApplicationOfferContext({ actor, applicationId })),
+  ]);
 
   if (!result.ok) {
     const failure = diagnose(result.error);
@@ -130,9 +132,20 @@ export const loadRepresentativeApplicationDetail = async (
     error(failure.status ?? 500, failure.message);
   }
 
+  if (!offerContextResult.ok) {
+    const failure = diagnose(offerContextResult.error);
+
+    if (failure.code === "NOT_FOUND" || failure.code === "FORBIDDEN") {
+      error(404, "Application not found.");
+    }
+
+    error(failure.status ?? 500, failure.message);
+  }
+
   return {
     account,
     application: result.value,
+    offerContext: offerContextResult.value,
   } satisfies ApplicationDetailPageData;
 };
 

@@ -9,7 +9,11 @@ import type {
   ApplicationRow,
   EmployerApplicationApplicant,
   EmployerApplicationDocument,
+  OfferBranchLocation,
+  OfferHistoryItem,
   OfferRow,
+  OfferTermsSnapshot,
+  OfferTargetWarning,
   StudentApplicationDetail,
   StudentApplicationDraft,
   StudentApplicationEvent,
@@ -68,6 +72,12 @@ import {
   numberField,
   stringField,
 } from "./application-values";
+import {
+  legacyOfferTermsSnapshotFor,
+  offerLetterForLegacy,
+  parseOfferLetter,
+  parseOfferTerms,
+} from "./offer-snapshots";
 import type {
   EnrollmentRecord,
   StudentApplicationRecord,
@@ -195,7 +205,20 @@ export const applicationSelect = {
   id: true,
   offers: {
     orderBy: { createdAt: "desc" },
-    select: { createdAt: true, expiresAt: true, slug: true, status: true },
+    select: {
+      createdAt: true,
+      declineReason: true,
+      expiresAt: true,
+      id: true,
+      offeredBranchId: true,
+      previousOfferId: true,
+      respondedAt: true,
+      senderNote: true,
+      slug: true,
+      status: true,
+      versionNo: true,
+      withdrawnReason: true,
+    },
   },
   posting: {
     select: {
@@ -515,8 +538,11 @@ interface OfferRowSource {
   applicationSlug: string;
   createdAt: Date;
   expiresAt: Date | null;
+  previousOfferId: string | null;
   slug: string;
   status: DbOfferStatus;
+  targetWarning: OfferTargetWarning | null;
+  versionNo: number;
 }
 
 export const toOffer = (offerInput: OfferRowSource) =>
@@ -526,8 +552,11 @@ export const toOffer = (offerInput: OfferRowSource) =>
       ({
         applicationId: offer.applicationSlug,
         id: offer.slug,
+        previousOfferId: offer.previousOfferId,
         responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
         status: offerStatusToDomain(offer.status),
+        targetWarning: offer.targetWarning,
+        versionNo: offer.versionNo,
       }) satisfies OfferRow
   );
 
@@ -1064,6 +1093,46 @@ const timelineEventPartsByAction = new Map<
     }),
   ],
   [
+    "offer.extend",
+    ({ row }) => ({
+      detail: row.reason ?? "The response deadline changed.",
+      kind: "offer",
+      title: "Offer deadline extended",
+    }),
+  ],
+  [
+    "offer.extension_approved",
+    ({ row }) => ({
+      detail: row.reason ?? "The extension request was approved.",
+      kind: "offer",
+      title: "Offer deadline extended",
+    }),
+  ],
+  [
+    "offer.extension_denied",
+    ({ row }) => ({
+      detail: row.reason ?? "The extension request was denied.",
+      kind: "offer",
+      title: "Extension request declined",
+    }),
+  ],
+  [
+    "offer.extension_request",
+    ({ metadata, row }) => ({
+      detail: stringField(metadata, "requestedUntil") ?? row.reason ?? null,
+      kind: "offer",
+      title: "Extension requested",
+    }),
+  ],
+  [
+    "offer.reissue",
+    (input) => ({
+      detail: offerSendTimelineDetail(input),
+      kind: "offer",
+      title: "Offer reissued",
+    }),
+  ],
+  [
     "offer.send",
     (input) => ({
       detail: offerSendTimelineDetail(input),
@@ -1199,33 +1268,151 @@ export const blockedProblemOf = (input: {
     href: input.href ?? null,
   }) satisfies StudentDocumentBlocker;
 
+const extensionRequestsOf = (offer: StudentOfferRecord) =>
+  offer.extensionRequests.map((request) => ({
+    createdAt: request.createdAt.toISOString(),
+    decidedAt: request.decidedAt?.toISOString() ?? null,
+    decisionReason: request.decisionReason,
+    id: request.slug,
+    reason: request.reason,
+    requestedUntil: request.requestedUntil.toISOString(),
+    status: request.status,
+  }));
+
+const offerTermsOf = (offer: StudentOfferRecord) => {
+  const stored = parseOfferTerms(offer.termsSnapshot);
+
+  if (stored !== null) {
+    return stored;
+  }
+
+  const appliedBranchId =
+    offer.appliedBranchId?.toString() ??
+    offer.application.branchId?.toString() ??
+    null;
+
+  const offeredBranchId = offer.offeredBranchId?.toString() ?? appliedBranchId;
+
+  return legacyOfferTermsSnapshotFor({
+    appliedBranchId,
+    deadline: offer.expiresAt ?? offer.createdAt,
+    issuedAt: offer.createdAt,
+    offeredBranchId,
+    offerSlug: offer.slug,
+    posting: offer.application.posting,
+    senderNote: offer.senderNote,
+  });
+};
+
+const offerLetterOf = (
+  offer: StudentOfferRecord,
+  terms: OfferTermsSnapshot
+) => {
+  const stored = parseOfferLetter(offer.letterSnapshot);
+
+  if (stored !== null) {
+    return stored;
+  }
+
+  return offerLetterForLegacy({
+    studentName: offer.application.student.name,
+    terms,
+  });
+};
+
+const offeredBranchIdFor = (
+  offer: StudentOfferRecord,
+  terms: OfferTermsSnapshot
+) => offer.offeredBranchId?.toString() ?? terms.offeredBranchId;
+
+const appliedBranchIdFor = (
+  offer: StudentOfferRecord,
+  terms: OfferTermsSnapshot
+) =>
+  offer.appliedBranchId?.toString() ??
+  offer.application.branchId?.toString() ??
+  terms.appliedBranchId;
+
 export const toOfferRow = (offerInput: StudentOfferRecord) =>
   Result.map(decodeRowResult(studentOfferRecordSchema, offerInput), (offer) => {
-    const { posting } = offer.application;
+    const terms = offerTermsOf(offer);
+    const letter = offerLetterOf(offer, terms);
+
+    const companyPdf =
+      offer.companyPdfFile === null ||
+      offer.companyPdfFile.scanStatus === "infected"
+        ? null
+        : {
+            fileName: offer.companyPdfFile.originalFilename,
+            href: `/student/offers/${offer.slug}/company-pdf`,
+            id: offer.companyPdfFile.slug,
+          };
 
     return {
-      allowanceCentavos:
-        posting.allowanceCentavos === null
-          ? null
-          : Number(posting.allowanceCentavos),
-      allowanceContext: allowanceContextFor(posting),
+      allowanceCentavos: terms.allowanceCentavos,
+      allowanceContext: terms.allowanceContext,
+      alternateBranchConsentText: terms.alternateBranchConsentText,
+      alternateLocation: terms.alternateLocation,
       applicationId: offer.application.slug,
       applicationStatus: offer.application.status,
-      companyName: posting.company.registeredName,
-      companySlug: posting.company.slug,
+      appliedBranchId: appliedBranchIdFor(offer, terms),
+      appliedLocation: terms.appliedLocation,
+      companyName: terms.companyName,
+      companyPdf,
+      companySlug: terms.companySlug,
       createdAt: offer.createdAt.toISOString(),
-      expectedStartDate: dateOnly(posting.expectedStartDate),
+      declineReason: offer.declineReason,
+      expectedStartDate: terms.expectedStartDate,
+      extensionRequests: extensionRequestsOf(offer),
       id: offer.slug,
-      location: posting.location,
+      letter,
+      location: terms.offeredLocation,
+      offeredBranchId: offeredBranchIdFor(offer, terms),
+      offeredLocation: terms.offeredLocation,
+      previousOfferId:
+        offer.previousOffer?.slug ?? offer.previousOfferId?.toString() ?? null,
       respondedAt: offer.respondedAt?.toISOString() ?? null,
-      responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
-      role: posting.positionTitle,
-      schedule: posting.schedule,
+      responseDeadline: terms.responseDeadline,
+      role: terms.role,
+      schedule: terms.schedule,
       senderNote: offer.senderNote,
       status: offer.status,
-      workArrangement: posting.workArrangement,
+      versionNo: offer.versionNo,
+      withdrawnReason: offer.withdrawnReason,
+      workArrangement: terms.workArrangement,
     } satisfies StudentOfferRow;
   });
+
+export const toOfferHistoryItem = (offer: StudentOfferRecord) => {
+  const terms = offerTermsOf(offer);
+  const letter = offerLetterOf(offer, terms);
+
+  return {
+    alternateLocation: terms.alternateLocation,
+    appliedBranchId: appliedBranchIdFor(offer, terms),
+    appliedLocation: terms.appliedLocation,
+    companyPdfFileName:
+      offer.companyPdfFile?.scanStatus === "infected"
+        ? null
+        : (offer.companyPdfFile?.originalFilename ?? null),
+    createdAt: offer.createdAt.toISOString(),
+    declineReason: offer.declineReason,
+    extensionRequests: extensionRequestsOf(offer),
+    id: offer.slug,
+    letter,
+    offeredBranchId: offeredBranchIdFor(offer, terms),
+    offeredLocation: terms.offeredLocation,
+    previousOfferId:
+      offer.previousOffer?.slug ?? offer.previousOfferId?.toString() ?? null,
+    respondedAt: offer.respondedAt?.toISOString() ?? null,
+    responseDeadline: terms.responseDeadline,
+    senderNote: offer.senderNote,
+    status: offer.status,
+    terms,
+    versionNo: offer.versionNo,
+    withdrawnReason: offer.withdrawnReason,
+  } satisfies OfferHistoryItem;
+};
 
 export const sortStudentOfferRows = (rows: StudentOfferRow[]) =>
   rows.toSorted((left, right) => {
@@ -1836,13 +2023,26 @@ export const toStudentApplyContext = (input: {
 
 export const toStudentOfferDetail = (
   offerInput: StudentOfferRecord,
-  preview: StudentOfferDetail["preview"]
+  preview: StudentOfferDetail["preview"],
+  historyInputs: readonly StudentOfferRecord[] = []
 ) =>
   Result.flatMap(
     decodeRowResult(studentOfferRecordSchema, offerInput),
     (offer) => {
       const { posting } = offer.application;
-      const responsibilities = posting.responsibilities?.trim();
+      const terms = offerTermsOf(offer);
+      const appliedBranchId = appliedBranchIdFor(offer, terms);
+      const offeredBranchId = offeredBranchIdFor(offer, terms);
+
+      const availableLocations: OfferBranchLocation[] = posting.branches.map(
+        (branch) => ({
+          address: branch.location.address,
+          applied: String(branch.id) === appliedBranchId,
+          id: String(branch.id),
+          offered: String(branch.id) === offeredBranchId,
+          target: branch.target,
+        })
+      );
 
       return Result.map(
         toOfferRow(offer),
@@ -1850,20 +2050,15 @@ export const toStudentOfferDetail = (
           ({
             ...offerRow,
             applicationHref: `/student/applications/${offer.application.slug}`,
-            description: posting.description,
-            duties:
-              responsibilities === undefined || responsibilities.length === 0
-                ? posting.description
-                : responsibilities,
-            preferredSkills: posting.postingSkills
-              .filter((row) => row.skillType === "preferred")
-              .map((row) => row.skill.name),
+            availableLocations,
+            description: terms.description,
+            duties: terms.duties,
+            history: historyInputs.map(toOfferHistoryItem),
+            preferredSkills: [...terms.preferredSkills],
             preview,
-            programLabel: postingProgramLabelFor(posting),
-            qualifications: posting.qualifications,
-            requiredSkills: posting.postingSkills
-              .filter((row) => row.skillType === "required")
-              .map((row) => row.skill.name),
+            programLabel: terms.programLabel,
+            qualifications: terms.qualifications,
+            requiredSkills: [...terms.requiredSkills],
           }) satisfies StudentOfferDetail
       );
     }

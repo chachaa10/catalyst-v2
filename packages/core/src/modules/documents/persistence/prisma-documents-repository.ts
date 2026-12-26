@@ -291,6 +291,23 @@ const fromTimeRecord: OwnerDerivation = async (db, fileId) => {
   } satisfies DerivedOwner);
 };
 
+const fromOffer: OwnerDerivation = async (db, fileId) => {
+  const offerRow = await db.offer.findFirst({
+    select: { slug: true },
+    where: { companyPdfFileId: fileId },
+  });
+
+  if (offerRow === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(decodeRowResult(slugRowSchema, offerRow), (row) => ({
+    ownerId: row.slug,
+    ownerType: "offer",
+    type: "company_pdf",
+  }));
+};
+
 const fromThreadMessageFile: OwnerDerivation = async (db, fileId) => {
   const link = await db.threadMessageFile.findFirst({
     select: {
@@ -321,6 +338,7 @@ const derivations: readonly OwnerDerivation[] = [
   fromRequirementTemplate,
   fromWeeklyReport,
   fromTimeRecord,
+  fromOffer,
   fromThreadMessageFile,
 ];
 
@@ -408,6 +426,15 @@ const studentAllows = async (
     });
 
     return placement !== null;
+  }
+
+  if (owner.ownerType === "offer") {
+    const offer = await db.offer.findFirst({
+      select: { id: true },
+      where: { application: { studentId: actorId }, slug: owner.ownerId },
+    });
+
+    return offer !== null;
   }
 
   if (owner.ownerType === "unowned") {
@@ -510,6 +537,18 @@ const employerAllows = async (
   }
 
   const companyIds = companies.map((company) => company.id);
+
+  if (owner.ownerType === "offer") {
+    const offer = await db.offer.findFirst({
+      select: { id: true },
+      where: {
+        application: { posting: { companyId: { in: companyIds } } },
+        slug: owner.ownerId,
+      },
+    });
+
+    return offer !== null;
+  }
 
   const applications = await db.application.findMany({
     select: {
@@ -837,6 +876,7 @@ const librarySupportingFiles = async (
     documentSubmissionVersions: { none: {} },
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
+    offerCompanyPdfs: { none: {} },
     requirementTemplates: { none: {} },
     studentProfiles: { none: {} },
     threadMessageFiles: { none: {} },
@@ -872,6 +912,7 @@ const expiredUnreferencedWhere = (now: Date) => {
     documentSubmissionVersions: { none: {} },
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
+    offerCompanyPdfs: { none: {} },
     requirementTemplates: { none: {} },
     retentionExpiresAt: { lte: now },
     studentProfiles: { none: {} },

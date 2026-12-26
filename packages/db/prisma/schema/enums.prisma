@@ -131,6 +131,7 @@ enum JobStatus {
 
 enum JobType {
   posting_deadline @map("posting_deadline")
+  offer_reminder   @map("offer_reminder")
   email_notification     @map("email_notification")
   file_scan              @map("file_scan")
   export_generation      @map("export_generation")
@@ -170,6 +171,13 @@ enum OfferStatus {
   declined  @map("declined")
   expired   @map("expired")
   withdrawn @map("withdrawn")
+}
+
+enum OfferExtensionStatus {
+  pending    @map("pending")
+  approved   @map("approved")
+  denied     @map("denied")
+  superseded @map("superseded")
 }
 
 enum ParticipantRole {

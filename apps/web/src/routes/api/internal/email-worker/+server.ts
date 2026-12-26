@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+import { runOfferDeadlineJobs } from "@catalyst-v2/core/applications";
 import {
   runPostingDeadlineJobs,
   runScheduledPostingPublications,
@@ -66,9 +67,21 @@ export const POST = async ({ request }: { request: Request }) => {
     );
   }
 
+  const offers = await runServerEffect(runOfferDeadlineJobs({}));
+
+  if (!offers.ok) {
+    console.error("Offer deadline jobs failed", offers.error);
+
+    return Response.json(
+      { error: "Offer deadline jobs failed." },
+      { status: 500 }
+    );
+  }
+
   return Response.json({
     ...result.value,
     deadlines: deadlines.value,
+    offers: offers.value,
     transitions,
     publications: publications.value,
   });

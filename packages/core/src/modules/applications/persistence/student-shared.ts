@@ -57,6 +57,18 @@ const uniqueApplicationViolation = (info: DatabaseErrorInfo) => {
   return hasTarget || mentionsConstraint || mentionsMessage;
 };
 
+const uniquePendingOfferViolation = (info: DatabaseErrorInfo) => {
+  if (info.code !== "P2002") {
+    return false;
+  }
+
+  return (
+    (info.meta?.constraint?.includes("uq_one_pending_offer_per_application") ??
+      false) ||
+    (info.message?.includes("uq_one_pending_offer_per_application") ?? false)
+  );
+};
+
 export type TransactionClient = Parameters<
   Parameters<Database["$transaction"]>[0]
 >[0];
@@ -147,6 +159,13 @@ export const asApplicationError = (
     (wrappedInfo !== undefined && uniqueApplicationViolation(wrappedInfo))
   ) {
     return applicationConflictError("application_already_open");
+  }
+
+  if (
+    (directInfo !== undefined && uniquePendingOfferViolation(directInfo)) ||
+    (wrappedInfo !== undefined && uniquePendingOfferViolation(wrappedInfo))
+  ) {
+    return applicationConflictError("application_offer_already_open");
   }
 
   return applicationDatabaseError(reason, cause);
@@ -275,23 +294,58 @@ export type StudentPostingRecord = Prisma.PostingGetPayload<{
 }>;
 
 export const studentOfferWithPostingSelect = {
+  acceptedBranchId: true,
+  alternateBranchConsentAt: true,
+  alternateBranchConsentText: true,
   application: {
     select: {
+      branch: {
+        select: { id: true, location: { select: { address: true } } },
+      },
+      branchId: true,
       id: true,
       slug: true,
       status: true,
       studentId: true,
+      student: { select: { email: true, id: true, name: true } },
       posting: { select: studentPostingSelect },
     },
   },
   applicationId: true,
+  appliedBranchId: true,
+  companyPdfFile: {
+    select: { originalFilename: true, scanStatus: true, slug: true },
+  },
+  companyPdfFileId: true,
   createdAt: true,
+  declineReason: true,
   expiresAt: true,
+  extensionRequests: {
+    orderBy: { createdAt: "desc" },
+    select: {
+      createdAt: true,
+      decidedAt: true,
+      decisionReason: true,
+      id: true,
+      reason: true,
+      requestedUntil: true,
+      slug: true,
+      status: true,
+    },
+  },
   id: true,
+  letterSnapshot: true,
+  offeredBranchId: true,
+  previousOffer: { select: { slug: true } },
+  previousOfferId: true,
   respondedAt: true,
+  resolvedById: true,
   senderNote: true,
   slug: true,
   status: true,
+  termsSnapshot: true,
+  versionNo: true,
+  withdrawnReason: true,
 } as const satisfies Prisma.OfferSelect;
 
 export type StudentOfferRecord = Prisma.OfferGetPayload<{
@@ -350,12 +404,17 @@ export const studentApplicationSelect = {
     orderBy: { createdAt: "desc" },
     select: {
       createdAt: true,
+      declineReason: true,
       expiresAt: true,
       id: true,
+      offeredBranchId: true,
+      previousOfferId: true,
       respondedAt: true,
       senderNote: true,
       slug: true,
       status: true,
+      versionNo: true,
+      withdrawnReason: true,
     },
   },
   placement: {
@@ -495,49 +554,64 @@ export const ongoingPlacementFor = async (
     : decodeRowResult(placementSummarySchema, record);
 };
 
-export const ongoingPlacementCountFor = async (
-  client: TransactionClient,
-  postingId: bigint
-) =>
-  await client.placement.count({
-    where: { postingId, status: { in: [...ongoingPlacementStatuses] } },
-  });
+export const countedPlacementStatuses = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+  "completed",
+] as const;
 
-export const liveOfferCountFor = async (
+export const confirmedPlacementCountForBranch = async (
   client: TransactionClient,
-  postingId: bigint,
-  now: Date,
-  excludeOfferId?: bigint
+  input: {
+    branchId: bigint | null;
+    postingId: bigint;
+  }
+) => {
+  if (input.branchId === null) {
+    return await client.placement.count({
+      where: {
+        branchId: null,
+        postingId: input.postingId,
+        source: "internal",
+        status: { in: [...countedPlacementStatuses] },
+      },
+    });
+  }
+
+  return await client.placement.count({
+    where: {
+      branchId: input.branchId,
+      postingId: input.postingId,
+      source: "internal",
+      status: { in: [...countedPlacementStatuses] },
+    },
+  });
+};
+
+export const validPendingOfferCountForBranch = async (
+  client: TransactionClient,
+  input: {
+    branchId: bigint | null;
+    excludeOfferId?: bigint | undefined;
+    now: Date;
+    postingId: bigint;
+  }
 ) => {
   const where: Prisma.OfferWhereInput = {
-    application: { postingId },
-    expiresAt: { gt: now },
+    application: { postingId: input.postingId },
+    expiresAt: { gt: input.now },
+    offeredBranchId: input.branchId,
     status: "pending",
   };
 
-  if (excludeOfferId !== undefined) {
-    where.id = { not: excludeOfferId };
+  if (input.excludeOfferId !== undefined) {
+    where.id = { not: input.excludeOfferId };
   }
 
   return await client.offer.count({ where });
-};
-
-export const freeSlotsForPosting = async (
-  client: TransactionClient,
-  posting: { availableSlots: number; id: bigint },
-  now: Date,
-  excludeOfferId?: bigint
-) => {
-  const placements = await ongoingPlacementCountFor(client, posting.id);
-
-  const offers = await liveOfferCountFor(
-    client,
-    posting.id,
-    now,
-    excludeOfferId
-  );
-
-  return posting.availableSlots - placements - offers;
 };
 
 const adviserScopeScore = (assignment: {

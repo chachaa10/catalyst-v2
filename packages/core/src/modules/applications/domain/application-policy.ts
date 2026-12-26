@@ -158,7 +158,7 @@ export const offerIsExpired = (
   offer: { responseDeadline: Date; status: OfferStatus },
   now: Date = new Date()
 ) =>
-  offer.status === "open" && offer.responseDeadline.getTime() < now.getTime();
+  offer.status === "open" && now.getTime() >= offer.responseDeadline.getTime();
 
 interface ExpirableOffer {
   applicationStatus: ApplicationStatus;
@@ -169,7 +169,7 @@ interface ExpirableOffer {
 
 export const isExpiredOffer = (offer: ExpirableOffer, now: Date) =>
   offer.offerStatus === "open" &&
-  offer.responseDeadline.getTime() < now.getTime() &&
+  now.getTime() >= offer.responseDeadline.getTime() &&
   offer.applicationStatus === "offered";
 
 export const statusAfterExpiry = (status: ApplicationStatus) =>

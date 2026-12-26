@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -22,6 +23,8 @@
 	} from "#lib/components/ui/card/index.js";
 	import * as Dialog from "#lib/components/ui/dialog/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { Separator } from "#lib/components/ui/separator/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -33,6 +36,9 @@
 		canReject,
 		canShortlist,
 		canStartReview,
+		manilaDateTimeInputValue,
+		offerStatusLabel,
+		offerStatusTone,
 		outcomeLabel,
 		outcomeTone,
 	} from "./view.ts";
@@ -48,8 +54,37 @@
 	let localError = $state<string | null>(null);
 	let rejectOpen = $state(false);
 	let rejectReason = $state("");
+	let withdrawOpen = $state(false);
+	let withdrawOfferId = $state("");
+	let withdrawReason = $state("");
+	let reissueOpen = $state(false);
+	let reissueOfferId = $state("");
+
+	let selectedBranchId = $state(
+		untrack(
+			() =>
+				data.offerContext.appliedBranchId ??
+				data.offerContext.branches[0]?.id ??
+				""
+		)
+	);
 
 	const application = $derived(data.application);
+	const offerContext = $derived(data.offerContext);
+
+	const selectedBranch = $derived(
+		offerContext.branches.find((branch) => branch.id === selectedBranchId) ??
+			null
+	);
+
+	const latestOffer = $derived(offerContext.offers[0] ?? null);
+
+	const canReissueLatest = $derived(
+		latestOffer !== null &&
+			latestOffer.status !== "accepted" &&
+			offerContext.canIssueOffer
+	);
+
 	const formRecord = $derived(isActionRecord(form) ? form : undefined);
 	const formError = $derived(actionErrorOf(formRecord));
 	const shownError = $derived(localError ?? formError ?? null);
@@ -83,6 +118,10 @@
 				pending = null;
 				rejectOpen = false;
 				rejectReason = "";
+				withdrawOpen = false;
+				withdrawReason = "";
+				reissueOpen = false;
+				reissueOfferId = "";
 				await update({ reset: false });
 			};
 		};
@@ -136,7 +175,7 @@
 		</Alert.Root>
 	{:else if formMessage.length > 0}
 		<Alert.Root role="status">
-			<Alert.Title>Decision recorded</Alert.Title>
+			<Alert.Title>Action recorded</Alert.Title>
 			<Alert.Description>{formMessage}</Alert.Description>
 		</Alert.Root>
 	{/if}
@@ -239,6 +278,279 @@
 			</div>
 		</CardContent>
 	</Card>
+
+	<Card>
+		<CardHeader>
+			<h3 class="text-base font-semibold">Internship offers</h3>
+		</CardHeader>
+		<CardContent class="flex flex-col gap-4">
+			{#if offerContext.offers.length === 0}
+				<p class="text-sm text-muted-foreground">No offer has been issued for this application.</p>
+			{:else}
+				<ul class="flex flex-col gap-3">
+					{#each offerContext.offers as offer (offer.id)}
+						<li class="rounded-lg border border-border bg-background p-3">
+							<div class="flex flex-wrap items-start justify-between gap-3">
+								<div>
+									<p class="text-sm font-semibold text-foreground">
+										Offer version {offer.versionNo}
+										{#if offer.previousOfferId} · reissued{/if}
+									</p>
+									<p class="mt-1 text-xs text-muted-foreground">
+										Sent {formatPhilippineDateTime(offer.createdAt)} · Deadline {formatPhilippineDateTime(offer.responseDeadline)}
+									</p>
+								</div>
+								<StatusBadge label={offerStatusLabel(offer.status)} tone={offerStatusTone(offer.status)} />
+							</div>
+							<dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+								<div>
+									<dt class="text-xs text-muted-foreground">Applied location</dt>
+									<dd class="mt-0.5 font-medium">{offer.appliedLocation}</dd>
+								</div>
+								<div>
+									<dt class="text-xs text-muted-foreground">Offered location</dt>
+									<dd class="mt-0.5 font-medium">
+										{offer.offeredLocation}
+										{offer.alternateLocation ? " (alternate branch requires separate student consent)" : ""}
+									</dd>
+								</div>
+								{#if offer.senderNote}
+									<div class="sm:col-span-2">
+										<dt class="text-xs text-muted-foreground">Employer message</dt>
+										<dd class="mt-0.5 whitespace-pre-line">{offer.senderNote}</dd>
+									</div>
+								{/if}
+								{#if offer.withdrawnReason}
+									<div class="sm:col-span-2">
+										<dt class="text-xs text-muted-foreground">Withdrawal reason</dt>
+										<dd class="mt-0.5">{offer.withdrawnReason}</dd>
+									</div>
+								{/if}
+								{#if offer.declineReason}
+									<div class="sm:col-span-2">
+										<dt class="text-xs text-muted-foreground">Student decline reason</dt>
+										<dd class="mt-0.5">{offer.declineReason}</dd>
+									</div>
+								{/if}
+							</dl>
+							<div class="mt-3 flex flex-wrap gap-2">
+								{#if offer.companyPdfFileName}
+									<Button href={`/company-representative/applications/${application.applicationId}/offers/${offer.id}/company-pdf`} variant="outline" size="sm" class="min-h-9">
+										Download company PDF
+									</Button>
+								{/if}
+								{#if offer.status === "pending"}
+									<Button type="button" variant="destructive" size="sm" class="min-h-9" onclick={() => { withdrawOfferId = offer.id; withdrawReason = ""; withdrawOpen = true; }}>
+										Withdraw offer
+									</Button>
+								{/if}
+								{#if canReissueLatest && latestOffer?.id === offer.id}
+									<Button type="button" variant="outline" size="sm" class="min-h-9" onclick={() => { reissueOfferId = offer.id; reissueOpen = true; }}>
+										Reissue offer
+									</Button>
+								{/if}
+							</div>
+							{#if offer.extensionRequests.length > 0}
+								<div class="mt-3 rounded-md border border-border p-3">
+									<p class="text-xs font-semibold text-muted-foreground">Extension requests and conversation</p>
+									<ul class="mt-2 flex flex-col gap-2">
+										{#each offer.extensionRequests as request (request.id)}
+											<li class="rounded-md border border-border p-2 text-sm">
+												<p class="font-medium">
+													Requested until {formatPhilippineDateTime(request.requestedUntil)} · {request.status}
+												</p>
+												{#if request.reason}
+													<p class="mt-1 text-muted-foreground">Reason: {request.reason}</p>
+												{/if}
+												{#if request.decisionReason}
+													<p class="mt-1 text-xs text-muted-foreground">{request.decisionReason}</p>
+												{/if}
+												{#if request.status === "pending"}
+													<div class="mt-2 grid gap-2 sm:grid-cols-2">
+														<form method="POST" action="?/approveExtension" class="flex flex-col gap-2" use:enhance={enhanceDecision("approveExtension")}>
+															<input type="hidden" name="requestId" value={request.id} />
+															<Field.Field>
+																<Field.FieldLabel for={`approve-deadline-${request.id}`}>Approved deadline (optional)</Field.FieldLabel>
+																<Input id={`approve-deadline-${request.id}`} name="approvedDeadline" type="datetime-local" value={manilaDateTimeInputValue(request.requestedUntil)} />
+															</Field.Field>
+															<Field.Field>
+																<Field.FieldLabel for={`approve-reason-${request.id}`}>Decision note (optional)</Field.FieldLabel>
+																<Input id={`approve-reason-${request.id}`} name="reason" maxlength={500} />
+															</Field.Field>
+															<Button type="submit" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "approveExtension"}>
+																{pending === "approveExtension" ? "Approving…" : "Approve extension"}
+															</Button>
+														</form>
+														<form method="POST" action="?/denyExtension" class="flex flex-col gap-2" use:enhance={enhanceDecision("denyExtension")}>
+															<input type="hidden" name="requestId" value={request.id} />
+															<Field.Field>
+																<Field.FieldLabel for={`deny-reason-${request.id}`}>Denial note (optional)</Field.FieldLabel>
+																<Input id={`deny-reason-${request.id}`} name="reason" maxlength={500} />
+															</Field.Field>
+															<Button type="submit" variant="outline" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "denyExtension"}>
+																{pending === "denyExtension" ? "Declining…" : "Decline extension"}
+															</Button>
+														</form>
+													</div>
+												{/if}
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			{#if offerContext.canIssueOffer}
+				<div class="rounded-lg border border-border p-3">
+					<h4 class="text-sm font-semibold">Issue an offer</h4>
+					<p class="mt-1 text-sm text-muted-foreground">
+						Preview terms: {offerContext.role} at {offerContext.companyName} · applied location {offerContext.appliedLocation}. The issued letter is generated from these immutable terms with the exact response deadline.
+					</p>
+					{#if offerContext.submittedTerms}
+						<dl class="mt-3 grid gap-2 rounded-md bg-muted/40 p-3 text-sm sm:grid-cols-2">
+							<div>
+								<dt class="text-xs text-muted-foreground">Allowance</dt>
+								<dd class="mt-0.5 font-medium">{offerContext.submittedTerms.allowanceContext.slice(0, 120)}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Schedule</dt>
+								<dd class="mt-0.5 font-medium">{offerContext.submittedTerms.schedule ?? "Not stated"}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Expected start</dt>
+								<dd class="mt-0.5 font-medium">{offerContext.submittedTerms.expectedStartDate ?? "Not stated"}</dd>
+							</div>
+							<div>
+								<dt class="text-xs text-muted-foreground">Default deadline</dt>
+								<dd class="mt-0.5 font-medium">{formatPhilippineDateTime(offerContext.defaultResponseDeadline)}</dd>
+							</div>
+						</dl>
+					{/if}
+					<form method="POST" action="?/issueOffer" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("issueOffer")}>
+						{#if offerContext.branches.length > 0}
+							<Field.Field>
+								<Field.FieldLabel for="offer-branch">Offered workplace</Field.FieldLabel>
+								<NativeSelect.Root id="offer-branch" name="branchId" class="w-full" bind:value={selectedBranchId}>
+									{#each offerContext.branches as branch (branch.id)}
+										<NativeSelect.Option value={branch.id}>
+											{branch.address} · target {branch.target} · confirmed {branch.confirmedPlacements} · pending {branch.pendingOffers}{branch.isApplied ? " · applied branch" : " · alternate branch"}
+										</NativeSelect.Option>
+									{/each}
+								</NativeSelect.Root>
+								{#if selectedBranch?.exceedsTarget}
+									<Alert.Root>
+										<Alert.Title>Target warning</Alert.Title>
+										<Alert.Description>
+											Sending this offer projects {selectedBranch.projectedTotal} confirmed placements and valid pending offers against a target of {selectedBranch.target}. Pending offers reserve zero slots. You can still send the offer.
+										</Alert.Description>
+									</Alert.Root>
+								{/if}
+							</Field.Field>
+						{/if}
+						<div class="grid gap-4 sm:grid-cols-2">
+							<Field.Field>
+								<Field.FieldLabel for="offer-deadline">Response deadline (optional)</Field.FieldLabel>
+								<Input id="offer-deadline" name="responseDeadline" type="datetime-local" value={manilaDateTimeInputValue(offerContext.defaultResponseDeadline)} />
+								<p class="text-xs text-muted-foreground">Defaults to seven days from issue. Expiry applies at the exact deadline.</p>
+							</Field.Field>
+							<Field.Field>
+								<Field.FieldLabel for="offer-pdf">Company PDF (optional)</Field.FieldLabel>
+								<Input id="offer-pdf" name="companyPdf" type="file" accept="application/pdf" />
+							</Field.Field>
+						</div>
+						<Field.Field>
+							<Field.FieldLabel for="offer-note">Employer message (optional)</Field.FieldLabel>
+							<Textarea id="offer-note" name="senderNote" rows={3} maxlength={1000} />
+						</Field.Field>
+						<div>
+							<Button type="submit" disabled={pending !== null} aria-busy={pending === "issueOffer"}>
+								{#if pending === "issueOffer"}<Spinner data-icon="inline-start" />{/if}
+								{pending === "issueOffer" ? "Sending offer…" : "Send offer"}
+							</Button>
+						</div>
+					</form>
+				</div>
+			{:else if offerContext.issueBlockedReason}
+				<p class="text-sm text-muted-foreground">A new offer cannot be issued while this application is in its current state or holds a pending offer.</p>
+			{/if}
+		</CardContent>
+	</Card>
+
+	<Dialog.Root bind:open={withdrawOpen}>
+		<Dialog.Content class="max-w-md">
+			<Dialog.Header>
+				<Dialog.Title>Withdraw this offer?</Dialog.Title>
+				<Dialog.Description>
+					The student sees the withdrawal reason. The offer outcome stays in history and obsolete reminders are removed.
+				</Dialog.Description>
+			</Dialog.Header>
+			<form method="POST" action="?/withdrawOffer" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("withdrawOffer")}>
+				<input type="hidden" name="offerId" value={withdrawOfferId} />
+				<Field.Field>
+					<Field.FieldLabel for="withdraw-offer-reason">Withdrawal reason</Field.FieldLabel>
+					<Textarea id="withdraw-offer-reason" name="reason" rows={3} maxlength={500} required minlength={5} bind:value={withdrawReason} />
+				</Field.Field>
+				<div class="flex flex-wrap justify-end gap-2">
+					<Button type="button" variant="outline" disabled={pending === "withdrawOffer"} onclick={() => (withdrawOpen = false)}>Cancel</Button>
+					<Button type="submit" variant="destructive" disabled={pending === "withdrawOffer"} aria-busy={pending === "withdrawOffer"}>
+						{pending === "withdrawOffer" ? "Withdrawing…" : "Withdraw offer"}
+					</Button>
+				</div>
+			</form>
+		</Dialog.Content>
+	</Dialog.Root>
+
+	<Dialog.Root bind:open={reissueOpen}>
+		<Dialog.Content class="max-h-[85dvh] max-w-lg overflow-y-auto">
+			<Dialog.Header>
+				<Dialog.Title>Reissue as a new offer?</Dialog.Title>
+				<Dialog.Description>
+					A new offer version is created with new terms and deadline. The earlier offer and outcome stay in history.
+				</Dialog.Description>
+			</Dialog.Header>
+			<form method="POST" action="?/reissueOffer" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("reissueOffer")}>
+				<input type="hidden" name="offerId" value={reissueOfferId} />
+				{#if offerContext.branches.length > 0}
+					<Field.Field>
+						<Field.FieldLabel for="reissue-branch">Offered workplace</Field.FieldLabel>
+						<NativeSelect.Root id="reissue-branch" name="branchId" class="w-full" bind:value={selectedBranchId}>
+							{#each offerContext.branches as branch (branch.id)}
+								<NativeSelect.Option value={branch.id}>
+									{branch.address} · target {branch.target} · confirmed {branch.confirmedPlacements} · pending {branch.pendingOffers}
+								</NativeSelect.Option>
+							{/each}
+						</NativeSelect.Root>
+					</Field.Field>
+				{/if}
+				<Field.Field>
+					<Field.FieldLabel for="reissue-deadline">Response deadline (optional)</Field.FieldLabel>
+					<Input id="reissue-deadline" name="responseDeadline" type="datetime-local" />
+					<p class="text-xs text-muted-foreground">Defaults to seven days from issue.</p>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="reissue-reason">Reissue reason (optional)</Field.FieldLabel>
+					<Textarea id="reissue-reason" name="reason" rows={2} maxlength={500} />
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="reissue-note">Employer message (optional)</Field.FieldLabel>
+					<Textarea id="reissue-note" name="senderNote" rows={2} maxlength={1000} />
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="reissue-pdf">Company PDF (optional)</Field.FieldLabel>
+					<Input id="reissue-pdf" name="companyPdf" type="file" accept="application/pdf" />
+				</Field.Field>
+				<div class="flex flex-wrap justify-end gap-2">
+					<Button type="button" variant="outline" disabled={pending === "reissueOffer"} onclick={() => (reissueOpen = false)}>Cancel</Button>
+					<Button type="submit" disabled={pending === "reissueOffer"} aria-busy={pending === "reissueOffer"}>
+						{pending === "reissueOffer" ? "Reissuing…" : "Reissue offer"}
+					</Button>
+				</div>
+			</form>
+		</Dialog.Content>
+	</Dialog.Root>
 
 	{#if application.previousAttempts.length > 0}
 		<Card>

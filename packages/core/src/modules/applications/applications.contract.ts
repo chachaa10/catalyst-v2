@@ -122,11 +122,69 @@ export const scheduleInterviewSchema = Schema.Struct({
   ),
 });
 
+const optionalTrimmedString = (maxLength: number) =>
+  Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(maxLength))
+    )
+  );
+
+const offerTermsFields = {
+  branchId: optionalTrimmedString(160),
+  companyPdfDocumentId: optionalTrimmedString(160),
+  senderNote: optionalTrimmedString(1000),
+};
+
 export const sendOfferSchema = Schema.Struct({
   applicationId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
-  responseDeadline: Schema.String.pipe(
+  ...offerTermsFields,
+  responseDeadline: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+});
+
+export const reissueOfferSchema = Schema.Struct({
+  offerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  ...offerTermsFields,
+  responseDeadline: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+});
+
+export const requestOfferExtensionSchema = Schema.Struct({
+  offerId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  requestedUntil: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const decideOfferExtensionSchema = Schema.Struct({
+  approvedDeadline: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  decision: Schema.Literals(["approve", "deny"]),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(reasonMaxLength))
+    )
+  ),
+  requestId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
 });
@@ -146,6 +204,7 @@ export const withdrawOfferSchema = Schema.Struct({
 
 export const respondOfferSchema = Schema.Struct({
   acknowledged: Schema.optional(Schema.Literal(true)),
+  alternateBranchAcknowledged: Schema.optional(Schema.Literal(true)),
   offerId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
@@ -273,6 +332,16 @@ export type ScheduleInterviewPayload = Schema.Schema.Type<
 >;
 
 export type SendOfferPayload = Schema.Schema.Type<typeof sendOfferSchema>;
+
+export type ReissueOfferPayload = Schema.Schema.Type<typeof reissueOfferSchema>;
+
+export type RequestOfferExtensionPayload = Schema.Schema.Type<
+  typeof requestOfferExtensionSchema
+>;
+
+export type DecideOfferExtensionPayload = Schema.Schema.Type<
+  typeof decideOfferExtensionSchema
+>;
 
 export type WithdrawOfferPayload = Schema.Schema.Type<
   typeof withdrawOfferSchema

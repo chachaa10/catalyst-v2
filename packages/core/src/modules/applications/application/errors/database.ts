@@ -29,7 +29,14 @@ export type ApplicationDatabaseReason =
   | "save_application_draft"
   | "discard_application_draft"
   | "read_application_drafts"
-  | "preview_application";
+  | "preview_application"
+  | "decide_offer_extension"
+  | "read_offer_context"
+  | "read_offer_document"
+  | "offer_reminders"
+  | "reissue_offer"
+  | "request_offer_extension"
+  | "run_offer_deadline_jobs";
 
 export class ApplicationDatabaseError extends Data.TaggedError(
   "ApplicationDatabaseError"

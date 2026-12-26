@@ -94,8 +94,136 @@ export interface ApplicationDetail extends ApplicationRow {
 export interface OfferRow {
   applicationId: string;
   id: string;
+  previousOfferId: string | null;
   responseDeadline: string;
   status: OfferStatus;
+  targetWarning: OfferTargetWarning | null;
+  versionNo: number;
+}
+
+export interface OfferTargetWarning {
+  confirmedPlacements: number;
+  exceedsTarget: boolean;
+  pendingOffers: number;
+  projectedTotal: number;
+  proposedOffers: number;
+  target: number;
+}
+
+export interface OfferTargetSummary {
+  confirmedPlacements: number;
+  exceedsTarget: boolean;
+  pendingOffers: number;
+  projectedIfAccepted: number;
+  target: number;
+}
+
+export interface OfferTermsSnapshot {
+  allowanceCategory: string | null;
+  allowanceCentavos: number | null;
+  allowanceContext: string;
+  alternateBranchConsentText: string | null;
+  alternateLocation: boolean;
+  appliedBranchId: string | null;
+  appliedLocation: string;
+  companyName: string;
+  companySlug: string;
+  description: string;
+  duties: string;
+  expectedStartDate: string | null;
+  issuedAt: string;
+  offeredBranchId: string | null;
+  offeredLocation: string;
+  postingSlug: string;
+  preferredSkills: string[];
+  programLabel: string;
+  qualifications: string | null;
+  requiredSkills: string[];
+  responseDeadline: string;
+  role: string;
+  schedule: string | null;
+  senderNote: string | null;
+  version: "1";
+  workArrangement: string;
+}
+
+export interface OfferLetterSnapshot {
+  acceptanceText: string;
+  body: string;
+  companyName: string;
+  issuedAt: string;
+  responseDeadline: string;
+  role: string;
+  studentName: string;
+  title: string;
+  version: "1";
+}
+
+export interface OfferExtensionRequestView {
+  createdAt: string;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  id: string;
+  reason: string | null;
+  requestedUntil: string;
+  status: string;
+}
+
+export interface OfferBranchLocation {
+  address: string;
+  applied: boolean;
+  id: string;
+  offered: boolean;
+  target: number;
+}
+
+export interface OfferHistoryItem {
+  alternateLocation: boolean;
+  appliedBranchId: string | null;
+  appliedLocation: string;
+  companyPdfFileName: string | null;
+  createdAt: string;
+  declineReason: string | null;
+  extensionRequests: readonly OfferExtensionRequestView[];
+  id: string;
+  letter: OfferLetterSnapshot;
+  offeredBranchId: string | null;
+  offeredLocation: string;
+  previousOfferId: string | null;
+  respondedAt: string | null;
+  responseDeadline: string;
+  senderNote: string | null;
+  status: string;
+  terms: OfferTermsSnapshot;
+  versionNo: number;
+  withdrawnReason: string | null;
+}
+
+export interface OfferBranchOption {
+  address: string;
+  confirmedPlacements: number;
+  exceedsTarget: boolean;
+  id: string;
+  isApplied: boolean;
+  pendingOffers: number;
+  projectedTotal: number;
+  proposedOffers: number;
+  target: number;
+}
+
+export interface ApplicationOfferContext {
+  applicationId: string;
+  appliedBranchId: string | null;
+  appliedLocation: string;
+  branches: readonly OfferBranchOption[];
+  canIssueOffer: boolean;
+  companyName: string;
+  defaultResponseDeadline: string;
+  extensionRequests: readonly OfferExtensionRequestView[];
+  issueBlockedReason: string | null;
+  offers: readonly OfferHistoryItem[];
+  role: string;
+  submittedTerms: StudentApplicationTerms | null;
 }
 
 export type StudentApplicationStatus =
@@ -429,24 +557,43 @@ export interface StudentApplicationDetail extends StudentApplicationListItem {
 export interface StudentOfferRow {
   allowanceCentavos: number | null;
   allowanceContext: string;
+  alternateBranchConsentText: string | null;
+  alternateLocation: boolean;
   applicationId: string;
   applicationStatus: StudentApplicationStatus;
+  appliedBranchId: string | null;
+  appliedLocation: string;
   companyName: string;
+  companyPdf: {
+    fileName: string;
+    href: string;
+    id: string;
+  } | null;
   companySlug: string;
   createdAt: string;
+  declineReason: string | null;
   expectedStartDate: string | null;
+  extensionRequests: readonly OfferExtensionRequestView[];
   id: string;
+  letter: OfferLetterSnapshot;
   location: string;
-  responseDeadline: string;
+  offeredBranchId: string | null;
+  offeredLocation: string;
+  previousOfferId: string | null;
   respondedAt: string | null;
+  responseDeadline: string;
   role: string;
   schedule: string | null;
   senderNote: string | null;
   status: string;
+  versionNo: number;
+  withdrawnReason: string | null;
   workArrangement: string;
 }
 
 export interface OfferAcceptancePreview {
+  alternateBranchConsentText: string | null;
+  appliedLocation: string;
   blockedReasons: string[];
   canAccept: boolean;
   competingApplications: {
@@ -461,19 +608,23 @@ export interface OfferAcceptancePreview {
     slug: string;
     responseDeadline: string;
   }[];
-  freeSlotsExcludingThis: number;
+  offeredLocation: string;
   outstandingExternalRequests: {
     companyName: string;
     role: string;
     slug: string;
     status: string;
   }[];
+  requiresAlternateBranchConsent: boolean;
+  targetSummary: OfferTargetSummary | null;
 }
 
 export interface StudentOfferDetail extends StudentOfferRow {
   applicationHref: string;
+  availableLocations: readonly OfferBranchLocation[];
   description: string;
   duties: string;
+  history: readonly OfferHistoryItem[];
   preferredSkills: string[];
   preview: OfferAcceptancePreview;
   programLabel: string;
@@ -507,10 +658,12 @@ export interface OfferAcceptanceConfirmation {
     competingOffersWithdrawn: number;
     externalRequestsClosed: number;
   };
+  acceptedBranchId: string | null;
   offerId: string;
   offerStatus: string;
   placementId: string;
   placementStatus: string;
   requiredHoursSnapshot: number;
   role: string;
+  workLocation: string;
 }

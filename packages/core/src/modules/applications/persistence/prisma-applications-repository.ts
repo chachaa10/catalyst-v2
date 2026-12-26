@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import type {
   ApplicationStatus as DbApplicationStatus,
-  PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
@@ -33,7 +32,10 @@ import type {
 } from "@core/modules/applications/application/ports/student-document-port";
 import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
 import type {
+  ApplicationOfferContext,
   ApplicationRow,
+  OfferExtensionRequestView,
+  OfferBranchOption,
   StudentApplicationRequirement,
 } from "@core/modules/applications/domain/application";
 import {
@@ -58,12 +60,18 @@ import {
   postingOpenProblemFor,
   sendOfferProblemFor,
 } from "@core/modules/applications/domain/application-rules";
+import {
+  defaultOfferResponseDeadline,
+  offerExtensionDeadlineValid,
+  offerExpiredAt,
+  offerTargetWarningFor,
+} from "@core/modules/applications/domain/offer-policy";
 import type { Actor } from "@core/shared/actor";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { DateTime, Effect, Result } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 import {
   applicationOutcomeOf,
@@ -76,6 +84,7 @@ import {
   toApplicationDocumentResponse,
   toDetail,
   toOffer,
+  toOfferHistoryItem,
   toRow,
 } from "./application-row-mappers";
 import type { ApplicationRecord } from "./application-row-mappers";
@@ -83,7 +92,14 @@ import {
   applicationDocumentFileRowSchema,
   applicationRecordSchema,
   auditNewValuesRowSchema,
+  offerContextApplicationRowSchema,
+  offerExtensionDecisionRowSchema,
+  offerGateFactsRowSchema,
   offerRecordSchema,
+  offerReminderJobPayloadSchema,
+  offerReminderJobRowSchema,
+  offerReminderOfferRowSchema,
+  studentOfferRecordSchema,
   studentPostingRecordSchema,
 } from "./application-row-schemas";
 import { metadataOf, stringField } from "./application-values";
@@ -91,6 +107,11 @@ import {
   attemptContextFor,
   employerDetailFor,
 } from "./employer-application-reads";
+import {
+  cancelOfferReminderJobs,
+  scheduleOfferReminders,
+} from "./offer-reminder-jobs";
+import { issueOfferInTransaction } from "./offer-write-helpers";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
   discardStudentApplicationDraftFor,
@@ -120,9 +141,12 @@ import {
 import {
   activeEnrollmentFor as loadActiveEnrollmentFor,
   asApplicationError,
+  confirmedPlacementCountForBranch,
   firstEligibilityConflictFor,
   ongoingPlacementFor,
+  studentOfferWithPostingSelect,
   studentPostingSelect,
+  validPendingOfferCountForBranch,
 } from "./student-shared";
 import type { StudentPostingRecord, TransactionClient } from "./student-shared";
 
@@ -156,14 +180,6 @@ const dbResultCall = <A>(
 
     return yield* decode(reason, result);
   });
-
-const ongoingPlacementStatuses: DbPlacementStatus[] = [
-  "pending_requirements",
-  "pending_deployment",
-  "active",
-  "inactive",
-  "pending_completion_review",
-];
 
 const ongoingApplicationStatuses: DbApplicationStatus[] = [
   "submitted",
@@ -299,38 +315,6 @@ const resolvePosting = async (client: TransactionClient, ref: string) => {
 };
 
 type PostingRecord = StudentPostingRecord;
-
-const liveOfferCount = async (
-  client: TransactionClient,
-  postingId: bigint,
-  now: Date
-) =>
-  await client.offer.count({
-    where: {
-      application: { postingId },
-      expiresAt: { gt: now },
-      status: "pending",
-    },
-  });
-
-const ongoingPlacementCount = async (
-  client: TransactionClient,
-  postingId: bigint
-) =>
-  await client.placement.count({
-    where: { postingId, status: { in: ongoingPlacementStatuses } },
-  });
-
-const slotsFreeFor = async (
-  client: TransactionClient,
-  posting: PostingRecord,
-  now: Date
-) => {
-  const placements = await ongoingPlacementCount(client, posting.id);
-  const live = await liveOfferCount(client, posting.id, now);
-
-  return posting.availableSlots - placements - live;
-};
 
 const selectedBranchFor = (
   posting: PostingRecord,
@@ -559,21 +543,47 @@ const requireApplicationEligibility = async (
 };
 
 const offerSelect = {
+  acceptedBranchId: true,
+  alternateBranchConsentAt: true,
+  alternateBranchConsentText: true,
   application: {
     select: {
+      branchId: true,
       id: true,
-      posting: { select: { companyId: true, id: true, slug: true } },
+      posting: {
+        select: {
+          company: { select: { registeredName: true, slug: true } },
+          companyId: true,
+          id: true,
+          positionTitle: true,
+          slug: true,
+        },
+      },
       slug: true,
       status: true,
+      student: { select: { email: true, id: true, name: true } },
       studentId: true,
     },
   },
   applicationId: true,
+  appliedBranchId: true,
+  companyPdfFileId: true,
   createdAt: true,
+  declineReason: true,
   expiresAt: true,
   id: true,
+  letterSnapshot: true,
+  offeredBranchId: true,
+  previousOffer: { select: { slug: true } },
+  previousOfferId: true,
+  respondedAt: true,
+  resolvedById: true,
+  senderNote: true,
   slug: true,
   status: true,
+  termsSnapshot: true,
+  versionNo: true,
+  withdrawnReason: true,
 } as const;
 
 const readOffer = async (client: TransactionClient, ref: string) => {
@@ -858,9 +868,29 @@ const withdrawApplicationInTransaction = async (
   });
 
   const released = await tx.offer.updateMany({
-    data: { respondedAt: now, status: "withdrawn" },
+    data: {
+      respondedAt: now,
+      resolvedById: studentId,
+      status: "withdrawn",
+      withdrawnReason: input.reason ?? "Application withdrawn",
+    },
     where: { applicationId: current.id, status: "pending" },
   });
+
+  await tx.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: now,
+      decisionReason: "Application withdrawn",
+      status: "superseded",
+    },
+    where: { applicationId: current.id, status: "pending" },
+  });
+
+  await Promise.all(
+    releasedOffers.map(async (offer) => {
+      await cancelOfferReminderJobs(tx, offer.slug);
+    })
+  );
 
   const withdrawn = await tx.application.updateMany({
     data: {
@@ -1362,9 +1392,31 @@ const releasePendingOffersFor = async (
   }
 
   await tx.offer.updateMany({
-    data: { respondedAt: input.now, status: "withdrawn" },
+    data: {
+      respondedAt: input.now,
+      resolvedById: toBigIntId(input.actorId),
+      status: "withdrawn",
+      withdrawnReason: input.reason,
+    },
     where: { applicationId: input.applicationId, status: "pending" },
   });
+  await tx.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: input.now,
+      decisionReason: "Application rejected",
+      status: "superseded",
+    },
+    where: {
+      applicationId: input.applicationId,
+      status: "pending",
+    },
+  });
+
+  await Promise.all(
+    offers.map(async (offer) => {
+      await cancelOfferReminderJobs(tx, offer.slug);
+    })
+  );
 
   return offers.map(
     (offer) =>
@@ -1481,31 +1533,21 @@ const reviewApplicationInTransaction = async (
   );
 };
 
-const sendOfferInTransaction = async (
+const assertOfferIssueAllowed = async (
   tx: TransactionClient,
-  input: Parameters<OfferManagementPortContract["sendOffer"]>[0]
+  posting: PostingRecord,
+  now: Date
 ) => {
-  const decodedCurrent = await readApplication(tx, input.applicationId);
-
-  if (Result.isFailure(decodedCurrent)) {
-    return Result.fail(decodedCurrent.failure);
-  }
-
-  const current = decodedCurrent.success;
-  const company = await resolveCompany(tx, input.actor);
-  await requireSendable(tx, current, company.id);
-
-  const decodedPosting = await resolvePosting(tx, current.posting.slug);
-
-  if (Result.isFailure(decodedPosting)) {
-    return Result.fail(decodedPosting.failure);
-  }
-
-  const posting = decodedPosting.success;
-  const offerNow = new Date();
-
   if (isPostingTakedownActive(posting.takedownStatus)) {
     throw applicationConflictError("posting_taken_down");
+  }
+
+  if (posting.archivedAt !== null) {
+    throw applicationConflictError("posting_archived");
+  }
+
+  if (posting.status !== "published" && posting.status !== "closed") {
+    throw applicationConflictError("posting_not_open");
   }
 
   await tx.$queryRaw`SELECT id FROM companies WHERE id = ${posting.company.id} FOR SHARE`;
@@ -1521,7 +1563,7 @@ const sendOfferInTransaction = async (
   });
 
   if (freshCompany === null || freshCompany.archivedAt !== null) {
-    throw applicationConflictError("company_unverified");
+    throw applicationConflictError("company_unavailable");
   }
 
   if (
@@ -1539,41 +1581,106 @@ const sendOfferInTransaction = async (
     throw applicationConflictError("company_vacant");
   }
 
-  if (companyEvidenceRestrictedFor(posting.company, offerNow)) {
+  if (companyEvidenceRestrictedFor(posting.company, now)) {
     throw applicationConflictError("evidence_restricted");
   }
 
   await tx.$queryRaw`SELECT id FROM postings WHERE id = ${posting.id} FOR UPDATE`;
+};
 
-  if ((await slotsFreeFor(tx, posting, offerNow)) < 1) {
-    throw applicationConflictError("posting_no_free_slot");
+const lockApplicationById = async (
+  tx: TransactionClient,
+  applicationId: bigint
+) => {
+  await tx.$queryRaw`SELECT id FROM applications WHERE id = ${applicationId} FOR UPDATE`;
+};
+
+const offerAuditMetadata = (issued: {
+  noticeTarget: { responseDeadline: string; offerSlug: string };
+  offer: { previousOfferId: string | null; versionNo: number };
+  targetWarning: {
+    confirmedPlacements: number;
+    exceedsTarget: boolean;
+    pendingOffers: number;
+    projectedTotal: number;
+    proposedOffers: number;
+    target: number;
+  } | null;
+}) => ({
+  responseDeadline: issued.noticeTarget.responseDeadline,
+  offerVersion: issued.offer.versionNo,
+  previousOfferId: issued.offer.previousOfferId,
+  targetWarning:
+    issued.targetWarning === null
+      ? null
+      : {
+          confirmedPlacements: issued.targetWarning.confirmedPlacements,
+          exceedsTarget: issued.targetWarning.exceedsTarget,
+          pendingOffers: issued.targetWarning.pendingOffers,
+          projectedTotal: issued.targetWarning.projectedTotal,
+          proposedOffers: issued.targetWarning.proposedOffers,
+          target: issued.targetWarning.target,
+        },
+});
+
+const sendOfferInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["sendOffer"]>[0]
+) => {
+  const decodedInitial = await readApplication(tx, input.applicationId);
+
+  if (Result.isFailure(decodedInitial)) {
+    return Result.fail(decodedInitial.failure);
   }
 
-  const offeredById = toBigIntId(input.actor.userId);
+  const initial = decodedInitial.success;
+  await lockApplicationById(tx, initial.id);
+  const decodedCurrent = await readApplication(tx, initial.slug);
 
-  if (offeredById === null) {
-    throw applicationValidationError("employer_account_invalid");
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
   }
 
-  const offer = await tx.offer.create({
-    data: {
-      applicationId: current.id,
-      expiresAt: input.responseDeadline,
-      offeredById,
-      slug: randomUUID(),
-      status: "pending",
-    },
-    select: {
-      createdAt: true,
-      expiresAt: true,
-      slug: true,
-      status: true,
-    },
+  const current = decodedCurrent.success;
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("application");
+  }
+
+  await requireSendable(tx, current, company.id);
+  const decodedPosting = await resolvePosting(tx, current.posting.slug);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
+  await assertOfferIssueAllowed(tx, posting, input.now);
+
+  const previousOffer = await tx.offer.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, slug: true, status: true, versionNo: true },
+    where: { applicationId: current.id },
   });
 
-  await tx.application.update({
-    data: { status: "offered" },
-    where: { slug: current.slug },
+  const issued = await issueOfferInTransaction(tx, {
+    actorId: input.actor.userId,
+    application: {
+      branchId: current.branchId,
+      id: current.id,
+      slug: current.slug,
+      status: current.status,
+      student: current.student,
+    },
+    branchId: input.branchId ?? null,
+    companyPdfDocumentId: input.companyPdfDocumentId ?? null,
+    deadline: input.responseDeadline,
+    mode: "send",
+    now: input.now,
+    posting,
+    previousOffer,
+    senderNote: trimmedOrNull(input.senderNote),
   });
 
   const decodedRefreshed = await readApplication(tx, current.slug);
@@ -1589,19 +1696,303 @@ const sendOfferInTransaction = async (
         action: "offer.send",
         actorId: input.actor.userId,
         actorRole: input.actor.role,
-        metadata: { applicationId: current.slug },
+        metadata: {
+          ...offerAuditMetadata(issued),
+          applicationId: current.slug,
+        },
         outcome: "done",
-        targetId: offer.slug,
+        targetId: issued.offer.slug,
         targetType: "offer",
       },
     ] satisfies ApplicationAuditEvent[]),
+    noticeTarget: Result.succeed(issued.noticeTarget),
     offer: toOffer({
       applicationSlug: current.slug,
-      createdAt: offer.createdAt,
-      expiresAt: offer.expiresAt,
-      slug: offer.slug,
-      status: offer.status,
+      createdAt: issued.offer.createdAt,
+      expiresAt: issued.offer.expiresAt,
+      previousOfferId: issued.offer.previousOfferId,
+      slug: issued.offer.slug,
+      status: issued.offer.status,
+      targetWarning: issued.targetWarning,
+      versionNo: issued.offer.versionNo,
     }),
+    targetWarning: Result.succeed(issued.targetWarning),
+  });
+};
+
+const reissueContextFor = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["reissueOffer"]>[0]
+) => {
+  const decodedOffer = await readOffer(tx, input.offerId);
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("offer");
+  }
+
+  const offer = decodedOffer.success;
+
+  if (offer.application.posting.companyId !== company.id) {
+    throw applicationNotFoundError("offer");
+  }
+
+  await lockApplicationById(tx, offer.application.id);
+  await tx.$queryRaw`SELECT id FROM offers WHERE id = ${offer.id} FOR UPDATE`;
+  const decodedLockedOffer = await readOffer(tx, offer.slug);
+
+  if (Result.isFailure(decodedLockedOffer)) {
+    return Result.fail(decodedLockedOffer.failure);
+  }
+
+  return Result.succeed({
+    company,
+    predecessor: decodedLockedOffer.success,
+  });
+};
+
+interface ReissuePredecessor {
+  application: { id: bigint; slug: string; status: string };
+  id: bigint;
+  slug: string;
+  status: string;
+  versionNo: number;
+}
+
+const reissueStateFor = async (
+  tx: TransactionClient,
+  input: {
+    company: { id: bigint };
+    now: Date;
+    predecessor: ReissuePredecessor;
+  }
+) => {
+  const { predecessor } = input;
+
+  const invalidPredecessor =
+    predecessor.status === "accepted" ||
+    (predecessor.status === "pending" &&
+      predecessor.application.status !== "offered");
+
+  if (invalidPredecessor) {
+    throw applicationConflictError("offer_reissue_invalid");
+  }
+
+  const latestOffer = await tx.offer.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, versionNo: true },
+    where: { applicationId: predecessor.application.id },
+  });
+
+  if (latestOffer === null || latestOffer.id !== predecessor.id) {
+    throw applicationConflictError("offer_reissue_invalid");
+  }
+
+  const decodedCurrent = await readApplication(
+    tx,
+    predecessor.application.slug
+  );
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+
+  if (current.posting.companyId !== input.company.id) {
+    throw applicationNotFoundError("application");
+  }
+
+  const blockedStatuses = new Set([
+    "offer_accepted",
+    "rejected",
+    "withdrawn",
+    "closed",
+  ]);
+
+  if (blockedStatuses.has(current.status)) {
+    throw applicationConflictError("offer_reissue_invalid");
+  }
+
+  const decodedPosting = await resolvePosting(tx, current.posting.slug);
+
+  if (Result.isFailure(decodedPosting)) {
+    return Result.fail(decodedPosting.failure);
+  }
+
+  const posting = decodedPosting.success;
+  await assertOfferIssueAllowed(tx, posting, input.now);
+
+  return Result.succeed({ current, posting });
+};
+
+const withdrawPredecessorForReissue = async (
+  tx: TransactionClient,
+  input: {
+    actor: Actor;
+    now: Date;
+    predecessor: {
+      application: { slug: string };
+      id: bigint;
+      slug: string;
+      status: string;
+    };
+    reason: string | null;
+  }
+) => {
+  if (input.predecessor.status === "pending") {
+    const reason = input.reason ?? "Reissued with updated terms";
+
+    const withdrawn = await tx.offer.updateMany({
+      data: {
+        respondedAt: input.now,
+        resolvedById: toBigIntId(input.actor.userId),
+        status: "withdrawn",
+        withdrawnReason: reason,
+      },
+      where: { id: input.predecessor.id, status: "pending" },
+    });
+
+    if (withdrawn.count !== 1) {
+      throw applicationConflictError("offer_reissue_invalid");
+    }
+
+    await cancelOfferReminderJobs(tx, input.predecessor.slug);
+    await tx.offerExtensionRequest.updateMany({
+      data: {
+        decidedAt: input.now,
+        decisionReason: "Offer reissued",
+        status: "superseded",
+      },
+      where: { offerId: input.predecessor.id, status: "pending" },
+    });
+
+    return reason;
+  }
+
+  if (
+    input.predecessor.status !== "withdrawn" &&
+    input.predecessor.status !== "declined" &&
+    input.predecessor.status !== "expired"
+  ) {
+    throw applicationConflictError("offer_reissue_invalid");
+  }
+
+  return null;
+};
+
+const reissueOfferInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["reissueOffer"]>[0]
+) => {
+  const context = await reissueContextFor(tx, input);
+
+  if (Result.isFailure(context)) {
+    return Result.fail(context.failure);
+  }
+
+  const { company, predecessor } = context.success;
+
+  const state = await reissueStateFor(tx, {
+    company,
+    now: input.now,
+    predecessor,
+  });
+
+  if (Result.isFailure(state)) {
+    return Result.fail(state.failure);
+  }
+
+  const { current, posting } = state.success;
+  const actorRole = input.actor.role;
+  const reason = trimmedOrNull(input.reason);
+  const auditEvents: ApplicationAuditEvent[] = [];
+
+  const withdrawnReason = await withdrawPredecessorForReissue(tx, {
+    actor: input.actor,
+    now: input.now,
+    predecessor,
+    reason,
+  });
+
+  if (withdrawnReason !== null) {
+    auditEvents.push({
+      action: "offer.withdraw",
+      actorId: input.actor.userId,
+      actorRole,
+      metadata: { applicationId: current.slug, reissued: true },
+      outcome: "done",
+      reason: withdrawnReason,
+      targetId: predecessor.slug,
+      targetType: "offer",
+    });
+  }
+
+  const issued = await issueOfferInTransaction(tx, {
+    actorId: input.actor.userId,
+    application: {
+      branchId: current.branchId,
+      id: current.id,
+      slug: current.slug,
+      status: current.status,
+      student: current.student,
+    },
+    branchId: input.branchId ?? null,
+    companyPdfDocumentId: input.companyPdfDocumentId ?? null,
+    deadline: input.responseDeadline ?? defaultOfferResponseDeadline(input.now),
+    mode: "reissue",
+    now: input.now,
+    posting,
+    previousOffer: {
+      id: predecessor.id,
+      slug: predecessor.slug,
+      status: predecessor.status,
+      versionNo: predecessor.versionNo,
+    },
+    senderNote: trimmedOrNull(input.senderNote) ?? predecessor.senderNote,
+  });
+
+  auditEvents.push({
+    action: "offer.reissue",
+    actorId: input.actor.userId,
+    actorRole,
+    metadata: {
+      ...offerAuditMetadata(issued),
+      applicationId: current.slug,
+      previousOfferId: predecessor.slug,
+    },
+    outcome: "done",
+    reason,
+    targetId: issued.offer.slug,
+    targetType: "offer",
+  });
+
+  const decodedRefreshed = await readApplication(tx, current.slug);
+
+  if (Result.isFailure(decodedRefreshed)) {
+    return Result.fail(decodedRefreshed.failure);
+  }
+
+  return Result.all({
+    application: toRow(decodedRefreshed.success),
+    auditEvents: Result.succeed(auditEvents),
+    noticeTarget: Result.succeed(issued.noticeTarget),
+    offer: toOffer({
+      applicationSlug: current.slug,
+      createdAt: issued.offer.createdAt,
+      expiresAt: issued.offer.expiresAt,
+      previousOfferId: issued.offer.previousOfferId,
+      slug: issued.offer.slug,
+      status: issued.offer.status,
+      targetWarning: issued.targetWarning,
+      versionNo: issued.offer.versionNo,
+    }),
+    targetWarning: Result.succeed(issued.targetWarning),
   });
 };
 
@@ -1618,30 +2009,76 @@ const withdrawOfferInTransaction = async (
   const offer = decodedOffer.success;
   const company = await resolveCompany(tx, input.actor);
 
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("offer");
+  }
+
   if (offer.application.posting.companyId !== company.id) {
     throw applicationNotFoundError("offer");
   }
 
-  if (offer.status !== "pending") {
+  await lockApplicationById(tx, offer.application.id);
+  await tx.$queryRaw`SELECT id FROM offers WHERE id = ${offer.id} FOR UPDATE`;
+  const decodedLocked = await readOffer(tx, offer.slug);
+
+  if (Result.isFailure(decodedLocked)) {
+    return Result.fail(decodedLocked.failure);
+  }
+
+  const currentOffer = decodedLocked.success;
+
+  if (currentOffer.status === "expired") {
+    throw applicationConflictError("offer_expired");
+  }
+
+  if (currentOffer.status !== "pending") {
     throw applicationConflictError("offer_not_open");
   }
 
-  const domainStatus = applicationStatusToDomain(offer.application.status);
+  if (offerExpiredAt(currentOffer.expiresAt, input.now)) {
+    throw applicationConflictError("offer_expired");
+  }
+
+  const domainStatus = applicationStatusToDomain(
+    currentOffer.application.status
+  );
 
   if (!canTransition(domainStatus, "shortlisted")) {
     throw applicationConflictError("application_shortlist_transition_invalid");
   }
 
-  await tx.offer.update({
-    data: { respondedAt: new Date(), status: "withdrawn" },
-    where: { slug: offer.slug },
+  const withdrawn = await tx.offer.updateMany({
+    data: {
+      respondedAt: input.now,
+      resolvedById: toBigIntId(input.actor.userId),
+      status: "withdrawn",
+      withdrawnReason: input.reason,
+    },
+    where: { id: currentOffer.id, status: "pending" },
+  });
+
+  if (withdrawn.count !== 1) {
+    throw applicationConflictError("offer_not_open");
+  }
+
+  await cancelOfferReminderJobs(tx, currentOffer.slug);
+  await tx.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: input.now,
+      decisionReason: "Offer withdrawn",
+      status: "superseded",
+    },
+    where: { offerId: currentOffer.id, status: "pending" },
   });
   await tx.application.update({
     data: { status: "shortlisted" },
-    where: { slug: offer.application.slug },
+    where: { id: currentOffer.application.id },
   });
 
-  const decodedRefreshed = await readApplication(tx, offer.application.slug);
+  const decodedRefreshed = await readApplication(
+    tx,
+    currentOffer.application.slug
+  );
 
   if (Result.isFailure(decodedRefreshed)) {
     return Result.fail(decodedRefreshed.failure);
@@ -1654,26 +2091,48 @@ const withdrawOfferInTransaction = async (
         action: "offer.withdraw",
         actorId: input.actor.userId,
         actorRole: input.actor.role,
+        metadata: {
+          applicationId: currentOffer.application.slug,
+          withdrawnReason: input.reason,
+        },
         outcome: "done",
         reason: input.reason,
-        targetId: offer.slug,
+        targetId: currentOffer.slug,
         targetType: "offer",
       },
     ] satisfies ApplicationAuditEvent[]),
-    offer: toOffer({
-      applicationSlug: offer.application.slug,
-      createdAt: offer.createdAt,
-      expiresAt: offer.expiresAt,
-      slug: offer.slug,
-      status: "withdrawn",
+    noticeTarget: Result.succeed({
+      applicationSlug: currentOffer.application.slug,
+      companyName: currentOffer.application.posting.company.registeredName,
+      offerSlug: currentOffer.slug,
+      recipientEmail: currentOffer.application.student.email,
+      recipientUserId: String(currentOffer.application.student.id),
+      responseDeadline: (
+        currentOffer.expiresAt ?? currentOffer.createdAt
+      ).toISOString(),
+      role: currentOffer.application.posting.positionTitle,
     }),
+    offer: toOffer({
+      applicationSlug: currentOffer.application.slug,
+      createdAt: currentOffer.createdAt,
+      expiresAt: currentOffer.expiresAt,
+      previousOfferId:
+        currentOffer.previousOffer?.slug ??
+        (currentOffer.previousOfferId === null
+          ? null
+          : String(currentOffer.previousOfferId)),
+      slug: currentOffer.slug,
+      status: "withdrawn",
+      targetWarning: null,
+      versionNo: currentOffer.versionNo,
+    }),
+    targetWarning: Result.succeed(null),
   });
 };
 
 const respondOfferImpl = async (
   db: TransactionClient,
-  input: Parameters<OfferManagementPortContract["respondOffer"]>[0],
-  now: Date
+  input: Parameters<OfferManagementPortContract["respondOffer"]>[0]
 ) => {
   if (input.response === "accept" && input.acknowledged !== true) {
     throw applicationValidationError(
@@ -1685,13 +2144,15 @@ const respondOfferImpl = async (
     input.response === "decline"
       ? await declineStudentOffer(db, {
           actor: input.actor,
-          now,
+          now: input.now,
           offerId: input.offerId,
           reason: trimmedOrNull(input.reason),
         })
       : await acceptStudentOffer(db, {
           actor: input.actor,
-          now,
+          alternateBranchAcknowledged:
+            input.alternateBranchAcknowledged === true,
+          now: input.now,
           offerId: input.offerId,
         });
 
@@ -1700,7 +2161,6 @@ const respondOfferImpl = async (
   }
 
   const outcome = outcomeResult.success;
-
   const decodedApplication = await readApplication(db, outcome.applicationSlug);
 
   if (Result.isFailure(decodedApplication)) {
@@ -1711,10 +2171,857 @@ const respondOfferImpl = async (
     application: toRow(decodedApplication.success),
     auditEvents: Result.succeed(outcome.auditEvents),
     confirmation: Result.succeed(outcome.confirmation),
+    noticeTarget: Result.succeed(outcome.noticeTarget),
     offer: toOffer({
       applicationSlug: outcome.applicationSlug,
       ...outcome.offer,
+      targetWarning: null,
     }),
+  });
+};
+
+const extensionViewOf = (row: {
+  createdAt: Date;
+  decidedAt: Date | null;
+  decisionReason: string | null;
+  reason: string | null;
+  requestedUntil: Date;
+  slug: string;
+  status: string;
+}) =>
+  ({
+    createdAt: row.createdAt.toISOString(),
+    decidedAt: row.decidedAt?.toISOString() ?? null,
+    decisionReason: row.decisionReason,
+    id: row.slug,
+    reason: row.reason,
+    requestedUntil: row.requestedUntil.toISOString(),
+    status: row.status,
+  }) satisfies OfferExtensionRequestView;
+
+const getOfferGateFactsImpl = async (
+  tx: TransactionClient,
+  input: { offerId: string }
+) => {
+  const row = await tx.offer.findFirst({
+    select: {
+      application: {
+        select: {
+          posting: {
+            select: {
+              company: { select: { slug: true } },
+            },
+          },
+        },
+      },
+      offeredById: true,
+    },
+    where: slugOrIdWhere(input.offerId),
+  });
+
+  if (row === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(decodeRowResult(offerGateFactsRowSchema, row), (facts) => ({
+    companySlug: facts.application.posting.company.slug,
+    offeredById: String(facts.offeredById),
+  }));
+};
+
+const getOfferCompanyPdfImpl = async (
+  tx: TransactionClient,
+  input: { actor: Actor; offerId: string }
+) => {
+  const row = await tx.offer.findFirst({
+    select: {
+      application: {
+        select: {
+          posting: { select: { companyId: true } },
+          studentId: true,
+        },
+      },
+      companyPdfFile: {
+        select: {
+          mimeType: true,
+          originalFilename: true,
+          scanStatus: true,
+          slug: true,
+          storageKey: true,
+        },
+      },
+    },
+    where: slugOrIdWhere(input.offerId),
+  });
+
+  if (row === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  if (input.actor.role === "student") {
+    const studentId = toBigIntId(input.actor.userId);
+
+    if (studentId === null || row.application.studentId !== studentId) {
+      throw applicationNotFoundError("offer");
+    }
+  } else if (input.actor.role === "company_representative") {
+    const company = await resolveCompany(tx, input.actor);
+
+    if (
+      row.application.posting.companyId !== company.id ||
+      !(await membershipActive(tx, company, input.actor.userId))
+    ) {
+      throw applicationNotFoundError("offer");
+    }
+  } else {
+    throw applicationNotFoundError("offer");
+  }
+
+  if (
+    row.companyPdfFile === null ||
+    row.companyPdfFile.scanStatus === "infected"
+  ) {
+    throw applicationNotFoundError("document");
+  }
+
+  return Result.succeed({
+    fileName: row.companyPdfFile.originalFilename,
+    mimeType: row.companyPdfFile.mimeType,
+    storageKey: row.companyPdfFile.storageKey,
+  });
+};
+
+const getApplicationOfferContextImpl = async (
+  tx: TransactionClient,
+  input: { actor: Actor; applicationId: string; now: Date }
+) => {
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("application");
+  }
+
+  const rowInput = await tx.application.findFirst({
+    select: {
+      branchId: true,
+      id: true,
+      posting: {
+        select: {
+          branches: {
+            orderBy: { id: "asc" },
+            select: {
+              closedAt: true,
+              id: true,
+              location: { select: { address: true } },
+              target: true,
+            },
+          },
+          company: { select: { registeredName: true } },
+          companyId: true,
+          id: true,
+          location: true,
+          positionTitle: true,
+          slug: true,
+        },
+      },
+      slug: true,
+      status: true,
+      studentId: true,
+      termsSnapshot: true,
+    },
+    where: slugOrIdWhere(input.applicationId),
+  });
+
+  if (rowInput === null) {
+    throw applicationNotFoundError("application");
+  }
+
+  const decodedRow = decodeRowResult(
+    offerContextApplicationRowSchema,
+    rowInput
+  );
+
+  if (Result.isFailure(decodedRow)) {
+    return Result.fail(decodedRow.failure);
+  }
+
+  const row = decodedRow.success;
+
+  if (row.posting.companyId !== company.id) {
+    throw applicationNotFoundError("application");
+  }
+
+  const offerInputs = await tx.offer.findMany({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: studentOfferWithPostingSelect,
+    where: { applicationId: row.id },
+  });
+
+  const decodedOffers = Result.all(
+    offerInputs.map((offer) => decodeRowResult(studentOfferRecordSchema, offer))
+  );
+
+  if (Result.isFailure(decodedOffers)) {
+    return Result.fail(decodedOffers.failure);
+  }
+
+  const offers = decodedOffers.success.map(toOfferHistoryItem);
+
+  const extensionRequests = offers
+    .flatMap((offer) => offer.extensionRequests)
+    .toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
+
+  const branches: OfferBranchOption[] = await Promise.all(
+    row.posting.branches.map(async (branch) => {
+      const confirmedPlacements = await confirmedPlacementCountForBranch(tx, {
+        branchId: branch.id,
+        postingId: row.posting.id,
+      });
+
+      const pendingOffers = await validPendingOfferCountForBranch(tx, {
+        branchId: branch.id,
+        now: input.now,
+        postingId: row.posting.id,
+      });
+
+      const warning = offerTargetWarningFor({
+        confirmedPlacements,
+        pendingOffers,
+        proposedOffers: 1,
+        target: branch.target,
+      });
+
+      return {
+        address: branch.location.address,
+        confirmedPlacements: warning.confirmedPlacements,
+        exceedsTarget: warning.exceedsTarget,
+        id: String(branch.id),
+        isApplied: branch.id === row.branchId,
+        pendingOffers: warning.pendingOffers,
+        projectedTotal: warning.projectedTotal,
+        proposedOffers: warning.proposedOffers,
+        target: warning.target,
+      } satisfies OfferBranchOption;
+    })
+  );
+
+  const appliedBranch = branches.find((branch) => branch.isApplied);
+  const hasPendingOffer = offers.some((offer) => offer.status === "pending");
+  const domainStatus = applicationStatusToDomain(row.status);
+  const canTransitionToOffer = canTransition(domainStatus, "offered");
+  const canIssueOffer = canTransitionToOffer && !hasPendingOffer;
+  let issueBlockedReason: string | null = null;
+
+  if (hasPendingOffer) {
+    issueBlockedReason = "application_offer_already_open";
+  } else if (!canTransitionToOffer) {
+    issueBlockedReason = "application_offer_transition_invalid";
+  }
+
+  return Result.succeed({
+    applicationId: row.slug,
+    appliedBranchId: row.branchId === null ? null : String(row.branchId),
+    appliedLocation: appliedBranch?.address ?? row.posting.location,
+    branches,
+    canIssueOffer,
+    companyName: row.posting.company.registeredName,
+    defaultResponseDeadline: defaultOfferResponseDeadline(
+      input.now
+    ).toISOString(),
+    extensionRequests,
+    issueBlockedReason,
+    offers,
+    role: row.posting.positionTitle,
+    submittedTerms: termsSnapshotOf(row.termsSnapshot),
+  } satisfies ApplicationOfferContext);
+};
+
+const assertOpenOfferForExtension = (
+  offer: {
+    application: { status: string };
+    expiresAt: Date | null;
+    status: string;
+  },
+  now: Date
+) => {
+  if (offer.status === "expired" || offerExpiredAt(offer.expiresAt, now)) {
+    throw applicationConflictError("offer_expired");
+  }
+
+  if (offer.status !== "pending") {
+    throw applicationConflictError("offer_not_open");
+  }
+
+  if (offer.application.status !== "offered") {
+    throw applicationConflictError("application_no_longer_open");
+  }
+};
+
+const assertExtensionDeadlineLater = (input: {
+  currentDeadline: Date;
+  now: Date;
+  requestedUntil: Date;
+}) => {
+  if (
+    input.requestedUntil.getTime() <= input.now.getTime() ||
+    input.requestedUntil.getTime() <= input.currentDeadline.getTime()
+  ) {
+    throw applicationValidationError("offer_extension_deadline_invalid");
+  }
+};
+
+const requestOfferExtensionInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["requestOfferExtension"]>[0]
+) => {
+  const studentId = toBigIntId(input.actor.userId);
+
+  if (studentId === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+  const decodedOffer = await readOffer(tx, input.offerId);
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const offer = decodedOffer.success;
+
+  if (offer.application.studentId !== studentId) {
+    throw applicationNotFoundError("offer");
+  }
+
+  await lockApplicationById(tx, offer.application.id);
+  await tx.$queryRaw`SELECT id FROM offers WHERE id = ${offer.id} FOR UPDATE`;
+  const decodedLocked = await readOffer(tx, offer.slug);
+
+  if (Result.isFailure(decodedLocked)) {
+    return Result.fail(decodedLocked.failure);
+  }
+
+  const current = decodedLocked.success;
+
+  assertOpenOfferForExtension(current, input.now);
+  assertExtensionDeadlineLater({
+    currentDeadline: current.expiresAt ?? input.now,
+    now: input.now,
+    requestedUntil: input.requestedUntil,
+  });
+
+  const pendingRequest = await tx.offerExtensionRequest.findFirst({
+    select: { id: true },
+    where: { offerId: current.id, status: "pending" },
+  });
+
+  if (pendingRequest !== null) {
+    throw applicationConflictError("offer_extension_already_pending");
+  }
+
+  const reason = trimmedOrNull(input.reason);
+
+  const created = await tx.offerExtensionRequest.create({
+    data: {
+      applicationId: current.applicationId,
+      offerId: current.id,
+      reason,
+      requestedById: studentId,
+      requestedUntil: input.requestedUntil,
+      slug: randomUUID(),
+      status: "pending",
+    },
+    select: {
+      createdAt: true,
+      decidedAt: true,
+      decisionReason: true,
+      reason: true,
+      requestedUntil: true,
+      slug: true,
+      status: true,
+    },
+  });
+
+  const request = extensionViewOf(created);
+
+  const decodedApplication = await readApplication(
+    tx,
+    current.application.slug
+  );
+
+  if (Result.isFailure(decodedApplication)) {
+    return Result.fail(decodedApplication.failure);
+  }
+
+  const oldDeadline = (current.expiresAt ?? current.createdAt).toISOString();
+
+  return Result.all({
+    application: toRow(decodedApplication.success),
+    auditEvents: Result.succeed([
+      {
+        action: "offer.extension_request",
+        actorId: input.actor.userId,
+        actorRole: "student",
+        metadata: {
+          applicationId: current.application.slug,
+          requestId: request.id,
+          requestedUntil: request.requestedUntil,
+          responseDeadline: oldDeadline,
+        },
+        outcome: "done",
+        reason,
+        targetId: current.slug,
+        targetType: "offer",
+      },
+    ] satisfies ApplicationAuditEvent[]),
+    companyName: Result.succeed(
+      current.application.posting.company.registeredName
+    ),
+    noticeTarget: Result.succeed(null),
+    offer: toOffer({
+      applicationSlug: current.application.slug,
+      createdAt: current.createdAt,
+      expiresAt: current.expiresAt,
+      previousOfferId:
+        current.previousOffer?.slug ??
+        (current.previousOfferId === null
+          ? null
+          : String(current.previousOfferId)),
+      slug: current.slug,
+      status: current.status,
+      targetWarning: null,
+      versionNo: current.versionNo,
+    }),
+    request: Result.succeed(request),
+  });
+};
+
+const assertDecidableExtension = (input: {
+  now: Date;
+  offer: { expiresAt: Date | null; status: string };
+  requestStatus: string;
+}) => {
+  if (
+    input.offer.status === "expired" ||
+    offerExpiredAt(input.offer.expiresAt, input.now)
+  ) {
+    throw applicationConflictError("offer_expired");
+  }
+
+  if (input.offer.status !== "pending") {
+    throw applicationConflictError("offer_not_open");
+  }
+
+  if (input.requestStatus !== "pending") {
+    throw applicationConflictError("offer_extension_not_pending");
+  }
+};
+
+const approveOfferExtensionInTransaction = async (
+  tx: TransactionClient,
+  input: {
+    approvedDeadline?: Date | null | undefined;
+    currentOffer: {
+      application: {
+        posting: {
+          company: { registeredName: string };
+          positionTitle: string;
+        };
+        slug: string;
+        student: { email: string };
+      };
+      createdAt: Date;
+      expiresAt: Date | null;
+      id: bigint;
+      slug: string;
+    };
+    now: Date;
+    request: { id: bigint; requestedUntil: Date };
+    requestId: bigint;
+  }
+) => {
+  if (input.currentOffer.expiresAt === null) {
+    throw applicationValidationError("offer_extension_deadline_invalid");
+  }
+
+  const nextDeadline = input.approvedDeadline ?? input.request.requestedUntil;
+
+  if (
+    !offerExtensionDeadlineValid({
+      currentDeadline: input.currentOffer.expiresAt,
+      nextDeadline,
+      now: input.now,
+    })
+  ) {
+    throw applicationValidationError("offer_extension_deadline_invalid");
+  }
+
+  await tx.offer.update({
+    data: { expiresAt: nextDeadline },
+    where: { id: input.currentOffer.id },
+  });
+  await tx.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: input.now,
+      decisionReason: "Superseded by approved extension",
+      status: "superseded",
+    },
+    where: {
+      id: { not: input.requestId },
+      offerId: input.currentOffer.id,
+      status: "pending",
+    },
+  });
+  await scheduleOfferReminders(tx, {
+    applicationSlug: input.currentOffer.application.slug,
+    companyName: input.currentOffer.application.posting.company.registeredName,
+    deadline: nextDeadline,
+    now: input.now,
+    offerId: input.currentOffer.id,
+    offerSlug: input.currentOffer.slug,
+    recipientEmail: input.currentOffer.application.student.email,
+    role: input.currentOffer.application.posting.positionTitle,
+  });
+
+  return nextDeadline.toISOString();
+};
+
+const decideOfferExtensionInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<OfferManagementPortContract["decideOfferExtension"]>[0]
+) => {
+  const requestInput = await tx.offerExtensionRequest.findFirst({
+    select: {
+      applicationId: true,
+      id: true,
+      offerId: true,
+      reason: true,
+      requestedUntil: true,
+      slug: true,
+      status: true,
+    },
+    where: slugOrIdWhere(input.requestId),
+  });
+
+  if (requestInput === null) {
+    throw applicationNotFoundError("offer");
+  }
+
+  const decodedRequest = decodeRowResult(
+    offerExtensionDecisionRowSchema,
+    requestInput
+  );
+
+  if (Result.isFailure(decodedRequest)) {
+    return Result.fail(decodedRequest.failure);
+  }
+
+  const request = decodedRequest.success;
+  const decodedOffer = await readOffer(tx, request.offerId.toString());
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const offer = decodedOffer.success;
+  const company = await resolveCompany(tx, input.actor);
+
+  if (!(await membershipActive(tx, company, input.actor.userId))) {
+    throw applicationNotFoundError("offer");
+  }
+
+  if (offer.application.posting.companyId !== company.id) {
+    throw applicationNotFoundError("offer");
+  }
+
+  await lockApplicationById(tx, offer.application.id);
+  await tx.$queryRaw`SELECT id FROM offers WHERE id = ${offer.id} FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM offer_extension_requests WHERE id = ${request.id} FOR UPDATE`;
+  const decodedLocked = await readOffer(tx, offer.slug);
+
+  if (Result.isFailure(decodedLocked)) {
+    return Result.fail(decodedLocked.failure);
+  }
+
+  const currentOffer = decodedLocked.success;
+
+  assertDecidableExtension({
+    now: input.now,
+    offer: currentOffer,
+    requestStatus: request.status,
+  });
+  const decisionReason = trimmedOrNull(input.reason);
+  const actorId = toBigIntId(input.actor.userId);
+
+  const oldDeadline = (
+    currentOffer.expiresAt ?? currentOffer.createdAt
+  ).toISOString();
+
+  const newDeadline =
+    input.decision === "approve"
+      ? await approveOfferExtensionInTransaction(tx, {
+          approvedDeadline: input.approvedDeadline,
+          currentOffer,
+          now: input.now,
+          request,
+          requestId: request.id,
+        })
+      : oldDeadline;
+
+  const updatedRequest = await tx.offerExtensionRequest.update({
+    data: {
+      decidedAt: input.now,
+      decidedById: actorId,
+      decisionReason,
+      status: input.decision === "approve" ? "approved" : "denied",
+    },
+    select: {
+      createdAt: true,
+      decidedAt: true,
+      decisionReason: true,
+      reason: true,
+      requestedUntil: true,
+      slug: true,
+      status: true,
+    },
+    where: { id: request.id },
+  });
+
+  const requestView = extensionViewOf(updatedRequest);
+
+  const action =
+    input.decision === "approve" ? "offer.extend" : "offer.extension_denied";
+
+  const auditReason =
+    input.decision === "approve"
+      ? `Deadline extended from ${oldDeadline} to ${newDeadline}.`
+      : (decisionReason ?? "Extension request declined.");
+
+  const decodedApplication = await readApplication(
+    tx,
+    currentOffer.application.slug
+  );
+
+  if (Result.isFailure(decodedApplication)) {
+    return Result.fail(decodedApplication.failure);
+  }
+
+  const refreshedOffer = await readOffer(tx, currentOffer.slug);
+
+  if (Result.isFailure(refreshedOffer)) {
+    return Result.fail(refreshedOffer.failure);
+  }
+
+  const nextOffer = refreshedOffer.success;
+
+  return Result.all({
+    application: toRow(decodedApplication.success),
+    auditEvents: Result.succeed([
+      {
+        action,
+        actorId: input.actor.userId,
+        actorRole: "company_representative",
+        metadata: {
+          applicationId: currentOffer.application.slug,
+          newDeadline,
+          oldDeadline,
+          requestId: requestView.id,
+          responseDeadline: newDeadline,
+        },
+        outcome: "done",
+        reason: auditReason,
+        targetId: currentOffer.slug,
+        targetType: "offer",
+      },
+    ] satisfies ApplicationAuditEvent[]),
+    companyName: Result.succeed(
+      currentOffer.application.posting.company.registeredName
+    ),
+    noticeTarget: Result.succeed({
+      applicationSlug: currentOffer.application.slug,
+      companyName: currentOffer.application.posting.company.registeredName,
+      offerSlug: currentOffer.slug,
+      recipientEmail: currentOffer.application.student.email,
+      recipientUserId: String(currentOffer.application.student.id),
+      responseDeadline: newDeadline,
+      role: currentOffer.application.posting.positionTitle,
+    }),
+    offer: toOffer({
+      applicationSlug: currentOffer.application.slug,
+      createdAt: nextOffer.createdAt,
+      expiresAt: nextOffer.expiresAt,
+      previousOfferId:
+        nextOffer.previousOffer?.slug ??
+        (nextOffer.previousOfferId === null
+          ? null
+          : String(nextOffer.previousOfferId)),
+      slug: nextOffer.slug,
+      status: nextOffer.status,
+      targetWarning: null,
+      versionNo: nextOffer.versionNo,
+    }),
+    request: Result.succeed(requestView),
+  });
+};
+
+const listDueOfferReminderJobsImpl = async (
+  tx: TransactionClient,
+  input: { now: Date }
+) => {
+  const rows = await tx.job.findMany({
+    orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
+    select: { id: true, payload: true },
+    take: 100,
+    where: {
+      jobType: "offer_reminder",
+      nextAttemptAt: { lte: input.now },
+      status: "pending",
+    },
+  });
+
+  const decodedRows = Result.all(
+    rows.map((row) => decodeRowResult(offerReminderJobRowSchema, row))
+  );
+
+  if (Result.isFailure(decodedRows)) {
+    return Result.fail(decodedRows.failure);
+  }
+
+  const jobs = decodedRows.success.flatMap((row) => {
+    const payload = Schema.decodeUnknownOption(offerReminderJobPayloadSchema)(
+      row.payload
+    );
+
+    if (Option.isNone(payload)) {
+      return [];
+    }
+
+    return [
+      {
+        applicationSlug: payload.value.applicationSlug,
+        companyName: payload.value.companyName,
+        deadline: payload.value.deadline,
+        id: String(row.id),
+        kind: payload.value.kind,
+        offerSlug: payload.value.offerSlug,
+        recipientEmail: payload.value.recipientEmail,
+        recipientUserId: "",
+        role: payload.value.role,
+      },
+    ];
+  });
+
+  return Result.succeed(jobs);
+};
+
+const processOfferReminderJobImpl = async (
+  tx: TransactionClient,
+  input: { jobId: string; now: Date }
+) => {
+  const jobId = toBigIntId(input.jobId);
+
+  if (jobId === null) {
+    return Result.succeed(null);
+  }
+
+  const job = await tx.job.findFirst({
+    select: {
+      id: true,
+      nextAttemptAt: true,
+      payload: true,
+      status: true,
+    },
+    where: { id: jobId, jobType: "offer_reminder" },
+  });
+
+  if (
+    job === null ||
+    job.status !== "pending" ||
+    (job.nextAttemptAt !== null &&
+      job.nextAttemptAt.getTime() > input.now.getTime())
+  ) {
+    return Result.succeed(null);
+  }
+
+  const payload = Schema.decodeUnknownOption(offerReminderJobPayloadSchema)(
+    job.payload
+  );
+
+  if (Option.isNone(payload)) {
+    await tx.job.update({
+      data: { completedAt: input.now, status: "completed" },
+      where: { id: job.id },
+    });
+
+    return Result.succeed(null);
+  }
+
+  const offerInput = await tx.offer.findFirst({
+    select: {
+      application: {
+        select: {
+          slug: true,
+          status: true,
+          student: { select: { email: true, id: true } },
+        },
+      },
+      expiresAt: true,
+      id: true,
+      slug: true,
+      status: true,
+    },
+    where: { slug: payload.value.offerSlug },
+  });
+
+  if (offerInput === null) {
+    await tx.job.update({
+      data: { completedAt: input.now, status: "completed" },
+      where: { id: job.id },
+    });
+
+    return Result.succeed(null);
+  }
+
+  const decodedOffer = decodeRowResult(offerReminderOfferRowSchema, offerInput);
+
+  if (Result.isFailure(decodedOffer)) {
+    return Result.fail(decodedOffer.failure);
+  }
+
+  const offer = decodedOffer.success;
+  const deadline = offer.expiresAt;
+
+  if (
+    offer.status !== "pending" ||
+    offer.application.status !== "offered" ||
+    deadline === null ||
+    deadline.toISOString() !== payload.value.deadline ||
+    offerExpiredAt(deadline, input.now) ||
+    (payload.value.kind === "24h" &&
+      input.now.getTime() >= deadline.getTime() - 2 * 3_600_000)
+  ) {
+    await tx.job.update({
+      data: { completedAt: input.now, status: "completed" },
+      where: { id: job.id },
+    });
+
+    return Result.succeed(null);
+  }
+
+  await tx.job.update({
+    data: { completedAt: input.now, leaseExpiresAt: null, status: "completed" },
+    where: { id: job.id },
+  });
+
+  return Result.succeed({
+    applicationSlug: offer.application.slug,
+    companyName: payload.value.companyName,
+    deadline: deadline.toISOString(),
+    kind: payload.value.kind,
+    offerSlug: offer.slug,
+    recipientEmail: offer.application.student.email,
+    recipientUserId: String(offer.application.student.id),
+    role: payload.value.role,
   });
 };
 
@@ -2367,16 +3674,37 @@ const applyBulkUpdates = async (
 const releaseBulkOffers = async (
   tx: TransactionClient,
   input: BulkInput,
-  offers: readonly { id: bigint }[]
+  offers: readonly { applicationId: bigint; id: bigint; slug: string }[]
 ) => {
   if (offers.length === 0) {
     return;
   }
 
+  const ids = offers.map((offer) => offer.id);
+
   await tx.offer.updateMany({
-    data: { respondedAt: input.now, status: "withdrawn" },
-    where: { id: { in: offers.map((offer) => offer.id) }, status: "pending" },
+    data: {
+      respondedAt: input.now,
+      resolvedById: toBigIntId(input.actor.userId),
+      status: "withdrawn",
+      withdrawnReason: "Application rejected in bulk",
+    },
+    where: { id: { in: ids }, status: "pending" },
   });
+  await tx.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: input.now,
+      decisionReason: "Application rejected",
+      status: "superseded",
+    },
+    where: { offerId: { in: ids }, status: "pending" },
+  });
+
+  await Promise.all(
+    offers.map(async (offer) => {
+      await cancelOfferReminderJobs(tx, offer.slug);
+    })
+  );
 };
 
 const bulkOutcomeFor = (
@@ -2779,15 +4107,59 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         async () => await compareApplicationsInTransaction(db, input)
       ),
 
-    respondOffer: (input) =>
-      Effect.gen(function* respondOfferEffect() {
-        const now = yield* DateTime.nowAsDate;
+    decideOfferExtension: (input) =>
+      dbResultCall(
+        "decide_offer_extension",
+        async () => await decideOfferExtensionInTransaction(db, input)
+      ),
 
-        return yield* dbResultCall(
-          "answer_offer",
-          async () => await respondOfferImpl(db, input, now)
-        );
-      }),
+    getApplicationOfferContext: (input) =>
+      dbResultCall(
+        "read_offer_context",
+        async () => await getApplicationOfferContextImpl(db, input)
+      ),
+
+    getOfferCompanyPdf: (input) =>
+      dbResultCall(
+        "read_offer_document",
+        async () => await getOfferCompanyPdfImpl(db, input)
+      ),
+
+    getOfferGateFacts: (input) =>
+      dbResultCall(
+        "read_offer",
+        async () => await getOfferGateFactsImpl(db, input)
+      ),
+
+    listDueOfferReminderJobs: (input) =>
+      dbResultCall(
+        "offer_reminders",
+        async () => await listDueOfferReminderJobsImpl(db, input)
+      ),
+
+    processOfferReminderJob: (input) =>
+      dbResultCall(
+        "offer_reminders",
+        async () => await processOfferReminderJobImpl(db, input)
+      ),
+
+    reissueOffer: (input) =>
+      dbResultCall(
+        "reissue_offer",
+        async () => await reissueOfferInTransaction(db, input)
+      ),
+
+    requestOfferExtension: (input) =>
+      dbResultCall(
+        "request_offer_extension",
+        async () => await requestOfferExtensionInTransaction(db, input)
+      ),
+
+    respondOffer: (input) =>
+      dbResultCall(
+        "answer_offer",
+        async () => await respondOfferImpl(db, input)
+      ),
 
     reviewApplication: (input) =>
       dbResultCall(
@@ -2864,7 +4236,13 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
     getStudentOfferDetail: (input) =>
       dbResultCall(
         "read_offer",
-        async () => await loadStudentOfferDetail(db, input.actor, input.offerId)
+        async () =>
+          await loadStudentOfferDetail(
+            db,
+            input.actor,
+            input.offerId,
+            input.now
+          )
       ),
 
     getStudentPublicKey: (input) =>
@@ -2984,6 +4362,22 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.bulkReviewApplications(input)),
     compareApplications: (input) =>
       runOnRepository((repo) => repo.compareApplications(input)),
+    decideOfferExtension: (input) =>
+      runOnRepository((repo) => repo.decideOfferExtension(input)),
+    getApplicationOfferContext: (input) =>
+      runOnRepository((repo) => repo.getApplicationOfferContext(input)),
+    getOfferCompanyPdf: (input) =>
+      runOnRepository((repo) => repo.getOfferCompanyPdf(input)),
+    getOfferGateFacts: (input) =>
+      runOnRepository((repo) => repo.getOfferGateFacts(input)),
+    listDueOfferReminderJobs: (input) =>
+      runOnRepository((repo) => repo.listDueOfferReminderJobs(input)),
+    processOfferReminderJob: (input) =>
+      runOnRepository((repo) => repo.processOfferReminderJob(input)),
+    reissueOffer: (input) =>
+      runOnRepository((repo) => repo.reissueOffer(input)),
+    requestOfferExtension: (input) =>
+      runOnRepository((repo) => repo.requestOfferExtension(input)),
     respondOffer: (input) =>
       runOnRepository((repo) => repo.respondOffer(input)),
     reviewApplication: (input) =>

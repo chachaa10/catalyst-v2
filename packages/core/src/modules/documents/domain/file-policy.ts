@@ -16,6 +16,7 @@ export const documentTypes = [
   "completion_form",
   "endorsement_letter",
   "company_acceptance",
+  "company_pdf",
   "statement_of_co_responsibility",
   "ojt_template",
   "narrative_report",
@@ -31,6 +32,7 @@ const scan = ["application/pdf", "image/jpeg", "image/png"] as const;
 export const fileTypesFor: Record<DocumentType, readonly string[]> = {
   business_license: scan,
   company_acceptance: scan,
+  company_pdf: pdf,
   completion_form: scan,
   cover_letter: pdf,
   endorsement_letter: scan,

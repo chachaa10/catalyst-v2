@@ -120,3 +120,52 @@ export const openIntake = (
 
 export const resultReasonLabel = (reason: string | null) =>
   reason === null || reason.length === 0 ? "Not eligible" : reason;
+
+const offerStatusLabels = new Map<string, string>([
+  ["accepted", "Accepted"],
+  ["declined", "Declined"],
+  ["expired", "Expired"],
+  ["pending", "Pending response"],
+  ["withdrawn", "Withdrawn"],
+]);
+
+const offerStatusTones = new Map<string, StatusTone>([
+  ["accepted", "success"],
+  ["declined", "neutral"],
+  ["expired", "warning"],
+  ["pending", "attention"],
+  ["withdrawn", "neutral"],
+]);
+
+export const offerStatusLabel = (status: string) =>
+  offerStatusLabels.get(status) ?? status.replaceAll("_", " ");
+
+export const offerStatusTone = (status: string) =>
+  offerStatusTones.get(status) ?? "neutral";
+
+export const manilaDateTimeInputValue = (value: string | null | undefined) => {
+  if (value === null || value === undefined || value.length === 0) {
+    return "";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    timeZone: "Asia/Manila",
+    year: "numeric",
+  }).formatToParts(date);
+
+  const part = (type: string) =>
+    parts.find((entry) => entry.type === type)?.value ?? "00";
+
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+};

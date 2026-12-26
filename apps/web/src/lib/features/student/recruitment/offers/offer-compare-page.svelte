@@ -50,7 +50,7 @@
 <div class="flex min-w-0 flex-col gap-5">
 	<PageHeader
 		title="Compare offers"
-		description="Compare up to three offers by role, location, schedule, allowance, expected start and response deadline."
+		description="Compare up to three offers by role, applied and offered location, schedule, allowance, expected start, exact response deadline and outcome."
 	>
 		<Button href="/student/applications?tab=offers" variant="outline">
 			<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
@@ -184,10 +184,39 @@
 						</tr>
 						<tr class="border-b border-border">
 							<th scope="row" class="sticky left-0 z-10 bg-card px-4 py-3 text-xs font-medium text-muted-foreground">
-								Location
+								Applied location
 							</th>
 							{#each data.offers as offer (offer.id)}
-								<td class="px-4 py-3 text-foreground">{offer.location}</td>
+								<td class="px-4 py-3 text-foreground">{offer.appliedLocation}</td>
+							{/each}
+						</tr>
+						<tr class="border-b border-border">
+							<th scope="row" class="sticky left-0 z-10 bg-card px-4 py-3 text-xs font-medium text-muted-foreground">
+								Offered location
+							</th>
+							{#each data.offers as offer (offer.id)}
+								<td class="px-4 py-3 text-foreground">
+									{offer.offeredLocation}
+									{#if offer.alternateLocation}
+										<span class="block text-xs text-muted-foreground">Alternate branch · separate consent required</span>
+									{/if}
+								</td>
+							{/each}
+						</tr>
+						<tr class="border-b border-border">
+							<th scope="row" class="sticky left-0 z-10 bg-card px-4 py-3 text-xs font-medium text-muted-foreground">
+								Outcome
+							</th>
+							{#each data.offers as offer (offer.id)}
+								<td class="px-4 py-3 text-foreground">
+									{offerStatusLabel(offer.status)}
+									{#if offer.withdrawnReason}
+										<span class="block text-xs text-muted-foreground">Reason: {offer.withdrawnReason}</span>
+									{/if}
+									{#if offer.declineReason}
+										<span class="block text-xs text-muted-foreground">Reason: {offer.declineReason}</span>
+									{/if}
+								</td>
 							{/each}
 						</tr>
 						<tr class="border-b border-border">

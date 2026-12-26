@@ -108,9 +108,25 @@ const applicationValidationCopy: Record<
     field: "offerIds",
     message: "One of the selected offers is not available to compare.",
   },
+  offer_alternate_branch_consent_required: {
+    field: "alternateBranchAcknowledged",
+    message: "Acknowledge the alternate location before accepting this offer.",
+  },
+  offer_branch_invalid: {
+    field: "branchId",
+    message: "Choose a workplace from this posting.",
+  },
   offer_deadline_future_required: {
     field: "responseDeadline",
     message: "Enter a response deadline in the future.",
+  },
+  offer_extension_deadline_invalid: {
+    field: "requestedUntil",
+    message: "Enter an extension deadline later than the current deadline.",
+  },
+  offer_pdf_invalid: {
+    field: "file",
+    message: "Attach a clean PDF uploaded for this offer.",
   },
   reason_too_long: {
     field: "reason",
@@ -193,6 +209,14 @@ const applicationConflictCopy: Record<
     "The application does not move to that state.",
   application_shortlist_transition_invalid:
     "The application does not return to shortlist.",
+  company_review_missing:
+    "The Company Auditor has not seen the company registration evidence.",
+  company_review_open:
+    "The Company Auditor is still reviewing the company registration.",
+  company_review_rejected:
+    "The Company Auditor rejected the company registration. Correct the evidence.",
+  company_review_returned:
+    "The Company Auditor returned the company registration. Correct the evidence.",
   company_suspended: "The school suspended recruitment for this company.",
   company_unavailable: "The company is no longer available.",
   company_vacant:
@@ -200,6 +224,16 @@ const applicationConflictCopy: Record<
   evidence_restricted:
     "The company needs to renew expired evidence before recruiting.",
   company_unverified: "The company is not verified for recruitment.",
+  membership_inactive:
+    "An active company membership is needed to act for the company.",
+  representative_review_missing:
+    "The Company Auditor has not seen this representative's authority.",
+  representative_review_open:
+    "The Company Auditor is still reviewing this representative's authority.",
+  representative_review_rejected:
+    "The Company Auditor rejected this representative's authority.",
+  representative_review_returned:
+    "The Company Auditor returned this representative's authority. Correct the evidence.",
   enrollment_required: "You must be enrolled in the active term.",
   file_not_ready_for_download: "The file is not ready for download.",
   file_not_ready_for_sharing: "The file is not ready for sharing.",
@@ -210,12 +244,16 @@ const applicationConflictCopy: Record<
   interview_reschedule_already_requested:
     "A reschedule request is already waiting for the employer.",
   offer_already_answered: "The offer was already answered.",
+  offer_already_issued: "The application already holds a pending offer.",
   offer_expired: "The offer expired.",
+  offer_extension_already_pending:
+    "An extension request is already waiting for the employer.",
+  offer_extension_not_pending: "This extension request is no longer open.",
   offer_no_longer_open: "The offer is no longer open.",
   offer_not_open: "The offer is not open.",
+  offer_reissue_invalid: "This offer cannot be reissued.",
   ongoing_placement_exists: "You already hold an ongoing placement.",
   posting_archived: "The posting is no longer open.",
-  posting_no_free_slot: "The posting holds no free slot.",
   posting_not_open: "The posting is not open.",
   posting_taken_down: "The posting is unavailable.",
   posting_program_mismatch: "This posting is for another program.",
@@ -231,9 +269,11 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   compare_applications: "Could not compare the applications.",
   compare_offers: "Could not compare the offers.",
   confirm_interview: "Could not confirm the interview.",
+  decide_offer_extension: "Could not decide the extension request.",
   discard_application_draft: "Could not discard the application draft.",
   expire_offers: "Could not expire the offers.",
   load_application_form: "Could not load the application form.",
+  offer_reminders: "Could not process the offer reminders.",
   posting_takedown: "Could not record the posting takedown.",
   preview_application: "Could not preview the application.",
   read_account_key: "Could not read your account key.",
@@ -242,12 +282,17 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   read_application_drafts: "Could not read your application drafts.",
   read_document: "Could not read the document.",
   read_offer: "Could not read the offer.",
+  read_offer_context: "Could not read the offer details.",
+  read_offer_document: "Could not read the offer document.",
   read_your_applications: "Could not read your applications.",
   read_your_documents: "Could not read your documents.",
   read_your_offers: "Could not read your offers.",
   record_interview: "Could not record the interview.",
   record_uploaded_file: "Could not record the uploaded file.",
+  reissue_offer: "Could not reissue the offer.",
   request_interview_time: "Could not request a new interview time.",
+  request_offer_extension: "Could not request the extension.",
+  run_offer_deadline_jobs: "Could not run the offer deadline jobs.",
   save_application_draft: "Could not save the application draft.",
   save_review: "Could not save the review.",
   send_offer: "Could not send the offer.",

@@ -2,7 +2,9 @@ import type {
   ApplicationDetail,
   ApplicationRow,
   OfferAcceptanceConfirmation,
+  OfferExtensionRequestView,
   OfferRow,
+  OfferTargetWarning,
 } from "@core/modules/applications/domain/application";
 import type {
   ApplicationOutcome,
@@ -146,9 +148,20 @@ export interface ExpiredOfferRecord extends ExpiredOfferResult {
   recipientUserId: string;
 }
 
+export interface OfferNoticeTarget {
+  readonly applicationSlug: string;
+  readonly companyName: string;
+  readonly offerSlug: string;
+  readonly recipientEmail: string;
+  readonly recipientUserId: string;
+  readonly responseDeadline: string;
+  readonly role: string;
+}
+
 export interface OfferResponseValue {
   application: ApplicationRow;
   confirmation: OfferAcceptanceConfirmation | null;
+  noticeTarget: OfferNoticeTarget | null;
   offer: OfferRow;
 }
 
@@ -163,4 +176,43 @@ export interface OfferMutationValue {
 
 export interface OfferMutationOutcome extends OfferMutationValue {
   readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly noticeTarget: OfferNoticeTarget | null;
+  readonly targetWarning: OfferTargetWarning | null;
+}
+
+export interface OfferExtensionMutationOutcome {
+  readonly application: ApplicationRow;
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly companyName: string;
+  readonly noticeTarget: OfferNoticeTarget | null;
+  readonly offer: OfferRow;
+  readonly request: OfferExtensionRequestView;
+}
+
+export interface OfferReminderJobRecord {
+  readonly applicationSlug: string;
+  readonly companyName: string;
+  readonly deadline: string;
+  readonly id: string;
+  readonly kind: string;
+  readonly offerSlug: string;
+  readonly recipientEmail: string;
+  readonly recipientUserId: string;
+  readonly role: string;
+}
+
+export interface OfferReminderNoticeRecord {
+  readonly applicationSlug: string;
+  readonly companyName: string;
+  readonly deadline: string;
+  readonly kind: string;
+  readonly offerSlug: string;
+  readonly recipientEmail: string;
+  readonly recipientUserId: string;
+  readonly role: string;
+}
+
+export interface OfferGateFacts {
+  readonly companySlug: string;
+  readonly offeredById: string;
 }

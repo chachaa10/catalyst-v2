@@ -88,6 +88,9 @@ model User {
   applicationDrafts                          ApplicationDraft[]           @relation("ApplicationDraft_student_id")
   applicationsDecidedBy                      Application[]               @relation("Application_decided_by_id")
   offers                                     Offer[]                     @relation("Offer_offered_by_id")
+  offersResolvedBy                           Offer[]                     @relation("Offer_resolved_by_id")
+  offerExtensionRequestsRequested            OfferExtensionRequest[]     @relation("OfferExtensionRequest_requested_by_id")
+  offerExtensionRequestsDecided              OfferExtensionRequest[]     @relation("OfferExtensionRequest_decided_by_id")
   externalPlacementRequestsStudent           ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_student_id")
   externalPlacementRequestsReviewedByAdviser ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_reviewed_by_adviser_id")
   externalPlacementRequestsReviewedByManager ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_reviewed_by_manager_id")
@@ -281,6 +284,7 @@ model File {
   announcementFiles          AnnouncementFile[]          @relation("AnnouncementFile_file_id")
   accountCorrectionRequests  AccountCorrectionRequest[]  @relation("AccountCorrectionRequest_evidence_file_id")
   threadMessageFiles         ThreadMessageFile[]         @relation("ThreadMessageFile_file_id")
+  offerCompanyPdfs           Offer[]                     @relation("Offer_company_pdf_file_id")
 
   @@index([uploadedById, createdAt], map: "files_uploaded_by_id_created_at_idx")
   @@map("files")

@@ -1,6 +1,7 @@
 import {
   acceptOfferAction,
   declineOfferAction,
+  requestOfferExtensionAction,
 } from "#lib/server/student/recruitment/offers/actions.server.ts";
 import { loadOfferDetailPageData } from "#lib/server/student/recruitment/offers/load.server.ts";
 
@@ -12,4 +13,5 @@ export const load = (async ({ locals, params }) =>
 export const actions = {
   acceptOffer: async (event) => await acceptOfferAction(event),
   declineOffer: async (event) => await declineOfferAction(event),
+  requestExtension: async (event) => await requestOfferExtensionAction(event),
 } satisfies Actions;
