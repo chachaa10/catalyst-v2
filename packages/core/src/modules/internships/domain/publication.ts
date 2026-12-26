@@ -28,6 +28,19 @@ export interface PostingBranchView {
   target: number;
 }
 
+export interface PostingApplicationRequirement {
+  instructions: string | null;
+  key: string;
+  label: string;
+}
+
+export const normalizeRequirementKey = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/gu, "_")
+    .replaceAll(/^_+|_+$/gu, "");
+
 export const draftDate = "1970-01-01";
 
 export const postingDateInManila = (now: Date) =>

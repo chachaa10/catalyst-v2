@@ -43,6 +43,7 @@ const databaseKeys = [
   "announcementFile",
   "announcementReceipt",
   "application",
+  "applicationDraft",
   "auditLog",
   "communicationThread",
   "company",

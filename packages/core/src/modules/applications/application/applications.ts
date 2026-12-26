@@ -143,8 +143,9 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
     branchId?: string | undefined;
     consent: boolean;
     coverNote?: string | null;
-    endorsementDocumentId: string;
+    endorsementDocumentId?: string | null | undefined;
     postingId: string;
+    requirementFiles?: Readonly<Record<string, string>> | undefined;
     resumeDocumentId: string;
     sharingAcknowledged?: boolean;
   }) {
@@ -166,11 +167,8 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
       );
     }
 
-    if (
-      input.resumeDocumentId.trim().length === 0 ||
-      input.endorsementDocumentId.trim().length === 0
-    ) {
-      return yield* applicationValidationError("documents_required");
+    if (input.resumeDocumentId.trim().length === 0) {
+      return yield* applicationValidationError("resume_document_missing");
     }
 
     const coverNote = input.coverNote?.trim() ?? "";
@@ -189,9 +187,10 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
           branchId: input.branchId,
           consent: true,
           coverNote: coverNote.length === 0 ? null : coverNote,
-          endorsementDocumentId: input.endorsementDocumentId.trim(),
+          endorsementDocumentId: input.endorsementDocumentId ?? null,
           now: yield* DateTime.nowAsDate,
           postingId: input.postingId.trim(),
+          requirementFiles: input.requirementFiles,
           resumeDocumentId: input.resumeDocumentId.trim(),
           sharingAcknowledged: true,
         });
@@ -206,6 +205,128 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
     );
   }
 );
+
+const requireStudentAction = (actor: Actor) =>
+  actor.role === "student"
+    ? Effect.void
+    : Effect.fail(applicationForbiddenError("student_account_only"));
+
+export const saveStudentApplicationDraft = Effect.fn(
+  "applications.saveStudentApplicationDraft"
+)(function* saveStudentApplicationDraft(input: {
+  actor: Actor;
+  branchId?: string | null | undefined;
+  coverNote?: string | null | undefined;
+  endorsementDocumentId?: string | null | undefined;
+  postingId: string;
+  requirementFiles?: Readonly<Record<string, string>> | undefined;
+  resumeDocumentId?: string | null | undefined;
+  step?: 1 | 2 | 3 | undefined;
+}) {
+  yield* requireStudentAction(input.actor);
+  yield* authorizeApplication({
+    action: "create",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  });
+
+  if ((input.coverNote?.length ?? 0) > coverNoteMaxLength) {
+    return yield* applicationValidationError("cover_note_too_long");
+  }
+
+  const repository = yield* ApplicationSubmissionPort;
+
+  return yield* inApplicationTransaction(
+    "save_application_draft",
+    repository.saveDraft({
+      actor: input.actor,
+      branchId: input.branchId,
+      coverNote: input.coverNote,
+      endorsementDocumentId: input.endorsementDocumentId,
+      postingId: input.postingId,
+      requirementFiles: input.requirementFiles,
+      resumeDocumentId: input.resumeDocumentId,
+      step: input.step,
+    })
+  );
+});
+
+export const discardStudentApplicationDraft = Effect.fn(
+  "applications.discardStudentApplicationDraft"
+)(function* discardStudentApplicationDraft(input: {
+  actor: Actor;
+  postingId: string;
+}) {
+  yield* requireStudentAction(input.actor);
+  yield* authorizeApplication({
+    action: "create",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  });
+  const repository = yield* ApplicationSubmissionPort;
+
+  return yield* inApplicationTransaction(
+    "discard_application_draft",
+    repository.discardDraft({ actor: input.actor, postingId: input.postingId })
+  );
+});
+
+export const listStudentApplicationDrafts = Effect.fn(
+  "applications.listStudentApplicationDrafts"
+)(function* listStudentApplicationDrafts(input: { actor: Actor }) {
+  yield* requireStudentAction(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "application",
+    targetType: "application",
+  });
+  const repository = yield* ApplicationSubmissionPort;
+
+  return yield* inApplicationTransaction(
+    "read_application_drafts",
+    repository.listStudentApplicationDrafts({ actor: input.actor })
+  );
+});
+
+export const previewStudentApplication = Effect.fn(
+  "applications.previewStudentApplication"
+)(function* previewStudentApplication(input: {
+  actor: Actor;
+  branchId?: string | null | undefined;
+  coverNote?: string | null | undefined;
+  endorsementDocumentId?: string | null | undefined;
+  postingId: string;
+  requirementFiles?: Readonly<Record<string, string>> | undefined;
+  resumeDocumentId?: string | null | undefined;
+}) {
+  yield* requireStudentAction(input.actor);
+  yield* authorizeApplication({
+    action: "create",
+    actor: input.actor,
+    resource: "application",
+    targetId: input.postingId,
+    targetType: "application",
+  });
+  const repository = yield* ApplicationSubmissionPort;
+
+  return yield* inApplicationTransaction(
+    "preview_application",
+    repository.previewStudentApplication({
+      actor: input.actor,
+      branchId: input.branchId,
+      coverNote: input.coverNote,
+      endorsementDocumentId: input.endorsementDocumentId,
+      postingId: input.postingId,
+      requirementFiles: input.requirementFiles,
+      resumeDocumentId: input.resumeDocumentId,
+    })
+  );
+});
 
 export const withdrawApplication = Effect.fn(
   "applications.withdrawApplication"
@@ -923,7 +1044,7 @@ export const recordStudentDocumentUpload = Effect.fn(
   mimeType: string;
   sizeBytes: number;
   storageKey: string;
-  type: "endorsement_letter" | "resume";
+  type: "endorsement_letter" | "other" | "resume";
 }) {
   yield* requireStudentAccount(input.actor);
   yield* authorizeApplication({

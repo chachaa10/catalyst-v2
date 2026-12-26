@@ -206,6 +206,7 @@
           <CardHeader><h2 class="text-lg font-semibold">Private draft</h2></CardHeader>
           <CardContent>
             <PublicationDraft
+              applicationRequirements={data.publicationOptions.applicationRequirements}
               {posting}
               locations={data.publicationOptions.locations}
               skills={data.publicationOptions.skills}

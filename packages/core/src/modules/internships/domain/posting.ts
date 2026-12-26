@@ -4,7 +4,11 @@ import type {
   PostingTakedownStatus,
   WorkMode,
 } from "./posting-policy";
-import type { AllowanceCategory, PostingBranchView } from "./publication";
+import type {
+  AllowanceCategory,
+  PostingApplicationRequirement,
+  PostingBranchView,
+} from "./publication";
 
 export interface PostingRow {
   applicationCount: number;
@@ -53,6 +57,7 @@ export interface PostingDetail extends PostingRow {
     | {
         allowanceCategory: AllowanceCategory | null;
         allowReapply: boolean;
+        applicationRequirements: readonly PostingApplicationRequirement[];
         branches: readonly PostingBranchView[];
         deadline: string;
         department: string | null;

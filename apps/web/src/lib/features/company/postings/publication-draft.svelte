@@ -14,6 +14,7 @@
   import { settle } from "#lib/settle.ts";
 
   interface Props {
+    applicationRequirements?: readonly { instructions: string | null; key: string; label: string }[];
     locations: readonly CompanyLocationOption[];
     programs: readonly ProgramOption[];
     posting: PostingDetail;
@@ -22,7 +23,7 @@
     onEdit: () => void;
   }
 
-  let { locations, programs, posting, skills, preview, onEdit }: Props = $props();
+  let { applicationRequirements = [], locations, programs, posting, skills, preview, onEdit }: Props = $props();
   let draft = $derived(posting.publication);
   let formElement: HTMLFormElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +138,24 @@
       </Label>
     {/each}
   </fieldset>
+
+  {#if applicationRequirements.length > 0}
+    <fieldset class="grid gap-2">
+      <legend class="mb-1 font-medium">Additional school-approved application files</legend>
+      <p class="text-sm text-muted-foreground">The school requires a résumé and applies its endorsement setting. Select extra items from the school catalog. Later changes preserve submitted application versions.</p>
+      {#each applicationRequirements as requirement (requirement.key)}
+        <Label class="flex gap-2">
+          <Checkbox
+            name="requirement"
+            value={requirement.key}
+            checked={draft?.applicationRequirements?.some((item) => item.key === requirement.key) ?? false}
+            onCheckedChange={queueSave}
+          />
+          {requirement.label}
+        </Label>
+      {/each}
+    </fieldset>
+  {/if}
 
   {#if skills.length > 0}
     <details class="grid gap-2">

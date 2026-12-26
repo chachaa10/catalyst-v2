@@ -26,7 +26,7 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
-	import { formatStudentDateTime } from "#lib/features/student/format.ts";
+	import { formatStudentDate, formatStudentDateTime } from "#lib/features/student/format.ts";
 
 	import type { StudentApplicationEvent } from "@catalyst-v2/core/applications";
 
@@ -162,7 +162,7 @@
 	<div class="flex flex-col gap-5">
 		<PageHeader
 			title={application.postingTitle}
-			description={`${application.companyName} · Submitted ${formatStudentDateTime(application.submittedAt)}`}
+			description={`${application.companyName}${application.branchName ? ` · ${application.branchName}` : ""} · Submitted ${formatStudentDateTime(application.submittedAt)}`}
 		>
 			<Button href="/student/applications" variant="outline">
 				<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
@@ -512,6 +512,70 @@
 			</section>
 		{/if}
 
+		{#if application.submittedTerms !== null}
+			{@const terms = application.submittedTerms}
+			<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="submitted-terms-heading">
+				<h2 id="submitted-terms-heading" class="text-base font-semibold text-foreground">
+					Submitted terms and selected branch
+				</h2>
+				<p class="mt-1 text-sm text-muted-foreground">
+					These are the shared terms and workplace saved when you submitted this attempt. Later posting corrections do not alter them.
+				</p>
+				<dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+					<div>
+						<dt class="text-xs text-muted-foreground">Employer and role</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{terms.companyName} — {terms.title}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Selected branch</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{terms.branchName ?? terms.location}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Application deadline</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{formatStudentDate(terms.deadline)} Philippine time</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Expected start</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{formatStudentDate(terms.expectedStartDate)}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Work arrangement</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{terms.workArrangement}</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-muted-foreground">Program</dt>
+						<dd class="mt-0.5 font-medium text-foreground">{terms.programLabel}</dd>
+					</div>
+					<div class="sm:col-span-2">
+						<dt class="text-xs text-muted-foreground">Shared description</dt>
+						<dd class="mt-0.5 whitespace-pre-line text-foreground">{terms.description}</dd>
+					</div>
+					{#if terms.responsibilities}
+						<div class="sm:col-span-2">
+							<dt class="text-xs text-muted-foreground">Responsibilities</dt>
+							<dd class="mt-0.5 whitespace-pre-line text-foreground">{terms.responsibilities}</dd>
+						</div>
+					{/if}
+					{#if terms.qualifications}
+						<div class="sm:col-span-2">
+							<dt class="text-xs text-muted-foreground">Qualifications</dt>
+							<dd class="mt-0.5 whitespace-pre-line text-foreground">{terms.qualifications}</dd>
+						</div>
+					{/if}
+					{#if terms.applicationRequirements.length > 0}
+						<div class="sm:col-span-2">
+							<dt class="text-xs text-muted-foreground">Posting document requirements</dt>
+							<dd class="mt-0.5 flex flex-wrap gap-1.5">
+								{#each terms.applicationRequirements as requirement (requirement.key)}
+									<Badge variant="secondary">{requirement.label}</Badge>
+								{/each}
+							</dd>
+						</div>
+					{/if}
+				</dl>
+			</section>
+		{/if}
+
 		<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="documents-heading">
 			<h2 id="documents-heading" class="text-base font-semibold text-foreground">
 				Submitted documents and message
@@ -520,44 +584,26 @@
 				These are the exact versions the employer received. Later library changes do not alter them.
 			</p>
 			<ul class="mt-4 flex flex-col gap-3">
-				<li class="rounded-lg border border-border bg-background p-3">
-					<p class="flex items-center gap-2 text-sm font-medium text-foreground">
-						<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
-						Résumé
-					</p>
-					{#if application.resume}
-						<p class="mt-1 break-all text-sm text-foreground">{application.resume.fileName}</p>
+				{#each application.submittedDocuments as document (document.id + document.kind)}
+					<li class="rounded-lg border border-border bg-background p-3">
+						<p class="flex items-center gap-2 text-sm font-medium text-foreground">
+							<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
+							{document.label}
+						</p>
+						<p class="mt-1 break-all text-sm text-foreground">{document.fileName}</p>
 						<p class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
 							<HugeiconsIcon icon={Clock01Icon} class="size-3.5" aria-hidden="true" />
-							Uploaded {formatStudentDateTime(application.resume.uploadedAt)}
+							Uploaded {formatStudentDateTime(document.uploadedAt)}
 						</p>
-						<Button href={application.resume.downloadHref} variant="outline" size="sm" class="mt-2 min-h-9">
-							Download submitted résumé
+						<Button href={document.downloadHref} variant="outline" size="sm" class="mt-2 min-h-9">
+							Download submitted {document.label.toLowerCase()}
 						</Button>
-					{:else}
-						<p class="mt-1 text-sm text-muted-foreground">No résumé snapshot is recorded.</p>
-					{/if}
-				</li>
-				<li class="rounded-lg border border-border bg-background p-3">
-					<p class="flex items-center gap-2 text-sm font-medium text-foreground">
-						<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
-						Endorsement letter
-					</p>
-					{#if application.endorsement}
-						<p class="mt-1 break-all text-sm text-foreground">{application.endorsement.fileName}</p>
-						<p class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-							<HugeiconsIcon icon={Clock01Icon} class="size-3.5" aria-hidden="true" />
-							Uploaded {formatStudentDateTime(application.endorsement.uploadedAt)}
-						</p>
-						<Button href={application.endorsement.downloadHref} variant="outline" size="sm" class="mt-2 min-h-9">
-							Download submitted endorsement letter
-						</Button>
-					{:else}
-						<p class="mt-1 text-sm text-muted-foreground">
-							No endorsement snapshot is recorded in the audit trail.
-						</p>
-					{/if}
-				</li>
+					</li>
+				{:else}
+					<li class="rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground">
+						No submitted document snapshot is recorded.
+					</li>
+				{/each}
 			</ul>
 
 			<Separator class="my-4" />

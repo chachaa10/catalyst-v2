@@ -42,6 +42,10 @@ const applicationValidationCopy: Record<
   ApplicationValidationReason,
   { readonly field?: string; readonly message: string }
 > = {
+  branch_required: {
+    field: "branchId",
+    message: "Choose an accepting workplace for this application.",
+  },
   consent_required: {
     field: "consent",
     message:
@@ -96,6 +100,10 @@ const applicationValidationCopy: Record<
   reason_too_long: {
     field: "reason",
     message: "Keep the reason to 500 characters or fewer.",
+  },
+  requirement_document_missing: {
+    field: "requirementFiles",
+    message: "Choose every supporting document required by this posting.",
   },
   reason_too_short: {
     field: "reason",
@@ -202,12 +210,15 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   authorize: "Could not check permissions.",
   compare_offers: "Could not compare the offers.",
   confirm_interview: "Could not confirm the interview.",
+  discard_application_draft: "Could not discard the application draft.",
   expire_offers: "Could not expire the offers.",
   load_application_form: "Could not load the application form.",
   posting_takedown: "Could not record the posting takedown.",
+  preview_application: "Could not preview the application.",
   read_account_key: "Could not read your account key.",
   read_application: "Could not read the application.",
   read_applications: "Could not read the applications.",
+  read_application_drafts: "Could not read your application drafts.",
   read_document: "Could not read the document.",
   read_offer: "Could not read the offer.",
   read_your_applications: "Could not read your applications.",
@@ -216,6 +227,7 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   record_interview: "Could not record the interview.",
   record_uploaded_file: "Could not record the uploaded file.",
   request_interview_time: "Could not request a new interview time.",
+  save_application_draft: "Could not save the application draft.",
   save_review: "Could not save the review.",
   send_offer: "Could not send the offer.",
   submit_application: "Could not submit the application.",

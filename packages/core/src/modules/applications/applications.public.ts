@@ -27,6 +27,7 @@ export {
   applyToPosting,
   compareStudentOffers,
   confirmInterviewAttendance,
+  discardStudentApplicationDraft,
   expireOffers,
   getApplication,
   getStudentApplicationDetail,
@@ -35,13 +36,16 @@ export {
   getStudentOfferDetail,
   getStudentPublicKey,
   listApplications,
+  listStudentApplicationDrafts,
   listStudentApplications,
   listStudentDocuments,
   listStudentOffers,
+  previewStudentApplication,
   recordStudentDocumentUpload,
   requestInterviewReschedule,
   respondToOffer,
   reviewApplication,
+  saveStudentApplicationDraft,
   scheduleInterview,
   sendOffer,
   withdrawApplication,
@@ -54,7 +58,11 @@ export type { ApplicationReviewPortContract } from "./application/ports/applicat
 
 export { ApplicationSubmissionPort } from "./application/ports/application-submission-port";
 
-export type { ApplicationSubmissionPortContract } from "./application/ports/application-submission-port";
+export type {
+  ApplicationDraftInput,
+  ApplicationPreviewInput,
+  ApplicationSubmissionPortContract,
+} from "./application/ports/application-submission-port";
 
 export { OfferManagementPort } from "./application/ports/offer-management-port";
 
@@ -84,17 +92,25 @@ export type {
 export type {
   ApplicationDetail,
   ApplicationRow,
+  ApplicationRequirementKind,
   OfferAcceptanceConfirmation,
   OfferAcceptancePreview,
   OfferRow,
   StudentApplicationDetail,
+  StudentApplicationDraft,
   StudentApplicationEvent,
   StudentApplicationListItem,
+  StudentApplicationPreview,
+  StudentApplicationPreviewDocument,
+  StudentApplicationRequirement,
   StudentApplicationStatus,
+  StudentApplicationTerms,
   StudentApplyApplicant,
   StudentApplyBlockerCode,
+  StudentApplyBranch,
   StudentApplyContext,
   StudentApplyPosting,
+  StudentApplyRecipient,
   StudentDocumentBlocker,
   StudentDocumentLibrary,
   StudentDocumentRef,
@@ -105,6 +121,11 @@ export type {
   StudentReapplyState,
   StudentSubmittedDocument,
 } from "./domain/application";
+
+export {
+  applicationChecklistFor,
+  requirementDocumentIdFor,
+} from "./domain/application-checklist";
 
 export type {
   ApplicationStatus,
@@ -138,6 +159,7 @@ export {
   applicationListQuerySchema,
   compareOffersSchema,
   confirmInterviewSchema,
+  discardApplicationDraftSchema,
   expireOffersSchema,
   applicationStatusSchema,
   applySchema,
@@ -146,6 +168,7 @@ export {
   requestInterviewRescheduleSchema,
   respondOfferSchema,
   reviewApplicationSchema,
+  saveApplicationDraftSchema,
   scheduleInterviewSchema,
   sendOfferSchema,
   uploadApplyDocumentSchema,
@@ -155,6 +178,7 @@ export {
 
 export type {
   ApplicationListQuery,
+  DiscardApplicationDraftPayload,
   ExpireOffersPayload,
   ApplyPayload,
   CompareOffersPayload,
@@ -162,6 +186,7 @@ export type {
   RequestInterviewReschedulePayload,
   RespondOfferPayload,
   ReviewApplicationPayload,
+  SaveApplicationDraftPayload,
   ScheduleInterviewPayload,
   SendOfferPayload,
   UploadApplyDocumentPayload,

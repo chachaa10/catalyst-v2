@@ -1,4 +1,4 @@
-export type DocumentKind = "resume" | "endorsement_letter";
+export type DocumentKind = "resume" | "endorsement_letter" | "other";
 
 export const formatFileSize = (bytes: number | null | undefined) => {
   if (

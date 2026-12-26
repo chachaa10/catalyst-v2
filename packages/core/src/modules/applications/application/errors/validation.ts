@@ -4,6 +4,8 @@ export type ApplicationValidationReason =
   | "consent_required"
   | "sharing_acknowledgment_required"
   | "documents_required"
+  | "requirement_document_missing"
+  | "branch_required"
   | "cover_note_too_long"
   | "review_status_invalid"
   | "interview_time_invalid"

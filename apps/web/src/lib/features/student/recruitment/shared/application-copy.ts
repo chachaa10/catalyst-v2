@@ -147,6 +147,12 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
     nextStep:
       "Upload a PDF, JPG or PNG endorsement letter in step 2 or from your documents.",
   },
+  missing_requirement: {
+    actionLabel: "Open documents",
+    message: "You have no supporting document on file for this posting yet.",
+    nextStep:
+      "Upload a PDF, JPG or PNG supporting document in step 2 or from your documents.",
+  },
   missing_resume: {
     actionLabel: "Open documents",
     message: "You have no résumé on file yet.",

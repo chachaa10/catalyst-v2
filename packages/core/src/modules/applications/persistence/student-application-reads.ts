@@ -4,9 +4,13 @@ import {
   applicationValidationError,
 } from "@core/modules/applications/application/application-errors";
 import type {
+  StudentApplicationPreview,
+  StudentApplicationPreviewDocument,
+  StudentApplyContext,
   StudentInterviewSummary,
   StudentOfferRow,
 } from "@core/modules/applications/domain/application";
+import { requirementDocumentIdFor } from "@core/modules/applications/domain/application-checklist";
 import {
   notApplicableReapplyStateFor,
   postingOpenProblemFor,
@@ -21,6 +25,7 @@ import { Result } from "effect";
 
 import {
   buildInterviewSummary,
+  snapshotDocumentIds,
   sortStudentOfferRows,
   studentApplicationDetailFor,
   toApplicationDocumentResponse,
@@ -46,6 +51,10 @@ import {
   uploadAuditRowSchema,
 } from "./application-row-schemas";
 import { metadataOf, nestedRecord, stringField } from "./application-values";
+import {
+  endorsementRequiredFor,
+  loadStudentApplicationDraft,
+} from "./student-application-drafts";
 import { buildOfferPreview } from "./student-offer-actions";
 import {
   activeEnrollmentFor,
@@ -185,7 +194,7 @@ export const loadStudentDocuments = async (
 
   const refOf = (
     file: (typeof usable)[number],
-    type: "resume" | "endorsement_letter"
+    type: "endorsement_letter" | "other" | "resume"
   ) => ({
     fileName: file.originalFilename,
     id: file.slug,
@@ -217,7 +226,12 @@ export const loadStudentDocuments = async (
     .filter((file) => types.get(file.slug) === "endorsement_letter")
     .map((file) => refOf(file, "endorsement_letter"));
 
-  return Result.succeed({ endorsements, resumes });
+  const others = usable
+    .filter((file) => types.get(file.slug) === "other")
+    .map((file) => refOf(file, "other"))
+    .toSorted((left, right) => right.uploadedAt.localeCompare(left.uploadedAt));
+
+  return Result.succeed({ endorsements, others, resumes });
 };
 
 type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema> | null;
@@ -594,6 +608,8 @@ export const loadStudentApplyContext = async (
     existingApplication,
     priorAttempt,
     decodedDocuments,
+    decodedDraft,
+    endorsementRequired,
   ] = await Promise.all([
     client.user.findUnique({
       select: {
@@ -633,6 +649,11 @@ export const loadStudentApplyContext = async (
       },
     }),
     loadStudentDocuments(client, actor),
+    loadStudentApplicationDraft(client, {
+      postingId: String(posting.id),
+      studentId,
+    }),
+    endorsementRequiredFor(client),
   ]);
 
   if (Result.isFailure(decodedActiveEnrollment)) {
@@ -651,6 +672,10 @@ export const loadStudentApplyContext = async (
     return Result.fail(decodedDocuments.failure);
   }
 
+  if (Result.isFailure(decodedDraft)) {
+    return Result.fail(decodedDraft.failure);
+  }
+
   const activeEnrollment = decodedActiveEnrollment.success;
   const latestEnrollment = decodedLatestEnrollment.success;
   const placement = decodedPlacement.success;
@@ -659,8 +684,11 @@ export const loadStudentApplyContext = async (
   return toStudentApplyContext({
     activeEnrollment,
     documents,
+    draft: decodedDraft.success,
+    endorsementRequired,
     existingApplication,
     latestEnrollment,
+    now,
     placement,
     posting,
     priorAttempt,
@@ -668,6 +696,154 @@ export const loadStudentApplyContext = async (
     skillRows,
     user,
   });
+};
+
+interface PreviewInput {
+  branchId?: string | null | undefined;
+  coverNote?: string | null | undefined;
+  endorsementDocumentId?: string | null | undefined;
+  postingId: string;
+  requirementFiles?: Readonly<Record<string, string>> | undefined;
+  resumeDocumentId?: string | null | undefined;
+}
+
+const previewSelectionFor = (
+  input: PreviewInput,
+  context: StudentApplyContext
+) => ({
+  endorsementDocumentId:
+    input.endorsementDocumentId === undefined
+      ? context.draft?.endorsementDocumentId
+      : input.endorsementDocumentId,
+  requirementFiles: input.requirementFiles ?? context.draft?.requirementFiles,
+  resumeDocumentId:
+    input.resumeDocumentId === undefined
+      ? (context.draft?.resumeDocumentId ?? context.defaultResumeId)
+      : input.resumeDocumentId,
+});
+
+const previewDocumentOptionsFor = (
+  context: StudentApplyContext,
+  requirement: StudentApplyContext["checklist"][number]
+) => {
+  if (requirement.kind === "resume") {
+    return context.documents.resumes;
+  }
+
+  if (requirement.kind === "endorsement_letter") {
+    return context.documents.endorsements;
+  }
+
+  return context.documents.others;
+};
+
+const previewDocumentsFor = (
+  context: StudentApplyContext,
+  selection: ReturnType<typeof previewSelectionFor>
+) =>
+  context.checklist.map((requirement) => {
+    const documentId = requirementDocumentIdFor(requirement, selection);
+
+    const document =
+      documentId === null
+        ? null
+        : (previewDocumentOptionsFor(context, requirement).find(
+            (item) => item.id === documentId
+          ) ?? null);
+
+    return {
+      document,
+      requirement,
+      satisfied: document !== null,
+    } satisfies StudentApplicationPreviewDocument;
+  });
+
+const previewTermsFor = (
+  context: StudentApplyContext,
+  branch: StudentApplyContext["branches"][number] | null
+) =>
+  ({
+    allowanceCategory: context.posting.allowanceCategory,
+    allowanceCentavos: context.posting.allowanceCentavos,
+    allowanceContext: context.posting.allowanceContext,
+    applicationRequirements: context.posting.applicationRequirements,
+    branchId: branch?.id ?? null,
+    branchName: branch?.address ?? null,
+    companyName: context.posting.companyName,
+    companySlug: context.posting.companySlug,
+    deadline: context.posting.deadline,
+    description: context.posting.description,
+    eligibleAllPrograms: context.posting.eligibleAllPrograms,
+    expectedStartDate: context.posting.expectedStartDate,
+    location: branch?.address ?? context.posting.location,
+    programLabel: context.posting.programLabel,
+    qualifications: context.posting.qualifications,
+    responsibilities: context.posting.responsibilities,
+    schedule: context.posting.schedule,
+    title: context.posting.title,
+    workArrangement: context.posting.workArrangement,
+  }) satisfies StudentApplicationPreview["terms"];
+
+export const loadStudentApplicationPreview = async (
+  client: TransactionClient,
+  actor: Actor,
+  input: PreviewInput
+) => {
+  const contextResult = await loadStudentApplyContext(
+    client,
+    actor,
+    input.postingId
+  );
+
+  if (Result.isFailure(contextResult)) {
+    return Result.fail(contextResult.failure);
+  }
+
+  const context = contextResult.success;
+
+  const branchId =
+    input.branchId === undefined
+      ? (context.draft?.branchId ?? null)
+      : input.branchId;
+
+  const branch = context.posting.branchBased
+    ? (context.branches.find((item) => item.id === branchId) ?? null)
+    : null;
+
+  const selection = previewSelectionFor(input, context);
+  const documents = previewDocumentsFor(context, selection);
+
+  const branchReady =
+    !context.posting.branchBased || (branch !== null && branch.accepting);
+
+  const ready =
+    context.blocked.length === 0 &&
+    branchReady &&
+    documents.every((item) => item.satisfied);
+
+  const coverNote = (
+    input.coverNote === undefined
+      ? (context.draft?.coverNote ?? "")
+      : (input.coverNote ?? "")
+  ).trim();
+
+  return Result.succeed({
+    applicant: context.applicant,
+    blocked: context.blocked,
+    branch,
+    branches: context.branches,
+    checklist: context.checklist,
+    contacts: {
+      email: context.applicant.email,
+      phone: context.applicant.phone,
+    },
+    coverNote,
+    documents,
+    posting: context.posting,
+    ready,
+    recipient: context.recipient,
+    terms: previewTermsFor(context, branch),
+  } satisfies StudentApplicationPreview);
 };
 
 export const loadStudentApplicationDocument = async (
@@ -679,6 +855,7 @@ export const loadStudentApplicationDocument = async (
 
   const recordInput = await client.application.findFirst({
     select: {
+      documentsSnapshot: true,
       id: true,
       resumeFile: { select: { slug: true } },
       slug: true,
@@ -724,7 +901,7 @@ export const loadStudentApplicationDocument = async (
   const submitRow = decodedSubmitRow.success;
 
   const docs = nestedRecord(metadataOf(submitRow?.newValues), "documents");
-  const allowed = new Set<string>();
+  const allowed = snapshotDocumentIds(record.documentsSnapshot);
 
   if (record.resumeFile !== null) {
     allowed.add(record.resumeFile.slug);

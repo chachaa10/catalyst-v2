@@ -1,4 +1,3 @@
-import { postingIntakeLastDay } from "@core/modules/internships/internships.public";
 import type {
   ApplicationStatus as DbApplicationStatus,
   OfferStatus as DbOfferStatus,
@@ -9,10 +8,13 @@ import type {
   ApplicationRow,
   OfferRow,
   StudentApplicationDetail,
+  StudentApplicationDraft,
   StudentApplicationEvent,
   StudentApplicationListItem,
   StudentApplyBlockerCode,
   StudentApplyContext,
+  StudentApplicationRequirement,
+  StudentApplicationTerms,
   StudentDocumentBlocker,
   StudentDocumentLibrary,
   StudentInterviewSummary,
@@ -22,6 +24,7 @@ import type {
   StudentReapplyState,
   StudentSubmittedDocument,
 } from "@core/modules/applications/domain/application";
+import { applicationChecklistFor } from "@core/modules/applications/domain/application-checklist";
 import {
   consentText,
   sharingAcknowledgmentText,
@@ -32,12 +35,17 @@ import {
   eligibilityProblemReasonsFor,
   nextActorFor,
 } from "@core/modules/applications/domain/application-rules";
+import {
+  postingIntakeLastDay,
+  postingIntakeProblem,
+} from "@core/modules/internships/internships.public";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { Schema } from "effect";
-import { Predicate, Result } from "effect";
+import { Option, Predicate, Result, Schema } from "effect";
 
 import {
+  applicationDocumentsSnapshotSchema,
   applicationRecordSchema,
+  applicationTermsSnapshotSchema,
   auditWithActorSchema,
   enrollmentRecordSchema,
   offerRowSourceSchema,
@@ -135,7 +143,28 @@ export const offerStatusToDomain = (status: DbOfferStatus) => {
 };
 
 export const applicationSelect = {
+  acknowledgedAt: true,
+  acknowledgmentText: true,
+  acknowledgmentVersion: true,
   appliedAt: true,
+  branch: {
+    select: {
+      id: true,
+      location: { select: { address: true } },
+    },
+  },
+  branchId: true,
+  coverNote: true,
+  documentsSnapshot: true,
+  endorsementFile: {
+    select: {
+      createdAt: true,
+      id: true,
+      originalFilename: true,
+      slug: true,
+    },
+  },
+  endorsementFileId: true,
   enrollment: {
     select: {
       program: { select: { abbreviation: true } },
@@ -172,6 +201,7 @@ export const applicationSelect = {
   status: true,
   student: { select: { name: true } },
   studentId: true,
+  termsSnapshot: true,
 } as const satisfies Prisma.ApplicationSelect;
 
 export type ApplicationRecord = Prisma.ApplicationGetPayload<{
@@ -201,30 +231,62 @@ const nextStepFor = (record: ApplicationRecord) => {
   };
 };
 
+export const termsSnapshotOf = (value: Prisma.JsonValue | null) =>
+  Option.getOrNull(
+    Schema.decodeUnknownOption(applicationTermsSnapshotSchema)(value)
+  ) satisfies StudentApplicationTerms | null;
+
+const snapshotEntriesOf = (value: Prisma.JsonValue | null) =>
+  Option.getOrNull(
+    Schema.decodeUnknownOption(applicationDocumentsSnapshotSchema)(value)
+  )?.entries ?? [];
+
+export const submittedDocumentsFromSnapshot = (
+  value: Prisma.JsonValue | null,
+  applicationSlug: string
+) =>
+  snapshotEntriesOf(value).map(
+    (entry) =>
+      ({
+        downloadHref: `/student/applications/${applicationSlug}/documents/${entry.documentId}`,
+        fileName: entry.fileName,
+        id: entry.documentId,
+        kind: entry.kind,
+        label: entry.label,
+        requirementKey: entry.requirementKey,
+        uploadedAt: entry.uploadedAt,
+      }) satisfies StudentSubmittedDocument
+  );
+
+export const snapshotDocumentIds = (value: Prisma.JsonValue | null) =>
+  new Set(snapshotEntriesOf(value).map((entry) => entry.documentId));
+
+const rowFromRecord = (record: ApplicationRecord) => {
+  const [offer] = record.offers;
+  const nextStep = nextStepFor(record);
+  const terms = termsSnapshotOf(record.termsSnapshot);
+
+  return {
+    applicationId: record.slug,
+    companyName: terms?.companyName ?? record.posting.company.registeredName,
+    nextStepAt: nextStep.at,
+    nextStepNote: nextStep.note,
+    offerDeadline: offer?.expiresAt?.toISOString() ?? null,
+    offerStatus: offer === undefined ? null : offerStatusToDomain(offer.status),
+    postingId: record.posting.slug,
+    postingTitle: terms?.title ?? record.posting.positionTitle,
+    programCode: programCodeFor(record),
+    status: applicationStatusToDomain(record.status),
+    studentName: record.student.name,
+    submittedAt: record.appliedAt.toISOString(),
+    yearLevel: record.enrollment?.yearLevel ?? 0,
+  } satisfies ApplicationRow;
+};
+
 export const toRow = (recordInput: ApplicationRecord) =>
   Result.map(
     decodeRowResult(applicationRecordSchema, recordInput),
-    (record) => {
-      const [offer] = record.offers;
-      const nextStep = nextStepFor(record);
-
-      return {
-        applicationId: record.slug,
-        companyName: record.posting.company.registeredName,
-        nextStepAt: nextStep.at,
-        nextStepNote: nextStep.note,
-        offerDeadline: offer?.expiresAt?.toISOString() ?? null,
-        offerStatus:
-          offer === undefined ? null : offerStatusToDomain(offer.status),
-        postingId: record.posting.slug,
-        postingTitle: record.posting.positionTitle,
-        programCode: programCodeFor(record),
-        status: applicationStatusToDomain(record.status),
-        studentName: record.student.name,
-        submittedAt: record.appliedAt.toISOString(),
-        yearLevel: record.enrollment?.yearLevel ?? 0,
-      } satisfies ApplicationRow;
-    }
+    rowFromRecord
   );
 
 export const toDetail = (recordInput: ApplicationRecord) =>
@@ -232,18 +294,34 @@ export const toDetail = (recordInput: ApplicationRecord) =>
     decodeRowResult(applicationRecordSchema, recordInput),
     (record) => {
       const [offer] = record.offers;
+      const terms = termsSnapshotOf(record.termsSnapshot);
+
+      const submittedDocuments = submittedDocumentsFromSnapshot(
+        record.documentsSnapshot,
+        record.slug
+      );
 
       return Result.map(
         toRow(record),
         (row) =>
           ({
             ...row,
+            branchName:
+              terms?.branchName ?? record.branch?.location.address ?? null,
             consentAt: record.appliedAt.toISOString(),
-            endorsementDocumentId: null,
+            coverNote: record.coverNote,
+            endorsementDocumentId:
+              submittedDocuments.find(
+                (document) => document.kind === "endorsement_letter"
+              )?.id ??
+              record.endorsementFile?.slug ??
+              null,
             interview: null,
             offerId: offer?.slug ?? null,
             rejectionReason: record.rejectionReason,
             resumeDocumentId: record.resumeFile?.slug ?? "",
+            submittedDocuments,
+            submittedTerms: terms,
           }) satisfies ApplicationDetail
       );
     }
@@ -380,7 +458,12 @@ export const buildInterviewSummary = (rowInputs: AuditWithActor[]) =>
     }
   );
 
-export const allowanceContextFor = (posting: StudentPostingRecord) =>
+export const allowanceContextFor = (posting: {
+  description: string;
+  qualifications: string | null;
+  responsibilities: string | null;
+  schedule: string | null;
+}) =>
   [
     posting.description,
     posting.responsibilities ?? "",
@@ -429,6 +512,34 @@ const listNextStepFor = (input: {
   return { at, note: null };
 };
 
+const studentListIdentityFor = (record: StudentApplicationRecord) => {
+  const terms = termsSnapshotOf(record.termsSnapshot);
+
+  const branchName =
+    terms?.branchName ?? record.branch?.location.address ?? null;
+
+  return {
+    branchName,
+    companyName: terms?.companyName ?? record.posting.company.registeredName,
+    location: branchName ?? terms?.location ?? record.posting.location,
+    postingTitle: terms?.title ?? record.posting.positionTitle,
+  };
+};
+
+const studentListOfferFor = (record: StudentApplicationRecord) => {
+  const pendingOffer = record.offers.find(
+    (offer) => offer.status === "pending"
+  );
+
+  const [latestOffer] = record.offers;
+
+  return {
+    latestOffer,
+    pendingOffer,
+    pendingOfferDeadline: pendingOffer?.expiresAt?.toISOString() ?? null,
+  };
+};
+
 export const toStudentApplicationListItem = (input: {
   interview: StudentInterviewSummary | null;
   postingVisible: boolean;
@@ -440,44 +551,38 @@ export const toStudentApplicationListItem = (input: {
   return Result.map(
     decodeRowResult(studentApplicationRecordSchema, input.record),
     (record) => {
-      const pendingOffer = record.offers.find(
-        (offer) => offer.status === "pending"
-      );
-
-      const [latestOffer] = record.offers;
-
-      const pendingOfferDeadline =
-        pendingOffer?.expiresAt?.toISOString() ?? null;
-
+      const offer = studentListOfferFor(record);
+      const identity = studentListIdentityFor(record);
       const interviewActive = interviewActiveFor(record.status, interview);
 
       const nextStep = listNextStepFor({
-        hasPendingOffer: pendingOffer !== undefined,
+        hasPendingOffer: offer.pendingOffer !== undefined,
         interviewActive,
         interviewScheduledAt: interview?.scheduledAt ?? null,
-        pendingOfferDeadline,
+        pendingOfferDeadline: offer.pendingOfferDeadline,
       });
 
       return {
         applicationId: record.slug,
+        branchName: identity.branchName,
         canWithdraw: canWithdrawApplicationStatus(record.status),
-        companyName: record.posting.company.registeredName,
+        companyName: identity.companyName,
         companySlug: record.posting.company.slug,
         interview,
-        location: record.posting.location,
+        location: identity.location,
         nextActor: nextActorFor({
           dbStatus: record.status,
           interview,
         }),
         nextStepAt: nextStep.at,
         nextStepNote: nextStep.note,
-        offerDeadline: pendingOfferDeadline,
-        offerId: latestOffer?.slug ?? null,
-        offerStatus: latestOffer?.status ?? null,
-        pendingOfferId: pendingOffer?.slug ?? null,
+        offerDeadline: offer.pendingOfferDeadline,
+        offerId: offer.latestOffer?.slug ?? null,
+        offerStatus: offer.latestOffer?.status ?? null,
+        pendingOfferId: offer.pendingOffer?.slug ?? null,
         postingClosed: !input.postingVisible,
         postingSlug: record.posting.slug,
-        postingTitle: record.posting.positionTitle,
+        postingTitle: identity.postingTitle,
         postingVisible: input.postingVisible,
         programCode: studentProgramCode(record),
         programName: studentProgramName(record),
@@ -871,7 +976,9 @@ export const placementConfirmationFor = (
 export const documentFromMetadata = (
   value: Prisma.JsonObject | null,
   applicationSlug: string,
-  fallbackUploadedAt: string
+  fallbackUploadedAt: string,
+  kind: StudentSubmittedDocument["kind"],
+  label: string
 ) => {
   if (value === null) {
     return null;
@@ -887,6 +994,9 @@ export const documentFromMetadata = (
     downloadHref: `/student/applications/${applicationSlug}/documents/${id}`,
     fileName: stringField(value, "fileName") ?? "Document",
     id,
+    kind,
+    label,
+    requirementKey: null,
     uploadedAt: stringField(value, "uploadedAt") ?? fallbackUploadedAt,
   } satisfies StudentSubmittedDocument;
 };
@@ -944,7 +1054,10 @@ export const sortStudentOfferRows = (rows: StudentOfferRow[]) =>
     return right.createdAt.localeCompare(left.createdAt);
   });
 
-export const postingProgramLabelFor = (posting: StudentPostingRecord) => {
+export const postingProgramLabelFor = (posting: {
+  eligibleAllPrograms: boolean;
+  postingPrograms: readonly { program: { abbreviation: string } }[];
+}) => {
   if (posting.eligibleAllPrograms) {
     return "All programs";
   }
@@ -961,12 +1074,15 @@ export const postingProgramLabelFor = (posting: StudentPostingRecord) => {
 const resumeDocumentFor = (record: StudentApplicationRecord) =>
   record.resumeFile === null
     ? null
-    : {
+    : ({
         downloadHref: `/student/applications/${record.slug}/documents/${record.resumeFile.slug}`,
         fileName: record.resumeFile.originalFilename,
         id: record.resumeFile.slug,
+        kind: "resume",
+        label: "Résumé",
+        requirementKey: null,
         uploadedAt: record.resumeFile.createdAt.toISOString(),
-      };
+      } satisfies StudentSubmittedDocument);
 
 const submitFactsFor = (
   applicationAudits: AuditWithActor[],
@@ -981,19 +1097,24 @@ const submitFactsFor = (
   const appliedAt = record.appliedAt.toISOString();
 
   const acknowledged =
+    record.acknowledgedAt !== null ||
     submitMeta?.["sharingAcknowledged"] === true ||
     submitMeta?.["sharingAcknowledged"] === "true";
 
   return {
-    acknowledgedAt: acknowledged
-      ? (stringField(submitMeta, "acknowledgedAt") ??
-        submitRow?.createdAt.toISOString() ??
-        appliedAt)
-      : null,
-    acknowledgmentText: acknowledged
-      ? (stringField(submitMeta, "acknowledgmentText") ??
-        sharingAcknowledgmentText)
-      : null,
+    acknowledgedAt:
+      record.acknowledgedAt?.toISOString() ??
+      (acknowledged
+        ? (stringField(submitMeta, "acknowledgedAt") ??
+          submitRow?.createdAt.toISOString() ??
+          appliedAt)
+        : null),
+    acknowledgmentText:
+      record.acknowledgmentText ??
+      (acknowledged
+        ? (stringField(submitMeta, "acknowledgmentText") ??
+          sharingAcknowledgmentText)
+        : null),
     consentAt:
       stringField(submitMeta, "consentAt") ??
       submitRow?.createdAt.toISOString() ??
@@ -1003,7 +1124,9 @@ const submitFactsFor = (
     endorsement: documentFromMetadata(
       nestedRecord(submitDocs, "endorsement"),
       record.slug,
-      appliedAt
+      appliedAt,
+      "endorsement_letter",
+      "Endorsement letter"
     ),
   };
 };
@@ -1127,23 +1250,58 @@ export const studentApplicationDetailFor = (input: {
           );
 
           const facts = submitFactsFor(applicationAudits, record);
+          const terms = termsSnapshotOf(record.termsSnapshot);
+
+          const snapshotDocuments = submittedDocumentsFromSnapshot(
+            record.documentsSnapshot,
+            record.slug
+          );
+
+          const resume =
+            snapshotDocuments.find((document) => document.kind === "resume") ??
+            resumeDocumentFor(record);
+
+          const endorsement =
+            snapshotDocuments.find(
+              (document) => document.kind === "endorsement_letter"
+            ) ?? facts.endorsement;
+
+          const submittedDocuments =
+            snapshotDocuments.length > 0
+              ? snapshotDocuments
+              : [resume, endorsement].filter(
+                  (document): document is StudentSubmittedDocument =>
+                    document !== null
+                );
+
+          const branchName =
+            terms?.branchName ??
+            record.branch?.location.address ??
+            base.branchName;
 
           return Result.succeed({
             ...base,
             ...facts,
+            branchName,
+            endorsement,
             interview,
             interviewActions: interviewActionsFor(record.status, interview),
+            location: branchName ?? terms?.location ?? base.location,
             offer: latestOfferSummaryFor(latestOffer),
             pendingOfferId: pendingOffer?.slug ?? null,
             placementConfirmation,
             postingClosed: !input.postingVisible,
-            postingExpectedStartDate: dateOnly(
-              record.posting.expectedStartDate
-            ),
+            postingExpectedStartDate:
+              terms?.expectedStartDate ??
+              dateOnly(record.posting.expectedStartDate),
+            postingTitle: terms?.title ?? base.postingTitle,
             postingVisible: input.postingVisible,
-            postingWorkArrangement: record.posting.workArrangement,
+            postingWorkArrangement:
+              terms?.workArrangement ?? record.posting.workArrangement,
             rejectionReason: record.rejectionReason,
-            resume: resumeDocumentFor(record),
+            resume,
+            submittedDocuments,
+            submittedTerms: terms,
             timeline,
           } satisfies StudentApplicationDetail);
         }
@@ -1219,10 +1377,16 @@ const eligibilityBlockersFor = (input: {
   return blocked;
 };
 
-const documentWarningsFor = (documents: StudentDocumentLibrary) => {
+const documentWarningsFor = (
+  documents: StudentDocumentLibrary,
+  checklist: readonly StudentApplicationRequirement[]
+) => {
   const warnings: StudentDocumentBlocker[] = [];
 
-  if (documents.resumes.length === 0) {
+  if (
+    checklist.some((item) => item.kind === "resume") &&
+    documents.resumes.length === 0
+  ) {
     warnings.push(
       blockedProblemOf({
         code: "missing_resume",
@@ -1231,10 +1395,25 @@ const documentWarningsFor = (documents: StudentDocumentLibrary) => {
     );
   }
 
-  if (documents.endorsements.length === 0) {
+  if (
+    checklist.some((item) => item.kind === "endorsement_letter") &&
+    documents.endorsements.length === 0
+  ) {
     warnings.push(
       blockedProblemOf({
         code: "missing_endorsement",
+        href: "/student/documents",
+      })
+    );
+  }
+
+  if (
+    checklist.some((item) => item.kind === "additional_document") &&
+    documents.others.length === 0
+  ) {
+    warnings.push(
+      blockedProblemOf({
+        code: "missing_requirement",
         href: "/student/documents",
       })
     );
@@ -1245,11 +1424,14 @@ const documentWarningsFor = (documents: StudentDocumentLibrary) => {
 
 const postingFactsFor = (posting: StudentPostingFacts) =>
   ({
+    allowanceCategory: posting.allowanceCategory,
     allowanceCentavos:
       posting.allowanceCentavos === null
         ? null
         : Number(posting.allowanceCentavos),
     allowanceContext: allowanceContextFor(posting),
+    applicationRequirements: posting.applicationRequirements ?? [],
+    branchBased: posting.branchBased,
     companyIndustry: posting.company.industry,
     companyName: posting.company.registeredName,
     companySlug: posting.company.slug,
@@ -1305,11 +1487,65 @@ const defaultResumeIdFor = (documents: StudentDocumentLibrary) =>
   documents.resumes[0]?.id ??
   null;
 
+export const postingBranchesFor = (posting: StudentPostingFacts, now: Date) =>
+  posting.branches.map((branch) => ({
+    accepting:
+      branch.closedAt === null &&
+      postingIntakeProblem(posting, now, String(branch.id)) === null,
+    address: branch.location.address,
+    closedAt: branch.closedAt?.toISOString() ?? null,
+    closeReason: branch.closeReason,
+    id: String(branch.id),
+    target: branch.target,
+  }));
+
+export const recipientForPosting = (posting: StudentPostingFacts) =>
+  ({
+    address: posting.company.address,
+    companyName: posting.company.registeredName,
+    contactEmail: posting.company.contactEmail,
+    contactPhone: posting.company.contactPhone,
+    representativeName:
+      posting.company.companyRepresentatives[0]?.fullName ?? null,
+  }) satisfies StudentApplyContext["recipient"];
+
+export const termsSnapshotFor = (
+  posting: StudentPostingFacts,
+  branch: StudentPostingFacts["branches"][number] | null
+) =>
+  ({
+    allowanceCategory: posting.allowanceCategory,
+    allowanceCentavos:
+      posting.allowanceCentavos === null
+        ? null
+        : Number(posting.allowanceCentavos),
+    allowanceContext: allowanceContextFor(posting),
+    applicationRequirements: posting.applicationRequirements ?? [],
+    branchId: branch === null ? null : String(branch.id),
+    branchName: branch?.location.address ?? null,
+    companyName: posting.company.registeredName,
+    companySlug: posting.company.slug,
+    deadline: postingIntakeLastDay(posting.deadline),
+    description: posting.description,
+    eligibleAllPrograms: posting.eligibleAllPrograms,
+    expectedStartDate: dateOnly(posting.expectedStartDate),
+    location: branch?.location.address ?? posting.location,
+    programLabel: postingProgramLabelFor(posting),
+    qualifications: posting.qualifications,
+    responsibilities: posting.responsibilities,
+    schedule: posting.schedule,
+    title: posting.positionTitle,
+    workArrangement: posting.workArrangement,
+  }) satisfies StudentApplicationTerms;
+
 export const toStudentApplyContext = (input: {
   activeEnrollment: EnrollmentRecord | null;
   documents: StudentDocumentLibrary;
+  draft: StudentApplicationDraft | null;
+  endorsementRequired: boolean;
   existingApplication: { slug: string } | null;
   latestEnrollment: EnrollmentRecord | null;
+  now: Date;
   placement: { id: bigint; slug: string; status: string } | null;
   posting: StudentPostingRecord;
   priorAttempt: { slug: string; status: string } | null;
@@ -1363,7 +1599,25 @@ export const toStudentApplyContext = (input: {
         }),
       ];
 
-      const warnings = documentWarningsFor(input.documents);
+      const checklist = applicationChecklistFor({
+        endorsementRequired: input.endorsementRequired,
+        postingRequirements: posting.applicationRequirements ?? [],
+      });
+
+      const warnings = documentWarningsFor(input.documents, checklist);
+      const branches = postingBranchesFor(posting, input.now);
+
+      const draftResumeId = input.documents.resumes.some(
+        (document) => document.id === input.draft?.resumeDocumentId
+      )
+        ? (input.draft?.resumeDocumentId ?? null)
+        : null;
+
+      const draftEndorsementId = input.documents.endorsements.some(
+        (document) => document.id === input.draft?.endorsementDocumentId
+      )
+        ? (input.draft?.endorsementDocumentId ?? null)
+        : null;
 
       return Result.succeed({
         applicant: applicantFor({
@@ -1374,11 +1628,17 @@ export const toStudentApplyContext = (input: {
           user: input.user,
         }),
         blocked,
-        defaultEndorsementId: input.documents.endorsements[0]?.id ?? null,
-        defaultResumeId: defaultResumeIdFor(input.documents),
+        branches,
+        checklist,
+        defaultEndorsementId:
+          draftEndorsementId ?? input.documents.endorsements[0]?.id ?? null,
+        defaultResumeId: draftResumeId ?? defaultResumeIdFor(input.documents),
         documents: input.documents,
+        draft: input.draft,
+        endorsementRequired: input.endorsementRequired,
         existingApplicationSlug: input.existingApplication?.slug ?? null,
         posting: postingFactsFor(posting),
+        recipient: recipientForPosting(posting),
         warnings,
       } satisfies StudentApplyContext);
     }

@@ -30,8 +30,10 @@ import type { DocumentKind } from './view.ts';
 		description: string;
 		documentType: DocumentKind;
 		documents: StudentDocumentRef[];
+		idPrefix?: string;
 		legend: string;
 		onChange?: (() => void) | undefined;
+		onSelect?: ((value: string) => void) | undefined;
 		onUploaded: (document: StudentDocumentRef) => void;
 		selected?: string;
 		uploadHint: string;
@@ -44,13 +46,17 @@ import type { DocumentKind } from './view.ts';
 		description,
 		documentType,
 		documents,
+		idPrefix,
 		legend,
 		onChange,
+		onSelect,
 		onUploaded,
 		selected = $bindable(""),
 		uploadHint,
 		uploadLabel
 	}: Props = $props();
+
+	const prefix = $derived(idPrefix ?? documentType);
 
 	let uploading = $state(false);
 	let uploadError = $state<string | null>(null);
@@ -74,6 +80,7 @@ import type { DocumentKind } from './view.ts';
 				if (document !== null) {
 					onUploaded(document);
 					selected = document.id;
+					onSelect?.(document.id);
 					uploadNotice = `Added ${document.fileName}.`;
 					uploadForm?.reset();
 					uploadInputKey += 1;
@@ -117,7 +124,10 @@ import type { DocumentKind } from './view.ts';
 		<RadioGroup.Root
 			bind:value={selected}
 			class="gap-2"
-			onValueChange={() => onChange?.()}
+			onValueChange={(value) => {
+				onSelect?.(value);
+				onChange?.();
+			}}
 		>
 			{#each documents as document (document.id)}
 				<Field.Field
@@ -125,12 +135,12 @@ import type { DocumentKind } from './view.ts';
 					class="items-start rounded-lg border border-border bg-background p-3"
 				>
 					<RadioGroup.Item
-						id={`${documentType}-${document.id}`}
+						id={`${prefix}-${document.id}`}
 						value={document.id}
 						class="mt-0.5"
 					/>
 					<Field.FieldLabel
-						for={`${documentType}-${document.id}`}
+						for={`${prefix}-${document.id}`}
 						class="min-w-0 flex-1 flex-col items-start gap-0.5 font-normal"
 					>
 						<span class="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
@@ -159,20 +169,20 @@ import type { DocumentKind } from './view.ts';
 	>
 		<input type="hidden" name="documentType" value={documentType} />
 		<Field.Field data-invalid={uploadError !== null}>
-			<Field.FieldLabel for={`upload-${documentType}-${uploadInputKey}`}>
+			<Field.FieldLabel for={`upload-${prefix}-${uploadInputKey}`}>
 				{uploadLabel} (optional)
 			</Field.FieldLabel>
 			{#key uploadInputKey}
 				<Input
-					id={`upload-${documentType}-${uploadInputKey}`}
+					id={`upload-${prefix}-${uploadInputKey}`}
 					name="file"
 					type="file"
 					{accept}
 					aria-invalid={uploadError !== null}
-					aria-describedby={`upload-${documentType}-help`}
+					aria-describedby={`upload-${prefix}-help`}
 				/>
 			{/key}
-			<Field.FieldDescription id={`upload-${documentType}-help`}>
+			<Field.FieldDescription id={`upload-${prefix}-help`}>
 				{uploadHint}
 			</Field.FieldDescription>
 			{#if uploadError}

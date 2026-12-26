@@ -3,9 +3,13 @@ import { randomUUID } from "node:crypto";
 import {
   applySchema,
   applyToPosting,
+  discardApplicationDraftSchema,
+  discardStudentApplicationDraft,
   listStudentDocuments,
   recordStudentDocumentUpload,
   resumeMaxBytes,
+  saveApplicationDraftSchema,
+  saveStudentApplicationDraft,
   uploadApplyDocumentSchema,
 } from "@catalyst-v2/core/applications";
 import type { StudentDocumentRef } from "@catalyst-v2/core/applications";
@@ -28,12 +32,16 @@ import { requireStudent } from "#lib/server/student/session.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 const labels = {
+  branchId: "workplace",
   coverNote: "message",
-  documentType: "Choose résumé or endorsement letter before uploading.",
+  documentType:
+    "Choose a résumé, endorsement letter or supporting document before uploading.",
   endorsementDocumentId: "endorsement letter",
   postingId: "internship",
+  requirementFiles: "supporting documents",
   resumeDocumentId: "résumé",
   sharingAcknowledged: "sharing acknowledgment",
+  step: "application step",
 } as const;
 
 const formText = (formData: FormData, key: string, fallback = "") => {
@@ -232,9 +240,11 @@ export const uploadApplyDocumentAction = async ({
   const library = await runServerEffect(listStudentDocuments({ actor }));
 
   const found = library.ok
-    ? [...library.value.resumes, ...library.value.endorsements].find(
-        (document) => document.id === uploaded.value.documentId
-      )
+    ? [
+        ...library.value.resumes,
+        ...library.value.endorsements,
+        ...library.value.others,
+      ].find((document) => document.id === uploaded.value.documentId)
     : undefined;
 
   const document: StudentDocumentRef = found ?? {
@@ -247,6 +257,96 @@ export const uploadApplyDocumentAction = async ({
   };
 
   return { document, uploadedType: documentType };
+};
+
+const optionalText = (formData: FormData, key: string) => {
+  const value = formText(formData, key);
+
+  return value.length === 0 ? undefined : value;
+};
+
+const requirementFilesFrom = (formData: FormData) => {
+  const files: Record<string, string> = {};
+
+  for (const [name, value] of formData.entries()) {
+    if (name.startsWith("requirementFile:") && !(value instanceof File)) {
+      const trimmed = value.trim();
+
+      if (trimmed.length > 0) {
+        files[name.slice("requirementFile:".length)] = trimmed;
+      }
+    }
+  }
+
+  return Object.keys(files).length === 0 ? undefined : files;
+};
+
+export const saveDraftAction = async ({ locals, request }: ActionInput) => {
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
+  const postingId = formText(formData, "postingId");
+  const coverNote = formText(formData, "coverNote");
+  const stepText = formText(formData, "step", "1");
+  let step: 1 | 2 | 3 = 1;
+
+  if (stepText === "2") {
+    step = 2;
+  } else if (stepText === "3") {
+    step = 3;
+  }
+
+  const candidate = {
+    branchId: optionalText(formData, "branchId"),
+    coverNote,
+    endorsementDocumentId: optionalText(formData, "endorsementDocumentId"),
+    postingId,
+    requirementFiles: requirementFilesFrom(formData),
+    resumeDocumentId: optionalText(formData, "resumeDocumentId"),
+    step,
+  };
+
+  const decoded = await decodeWith(saveApplicationDraftSchema, candidate);
+
+  if (!decoded.ok) {
+    return decoded.response;
+  }
+
+  const result = await runServerEffect(
+    saveStudentApplicationDraft({
+      actor,
+      ...decoded.value,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  return { draft: result.value, ok: true };
+};
+
+export const discardDraftAction = async ({ locals, request }: ActionInput) => {
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
+  const candidate = { postingId: formText(formData, "postingId") };
+  const decoded = await decodeWith(discardApplicationDraftSchema, candidate);
+
+  if (!decoded.ok) {
+    return decoded.response;
+  }
+
+  const result = await runServerEffect(
+    discardStudentApplicationDraft({
+      actor,
+      postingId: decoded.value.postingId,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  return { ok: true };
 };
 
 export const submitApplicationAction = async ({
@@ -264,10 +364,12 @@ export const submitApplicationAction = async ({
     formText(formData, "sharingAcknowledged") === "true";
 
   const candidate = {
+    branchId: optionalText(formData, "branchId"),
     consent,
     coverNote: formText(formData, "coverNote"),
     endorsementDocumentId: formText(formData, "endorsementDocumentId"),
     postingId,
+    requirementFiles: requirementFilesFrom(formData),
     resumeDocumentId: formText(formData, "resumeDocumentId"),
     sharingAcknowledged,
   };
@@ -305,10 +407,12 @@ export const submitApplicationAction = async ({
   const result = await runServerEffect(
     applyToPosting({
       actor,
+      branchId: decoded.value.branchId,
       consent: true,
       coverNote: decoded.value.coverNote ?? null,
-      endorsementDocumentId: decoded.value.endorsementDocumentId,
+      endorsementDocumentId: decoded.value.endorsementDocumentId ?? null,
       postingId,
+      requirementFiles: decoded.value.requirementFiles,
       resumeDocumentId: decoded.value.resumeDocumentId,
       sharingAcknowledged: true,
     })

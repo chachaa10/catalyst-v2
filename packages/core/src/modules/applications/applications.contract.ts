@@ -14,15 +14,21 @@ export const offerStatusSchema = Schema.Literals(offerStatuses);
 export const interviewModeSchema = Schema.Literals(interviewModes);
 
 export const applySchema = Schema.Struct({
+  branchId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
   consent: Schema.Literal(true),
   coverNote: Schema.optional(
     Schema.String.pipe(Schema.check(Schema.isMaxLength(coverNoteMaxLength)))
   ),
-  endorsementDocumentId: Schema.String.pipe(
-    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  endorsementDocumentId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
   ),
   postingId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  requirementFiles: Schema.optional(
+    Schema.Record(Schema.String, Schema.String)
   ),
   resumeDocumentId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
@@ -30,8 +36,38 @@ export const applySchema = Schema.Struct({
   sharingAcknowledged: Schema.Literal(true),
 });
 
+export const saveApplicationDraftSchema = Schema.Struct({
+  branchId: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(160))
+    )
+  ),
+  coverNote: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(coverNoteMaxLength)))
+  ),
+  endorsementDocumentId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
+  ),
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  requirementFiles: Schema.optional(
+    Schema.Record(Schema.String, Schema.String)
+  ),
+  resumeDocumentId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isMaxLength(160)))
+  ),
+  step: Schema.Literals([1, 2, 3]),
+});
+
+export const discardApplicationDraftSchema = Schema.Struct({
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
 export const uploadApplyDocumentSchema = Schema.Struct({
-  documentType: Schema.Literals(["resume", "endorsement_letter"]),
+  documentType: Schema.Literals(["other", "resume", "endorsement_letter"]),
 });
 
 export const withdrawApplicationSchema = Schema.Struct({
@@ -145,6 +181,14 @@ export const applicationListQuerySchema = Schema.Struct({
 });
 
 export type ApplyPayload = Schema.Schema.Type<typeof applySchema>;
+
+export type SaveApplicationDraftPayload = Schema.Schema.Type<
+  typeof saveApplicationDraftSchema
+>;
+
+export type DiscardApplicationDraftPayload = Schema.Schema.Type<
+  typeof discardApplicationDraftSchema
+>;
 
 export type UploadApplyDocumentPayload = Schema.Schema.Type<
   typeof uploadApplyDocumentSchema

@@ -3,6 +3,7 @@ import { Data } from "effect";
 export type InternshipValidationReason =
   | "choose_distinct_registered_locations"
   | "choose_an_allowance_category"
+  | "choose_approved_application_requirements"
   | "choose_company_programs"
   | "choose_distinct_posting_skills"
   | "enter_a_future_publication_time"

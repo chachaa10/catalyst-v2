@@ -134,7 +134,28 @@ const applicationPostingSchema = Schema.Struct({
 });
 
 export const applicationRecordSchema = Schema.Struct({
+  acknowledgedAt: Schema.NullOr(Schema.Date),
+  acknowledgmentText: Schema.NullOr(Schema.String),
+  acknowledgmentVersion: Schema.NullOr(Schema.String),
   appliedAt: Schema.Date,
+  branch: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.BigInt,
+      location: Schema.Struct({ address: Schema.String }),
+    })
+  ),
+  branchId: Schema.NullOr(Schema.BigInt),
+  coverNote: Schema.NullOr(Schema.String),
+  documentsSnapshot: Schema.NullOr(jsonObjectSchema),
+  endorsementFile: Schema.NullOr(
+    Schema.Struct({
+      createdAt: Schema.Date,
+      id: Schema.BigInt,
+      originalFilename: Schema.String,
+      slug: Schema.String,
+    })
+  ),
+  endorsementFileId: Schema.NullOr(Schema.BigInt),
   enrollment: Schema.NullOr(applicationEnrollmentSchema),
   enrollmentId: Schema.NullOr(Schema.BigInt),
   id: Schema.BigInt,
@@ -147,6 +168,7 @@ export const applicationRecordSchema = Schema.Struct({
   status: applicationDatabaseStatusSchema,
   student: Schema.Struct({ name: Schema.String }),
   studentId: Schema.BigInt,
+  termsSnapshot: Schema.NullOr(jsonObjectSchema),
 });
 
 export const offerRecordSchema = Schema.Struct({
@@ -169,17 +191,41 @@ export const offerRecordSchema = Schema.Struct({
   status: offerDatabaseStatusSchema,
 });
 
+const allowanceCategorySchema = Schema.NullOr(
+  Schema.Literals(["with_allowance", "without_allowance", "to_be_discussed"])
+);
+
 export const studentPostingRecordSchema = Schema.Struct({
-  branches: array(
-    Schema.Struct({ id: Schema.BigInt, closedAt: Schema.NullOr(Schema.Date), closeReason: Schema.NullOr(Schema.String) })
+  applicationRequirements: Schema.NullOr(
+    array(
+      Schema.Struct({
+        instructions: Schema.NullOr(Schema.String),
+        key: Schema.String,
+        label: Schema.String,
+      })
+    )
   ),
+  branches: array(
+    Schema.Struct({
+      closedAt: Schema.NullOr(Schema.Date),
+      closeReason: Schema.NullOr(Schema.String),
+      id: Schema.BigInt,
+      location: Schema.Struct({ address: Schema.String }),
+      target: Schema.Finite,
+    })
+  ),
+  allowanceCategory: allowanceCategorySchema,
   allowanceCentavos: Schema.NullOr(Schema.BigInt),
   allowReapply: Schema.Boolean,
   archivedAt: Schema.NullOr(Schema.Date),
   availableSlots: Schema.Finite,
+  branchBased: Schema.Boolean,
   company: Schema.Struct({
     address: Schema.String,
     archivedAt: Schema.NullOr(Schema.Date),
+    companyRepresentatives: array(Schema.Struct({ fullName: Schema.String })),
+    contactEmail: Schema.String,
+    contactPhone: Schema.String,
     description: Schema.NullOr(Schema.String),
     employerUserId: Schema.NullOr(Schema.BigInt),
     evidenceObligations: array(
@@ -203,6 +249,7 @@ export const studentPostingRecordSchema = Schema.Struct({
   }),
   companyId: Schema.BigInt,
   deadline: Schema.Date,
+  department: Schema.NullOr(Schema.String),
   description: Schema.String,
   eligibleAllPrograms: Schema.Boolean,
   expectedStartDate: Schema.NullOr(Schema.Date),
@@ -254,9 +301,29 @@ export const enrollmentRecordSchema = Schema.Struct({
 });
 
 export const studentApplicationRecordSchema = Schema.Struct({
+  acknowledgedAt: Schema.NullOr(Schema.Date),
+  acknowledgmentText: Schema.NullOr(Schema.String),
+  acknowledgmentVersion: Schema.NullOr(Schema.String),
   appliedAt: Schema.Date,
+  branch: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.BigInt,
+      location: Schema.Struct({ address: Schema.String }),
+    })
+  ),
+  branchId: Schema.NullOr(Schema.BigInt),
   coverNote: Schema.NullOr(Schema.String),
   decidedAt: Schema.NullOr(Schema.Date),
+  documentsSnapshot: Schema.NullOr(jsonObjectSchema),
+  endorsementFile: Schema.NullOr(
+    Schema.Struct({
+      createdAt: Schema.Date,
+      id: Schema.BigInt,
+      originalFilename: Schema.String,
+      slug: Schema.String,
+    })
+  ),
+  endorsementFileId: Schema.NullOr(Schema.BigInt),
   enrollment: Schema.NullOr(enrollmentRecordSchema),
   enrollmentId: Schema.NullOr(Schema.BigInt),
   id: Schema.BigInt,
@@ -306,6 +373,7 @@ export const studentApplicationRecordSchema = Schema.Struct({
     surname: Schema.String,
   }),
   studentId: Schema.BigInt,
+  termsSnapshot: Schema.NullOr(jsonObjectSchema),
 });
 
 export const studentOfferRecordSchema = Schema.Struct({
@@ -370,6 +438,7 @@ export const interviewApplicationRowSchema = Schema.Struct({
 });
 
 export const studentApplicationDocumentRowSchema = Schema.Struct({
+  documentsSnapshot: Schema.NullOr(jsonObjectSchema),
   id: Schema.BigInt,
   resumeFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
   slug: Schema.String,
@@ -387,6 +456,80 @@ export const adviserAssignmentScopeSchema = Schema.Struct({
   programId: Schema.NullOr(Schema.BigInt),
   sectionId: Schema.NullOr(Schema.BigInt),
   yearLevel: Schema.NullOr(Schema.Finite),
+});
+
+export const applicationTermsSnapshotSchema = Schema.Struct({
+  allowanceCategory: Schema.NullOr(Schema.String),
+  allowanceCentavos: Schema.NullOr(Schema.Finite),
+  allowanceContext: Schema.String,
+  applicationRequirements: array(
+    Schema.Struct({
+      instructions: Schema.NullOr(Schema.String),
+      key: Schema.String,
+      label: Schema.String,
+    })
+  ),
+  branchId: Schema.NullOr(Schema.String),
+  branchName: Schema.NullOr(Schema.String),
+  companyName: Schema.String,
+  companySlug: Schema.String,
+  deadline: Schema.String,
+  description: Schema.String,
+  eligibleAllPrograms: Schema.Boolean,
+  expectedStartDate: Schema.NullOr(Schema.String),
+  location: Schema.String,
+  programLabel: Schema.String,
+  qualifications: Schema.NullOr(Schema.String),
+  responsibilities: Schema.NullOr(Schema.String),
+  schedule: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  workArrangement: Schema.String,
+});
+
+export const applicationSubmittedDocumentSchema = Schema.Struct({
+  documentId: Schema.String,
+  fileName: Schema.String,
+  key: Schema.String,
+  kind: Schema.Literals([
+    "resume",
+    "endorsement_letter",
+    "additional_document",
+  ]),
+  label: Schema.String,
+  requirementKey: Schema.NullOr(Schema.String),
+  uploadedAt: Schema.String,
+});
+
+export const applicationDocumentsSnapshotSchema = Schema.Struct({
+  entries: array(applicationSubmittedDocumentSchema),
+});
+
+export const applicationDraftRecordSchema = Schema.Struct({
+  branch: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.BigInt,
+      location: Schema.Struct({ address: Schema.String }),
+    })
+  ),
+  branchId: Schema.NullOr(Schema.BigInt),
+  coverNote: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+  endorsementFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
+  endorsementFileId: Schema.NullOr(Schema.BigInt),
+  id: Schema.BigInt,
+  posting: Schema.Struct({
+    company: Schema.Struct({ registeredName: Schema.String }),
+    location: Schema.String,
+    positionTitle: Schema.String,
+    slug: Schema.String,
+  }),
+  postingId: Schema.BigInt,
+  requirementFiles: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
+  resumeFile: Schema.NullOr(Schema.Struct({ slug: Schema.String })),
+  resumeFileId: Schema.NullOr(Schema.BigInt),
+  step: Schema.Literals([1, 2, 3]),
+  studentId: Schema.BigInt,
+  updatedAt: Schema.Date,
 });
 
 export const studentDocumentFileRowSchema = Schema.Struct({

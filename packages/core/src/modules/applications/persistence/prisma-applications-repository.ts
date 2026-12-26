@@ -5,10 +5,7 @@ import type {
   PlacementStatus as DbPlacementStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import type {
-  ApplicationDatabaseReason,
-  ApplicationValidationReason,
-} from "@core/modules/applications/application/application-errors";
+import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -31,7 +28,14 @@ import type {
   StudentDocumentPortContract,
 } from "@core/modules/applications/application/ports/student-document-port";
 import type { StudentOfferPortContract } from "@core/modules/applications/application/ports/student-offer-port";
-import type { ApplicationRow } from "@core/modules/applications/domain/application";
+import type {
+  ApplicationRow,
+  StudentApplicationRequirement,
+} from "@core/modules/applications/domain/application";
+import {
+  applicationChecklistFor,
+  requirementDocumentIdFor,
+} from "@core/modules/applications/domain/application-checklist";
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   applicationAcknowledgmentVersion,
@@ -60,6 +64,7 @@ import {
   applicationSelect,
   applicationStatusesToDatabase,
   applicationStatusToDomain,
+  termsSnapshotFor,
   toDetail,
   toOffer,
   toRow,
@@ -74,10 +79,17 @@ import {
 import { metadataOf, stringField } from "./application-values";
 import { prismaOfferExpiryRepository } from "./prisma-offer-expiry";
 import {
+  discardStudentApplicationDraftFor,
+  endorsementRequiredFor,
+  listStudentApplicationDraftsFor,
+  saveStudentApplicationDraftFor,
+} from "./student-application-drafts";
+import {
   loadOfferComparison,
   loadStudentApplicationDetail,
   loadStudentApplicationDocument,
   loadStudentApplicationList,
+  loadStudentApplicationPreview,
   loadStudentApplyContext,
   loadStudentDocuments,
   loadStudentOfferDetail,
@@ -306,21 +318,45 @@ const slotsFreeFor = async (
   return posting.availableSlots - placements - live;
 };
 
+const selectedBranchFor = (
+  posting: PostingRecord,
+  branchId: string | null | undefined
+) => {
+  if (!posting.branchBased) {
+    return null;
+  }
+
+  const id = branchId?.trim() ?? "";
+
+  if (id.length === 0) {
+    throw applicationValidationError("branch_required");
+  }
+
+  const branch = posting.branches.find((item) => String(item.id) === id);
+
+  if (branch === undefined) {
+    throw applicationConflictError("posting_not_open");
+  }
+
+  return branch;
+};
+
 const requirePostingOpen = (
   posting: PostingRecord,
-  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0]
+  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0],
+  branch: PostingRecord["branches"][number] | null
 ) => {
   const firstProblem = postingOpenProblemFor(
-    input.branchId === undefined
+    branch === null
       ? { now: input.now, posting }
-      : { branchId: input.branchId, now: input.now, posting }
+      : { branchId: String(branch.id), now: input.now, posting }
   );
 
   if (firstProblem !== null) {
     throw applicationConflictError(firstProblem);
   }
 
-  return posting;
+  return branch;
 };
 
 const fileUploadTypeFor = async (
@@ -347,12 +383,26 @@ const fileUploadTypeFor = async (
   );
 };
 
+const documentValidationReason = (
+  type: "resume" | "endorsement_letter" | "other"
+) => {
+  if (type === "resume") {
+    return "resume_document_missing";
+  }
+
+  if (type === "endorsement_letter") {
+    return "endorsement_document_missing";
+  }
+
+  return "requirement_document_missing";
+};
+
 const requireLibraryDocument = async (
   client: TransactionClient,
   input: {
     ref: string;
     studentId: bigint;
-    type: "resume" | "endorsement_letter";
+    type: "resume" | "endorsement_letter" | "other";
   }
 ) => {
   const file = await client.file.findFirst({
@@ -374,12 +424,7 @@ const requireLibraryDocument = async (
       throw applicationValidationError(problem.reason);
     }
 
-    const reason: ApplicationValidationReason =
-      input.type === "resume"
-        ? "resume_document_missing"
-        : "endorsement_document_missing";
-
-    throw applicationValidationError(reason);
+    throw applicationValidationError(documentValidationReason(input.type));
   }
 
   let profileResume = false;
@@ -425,8 +470,6 @@ const requireLibraryDocument = async (
 const requireApplicationEligibility = async (
   client: TransactionClient,
   input: {
-    endorsementDocumentId: string;
-    resumeDocumentId: string;
     studentId: bigint;
   },
   posting: PostingRecord
@@ -490,31 +533,9 @@ const requireApplicationEligibility = async (
     throw applicationConflictError("reapply_not_allowed");
   }
 
-  const decodedResumeFile = await requireLibraryDocument(client, {
-    ref: input.resumeDocumentId,
-    studentId: input.studentId,
-    type: "resume",
-  });
-
-  if (Result.isFailure(decodedResumeFile)) {
-    return Result.fail(decodedResumeFile.failure);
-  }
-
-  const decodedEndorsementFile = await requireLibraryDocument(client, {
-    ref: input.endorsementDocumentId,
-    studentId: input.studentId,
-    type: "endorsement_letter",
-  });
-
-  if (Result.isFailure(decodedEndorsementFile)) {
-    return Result.fail(decodedEndorsementFile.failure);
-  }
-
   return Result.succeed({
-    endorsementFile: decodedEndorsementFile.success,
     enrollment,
     priorAttempt,
-    resumeFile: decodedResumeFile.success,
   });
 };
 
@@ -791,7 +812,7 @@ const recordStudentDocumentUploadFor = async (
     mimeType: string;
     sizeBytes: number;
     storageKey: string;
-    type: "endorsement_letter" | "resume";
+    type: "endorsement_letter" | "other" | "resume";
   }
 ) => {
   if (input.actor.role !== "student") {
@@ -866,13 +887,23 @@ const documentMeta = (file: DocumentMetaSource) => ({
   uploadedAt: file.createdAt.toISOString(),
 });
 
-const applyInTransaction = async (
-  tx: TransactionClient,
-  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0],
-  coverNote: string
-) => {
-  const studentId = await requireStudentProfile(tx, input.actorId);
+interface ResolvedSubmissionDocument {
+  file: {
+    createdAt: Date;
+    id: bigint;
+    originalFilename: string;
+    slug: string;
+  };
+  key: string;
+  kind: "additional_document" | "endorsement_letter" | "resume";
+  label: string;
+  requirementKey: string | null;
+}
 
+const lockPostingForSubmission = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0]
+) => {
   const postingRef = await tx.posting.findFirst({
     select: { companyId: true, id: true },
     where: slugOrIdWhere(input.postingId),
@@ -889,15 +920,170 @@ const applyInTransaction = async (
     return Result.fail(decodedPosting.failure);
   }
 
-  const posting = requirePostingOpen(decodedPosting.success, input);
+  const posting = decodedPosting.success;
+  const branch = selectedBranchFor(posting, input.branchId);
+
+  if (branch !== null) {
+    await tx.$queryRaw`SELECT id FROM posting_branches WHERE id = ${branch.id} FOR SHARE`;
+  }
+
+  requirePostingOpen(posting, input, branch);
+
+  return Result.succeed({ branch, posting });
+};
+
+const resolveSubmissionDocuments = async (input: {
+  checklist: readonly StudentApplicationRequirement[];
+  submission: Parameters<ApplicationSubmissionPortContract["apply"]>[0];
+  studentId: bigint;
+  tx: TransactionClient;
+}) => {
+  const results = await Promise.all(
+    input.checklist.map(async (requirement) => {
+      const documentRef = requirementDocumentIdFor(requirement, {
+        endorsementDocumentId: input.submission.endorsementDocumentId,
+        requirementFiles: input.submission.requirementFiles,
+        resumeDocumentId: input.submission.resumeDocumentId,
+      });
+
+      const documentType =
+        requirement.kind === "additional_document" ? "other" : requirement.kind;
+
+      if (documentRef === null) {
+        throw applicationValidationError(
+          documentValidationReason(documentType)
+        );
+      }
+
+      const decodedFile = await requireLibraryDocument(input.tx, {
+        ref: documentRef,
+        studentId: input.studentId,
+        type: documentType,
+      });
+
+      if (Result.isFailure(decodedFile)) {
+        return Result.fail(decodedFile.failure);
+      }
+
+      return Result.succeed({
+        file: decodedFile.success,
+        key: requirement.key,
+        kind: requirement.kind,
+        label: requirement.label,
+        requirementKey:
+          requirement.source === "posting" ? requirement.key : null,
+      } satisfies ResolvedSubmissionDocument);
+    })
+  );
+
+  return Result.all(results);
+};
+
+const snapshotEntriesFor = (documents: readonly ResolvedSubmissionDocument[]) =>
+  documents.map((document) => ({
+    documentId: document.file.slug,
+    fileName: document.file.originalFilename,
+    key: document.key,
+    kind: document.kind,
+    label: document.label,
+    requirementKey: document.requirementKey,
+    uploadedAt: document.file.createdAt.toISOString(),
+  }));
+
+const submissionAuditEventsFor = (input: {
+  branch: { id: bigint; location: { address: string } } | null;
+  createdSlug: string;
+  documents: readonly ResolvedSubmissionDocument[];
+  priorAttempt: { slug: string; status: string } | null;
+  snapshotEntries: ReturnType<typeof snapshotEntriesFor>;
+  submission: Parameters<ApplicationSubmissionPortContract["apply"]>[0];
+  coverNote: string;
+  now: Date;
+}) => {
+  const resumeDocument = input.documents.find(
+    (document) => document.kind === "resume"
+  );
+
+  const endorsementDocument = input.documents.find(
+    (document) => document.kind === "endorsement_letter"
+  );
+
+  const fallbackMeta = {
+    fileName: "",
+    slug: "",
+    uploadedAt: input.now.toISOString(),
+  };
+
+  const events: ApplicationAuditEvent[] = [
+    {
+      action: "application.submit",
+      actorId: input.submission.actorId,
+      actorRole: "student",
+      metadata: {
+        acknowledgedAt: input.now.toISOString(),
+        acknowledgmentText: sharingAcknowledgmentText,
+        acknowledgmentVersion: applicationAcknowledgmentVersion,
+        branchAddress: input.branch?.location.address ?? null,
+        branchId: input.branch === null ? null : String(input.branch.id),
+        consentAt: input.now.toISOString(),
+        consentText,
+        coverNote: input.coverNote.length === 0 ? null : input.coverNote,
+        documents: {
+          endorsement: endorsementDocument
+            ? documentMeta(endorsementDocument.file)
+            : null,
+          entries: [...input.snapshotEntries],
+          resume: resumeDocument
+            ? documentMeta(resumeDocument.file)
+            : fallbackMeta,
+        },
+        postingId: input.submission.postingId,
+        sharingAcknowledged: true,
+      },
+      outcome: "done",
+      targetId: input.createdSlug,
+      targetType: "application",
+    },
+  ];
+
+  if (input.priorAttempt !== null) {
+    events.push({
+      action: "application.reapply",
+      actorId: input.submission.actorId,
+      actorRole: "student",
+      metadata: {
+        previousApplicationId: input.priorAttempt.slug,
+        previousStatus: input.priorAttempt.status,
+      },
+      outcome: "done",
+      targetId: input.createdSlug,
+      targetType: "application",
+    });
+  }
+
+  return events;
+};
+
+const applyInTransaction = async (
+  tx: TransactionClient,
+  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0],
+  coverNote: string
+) => {
+  const studentId = await requireStudentProfile(tx, input.actorId);
+
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+
+  const lockedPosting = await lockPostingForSubmission(tx, input);
+
+  if (Result.isFailure(lockedPosting)) {
+    return Result.fail(lockedPosting.failure);
+  }
+
+  const { branch, posting } = lockedPosting.success;
 
   const decodedEligibility = await requireApplicationEligibility(
     tx,
-    {
-      endorsementDocumentId: input.endorsementDocumentId,
-      resumeDocumentId: input.resumeDocumentId,
-      studentId,
-    },
+    { studentId },
     posting
   );
 
@@ -905,22 +1091,61 @@ const applyInTransaction = async (
     return Result.fail(decodedEligibility.failure);
   }
 
-  const { endorsementFile, enrollment, priorAttempt, resumeFile } =
-    decodedEligibility.success;
+  const { enrollment, priorAttempt } = decodedEligibility.success;
+  const endorsementRequired = await endorsementRequiredFor(tx);
 
-  const now = new Date();
+  const checklist = applicationChecklistFor({
+    endorsementRequired,
+    postingRequirements: posting.applicationRequirements ?? [],
+  });
+
+  const resolvedDocuments = await resolveSubmissionDocuments({
+    checklist,
+    submission: input,
+    studentId,
+    tx,
+  });
+
+  if (Result.isFailure(resolvedDocuments)) {
+    return Result.fail(resolvedDocuments.failure);
+  }
+
+  const documents = resolvedDocuments.success;
+
+  const resumeDocument = documents.find(
+    (document) => document.kind === "resume"
+  );
+
+  const endorsementDocument = documents.find(
+    (document) => document.kind === "endorsement_letter"
+  );
+
+  const { now } = input;
+  const snapshotEntries = snapshotEntriesFor(documents);
+  const termsSnapshot = termsSnapshotFor(posting, branch);
 
   const createdRow = await tx.application.create({
     data: {
+      acknowledgedAt: now,
+      acknowledgmentText: sharingAcknowledgmentText,
+      acknowledgmentVersion: applicationAcknowledgmentVersion,
+      branchId: branch?.id ?? null,
       coverNote: coverNote.length === 0 ? null : coverNote,
+      documentsSnapshot: { entries: snapshotEntries },
+      endorsementFileId: endorsementDocument?.file.id ?? null,
       enrollmentId: enrollment.id,
       postingId: posting.id,
-      resumeFileId: resumeFile.id,
+      resumeFileId: resumeDocument?.file.id ?? null,
       slug: randomUUID(),
       status: "submitted",
       studentId,
+      termsSnapshot,
     },
     select: { slug: true },
+  });
+
+  await tx.applicationDraft.deleteMany({
+    where: { postingId: posting.id, studentId },
   });
 
   const decodedCreated = await readApplication(tx, createdRow.slug);
@@ -931,45 +1156,16 @@ const applyInTransaction = async (
 
   const created = decodedCreated.success;
 
-  const auditEvents: ApplicationAuditEvent[] = [
-    {
-      action: "application.submit",
-      actorId: input.actorId,
-      actorRole: "student",
-      metadata: {
-        acknowledgedAt: now.toISOString(),
-        acknowledgmentText: sharingAcknowledgmentText,
-        acknowledgmentVersion: applicationAcknowledgmentVersion,
-        consentAt: now.toISOString(),
-        consentText,
-        coverNote: coverNote.length === 0 ? null : coverNote,
-        documents: {
-          endorsement: documentMeta(endorsementFile),
-          resume: documentMeta(resumeFile),
-        },
-        postingId: posting.slug,
-        sharingAcknowledged: true,
-      },
-      outcome: "done",
-      targetId: created.slug,
-      targetType: "application",
-    },
-  ];
-
-  if (priorAttempt !== null) {
-    auditEvents.push({
-      action: "application.reapply",
-      actorId: input.actorId,
-      actorRole: "student",
-      metadata: {
-        previousApplicationId: priorAttempt.slug,
-        previousStatus: priorAttempt.status,
-      },
-      outcome: "done",
-      targetId: created.slug,
-      targetType: "application",
-    });
-  }
+  const auditEvents = submissionAuditEventsFor({
+    branch,
+    coverNote,
+    createdSlug: created.slug,
+    documents,
+    now,
+    priorAttempt,
+    snapshotEntries,
+    submission: { ...input, postingId: posting.slug },
+  });
 
   return Result.map(toRow(created), (application) => ({
     application,
@@ -1676,6 +1872,27 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         return await applyInTransaction(db, input, coverNote);
       }),
 
+    discardDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          asApplicationError(cause, "discard_application_draft"),
+        try: async () => {
+          await discardStudentApplicationDraftFor(db, input);
+        },
+      }),
+
+    previewStudentApplication: (input) =>
+      dbResultCall(
+        "preview_application",
+        async () => await loadStudentApplicationPreview(db, input.actor, input)
+      ),
+
+    saveDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asApplicationError(cause, "save_application_draft"),
+        try: async () => await saveStudentApplicationDraftFor(db, input),
+      }),
+
     getApplication: (input) =>
       dbResultCall("read_application", async () => {
         const record = await db.application.findFirst({
@@ -1834,6 +2051,12 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         },
       }),
 
+    listStudentApplicationDrafts: (input) =>
+      dbResultCall(
+        "read_application_drafts",
+        async () => await listStudentApplicationDraftsFor(db, input.actor)
+      ),
+
     listStudentApplications: (input) =>
       dbResultCall(
         "read_your_applications",
@@ -1905,6 +2128,11 @@ export const createPrismaApplicationsAdapter = () => {
     addInterview: (input) =>
       runOnRepository((repo) => repo.addInterview(input)),
     apply: (input) => runOnRepository((repo) => repo.apply(input)),
+    discardDraft: (input) =>
+      runOnRepository((repo) => repo.discardDraft(input)),
+    saveDraft: (input) => runOnRepository((repo) => repo.saveDraft(input)),
+    previewStudentApplication: (input) =>
+      runOnRepository((repo) => repo.previewStudentApplication(input)),
     applyPostingTakedown: (input) =>
       runOnRepository((repo) => repo.applyPostingTakedown(input)),
     getApplication: (input) =>
@@ -1922,6 +2150,8 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.withdrawOffer(input)),
     listStudentApplications: (input) =>
       runOnRepository((repo) => repo.listStudentApplications(input)),
+    listStudentApplicationDrafts: (input) =>
+      runOnRepository((repo) => repo.listStudentApplicationDrafts(input)),
     getStudentPublicKey: (input) =>
       runOnRepository((repo) => repo.getStudentPublicKey(input)),
     getStudentApplicationDetail: (input) =>

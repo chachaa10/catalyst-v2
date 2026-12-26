@@ -14,39 +14,45 @@
 	import { formatStudentDateTime } from "#lib/features/student/format.ts";
 
 	import type {
+		StudentApplicationRequirement,
 		StudentApplyApplicant,
+		StudentApplyBranch,
 		StudentApplyPosting,
+		StudentApplyRecipient,
 		StudentDocumentRef
 	} from "@catalyst-v2/core/applications";
 
 	interface Props {
 		applicant: StudentApplyApplicant;
+		branch: StudentApplyBranch | null;
+		branchError?: string | null;
 		consentChecked?: boolean;
 		consentText: string;
 		coverNote: string;
-		endorsement: StudentDocumentRef | null;
-		endorsementError?: string | null;
+		documents: readonly {
+			document: StudentDocumentRef | null;
+			requirement: StudentApplicationRequirement;
+		}[];
 		fieldErrors: Record<string, string>;
 		onEdit: (step: 1 | 2 | 3) => void;
 		posting: StudentApplyPosting;
-		resume: StudentDocumentRef | null;
-		resumeError?: string | null;
+		recipient: StudentApplyRecipient;
 		sharingChecked?: boolean;
 		sharingText: string;
 	}
 
 	let {
 		applicant,
+		branch,
+		branchError = null,
 		consentChecked = $bindable(false),
 		consentText,
 		coverNote,
-		endorsement,
-		endorsementError = null,
+		documents,
 		fieldErrors,
 		onEdit,
 		posting,
-		resume,
-		resumeError = null,
+		recipient,
 		sharingChecked = $bindable(false),
 		sharingText
 	}: Props = $props();
@@ -57,7 +63,7 @@
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div class="min-w-0">
 				<h2 id="review-recipient-heading" class="text-base font-semibold text-foreground">
-					Named recipient
+					Recipient and selected workplace
 				</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
 					The employer receives only the authorized information and exact document versions below.
@@ -67,21 +73,36 @@
 		</div>
 		<div class="mt-4 rounded-lg border border-border bg-background p-3">
 			<p class="text-[17px] leading-snug font-semibold text-foreground">{posting.title}</p>
-			<p class="mt-0.5 text-sm font-medium text-foreground">{posting.companyName}</p>
+			<p class="mt-0.5 text-sm font-medium text-foreground">{recipient.companyName}</p>
+			<p class="mt-1 text-sm text-muted-foreground">
+				{recipient.representativeName ?? "Authorized company representative"} · {recipient.contactEmail} · {recipient.contactPhone}
+			</p>
 			<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 				<span class="inline-flex items-center gap-1">
 					<HugeiconsIcon icon={MapPinIcon} class="size-3.5" aria-hidden="true" />
-					{posting.location}
+					{branch?.address ?? posting.location}
 				</span>
 				<span aria-hidden="true">·</span>
-				<span>{posting.programLabel}</span>
+				<span>Target {branch?.target ?? "not stated"} · {posting.programLabel}</span>
 			</p>
+			{#if branchError}
+				<p class="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+					<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					{branchError}
+				</p>
+			{/if}
+			{#if posting.branchBased && branch !== null && !branch.accepting}
+				<p class="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+					<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					The selected workplace is not accepting applications.
+				</p>
+			{/if}
 		</div>
 	</section>
 
 	<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="review-student-heading">
 		<h2 id="review-student-heading" class="text-base font-semibold text-foreground">
-			Authorized student information
+			Authorized student information and contacts
 		</h2>
 		<dl class="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
 			<div>
@@ -105,11 +126,11 @@
 				<dd class="mt-0.5 font-medium text-foreground">{applicant.sectionName ?? "Not stated"}</dd>
 			</div>
 			<div>
-				<dt class="text-xs text-muted-foreground">Email</dt>
+				<dt class="text-xs text-muted-foreground">Authorized email</dt>
 				<dd class="mt-0.5 font-medium break-all text-foreground">{applicant.email}</dd>
 			</div>
 			<div>
-				<dt class="text-xs text-muted-foreground">Phone</dt>
+				<dt class="text-xs text-muted-foreground">Authorized phone</dt>
 				<dd class="mt-0.5 font-medium text-foreground">{applicant.phone ?? "Not provided"}</dd>
 			</div>
 		</dl>
@@ -131,7 +152,7 @@
 		<div class="flex flex-wrap items-start justify-between gap-3">
 			<div>
 				<h2 id="review-documents-heading" class="text-base font-semibold text-foreground">
-					Exact document versions
+					Required checklist and exact document versions
 				</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
 					The employer reads the file versions shown here. Later library changes do not alter this submitted copy.
@@ -141,49 +162,33 @@
 		</div>
 
 		<ul class="mt-4 flex flex-col gap-3">
-			<li class="rounded-lg border border-border bg-background p-3">
-				<p class="flex items-center gap-2 text-sm font-medium text-foreground">
-					<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
-					Résumé
-				</p>
-				{#if resume}
-					<p class="mt-1 break-all text-sm text-foreground">{resume.fileName}</p>
-					<p class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-						<HugeiconsIcon icon={Clock01Icon} class="size-3.5" aria-hidden="true" />
-						Uploaded {formatStudentDateTime(resume.uploadedAt)}
+			{#each documents as item (item.requirement.key)}
+				<li class="rounded-lg border border-border bg-background p-3">
+					<p class="flex items-center gap-2 text-sm font-medium text-foreground">
+						<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
+						{item.requirement.label}
 					</p>
-				{/if}
-				{#if resumeError}
-					<p class="mt-1 flex items-start gap-1.5 text-sm text-destructive">
-						<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-						{resumeError}
-					</p>
-				{:else if !resume}
-					<p class="mt-1 text-sm text-destructive">Choose a résumé in step 2.</p>
-				{/if}
-			</li>
-			<li class="rounded-lg border border-border bg-background p-3">
-				<p class="flex items-center gap-2 text-sm font-medium text-foreground">
-					<HugeiconsIcon icon={File02Icon} class="size-4" aria-hidden="true" />
-					Endorsement letter
-				</p>
-				{#if endorsement}
-					<p class="mt-1 break-all text-sm text-foreground">{endorsement.fileName}</p>
-					<p class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-						<HugeiconsIcon icon={Clock01Icon} class="size-3.5" aria-hidden="true" />
-						Uploaded {formatStudentDateTime(endorsement.uploadedAt)}
-					</p>
-				{/if}
-				{#if endorsementError}
-					<p class="mt-1 flex items-start gap-1.5 text-sm text-destructive">
-						<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-						{endorsementError}
-					</p>
-				{:else if !endorsement}
-					<p class="mt-1 text-sm text-destructive">Choose an endorsement letter in step 2.</p>
-				{/if}
-			</li>
+					{#if item.requirement.instructions}
+						<p class="mt-1 text-xs text-muted-foreground">{item.requirement.instructions}</p>
+					{/if}
+					{#if item.document}
+						<p class="mt-1 break-all text-sm text-foreground">{item.document.fileName}</p>
+						<p class="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+							<HugeiconsIcon icon={Clock01Icon} class="size-3.5" aria-hidden="true" />
+							Uploaded {formatStudentDateTime(item.document.uploadedAt)}
+						</p>
+					{:else}
+						<p class="mt-1 text-sm text-destructive">Choose this document in step 2.</p>
+					{/if}
+				</li>
+			{/each}
 		</ul>
+		{#if fieldErrors["requirementFiles"]}
+			<p class="mt-2 flex items-start gap-1.5 text-sm text-destructive">
+				<HugeiconsIcon icon={AlertCircleIcon} class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+				{fieldErrors["requirementFiles"]}
+			</p>
+		{/if}
 	</section>
 
 	<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="review-message-heading">
@@ -251,13 +256,10 @@
 		</Field.FieldGroup>
 	</Field.FieldSet>
 
-	<input type="hidden" name="consent" value={consentChecked ? "true" : "false"} />
-	<input type="hidden" name="sharingAcknowledged" value={sharingChecked ? "true" : "false"} />
-
 	<Alert.Root>
 		<Alert.Title>What happens when you submit</Alert.Title>
 		<Alert.Description>
-			The school rechecks your enrollment, eligibility, posting status, available slots and duplicate applications. If any check fails, the submission is rejected with a reason and nothing is sent.
+			The school rechecks your enrollment, eligibility, selected branch, posting status and duplicate applications. The checklist must be complete. If any check fails, the submission is rejected with a reason and nothing is sent.
 		</Alert.Description>
 	</Alert.Root>
 </div>

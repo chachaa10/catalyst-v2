@@ -9,6 +9,9 @@ export const allowanceCategorySchema = Schema.Literals(allowanceCategories);
 export const publicationDraftSchema = Schema.Struct({
   allowanceCategory: Schema.NullOr(allowanceCategorySchema),
   allowReapply: Schema.Boolean,
+  applicationRequirements: Schema.optional(
+    Schema.Array(text(160)).check(Schema.isMaxLength(50))
+  ),
   branches: Schema.Array(
     Schema.Struct({
       locationId: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,18}$/u)),

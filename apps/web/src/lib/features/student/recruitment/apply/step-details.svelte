@@ -10,11 +10,13 @@
 	import * as Alert from "#lib/components/ui/alert/index.js";
 	import { Badge } from "#lib/components/ui/badge/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import * as RadioGroup from "#lib/components/ui/radio-group/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
 
 	import type {
 		StudentApplyApplicant,
+		StudentApplyBranch,
 		StudentApplyPosting
 	} from "@catalyst-v2/core/applications";
 
@@ -22,6 +24,8 @@
 
 	interface Props {
 		applicant: StudentApplyApplicant;
+		branchId?: string;
+		branches?: readonly StudentApplyBranch[];
 		coverNote?: string;
 		error?: string | null;
 		onChange?: () => void;
@@ -30,6 +34,8 @@
 
 	let {
 		applicant,
+		branchId = $bindable(""),
+		branches = [],
 		coverNote = $bindable(""),
 		error = null,
 		onChange,
@@ -101,6 +107,45 @@
 		</p>
 	</section>
 
+	{#if posting.branchBased && branches.length > 0}
+		<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="apply-branch-heading">
+			<h2 id="apply-branch-heading" class="text-base font-semibold text-foreground">
+				Selected workplace
+			</h2>
+			<p class="mt-1 text-sm text-muted-foreground">
+				Choose one accepting workplace for this application. The school rechecks the branch intake at submission.
+			</p>
+			<RadioGroup.Root
+				class="mt-4 gap-2"
+				bind:value={branchId}
+				onValueChange={() => onChange?.()}
+			>
+				{#each branches as branch (branch.id)}
+					<Field.Field
+						orientation="horizontal"
+						class="items-start rounded-lg border border-border bg-background p-3"
+					>
+						<RadioGroup.Item
+							id={`apply-branch-${branch.id}`}
+							value={branch.id}
+							disabled={!branch.accepting}
+							class="mt-0.5"
+						/>
+						<Field.FieldLabel
+							for={`apply-branch-${branch.id}`}
+							class="min-w-0 flex-1 flex-col items-start gap-0.5 font-normal"
+						>
+							<span class="text-sm font-medium text-foreground">{branch.address}</span>
+							<span class="text-xs text-muted-foreground">
+								Target {branch.target} · {branch.accepting ? "Accepting applications" : "Closed"}
+							</span>
+						</Field.FieldLabel>
+					</Field.Field>
+				{/each}
+			</RadioGroup.Root>
+		</section>
+	{/if}
+
 	<section class="rounded-xl border border-border bg-card p-4" aria-labelledby="apply-applicant-heading">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 id="apply-applicant-heading" class="text-base font-semibold text-foreground">
@@ -163,7 +208,7 @@
 			Message to the employer
 		</h2>
 		<p class="mt-1 text-sm text-muted-foreground">
-			Optional. Explain why this role fits you. Your message is saved as a private draft on this device.
+			Optional. Explain why this role fits you. Your message is saved privately to your application draft.
 		</p>
 		<Field.FieldGroup class="mt-4">
 			<Field.Field data-invalid={error !== null && error !== undefined}>

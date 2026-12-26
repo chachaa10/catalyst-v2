@@ -1,7 +1,4 @@
-import {
-  getStudentApplyContext,
-  getStudentPublicKey,
-} from "@catalyst-v2/core/applications";
+import { getStudentApplyContext } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
 import { Option, Schema } from "effect";
 
@@ -30,7 +27,6 @@ export type ApplyPageData =
       };
       context: ApplyContextView;
       kind: "ready";
-      ownerKey: string;
       postingSlug: string;
       step: ApplyStep;
     };
@@ -73,22 +69,18 @@ export const loadApplyPageData = async (
     } satisfies ApplyPageData;
   }
 
-  const ownerKeyResult = await runServerEffect(getStudentPublicKey({ actor }));
+  const context = applyContextWithCopy(result.value);
+  const explicitStep = url.searchParams.has("step");
 
-  if (!ownerKeyResult.ok) {
-    return {
-      kind: "error",
-      message: diagnose(ownerKeyResult.error).message,
-      postingSlug,
-    } satisfies ApplyPageData;
-  }
+  const step = explicitStep
+    ? parseStep(url.searchParams.get("step"))
+    : (context.draft?.step ?? 1);
 
   return {
     copy: { consentText, sharingAcknowledgmentText },
-    context: applyContextWithCopy(result.value),
+    context,
     kind: "ready",
-    ownerKey: ownerKeyResult.value,
     postingSlug,
-    step: parseStep(url.searchParams.get("step")),
+    step,
   } satisfies ApplyPageData;
 };
