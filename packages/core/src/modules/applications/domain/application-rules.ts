@@ -1,4 +1,8 @@
-import { isPostingTakedownActive } from "@core/modules/internships/internships.public";
+import {
+  isPostingTakedownActive,
+  postingIntakeProblem,
+} from "@core/modules/internships/internships.public";
+import type { PostingIntakeFacts } from "@core/modules/internships/internships.public";
 import {
   companyEvidenceRestrictedAt,
   evidenceToday,
@@ -14,9 +18,6 @@ import { canTransition } from "./application-policy";
 export { isPostingTakedownActive } from "@core/modules/internships/internships.public";
 
 type FactId = bigint | string;
-
-export const philippineDeadlineEndMs = (deadline: Date) =>
-  deadline.getTime() + 86_400_000 - 8 * 3_600_000 - 1;
 
 export interface CompanyAvailabilityFacts {
   archivedAt: Date | null;
@@ -38,67 +39,13 @@ export const companyEvidenceRestrictedFor = (
     evidenceToday(now)
   );
 
-export interface PostingOpenFacts {
-  archivedAt: Date | null;
-  company: CompanyAvailabilityFacts;
-  deadline: Date;
-  status: string;
-  takedownStatus?: string | null;
-}
-
-export type PostingOpenProblem =
-  | "company_unavailable"
-  | "company_suspended"
-  | "company_unverified"
-  | "company_vacant"
-  | "evidence_restricted"
-  | "posting_not_open"
-  | "posting_taken_down"
-  | "application_deadline_passed";
-
-const postingProblem = (reason: PostingOpenProblem) => reason;
+export type PostingOpenFacts = PostingIntakeFacts;
 
 export const postingOpenProblemFor = (input: {
+  branchId?: string | undefined;
   now: Date;
   posting: PostingOpenFacts;
-}) => {
-  const { posting } = input;
-  const { company } = posting;
-
-  if (isPostingTakedownActive(posting.takedownStatus)) {
-    return postingProblem("posting_taken_down");
-  }
-
-  if (company.archivedAt !== null) {
-    return postingProblem("company_unavailable");
-  }
-
-  if (company.suspendedAt !== null || company.status === "suspended") {
-    return postingProblem("company_suspended");
-  }
-
-  if (companyVacancyActive(company)) {
-    return postingProblem("company_vacant");
-  }
-
-  if (company.status !== "verified") {
-    return postingProblem("company_unverified");
-  }
-
-  if (companyEvidenceRestrictedFor(company, input.now)) {
-    return postingProblem("evidence_restricted");
-  }
-
-  if (posting.archivedAt !== null || posting.status !== "published") {
-    return postingProblem("posting_not_open");
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return postingProblem("application_deadline_passed");
-  }
-
-  return null;
-};
+}) => postingIntakeProblem(input.posting, input.now, input.branchId);
 
 export interface EligibilityProgramFacts {
   ojtStartYear: number;
@@ -594,28 +541,19 @@ export const reapplyEligibilityOutcomeFor = (input: {
 
   const { posting } = input;
 
-  if (isPostingTakedownActive(posting.takedownStatus)) {
-    return reapplyDenied("posting_taken_down");
-  }
-
-  if (posting.archivedAt !== null || posting.status !== "published") {
-    return reapplyDenied("posting_closed");
-  }
-
-  if (
-    posting.company.status !== "verified" ||
-    posting.company.archivedAt !== null ||
-    posting.company.suspendedAt !== null
-  ) {
-    return reapplyDenied("company_unavailable");
-  }
-
-  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
-    return reapplyDenied("evidence_restricted");
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return reapplyDenied("deadline_passed");
+  const problem = postingIntakeProblem(posting, input.now);
+  const reapplyReasons = {
+    application_deadline_passed: "deadline_passed",
+    company_suspended: "company_unavailable",
+    company_unavailable: "company_unavailable",
+    company_unverified: "company_unavailable",
+    company_vacant: "company_unavailable",
+    evidence_restricted: "evidence_restricted",
+    posting_not_open: "posting_closed",
+    posting_taken_down: "posting_taken_down",
+  } as const;
+  if (problem !== null) {
+    return reapplyDenied(reapplyReasons[problem]);
   }
 
   if (!posting.allowReapply) {
@@ -641,7 +579,6 @@ export const reapplyEligibilityOutcomeFor = (input: {
 
 export const reapplyAvailabilityOutcomeFor = (input: {
   existingApplication: boolean;
-  freeSlots: number;
   postingSlug: string;
 }) => {
   if (input.existingApplication) {
@@ -650,15 +587,6 @@ export const reapplyAvailabilityOutcomeFor = (input: {
       href: null,
       label: "reapply" satisfies ReapplyLabelCode,
       reason: "application_already_open" satisfies ReapplyReasonCode,
-    };
-  }
-
-  if (input.freeSlots < 1) {
-    return {
-      allowed: false,
-      href: null,
-      label: "reapply" satisfies ReapplyLabelCode,
-      reason: "posting_no_free_slot" satisfies ReapplyReasonCode,
     };
   }
 

@@ -1,3 +1,4 @@
+import { postingIntakeLastDay } from "@core/modules/internships/internships.public";
 import type {
   ApplicationStatus as DbApplicationStatus,
   OfferStatus as DbOfferStatus,
@@ -28,11 +29,8 @@ import {
 import type { ApplicationStatus } from "@core/modules/applications/domain/application-policy";
 import {
   canWithdrawApplicationStatus,
-  companyEvidenceRestrictedFor,
   eligibilityProblemReasonsFor,
-  isPostingTakedownActive,
   nextActorFor,
-  philippineDeadlineEndMs,
 } from "@core/modules/applications/domain/application-rules";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { Schema } from "effect";
@@ -1165,63 +1163,6 @@ const decodeEnrollmentRecord = (record: EnrollmentRecord) =>
 
 type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema>;
 
-const postingBlockersFor = (posting: StudentPostingFacts, now: Date) => {
-  const blocked: StudentDocumentBlocker[] = [];
-
-  if (isPostingTakedownActive(posting.takedownStatus)) {
-    blocked.push(
-      blockedProblemOf({
-        code: "posting_taken_down",
-        href: "/student/postings",
-      })
-    );
-  }
-
-  if (posting.company.vacantAt !== null) {
-    blocked.push(
-      blockedProblemOf({
-        code: "company_vacant",
-        href: "/student/postings",
-      })
-    );
-  }
-
-  if (
-    posting.company.status !== "verified" ||
-    posting.company.suspendedAt !== null
-  ) {
-    blocked.push(
-      blockedProblemOf({
-        code:
-          posting.company.suspendedAt === null
-            ? "company_unverified"
-            : "company_suspended",
-        href: "/student/postings",
-      })
-    );
-  }
-
-  if (companyEvidenceRestrictedFor(posting.company, now)) {
-    blocked.push(
-      blockedProblemOf({
-        code: "evidence_restricted",
-        href: "/student/postings",
-      })
-    );
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < now.getTime()) {
-    blocked.push(
-      blockedProblemOf({
-        code: "deadline_passed",
-        href: `/student/postings/${posting.slug}`,
-      })
-    );
-  }
-
-  return blocked;
-};
-
 const applicationBlockersFor = (input: {
   existingApplication: { slug: string } | null;
   hasPlacement: boolean;
@@ -1262,7 +1203,6 @@ const applicationBlockersFor = (input: {
 
 const eligibilityBlockersFor = (input: {
   activeEnrollment: EnrollmentRecord | null;
-  freeSlots: number;
   posting: StudentPostingFacts;
 }) => {
   const blocked = eligibilityProblemReasonsFor({
@@ -1275,15 +1215,6 @@ const eligibilityBlockersFor = (input: {
       href: "/student/profile",
     })
   );
-
-  if (input.freeSlots < 1) {
-    blocked.push(
-      blockedProblemOf({
-        code: "no_slots",
-        href: "/student/postings",
-      })
-    );
-  }
 
   return blocked;
 };
@@ -1322,7 +1253,7 @@ const postingFactsFor = (posting: StudentPostingFacts) =>
     companyIndustry: posting.company.industry,
     companyName: posting.company.registeredName,
     companySlug: posting.company.slug,
-    deadline: dateOnly(posting.deadline) ?? "",
+    deadline: postingIntakeLastDay(posting.deadline),
     description: posting.description,
     eligibleAllPrograms: posting.eligibleAllPrograms,
     expectedStartDate: dateOnly(posting.expectedStartDate),
@@ -1378,9 +1309,7 @@ export const toStudentApplyContext = (input: {
   activeEnrollment: EnrollmentRecord | null;
   documents: StudentDocumentLibrary;
   existingApplication: { slug: string } | null;
-  freeSlots: number;
   latestEnrollment: EnrollmentRecord | null;
-  now: Date;
   placement: { id: bigint; slug: string; status: string } | null;
   posting: StudentPostingRecord;
   priorAttempt: { slug: string; status: string } | null;
@@ -1422,7 +1351,6 @@ export const toStudentApplyContext = (input: {
         .toSorted((left, right) => left.localeCompare(right));
 
       const blocked = [
-        ...postingBlockersFor(posting, input.now),
         ...applicationBlockersFor({
           existingApplication: input.existingApplication,
           hasPlacement: placement !== null,
@@ -1431,7 +1359,6 @@ export const toStudentApplyContext = (input: {
         }),
         ...eligibilityBlockersFor({
           activeEnrollment: input.activeEnrollment,
-          freeSlots: input.freeSlots,
           posting,
         }),
       ];

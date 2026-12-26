@@ -49,6 +49,9 @@
     dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila",
   });
 
+  const intakeCutoff = $derived(posting.intakeCutoff ? publicationTime.format(new Date(posting.intakeCutoff)) : null);
+  const canManageIntake = $derived((posting.status === "published" || posting.status === "closed") && (posting.takedownStatus === null || posting.takedownStatus === "cleared"));
+
   const canCorrect = $derived(Boolean(posting.publishedAt) &&
     (posting.status === "published" || posting.status === "closed" ||
       posting.takedownStatus === "taken_down" || posting.takedownStatus === "returned"));
@@ -385,29 +388,78 @@
 			</Card>
 		{/if}
 
-		{#if capabilities.canClose}
-			<Card>
-				<CardHeader>
-					<h2 class="text-lg leading-6 font-semibold">Close intake</h2>
-				</CardHeader>
-				<CardContent>
-					<p class="mb-3 text-sm text-muted-foreground">
-						Closing intake keeps existing applications, interviews, offers and confirmed placements. It is not a takedown.
-					</p>
-					<ConfirmAction
-						action="?/close"
-						label="Close intake"
-						title="Close intake for this posting?"
-						description="Existing applications, interviews, offers and confirmed placements continue."
-						submitLabel="Close intake"
-						reasonLabel="Closure reason"
-						reasonRequired
-					/>
-				</CardContent>
-			</Card>
-		{/if}
+    {#if canManageIntake}
+      <Card>
+        <CardHeader>
+          <h2 class="text-lg font-semibold">Application intake</h2>
+        </CardHeader>
+        <CardContent class="grid gap-4">
+          {#if intakeCutoff}
+            <p class="text-sm text-muted-foreground">Deadline cutoff {intakeCutoff} Philippine time.</p>
+          {/if}
+          {#if form && "intakeMessage" in form && form.intakeMessage}
+            <p role="status" class="text-sm">{form.intakeMessage}</p>
+          {/if}
+          {#if posting.publication?.branches.length}
+            <ul class="divide-y divide-border">
+              {#each posting.publication.branches as branch (branch.id)}
+                <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p class="text-sm font-medium">{branch.address}</p>
+                    <p class="text-sm text-muted-foreground">
+                      Target {branch.target} · {posting.status === "closed" || branch.closedAt || data.deadlineElapsed ? "Closed" : "Accepting applications"}
+                    </p>
+                    {#if branch.closeReason}
+                      <p class="text-sm text-muted-foreground">{branch.closeReason}</p>
+                    {/if}
+                  </div>
+                  {#if posting.status === "closed" || branch.closedAt || data.deadlineElapsed}
+                    <form method="POST" action="?/reopen" use:enhance={enhanceAction(branch.id)}>
+                      <input type="hidden" name="branchId" value={branch.id} />
+                      <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === branch.id}>
+                        {pendingAction === branch.id ? "Reopening…" : "Reopen location"}
+                      </Button>
+                    </form>
+                  {:else}
+                    <ConfirmAction
+                      action="?/close"
+                      label="Close location"
+                      title={`Close intake at ${branch.address}?`}
+                      description="Existing applications, interviews and offers continue."
+                      fields={{ branchId: branch.id }}
+                      submitLabel="Close location"
+                      reasonLabel="Closure reason"
+                      reasonRequired
+                    />
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {:else if posting.status === "closed"}
+            <form method="POST" action="?/reopen" use:enhance={enhanceAction("reopen")}>
+              <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "reopen"}>
+                {pendingAction === "reopen" ? "Reopening…" : "Reopen intake"}
+              </Button>
+            </form>
+          {/if}
+          {#if capabilities.canClose && !data.deadlineElapsed}
+            <div>
+              <ConfirmAction
+                action="?/close"
+                label="Close intake"
+                title="Close intake for this posting?"
+                description="All locations close. Existing applications, interviews, offers and confirmed placements continue."
+                submitLabel="Close intake"
+                reasonLabel="Closure reason"
+                reasonRequired
+              />
+            </div>
+          {/if}
+        </CardContent>
+      </Card>
+    {/if}
 
-		{#if !privateDraft && !canCorrect && !capabilities.canEdit && !capabilities.canPublish && !capabilities.canRequestReview && !capabilities.canClose}
+		{#if !privateDraft && !canCorrect && !capabilities.canEdit && !capabilities.canPublish && !capabilities.canRequestReview && !canManageIntake}
 			<Card>
 				<CardContent class="py-6 text-sm text-muted-foreground">
 					{#if posting.takedownStatus === "pending_review"}

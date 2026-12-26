@@ -11,9 +11,11 @@ import type { ApplicationsRepositoryEffect } from "./repository-effect";
 export interface ApplicationSubmissionPortContract {
   readonly apply: (input: {
     actorId: string;
+    branchId?: string | undefined;
     consent: boolean;
     coverNote?: string | null;
     endorsementDocumentId: string;
+    now: Date;
     postingId: string;
     resumeDocumentId: string;
     sharingAcknowledged?: boolean;

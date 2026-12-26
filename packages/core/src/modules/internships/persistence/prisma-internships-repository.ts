@@ -17,6 +17,8 @@ import {
 import type { InternshipDatabaseReason } from "@core/modules/internships/application/internship-errors";
 import type {
   InternshipsRepositoryContract,
+  PostingDeadlineJob,
+  PostingDeadlineOutcome,
   PostingOutcome,
   PostingTakedownOutcome,
   PostingWriteInput,
@@ -31,6 +33,12 @@ import type {
   SavedSearchRecord,
 } from "@core/modules/internships/domain/discovery";
 import { parsePreferredLocations } from "@core/modules/internships/domain/discovery";
+import {
+  postingDeadlineCutoff,
+  postingIntakeLastDay,
+  postingIntakeProblem,
+  postingRestrictionForIntake,
+} from "@core/modules/internships/domain/intake";
 import type {
   PostingDetail,
   PostingRow,
@@ -41,10 +49,8 @@ import type {
   PostingTakedownCategory,
 } from "@core/modules/internships/domain/posting-policy";
 import {
-  canClosePosting,
   canEditPosting,
   canPublishPosting,
-  canReopenPosting,
   isPostingTakedownActive,
   isPostingTakedownCategory,
   isPostingTakedownStatus,
@@ -131,6 +137,8 @@ const publicTermsSelect = {
   branches: {
     orderBy: { id: "asc" },
     select: {
+      closedAt: true,
+      closeReason: true,
       id: true,
       locationId: true,
       location: { select: { address: true } },
@@ -289,6 +297,8 @@ const programOf = (record: PostingRecord) => record.postingPrograms[0]?.program;
 const branchesOf = (record: Pick<PostingRecord, "branches">) =>
   record.branches.map((branch) => ({
     address: branch.location.address,
+    closedAt: branch.closedAt?.toISOString() ?? null,
+    closeReason: branch.closeReason,
     id: String(branch.id),
     locationId: String(branch.locationId),
     target: branch.target,
@@ -349,6 +359,7 @@ const detailFromRecord = (record: PostingRecord) => {
   return {
     ...rowFromRecord(record),
     closeReason: record.reviewReason,
+    intakeCutoff: postingDeadlineCutoff(record.deadline).toISOString(),
     programId: firstProgram?.slug ?? "",
     publishedAt: record.publishedAt?.toISOString() ?? null,
     publication: record.branchBased
@@ -768,100 +779,106 @@ const listPostingsWith = async (
   return await findAllPostings(client, where);
 };
 
-const liveOfferWhere = (now: Date) => {
-  const where: Prisma.OfferWhereInput = {
-    OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-    status: "pending",
-  };
+const intakeCompanySelect = {
+  archivedAt: true,
+  evidenceObligations: {
+    select: {
+      corrections: true,
+      expiry: true,
+      extensionStart: true,
+      pending: true,
+      required: true,
+      submitted: true,
+    },
+  },
+  status: true,
+  suspendedAt: true,
+  vacantAt: true,
+} as const satisfies Prisma.CompanySelect;
 
-  return where;
-};
+const intakeSelect = {
+  archivedAt: true,
+  branches: publicTermsSelect.branches,
+  deadline: true,
+  reviewReason: true,
+  status: true,
+  takedownStatus: true,
+} as const satisfies Prisma.PostingSelect;
 
-const discoveryPostingSelect = (now: Date) =>
-  ({
-    ...publicTermsSelect,
-    _count: {
-      select: {
-        placements: { where: { status: { in: ongoingPlacementStatuses } } },
-      },
+const discoveryPostingSelect = {
+  ...publicTermsSelect,
+  ...intakeSelect,
+  allowanceCentavos: true,
+  allowReapply: true,
+  availableSlots: true,
+  company: {
+    select: {
+      ...intakeCompanySelect,
+      address: true,
+      description: true,
+      industry: true,
+      registeredName: true,
+      slug: true,
+      website: true,
     },
-    allowanceCentavos: true,
-    allowReapply: true,
-    applications: {
-      select: {
-        offers: { where: liveOfferWhere(now), select: { id: true } },
-      },
-    },
-    availableSlots: true,
-    company: {
-      select: {
-        address: true,
-        description: true,
-        industry: true,
-        registeredName: true,
-        slug: true,
-        status: true,
-        website: true,
-      },
-    },
-    deadline: true,
-    description: true,
-    eligibleAllPrograms: true,
-    expectedStartDate: true,
-    location: true,
-    positionTitle: true,
-    postingPrograms: {
-      select: {
-        program: {
-          select: {
-            abbreviation: true,
-            name: true,
-            ojtStartYear: true,
-            slug: true,
-          },
+  },
+  deadline: true,
+  description: true,
+  eligibleAllPrograms: true,
+  expectedStartDate: true,
+  location: true,
+  positionTitle: true,
+  postingPrograms: {
+    select: {
+      program: {
+        select: {
+          abbreviation: true,
+          name: true,
+          ojtStartYear: true,
+          slug: true,
         },
       },
     },
-    postingSkills: {
-      orderBy: { createdAt: "asc" },
-      select: {
-        skill: { select: { name: true, slug: true } },
-        skillType: true,
-      },
+  },
+  postingSkills: {
+    orderBy: { createdAt: "asc" },
+    select: {
+      skill: { select: { name: true, slug: true } },
+      skillType: true,
     },
-    publishedAt: true,
-    qualifications: true,
-    responsibilities: true,
-    schedule: true,
-    slug: true,
-    workArrangement: true,
-  }) satisfies Prisma.PostingSelect;
+  },
+  publishedAt: true,
+  qualifications: true,
+  responsibilities: true,
+  schedule: true,
+  slug: true,
+  workArrangement: true,
+} satisfies Prisma.PostingSelect;
 
 type DiscoveryPostingPayload = Prisma.PostingGetPayload<{
-  select: ReturnType<typeof discoveryPostingSelect>;
+  select: typeof discoveryPostingSelect;
 }>;
 
-const remainingAfterReservations = (
-  capacity: number,
-  placementCount: number,
-  liveOffers: number
-) => Math.max(0, capacity - placementCount - liveOffers);
-
-const liveOffersIn = (
-  applications: readonly { readonly offers: readonly unknown[] }[]
+const toDiscoveryPostingRecord = (
+  recordInput: DiscoveryPostingPayload,
+  now: Date
 ) =>
-  applications.reduce(
-    (total, application) => total + application.offers.length,
-    0
-  );
-
-const toDiscoveryPostingRecord = (recordInput: DiscoveryPostingPayload) =>
   Result.map(
     decodeRowResult(discoveryPostingPayloadSchema, recordInput),
     (record) =>
       ({
         allowanceCategory: record.allowanceCategory,
-        branches: branchesOf(record),
+        branches: branchesOf(record).map((branch) => ({
+          address: branch.address,
+          id: branch.id,
+          locationId: branch.locationId,
+          target: branch.target,
+          accepting: postingIntakeProblem(record, now, branch.id) === null,
+          cutoff: postingDeadlineCutoff(record.deadline).toISOString(),
+        })),
+        accepting: postingIntakeProblem(record, now) === null,
+        cutoff: postingDeadlineCutoff(record.deadline).toISOString(),
+        postedDeadline: postingDateOf(record.deadline),
         department: record.department,
         allowanceCentavos:
           record.allowanceCentavos === null
@@ -878,7 +895,7 @@ const toDiscoveryPostingRecord = (recordInput: DiscoveryPostingPayload) =>
           verified: record.company.status === "verified",
           website: record.company.website,
         },
-        deadline: record.deadline.toISOString().slice(0, 10),
+        deadline: postingIntakeLastDay(record.deadline),
         description: record.description,
         eligibleAllPrograms: record.eligibleAllPrograms,
         expectedStartDate:
@@ -890,11 +907,10 @@ const toDiscoveryPostingRecord = (recordInput: DiscoveryPostingPayload) =>
         programs: record.postingPrograms.map((row) => row.program),
         publishedAt: record.publishedAt?.toISOString() ?? null,
         qualifications: record.qualifications,
-        remainingSlots: remainingAfterReservations(
-          record.availableSlots,
-          record._count.placements,
-          liveOffersIn(record.applications)
-        ),
+        remainingSlots: record.branches.filter(
+          (branch) =>
+            postingIntakeProblem(record, now, String(branch.id)) === null
+        ).length,
         requiredSkills: record.postingSkills
           .filter((row) => row.skillType === "required")
           .map((row) => row.skill),
@@ -1104,60 +1120,69 @@ const readDiscoveryProfileFromDb = async (
   } satisfies DiscoveryProfile);
 };
 
-const bookmarkRecordSelect = (now: Date) =>
-  ({
-    posting: {
-      select: {
-        _count: {
-          select: {
-            placements: { where: { status: { in: ongoingPlacementStatuses } } },
-          },
-        },
-        applications: {
-          select: {
-            offers: { where: liveOfferWhere(now), select: { id: true } },
-          },
-        },
-        archivedAt: true,
-        availableSlots: true,
-        company: {
-          select: { archivedAt: true, registeredName: true, status: true },
-        },
-        deadline: true,
-        location: true,
-        positionTitle: true,
-        slug: true,
-        status: true,
-      },
+const bookmarkRecordSelect = {
+  posting: {
+    select: {
+      ...intakeSelect,
+      availableSlots: true,
+      company: { select: { ...intakeCompanySelect, registeredName: true } },
+      location: true,
+      positionTitle: true,
+      slug: true,
     },
-  }) satisfies Prisma.StudentBookmarkSelect;
+  },
+} satisfies Prisma.StudentBookmarkSelect;
 
 type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
-  select: ReturnType<typeof bookmarkRecordSelect>;
+  select: typeof bookmarkRecordSelect;
 }>;
 
-const toBookmarkRecord = (recordInput: BookmarkPayload) =>
-  Result.map(decodeRowResult(bookmarkPayloadSchema, recordInput), (record) => {
-    const { posting } = record;
+const bookmarkAvailability = (
+  posting: Parameters<typeof postingIntakeProblem>[0],
+  now: Date
+) => {
+  const problem = postingIntakeProblem(posting, now);
 
-    return {
-      capacity: posting.availableSlots,
-      companyArchived: posting.company.archivedAt !== null,
-      companyName: posting.company.registeredName,
-      companyStatus: posting.company.status,
-      deadline: posting.deadline.toISOString().slice(0, 10),
-      location: posting.location,
-      postingArchived: posting.archivedAt !== null,
-      postingSlug: posting.slug,
-      postingStatus: posting.status,
-      remainingSlots: remainingAfterReservations(
-        posting.availableSlots,
-        posting._count.placements,
-        liveOffersIn(posting.applications)
-      ),
-      title: posting.positionTitle,
-    } satisfies BookmarkRecord;
-  });
+  if (problem === null) {
+    return "available";
+  }
+
+  if (
+    posting.archivedAt !== null ||
+    (posting.status !== "published" && posting.status !== "closed")
+  ) {
+    return "unavailable";
+  }
+
+  if (problem === "application_deadline_passed") {
+    return "deadline_passed";
+  }
+
+  return problem === "posting_not_open" ? "closed" : "unavailable";
+};
+
+const toBookmarkRecord = (recordInput: BookmarkPayload, now: Date) =>
+  Result.map(
+    decodeRowResult(bookmarkPayloadSchema, recordInput),
+    ({ posting }) => {
+      const state = bookmarkAvailability(posting, now);
+
+      return {
+        capacity: posting.availableSlots,
+        companyArchived: posting.company.archivedAt !== null,
+        companyName: posting.company.registeredName,
+        companyStatus: posting.company.status,
+        deadline: postingIntakeLastDay(posting.deadline),
+        location: posting.location,
+        postingArchived: posting.archivedAt !== null,
+        postingSlug: posting.slug,
+        postingStatus: posting.status,
+        remainingSlots: 0,
+        state,
+        title: posting.positionTitle,
+      } satisfies BookmarkRecord;
+    }
+  );
 
 const savedSearchKeyOf = (id: bigint) =>
   createHash("sha256").update(`saved-search:${id}`).digest("hex").slice(0, 24);
@@ -1393,9 +1418,219 @@ const validatePublication = async (
   }
 };
 
+const deadlineEvents = (deadline: Date) => {
+  const cutoff = postingDeadlineCutoff(deadline);
+  const day = 86_400_000;
+
+  return [
+    { kind: "grace", at: new Date(cutoff.getTime() - 7 * day) },
+    { kind: "reminder", at: new Date(cutoff.getTime() - 2 * day) },
+    { kind: "close", at: cutoff },
+  ] as const;
+};
+
+const deadlineNoticeTitle = {
+  grace: (title: string) => `Deadline grace started for ${title}`,
+  reminder: (title: string) => `Two days remaining for ${title}`,
+  close: (title: string) => `Intake closed for ${title}`,
+};
+
+const deadlineJobKey = (id: bigint, deadline: Date, kind: string) =>
+  `posting-deadline:${id}:${postingDateOf(deadline)}:${kind}`;
+
+const scheduleDeadlineJobs = async (
+  db: TransactionClient,
+  posting: { id: bigint; slug: string; deadline: Date },
+  now: Date
+) => {
+  await db.job.deleteMany({
+    where: {
+      jobType: "posting_deadline",
+      subjectId: posting.id,
+      status: "pending",
+    },
+  });
+  await db.job.createMany({
+    data: deadlineEvents(posting.deadline)
+      .filter(({ at, kind }) => at >= now || kind === "close")
+      .map(({ at, kind }) => ({
+        idempotencyKey: deadlineJobKey(posting.id, posting.deadline, kind),
+        jobType: "posting_deadline",
+        nextAttemptAt: at,
+        subjectId: posting.id,
+        subjectSlug: posting.slug,
+        subjectType: "posting",
+      })),
+    skipDuplicates: true,
+  });
+};
+
+const closeAtDeadline = async (
+  db: TransactionClient,
+  posting: { id: bigint; branches: readonly { id: bigint }[] },
+  cutoff: Date
+) => {
+  if (posting.branches.length === 0) {
+    await db.posting.update({
+      data: { closedAt: cutoff, status: "closed" },
+      where: { id: posting.id },
+    });
+
+    return;
+  }
+
+  await db.postingBranch.updateMany({
+    data: { closedAt: cutoff },
+    where: { postingId: posting.id, closedAt: null },
+  });
+};
+
+const processDeadlineJobRecord = async (
+  db: TransactionClient,
+  input: PostingDeadlineJob & { now: Date }
+) => {
+  const reference = await db.posting.findUnique({
+    select: { companyId: true },
+    where: { id: input.postingId },
+  });
+
+  if (reference === null) {
+    return null;
+  }
+
+  await db.$queryRaw`SELECT id FROM companies WHERE id = ${reference.companyId} FOR SHARE`;
+  await lockPostingById(db, input.postingId);
+
+  const job = await db.job.findFirst({
+    select: { idempotencyKey: true },
+    where: {
+      id: input.id,
+      jobType: "posting_deadline",
+      status: "pending",
+      nextAttemptAt: { lte: input.now },
+    },
+  });
+
+  if (job === null) {
+    return null;
+  }
+
+  const posting = await db.posting.findUniqueOrThrow({
+    select: {
+      ...intakeSelect,
+      company: { select: intakeCompanySelect },
+      companyId: true,
+      id: true,
+      positionTitle: true,
+      slug: true,
+    },
+    where: { id: input.postingId },
+  });
+
+  await db.job.update({
+    data: { completedAt: input.now, status: "completed" },
+    where: { id: input.id },
+  });
+
+  const event = deadlineEvents(posting.deadline).find(
+    ({ kind }) =>
+      deadlineJobKey(posting.id, posting.deadline, kind) === job.idempotencyKey
+  );
+
+  const available = postingIntakeProblem(posting, input.now);
+
+  if (
+    event === undefined ||
+    posting.archivedAt !== null ||
+    posting.status !== "published" ||
+    (posting.branches.length > 0 &&
+      posting.branches.every((branch) => branch.closedAt !== null))
+  ) {
+    return null;
+  }
+
+  const cutoff = postingDeadlineCutoff(posting.deadline);
+
+  if (event.kind !== "close" && (available !== null || input.now >= cutoff)) {
+    return null;
+  }
+
+  if (
+    event.kind === "grace" &&
+    input.now >= deadlineEvents(posting.deadline)[1].at
+  ) {
+    return null;
+  }
+
+  const closing = event.kind === "close";
+
+  if (closing) {
+    await closeAtDeadline(db, posting, cutoff);
+  }
+
+  const recipients =
+    postingRestrictionForIntake(posting, input.now) === null
+      ? await activeDeadlineRecipients(db, posting.companyId)
+      : [];
+
+  const auditEvents: AuditInput[] = closing
+    ? [
+        {
+          action: "posting.deadline_close",
+          actorId: null,
+          actorRole: "system",
+          metadata: {
+            cutoff: cutoff.toISOString(),
+            branchIds: posting.branches
+              .filter((branch) => branch.closedAt === null)
+              .map((branch) => String(branch.id)),
+          },
+          outcome: "done",
+          targetId: posting.slug,
+          targetType: "posting",
+        },
+      ]
+    : [];
+
+  const deadline = postingIntakeLastDay(posting.deadline);
+
+  return {
+    auditEvents,
+    recipients,
+    postingId: posting.slug,
+    message: closing
+      ? "The application deadline passed. Existing applications, interviews and offers continue."
+      : `Applications remain open through ${deadline} Philippine time.`,
+    title: deadlineNoticeTitle[event.kind](posting.positionTitle),
+  } satisfies PostingDeadlineOutcome;
+};
+
+const activeDeadlineRecipients = async (
+  db: TransactionClient,
+  companyId: bigint
+) => {
+  const rows = await db.companyRepresentative.findMany({
+    select: { user: { select: { id: true, email: true } } },
+    where: {
+      companyId,
+      status: "active",
+      isAuthorizedRepresentative: true,
+      user: { status: "active", role: "company_representative" },
+    },
+  });
+
+  return rows.flatMap(({ user }) =>
+    user === null ? [] : [{ email: user.email, userId: String(user.id) }]
+  );
+};
+
 const savePublishedCorrection = async (
   db: TransactionClient,
-  input: PublicationTarget & { deadline: string; description: string },
+  input: PublicationTarget & {
+    deadline: string;
+    description: string;
+    now: Date;
+  },
   current: PostingRecord
 ) => {
   const { description, deadline } = input;
@@ -1415,6 +1650,16 @@ const savePublishedCorrection = async (
     throw internshipConflictError("published_posting_terms_are_locked");
   }
 
+  const extending = deadline !== oldDeadline;
+
+  if (
+    extending &&
+    current.status === "published" &&
+    input.now >= postingDeadlineCutoff(current.deadline)
+  ) {
+    await closeAtDeadline(db, current, postingDeadlineCutoff(current.deadline));
+  }
+
   const updated = await db.posting.update({
     data: { deadline: toDate(deadline), description },
     select: postingSelect,
@@ -1427,7 +1672,11 @@ const savePublishedCorrection = async (
     changes["description"] = { from: current.description, to: description };
   }
 
-  if (deadline !== oldDeadline) {
+  if (extending) {
+    if (updated.status === "published") {
+      await scheduleDeadlineJobs(db, updated, input.now);
+    }
+
     changes["deadline"] = { from: oldDeadline, to: deadline };
   }
 
@@ -1708,6 +1957,8 @@ const publishPostingRecord = async (
     where: { id: current.id },
   });
 
+  await scheduleDeadlineJobs(db, updated, input.now);
+
   const auditEvents: AuditInput[] = [
     {
       action: "posting.publish",
@@ -1980,6 +2231,27 @@ const publicationMethods = (db: DatabaseClient) =>
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
     ...publicationMethods(db),
+    listDueDeadlineJobs: (now) =>
+      dbResultCall("could_not_read_the_internship_postings", async () => {
+        const rows = await db.job.findMany({
+          select: { id: true, subjectId: true },
+          where: {
+            jobType: "posting_deadline",
+            status: "pending",
+            nextAttemptAt: { lte: now },
+          },
+          orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
+          take: 100,
+        });
+
+        return Result.succeed(
+          rows.map(({ id, subjectId }) => ({ id, postingId: subjectId }))
+        );
+      }),
+    processDeadlineJob: (input) =>
+      dbResultCall("could_not_close_the_posting", async () =>
+        Result.succeed(await processDeadlineJobRecord(db, input))
+      ),
     takeDownPosting: (input: {
       actorId: string;
       actorRole: string;
@@ -2219,56 +2491,63 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
-    closePosting: (input: PostingTargetInput & { reason: string }) =>
+    closePosting: (input) =>
       dbResultCall("could_not_close_the_posting", async () => {
-        const decodedRecord = await readPosting(
-          db,
-          input.postingId,
-          input.companyId
+        const decoded = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
+        const record = decoded.success;
+
+        const selected = record.branches.filter(
+          (branch) =>
+            input.branchId === undefined || String(branch.id) === input.branchId
         );
 
-        if (Result.isFailure(decodedRecord)) {
-          return Result.fail(decodedRecord.failure);
-        }
-
-        const record = decodedRecord.success;
-        const facts = factsOf(record);
-
-        if (Result.isFailure(facts)) {
-          return Result.fail(facts.failure);
-        }
-
-        if (!canClosePosting(facts.success)) {
+        if (
+          record.status !== "published" ||
+          isPostingTakedownActive(record.takedownStatus) ||
+          (input.branchId !== undefined &&
+            !selected.some((branch) => branch.closedAt === null))
+        ) {
           throw internshipConflictError("only_a_published_posting_closes");
         }
 
-        const updated = await db.posting.update({
-          data: {
-            closedAt: new Date(),
-            reviewReason: input.reason,
-            status: "closed",
+        await db.postingBranch.updateMany({
+          data: { closedAt: input.now, closeReason: input.reason },
+          where: {
+            id: { in: selected.map((branch) => branch.id) },
+            closedAt: null,
           },
-          select: postingSelect,
-          where: { id: record.id },
         });
 
-        const auditEvents: AuditInput[] = [
-          {
-            action: "posting.close",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            metadata: { companyId: record.company.slug },
-            outcome: "done",
-            reason: input.reason,
-            targetId: record.slug,
-            targetType: "posting",
-          },
-        ];
+        const updated =
+          input.branchId === undefined
+            ? await db.posting.update({
+                data: {
+                  closedAt: input.now,
+                  reviewReason: input.reason,
+                  status: "closed",
+                },
+                select: postingSelect,
+                where: { id: record.id },
+              })
+            : await db.posting.findUniqueOrThrow({
+                select: postingSelect,
+                where: { id: record.id },
+              });
 
-        return Result.map(
-          toDetail(updated),
-          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
-        );
+        return publicationOutcome(updated, {
+          ...publicationAudit(input, "posting.close", record.slug, {
+            companyId: record.company.slug,
+            branchIds: selected
+              .filter((branch) => branch.closedAt === null)
+              .map((branch) => String(branch.id)),
+          }),
+          reason: input.reason,
+        });
       }),
 
     createPosting: (input: PostingWriteInput) =>
@@ -2398,16 +2677,17 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
       dbResultCall("could_not_read_the_internship_postings", async () => {
         const records = await db.posting.findMany({
           orderBy: [{ deadline: "asc" }, { slug: "asc" }],
-          select: discoveryPostingSelect(input.now),
+          select: discoveryPostingSelect,
           where: {
             archivedAt: null,
-            availableSlots: { gt: 0 },
             company: { archivedAt: null, status: "verified", vacantAt: null },
             status: "published",
           },
         });
 
-        return Result.all(records.map(toDiscoveryPostingRecord));
+        return Result.all(
+          records.map((record) => toDiscoveryPostingRecord(record, input.now))
+        );
       }),
 
     listDiscoveryPrograms: dbResultCall(
@@ -2477,11 +2757,13 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
         const records = await db.studentBookmark.findMany({
           orderBy: { createdAt: "desc" },
-          select: bookmarkRecordSelect(input.now),
+          select: bookmarkRecordSelect,
           where: { studentId },
         });
 
-        return Result.all(records.map(toBookmarkRecord));
+        return Result.all(
+          records.map((record) => toBookmarkRecord(record, input.now))
+        );
       }),
 
     addBookmark: (input) =>
@@ -2683,57 +2965,56 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         async () => await publishPostingRecord(db, input)
       ),
 
-    reopenPosting: (input: PostingTargetInput) =>
+    reopenPosting: (input) =>
       dbResultCall("could_not_reopen_the_posting", async () => {
-        const decodedCurrent = await readPosting(
-          db,
-          input.postingId,
-          input.companyId
+        const decoded = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(decoded)) {
+          return Result.fail(decoded.failure);
+        }
+
+        const record = decoded.success;
+
+        const selected = record.branches.filter(
+          (branch) =>
+            (record.status === "closed" || branch.closedAt !== null) &&
+            (input.branchId === undefined ||
+              String(branch.id) === input.branchId)
         );
 
-        if (Result.isFailure(decodedCurrent)) {
-          return Result.fail(decodedCurrent.failure);
-        }
-
-        const current = decodedCurrent.success;
-        const decodedFacts = factsOf(current);
-
-        if (Result.isFailure(decodedFacts)) {
-          return Result.fail(decodedFacts.failure);
-        }
-
-        if (isPostingTakedownActive(current.takedownStatus)) {
+        if (isPostingTakedownActive(record.takedownStatus)) {
           throw internshipConflictError("posting_takedown_review_required");
         }
 
-        if (!canReopenPosting(decodedFacts.success, new Date())) {
+        if (
+          (record.status !== "closed" && record.status !== "published") ||
+          (record.status !== "closed" && selected.length === 0) ||
+          (input.branchId !== undefined && selected.length === 0) ||
+          postingDateOf(record.deadline) < postingDateInManila(input.now)
+        ) {
           throw internshipConflictError(
             "a_posting_reopens_before_its_deadline_while_the_term_is_active"
           );
         }
 
-        await assertCompanyCanPublishPosting(db, current.companyId);
+        await db.postingBranch.updateMany({
+          data: { closedAt: null, closeReason: null },
+          where: { id: { in: selected.map((branch) => branch.id) } },
+        });
 
         const updated = await db.posting.update({
           data: { closedAt: null, reviewReason: null, status: "published" },
           select: postingSelect,
-          where: { id: current.id },
+          where: { id: record.id },
         });
 
-        const auditEvents: AuditInput[] = [
-          {
-            action: "posting.reopen",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            outcome: "done",
-            targetId: current.slug,
-            targetType: "posting",
-          },
-        ];
+        await scheduleDeadlineJobs(db, updated, input.now);
 
-        return Result.map(
-          toDetail(updated),
-          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+        return publicationOutcome(
+          updated,
+          publicationAudit(input, "posting.reopen", record.slug, {
+            branchIds: selected.map((branch) => String(branch.id)),
+          })
         );
       }),
 
@@ -2808,6 +3089,10 @@ const runOnRepository = <A, E>(
 
 export const createPrismaInternshipsRepository = () => {
   const repository: InternshipsRepositoryContract = {
+    listDueDeadlineJobs: (now) =>
+      runOnRepository((repo) => repo.listDueDeadlineJobs(now)),
+    processDeadlineJob: (input) =>
+      runOnRepository((repo) => repo.processDeadlineJob(input)),
     listPublicationOptions: (companyId) =>
       runOnRepository((repo) => repo.listPublicationOptions(companyId)),
     savePublicationDraft: (input) =>

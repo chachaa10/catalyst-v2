@@ -140,6 +140,7 @@ const trimmedOrNull = (value?: string | null) => {
 export const applyToPosting = Effect.fn("applications.applyToPosting")(
   function* applyToPosting(input: {
     actor: Actor;
+    branchId?: string | undefined;
     consent: boolean;
     coverNote?: string | null;
     endorsementDocumentId: string;
@@ -185,9 +186,11 @@ export const applyToPosting = Effect.fn("applications.applyToPosting")(
       Effect.gen(function* submitApplicationEffect() {
         const outcome = yield* repository.apply({
           actorId: input.actor.userId,
+          branchId: input.branchId,
           consent: true,
           coverNote: coverNote.length === 0 ? null : coverNote,
           endorsementDocumentId: input.endorsementDocumentId.trim(),
+          now: yield* DateTime.nowAsDate,
           postingId: input.postingId.trim(),
           resumeDocumentId: input.resumeDocumentId.trim(),
           sharingAcknowledged: true,

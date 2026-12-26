@@ -1,6 +1,7 @@
 import { resolve } from "$app/paths";
 import {
   closePosting,
+  closePostingSchema,
   correctPublishedPosting,
   deletePostingDraft,
   duplicatePosting,
@@ -10,11 +11,13 @@ import {
   schedulePostingPublication,
   getPosting,
   listPostingPrograms,
+  postingIntakeTargetSchema,
   postingTakedownCategories,
   postingTakedownCategoryLabels,
   postingTakedownStatusLabels,
   postingTakedownStatuses,
   publishPosting,
+  reopenPosting,
   requestPostingRepublishReview,
   updatePosting,
 } from "@catalyst-v2/core/internships";
@@ -84,6 +87,9 @@ export const load = (async ({ cookies, locals, params }) => {
   return {
     account,
     flash: takePostingFlash(cookies),
+    deadlineElapsed:
+      postingResult.value.intakeCutoff !== undefined &&
+      Date.parse(postingResult.value.intakeCutoff) <= Date.now(),
     publicationOptions: options.value,
     categories: postingTakedownCategories.map((value) => ({
       label: postingTakedownCategoryLabels[value],
@@ -276,23 +282,55 @@ export const actions = {
     );
 
     const body = await request.formData();
+    const branchId = textOf(body, "branchId");
 
     const result = await runServerEffect(
-      closePosting({
-        actor,
+      Schema.decodeEffect(closePostingSchema)({
+        branchId: branchId === "" ? undefined : branchId,
         postingId: params.posting,
         reason: textOf(body, "reason"),
-      })
+      }).pipe(Effect.flatMap((target) => closePosting({ actor, ...target })))
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
       return failureResult(result.error);
     }
 
+    const location = result.value.publication?.branches.find(
+      ({ id }) => id === branchId
+    )?.address;
+
     return {
-      message: `Intake closed for ${result.value.title}. Existing applications, interviews, offers and confirmed placements continue.`,
+      message: `Intake closed for ${location ?? result.value.title}. Existing applications, interviews and offers continue.`,
+      ok: true,
+    };
+  },
+  reopen: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const body = await request.formData();
+    const branchId = textOf(body, "branchId");
+
+    const result = await runServerEffect(
+      Schema.decodeEffect(postingIntakeTargetSchema)({
+        branchId: branchId === "" ? undefined : branchId,
+        postingId: params.posting,
+      }).pipe(Effect.flatMap((target) => reopenPosting({ actor, ...target })))
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    const location = result.value.publication?.branches.find(
+      ({ id }) => id === branchId
+    )?.address;
+
+    return {
+      intakeMessage: `Intake reopened for ${location ?? result.value.title}.`,
       ok: true,
     };
   },

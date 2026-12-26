@@ -74,7 +74,26 @@ export interface PublicationSchedule {
   at: Date;
 }
 
+export interface PostingDeadlineJob {
+  readonly id: bigint;
+  readonly postingId: bigint;
+}
+
+export interface PostingDeadlineOutcome {
+  readonly auditEvents: readonly AuditInput[];
+  readonly recipients: readonly PostingRecipient[];
+  readonly postingId: string;
+  readonly message: string;
+  readonly title: string;
+}
+
 export interface InternshipsRepositoryContract {
+  readonly listDueDeadlineJobs: (
+    now: Date
+  ) => Effect.Effect<PostingDeadlineJob[], InternshipError>;
+  readonly processDeadlineJob: (
+    input: PostingDeadlineJob & { now: Date }
+  ) => Effect.Effect<PostingDeadlineOutcome | null, InternshipError>;
   readonly listPublicationOptions: (companyId: string) => Effect.Effect<
     {
       locations: CompanyLocationOption[];
@@ -93,6 +112,7 @@ export interface InternshipsRepositoryContract {
     input: PublicationTarget & {
       deadline: string;
       description: string;
+      now: Date;
     }
   ) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly duplicatePosting: (
@@ -121,7 +141,9 @@ export interface InternshipsRepositoryContract {
   readonly closePosting: (input: {
     actorId: string;
     actorRole: string;
+    branchId?: string | undefined;
     companyId: string;
+    now: Date;
     postingId: string;
     reason: string;
   }) => Effect.Effect<PostingOutcome, InternshipError>;
@@ -198,7 +220,9 @@ export interface InternshipsRepositoryContract {
   readonly reopenPosting: (input: {
     actorId: string;
     actorRole: string;
+    branchId?: string | undefined;
     companyId: string;
+    now: Date;
     postingId: string;
   }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly requestPostingRepublishReview: (input: {

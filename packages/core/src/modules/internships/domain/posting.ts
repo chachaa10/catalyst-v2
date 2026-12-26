@@ -48,6 +48,7 @@ export interface PostingRow {
 }
 
 export interface PostingDetail extends PostingRow {
+  intakeCutoff?: string;
   publication?:
     | {
         allowanceCategory: AllowanceCategory | null;

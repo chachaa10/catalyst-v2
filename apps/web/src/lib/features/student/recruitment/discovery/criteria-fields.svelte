@@ -3,7 +3,6 @@
 
 	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
-	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 
 	import type { DiscoveryCriteria, DiscoveryFacets } from "@catalyst-v2/core/internships";
@@ -12,7 +11,6 @@
 		allowanceOptions,
 		closingOptions,
 		eligibilityOptions,
-		scheduleOptions,
 		sortOptions
 	} from "./view.ts";
 
@@ -28,12 +26,9 @@
 	let program = $state(untrack(() => criteria.program));
 	let industry = $state(untrack(() => criteria.industry));
 	let allowance = $state(untrack(() => criteria.allowance));
-	let schedule = $state(untrack(() => criteria.schedule));
 	let closing = $state(untrack(() => criteria.closing));
 	let eligibility = $state(untrack(() => criteria.eligibility));
 	let sort = $state(untrack(() => criteria.sort));
-	let startFrom = $state(untrack(() => criteria.startFrom));
-	let startTo = $state(untrack(() => criteria.startTo));
 	let selectedSkills = $state<string[]>(untrack(() => [...criteria.skills]));
 
 	const optionsFor = (
@@ -161,28 +156,7 @@
 		</Select.Root>
 	</Field.Field>
 
-	<Field.Field>
-		<Field.FieldLabel for={`${idPrefix}-schedule`}>Schedule (optional)</Field.FieldLabel>
-		<Select.Root
-			type="single"
-			name="schedule"
-			bind:value={schedule}
-			items={[...scheduleOptions]}
-		>
-			<Select.Trigger id={`${idPrefix}-schedule`} class="h-10 w-full justify-between">
-				<Select.Value placeholder="Any schedule" />
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Group>
-					{#each scheduleOptions as option (option.value)}
-						<Select.Item value={option.value} label={option.label}>
-							{option.label}
-						</Select.Item>
-					{/each}
-				</Select.Group>
-			</Select.Content>
-		</Select.Root>
-	</Field.Field>
+
 
 	<Field.Field>
 		<Field.FieldLabel for={`${idPrefix}-closing`}>Closing period (optional)</Field.FieldLabel>
@@ -230,15 +204,9 @@
 		</Select.Root>
 	</Field.Field>
 
-	<Field.Field>
-		<Field.FieldLabel for={`${idPrefix}-start-from`}>Expected start from (optional)</Field.FieldLabel>
-		<Input id={`${idPrefix}-start-from`} type="date" name="startFrom" bind:value={startFrom} class="h-10" />
-	</Field.Field>
 
-	<Field.Field>
-		<Field.FieldLabel for={`${idPrefix}-start-to`}>Expected start to (optional)</Field.FieldLabel>
-		<Input id={`${idPrefix}-start-to`} type="date" name="startTo" bind:value={startTo} class="h-10" />
-	</Field.Field>
+
+
 
 	{#if includeSort}
 		<Field.Field>

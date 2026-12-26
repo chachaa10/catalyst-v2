@@ -99,6 +99,8 @@ export const companyRefRowSchema = Schema.Struct({
 });
 
 const postingBranchSchema = Schema.Struct({
+  closedAt: Schema.NullOr(Schema.Date),
+  closeReason: Schema.NullOr(Schema.String),
   id: Schema.BigInt,
   locationId: Schema.BigInt,
   location: Schema.Struct({ address: Schema.String }),
@@ -163,18 +165,40 @@ export const postingRecordSchema = Schema.Struct({
   workArrangement: workArrangementSchema,
 });
 
-export const discoveryPostingPayloadSchema = Schema.Struct({
-  ...publicTerms,
-  _count: Schema.Struct({ placements: Schema.Finite }),
-  allowanceCentavos: Schema.NullOr(Schema.BigInt),
-  allowReapply: Schema.Boolean,
-  applications: array(
+const intakePosting = {
+  archivedAt: Schema.NullOr(Schema.Date),
+  branches: array(postingBranchSchema),
+  deadline: Schema.Date,
+  reviewReason: Schema.NullOr(Schema.String),
+  status: postingStatusSchema,
+  takedownStatus: Schema.NullOr(Schema.String),
+};
+
+const intakeCompany = {
+  archivedAt: Schema.NullOr(Schema.Date),
+  evidenceObligations: array(
     Schema.Struct({
-      offers: array(Schema.Struct({ id: Schema.BigInt })),
+      corrections: Schema.Finite,
+      expiry: Schema.NullOr(Schema.Date),
+      extensionStart: Schema.NullOr(Schema.Date),
+      pending: Schema.Boolean,
+      required: Schema.Boolean,
+      submitted: Schema.NullOr(Schema.Date),
     })
   ),
+  status: companyStatusSchema,
+  suspendedAt: Schema.NullOr(Schema.Date),
+  vacantAt: Schema.NullOr(Schema.Date),
+};
+
+export const discoveryPostingPayloadSchema = Schema.Struct({
+  ...publicTerms,
+  ...intakePosting,
+  allowanceCentavos: Schema.NullOr(Schema.BigInt),
+  allowReapply: Schema.Boolean,
   availableSlots: Schema.Finite,
   company: Schema.Struct({
+    ...intakeCompany,
     address: Schema.String,
     description: Schema.NullOr(Schema.String),
     industry: Schema.String,
@@ -239,24 +263,12 @@ export const discoveryBookmarkRowSchema = Schema.Struct({
 
 export const bookmarkPayloadSchema = Schema.Struct({
   posting: Schema.Struct({
-    _count: Schema.Struct({ placements: Schema.Finite }),
-    applications: array(
-      Schema.Struct({
-        offers: array(Schema.Struct({ id: Schema.BigInt })),
-      })
-    ),
-    archivedAt: Schema.NullOr(Schema.Date),
+    ...intakePosting,
     availableSlots: Schema.Finite,
-    company: Schema.Struct({
-      archivedAt: Schema.NullOr(Schema.Date),
-      registeredName: Schema.String,
-      status: companyStatusSchema,
-    }),
-    deadline: Schema.Date,
+    company: Schema.Struct({ ...intakeCompany, registeredName: Schema.String }),
     location: Schema.String,
     positionTitle: Schema.String,
     slug: Schema.String,
-    status: postingStatusSchema,
   }),
 });
 

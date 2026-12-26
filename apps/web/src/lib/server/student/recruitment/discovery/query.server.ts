@@ -5,7 +5,6 @@ import type {
   DiscoverySort,
   AllowanceFilter,
   EligibilityFilter,
-  ScheduleFilter,
 } from "@catalyst-v2/core/internships";
 import {
   discoveryQuerySchema,
@@ -15,22 +14,9 @@ import { Option, Schema } from "effect";
 
 import { buildPostingsHref } from "#lib/features/student/recruitment/discovery/view.ts";
 
-const sorts: readonly DiscoverySort[] = [
-  "match",
-  "newest",
-  "closing",
-  "slots",
-  "allowance",
-];
+const sorts: readonly DiscoverySort[] = ["match", "newest", "closing", "slots"];
 
 const allowances: readonly AllowanceFilter[] = ["all", "paid", "unpaid"];
-
-const schedules: readonly ScheduleFilter[] = [
-  "all",
-  "full_day",
-  "half_day",
-  "other",
-];
 
 const closings: readonly ClosingFilter[] = ["any", "7", "30", "90"];
 const eligibilities: readonly EligibilityFilter[] = ["all", "eligible"];
@@ -45,12 +31,6 @@ const textParam = (params: URLSearchParams, key: string, max: number) => {
   const value = params.get(key);
 
   return value === null ? "" : value.trim().slice(0, max);
-};
-
-const dateParam = (params: URLSearchParams, key: string) => {
-  const value = textParam(params, key, 10);
-
-  return /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : "";
 };
 
 const pageParam = (params: URLSearchParams) => {
@@ -94,11 +74,11 @@ export const parseDiscoveryQueryParams = (params: URLSearchParams) => {
     program: textParam(params, "program", 160) || "all",
     q: textParam(params, "q", 160),
     savedSearch: nullableTextParam(params, "savedSearch", 100),
-    schedule: pick(params.get("schedule"), schedules, "all"),
+    schedule: "all",
     skills,
     sort: pick(params.get("sort"), sorts, "match"),
-    startFrom: dateParam(params, "startFrom"),
-    startTo: dateParam(params, "startTo"),
+    startFrom: "",
+    startTo: "",
     tab,
   };
 

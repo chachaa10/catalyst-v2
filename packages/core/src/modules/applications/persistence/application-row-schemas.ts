@@ -170,6 +170,9 @@ export const offerRecordSchema = Schema.Struct({
 });
 
 export const studentPostingRecordSchema = Schema.Struct({
+  branches: array(
+    Schema.Struct({ id: Schema.BigInt, closedAt: Schema.NullOr(Schema.Date), closeReason: Schema.NullOr(Schema.String) })
+  ),
   allowanceCentavos: Schema.NullOr(Schema.BigInt),
   allowReapply: Schema.Boolean,
   archivedAt: Schema.NullOr(Schema.Date),
@@ -220,6 +223,7 @@ export const studentPostingRecordSchema = Schema.Struct({
   ),
   qualifications: Schema.NullOr(Schema.String),
   responsibilities: Schema.NullOr(Schema.String),
+  reviewReason: Schema.NullOr(Schema.String),
   schedule: Schema.NullOr(Schema.String),
   slug: Schema.String,
   status: postingStatusSchema,

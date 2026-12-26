@@ -130,6 +130,7 @@ export const postingSkillSelect = {
 } as const;
 
 export const studentPostingSelect = {
+  branches: { select: { id: true, closedAt: true, closeReason: true } },
   allowanceCentavos: true,
   allowReapply: true,
   archivedAt: true,
@@ -178,6 +179,7 @@ export const studentPostingSelect = {
   },
   qualifications: true,
   responsibilities: true,
+  reviewReason: true,
   schedule: true,
   slug: true,
   status: true,

@@ -130,6 +130,7 @@ enum JobStatus {
 }
 
 enum JobType {
+  posting_deadline @map("posting_deadline")
   email_notification     @map("email_notification")
   file_scan              @map("file_scan")
   export_generation      @map("export_generation")

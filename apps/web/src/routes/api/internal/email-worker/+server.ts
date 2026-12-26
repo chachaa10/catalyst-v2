@@ -1,6 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { runScheduledPostingPublications } from "@catalyst-v2/core/internships";
+import {
+  runPostingDeadlineJobs,
+  runScheduledPostingPublications,
+} from "@catalyst-v2/core/internships";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
@@ -52,8 +55,20 @@ export const POST = async ({ request }: { request: Request }) => {
     );
   }
 
+  const deadlines = await runServerEffect(runPostingDeadlineJobs({}));
+
+  if (!deadlines.ok) {
+    console.error("Posting deadline jobs failed", deadlines.error);
+
+    return Response.json(
+      { error: "Posting deadline jobs failed." },
+      { status: 500 }
+    );
+  }
+
   return Response.json({
     ...result.value,
+    deadlines: deadlines.value,
     transitions,
     publications: publications.value,
   });

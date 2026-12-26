@@ -137,7 +137,7 @@
 		</h2>
 		<p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 			<HugeiconsIcon icon={MapPinIcon} class="size-4 shrink-0" aria-hidden="true" />
-			<span>{posting.branches?.length ? posting.branches.map((branch) => branch.address).join(", ") : posting.location}</span>
+			<span>{posting.branches?.length ? posting.branches.filter((branch) => branch.accepting !== false).map((branch) => branch.address).join(", ") : posting.location}</span>
 			<span aria-hidden="true">·</span>
 			<span>Onsite</span>
 			{#if posting.department}<span aria-hidden="true">·</span><span>{posting.department}</span>{/if}
@@ -148,7 +148,12 @@
         <h3 id="onsite-workplaces" class="text-sm font-medium">Onsite workplaces</h3>
         <ul class="list-disc pl-5 text-sm">
           {#each posting.branches as branch (branch.id)}
-            <li>{branch.address} · Target {branch.target}</li>
+            <li>
+              {branch.address} · Target {branch.target} · {branch.accepting === false ? "Closed" : "Accepting applications"}
+              {#if branch.accepting !== false && branch.cutoff}
+                through {formatStudentDate(posting.deadline)} Philippine time
+              {/if}
+            </li>
           {/each}
         </ul>
       </section>
@@ -187,13 +192,10 @@
 			<div>
 				<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
 					<HugeiconsIcon icon={UserGroupIcon} class="size-4 shrink-0" aria-hidden="true" />
-					Available slots
+					Accepting locations
 				</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">
-					{posting.remainingSlots}
-					{#if posting.capacity > 0}
-						of {posting.capacity}
-					{/if}
+					{posting.remainingSlots || 1}
 				</dd>
 			</div>
 			<div>
@@ -202,7 +204,10 @@
 					Apply by
 				</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">
-					{formatStudentDate(posting.deadline)}
+					{formatStudentDate(posting.deadline)} Philippine time
+          {#if posting.postedDeadline && posting.postedDeadline !== posting.deadline}
+            <span class="block text-xs font-normal text-muted-foreground">Posted deadline {formatStudentDate(posting.postedDeadline)}</span>
+          {/if}
 				</dd>
 			</div>
 			<div>

@@ -47,6 +47,7 @@ export const representativeNoticeTemplates = {
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
+  postingDeadline: "representative_posting_deadline",
   verificationDecision: "representative_verification_decision",
   verificationNotice: "representative_verification_notice",
   verificationResubmission: "representative_verification_resubmission",
@@ -70,6 +71,7 @@ const notificationTypes = {
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
+  representative_posting_deadline: "deadline",
   representative_verification_decision: "company_verification",
   representative_verification_notice: "company_verification",
   representative_verification_resubmission: "company_verification",
@@ -173,6 +175,7 @@ const representativeNoticeSubjects: Record<
   [representativeNoticeTemplates.postingCorrectionReturned]:
     "Posting correction returned: <role>",
   [representativeNoticeTemplates.postingTakedown]: "Posting taken down: <role>",
+  [representativeNoticeTemplates.postingDeadline]: "<title>",
   [representativeNoticeTemplates.verificationDecision]:
     "Verification decision: <title>",
   [representativeNoticeTemplates.verificationNotice]: "<title>",
@@ -188,6 +191,7 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:
       "The Company Auditor returned your corrected posting <role>. <note> Open Catalyst to correct it and request review again.",
+    [representativeNoticeTemplates.postingDeadline]: "<body>",
     [representativeNoticeTemplates.postingTakedown]:
       "The Company Auditor took down <role>. Category: <category>. Explanation: <explanation>. Next step: Correct the posting and request Auditor review before republication.",
     [representativeNoticeTemplates.verificationDecision]: "<body>",

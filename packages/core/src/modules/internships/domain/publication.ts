@@ -19,6 +19,10 @@ export interface CompanyLocationOption {
 
 export interface PostingBranchView {
   address: string;
+  accepting?: boolean;
+  closedAt?: string | null;
+  closeReason?: string | null;
+  cutoff?: string;
   id: string;
   locationId: string;
   target: number;

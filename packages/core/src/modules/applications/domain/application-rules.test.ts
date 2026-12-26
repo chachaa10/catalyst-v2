@@ -57,11 +57,19 @@ describe("posting open rule", () => {
     ).toBe("company_suspended");
   });
 
-  it("rejects a posting after the Philippine deadline end", () => {
+  it("accepts through April 7 and rejects at midnight on April 8 in Manila", () => {
+    const marchPosting = { ...posting, deadline: new Date("2027-03-31") };
+
     expect(
       postingOpenProblemFor({
-        now: new Date("2026-01-01T00:00:00.000Z"),
-        posting: { ...posting, deadline: new Date("2025-12-31T00:00:00.000Z") },
+        now: new Date("2027-04-07T15:59:59.999Z"),
+        posting: marchPosting,
+      })
+    ).toBeNull();
+    expect(
+      postingOpenProblemFor({
+        now: new Date("2027-04-07T16:00:00.000Z"),
+        posting: marchPosting,
       })
     ).toBe("application_deadline_passed");
   });

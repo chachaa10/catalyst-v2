@@ -5,7 +5,6 @@ import type { PostingFacts } from "@core/modules/internships/domain/posting-poli
 import {
   canClosePosting,
   canEditPosting,
-  canReopenPosting,
   isPostingTakedownCategory,
   postingFieldProblems,
   postingReviewNoteMaxLength,
@@ -373,10 +372,16 @@ export const correctPublishedPosting = Effect.fn(
   return yield* inInternshipTransaction(
     "could_not_save_the_posting",
     Effect.gen(function* correctPostingTransaction() {
+      yield* requireCurrentPostingRepresentative({
+        actorId: input.actor.userId,
+        companyId: scope.id,
+      });
+
       const outcome = yield* repository.correctPublishedPosting({
         ...publicationActor(input.actor, scope.id),
         deadline: input.deadline,
         description: input.description,
+        now: yield* DateTime.nowAsDate,
         postingId: input.postingId,
       });
 
@@ -437,19 +442,29 @@ export const deletePostingDraft = Effect.fn("internships.deletePostingDraft")(
   }
 );
 
+const requireCurrentPostingRepresentative = Effect.fn(
+  "internships.requireCurrentPostingRepresentative"
+)(function* requireCurrentPostingRepresentative(
+  target: Pick<PublicationTarget, "actorId" | "companyId">
+) {
+  const actor = yield* getActor({ userId: target.actorId }).pipe(
+    Effect.mapError(internshipErrorFromIdentity)
+  );
+
+  if (
+    actor?.role !== "company_representative" ||
+    actor.scopeType !== "company" ||
+    actor.scopeId !== target.companyId
+  ) {
+    return yield* internshipForbiddenError("membership_inactive");
+  }
+
+  return actor;
+});
+
 const requirePublicationGate = Effect.fn("internships.requirePublicationGate")(
   function* requirePublicationGate(target: PublicationTarget) {
-    const actor = yield* getActor({ userId: target.actorId }).pipe(
-      Effect.mapError(internshipErrorFromIdentity)
-    );
-
-    if (
-      actor?.role !== "company_representative" ||
-      actor.scopeType !== "company" ||
-      actor.scopeId !== target.companyId
-    ) {
-      return yield* internshipForbiddenError("membership_inactive");
-    }
+    const actor = yield* requireCurrentPostingRepresentative(target);
 
     yield* authorizeCompanyPosting({
       action: "publish",
@@ -679,6 +694,7 @@ const processScheduledPublication = (now: Date) =>
 export const closePosting = Effect.fn("internships.closePosting")(
   function* closePosting(input: {
     actor: Actor;
+    branchId?: string | undefined;
     postingId: string;
     reason: string;
   }) {
@@ -709,10 +725,17 @@ export const closePosting = Effect.fn("internships.closePosting")(
     return yield* inInternshipTransaction(
       "could_not_close_the_posting",
       Effect.gen(function* closePostingTransaction() {
+        yield* requireCurrentPostingRepresentative({
+          actorId: input.actor.userId,
+          companyId: facts.companyId,
+        });
+
         const outcome = yield* repository.closePosting({
           actorId: input.actor.userId,
           actorRole: input.actor.role,
+          branchId: input.branchId,
           companyId: facts.companyId,
+          now: yield* DateTime.nowAsDate,
           postingId: input.postingId,
           reason: reason.slice(0, 500),
         });
@@ -729,7 +752,11 @@ export const closePosting = Effect.fn("internships.closePosting")(
 );
 
 export const reopenPosting = Effect.fn("internships.reopenPosting")(
-  function* reopenPosting(input: { actor: Actor; postingId: string }) {
+  function* reopenPosting(input: {
+    actor: Actor;
+    branchId?: string | undefined;
+    postingId: string;
+  }) {
     yield* authorizeCompanyPosting({
       action: "reopen",
       actor: input.actor,
@@ -741,27 +768,26 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
       postingId: input.postingId,
     });
 
-    const now = yield* DateTime.now;
-
-    if (!canReopenPosting(facts, DateTime.toDateUtc(now))) {
-      return yield* internshipConflictError(
-        "a_posting_reopens_before_its_deadline_while_the_term_is_active"
-      );
-    }
-
-    yield* checkRecruitmentGate({
-      companyId: facts.companyId,
-      userId: input.actor.userId,
-    });
     const repository = yield* InternshipsRepository;
 
     return yield* inInternshipTransaction(
       "could_not_reopen_the_posting",
       Effect.gen(function* reopenPostingTransaction() {
+        yield* requireCurrentPostingRepresentative({
+          actorId: input.actor.userId,
+          companyId: facts.companyId,
+        });
+        yield* requireRecruitmentGate({
+          companyId: facts.companyId,
+          userId: input.actor.userId,
+        });
+
         const outcome = yield* repository.reopenPosting({
           actorId: input.actor.userId,
           actorRole: input.actor.role,
+          branchId: input.branchId,
           companyId: facts.companyId,
+          now: yield* DateTime.nowAsDate,
           postingId: input.postingId,
         });
 

@@ -6,13 +6,7 @@ export const discoveryPostingTabs = ["recommended", "all"] as const;
 
 export type DiscoveryPostingTab = (typeof discoveryPostingTabs)[number];
 
-export const discoverySorts = [
-  "match",
-  "newest",
-  "closing",
-  "slots",
-  "allowance",
-] as const;
+export const discoverySorts = ["match", "newest", "closing", "slots"] as const;
 
 export type DiscoverySort = (typeof discoverySorts)[number];
 
@@ -125,6 +119,9 @@ export interface CompanyPublicInfo {
 }
 
 export interface DiscoveryPostingRecord {
+  readonly accepting?: boolean;
+  readonly cutoff?: string;
+  readonly postedDeadline?: string;
   readonly allowanceCategory?: import("./publication").AllowanceCategory | null;
   readonly branches?: readonly import("./publication").PostingBranchView[];
   readonly department?: string | null;
@@ -289,6 +286,7 @@ export interface DeletedSavedSearch {
 }
 
 export interface BookmarkRecord {
+  readonly state?: BookmarkAvailabilityState;
   readonly capacity: number;
   readonly companyArchived: boolean;
   readonly companyName: string;
@@ -480,6 +478,7 @@ const skillKey = (value: string) => value.trim().toLowerCase();
 type PostingMatchFields = Pick<
   DiscoveryPostingRecord,
   | "eligibleAllPrograms"
+  | "branches"
   | "location"
   | "preferredSkills"
   | "programs"
@@ -628,7 +627,13 @@ export const matchPosting = (
   }
 
   const preferredLocation = profile.preferredLocations.find((preference) =>
-    locationMatchesPreference(posting.location, preference)
+    posting.branches && posting.branches.length > 0
+      ? posting.branches.some(
+          (branch) =>
+            branch.accepting !== false &&
+            locationMatchesPreference(branch.address, preference)
+        )
+      : locationMatchesPreference(posting.location, preference)
   );
 
   if (preferredLocation !== undefined) {
@@ -807,13 +812,14 @@ export const toDiscoveredPosting = (
 export const postingIsVisible = (
   record: Pick<
     DiscoveryPostingRecord,
-    "company" | "deadline" | "remainingSlots"
+    "accepting" | "company" | "deadline" | "remainingSlots"
   >,
   todayKey: string
 ) =>
-  record.company.verified &&
-  deadlineIsOpen(record.deadline, todayKey) &&
-  record.remainingSlots > 0;
+  record.accepting ??
+  (record.company.verified &&
+    deadlineIsOpen(record.deadline, todayKey) &&
+    record.remainingSlots > 0);
 
 const matchesKeyword = (item: DiscoveredPosting, keyword: string) => {
   if (keyword.length === 0) {
@@ -834,7 +840,14 @@ const matchesKeyword = (item: DiscoveredPosting, keyword: string) => {
 };
 
 const matchesLocation = (item: DiscoveredPosting, location: string) =>
-  location.length === 0 || normalizeText(item.location).includes(location);
+  location.length === 0 ||
+  (item.branches && item.branches.length > 0
+    ? item.branches.some(
+        (branch) =>
+          branch.accepting !== false &&
+          normalizeText(branch.address).includes(location)
+      )
+    : normalizeText(item.location).includes(location));
 
 const matchesProgram = (item: DiscoveredPosting, program: string) =>
   program === "all" ||
@@ -879,9 +892,6 @@ const matchesAllowance = (
   return true;
 };
 
-const matchesSchedule = (item: DiscoveredPosting, schedule: ScheduleFilter) =>
-  schedule === "all" || item.scheduleCategory === schedule;
-
 const matchesClosing = (
   item: DiscoveredPosting,
   closingLimit: number | null,
@@ -889,16 +899,6 @@ const matchesClosing = (
 ) =>
   closingLimit === null ||
   daysUntilDate(item.deadline, todayKey) <= closingLimit;
-
-const matchesStartFrom = (item: DiscoveredPosting, startFrom: string) =>
-  startFrom.length === 0 ||
-  (item.expectedStartDate !== null &&
-    item.expectedStartDate.slice(0, 10) >= startFrom);
-
-const matchesStartTo = (item: DiscoveredPosting, startTo: string) =>
-  startTo.length === 0 ||
-  (item.expectedStartDate !== null &&
-    item.expectedStartDate.slice(0, 10) <= startTo);
 
 const matchesEligibility = (
   item: DiscoveredPosting,
@@ -925,99 +925,13 @@ export const filterDiscoveredPostings = (
       matchesSkills(item, selectedSkills) &&
       matchesIndustry(item, industry) &&
       matchesAllowance(item, query.allowance) &&
-      matchesSchedule(item, query.schedule) &&
       matchesClosing(item, closingLimit, todayKey) &&
-      matchesStartFrom(item, query.startFrom) &&
-      matchesStartTo(item, query.startTo) &&
       matchesEligibility(item, query.eligibility)
   );
 };
 
 const publishedValue = (item: DiscoveredPosting) =>
   item.publishedAt === null ? -Infinity : Date.parse(item.publishedAt);
-
-const allowancePeriodOf = (text: string) => {
-  if (/\bper\s+day\b|\bdaily\b|\bper\s+duty\s+day\b/iu.test(text)) {
-    return "day";
-  }
-
-  if (/\bper\s+hour\b|\bhourly\b/iu.test(text)) {
-    return "hour";
-  }
-
-  if (/\bper\s+week\b|\bweekly\b/iu.test(text)) {
-    return "week";
-  }
-
-  if (/\bper\s+month\b|\bmonthly\b/iu.test(text)) {
-    return "month";
-  }
-
-  return null;
-};
-
-const dailyAllowanceValue = (item: DiscoveredPosting) => {
-  if (item.allowanceCentavos === null) {
-    return null;
-  }
-
-  if (item.allowanceCentavos === 0) {
-    return 0;
-  }
-
-  const period = allowancePeriodOf(item.allowanceContext);
-
-  if (period === "day") {
-    return item.allowanceCentavos;
-  }
-
-  if (period === "hour") {
-    return item.allowanceCentavos * 8;
-  }
-
-  if (period === "week") {
-    return item.allowanceCentavos / 6;
-  }
-
-  if (period === "month") {
-    return item.allowanceCentavos / 30;
-  }
-
-  return null;
-};
-
-const compareAllowance = (
-  left: DiscoveredPosting,
-  right: DiscoveredPosting
-) => {
-  const leftDaily = dailyAllowanceValue(left);
-  const rightDaily = dailyAllowanceValue(right);
-  const leftOrdered = leftDaily !== null;
-  const rightOrdered = rightDaily !== null;
-
-  if (leftOrdered !== rightOrdered) {
-    return leftOrdered ? -1 : 1;
-  }
-
-  let diff = 0;
-
-  if (leftOrdered && rightOrdered) {
-    diff = (rightDaily ?? 0) - (leftDaily ?? 0);
-  } else {
-    const leftRaw = left.allowanceCentavos ?? -1;
-    const rightRaw = right.allowanceCentavos ?? -1;
-    diff = rightRaw - leftRaw;
-  }
-
-  if (diff !== 0) {
-    return diff;
-  }
-
-  return (
-    left.deadline.localeCompare(right.deadline) ||
-    left.slug.localeCompare(right.slug)
-  );
-};
 
 const compareSort = (
   left: DiscoveredPosting,
@@ -1040,10 +954,6 @@ const compareSort = (
       right.remainingSlots - left.remainingSlots ||
       left.deadline.localeCompare(right.deadline)
     );
-  }
-
-  if (sort === "allowance") {
-    return compareAllowance(left, right);
   }
 
   return (
@@ -1090,6 +1000,10 @@ const hiddenPostingStatuses = new Set([
 ]);
 
 export const bookmarkStateOf = (record: BookmarkRecord, todayKey: string) => {
+  if (record.state !== undefined) {
+    return record.state;
+  }
+
   if (
     record.postingArchived ||
     record.companyArchived ||

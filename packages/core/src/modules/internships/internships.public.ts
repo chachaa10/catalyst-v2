@@ -116,6 +116,7 @@ export {
   closePostingSchema,
   postingFormSchema,
   postingIdSchema,
+  postingIntakeTargetSchema,
   postingListQuerySchema,
   postingStatusSchema,
   postingTakedownCategorySchema,
@@ -221,3 +222,13 @@ export type {
   CompanyLocationOption,
   PostingBranchView,
 } from "./domain/publication";
+
+export {
+  postingDeadlineCutoff,
+  postingIntakeLastDay,
+  postingIntakeProblem,
+} from "./domain/intake";
+
+export type { PostingIntakeFacts } from "./domain/intake";
+
+export { runPostingDeadlineJobs } from "./application/deadline-jobs";

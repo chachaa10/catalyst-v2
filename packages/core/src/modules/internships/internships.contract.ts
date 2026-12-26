@@ -69,10 +69,17 @@ export const postingFormSchema = Schema.Struct({
   workMode: workModeSchema,
 });
 
-export const closePostingSchema = Schema.Struct({
+export const postingIntakeTargetSchema = Schema.Struct({
+  branchId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isPattern(/^[1-9][0-9]*$/u)))
+  ),
   postingId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+});
+
+export const closePostingSchema = Schema.Struct({
+  ...postingIntakeTargetSchema.fields,
   reason: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),

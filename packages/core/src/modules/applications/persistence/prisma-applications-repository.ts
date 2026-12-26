@@ -306,19 +306,18 @@ const slotsFreeFor = async (
   return posting.availableSlots - placements - live;
 };
 
-const requirePostingOpen = async (
-  client: TransactionClient,
-  posting: PostingRecord
+const requirePostingOpen = (
+  posting: PostingRecord,
+  input: Parameters<ApplicationSubmissionPortContract["apply"]>[0]
 ) => {
-  const now = new Date();
-  const firstProblem = postingOpenProblemFor({ now, posting });
+  const firstProblem = postingOpenProblemFor(
+    input.branchId === undefined
+      ? { now: input.now, posting }
+      : { branchId: input.branchId, now: input.now, posting }
+  );
 
   if (firstProblem !== null) {
     throw applicationConflictError(firstProblem);
-  }
-
-  if ((await slotsFreeFor(client, posting, now)) < 1) {
-    throw applicationConflictError("posting_no_free_slot");
   }
 
   return posting;
@@ -875,12 +874,13 @@ const applyInTransaction = async (
   const studentId = await requireStudentProfile(tx, input.actorId);
 
   const postingRef = await tx.posting.findFirst({
-    select: { companyId: true },
+    select: { companyId: true, id: true },
     where: slugOrIdWhere(input.postingId),
   });
 
   if (postingRef !== null) {
     await tx.$queryRaw`SELECT id FROM companies WHERE id = ${postingRef.companyId} FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM postings WHERE id = ${postingRef.id} FOR SHARE`;
   }
 
   const decodedPosting = await resolvePosting(tx, input.postingId);
@@ -889,7 +889,7 @@ const applyInTransaction = async (
     return Result.fail(decodedPosting.failure);
   }
 
-  const posting = await requirePostingOpen(tx, decodedPosting.success);
+  const posting = requirePostingOpen(decodedPosting.success, input);
 
   const decodedEligibility = await requireApplicationEligibility(
     tx,

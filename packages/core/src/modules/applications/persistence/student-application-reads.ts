@@ -9,7 +9,6 @@ import type {
 } from "@core/modules/applications/domain/application";
 import {
   notApplicableReapplyStateFor,
-  philippineDeadlineEndMs,
   postingOpenProblemFor,
   reapplyAvailabilityOutcomeFor,
   reapplyEligibilityOutcomeFor,
@@ -50,7 +49,6 @@ import { metadataOf, nestedRecord, stringField } from "./application-values";
 import { buildOfferPreview } from "./student-offer-actions";
 import {
   activeEnrollmentFor,
-  freeSlotsForPosting,
   latestEnrollmentFor,
   ongoingApplicationStatuses,
   ongoingPlacementFor,
@@ -62,7 +60,6 @@ import {
 import type {
   StudentApplicationRecord,
   StudentOfferRecord,
-  StudentPostingRecord,
   TransactionClient,
 } from "./student-shared";
 
@@ -223,26 +220,6 @@ export const loadStudentDocuments = async (
   return Result.succeed({ endorsements, resumes });
 };
 
-const postingVisibleFor = async (
-  client: TransactionClient,
-  posting: StudentPostingRecord,
-  now: Date,
-  exact: boolean,
-  excludeOfferId?: bigint
-) => {
-  const cheap = postingOpenProblemFor({ now, posting }) === null;
-
-  if (!cheap) {
-    return false;
-  }
-
-  if (!exact) {
-    return true;
-  }
-
-  return (await freeSlotsForPosting(client, posting, now, excludeOfferId)) >= 1;
-};
-
 type EnrollmentFacts = Schema.Schema.Type<typeof enrollmentRecordSchema> | null;
 
 type PlacementFacts = Schema.Schema.Type<typeof placementSummarySchema> | null;
@@ -287,15 +264,8 @@ const reapplyStateFor = async (
     },
   });
 
-  const freeSlots = await freeSlotsForPosting(
-    client,
-    input.record.posting,
-    input.now
-  );
-
   return reapplyAvailabilityOutcomeFor({
     existingApplication: existing !== null,
-    freeSlots,
     postingSlug: input.record.posting.slug,
   });
 };
@@ -313,12 +283,8 @@ const toListBase = async (
 ) => {
   const interview = interviews.get(record.slug) ?? null;
 
-  const postingVisible = await postingVisibleFor(
-    client,
-    record.posting,
-    input.now,
-    false
-  );
+  const postingVisible =
+    postingOpenProblemFor({ now: input.now, posting: record.posting }) === null;
 
   const reapply = await reapplyStateFor(client, {
     enrollment: input.enrollment,
@@ -577,17 +543,8 @@ export const loadStudentApplicationDetail = async (
 
   const base = decodedBase.success;
 
-  const pendingOffer = record.offers.find(
-    (offer) => offer.status === "pending"
-  );
-
-  const postingVisible = await postingVisibleFor(
-    client,
-    record.posting,
-    now,
-    true,
-    pendingOffer?.id
-  );
+  const postingVisible =
+    postingOpenProblemFor({ now, posting: record.posting }) === null;
 
   return studentApplicationDetailFor({
     applicationAudits,
@@ -623,13 +580,7 @@ export const loadStudentApplyContext = async (
 
   const posting = decodedPosting.success;
 
-  if (
-    posting === null ||
-    posting.archivedAt !== null ||
-    posting.status !== "published" ||
-    posting.company.archivedAt !== null ||
-    philippineDeadlineEndMs(posting.deadline) < now.getTime()
-  ) {
+  if (posting === null || postingOpenProblemFor({ now, posting }) !== null) {
     throw applicationNotFoundError("posting");
   }
 
@@ -705,15 +656,11 @@ export const loadStudentApplyContext = async (
   const placement = decodedPlacement.success;
   const documents = decodedDocuments.success;
 
-  const freeSlots = await freeSlotsForPosting(client, posting, now);
-
   return toStudentApplyContext({
     activeEnrollment,
     documents,
     existingApplication,
-    freeSlots,
     latestEnrollment,
-    now,
     placement,
     posting,
     priorAttempt,
