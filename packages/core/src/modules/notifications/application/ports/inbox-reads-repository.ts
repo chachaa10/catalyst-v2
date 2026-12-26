@@ -20,11 +20,18 @@ export interface InboxReadsRepositoryContract {
     threadSlug: string;
     userId: string;
   }) => RepositoryEffect<InboxThreadCandidateRecord | null>;
+  readonly findInboxThreadBySlug: (input: {
+    threadSlug: string;
+  }) => RepositoryEffect<InboxThreadCandidateRecord | null>;
   readonly findInboxThreadBySubject: (input: {
     audienceId: string;
     subjectId: string;
     subjectType: string;
     userId: string;
+  }) => RepositoryEffect<{ slug: string; status: string } | null>;
+  readonly findInboxThreadForSubject: (input: {
+    subjectId: string;
+    subjectType: string;
   }) => RepositoryEffect<{ slug: string; status: string } | null>;
   readonly listInboxCandidates: (input: {
     userId: string;

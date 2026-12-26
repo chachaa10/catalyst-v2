@@ -278,6 +278,12 @@
 				<HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" aria-hidden="true" />
 				My applications
 			</Button>
+			<Button
+				href={`/student/inbox?about=internship_application:${encodeURIComponent(application.applicationId)}`}
+				variant="outline"
+			>
+				Open conversation
+			</Button>
 			{#if application.pendingOfferId !== null}
 				<Button href={`/student/offers/${application.pendingOfferId}`}>
 					Respond to offer

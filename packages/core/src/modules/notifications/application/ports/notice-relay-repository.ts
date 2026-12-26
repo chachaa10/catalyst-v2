@@ -8,8 +8,13 @@ export interface NoticeDeliveryJob {
   readonly id: string;
   readonly idempotencyKey: string;
   readonly leaseExpiresAt: Date;
+  readonly notificationId: string;
   readonly recipientEmail: string;
+  readonly recipientUserId: string;
+  readonly relatedId: string | null;
+  readonly relatedType: string | null;
   readonly subject: string;
+  readonly template: string;
 }
 
 export interface NoticeDeliveryOutcome {
@@ -32,6 +37,9 @@ export interface NoticeRelayRepositoryContract {
   readonly recordJobOutcome: (
     input: NoticeDeliveryOutcome
   ) => RepositoryEffect<void>;
+  readonly recipientAuthorized: (input: {
+    notificationId: string;
+  }) => RepositoryEffect<boolean>;
   readonly releaseClaimed: (input: {
     ids: readonly string[];
     leaseExpiresAt: Date;

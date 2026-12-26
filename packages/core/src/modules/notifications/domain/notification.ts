@@ -34,6 +34,7 @@ export const studentNoticeTemplates = {
   interviewRescheduleAlternative: "student_interview_reschedule_alternative",
   interviewRescheduleApproved: "student_interview_reschedule_approved",
   interviewRescheduleDeclined: "student_interview_reschedule_declined",
+  messageReceived: "student_message_received",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
@@ -60,6 +61,7 @@ export const representativeNoticeTemplates = {
   interviewRescheduleDeclined: "representative_interview_reschedule_declined",
   interviewRescheduleRequested: "representative_interview_reschedule_requested",
   interviewScheduled: "representative_interview_scheduled",
+  messageReceived: "representative_message_received",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
@@ -91,6 +93,7 @@ const notificationTypes = {
   representative_interview_reschedule_declined: "application",
   representative_interview_reschedule_requested: "application",
   representative_interview_scheduled: "application",
+  representative_message_received: "new_message",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
@@ -112,6 +115,7 @@ const notificationTypes = {
   student_interview_reschedule_alternative: "application",
   student_interview_reschedule_approved: "application",
   student_interview_reschedule_declined: "application",
+  student_message_received: "new_message",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
@@ -136,6 +140,39 @@ const notificationTypeEntries: readonly (readonly [
 export const notificationTypeForTemplate = (template: string) =>
   notificationTypeEntries.find(([key]) => key === template)?.[1] ??
   "new_message";
+
+export const messageNoticeTemplates = [
+  studentNoticeTemplates.messageReceived,
+  representativeNoticeTemplates.messageReceived,
+] as const;
+
+export const isMessageNoticeTemplate = (template: string) =>
+  messageNoticeTemplates.some((value) => value === template);
+
+export const messageEmailSettingKey = "notifications.message_email_enabled";
+
+export type MessageEmailSettingValue = boolean | string | null;
+
+export const messageEmailEnabledFromSetting = (
+  value: MessageEmailSettingValue
+) => {
+  if (value === false) {
+    return false;
+  }
+
+  if (value === true || value === null) {
+    return true;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  return (
+    normalized !== "false" &&
+    normalized !== "0" &&
+    normalized !== "off" &&
+    normalized !== "disabled"
+  );
+};
 
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.applicationRejected]:
@@ -162,6 +199,7 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Interview reschedule approved: <role> at <company>",
   [studentNoticeTemplates.interviewRescheduleDeclined]:
     "Interview reschedule declined: <role> at <company>",
+  [studentNoticeTemplates.messageReceived]: "New message in Catalyst",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report was accepted",
   [studentNoticeTemplates.narrativeReturned]:
@@ -206,6 +244,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your interview for <role> at <company> was rescheduled to <scheduledAt>. Open Catalyst to review the updated invitation and respond again.",
   [studentNoticeTemplates.interviewRescheduleDeclined]:
     "Your interview reschedule request for <role> at <company> was declined. Open Catalyst to review the reason. The original time remains.",
+  [studentNoticeTemplates.messageReceived]:
+    "You have a new message in an authorized conversation. Open Catalyst to read it.",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
   [studentNoticeTemplates.narrativeReturned]:
@@ -247,6 +287,7 @@ const representativeNoticeSubjects: Record<
     "Reschedule requested: <role> at <company>",
   [representativeNoticeTemplates.interviewScheduled]:
     "Interview scheduled: <role> at <company>",
+  [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
   [representativeNoticeTemplates.postingCorrectionApproved]:
     "Posting approved for republication: <role>",
   [representativeNoticeTemplates.postingCorrectionReturned]:
@@ -278,6 +319,8 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "The student requested another interview time for <role> at <company>. Reason: <reason>. Open Catalyst to approve, propose another time or decline.",
     [representativeNoticeTemplates.interviewScheduled]:
       "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.messageReceived]:
+      "You have a new message in an authorized conversation. Open Catalyst to read it.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:

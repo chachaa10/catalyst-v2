@@ -192,11 +192,16 @@ export const deliveryJobOf = (
           job.idempotencyKey ??
           `notification:${notification.slug}:delivery:${String(job.id)}`,
         leaseExpiresAt: job.leaseExpiresAt,
+        notificationId: String(notification.id),
         recipientEmail:
           recipientEmail.length > 0
             ? recipientEmail
             : notification.recipient.email,
+        recipientUserId: String(notification.recipientId),
+        relatedId: notification.subjectSlug,
+        relatedType: notification.subjectType,
         subject: notification.title,
+        template: job.payload.template,
       } satisfies NoticeDeliveryJob);
     }
   );

@@ -116,24 +116,33 @@ export const threadClosedReason = (status: string) => {
   return null;
 };
 
+export type InboxParticipantRole =
+  | "requester"
+  | "reviewer"
+  | "adviser"
+  | "company_representative"
+  | "student"
+  | "auditor"
+  | "admin";
+
 export const inboxParticipantRoleFor = (role: string) => {
   if (role === "adviser") {
-    return "adviser";
+    return "adviser" as const;
   }
 
   if (role === "admin") {
-    return "admin";
+    return "admin" as const;
   }
 
   if (role === "auditor") {
-    return "auditor";
+    return "auditor" as const;
   }
 
   if (role === "company_representative") {
-    return "company_representative";
+    return "company_representative" as const;
   }
 
-  return "reviewer";
+  return "reviewer" as const;
 };
 
 export const placementRequestTypeLabel = (value: string) => {
@@ -251,8 +260,14 @@ export const formatInboxDate = (value: Date) =>
   }).format(value);
 
 export interface InboxAudience {
+  readonly email: string;
   readonly name: string;
   readonly role: string;
+  readonly userId: string;
+}
+
+export interface InboxParticipantSeed {
+  readonly participantRole: InboxParticipantRole;
   readonly userId: string;
 }
 
@@ -261,12 +276,16 @@ export type InboxSubjectResolution =
   | {
       readonly audience: InboxAudience | null;
       readonly authorized: true;
+      readonly canAttach: boolean;
+      readonly canReply: boolean;
       readonly category: InboxCategory;
       readonly contextLabel: string;
+      readonly participants: readonly InboxParticipantSeed[] | null;
       readonly recordHref: string | null;
       readonly subjectId: string;
       readonly subjectSlug: string;
       readonly threadTitle: string;
+      readonly visibleParticipantIds: readonly string[] | null;
     };
 
 export interface InboxParticipantRecord {
@@ -352,6 +371,7 @@ export interface InboxParticipantView {
 }
 
 export interface InboxThreadView {
+  readonly canAttach: boolean;
   readonly canReply: boolean;
   readonly closedReason: string | null;
   readonly contextLabel: string;
@@ -446,39 +466,57 @@ export type AnnouncementInquiryStartResult =
 
 const authorizedSubject = (input: {
   audience: InboxAudience | null;
+  canAttach?: boolean | undefined;
+  canReply?: boolean | undefined;
   category: InboxCategory;
   contextLabel: string;
+  participants?: readonly InboxParticipantSeed[] | null | undefined;
   recordHref: string;
   subjectId: string;
   subjectSlug: string;
   threadTitle: string;
+  visibleParticipantIds?: readonly string[] | null | undefined;
 }) =>
   ({
     audience: input.audience,
     authorized: true,
+    canAttach: input.canAttach ?? true,
+    canReply: input.canReply ?? true,
     category: input.category,
     contextLabel: input.contextLabel,
+    participants: input.participants ?? null,
     recordHref: input.recordHref,
     subjectId: input.subjectId,
     subjectSlug: input.subjectSlug,
     threadTitle: input.threadTitle,
+    visibleParticipantIds: input.visibleParticipantIds ?? null,
   }) satisfies InboxSubjectResolution;
 
 export const inboxApplicationSubject = (input: {
   applicationId: string;
   applicationSlug: string;
   audience: InboxAudience | null;
+  canAttach?: boolean | undefined;
+  canReply?: boolean | undefined;
   companyName: string;
+  participants?: readonly InboxParticipantSeed[] | null | undefined;
   positionTitle: string;
+  recordHref?: string | undefined;
+  visibleParticipantIds?: readonly string[] | null | undefined;
 }) =>
   authorizedSubject({
     audience: input.audience,
+    canAttach: input.canAttach,
+    canReply: input.canReply,
     category: "applications",
     contextLabel: `${input.companyName} · ${input.positionTitle}`,
-    recordHref: `/student/applications/${input.applicationSlug}`,
+    participants: input.participants,
+    recordHref:
+      input.recordHref ?? `/student/applications/${input.applicationSlug}`,
     subjectId: input.applicationId,
     subjectSlug: input.applicationSlug,
     threadTitle: `Application · ${input.positionTitle}`,
+    visibleParticipantIds: input.visibleParticipantIds,
   });
 
 export const inboxExternalPlacementSubject = (input: {
