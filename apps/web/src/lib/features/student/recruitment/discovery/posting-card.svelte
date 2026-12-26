@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
+  import { allowanceCategoryLabels } from "@catalyst-v2/core/internships-client";
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
@@ -42,6 +43,8 @@
 	);
 
 	const payLabel = $derived.by(() => {
+    if (posting.allowanceCategory) {return allowanceCategoryLabels[posting.allowanceCategory];}
+
 		if (posting.allowanceCentavos === null) {
 			return "Allowance not stated";
 		}
@@ -120,7 +123,7 @@
 
 		<p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
 			<HugeiconsIcon icon={MapPinIcon} class="size-3.5 shrink-0" aria-hidden="true" />
-			<span class="truncate">{posting.location} · Onsite</span>
+			<span class="truncate">{posting.branches?.length ? posting.branches.map((branch) => branch.address).join(", ") : posting.location} · Onsite</span>
 		</p>
 
 		<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">

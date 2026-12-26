@@ -274,6 +274,17 @@ export const mapStudentFailure = (error: StudentError) => {
 };
 
 const internshipValidationCopy: Record<InternshipValidationReason, string> = {
+  choose_distinct_registered_locations:
+    "Choose distinct locations registered to this company and enter a positive target for each.",
+  choose_an_allowance_category: "Choose an allowance classification.",
+  choose_distinct_posting_skills:
+    "Choose each active skill once, as required or preferred.",
+  choose_company_programs:
+    "Choose at least one active school program or allow all programs.",
+  enter_a_future_publication_time:
+    "Choose a future publication time on or before the application deadline.",
+  enter_posting_responsibilities:
+    "Describe the responsibilities for this internship.",
   choose_a_review_decision: "Choose a review decision.",
   choose_a_valid_takedown_category: "Choose a valid takedown category.",
   choose_the_company_for_the_posting: "Choose the company for the posting.",
@@ -345,6 +356,12 @@ const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
 };
 
 const internshipConflictCopy: Record<InternshipConflictReason, string> = {
+  published_posting_terms_are_locked:
+    "Duplicate this posting to change its published terms. You can correct the description or extend the application deadline here.",
+  cancel_scheduled_publication_first:
+    "Cancel the scheduled publication before continuing.",
+  only_independent_drafts_can_be_deleted:
+    "Only drafts without applications, placements or saved references can be deleted.",
   a_closed_posting_does_not_change: "A closed posting does not change.",
   a_posting_reopens_before_its_deadline_while_the_term_is_active:
     "A posting reopens before its deadline while the term is active.",

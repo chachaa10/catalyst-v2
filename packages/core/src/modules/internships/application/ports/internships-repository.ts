@@ -17,6 +17,8 @@ import type {
   PostingStatus,
   PostingTakedownCategory,
 } from "@core/modules/internships/domain/posting-policy";
+import type { CompanyLocationOption } from "@core/modules/internships/domain/publication";
+import type { PublicationDraft } from "@core/modules/internships/publication.contract";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -58,7 +60,64 @@ export interface PostingsQuery {
   status?: PostingStatus;
 }
 
+export interface PublicationTarget {
+  actorId: string;
+  actorRole: string;
+  companyId: string;
+  postingId: string;
+}
+
+export interface PublicationSchedule {
+  companyId: string;
+  postingId: string;
+  userId: string;
+  at: Date;
+}
+
 export interface InternshipsRepositoryContract {
+  readonly listPublicationOptions: (companyId: string) => Effect.Effect<
+    {
+      locations: CompanyLocationOption[];
+      programs: ProgramOption[];
+      skills: { name: string; slug: string }[];
+    },
+    InternshipError
+  >;
+  readonly savePublicationDraft: (
+    input: Omit<PublicationTarget, "postingId"> & {
+      draft: PublicationDraft;
+      postingId?: string | undefined;
+    }
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly correctPublishedPosting: (
+    input: PublicationTarget & {
+      deadline: string;
+      description: string;
+    }
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly duplicatePosting: (
+    input: PublicationTarget
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly deletePostingDraft: (
+    input: PublicationTarget
+  ) => Effect.Effect<PostingOutcome, InternshipError>;
+  readonly lockPublication: (input: {
+    companyId: string;
+    postingId: string;
+  }) => Effect.Effect<
+    { posting: PostingDetail; scheduledById: string | null },
+    InternshipError
+  >;
+  readonly listDuePublications: (
+    now: Date
+  ) => Effect.Effect<PublicationSchedule[], InternshipError>;
+  readonly setPublicationSchedule: (
+    input: PublicationTarget & {
+      at: Date | null;
+      failure?: string;
+      now: Date;
+    }
+  ) => Effect.Effect<PostingTakedownOutcome, InternshipError>;
   readonly closePosting: (input: {
     actorId: string;
     actorRole: string;
@@ -130,6 +189,7 @@ export interface InternshipsRepositoryContract {
     studentId: string;
   }) => Effect.Effect<boolean, InternshipError>;
   readonly publishPosting: (input: {
+    now: Date;
     actorId: string;
     actorRole: string;
     companyId: string;

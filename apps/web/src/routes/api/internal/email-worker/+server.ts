@@ -1,5 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+import { runScheduledPostingPublications } from "@catalyst-v2/core/internships";
+
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
 import { runAcademicTransitions } from "#lib/server/term-transition-worker.server.ts";
 import { ENV } from "@/env.server";
@@ -36,8 +39,22 @@ export const POST = async ({ request }: { request: Request }) => {
 
   const transitions = await runAcademicTransitions();
 
+  const publications = await runServerEffect(
+    runScheduledPostingPublications({})
+  );
+
+  if (!publications.ok) {
+    console.error("Scheduled posting publication failed", publications.error);
+
+    return Response.json(
+      { error: "Scheduled posting publication failed." },
+      { status: 500 }
+    );
+  }
+
   return Response.json({
     ...result.value,
     transitions,
+    publications: publications.value,
   });
 };

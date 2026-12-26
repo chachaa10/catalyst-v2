@@ -72,6 +72,7 @@ const databaseKeys = [
   "policyAcceptance",
   "policyDocument",
   "posting",
+  "postingBranch",
   "postingProgram",
   "postingSkill",
   "privacyRequest",

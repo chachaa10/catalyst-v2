@@ -1,5 +1,13 @@
+import { resolve } from "$app/paths";
 import {
   closePosting,
+  correctPublishedPosting,
+  deletePostingDraft,
+  duplicatePosting,
+  listPublicationOptions,
+  publicationDraftSchema,
+  savePublicationDraft,
+  schedulePostingPublication,
   getPosting,
   listPostingPrograms,
   postingTakedownCategories,
@@ -10,15 +18,19 @@ import {
   requestPostingRepublishReview,
   updatePosting,
 } from "@catalyst-v2/core/internships";
-import { error, fail } from "@sveltejs/kit";
+import { error, fail, redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
 import { postingFormChanges } from "#lib/features/company/postings/presentation.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
+import { setPostingFlash, takePostingFlash } from "#lib/server/flash.server.ts";
 import {
   parsePostingForm,
+  parsePublicationForm,
+  postingDraftSeed,
   postingFormValues,
 } from "#lib/server/postings.server.ts";
 
@@ -27,6 +39,10 @@ import type { Actions, PageServerLoad } from "./$types";
 const failureResult = (cause: unknown) => {
   const failure = diagnose(cause);
 
+  if (failure.status === 500 || failure.status === undefined) {
+    console.error(cause);
+  }
+
   return fail(failure.status ?? 500, {
     error: failure.message,
     fieldErrors: failure.fieldErrors ?? {},
@@ -34,7 +50,7 @@ const failureResult = (cause: unknown) => {
   });
 };
 
-export const load = (async ({ locals, params }) => {
+export const load = (async ({ cookies, locals, params }) => {
   const { actor, account } = await loadRoleHome(
     locals.session,
     "company_representative"
@@ -58,8 +74,17 @@ export const load = (async ({ locals, params }) => {
     error(failure.status ?? 500, failure.message);
   }
 
+  const options = await runServerEffect(listPublicationOptions(actor));
+
+  if (!options.ok) {
+    const failure = diagnose(options.error);
+    error(failure.status ?? 500, failure.message);
+  }
+
   return {
     account,
+    flash: takePostingFlash(cookies),
+    publicationOptions: options.value,
     categories: postingTakedownCategories.map((value) => ({
       label: postingTakedownCategoryLabels[value],
       value,
@@ -74,7 +99,176 @@ export const load = (async ({ locals, params }) => {
   };
 }) satisfies PageServerLoad;
 
+const postingPath = (posting: string) =>
+  resolve(
+    "/(company-representative)/company-representative/postings/[posting]",
+    { posting }
+  );
+
 export const actions = {
+  saveDraft: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const body = await request.formData();
+
+    const result = await runServerEffect(
+      Schema.decodeUnknownEffect(publicationDraftSchema)(
+        parsePublicationForm(body)
+      ).pipe(
+        Effect.flatMap((draft) =>
+          savePublicationDraft({ actor, draft, postingId: params.posting })
+        )
+      )
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    return {
+      draftSaved: true,
+      ok: true,
+      preview: textOf(body, "view") === "preview",
+    };
+  },
+  correct: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const body = await request.formData();
+
+    const before = await runServerEffect(
+      getPosting({ actor, postingId: params.posting })
+    );
+
+    if (!before.ok) {
+      return failureResult(before.error);
+    }
+
+    const result = await runServerEffect(
+      Schema.decodeEffect(publicationDraftSchema)({
+        ...postingDraftSeed(before.value.title),
+        deadline: textOf(body, "deadline"),
+        description: textOf(body, "description"),
+      }).pipe(
+        Effect.flatMap(({ deadline, description }) =>
+          correctPublishedPosting({
+            actor,
+            deadline,
+            description,
+            postingId: params.posting,
+          })
+        )
+      )
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    return {
+      changes: postingFormChanges(before.value, result.value),
+      message: `The description and deadline for ${result.value.title} are up to date.`,
+      ok: true,
+    };
+  },
+  schedule: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const body = await request.formData();
+
+    const result = await runServerEffect(
+      schedulePostingPublication({
+        actor,
+        postingId: params.posting,
+        scheduledFor: textOf(body, "scheduledFor"),
+      })
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    return {
+      inline: `Scheduled publication for ${result.value.title}.`,
+      ok: true,
+    };
+  },
+  cancelSchedule: async ({ locals, params }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const result = await runServerEffect(
+      schedulePostingPublication({
+        actor,
+        postingId: params.posting,
+        scheduledFor: null,
+      })
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    return {
+      inline: `Cancelled scheduled publication for ${result.value.title}. The posting is a private draft.`,
+      ok: true,
+    };
+  },
+  duplicate: async ({ cookies, locals, params }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const result = await runServerEffect(
+      duplicatePosting({ actor, postingId: params.posting })
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    setPostingFlash(
+      cookies,
+      `${result.value.title || "Untitled internship"} is a private copy with new publication dates to set.`,
+      "Posting duplicated"
+    );
+
+    return redirect(303, postingPath(result.value.id));
+  },
+  deleteDraft: async ({ cookies, locals, params }) => {
+    const { actor } = await loadRoleHome(
+      locals.session,
+      "company_representative"
+    );
+
+    const result = await runServerEffect(
+      deletePostingDraft({ actor, postingId: params.posting })
+    );
+
+    if (!result.ok) {
+      return failureResult(result.error);
+    }
+
+    setPostingFlash(
+      cookies,
+      `Deleted the private draft for ${result.value.title || "the untitled posting"}.`,
+      "Draft deleted"
+    );
+
+    return redirect(303, resolve("company-representative/postings"));
+  },
   close: async ({ locals, params, request }) => {
     const { actor } = await loadRoleHome(
       locals.session,

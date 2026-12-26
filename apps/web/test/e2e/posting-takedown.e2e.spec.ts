@@ -108,6 +108,14 @@ const seedPostingTakedownFixture = async () => {
     },
   });
 
+  await db.companyBranch.createMany({
+    data: [
+      { address: "Manila", companyId: company.id },
+      { address: "Quezon City", companyId: company.id },
+    ],
+    skipDuplicates: true,
+  });
+
   await db.companyRepresentative.upsert({
     where: { slug: "e2e-takedown-representative" },
     update: {
@@ -498,6 +506,105 @@ test("mobile Auditor can take down a posting from the review page", async ({
     await expect(page.getByText("Misleading information")).toBeVisible();
   } finally {
     await context.close();
+    await db.$disconnect();
+  }
+});
+
+test("a representative publishes registered branches from a private draft", async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+
+  const { db, representative, student } = await seedPostingTakedownFixture();
+  const repPage = await browser.newPage();
+  const studentPage = await browser.newPage();
+
+  try {
+    await signInWithCookie(repPage, db, representative.id);
+    await signInWithCookie(studentPage, db, student.id);
+
+    await db.skill.upsert({
+      create: {
+        name: "Release testing",
+        slug: "branch-publication-release-testing",
+      },
+      update: { archivedAt: null },
+      where: { slug: "branch-publication-release-testing" },
+    });
+    await repPage.goto("/company-representative/postings/new");
+    await repPage
+      .getByLabel("Position title")
+      .fill("Branch Publication Intern");
+    await repPage
+      .getByRole("button", { name: "Save draft", exact: true })
+      .click();
+    await expect(repPage).toHaveURL(/\/postings\/branch-publication-intern-/u);
+
+    const publishedSlug = new URL(repPage.url()).pathname.split("/").at(-1);
+    const studentUrl = `/student/postings/${publishedSlug}`;
+    const privateLink = await studentPage.goto(studentUrl);
+    expect(privateLink?.status()).toBe(404);
+
+    await repPage
+      .getByLabel("Description")
+      .fill("Build and test software with the recruitment team.");
+    await repPage
+      .getByLabel("Responsibilities")
+      .fill("Write tests and review changes with a mentor.");
+    await repPage
+      .getByLabel("Application deadline")
+      .fill(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+    await repPage.getByRole("checkbox", { name: "Allow all programs" }).click();
+    await repPage
+      .getByLabel("Allowance classification")
+      .selectOption("with_allowance");
+    await repPage.getByLabel("Target for Manila").fill("3");
+    await repPage.getByLabel("Target for Quezon City").fill("2");
+    await repPage.getByText("Skills (optional)", { exact: true }).click();
+    await repPage
+      .getByLabel("Release testing (optional)")
+      .selectOption("preferred");
+    await expect(
+      repPage.getByText("Draft saved", { exact: true })
+    ).toBeVisible();
+    await repPage.reload();
+    await expect(repPage.getByLabel("Target for Quezon City")).toHaveValue("2");
+    await repPage.getByRole("button", { name: "Preview posting" }).click();
+    await expect(
+      repPage.getByRole("heading", { name: "Student preview" })
+    ).toBeVisible();
+    await expect(
+      repPage.getByRole("article").getByText("With allowance", { exact: true })
+    ).toBeVisible();
+    await repPage
+      .getByRole("button", { name: "Publish posting", exact: true })
+      .click();
+
+    await expect(
+      repPage.getByText("Students can now discover it.", { exact: false })
+    ).toBeVisible();
+    await studentPage.goto(studentUrl);
+    await expect(
+      studentPage.getByRole("heading", {
+        name: "Branch Publication Intern",
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText("With allowance", { exact: true })
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText("Release testing", { exact: true })
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText("Manila · Target 3", { exact: true })
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText("Quezon City · Target 2", { exact: true })
+    ).toBeVisible();
+  } finally {
+    await repPage.close();
+    await studentPage.close();
     await db.$disconnect();
   }
 });

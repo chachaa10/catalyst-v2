@@ -40,6 +40,13 @@ export {
 export {
   closePosting,
   createPosting,
+  correctPublishedPosting,
+  deletePostingDraft,
+  duplicatePosting,
+  listPublicationOptions,
+  runScheduledPostingPublications,
+  savePublicationDraft,
+  schedulePostingPublication,
   getPosting,
   listPostingPrograms,
   listPostings,
@@ -207,3 +214,10 @@ export type {
   SaveSearchFormPayload,
   UpdateSavedSearchFormPayload,
 } from "./discovery.contract";
+
+export { publicationDraftSchema } from "./publication.contract";
+
+export type {
+  CompanyLocationOption,
+  PostingBranchView,
+} from "./domain/publication";

@@ -11,7 +11,13 @@ import {
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   closePosting,
+  correctPublishedPosting,
   createPosting,
+  deletePostingDraft,
+  duplicatePosting,
+  runScheduledPostingPublications,
+  savePublicationDraft,
+  schedulePostingPublication,
   getPosting,
   listPostings,
   publishPosting,
@@ -43,6 +49,7 @@ import {
   seedAdmin,
   withTestDatabase,
 } from "./harness";
+import type { TestSuite } from "./harness";
 import { truncateTestDatabase } from "./truncate";
 
 const addDays = (date: Date, days: number) =>
@@ -1304,5 +1311,205 @@ describe("posting takedown concurrency", () => {
     assert.equal(notices, 1);
 
     await truncateTestDatabase(raceSeed);
+  });
+});
+
+const manilaTimeInput = (date: Date) =>
+  new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 16);
+
+const createPublicationFixture = async (
+  db: Database,
+  run: TestSuite["run"],
+  world: Awaited<ReturnType<typeof seedWorld>>
+) => {
+  const locations = await db.companyBranch.createManyAndReturn({
+    data: ["Manila", "Quezon City"].map((address) => ({
+      address,
+      companyId: world.company.id,
+    })),
+  });
+
+  const actor = world.representativeActor;
+
+  const draft = {
+    allowanceCategory: "with_allowance",
+    allowReapply: true,
+    branches: locations.map((location) => ({
+      locationId: String(location.id),
+      target: location.address === "Manila" ? 3 : 2,
+    })),
+    deadline: addDays(world.now, 7).toISOString().slice(0, 10),
+    department: "Engineering",
+    description: "Support the development and testing of internal software.",
+    eligibleAllPrograms: false,
+    expectedStart: "",
+    programIds: [world.program.slug],
+    qualifications: "",
+    responsibilities: "Write tests and review changes with a mentor.",
+    title: "Branch publication intern",
+  } satisfies Parameters<typeof savePublicationDraft>[0]["draft"];
+
+  const posting = await run(savePublicationDraft({ actor, draft }));
+
+  return { actor, draft, postingId: posting.id };
+};
+
+describe("branch publication lifecycle", () => {
+  it("publishes the scheduled draft once when its registered workplaces and programs are eligible", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world
+      );
+
+      const due = addDays(world.now, 2);
+
+      const schedule = await run(
+        schedulePostingPublication({
+          actor,
+          postingId,
+          scheduledFor: manilaTimeInput(due),
+        })
+      );
+
+      assert.equal(schedule.status, "draft");
+      assert.equal(
+        schedule.publication?.scheduledAt,
+        `${due.toISOString().slice(0, 16)}:00.000Z`
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: world.now })),
+        []
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        ["published"]
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        []
+      );
+
+      const published = await run(getPosting({ actor, postingId }));
+      assert.equal(published.status, "published");
+      assert.deepEqual(
+        published.publication?.branches.map(({ address, target }) => [
+          address,
+          target,
+        ]),
+        [
+          ["Manila", 3],
+          ["Quezon City", 2],
+        ]
+      );
+
+      const staleSave = await run(
+        outcomeOf(
+          savePublicationDraft({
+            actor,
+            draft: { ...draft, branches: draft.branches.slice(0, 1) },
+            postingId,
+          })
+        )
+      );
+
+      assert.equal(staleSave.code, "CONFLICT");
+
+      const description =
+        "Corrected description of the work with the team's mentor.";
+
+      await run(
+        correctPublishedPosting({
+          actor,
+          deadline: draft.deadline,
+          description,
+          postingId,
+        })
+      );
+
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: { action: "posting.correct", entitySlug: postingId },
+      });
+
+      assert.equal(JSON.stringify(audit.newValues).includes(description), true);
+      assert.equal(
+        JSON.stringify(audit.newValues).includes(draft.description),
+        true
+      );
+
+      const copy = await run(duplicatePosting({ actor, postingId }));
+      assert.equal(copy.status, "draft");
+      assert.equal(copy.publication?.scheduledAt, null);
+      assert.equal(copy.publication?.deadline, "");
+      assert.deepEqual(
+        copy.publication?.branches.map(({ target }) => target),
+        [3, 2]
+      );
+
+      const blockedDelete = await run(
+        outcomeOf(deletePostingDraft({ actor, postingId }))
+      );
+
+      assert.equal(blockedDelete.code, "CONFLICT");
+      await run(deletePostingDraft({ actor, postingId: copy.id }));
+
+      const deleted = await run(
+        outcomeOf(getPosting({ actor, postingId: copy.id }))
+      );
+
+      assert.equal(deleted.code, "NOT_FOUND");
+    });
+  });
+
+  it("returns a scheduled draft to private when eligibility has changed", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world
+      );
+
+      const due = addDays(world.now, 2);
+      await run(
+        schedulePostingPublication({
+          actor,
+          postingId,
+          scheduledFor: manilaTimeInput(due),
+        })
+      );
+
+      await db.company.update({
+        data: { status: "suspended" },
+        where: { id: world.company.id },
+      });
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        ["returned"]
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        []
+      );
+      const posting = await run(getPosting({ actor, postingId }));
+      assert.equal(posting.status, "draft");
+      assert.equal(posting.publishedAt, null);
+      assert.equal(posting.publication?.scheduledAt, null);
+      assert.match(posting.publication?.failure ?? "", /eligibility changed/u);
+      assert.equal(
+        await db.notification.count({
+          where: {
+            recipientId: world.representative.id,
+            subjectSlug: postingId,
+            title: { startsWith: "Scheduled publication failed" },
+          },
+        }),
+        1
+      );
+    });
   });
 });

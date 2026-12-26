@@ -24,7 +24,13 @@
 		postingStatusText,
 		postingTakedownDisplayed,
 	} from "#lib/features/company/postings/presentation.ts";
-	import PostingFields from "#lib/features/company/postings/posting-fields.svelte";
+	import { Input } from "#lib/components/ui/input/index.js";
+  import { Label } from "#lib/components/ui/label/index.js";
+  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import PublicationDraft from "#lib/features/company/postings/publication-draft.svelte";
+  import PublicationPreview from "#lib/features/company/postings/publication-preview.svelte";
+  import PostingFields from "#lib/features/company/postings/posting-fields.svelte";
+	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 	import { settle } from "#lib/settle.ts";
 
@@ -33,8 +39,20 @@
 	let { data, form }: PageProps = $props();
 	let pendingAction = $state("");
 	let toasted = $state("");
+  const posting = $derived(data.posting);
+  let previewing = $state(false);
+  let editingSincePreview = $state(false);
+  const privateDraft = $derived(posting.status === "draft" && posting.publishedAt === null && posting.takedownStatus === null);
+  const scheduled = $derived(posting.publication?.scheduledAt ?? null);
 
-	const posting = $derived(data.posting);
+  const publicationTime = new Intl.DateTimeFormat("en-PH", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila",
+  });
+
+  const canCorrect = $derived(Boolean(posting.publishedAt) &&
+    (posting.status === "published" || posting.status === "closed" ||
+      posting.takedownStatus === "taken_down" || posting.takedownStatus === "returned"));
+
 	const capabilities = $derived(postingCapabilities(posting));
 	const statusLabel = $derived(postingStatusText(posting.status));
 
@@ -76,7 +94,11 @@
 				}
 			};
 		};
-</script>
+
+    $effect(() => {
+      if (data.flash) {actionToast(data.flash);}
+    });
+  </script>
 
 <svelte:head>
 	<title>{posting.title} · Catalyst</title>
@@ -86,9 +108,9 @@
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<div>
-				<h1 class="text-2xl leading-8 font-semibold">{posting.title}</h1>
+				<h1 class="text-2xl leading-8 font-semibold">{posting.title || "Untitled internship"}</h1>
 				<p class="text-sm text-muted-foreground">
-					{posting.location} · {posting.programCode} · {statusLabel}
+					{scheduled ? "Scheduled" : statusLabel}{posting.location ? ` · ${posting.location}` : ""}{posting.programCode ? ` · ${posting.programCode}` : ""}
 				</p>
 			</div>
 			<Button href={resolve("company-representative/postings")} variant="outline">
@@ -153,7 +175,122 @@
 			</Alert>
 		{/if}
 
-		{#if capabilities.canEdit}
+    {#if form && "inline" in form && form.inline}
+      <p class="text-sm" role="status">{form.inline}</p>
+    {/if}
+    {#if posting.publication?.failure}
+      <Alert variant="destructive">
+        <AlertTitle>Scheduled publication failed</AlertTitle>
+        <AlertDescription>{posting.publication.failure} Review the draft and publish it manually.</AlertDescription>
+      </Alert>
+    {/if}
+
+    {#if privateDraft}
+      {#if scheduled}
+        <Card>
+          <CardHeader><h2 class="text-lg font-semibold">Scheduled publication</h2></CardHeader>
+          <CardContent class="grid gap-3">
+            <p>{publicationTime.format(new Date(scheduled))} Philippine time</p>
+            <form method="POST" action="?/cancelSchedule" use:enhance={enhanceAction("cancel")}>
+              <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "cancel"}>
+                {pendingAction === "cancel" ? "Cancelling…" : "Cancel scheduled publication"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      {:else}
+        <Card>
+          <CardHeader><h2 class="text-lg font-semibold">Private draft</h2></CardHeader>
+          <CardContent>
+            <PublicationDraft
+              {posting}
+              locations={data.publicationOptions.locations}
+              skills={data.publicationOptions.skills}
+              programs={data.publicationOptions.programs}
+              preview={() => { previewing = true; editingSincePreview = false; }}
+              onEdit={() => { previewing = false; editingSincePreview = true; }}
+            />
+          </CardContent>
+        </Card>
+      {/if}
+
+      {#if posting.publication && (previewing || scheduled || (!editingSincePreview && form && "preview" in form && form.preview))}
+        <Card>
+          <CardHeader><h2 class="text-lg font-semibold">Student preview</h2></CardHeader>
+          <CardContent class="grid gap-4">
+            <PublicationPreview {posting} programs={data.publicationOptions.programs} />
+            {#if !scheduled}
+              <div class="flex flex-wrap items-end gap-4">
+                <form method="POST" action="?/publish" use:enhance={enhanceAction("publish")}>
+                  <Button type="submit" disabled={pendingAction !== ""} aria-busy={pendingAction === "publish"}>
+                    {pendingAction === "publish" ? "Publishing…" : "Publish posting"}
+                  </Button>
+                </form>
+                <form class="flex flex-wrap items-end gap-2" method="POST" action="?/schedule" use:enhance={enhanceAction("schedule")}>
+                  <div class="grid gap-2">
+                    <Label for="publication-time">Publication date and time (Philippine time)</Label>
+                    <Input id="publication-time" type="datetime-local" name="scheduledFor" required />
+                  </div>
+                  <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "schedule"}>
+                    {pendingAction === "schedule" ? "Scheduling…" : "Schedule publication"}
+                  </Button>
+                </form>
+              </div>
+            {/if}
+          </CardContent>
+        </Card>
+      {/if}
+      {#if !scheduled}
+        <div>
+          <ConfirmAction
+            action="?/deleteDraft"
+            label="Delete draft"
+            title="Delete this private draft?"
+            description="This deletes the draft and its saved terms."
+            submitLabel="Delete draft"
+            variant="destructive"
+          />
+        </div>
+      {/if}
+    {:else}
+      {#if posting.publication}
+        <Card>
+          <CardHeader><h2 class="text-lg font-semibold">Posting terms</h2></CardHeader>
+          <CardContent>
+            <PublicationPreview {posting} programs={data.publicationOptions.programs} />
+          </CardContent>
+        </Card>
+      {/if}
+      {#if canCorrect && (posting.publication || !capabilities.canRequestReview)}
+        <Card>
+          <CardHeader><h2 class="text-lg font-semibold">Correct the posting</h2></CardHeader>
+          <CardContent>
+            <form class="grid gap-4" method="POST" action="?/correct" use:enhance={enhanceAction("correct")}>
+              <div class="grid gap-2">
+                <Label for="correction-description">Description</Label>
+                <Textarea id="correction-description" name="description" required minlength={20} maxlength={4000} rows={4} value={posting.description} />
+              </div>
+              <div class="grid gap-2">
+                <Label for="correction-deadline">Application deadline</Label>
+                <Input id="correction-deadline" name="deadline" type="date" min={posting.applicationDeadline.slice(0, 10)} value={posting.applicationDeadline.slice(0, 10)} required />
+              </div>
+              <div>
+                <Button type="submit" disabled={pendingAction !== ""} aria-busy={pendingAction === "correct"}>
+                  {pendingAction === "correct" ? "Saving corrections…" : "Save corrections"}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      {/if}
+      <form method="POST" action="?/duplicate" use:enhance={enhanceAction("duplicate")}>
+        <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === "duplicate"}>
+          {pendingAction === "duplicate" ? "Duplicating…" : "Duplicate as private draft"}
+        </Button>
+      </form>
+    {/if}
+
+		{#if !privateDraft && !posting.publication && capabilities.canEdit && capabilities.canRequestReview}
 			<Card>
 				<CardHeader>
 					<h2 class="text-lg leading-6 font-semibold">Correct posting details</h2>
@@ -209,7 +346,7 @@
 			</Card>
 		{/if}
 
-		{#if capabilities.canPublish}
+		{#if capabilities.canPublish && !privateDraft}
 			<Card>
 				<CardHeader>
 					<h2 class="text-lg leading-6 font-semibold">
@@ -270,7 +407,7 @@
 			</Card>
 		{/if}
 
-		{#if !capabilities.canEdit && !capabilities.canPublish && !capabilities.canRequestReview && !capabilities.canClose}
+		{#if !privateDraft && !canCorrect && !capabilities.canEdit && !capabilities.canPublish && !capabilities.canRequestReview && !capabilities.canClose}
 			<Card>
 				<CardContent class="py-6 text-sm text-muted-foreground">
 					{#if posting.takedownStatus === "pending_review"}

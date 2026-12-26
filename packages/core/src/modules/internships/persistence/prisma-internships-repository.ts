@@ -20,6 +20,7 @@ import type {
   PostingOutcome,
   PostingTakedownOutcome,
   PostingWriteInput,
+  PublicationTarget,
   PostingsQuery,
 } from "@core/modules/internships/application/ports/internships-repository";
 import type {
@@ -48,6 +49,12 @@ import {
   isPostingTakedownCategory,
   isPostingTakedownStatus,
 } from "@core/modules/internships/domain/posting-policy";
+import {
+  draftDate,
+  postingDateInManila,
+  postingDateOf,
+} from "@core/modules/internships/domain/publication";
+import type { PublicationDraft } from "@core/modules/internships/publication.contract";
 import { isNumericId, slugify, toBigIntId } from "@core/shared/keys";
 import {
   decodeRowEffect,
@@ -119,7 +126,29 @@ const postingStatusesToDatabase = (status: PostingStatus) => {
   return database;
 };
 
+const publicTermsSelect = {
+  allowanceCategory: true,
+  branches: {
+    orderBy: { id: "asc" },
+    select: {
+      id: true,
+      locationId: true,
+      location: { select: { address: true } },
+      target: true,
+    },
+  },
+  department: true,
+} as const satisfies Prisma.PostingSelect;
+
 const postingSelect = {
+  ...publicTermsSelect,
+  allowReapply: true,
+  branchBased: true,
+  eligibleAllPrograms: true,
+  publicationAt: true,
+  publicationById: true,
+  publicationFailure: true,
+  responsibilities: true,
   _count: {
     select: {
       applications: true,
@@ -164,11 +193,10 @@ const postingSelect = {
         },
       },
     },
-    take: 1,
   },
   postingSkills: {
     orderBy: { createdAt: "asc" },
-    select: { skill: { select: { name: true } } },
+    select: { skill: { select: { name: true, slug: true } }, skillType: true },
   },
   publishedAt: true,
   qualifications: true,
@@ -258,6 +286,14 @@ const contactNameOf = (record: PostingRecord) =>
 
 const programOf = (record: PostingRecord) => record.postingPrograms[0]?.program;
 
+const branchesOf = (record: Pick<PostingRecord, "branches">) =>
+  record.branches.map((branch) => ({
+    address: branch.location.address,
+    id: String(branch.id),
+    locationId: String(branch.locationId),
+    target: branch.target,
+  }));
+
 const rowFromRecord = (record: PostingRecord) => {
   const program = programOf(record);
   const startsAt = startDateOf(record);
@@ -289,6 +325,7 @@ const rowFromRecord = (record: PostingRecord) => {
     startsAt: startsAt.toISOString(),
     termCode: "",
     termState: "active",
+    scheduledAt: record.publicationAt?.toISOString() ?? null,
     slots: record.availableSlots,
     status: postingStatusToDomain(record.status),
     takedownAt: record.takedownAt?.toISOString() ?? null,
@@ -307,13 +344,37 @@ const toRow = (recordInput: PostingRecord) =>
   Result.map(decodeRowResult(postingRecordSchema, recordInput), rowFromRecord);
 
 const detailFromRecord = (record: PostingRecord) => {
-  const program = programOf(record);
+  const firstProgram = programOf(record);
 
   return {
     ...rowFromRecord(record),
     closeReason: record.reviewReason,
-    programId: program?.slug ?? "",
+    programId: firstProgram?.slug ?? "",
     publishedAt: record.publishedAt?.toISOString() ?? null,
+    publication: record.branchBased
+      ? {
+          allowanceCategory: record.allowanceCategory,
+          allowReapply: record.allowReapply,
+          branches: branchesOf(record),
+          deadline:
+            postingDateOf(record.deadline) === draftDate
+              ? ""
+              : postingDateOf(record.deadline),
+          department: record.department,
+          eligibleAllPrograms: record.eligibleAllPrograms,
+          expectedStart: record.expectedStartDate
+            ? postingDateOf(record.expectedStartDate)
+            : "",
+          failure: record.publicationFailure,
+          programIds: record.postingPrograms.map(({ program }) => program.slug),
+          responsibilities: record.responsibilities,
+          skills: record.postingSkills.map(({ skill, skillType }) => ({
+            ...skill,
+            type: skillType,
+          })),
+          scheduledAt: record.publicationAt?.toISOString() ?? null,
+        }
+      : undefined,
     termId: "",
   } satisfies PostingDetail;
 };
@@ -664,6 +725,10 @@ const findAllPostings = async (
 const postingWhereFor = (query: PostingsQuery) => {
   const where: Prisma.PostingWhereInput = { archivedAt: null };
 
+  if (query.role !== "company_representative") {
+    where.NOT = { status: "draft", publishedAt: null };
+  }
+
   const status =
     query.status ?? (query.role === "student" ? "published" : undefined);
 
@@ -714,6 +779,7 @@ const liveOfferWhere = (now: Date) => {
 
 const discoveryPostingSelect = (now: Date) =>
   ({
+    ...publicTermsSelect,
     _count: {
       select: {
         placements: { where: { status: { in: ongoingPlacementStatuses } } },
@@ -794,6 +860,9 @@ const toDiscoveryPostingRecord = (recordInput: DiscoveryPostingPayload) =>
     decodeRowResult(discoveryPostingPayloadSchema, recordInput),
     (record) =>
       ({
+        allowanceCategory: record.allowanceCategory,
+        branches: branchesOf(record),
+        department: record.department,
         allowanceCentavos:
           record.allowanceCentavos === null
             ? null
@@ -1136,8 +1205,781 @@ const assertCompanyCanPublishPosting = async (
   }
 };
 
+const lockOwnedPosting = async (
+  db: TransactionClient,
+  input: { companyId: string; postingId: string }
+) => {
+  const current = await readPosting(db, input.postingId, input.companyId);
+
+  if (Result.isFailure(current)) {
+    return current;
+  }
+
+  await lockPostingById(db, current.success.id);
+
+  return await readPosting(db, input.postingId, input.companyId);
+};
+
+const companyPublicationScope = async (
+  db: TransactionClient,
+  companyId: string
+) => {
+  const company = await db.company.findFirst({
+    select: { id: true, institutionId: true, vacantAt: true },
+    where: { archivedAt: null, ...companyWhere(companyId) },
+  });
+
+  if (!company) {
+    throw internshipNotFoundError("posting_not_found");
+  }
+
+  return company;
+};
+
+const registeredBranches = async (
+  db: TransactionClient,
+  companyId: bigint,
+  branches: PublicationDraft["branches"]
+) => {
+  const ids = branches.map((branch) => actorBigIntId(branch.locationId));
+
+  const locations = await db.companyBranch.findMany({
+    select: { address: true, id: true },
+    where: { companyId, id: { in: ids } },
+  });
+
+  if (
+    locations.length !== ids.length ||
+    new Set(
+      locations.map(({ address }) =>
+        address.trim().replaceAll(/\s+/gu, " ").toLowerCase()
+      )
+    ).size !== ids.length
+  ) {
+    throw internshipValidationError("choose_distinct_registered_locations");
+  }
+
+  return locations.map((location) => ({
+    address: location.address,
+    companyId,
+    locationId: location.id,
+    target:
+      branches.find((branch) => branch.locationId === String(location.id))
+        ?.target ?? 0,
+  }));
+};
+
+const activePrograms = async (
+  db: TransactionClient,
+  institutionId: bigint,
+  programIds: readonly string[]
+) => {
+  const programs = await db.program.findMany({
+    select: { id: true },
+    where: { archivedAt: null, institutionId, slug: { in: [...programIds] } },
+  });
+
+  if (programs.length !== new Set(programIds).size) {
+    throw internshipValidationError("choose_company_programs");
+  }
+
+  return programs.map(({ id }) => ({ programId: id }));
+};
+
+const activePostingSkills = async (
+  db: DatabaseClient,
+  selected: NonNullable<PublicationDraft["skills"]>
+) => {
+  const skills = await db.skill.findMany({
+    select: { id: true, slug: true },
+    where: { archivedAt: null, slug: { in: selected.map(({ slug }) => slug) } },
+  });
+
+  if (skills.length !== selected.length) {
+    throw internshipValidationError("choose_distinct_posting_skills");
+  }
+
+  const ids = new Map(skills.map(({ id, slug }) => [slug, id]));
+
+  return selected.flatMap(({ slug, type }) => {
+    const skillId = ids.get(slug);
+
+    return skillId === undefined ? [] : [{ skillId, skillType: type }];
+  });
+};
+
+const publicationAudit = (
+  input: Omit<PublicationTarget, "postingId">,
+  action: string,
+  targetId: string,
+  metadata?: AuditInput["metadata"]
+) =>
+  ({
+    action,
+    actorId: input.actorId,
+    actorRole: input.actorRole,
+    metadata: metadata ?? null,
+    outcome: "done",
+    targetId,
+    targetType: "posting",
+  }) satisfies AuditInput;
+
+const publicationOutcome = (posting: PostingRecord, audit: AuditInput) =>
+  Result.map(
+    toDetail(posting),
+    (detail) =>
+      ({
+        auditEvents: [audit],
+        posting: detail,
+      }) satisfies PostingOutcome
+  );
+
+const validatePublication = async (
+  db: TransactionClient,
+  posting: PostingRecord,
+  at: Date
+) => {
+  if (!posting.branchBased) {
+    return;
+  }
+
+  if (posting.positionTitle.length < 3) {
+    throw internshipValidationError("the_title_needs_3_characters_or_more");
+  }
+
+  if (posting.description.length < 20) {
+    throw internshipValidationError(
+      "the_description_needs_20_characters_or_more"
+    );
+  }
+
+  if (posting.responsibilities === null) {
+    throw internshipValidationError("enter_posting_responsibilities");
+  }
+
+  if (!posting.allowanceCategory) {
+    throw internshipValidationError("choose_an_allowance_category");
+  }
+
+  if (posting.branches.length === 0 || posting.workArrangement !== "onsite") {
+    throw internshipValidationError("choose_distinct_registered_locations");
+  }
+
+  if (postingDateOf(posting.deadline) < postingDateInManila(at)) {
+    throw internshipConflictError("deadline_passed");
+  }
+
+  if (!posting.eligibleAllPrograms && posting.postingPrograms.length === 0) {
+    throw internshipValidationError("choose_company_programs");
+  }
+
+  const company = await companyPublicationScope(db, posting.company.slug);
+
+  if (posting.eligibleAllPrograms) {
+    const program = await db.program.findFirst({
+      select: { id: true },
+      where: { archivedAt: null, institutionId: company.institutionId },
+    });
+
+    if (!program) {
+      throw internshipValidationError("choose_company_programs");
+    }
+  } else {
+    await activePrograms(
+      db,
+      company.institutionId,
+      posting.postingPrograms.map(({ program }) => program.slug)
+    );
+  }
+};
+
+const savePublishedCorrection = async (
+  db: TransactionClient,
+  input: PublicationTarget & { deadline: string; description: string },
+  current: PostingRecord
+) => {
+  const { description, deadline } = input;
+  const oldDeadline = postingDateOf(current.deadline);
+
+  if (description.length < 20) {
+    throw internshipValidationError(
+      "the_description_needs_20_characters_or_more"
+    );
+  }
+
+  if (
+    deadline < oldDeadline ||
+    (current.expectedStartDate &&
+      deadline >= postingDateOf(current.expectedStartDate))
+  ) {
+    throw internshipConflictError("published_posting_terms_are_locked");
+  }
+
+  const updated = await db.posting.update({
+    data: { deadline: toDate(deadline), description },
+    select: postingSelect,
+    where: { id: current.id },
+  });
+
+  const changes: Record<string, { from: string; to: string }> = {};
+
+  if (description !== current.description) {
+    changes["description"] = { from: current.description, to: description };
+  }
+
+  if (deadline !== oldDeadline) {
+    changes["deadline"] = { from: oldDeadline, to: deadline };
+  }
+
+  return publicationOutcome(
+    updated,
+    publicationAudit(input, "posting.correct", current.slug, changes)
+  );
+};
+
+const scheduleAuditAction = (at: Date | null, failed: boolean) => {
+  if (failed) {
+    return "posting.schedule_failed";
+  }
+
+  return at ? "posting.schedule" : "posting.cancel_schedule";
+};
+
+const assertPrivateEditableDraft = (posting: PostingRecord) => {
+  if (posting.publicationAt) {
+    throw internshipConflictError("cancel_scheduled_publication_first");
+  }
+
+  if (
+    posting.publishedAt ||
+    posting.status === "published" ||
+    posting.status === "closed"
+  ) {
+    throw internshipConflictError("published_posting_terms_are_locked");
+  }
+
+  if (posting.status !== "draft" || posting.takedownStatus !== null) {
+    throw internshipConflictError("not_a_draft");
+  }
+};
+
+const assertLegacyPostingWrite = (
+  current: PostingRecord,
+  next: PostingWriteInput["input"]
+) => {
+  if (current.branchBased) {
+    throw internshipConflictError("published_posting_terms_are_locked");
+  }
+
+  if (
+    current.publishedAt &&
+    (next.slots !== current.availableSlots ||
+      next.location.trim() !== current.location ||
+      next.workMode !== current.workArrangement ||
+      !isPostingTakedownActive(current.takedownStatus))
+  ) {
+    throw internshipConflictError("published_posting_terms_are_locked");
+  }
+};
+
+const draftWriteFields = (
+  draft: PublicationDraft,
+  branches: readonly { address: string; target: number }[]
+) => ({
+  allowanceCategory: draft.allowanceCategory,
+  allowanceCentavos: null,
+  allowReapply: draft.allowReapply,
+  availableSlots: branches.reduce((sum, branch) => sum + branch.target, 0),
+  branchBased: true,
+  deadline: toDate(draft.deadline || draftDate),
+  department: trimmedOrNull(draft.department),
+  description: draft.description,
+  eligibleAllPrograms: draft.eligibleAllPrograms,
+  expectedStartDate:
+    draft.expectedStart === "" ? null : toDate(draft.expectedStart),
+  location: branches
+    .map(({ address }) => address)
+    .join(", ")
+    .slice(0, 200),
+  positionTitle: draft.title,
+  publicationFailure: null,
+  qualifications: trimmedOrNull(draft.qualifications),
+  responsibilities: trimmedOrNull(draft.responsibilities),
+  workArrangement: "onsite" as const,
+});
+
+const saveDraftRecord = async (
+  db: DatabaseClient,
+  input: Parameters<InternshipsRepositoryContract["savePublicationDraft"]>[0]
+) => {
+  const company = await companyPublicationScope(db, input.companyId);
+  assertPostingNotVacant(company.vacantAt);
+  const { draft } = input;
+
+  const postingTarget =
+    input.postingId === undefined
+      ? null
+      : { ...input, postingId: input.postingId };
+
+  const existing = postingTarget
+    ? await lockOwnedPosting(db, postingTarget)
+    : null;
+
+  if (existing && Result.isFailure(existing)) {
+    return Result.fail(existing.failure);
+  }
+
+  const current = existing?.success;
+
+  if (current) {
+    assertPrivateEditableDraft(current);
+  }
+
+  const branches = await registeredBranches(db, company.id, draft.branches);
+
+  const programs = draft.eligibleAllPrograms
+    ? []
+    : await activePrograms(db, company.institutionId, draft.programIds);
+
+  const skills = await activePostingSkills(db, draft.skills ?? []);
+  const data = draftWriteFields(draft, branches);
+
+  const branchRows = branches.map(({ locationId, target }) => ({
+    locationId,
+    target,
+  }));
+
+  const posting = current
+    ? await db.posting.update({
+        data: {
+          ...data,
+          branches: {
+            deleteMany: {},
+            createMany: {
+              data: branchRows,
+            },
+          },
+          postingPrograms: {
+            deleteMany: {},
+            createMany: { data: programs },
+          },
+          postingSkills: { deleteMany: {}, createMany: { data: skills } },
+        },
+        select: postingSelect,
+        where: { id: current.id },
+      })
+    : await db.posting.create({
+        data: {
+          ...data,
+          branches: {
+            createMany: {
+              data: branchRows,
+            },
+          },
+          companyId: company.id,
+          createdById: actorBigIntId(input.actorId),
+          postingPrograms: { createMany: { data: programs } },
+          postingSkills: { createMany: { data: skills } },
+          slug: postingSlug(draft.title || "draft"),
+        },
+        select: postingSelect,
+      });
+
+  return publicationOutcome(
+    posting,
+    publicationAudit(
+      input,
+      current ? "posting.update" : "posting.create",
+      posting.slug
+    )
+  );
+};
+
+const saveScheduleRecord = async (
+  db: DatabaseClient,
+  input: Parameters<InternshipsRepositoryContract["setPublicationSchedule"]>[0]
+) => {
+  const existing = await lockOwnedPosting(db, input);
+
+  if (Result.isFailure(existing)) {
+    return Result.fail(existing.failure);
+  }
+
+  const current = existing.success;
+
+  if (
+    !current.branchBased ||
+    current.status !== "draft" ||
+    current.publishedAt
+  ) {
+    throw internshipConflictError("not_a_draft");
+  }
+
+  if (input.at) {
+    if (
+      input.at.getTime() <= input.now.getTime() ||
+      postingDateInManila(input.at) > postingDateOf(current.deadline)
+    ) {
+      throw internshipValidationError("enter_a_future_publication_time");
+    }
+
+    await validatePublication(db, current, input.at);
+  }
+
+  const posting = await db.posting.update({
+    data: {
+      publicationAt: input.at,
+      publicationById: input.at ? actorBigIntId(input.actorId) : null,
+      publicationFailure: input.failure ?? null,
+    },
+    select: postingSelect,
+    where: { id: current.id },
+  });
+
+  const failed = input.failure !== undefined;
+
+  const representativeRecipients = failed
+    ? await representativeRecipientsFor(db, current.companyId)
+    : [];
+
+  const action = scheduleAuditAction(input.at, failed);
+
+  return Result.map(toDetail(posting), (detail) => ({
+    auditEvents: [
+      publicationAudit(input, action, posting.slug, {
+        publicationAt: input.at?.toISOString() ?? null,
+        failure: input.failure ?? null,
+      }),
+    ],
+    posting: detail,
+    representativeRecipients,
+  }));
+};
+
+const publishPostingRecord = async (
+  db: DatabaseClient,
+  input: PostingTargetInput & { now: Date }
+) => {
+  const decodedCurrent = await lockOwnedPosting(db, input);
+
+  if (Result.isFailure(decodedCurrent)) {
+    return Result.fail(decodedCurrent.failure);
+  }
+
+  const current = decodedCurrent.success;
+  const decodedFacts = factsOf(current);
+
+  if (Result.isFailure(decodedFacts)) {
+    return Result.fail(decodedFacts.failure);
+  }
+
+  if (isPostingTakedownActive(current.takedownStatus)) {
+    throw internshipConflictError("posting_takedown_review_required");
+  }
+
+  if (current.branchBased) {
+    if (current.status !== "draft" && current.takedownStatus !== "approved") {
+      throw internshipConflictError("not_a_draft");
+    }
+
+    await validatePublication(db, current, input.now);
+  } else if (!canPublishPosting(decodedFacts.success, input.now)) {
+    throw internshipConflictError(
+      "the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline"
+    );
+  }
+
+  await assertCompanyCanPublishPosting(db, current.companyId);
+
+  const updated = await db.posting.update({
+    data: {
+      publicationAt: null,
+      publicationById: null,
+      publicationFailure: null,
+      publishedAt: current.publishedAt ?? input.now,
+      reviewReason: null,
+      status: "published",
+      takedownStatus:
+        current.takedownStatus === "approved"
+          ? "cleared"
+          : current.takedownStatus,
+    },
+    select: postingSelect,
+    where: { id: current.id },
+  });
+
+  const auditEvents: AuditInput[] = [
+    {
+      action: "posting.publish",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      outcome: "done",
+      targetId: current.slug,
+      targetType: "posting",
+    },
+  ];
+
+  return Result.map(
+    toDetail(updated),
+    (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
+  );
+};
+
+const publicationMethods = (db: DatabaseClient) =>
+  ({
+    listPublicationOptions: (companyId) =>
+      dbResultCall("could_not_read_the_programs", async () => {
+        const company = await companyPublicationScope(db, companyId);
+
+        const [locations, programs, skills] = await Promise.all([
+          db.companyBranch.findMany({
+            orderBy: { address: "asc" },
+            select: { address: true, id: true },
+            where: { companyId: company.id },
+          }),
+          db.program.findMany({
+            orderBy: { abbreviation: "asc" },
+            select: { abbreviation: true, name: true, slug: true },
+            where: { archivedAt: null, institutionId: company.institutionId },
+          }),
+          db.skill.findMany({
+            orderBy: { name: "asc" },
+            select: { name: true, slug: true },
+            where: { archivedAt: null },
+          }),
+        ]);
+
+        return Result.succeed({
+          locations: locations.map(({ address, id }) => ({
+            address,
+            id: String(id),
+          })),
+          programs: programs.map(({ abbreviation, name, slug }) => ({
+            code: abbreviation,
+            id: slug,
+            name,
+          })),
+          skills,
+        });
+      }),
+
+    savePublicationDraft: (input) =>
+      dbResultCall(
+        "could_not_save_the_posting",
+        async () => await saveDraftRecord(db, input)
+      ),
+
+    correctPublishedPosting: (input) =>
+      dbResultCall("could_not_save_the_posting", async () => {
+        const existing = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(existing)) {
+          return Result.fail(existing.failure);
+        }
+
+        const current = existing.success;
+        assertPostingNotVacant(current.company.vacantAt);
+
+        if (
+          current.takedownStatus === "pending_review" ||
+          current.takedownStatus === "approved"
+        ) {
+          throw internshipConflictError("posting_correction_under_review");
+        }
+
+        if (
+          !current.publishedAt &&
+          current.status !== "published" &&
+          current.status !== "closed"
+        ) {
+          throw internshipConflictError("published_posting_terms_are_locked");
+        }
+
+        return await savePublishedCorrection(db, input, current);
+      }),
+
+    duplicatePosting: (input) =>
+      dbResultCall("could_not_create_the_posting", async () => {
+        const existing = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(existing)) {
+          return Result.fail(existing.failure);
+        }
+
+        const current = existing.success;
+        assertPostingNotVacant(current.company.vacantAt);
+
+        const programs = await db.postingProgram.findMany({
+          select: { programId: true },
+          where: { postingId: current.id },
+        });
+
+        const skills = await db.postingSkill.findMany({
+          select: { skillId: true, skillType: true },
+          where: { postingId: current.id },
+        });
+
+        const posting = await db.posting.create({
+          data: {
+            allowanceCategory: current.allowanceCategory,
+            allowReapply: current.allowReapply,
+            availableSlots: current.branches.reduce(
+              (sum, branch) => sum + branch.target,
+              0
+            ),
+            branchBased: true,
+            branches: {
+              createMany: {
+                data: current.branches.map(({ locationId, target }) => ({
+                  locationId,
+                  target,
+                })),
+              },
+            },
+            companyId: current.companyId,
+            createdById: actorBigIntId(input.actorId),
+            deadline: toDate(draftDate),
+            department: current.department,
+            description: current.description,
+            eligibleAllPrograms: current.eligibleAllPrograms,
+            location: current.branches
+              .map(({ location }) => location.address)
+              .join(", ")
+              .slice(0, 200),
+            positionTitle: current.positionTitle,
+            postingPrograms: { createMany: { data: programs } },
+            postingSkills: { createMany: { data: skills } },
+            qualifications: current.qualifications,
+            responsibilities: current.responsibilities,
+            slug: postingSlug(current.positionTitle || "draft"),
+            status: "draft",
+            workArrangement: "onsite",
+          },
+          select: postingSelect,
+        });
+
+        return publicationOutcome(
+          posting,
+          publicationAudit(input, "posting.duplicate", posting.slug, {
+            source: current.slug,
+          })
+        );
+      }),
+
+    deletePostingDraft: (input) =>
+      dbResultCall("could_not_save_the_posting", async () => {
+        const existing = await lockOwnedPosting(db, input);
+
+        if (Result.isFailure(existing)) {
+          return Result.fail(existing.failure);
+        }
+
+        const current = existing.success;
+        assertPostingNotVacant(current.company.vacantAt);
+
+        if (current.publicationAt) {
+          throw internshipConflictError("cancel_scheduled_publication_first");
+        }
+
+        const dependencies = await db.posting.findUnique({
+          select: {
+            _count: {
+              select: {
+                applications: true,
+                placements: true,
+                studentBookmarks: true,
+              },
+            },
+          },
+          where: { id: current.id },
+        });
+
+        if (
+          current.status !== "draft" ||
+          current.publishedAt ||
+          current.takedownStatus ||
+          !dependencies ||
+          Object.values(dependencies._count).some((count) => count > 0)
+        ) {
+          throw internshipConflictError(
+            "only_independent_drafts_can_be_deleted"
+          );
+        }
+
+        await db.postingBranch.deleteMany({ where: { postingId: current.id } });
+        await db.posting.delete({ where: { id: current.id } });
+
+        return publicationOutcome(
+          current,
+          publicationAudit(input, "posting.delete", current.slug)
+        );
+      }),
+
+    lockPublication: (input) =>
+      dbResultCall("could_not_read_the_posting", async () =>
+        Result.flatMap(await lockOwnedPosting(db, input), (row) =>
+          Result.map(toDetail(row), (posting) => ({
+            posting,
+            scheduledById:
+              row.publicationById === null ? null : String(row.publicationById),
+          }))
+        )
+      ),
+
+    listDuePublications: (now) =>
+      dbResultCall("could_not_read_the_postings", async () => {
+        const rows = await db.posting.findMany({
+          orderBy: [{ publicationAt: "asc" }, { id: "asc" }],
+          select: {
+            company: { select: { slug: true } },
+            publicationAt: true,
+            publicationById: true,
+            slug: true,
+          },
+          take: 100,
+          where: {
+            archivedAt: null,
+            publicationAt: { lte: now },
+            status: "draft",
+          },
+        });
+
+        return Result.succeed(
+          rows.flatMap((row) =>
+            row.publicationAt !== null && row.publicationById !== null
+              ? [
+                  {
+                    at: row.publicationAt,
+                    companyId: row.company.slug,
+                    postingId: row.slug,
+                    userId: String(row.publicationById),
+                  },
+                ]
+              : []
+          )
+        );
+      }),
+
+    setPublicationSchedule: (input) =>
+      dbResultCall(
+        "could_not_publish_the_posting",
+        async () => await saveScheduleRecord(db, input)
+      ),
+  }) satisfies Pick<
+    InternshipsRepositoryContract,
+    | "listPublicationOptions"
+    | "savePublicationDraft"
+    | "duplicatePosting"
+    | "deletePostingDraft"
+    | "correctPublishedPosting"
+    | "lockPublication"
+    | "listDuePublications"
+    | "setPublicationSchedule"
+  >;
+
 const createInternshipsRepositoryFor = (db: DatabaseClient) =>
   ({
+    ...publicationMethods(db),
     takeDownPosting: (input: {
       actorId: string;
       actorRole: string;
@@ -1835,67 +2677,11 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         return Result.succeed(true);
       }),
 
-    publishPosting: (input: PostingTargetInput) =>
-      dbResultCall("could_not_publish_the_posting", async () => {
-        const decodedCurrent = await readPosting(
-          db,
-          input.postingId,
-          input.companyId
-        );
-
-        if (Result.isFailure(decodedCurrent)) {
-          return Result.fail(decodedCurrent.failure);
-        }
-
-        const current = decodedCurrent.success;
-        const decodedFacts = factsOf(current);
-
-        if (Result.isFailure(decodedFacts)) {
-          return Result.fail(decodedFacts.failure);
-        }
-
-        if (isPostingTakedownActive(current.takedownStatus)) {
-          throw internshipConflictError("posting_takedown_review_required");
-        }
-
-        if (!canPublishPosting(decodedFacts.success, new Date())) {
-          throw internshipConflictError(
-            "the_posting_is_not_a_draft_with_a_free_slot_and_a_future_deadline"
-          );
-        }
-
-        await assertCompanyCanPublishPosting(db, current.companyId);
-
-        const updated = await db.posting.update({
-          data: {
-            publishedAt: new Date(),
-            reviewReason: null,
-            status: "published",
-            takedownStatus:
-              current.takedownStatus === "approved"
-                ? "cleared"
-                : current.takedownStatus,
-          },
-          select: postingSelect,
-          where: { id: current.id },
-        });
-
-        const auditEvents: AuditInput[] = [
-          {
-            action: "posting.publish",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            outcome: "done",
-            targetId: current.slug,
-            targetType: "posting",
-          },
-        ];
-
-        return Result.map(
-          toDetail(updated),
-          (posting) => ({ auditEvents, posting }) satisfies PostingOutcome
-        );
-      }),
+    publishPosting: (input: PostingTargetInput & { now: Date }) =>
+      dbResultCall(
+        "could_not_publish_the_posting",
+        async () => await publishPostingRecord(db, input)
+      ),
 
     reopenPosting: (input: PostingTargetInput) =>
       dbResultCall("could_not_reopen_the_posting", async () => {
@@ -1953,17 +2739,15 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
     updatePosting: (input: PostingWriteInput & { postingId: string }) =>
       dbResultCall("could_not_save_the_posting", async () => {
-        const decodedCurrent = await readPosting(
-          db,
-          input.postingId,
-          input.companyId
-        );
+        const decodedCurrent = await lockOwnedPosting(db, input);
 
         if (Result.isFailure(decodedCurrent)) {
           return Result.fail(decodedCurrent.failure);
         }
 
         const current = decodedCurrent.success;
+
+        assertLegacyPostingWrite(current, input.input);
         const decodedFacts = factsOf(current);
 
         if (Result.isFailure(decodedFacts)) {
@@ -2024,6 +2808,22 @@ const runOnRepository = <A, E>(
 
 export const createPrismaInternshipsRepository = () => {
   const repository: InternshipsRepositoryContract = {
+    listPublicationOptions: (companyId) =>
+      runOnRepository((repo) => repo.listPublicationOptions(companyId)),
+    savePublicationDraft: (input) =>
+      runOnRepository((repo) => repo.savePublicationDraft(input)),
+    correctPublishedPosting: (input) =>
+      runOnRepository((repo) => repo.correctPublishedPosting(input)),
+    duplicatePosting: (input) =>
+      runOnRepository((repo) => repo.duplicatePosting(input)),
+    deletePostingDraft: (input) =>
+      runOnRepository((repo) => repo.deletePostingDraft(input)),
+    lockPublication: (input) =>
+      runOnRepository((repo) => repo.lockPublication(input)),
+    listDuePublications: (now) =>
+      runOnRepository((repo) => repo.listDuePublications(now)),
+    setPublicationSchedule: (input) =>
+      runOnRepository((repo) => repo.setPublicationSchedule(input)),
     closePosting: (input) =>
       runOnRepository((repo) => repo.closePosting(input)),
     createPosting: (input) =>

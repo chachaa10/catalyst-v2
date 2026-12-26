@@ -125,6 +125,9 @@ export interface CompanyPublicInfo {
 }
 
 export interface DiscoveryPostingRecord {
+  readonly allowanceCategory?: import("./publication").AllowanceCategory | null;
+  readonly branches?: readonly import("./publication").PostingBranchView[];
+  readonly department?: string | null;
   readonly allowanceCentavos: number | null;
   readonly allowReapply: boolean;
   readonly capacity: number;
@@ -858,11 +861,19 @@ const matchesAllowance = (
   allowance: AllowanceFilter
 ) => {
   if (allowance === "paid") {
-    return item.allowanceCentavos !== null && item.allowanceCentavos > 0;
+    return (
+      item.allowanceCategory === "with_allowance" ||
+      (!item.allowanceCategory &&
+        item.allowanceCentavos !== null &&
+        item.allowanceCentavos > 0)
+    );
   }
 
   if (allowance === "unpaid") {
-    return item.allowanceCentavos === 0;
+    return (
+      item.allowanceCategory === "without_allowance" ||
+      (!item.allowanceCategory && item.allowanceCentavos === 0)
+    );
   }
 
   return true;

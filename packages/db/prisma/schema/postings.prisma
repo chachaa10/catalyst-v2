@@ -13,6 +13,12 @@ model Posting {
   location            String          @map("location") @db.VarChar(200)
   workArrangement     WorkArrangement @map("work_arrangement")
   schedule            String?         @map("schedule") @db.Text
+  branchBased          Boolean         @default(false) @map("branch_based")
+  allowanceCategory    AllowanceCategory? @map("allowance_category")
+  department           String?         @map("department") @db.VarChar(120)
+  publicationAt        DateTime?       @map("publication_at") @db.Timestamptz(6)
+  publicationById      BigInt?         @map("publication_by_id")
+  publicationFailure   String?         @map("publication_failure") @db.VarChar(200)
   allowanceCentavos   BigInt?         @map("allowance_centavos")
   availableSlots      Int             @map("available_slots")
   deadline            DateTime        @map("deadline") @db.Date
@@ -41,6 +47,7 @@ model Posting {
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  branches         PostingBranch[]
   company          Company           @relation("Posting_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdBy        User              @relation("Posting_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   reviewer         User?             @relation("Posting_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -56,6 +63,8 @@ model Posting {
   @@index([archivedById], map: "idx_postings_archived_by_id")
   @@index([createdById], map: "idx_postings_created_by_id")
   @@index([reviewerId], map: "idx_postings_reviewer_id")
+  @@unique([id, companyId], map: "postings_id_company_id_key")
+  @@index([publicationAt], map: "postings_publication_at_idx")
   @@map("postings")
 }
 
@@ -168,4 +177,24 @@ model StudentSavedSearch {
 
   @@index([studentId, createdAt], map: "idx_student_saved_searches_student_id_created_at")
   @@map("student_saved_searches")
+}
+
+enum AllowanceCategory {
+  with_allowance
+  without_allowance
+  to_be_discussed
+}
+
+model PostingBranch {
+  id         BigInt @id @default(autoincrement())
+  postingId  BigInt @map("posting_id")
+  companyId  BigInt @map("company_id")
+  locationId BigInt @map("location_id")
+  target     Int
+  posting    Posting @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  location   CompanyBranch @relation(fields: [locationId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([postingId, locationId])
+  @@index([locationId, companyId])
+  @@map("posting_branches")
 }

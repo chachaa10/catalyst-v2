@@ -1,3 +1,4 @@
+import { allowanceCategorySchema } from "@core/modules/internships/publication.contract";
 import { jsonObjectRowSchema } from "@core/shared/persistence-row";
 import { Schema } from "effect";
 
@@ -97,11 +98,32 @@ export const companyRefRowSchema = Schema.Struct({
   vacantAt: Schema.NullOr(Schema.Date),
 });
 
+const postingBranchSchema = Schema.Struct({
+  id: Schema.BigInt,
+  locationId: Schema.BigInt,
+  location: Schema.Struct({ address: Schema.String }),
+  target: Schema.Finite,
+});
+
+const publicTerms = {
+  allowanceCategory: Schema.NullOr(allowanceCategorySchema),
+  branches: array(postingBranchSchema),
+  department: Schema.NullOr(Schema.String),
+};
+
 export const postingRecordSchema = Schema.Struct({
   _count: Schema.Struct({
     applications: Schema.Finite,
     placements: Schema.Finite,
   }),
+  ...publicTerms,
+  allowReapply: Schema.Boolean,
+  branchBased: Schema.Boolean,
+  eligibleAllPrograms: Schema.Boolean,
+  publicationAt: Schema.NullOr(Schema.Date),
+  publicationById: Schema.NullOr(Schema.BigInt),
+  publicationFailure: Schema.NullOr(Schema.String),
+  responsibilities: Schema.NullOr(Schema.String),
   availableSlots: Schema.Finite,
   closedAt: Schema.NullOr(Schema.Date),
   company: Schema.Struct({
@@ -124,7 +146,7 @@ export const postingRecordSchema = Schema.Struct({
   positionTitle: Schema.String,
   postingPrograms: array(Schema.Struct({ program: programRefSchema })),
   postingSkills: array(
-    Schema.Struct({ skill: Schema.Struct({ name: Schema.String }) })
+    Schema.Struct({ skill: skillRefSchema, skillType: postingSkillTypeSchema })
   ),
   publishedAt: Schema.NullOr(Schema.Date),
   qualifications: Schema.NullOr(Schema.String),
@@ -142,6 +164,7 @@ export const postingRecordSchema = Schema.Struct({
 });
 
 export const discoveryPostingPayloadSchema = Schema.Struct({
+  ...publicTerms,
   _count: Schema.Struct({ placements: Schema.Finite }),
   allowanceCentavos: Schema.NullOr(Schema.BigInt),
   allowReapply: Schema.Boolean,
