@@ -1,38 +1,30 @@
-import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 
 import {
-  OPS_COMPANY_NAME,
+  RETIRED_ROUTES_COMPANY_NAME,
   readAdminOperationsRetainedRecords,
   seedAdminOperationsFixture,
 } from "./admin-operations.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
-import { createSignedSessionCookie } from "./session.fixture";
+import { useSeededAdminSession } from "./session.fixture";
 
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
-
-const adminSessionCookie = async () => {
-  const db = createPrismaClient({ DATABASE_URL: databaseUrl });
-
-  try {
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-      select: { id: true },
-    });
-
-    return await createSignedSessionCookie(db, admin.id);
-  } finally {
-    await db.$disconnect();
-  }
-};
 
 test("Admin cannot open retired routes or submit placement decisions", async ({
   context,
 }) => {
-  const { placement } = await seedAdminOperationsFixture(databaseUrl);
-  const cookie = await adminSessionCookie();
-  await context.addCookies([{ ...cookie, url: baseURL }]);
-  const before = await readAdminOperationsRetainedRecords(databaseUrl);
+  const { placement } = await seedAdminOperationsFixture(
+    databaseUrl,
+    "retired-routes"
+  );
+
+  await useSeededAdminSession(context);
+
+  const before = await readAdminOperationsRetainedRecords(
+    databaseUrl,
+    "retired-routes"
+  );
+
   const raw = { maxRedirects: 0 };
 
   const companyPage = await context.request.get("/admin/companies", raw);
@@ -64,13 +56,13 @@ test("Admin cannot open retired routes or submit placement decisions", async ({
   });
 
   expect(submission.status()).toBe(404);
-  expect(await readAdminOperationsRetainedRecords(databaseUrl)).toStrictEqual(
-    before
-  );
+  expect(
+    await readAdminOperationsRetainedRecords(databaseUrl, "retired-routes")
+  ).toStrictEqual(before);
   expect(before).toStrictEqual({
     company: {
       archivedAt: null,
-      registeredName: OPS_COMPANY_NAME,
+      registeredName: RETIRED_ROUTES_COMPANY_NAME,
       status: "verified",
     },
     placement: { endReason: null, endedAt: null, status: "active" },

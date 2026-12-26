@@ -7,8 +7,8 @@ import {
   E2E_PROGRAM_NAME,
   E2E_SECTION_CODE,
   gotoSettled,
-  signInAsAdmin,
 } from "./admin.fixture";
+import { useSeededAdminSession } from "./session.fixture";
 
 const NEW_SECTION_CODE = "BSCE3B";
 
@@ -70,7 +70,7 @@ test("new section form rejects a duplicate section letter", async ({
     return term;
   });
 
-  await signInAsAdmin(page);
+  await useSeededAdminSession(page.context());
   await openNewSectionForm(page);
   await pickOption(
     page,
@@ -116,7 +116,7 @@ test("admin creates a section and assigns its OJT section course", async ({
       })
   );
 
-  await signInAsAdmin(page);
+  await useSeededAdminSession(page.context());
   await openNewSectionForm(page);
   await pickOption(page, "Term", `${term.name} (${term.code})`, true);
   await selectProgram(page);

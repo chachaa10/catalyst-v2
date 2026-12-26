@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
-import { generateE2eTotp, latestEmailOtp } from "./admin.fixture";
+import { generateE2eTotp, emailOtpForChallenge } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
@@ -197,7 +197,7 @@ test.describe.serial("mandatory multi-factor authentication", () => {
       page.getByRole("heading", { name: "Email verification", exact: true })
     ).toBeVisible();
 
-    const code = await latestEmailOtp();
+    const code = await emailOtpForChallenge(page.request);
 
     await page
       .getByLabel("Verification code", { exact: true })

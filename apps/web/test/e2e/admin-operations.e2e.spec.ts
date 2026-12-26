@@ -8,6 +8,7 @@ import {
 } from "./admin-operations.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
+import { useSeededAdminSession } from "./session.fixture";
 
 const inviteeEmail = "ops.invitee.e2e@example.com";
 const inviteeName = "Ops Invitee";
@@ -161,7 +162,7 @@ test.describe("admin operations", () => {
     page,
   }) => {
     await seedAdminOperationsFixture(e2eDatabaseUrl());
-    await signInAsAdmin(page);
+    await useSeededAdminSession(page.context());
     await gotoSettled(page, "/admin/companies");
     await page.waitForLoadState("networkidle");
 

@@ -4,6 +4,7 @@ import { guardE2eDatabase } from "./env";
 
 export const OPS_COMPANY_NAME = "Ops Verified Company";
 export const OPS_COMPANY_SLUG = "ops-company";
+export const RETIRED_ROUTES_COMPANY_NAME = "Retired Routes Verified Company";
 export const OPS_ADVISER_NAME = "Ops Second";
 export const OPS_STUDENT_CODE = "OPS001";
 export const OPS_PAGER_PAGE_SIZE = 20;
@@ -12,7 +13,29 @@ export const OPS_PAGER_COUNT = OPS_PAGER_PAGE_SIZE + 1;
 const opsAdviserAssignmentSlug = "ops-adviser-assignment";
 const opsStart = new Date("2026-06-01T00:00:00.000Z");
 
-export const seedAdminOperationsFixture = async (databaseUrl: string) => {
+type FixtureScope = "ops" | "retired-routes" | "session";
+
+export const seedAdminOperationsFixture = async (
+  databaseUrl: string,
+  scope: FixtureScope = "ops"
+) => {
+  const key = (name: string) => `${scope}-${name}`;
+
+  const labels = {
+    ops: { studentCode: OPS_STUDENT_CODE, companyName: OPS_COMPANY_NAME },
+    "retired-routes": {
+      studentCode: "RETR0001",
+      companyName: RETIRED_ROUTES_COMPANY_NAME,
+    },
+    session: {
+      studentCode: "SESS0001",
+      companyName: "Session Boundary Company",
+    },
+  };
+
+  const { studentCode, companyName } = labels[scope];
+  const employeeId = scope === "ops" ? "OPS-EMP-002" : `${scope}-employee-002`;
+
   const url = guardE2eDatabase(databaseUrl);
   const db = createPrismaClient({ DATABASE_URL: url });
 
@@ -75,60 +98,60 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     };
 
     const employer = await opsUser({
-      email: "ops.employer@catalyst.seed",
+      email: `${scope}.employer@catalyst.seed`,
       givenName: "Ops",
       role: "company_representative",
-      slug: "ops-employer",
+      slug: key("employer"),
       surname: "Company Representative",
     });
 
     const secondAdviser = await opsUser({
-      email: "ops.adviser@catalyst.seed",
+      email: `${scope}.adviser@catalyst.seed`,
       givenName: "Ops",
       role: "adviser",
-      slug: "ops-adviser",
+      slug: key("adviser"),
       surname: "Second",
     });
 
     const student = await opsUser({
-      email: "ops.student@catalyst.seed",
+      email: `${scope}.student@catalyst.seed`,
       givenName: "Ops",
       role: "student",
-      slug: "ops-student",
+      slug: key("student"),
       surname: "Placement",
     });
 
     await db.staffProfile.upsert({
       where: { userId: secondAdviser.id },
       create: {
-        employeeId: "OPS-EMP-002",
-        slug: "ops-adviser-staff",
+        employeeId,
+        slug: key("adviser-staff"),
         userId: secondAdviser.id,
       },
-      update: { employeeId: "OPS-EMP-002" },
+      update: { employeeId },
     });
 
     await db.studentProfile.upsert({
       where: { userId: student.id },
       create: {
         bio: "Ops e2e seeded student profile.",
-        studentId: OPS_STUDENT_CODE,
+        studentId: studentCode,
         userId: student.id,
       },
       update: {
         bio: "Ops e2e seeded student profile.",
-        studentId: OPS_STUDENT_CODE,
+        studentId: studentCode,
       },
     });
 
     const proofFile = await db.file.upsert({
-      where: { slug: "ops-proof-of-acceptance" },
+      where: { slug: key("proof-of-acceptance") },
       create: {
         mimeType: "application/pdf",
-        originalFilename: "ops-proof-of-acceptance.pdf",
+        originalFilename: `${scope}-proof-of-acceptance.pdf`,
         sizeBytes: 1024,
-        slug: "ops-proof-of-acceptance",
-        storageKey: "seed/ops/proof-of-acceptance.pdf",
+        slug: key("proof-of-acceptance"),
+        storageKey: `seed/${scope}/proof-of-acceptance.pdf`,
         uploadedById: admin.id,
       },
       update: { uploadedById: admin.id },
@@ -137,14 +160,14 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     const companyFields = {
       address: "Ops Address 1, Bocaue, Bulacan",
       archivedAt: null,
-      contactEmail: "ops.company@example.com",
+      contactEmail: `${scope}.company@example.com`,
       contactPhone: "09000000002",
       description: "Ops e2e seeded company.",
       employerUserId: employer.id,
       industry: "Civil Engineering",
       institutionId: institution.id,
-      registrationNumber: "OPS-SEC-001",
-      registeredName: OPS_COMPANY_NAME,
+      registrationNumber: scope === "ops" ? "OPS-SEC-001" : `${scope}-sec-001`,
+      registeredName: companyName,
       source: "employer_registered" as const,
       status: "verified" as const,
       submittedById: employer.id,
@@ -154,20 +177,20 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     };
 
     const company = await db.company.upsert({
-      where: { slug: OPS_COMPANY_SLUG },
-      create: { slug: OPS_COMPANY_SLUG, ...companyFields },
+      where: { slug: key("company") },
+      create: { slug: key("company"), ...companyFields },
       update: companyFields,
     });
 
     await db.companyRepresentative.upsert({
-      where: { slug: "ops-company-representative" },
+      where: { slug: key("company-representative") },
       create: {
         companyId: company.id,
         email: employer.email,
         fullName: "Ops Representative",
         isAuthorizedRepresentative: true,
         jobTitle: "Operations Manager",
-        slug: "ops-company-representative",
+        slug: key("company-representative"),
         status: "active",
         userId: employer.id,
         validFrom: opsStart,
@@ -182,50 +205,52 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
       },
     });
 
-    await db.auditLog.deleteMany({
-      where: {
-        action: "company.verified",
-        entitySlug: OPS_COMPANY_SLUG,
-        entityType: "company",
-      },
-    });
-    await db.auditLog.create({
-      data: {
-        action: "company.verified",
-        actorId: admin.id,
-        actorRole: "admin",
-        entityId: company.id,
-        entitySlug: OPS_COMPANY_SLUG,
-        entityType: "company",
-        newValues: { outcome: "done" },
-        reason: "Ops e2e seeded verification.",
-      },
-    });
+    if (scope === "ops") {
+      await db.auditLog.deleteMany({
+        where: {
+          action: "company.verified",
+          entitySlug: OPS_COMPANY_SLUG,
+          entityType: "company",
+        },
+      });
+      await db.auditLog.create({
+        data: {
+          action: "company.verified",
+          actorId: admin.id,
+          actorRole: "admin",
+          entityId: company.id,
+          entitySlug: OPS_COMPANY_SLUG,
+          entityType: "company",
+          newValues: { outcome: "done" },
+          reason: "Ops e2e seeded verification.",
+        },
+      });
 
-    await db.adviserAssignment.upsert({
-      where: { slug: opsAdviserAssignmentSlug },
-      create: {
-        adviserId: secondAdviser.id,
-        assignedById: admin.id,
-        createdAt: new Date(Date.now() + 120_000),
-        programId: program.id,
-        sectionId: section.id,
-        slug: opsAdviserAssignmentSlug,
-        status: "active",
-        termId: term.id,
-        yearLevel: 3,
-      },
-      update: {
-        adviserId: secondAdviser.id,
-        assignedById: admin.id,
-        createdAt: new Date(Date.now() + 120_000),
-        programId: program.id,
-        sectionId: section.id,
-        status: "active",
-        termId: term.id,
-        yearLevel: 3,
-      },
-    });
+      await db.adviserAssignment.upsert({
+        where: { slug: opsAdviserAssignmentSlug },
+        create: {
+          adviserId: secondAdviser.id,
+          assignedById: admin.id,
+          createdAt: new Date(Date.now() + 120_000),
+          programId: program.id,
+          sectionId: section.id,
+          slug: opsAdviserAssignmentSlug,
+          status: "active",
+          termId: term.id,
+          yearLevel: 3,
+        },
+        update: {
+          adviserId: secondAdviser.id,
+          assignedById: admin.id,
+          createdAt: new Date(Date.now() + 120_000),
+          programId: program.id,
+          sectionId: section.id,
+          status: "active",
+          termId: term.id,
+          yearLevel: 3,
+        },
+      });
+    }
 
     const enrollment = await db.enrollment.upsert({
       where: {
@@ -234,7 +259,7 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
       create: {
         programId: program.id,
         sectionId: section.id,
-        slug: "ops-enrollment",
+        slug: key("enrollment"),
         status: "enrolled",
         studentId: student.id,
         termId: term.id,
@@ -249,13 +274,13 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     });
 
     const externalRequest = await db.externalPlacementRequest.upsert({
-      where: { slug: "ops-external-request" },
+      where: { slug: key("external-request") },
       create: {
         companyId: company.id,
         enrollmentId: enrollment.id,
         positionTitle: "Ops OJT Intern",
         proofOfAcceptanceFileId: proofFile.id,
-        slug: "ops-external-request",
+        slug: key("external-request"),
         status: "confirmed",
         studentId: student.id,
       },
@@ -295,19 +320,19 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
     };
 
     const placement = await db.placement.upsert({
-      where: { slug: "ops-placement" },
-      create: { slug: "ops-placement", ...placementFields },
+      where: { slug: key("placement") },
+      create: { slug: key("placement"), ...placementFields },
       update: placementFields,
     });
 
     await db.timeRecord.upsert({
-      where: { slug: "ops-time-record" },
+      where: { slug: key("time-record") },
       create: {
         breakMinutes: 0,
         placementId: placement.id,
         renderedMinutes: 480,
         reviewedById: adviser.id,
-        slug: "ops-time-record",
+        slug: key("time-record"),
         status: "approved",
         studentId: student.id,
         timeIn: new Date("2026-06-02T01:00:00.000Z"),
@@ -334,7 +359,8 @@ export const seedAdminOperationsFixture = async (databaseUrl: string) => {
 };
 
 export const readAdminOperationsRetainedRecords = async (
-  databaseUrl: string
+  databaseUrl: string,
+  scope: FixtureScope
 ) => {
   const url = guardE2eDatabase(databaseUrl);
   const db = createPrismaClient({ DATABASE_URL: url });
@@ -343,15 +369,15 @@ export const readAdminOperationsRetainedRecords = async (
     const [company, placement, timeRecord] = await Promise.all([
       db.company.findUniqueOrThrow({
         select: { archivedAt: true, registeredName: true, status: true },
-        where: { slug: OPS_COMPANY_SLUG },
+        where: { slug: `${scope}-company` },
       }),
       db.placement.findUniqueOrThrow({
         select: { endReason: true, endedAt: true, status: true },
-        where: { slug: "ops-placement" },
+        where: { slug: `${scope}-placement` },
       }),
       db.timeRecord.findUniqueOrThrow({
         select: { renderedMinutes: true, status: true },
-        where: { slug: "ops-time-record" },
+        where: { slug: `${scope}-time-record` },
       }),
     ]);
 

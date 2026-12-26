@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import type { APIRequestContext } from "@playwright/test";
 
-import { latestEmailOtp } from "./admin.fixture";
+import { emailOtpForChallenge } from "./admin.fixture";
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl } from "./env";
 import {
@@ -28,7 +28,7 @@ const signInStudent = async (
 
   const verify = await request.post("/login/mfa?method=otp&/otp", {
     ...formPost,
-    form: { code: await latestEmailOtp() },
+    form: { code: await emailOtpForChallenge(request) },
   });
 
   expect(verify.status()).toBe(303);

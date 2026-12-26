@@ -3,7 +3,7 @@ import type { ScryptOptions } from "node:crypto";
 import { promisify } from "node:util";
 
 import { createPrismaClient, deriveDisplayName } from "@catalyst-v2/db";
-import type { Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { symmetricEncrypt } from "better-auth/crypto";
 
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -47,18 +47,25 @@ export const generateE2eTotp = (secret: string, now = Date.now()) => {
   return String(value % 1_000_000).padStart(6, "0");
 };
 
-export const latestEmailOtp = async () => {
+export const emailOtpForChallenge = async (request: APIRequestContext) => {
+  const { cookies } = await request.storageState();
+  const cookie = cookies.find(({ name }) => name.endsWith(".two_factor"));
+  const [challenge] = decodeURIComponent(cookie?.value ?? "").split(".");
+
+  if (challenge === undefined || !challenge.startsWith("2fa-")) {
+    throw new Error("No active e2e email verification challenge was found.");
+  }
+
   const db = createPrismaClient({
     DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
   });
 
   try {
     const row = await db.verification.findFirst({
-      orderBy: { id: "desc" },
       select: { value: true },
       where: {
         expiresAt: { gt: new Date() },
-        identifier: { startsWith: "2fa-otp-" },
+        identifier: `2fa-otp-${challenge}`,
       },
     });
 
@@ -487,7 +494,7 @@ export const signInWithMfa = async (
     await page.waitForURL(/\/login\/mfa\?method=otp$/u);
     await page
       .getByLabel("Verification code", { exact: true })
-      .fill(await latestEmailOtp());
+      .fill(await emailOtpForChallenge(page.request));
     await page
       .getByRole("button", { name: "Verify email code", exact: true })
       .click();

@@ -45,7 +45,7 @@ export const seedSessionRevocationFixture = async (databaseUrl: string) => {
     employer,
     placement: external,
     student,
-  } = await seedAdminOperationsFixture(url);
+  } = await seedAdminOperationsFixture(url, "session");
 
   const other = {
     email: student.email,
