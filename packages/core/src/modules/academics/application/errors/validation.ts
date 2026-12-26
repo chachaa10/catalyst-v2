@@ -11,6 +11,7 @@ export type AcademicsValidationReason =
   | "section_duplicate"
   | "section_letter_invalid"
   | "section_year_mismatch"
+  | "term_create_planned"
   | "term_date_order"
   | "term_dates_invalid"
   | "term_range_too_short";

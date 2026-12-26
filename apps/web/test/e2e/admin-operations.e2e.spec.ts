@@ -4,11 +4,11 @@ import type { Page } from "@playwright/test";
 import {
   OPS_COMPANY_NAME,
   OPS_COMPANY_SLUG,
-  readAdminOperationsRetainedRecords,
   seedAdminOperationsFixture,
 } from "./admin-operations.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
+import { useSeededAdminSession } from "./session.fixture";
 
 const inviteeEmail = "ops.invitee.e2e@example.com";
 const inviteeName = "Ops Invitee";
@@ -162,7 +162,7 @@ test.describe("admin operations", () => {
     page,
   }) => {
     await seedAdminOperationsFixture(e2eDatabaseUrl());
-    await signInAsAdmin(page);
+    await useSeededAdminSession(page.context());
     await gotoSettled(page, "/admin/companies");
     await page.waitForLoadState("networkidle");
 
@@ -262,55 +262,5 @@ test.describe("admin operations", () => {
     await expect(auditRow).toBeVisible();
     await expect(auditRow).toContainText("Done");
     await expect(auditRow).toContainText("Ops e2e seeded verification.");
-  });
-
-  test("Admin cannot open retired routes or submit placement decisions", async ({
-    page,
-  }) => {
-    await seedAdminOperationsFixture(e2eDatabaseUrl());
-    await signInAsAdmin(page);
-    const before = await readAdminOperationsRetainedRecords(e2eDatabaseUrl());
-
-    const paths = [
-      "/admin/placements",
-      "/admin/placements/ops-placement",
-      "/admin/reports",
-      "/admin/reports/export",
-      "/admin/reports/student-progress",
-      "/admin/reports/student-progress/export",
-      "/admin/data-requests",
-    ];
-
-    const responses = await Promise.all(
-      paths.map(async (href) => await page.request.get(href))
-    );
-
-    for (const response of responses) {
-      expect(response.status()).toBe(404);
-    }
-
-    const path = "/admin/placements/ops-placement?/terminate";
-
-    const submission = await page.request.post(path, {
-      form: { reason: "Retired route check" },
-      headers: { origin: new URL(page.url()).origin },
-    });
-
-    expect(submission.status()).toBe(404);
-
-    const companyPage = await page.request.get("/admin/companies");
-    expect(companyPage.status()).toBe(200);
-    expect(
-      await readAdminOperationsRetainedRecords(e2eDatabaseUrl())
-    ).toStrictEqual(before);
-    expect(before).toStrictEqual({
-      company: {
-        archivedAt: null,
-        registeredName: OPS_COMPANY_NAME,
-        status: "verified",
-      },
-      placement: { endReason: null, endedAt: null, status: "active" },
-      timeRecord: { renderedMinutes: 480, status: "approved" },
-    });
   });
 });

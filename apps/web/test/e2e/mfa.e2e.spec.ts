@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
-import { generateE2eTotp, latestEmailOtp } from "./admin.fixture";
+import { generateE2eTotp, emailOtpForChallenge } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
@@ -155,7 +155,9 @@ const signInWithPassword = async (
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 };
 
-test.describe.serial("mandatory multi-factor authentication", () => {
+const mfaSuite = "mandatory multi-factor authentication @admin-credential";
+
+test.describe.serial(mfaSuite, () => {
   test.beforeAll(async () => {
     await seedAuthRolesFixture(databaseUrl());
     await seedFreshAdmin();
@@ -197,7 +199,7 @@ test.describe.serial("mandatory multi-factor authentication", () => {
       page.getByRole("heading", { name: "Email verification", exact: true })
     ).toBeVisible();
 
-    const code = await latestEmailOtp();
+    const code = await emailOtpForChallenge(page.request);
 
     await page
       .getByLabel("Verification code", { exact: true })

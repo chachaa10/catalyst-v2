@@ -11,11 +11,11 @@ import type {
   EmailQueueServiceContract,
 } from "@core/modules/notifications/email-queue.public";
 import { emailMaxAttempts } from "@core/shared/email-queue";
-import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { DateTime, Effect } from "effect";
 
 import { identityDatabaseError } from "./identity-errors";
+import { InvitationDeliveryRepository } from "./ports/invitation-delivery-repository";
+import type { InvitationDeliveryRepositoryContract } from "./ports/invitation-delivery-repository";
 import { inIdentityTransaction } from "./transaction";
 
 type Outcome = "accepted" | "transient" | "quota" | "uncertain" | "failed";
@@ -46,32 +46,9 @@ const reason = "could_not_create_the_invitation";
 
 const activationSubjectTypes = ["activation"] as const;
 
-const databaseFailure = (cause: unknown) =>
-  identityDatabaseError(reason, cause);
-
 const queueFailure = (cause: unknown) => identityDatabaseError(reason, cause);
 
 const asDate = (ms: number) => DateTime.toDate(DateTime.makeUnsafe(ms));
-
-const resolveTargetSubject = (email: string | undefined) => {
-  if (email === undefined) {
-    return Effect.succeed<{ subjectId?: bigint }>({});
-  }
-
-  return withActiveDatabase((db) =>
-    Effect.tryPromise({
-      catch: databaseFailure,
-      try: async () => {
-        const target = await db.user.findUnique({
-          where: { email },
-          select: { id: true },
-        });
-
-        return target === null ? null : { subjectId: target.id };
-      },
-    })
-  );
-};
 
 const markFailed = (
   queue: EmailQueueServiceContract,
@@ -91,32 +68,14 @@ const markFailed = (
     .pipe(Effect.mapError(queueFailure));
 
 const invitationMessageOf = (
-  db: DatabaseClient,
+  repository: InvitationDeliveryRepositoryContract,
   job: EmailQueueJobRecord,
   now: Date,
   secret: string,
   leaseExpiresAt: Date
 ) =>
   Effect.gen(function* prepareInvitation() {
-    const user = yield* Effect.tryPromise({
-      catch: databaseFailure,
-      try: async () =>
-        await db.user.findFirst({
-          where: {
-            id: job.subjectId,
-            archivedAt: null,
-            banned: false,
-            status: "pending_activation",
-            role: { in: ["student", "adviser", "auditor"] },
-            accounts: { none: {} },
-          },
-          select: {
-            email: true,
-            invitationTokenExpiresAt: true,
-            invitationTokenHash: true,
-          },
-        }),
-    });
+    const user = yield* repository.findEligibleRecipient(job.subjectId);
 
     if (!user) {
       return { failure: "ineligible" as const, ready: null };
@@ -144,23 +103,11 @@ const invitationMessageOf = (
       return { failure: "reissue" as const, ready: null };
     }
 
-    yield* Effect.tryPromise({
-      catch: databaseFailure,
-      try: async () => {
-        await db.user.update({
-          where: {
-            id: job.subjectId,
-            status: "pending_activation",
-            email: user.email,
-            banned: false,
-            archivedAt: null,
-          },
-          data: {
-            invitationTokenHash,
-            invitationTokenExpiresAt: expiresAt,
-          },
-        });
-      },
+    yield* repository.storeToken({
+      userId: job.subjectId,
+      email: user.email,
+      hash: invitationTokenHash,
+      expiresAt,
     });
 
     return {
@@ -170,6 +117,11 @@ const invitationMessageOf = (
         jobId: job.id,
         leaseExpiresAt,
         message: { email: user.email, expiresAt, idempotencyKey, token },
+        provisionalToken:
+          user.invitationTokenHash === null &&
+          user.invitationTokenExpiresAt === null
+            ? { userId: job.subjectId, hash: invitationTokenHash }
+            : null,
       },
     };
   });
@@ -178,7 +130,8 @@ const prepareClaimedJob = (
   job: EmailQueueJobRecord,
   now: Date,
   secret: string,
-  queue: EmailQueueServiceContract
+  queue: EmailQueueServiceContract,
+  repository: InvitationDeliveryRepositoryContract
 ) =>
   Effect.gen(function* prepareClaimedJobEffect() {
     const { leaseExpiresAt } = job;
@@ -187,8 +140,12 @@ const prepareClaimedJob = (
       return null;
     }
 
-    const prepared = yield* withActiveDatabase((db) =>
-      invitationMessageOf(db, job, now, secret, leaseExpiresAt)
+    const prepared = yield* invitationMessageOf(
+      repository,
+      job,
+      now,
+      secret,
+      leaseExpiresAt
     );
 
     if (prepared.failure !== null) {
@@ -203,10 +160,14 @@ const prepareClaimedJob = (
 const claimInvitation = (
   input: DispatchInput,
   now: Date,
-  queue: EmailQueueServiceContract
+  queue: EmailQueueServiceContract,
+  repository: InvitationDeliveryRepositoryContract
 ) =>
   Effect.gen(function* claimInvitationEffect() {
-    const target = yield* resolveTargetSubject(input.email);
+    const target: { subjectId?: bigint } | null =
+      input.email === undefined
+        ? {}
+        : yield* repository.findSubject(input.email);
 
     if (target === null) {
       return null;
@@ -237,7 +198,7 @@ const claimInvitation = (
       return null;
     }
 
-    return yield* prepareClaimedJob(job, now, input.secret, queue);
+    return yield* prepareClaimedJob(job, now, input.secret, queue, repository);
   });
 
 const recordInvitationOutcome = (
@@ -278,11 +239,12 @@ export const dispatchInvitation = Effect.fn("identity.dispatchInvitation")(
     }
 
     const queue = yield* EmailQueue;
+    const repository = yield* InvitationDeliveryRepository;
     const now = input.now ?? (yield* DateTime.nowAsDate);
 
     const claim = yield* inIdentityTransaction(
       reason,
-      claimInvitation(input, now, queue)
+      claimInvitation(input, now, queue, repository)
     );
 
     if (claim === null) {
@@ -293,12 +255,25 @@ export const dispatchInvitation = Effect.fn("identity.dispatchInvitation")(
 
     yield* inIdentityTransaction(
       reason,
-      recordInvitationOutcome(queue, {
-        attempts: claim.attempts,
-        jobId: claim.jobId,
-        leaseExpiresAt: claim.leaseExpiresAt,
-        now,
-        outcome,
+      Effect.gen(function* finishDispatch() {
+        if (outcome === "quota" && claim.provisionalToken !== null) {
+          yield* queue.acquireLock.pipe(Effect.mapError(queueFailure));
+          yield* repository.clearRefusedToken({
+            ...claim.provisionalToken,
+            jobId: claim.jobId,
+            leaseExpiresAt: claim.leaseExpiresAt,
+            email: claim.message.email,
+            expiresAt: claim.message.expiresAt,
+          });
+        }
+
+        yield* recordInvitationOutcome(queue, {
+          attempts: claim.attempts,
+          jobId: claim.jobId,
+          leaseExpiresAt: claim.leaseExpiresAt,
+          now,
+          outcome,
+        });
       })
     );
 

@@ -1,24 +1,111 @@
-import type { Plugin } from "vite-plus";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { defineConfig } from "vite-plus";
 
 import baseConfig from "./vite.config.ts";
-
-const e2eEntries = [
-  "./src/routes/design-system/+*.{svelte,js,ts}",
-  "!./src/routes/design-system/+*server.*",
-];
-
-const narrowOptimizeEntries: Plugin = {
-  configResolved(config) {
-    config.optimizeDeps.entries = e2eEntries;
-  },
-  name: "catalyst-e2e-optimize-entries",
-};
 
 const warmupFiles = [
   "./src/routes/design-system/+layout.svelte",
   "./src/routes/design-system/+page.svelte",
 ];
+
+const sourceRoot = path.resolve(import.meta.dirname, "src");
+const excludedPrefixes = [".", "/", "$", "#", "@/", "node:", "@catalyst-v2/"];
+
+const isServerOnly = (file: string) =>
+  file.includes("/test/") ||
+  file.includes("/tests/") ||
+  file.startsWith("lib/server/") ||
+  file.includes("/lib/server/") ||
+  file.endsWith(".d.ts") ||
+  file.endsWith(".server.ts") ||
+  file.endsWith(".remote.ts") ||
+  file.endsWith(".test.ts") ||
+  file.endsWith(".spec.ts") ||
+  file === "env.generated.ts" ||
+  /\/\+.*\.server\.[jt]s$/u.test(file);
+
+const sourceFiles = () =>
+  readdirSync(sourceRoot, { encoding: "utf-8", recursive: true });
+
+const scriptContent = (file: string, source: string) =>
+  file.endsWith(".svelte")
+    ? [...source.matchAll(/<script\b[^>]*>(?<body>[\s\S]*?)<\/script>/gu)].map(
+        (match) => match.groups?.["body"] ?? ""
+      )
+    : [source];
+
+const stripComments = (source: string) =>
+  source
+    .replaceAll(/\/\*[\s\S]*?\*\//gu, "")
+    .replaceAll(/(?<separator>^|\n)\s*\/\/.*(?=\n|$)/gu, "$<separator>");
+
+const importPattern =
+  /\b(?:import|export)\b[^;]*?\bfrom\s*["'](?<from>[^"']+)["']|\bimport\s*["'](?<sideEffect>[^"']+)["']|\bimport\s*\(\s*["'](?<dynamic>[^"']+)["']\s*\)/gu;
+
+const typeOnlyImportPattern = /\b(?:import|export)\s+type\b/u;
+
+const isBareSpecifier = (specifier: string) =>
+  !excludedPrefixes.some((prefix) => specifier.startsWith(prefix));
+
+const packageExists = (specifier: string) => {
+  const [first, second] = specifier.split("/");
+
+  if (first === undefined) {
+    return false;
+  }
+
+  const name = first.startsWith("@") ? `${first}/${second ?? ""}` : first;
+
+  return existsSync(
+    path.join(import.meta.dirname, "node_modules", name, "package.json")
+  );
+};
+
+const specifierOf = (match: RegExpExecArray) =>
+  match.groups?.["from"] ??
+  match.groups?.["sideEffect"] ??
+  match.groups?.["dynamic"];
+
+const importedSpecifiers = (file: string) => {
+  const found: string[] = [];
+
+  for (const script of scriptContent(file, readFileSync(file, "utf-8"))) {
+    for (const match of stripComments(script).matchAll(importPattern)) {
+      const specifier = specifierOf(match);
+
+      if (
+        specifier !== undefined &&
+        !typeOnlyImportPattern.test(match[0]) &&
+        isBareSpecifier(specifier) &&
+        packageExists(specifier)
+      ) {
+        found.push(specifier);
+      }
+    }
+  }
+
+  return found;
+};
+
+const clientDependencies = () => {
+  const specifiers = new Set<string>();
+
+  for (const file of sourceFiles()) {
+    const relative = file.split(path.sep).join("/");
+
+    if (!/\.(?:svelte|[jt]s)$/u.test(relative) || isServerOnly(relative)) {
+      continue;
+    }
+
+    for (const specifier of importedSpecifiers(path.join(sourceRoot, file))) {
+      specifiers.add(specifier);
+    }
+  }
+
+  return [...specifiers].toSorted((left, right) => left.localeCompare(right));
+};
 
 export default defineConfig({
   ...baseConfig,
@@ -27,51 +114,8 @@ export default defineConfig({
     ssr: { dev: { preTransformRequests: true, sourcemap: false } },
   },
   optimizeDeps: {
-    entries: e2eEntries,
-    include: [
-      "@hugeicons/core-free-icons/Alert02Icon",
-      "@hugeicons/core-free-icons/ArrowDown01Icon",
-      "@hugeicons/core-free-icons/ArrowUp01Icon",
-      "@hugeicons/core-free-icons/Building02Icon",
-      "@hugeicons/core-free-icons/Calendar01Icon",
-      "@hugeicons/core-free-icons/Cancel01Icon",
-      "@hugeicons/core-free-icons/Chat01Icon",
-      "@hugeicons/core-free-icons/CheckmarkCircle02Icon",
-      "@hugeicons/core-free-icons/CircleDashedIcon",
-      "@hugeicons/core-free-icons/CircleIcon",
-      "@hugeicons/core-free-icons/Compass01Icon",
-      "@hugeicons/core-free-icons/DatabaseIcon",
-      "@hugeicons/core-free-icons/FormIcon",
-      "@hugeicons/core-free-icons/GraduationCapIcon",
-      "@hugeicons/core-free-icons/InformationCircleIcon",
-      "@hugeicons/core-free-icons/Layers01Icon",
-      "@hugeicons/core-free-icons/LayoutDashboardIcon",
-      "@hugeicons/core-free-icons/LayoutTemplateIcon",
-      "@hugeicons/core-free-icons/Loading03Icon",
-      "@hugeicons/core-free-icons/Message01Icon",
-      "@hugeicons/core-free-icons/MinusSignIcon",
-      "@hugeicons/core-free-icons/Moon01Icon",
-      "@hugeicons/core-free-icons/MousePointer01Icon",
-      "@hugeicons/core-free-icons/MultiplicationSignCircleIcon",
-      "@hugeicons/core-free-icons/SidebarLeftIcon",
-      "@hugeicons/core-free-icons/Sun01Icon",
-      "@hugeicons/core-free-icons/SwatchIcon",
-      "@hugeicons/core-free-icons/Tick02Icon",
-      "@hugeicons/core-free-icons/UnfoldMoreIcon",
-      "@hugeicons/core-free-icons/UsersIcon",
-      "@hugeicons/svelte",
-      "@internationalized/date",
-      "@tanstack/svelte-table",
-      "bits-ui",
-      "clsx",
-      "mode-watcher",
-      "svelte",
-      "svelte-sonner",
-      "tailwind-merge",
-      "tailwind-variants",
-    ],
+    include: clientDependencies(),
   },
-  plugins: [...(baseConfig.plugins ?? []), narrowOptimizeEntries],
   server: {
     hmr: false,
     warmup: {

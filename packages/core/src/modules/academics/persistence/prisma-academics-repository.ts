@@ -65,6 +65,10 @@ import {
   txAssignmentSchema,
   userLookupSchema,
 } from "./academics-row-schemas";
+import {
+  activateTerm,
+  lockTermLifecycle,
+} from "./prisma-cohort-settings-repository";
 
 type Contract = typeof AcademicsRepository.Service;
 
@@ -852,22 +856,6 @@ const createTermInTransaction = async (
     throw academicsConflictError("term_overlap");
   }
 
-  const status = termStatusToDb(input.state);
-
-  if (status === "active") {
-    const active = await tx.academicTerm.findFirst({
-      where: {
-        archivedAt: null,
-        institutionId: institution.id,
-        status: "active",
-      },
-    });
-
-    if (active) {
-      throw academicsConflictError("active_term_exists");
-    }
-  }
-
   const term = await tx.academicTerm.create({
     data: {
       academicYear: parts.academicYear,
@@ -879,7 +867,7 @@ const createTermInTransaction = async (
       semester: parts.semester,
       slug,
       startDate: input.startsAt,
-      status,
+      status: "upcoming",
       updatedById: toBigIntId(input.actorId),
     },
   });
@@ -916,82 +904,81 @@ const findTermBySlugTx = async (tx: Tx, slug: string) => {
   return decodeRowResult(termStateSchema, term);
 };
 
-const setTermStateInTransaction = async (
+const setTermStateInTransaction = Effect.fn(
+  "academics.setTermStateInTransaction"
+)(function* setTermStateInTransaction(
   tx: Tx,
   input: Parameters<Contract["setTermState"]>[0]
-) => {
-  const termResult = await findTermBySlugTx(tx, input.id);
+) {
+  const term = yield* dbResultCall("set_term_state", async () => {
+    await lockTermLifecycle(tx);
 
-  if (Result.isFailure(termResult)) {
-    return Result.fail(termResult.failure);
-  }
-
-  const term = termResult.success;
+    return await findTermBySlugTx(tx, input.id);
+  });
 
   if (term.archivedAt !== null) {
-    throw academicsConflictError("term_archived");
+    return yield* academicsConflictError("term_archived");
   }
 
   const current = termStateToDomain(term.status);
-  const allowed = allowedTransitionsFor(current);
 
-  if (!allowed.includes(input.state)) {
-    throw academicsConflictError("term_transition_invalid", {
+  if (!allowedTransitionsFor(current).includes(input.state)) {
+    return yield* academicsConflictError("term_transition_invalid", {
       from: current,
       to: input.state,
     });
   }
 
   if (input.state === "active") {
-    const active = await tx.academicTerm.findFirst({
-      where: {
-        archivedAt: null,
-        institutionId: term.institutionId,
-        NOT: { id: term.id },
-        status: "active",
+    const activation = yield* Effect.tryPromise({
+      catch: (cause) =>
+        asAcademicsError(cause, "set_term_state", "active_term_exists_close"),
+      try: async () =>
+        await activateTerm(tx, {
+          action: "term.state",
+          activeTermPolicy: "reject",
+          actorBigInt: actorBigInt(input.actorId),
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          closed: [],
+          reason: input.note,
+          term,
+        }),
+    }).pipe(Effect.flatMap(Effect.fromResult));
+
+    return audited(term.slug, activation.events);
+  }
+
+  const updated = yield* dbResultCall("set_term_state", async () => {
+    const updatedRow = await tx.academicTerm.update({
+      data: {
+        status: "closed",
+        updatedById: toBigIntId(input.actorId),
       },
+      where: { id: term.id },
     });
 
-    if (active) {
-      throw academicsConflictError("active_term_exists_close");
-    }
-  }
-
-  const updatedRow = await tx.academicTerm.update({
-    data: {
-      status: termStatusToDb(input.state),
-      updatedById: toBigIntId(input.actorId),
-    },
-    where: { id: term.id },
+    return decodeRowResult(slugRowSchema, updatedRow);
   });
 
-  const updatedResult = decodeRowResult(slugRowSchema, updatedRow);
-
-  if (Result.isFailure(updatedResult)) {
-    return Result.fail(updatedResult.failure);
-  }
-
-  const updated = updatedResult.success;
-
-  return Result.succeed(
-    audited(updated.slug, [
-      {
-        action: "term.state",
-        actorId: input.actorId,
-        actorRole: input.actorRole,
-        outcome: "done",
-        reason: input.note.length > 0 ? input.note : null,
-        targetId: updated.slug,
-        targetType: "academic_term",
-      },
-    ])
-  );
-};
+  return audited(updated.slug, [
+    {
+      action: "term.state",
+      actorId: input.actorId,
+      actorRole: input.actorRole,
+      outcome: "done",
+      reason: input.note.length > 0 ? input.note : null,
+      targetId: updated.slug,
+      targetType: "academic_term",
+    },
+  ]);
+});
 
 const updateTermInTransaction = async (
   tx: Tx,
   input: Parameters<Contract["updateTerm"]>[0]
 ) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {
@@ -1082,6 +1069,7 @@ const updateTermInTransaction = async (
 };
 
 const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {
@@ -1140,6 +1128,7 @@ const archiveTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
 };
 
 const restoreTermInTransaction = async (tx: Tx, input: ArchiveInput) => {
+  await lockTermLifecycle(tx);
   const termResult = await findTermBySlugTx(tx, input.id);
 
   if (Result.isFailure(termResult)) {
@@ -1684,13 +1673,26 @@ const loadHandoffContext = async (
   };
 };
 
-const dependentPlacementsFor = async (tx: Tx, existing: TxAssignment) => {
+const transferDependentPlacements = async (
+  tx: Tx,
+  existing: TxAssignment,
+  nextAdviserId: bigint
+) => {
   const where: Prisma.PlacementWhereInput = {
     adviserId: existing.adviserId,
     OR: [
       { enrollment: { termId: existing.termId } },
       { section: { termId: existing.termId } },
     ],
+    status: {
+      in: [
+        "pending_requirements",
+        "pending_deployment",
+        "active",
+        "inactive",
+        "pending_completion_review",
+      ],
+    },
   };
 
   if (existing.sectionId !== null) {
@@ -1701,12 +1703,9 @@ const dependentPlacementsFor = async (tx: Tx, existing: TxAssignment) => {
     where.programId = existing.programId;
   }
 
-  return await tx.placement.findMany({
-    select: {
-      id: true,
-      slug: true,
-      student: { select: { id: true } },
-    },
+  return await tx.placement.updateManyAndReturn({
+    data: { adviserId: nextAdviserId },
+    select: { slug: true, studentId: true },
     where,
   });
 };
@@ -1716,13 +1715,13 @@ const handoffNotices = (input: {
   createdSlug: string;
   formerAdviserId: bigint;
   nextAdviserId: bigint;
-  placements: readonly { student: { id: bigint } }[];
+  placements: readonly { studentId: bigint }[];
   reason: string;
 }) => {
   const recipientIds = new Set<bigint>([
     input.formerAdviserId,
     input.nextAdviserId,
-    ...input.placements.map((placement) => placement.student.id),
+    ...input.placements.map((placement) => placement.studentId),
   ]);
 
   const { context, createdSlug, reason } = input;
@@ -1827,14 +1826,12 @@ const reassignAdviserInTransaction = async (
   }
 
   const context = await loadHandoffContext(tx, existing, adviser.id);
-  const placements = await dependentPlacementsFor(tx, existing);
 
-  if (placements.length > 0) {
-    await tx.placement.updateMany({
-      data: { adviserId: adviser.id },
-      where: { id: { in: placements.map((row) => row.id) } },
-    });
-  }
+  const placements = await transferDependentPlacements(
+    tx,
+    existing,
+    adviser.id
+  );
 
   await tx.adviserAssignment.update({
     data: {
@@ -3174,14 +3171,7 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
       }),
 
     setTermState: (input) =>
-      dbResultCall(
-        "set_term_state",
-        async () =>
-          await runWithClient(
-            db,
-            async (tx) => await setTermStateInTransaction(tx, input)
-          )
-      ).pipe(
+      setTermStateInTransaction(db, input).pipe(
         Effect.flatMap((outcome) =>
           auditedDetail(outcome, loadTermDetail(db, outcome.value))
         )

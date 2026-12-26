@@ -8,6 +8,7 @@ import {
 } from "./apps/web/test/e2e/env.js";
 
 const databaseUrl = guardE2eDatabase(e2eDatabaseUrl());
+const credentialTest = /@admin-credential/u;
 
 export default defineConfig({
   expect: { timeout: 10_000 },
@@ -20,10 +21,14 @@ export default defineConfig({
   testMatch: "**/*.e2e.spec.{ts,js}",
   use: {
     baseURL,
-    trace: "off",
+    trace: "retain-on-failure",
   },
+  projects: [
+    { name: "app", grepInvert: credentialTest, teardown: "admin-credential" },
+    { name: "admin-credential", grep: credentialTest, workers: 1 },
+  ],
   webServer: {
-    command: `bunx vp dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock`,
+    command: `mkdir -p ../../.pi/logs && bunx vp dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock > ../../.pi/logs/e2e-dev-server.log 2>&1`,
     cwd: "apps/web",
     env: {
       BETTER_AUTH_URL: baseURL,
@@ -32,7 +37,7 @@ export default defineConfig({
     },
 
     port: e2ePort,
-    reuseExistingServer: process.env["CI"] !== "true",
+    reuseExistingServer: false,
     timeout: 300_000,
   },
   workers: 1,

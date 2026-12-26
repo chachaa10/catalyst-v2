@@ -58,6 +58,8 @@ const academicsValidationCopy: Record<AcademicsValidationReason, string> = {
   section_letter_invalid: "Choose a section letter from A to Z.",
   section_year_mismatch: "The section year must match the program OJT year.",
   term_date_order: "The end date must be after the start date.",
+  term_create_planned:
+    "Create the term as planned, then configure its cohorts before activation.",
   term_dates_invalid: "Enter valid start and end dates.",
   term_range_too_short:
     "End date must be at least 3 months after the start date.",

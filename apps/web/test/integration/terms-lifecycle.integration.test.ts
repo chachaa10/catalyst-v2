@@ -79,6 +79,31 @@ describe("term lifecycle through the academics facade", () => {
     });
   });
 
+  it("rejects creating an active term before cohort setup", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { actor } = await seedAdmin(db);
+
+      const outcome = await run(
+        outcomeOf(
+          createTerm({
+            actor,
+            endsAt: "2027-12-18",
+            semester: "first",
+            startsAt: "2027-08-16",
+            state: "active",
+          })
+        )
+      );
+
+      expect(outcome).toStrictEqual({
+        code: "VALIDATION",
+        message:
+          "Create the term as planned, then configure its cohorts before activation.",
+      });
+      await expect(db.academicTerm.count()).resolves.toBe(0);
+    });
+  });
+
   it("moves a term planned to active to closed and rejects a move out of closed", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);

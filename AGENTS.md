@@ -59,6 +59,7 @@ Use bun for every command.
 - `bun run test:unit -- --run --project component` - run Svelte component tests in jsdom.
 - `bunx vp test --project integration` - run integration tests against per-worker test databases.
 - `bun run test:e2e:local <spec>` - run one e2e spec locally against the Vite dev server.
+- `bun run test:e2e:review` - run the two-worker cross-feature e2e group with no retries.
 - `bun run db:generate` - generate the Prisma client.
 - `bun run db:migrate` - create and apply a migration.
 - `bun run db:seed` - load the seed data into the local database.
@@ -94,6 +95,10 @@ Prefer integration tests for use case behaviour and the real transport for brows
 Drive the app with `bunx playwright-cli` when you check the app yourself.
 
 Find the relevant Playwright specs in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
+
+Credential-mutating specs carry the `@admin-credential` tag. Playwright runs them after the other specs in the one-worker `admin-credential` project. Leave this tag off ordinary specs so they can run in parallel. Run `bun run test:e2e:review` before merging a change that touches shared Admin flows or browser fixtures. Set `E2E_PORT` if the default port is in use.
+
+Browser failures keep Playwright traces under `test-results`. The e2e dev server writes its log to `.pi/logs/e2e-dev-server.log`.
 
 ## shadcn-svelte
 

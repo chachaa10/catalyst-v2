@@ -46,7 +46,8 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   });
 
   const password = "RoleEmployer1234!";
-  const repEmail = `duplicate.rep.${suffix}@example.org`;
+  const emailDomain = `m${suffix}.example`;
+  const repEmail = `duplicate.rep.${suffix}@${emailDomain}`;
 
   const rep = await db.user.create({
     data: {
@@ -93,7 +94,7 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   const existing = await db.company.create({
     data: {
       address: duplicateAddress,
-      contactEmail: `cedar-${suffix}@example.org`,
+      contactEmail: `cedar-${suffix}@${emailDomain}`,
       contactPhone: "09170000001",
       industry: "Design",
       institutionId: seeded.institution.id,
@@ -182,7 +183,7 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   await page.locator("#province").fill("Metro Manila");
   await page.locator("#address").fill(duplicateAddress);
   await page.locator("#contactPhone").fill("09170000002");
-  await page.locator("#contactEmail").fill(`maple-${suffix}@example.org`);
+  await page.locator("#contactEmail").fill(`maple-${suffix}@${emailDomain}`);
   await page.locator("#fullName").fill("Mia Cruz");
   await page.locator("#jobTitle").fill("Director");
   await page.locator("#branches").fill("North\nSouth");

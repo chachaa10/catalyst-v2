@@ -11,14 +11,19 @@ import {
   scheduleTermTransitions,
   setAdviserCohortSettings,
   setRequiredHours,
+  setTermState,
   snapshotPlacementCohort,
 } from "@catalyst-v2/core/academics";
 import type { Actor } from "@catalyst-v2/core/identity";
 import type { AppServices } from "@catalyst-v2/core/layers";
+import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
+import { createPrismaClient } from "@db/index";
+import { ManagedRuntime } from "effect";
 import type { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { testDatabaseUrl } from "./env";
 import type { TestSuite } from "./harness";
 import {
   closeTestDatabase,
@@ -656,6 +661,116 @@ describe("cohort settings, term copying and scheduled transitions", () => {
     });
   });
 
+  it("requires configured hours and freezes the cohort when the term state command activates", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviser, adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const row = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      const placement = await createPlacementForTerm(db, {
+        enrollmentId: 0n,
+        institutionId,
+        programId: program.id,
+        studentId: 1n,
+        termId: row.id,
+      });
+
+      const activate = () =>
+        setTermState({
+          actor,
+          id: term.id,
+          note: "Open cohort",
+          state: "active",
+        });
+
+      await expect(run(execute, outcomeOf(activate()))).resolves.toStrictEqual({
+        code: "VALIDATION",
+        message: "Configure cohort hours before activation for BSIS.",
+      });
+      expect({
+        term: await db.academicTerm.findUnique({ where: { id: row.id } }),
+        placement: await db.placement.findUnique({
+          where: { id: placement.id },
+        }),
+      }).toMatchObject({
+        term: { status: "upcoming" },
+        placement: { pefThresholdHoursSnapshot: null },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: row.id,
+      });
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 490,
+          termId: term.id,
+        })
+      );
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "Synthetic cohort ceiling",
+          pefThresholdHours: 420,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      await expect(run(execute, activate())).resolves.toMatchObject({
+        state: "active",
+      });
+
+      const setting = await run(
+        execute,
+        getCohortSettings({ actor, programId: program.slug, termId: term.id })
+      );
+
+      expect({
+        ...setting,
+        locked: setting?.lockedAt instanceof Date,
+      }).toMatchObject({
+        creditCeilingHours: 500,
+        locked: true,
+        lockedById: actor.userId,
+        pefThresholdHours: 420,
+        requiredHours: 490,
+      });
+      await expect(
+        db.placement.findUnique({ where: { id: placement.id } })
+      ).resolves.toMatchObject({
+        creditCeilingHoursSnapshot: 500,
+        pefThresholdHoursSnapshot: 420,
+        requiredHoursSnapshot: 490,
+      });
+    });
+  });
+
   it("runs deterministic atomic scheduled transitions including Mid Year and single-active-term override", async () => {
     await withTestDatabase(async ({ db, run: execute }) => {
       const { actor, institutionId } = await seedAdmin(db);
@@ -823,6 +938,42 @@ describe("cohort settings, term copying and scheduled transitions", () => {
           termId: first.id,
         },
       });
+
+      const midYearDate = new Date("2028-01-02T00:00:00.000Z");
+
+      const blockedMidYear = await run(
+        execute,
+        outcomeOf(runScheduledTransitions({ actor, now: midYearDate }))
+      );
+
+      expect(blockedMidYear).toStrictEqual({
+        code: "VALIDATION",
+        message: "Configure cohort hours before activation for BSIS.",
+      });
+      await expect(
+        db.academicTerm.findMany({
+          where: { slug: { in: [first.id, midYear.id] } },
+          orderBy: { startDate: "asc" },
+          select: { slug: true, status: true },
+        })
+      ).resolves.toStrictEqual([
+        { slug: first.id, status: "active" },
+        { slug: midYear.id, status: "upcoming" },
+      ]);
+
+      const configureHours = async (termId: string) =>
+        await run(
+          execute,
+          setRequiredHours({
+            actor,
+            programId: program.slug,
+            requiredHours: 486,
+            termId,
+          })
+        );
+
+      await configureHours(midYear.id);
+      await configureHours(nextFirst.id);
 
       const activatedMidYear = await run(
         execute,
@@ -1014,5 +1165,161 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         implicitCount: 0,
       });
     });
+  });
+
+  it("rejects Admin and Adviser saves queued behind activation and snapshots only the frozen values", async () => {
+    const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
+    const runtime = ManagedRuntime.make(createAppLayer(db));
+
+    try {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviser, adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await runtime.runPromise(
+        createTerm({
+          actor,
+          endsAt: "2042-12-18",
+          semester: "first",
+          startsAt: "2042-08-16",
+          state: "planned",
+        })
+      );
+
+      const { id: termId } = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      const placement = await createPlacementForTerm(db, {
+        enrollmentId: 0n,
+        institutionId,
+        programId: program.id,
+        studentId: 1n,
+        termId,
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId,
+      });
+      const cohort = { programId: program.slug, termId: term.id };
+      await runtime.runPromise(
+        setRequiredHours({ ...cohort, actor, requiredHours: 490 })
+      );
+      await runtime.runPromise(
+        setAdviserCohortSettings({
+          ...cohort,
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "Synthetic cohort ceiling",
+          pefThresholdHours: 420,
+        })
+      );
+
+      const results = await db.$transaction(async (blocker) => {
+        const [backend] = await blocker.$queryRaw<
+          { pid: number }[]
+        >`SELECT pg_backend_pid() AS pid`;
+
+        const pid = backend?.pid ?? 0;
+        await blocker.$queryRaw`SELECT 1 FROM program_cohort_settings WHERE term_id = ${termId} FOR UPDATE`;
+
+        const waitForBlocked = async (count: number) => {
+          await expect
+            .poll(async () => {
+              const [row] = await db.$queryRaw<{ count: number }[]>`
+              WITH RECURSIVE blocked(pid) AS (
+                SELECT ${pid}::integer
+                UNION
+                SELECT activity.pid FROM pg_stat_activity activity
+                JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
+                WHERE activity.datname = current_database()
+              )
+              SELECT count(*)::integer - 1 AS count FROM blocked`;
+
+              return row?.count;
+            })
+            .toBe(count);
+        };
+
+        const activation = runtime.runPromise(
+          outcomeOf(
+            setTermState({
+              actor,
+              id: term.id,
+              note: "Open cohort",
+              state: "active",
+            })
+          )
+        );
+
+        await waitForBlocked(1);
+
+        const adminSave = runtime.runPromise(
+          outcomeOf(setRequiredHours({ ...cohort, actor, requiredHours: 495 }))
+        );
+
+        const adviserSave = runtime.runPromise(
+          outcomeOf(
+            setAdviserCohortSettings({
+              ...cohort,
+              actor: adviserActor,
+              creditCeilingHours: 520,
+              overrideJustification: "Later synthetic ceiling",
+              pefThresholdHours: 415,
+            })
+          )
+        );
+
+        await waitForBlocked(3);
+
+        return [activation, adminSave, adviserSave];
+      });
+
+      const [activation, adminSave, adviserSave] = await Promise.all(results);
+
+      const activatedTerm = await db.academicTerm.findUnique({
+        where: { id: termId },
+      });
+
+      expect({ activation, status: activatedTerm?.status }).toStrictEqual({
+        activation: { code: "ok", message: "" },
+        status: "active",
+      });
+      expect([adminSave, adviserSave]).toStrictEqual(
+        Array.from({ length: 2 }, () => ({
+          code: "CONFLICT",
+          message:
+            "Cohort hour limits cannot be changed after the term starts.",
+        }))
+      );
+
+      const setting = await runtime.runPromise(
+        getCohortSettings({ ...cohort, actor })
+      );
+
+      expect(setting?.lockedAt).toBeInstanceOf(Date);
+      expect(setting).toMatchObject({
+        creditCeilingHours: 500,
+        lockedById: actor.userId,
+        pefThresholdHours: 420,
+        requiredHours: 490,
+      });
+      await expect(
+        db.placement.findUnique({ where: { id: placement.id } })
+      ).resolves.toMatchObject({
+        creditCeilingHoursSnapshot: 500,
+        pefThresholdHoursSnapshot: 420,
+        requiredHoursSnapshot: 490,
+      });
+    } finally {
+      await runtime.dispose();
+      await db.$disconnect();
+    }
   });
 });

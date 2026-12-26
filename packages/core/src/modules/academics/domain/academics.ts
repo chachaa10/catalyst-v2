@@ -275,7 +275,6 @@ export interface CreateTermInput {
   endsAt: Date;
   name: string;
   startsAt: Date;
-  state: string;
 }
 
 export interface CreateSectionInput {

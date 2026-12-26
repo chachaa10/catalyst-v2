@@ -1,4 +1,5 @@
 import type { AcademicsError } from "@core/modules/academics/application/academics-errors";
+import type { CohortError } from "@core/modules/academics/application/errors/cohort-errors";
 import type {
   AdviserOption,
   ArchiveInput,
@@ -70,7 +71,7 @@ export interface AcademicsRepositoryContract {
     id: string;
     note: string;
     state: string;
-  }) => RepositoryEffect<AuditOutcome<TermDetail>>;
+  }) => Effect.Effect<AuditOutcome<TermDetail>, AcademicsError | CohortError>;
   readonly updateTerm: (
     input: UpdateTermInput & {
       actorId: string;

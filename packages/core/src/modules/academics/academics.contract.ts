@@ -10,7 +10,7 @@ export const createTermSchema = Schema.Struct({
   endsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
   semester: Schema.Literals(["first", "second", "summer"]),
   startsAt: Schema.String.pipe(Schema.check(Schema.isMinLength(1))),
-  state: Schema.Literals(["planned", "active"]).pipe(
+  state: Schema.Literal("planned").pipe(
     Schema.withDecodingDefault(Effect.succeed("planned"))
   ),
 });

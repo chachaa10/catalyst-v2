@@ -318,7 +318,7 @@ test.describe("admin import, security, and shell", () => {
     expect(new URL(page.url()).pathname).toBe("/admin/settings/security");
   });
 
-  test("admin changes the shared password and restores the original", async ({
+  test("admin changes the password and restores the original @admin-credential", async ({
     page,
   }) => {
     await signInAsAdmin(page);

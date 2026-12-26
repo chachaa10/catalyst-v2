@@ -147,6 +147,59 @@ tester.run(
 );
 
 tester.run(
+  "application-no-database-access",
+  architecture.rules["application-no-database-access"],
+  {
+    valid: [
+      {
+        code: 'import { mapTransactionFailure } from "@core/shared/transaction";',
+        filename: applicationFile,
+      },
+      {
+        code: 'import type { DatabaseClient } from "@core/shared/transaction";',
+        filename: applicationFile,
+      },
+      {
+        code: 'import { withActiveDatabase } from "@core/shared/transaction";',
+        filename:
+          "/repo/packages/core/src/modules/identity/application/transaction.ts",
+      },
+      {
+        code: 'import { mapTransactionFailure } from "@core/shared/transaction";',
+        filename: persistenceFile,
+      },
+    ],
+    invalid: [
+      {
+        code: 'import { withActiveDatabase } from "@core/shared/transaction";',
+        filename: applicationFile,
+        errors: [{ messageId: "database" }],
+      },
+      {
+        code: 'import { withActiveDatabase as activeDb } from "@core/shared/transaction";',
+        filename: applicationFile,
+        errors: [{ messageId: "database" }],
+      },
+      {
+        code: 'import { repositoryOnActiveDatabase } from "@core/shared/transaction";',
+        filename: applicationFile,
+        errors: [{ messageId: "database" }],
+      },
+      {
+        code: 'import { withActiveDatabase } from "../../../shared/transaction";',
+        filename: applicationFile,
+        errors: [{ messageId: "database" }],
+      },
+      {
+        code: 'export { withActiveDatabase } from "@core/shared/transaction";',
+        filename: applicationFile,
+        errors: [{ messageId: "database" }],
+      },
+    ],
+  }
+);
+
+tester.run(
   "transaction-service-only",
   architecture.rules["transaction-service-only"],
   {

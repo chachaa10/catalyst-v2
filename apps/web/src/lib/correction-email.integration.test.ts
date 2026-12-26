@@ -53,8 +53,19 @@ const { MailError } = await import("#lib/mail.server.ts");
 const { GmailNoticeMailer } =
   await import("#lib/server/notice-mailer.server.ts");
 
-const sendWithFailure = async (code: string, message: string) => {
-  mailFailure.cause = new MailError({ code, message, retryable: true });
+const sendWithFailure = async (
+  code: string,
+  message: string,
+  responseCode?: number
+) => {
+  mailFailure.cause = new MailError({
+    code,
+    message,
+    responseCode,
+    response:
+      responseCode === undefined ? undefined : `${responseCode} ${message}`,
+    retryable: true,
+  });
 
   return await Effect.runPromise(
     Effect.gen(function* sendNotice() {
@@ -618,7 +629,8 @@ describe("correction notice delivery classification", () => {
 
     const quota = await sendWithFailure(
       "EENVELOPE",
-      "Daily sending quota exceeded"
+      "Daily sending quota exceeded",
+      452
     );
 
     mailFailure.cause = undefined;

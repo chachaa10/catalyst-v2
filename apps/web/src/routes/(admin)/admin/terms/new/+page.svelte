@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from "$app/forms";
 	import { Button } from "#lib/components/ui/button/index.js";
-	import { Field, FieldDescription, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
+	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { settle } from "#lib/settle.ts";
@@ -9,7 +9,6 @@
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { untrack } from "svelte";
 
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import {
@@ -30,9 +29,11 @@
 
 	let { data, form }: Props = $props();
 
-	let formValues = $state(untrack(() => initialTermCreateValues()));
+	let formValues = $state(initialTermCreateValues());
 	let busy = $state(false);
 	let submittedValues: Record<string, string> = $state({});
+
+	const sanitizedValues = $derived(sanitizeTermFormValues(formValues, termCreateStateOptions));
 
 	const model = $derived(
 		termFormModel({
@@ -40,26 +41,9 @@
 			mode: "create",
 			submittedValues,
 			termRanges: data.termRanges,
-			values: formValues,
+			values: sanitizedValues,
 		})
 	);
-
-	$effect(() => {
-		const sanitized = sanitizeTermFormValues(
-			formValues,
-			termCreateStateOptions
-		);
-
-		untrack(() => {
-			if (sanitized.semester !== formValues.semester) {
-				formValues.semester = sanitized.semester;
-			}
-
-			if (sanitized.state !== formValues.state) {
-				formValues.state = sanitized.state;
-			}
-		});
-	});
 </script>
 
 <svelte:head>
@@ -92,7 +76,7 @@
 			method="POST"
 			use:enhance={() => {
 				busy = true;
-				submittedValues = { ...formValues };
+				submittedValues = { ...sanitizedValues };
 				return async ({ update }) => {
 					const outcome = await settle(() => update());
 					busy = false;
@@ -136,23 +120,13 @@
 				{/if}
 			</Field>
 
-			<Field>
-				<FieldLabel for="state">State</FieldLabel>
-				<Select.Root type="single" name="state" bind:value={formValues.state} items={termCreateStateOptions}>
-					<Select.Trigger id="state" aria-label="State">
-						<Select.Value placeholder="Choose a state" />
-					</Select.Trigger>
-					<Select.Content>
-						{#each termCreateStateOptions as option (option.value)}
-							<Select.Item value={option.value}>{option.label}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+			<div class="space-y-1.5">
+				<p class="text-sm font-medium">Initial state: Planned</p>
+				<p class="text-sm text-muted-foreground">Configure cohort hours before activating this term.</p>
 				{#if model.stateError}
 					<FieldError>{model.stateError}</FieldError>
 				{/if}
-				<FieldDescription>Defaults to Planned.</FieldDescription>
-			</Field>
+			</div>
 
 			<div class="rounded-xl border border-border bg-muted/40 px-4 py-3 sm:col-span-2" aria-live="polite">
 				<p class="text-xs font-medium text-muted-foreground">Generated term name</p>
