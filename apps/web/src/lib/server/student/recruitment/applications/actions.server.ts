@@ -3,6 +3,8 @@ import {
   confirmInterviewSchema,
   requestInterviewReschedule,
   requestInterviewRescheduleSchema,
+  respondInterviewAlternative,
+  respondInterviewAlternativeSchema,
   withdrawApplication,
   withdrawApplicationSchema,
 } from "@catalyst-v2/core/applications";
@@ -10,6 +12,7 @@ import { fail, redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "@sveltejs/kit";
 import { Schema } from "effect";
 
+import { manilaDateTimeToIso } from "#lib/ojt/manila.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
 import { setStudentFlash } from "#lib/server/flash.server.ts";
@@ -33,11 +36,11 @@ type ActionInput = Pick<
 
 const decodeWith = async <A, E>(
   schema: Schema.Codec<A, E>,
-  candidate: E,
+  candidate: Readonly<Record<string, string | number | boolean | undefined>>,
   fieldLabels: Record<string, string> = labels
 ) => {
   const result = await runServerEffect(
-    Schema.decodeEffect(schema, { errors: "all" })(candidate)
+    Schema.decodeUnknownEffect(schema, { errors: "all" })(candidate)
   );
 
   if (!result.ok) {
@@ -64,6 +67,20 @@ const failureResponse = <Values>(cause: unknown, values: Values) => {
     fieldErrors: failure.fieldErrors ?? {},
     values,
   });
+};
+
+const optionalNumber = (value: string) => {
+  const trimmed = value.trim();
+  const parsed = Number(trimmed);
+
+  return trimmed.length > 0 && Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const timeValue = (value: string) => {
+  const trimmed = value.trim();
+  const converted = manilaDateTimeToIso(trimmed);
+
+  return trimmed.length === 0 ? undefined : (converted ?? trimmed);
 };
 
 const applicationIdOf = (
@@ -134,6 +151,7 @@ export const confirmInterviewAction = async ({
 
   const candidate = {
     applicationId: applicationIdOf(params, formData),
+    interviewId: formText(formData, "interviewId") || undefined,
   };
 
   const decoded = await decodeWith(confirmInterviewSchema, candidate, {
@@ -148,6 +166,7 @@ export const confirmInterviewAction = async ({
     confirmInterviewAttendance({
       actor,
       applicationId: decoded.value.applicationId,
+      interviewId: decoded.value.interviewId,
     })
   );
 
@@ -184,6 +203,11 @@ export const rescheduleInterviewAction = async ({
 
   const candidate = {
     applicationId,
+    interviewId: formText(formData, "interviewId") || undefined,
+    proposedDurationMinutes: optionalNumber(
+      formText(formData, "proposedDurationMinutes")
+    ),
+    proposedStartsAt: timeValue(formText(formData, "proposedStartsAt")),
     reason: formText(formData, "reason"),
   };
 
@@ -197,6 +221,9 @@ export const rescheduleInterviewAction = async ({
     requestInterviewReschedule({
       actor,
       applicationId: decoded.value.applicationId,
+      interviewId: decoded.value.interviewId,
+      proposedDurationMinutes: decoded.value.proposedDurationMinutes,
+      proposedStartsAt: decoded.value.proposedStartsAt,
       reason: decoded.value.reason,
     })
   );
@@ -214,6 +241,69 @@ export const rescheduleInterviewAction = async ({
         label: "View application",
       },
       title: "Reschedule request sent",
+      tone: "success",
+    }
+  );
+
+  return redirect(303, `/student/applications/${applicationId}`);
+};
+
+export const respondAlternativeAction = async ({
+  cookies,
+  locals,
+  params,
+  request,
+}: ActionInput) => {
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
+
+  const candidate = {
+    reason: formText(formData, "reason") || undefined,
+    requestId: formText(formData, "requestId"),
+    response: formText(formData, "response"),
+  };
+
+  const decoded = await decodeWith(
+    respondInterviewAlternativeSchema,
+    candidate
+  );
+
+  if (!decoded.ok) {
+    return decoded.response;
+  }
+
+  const result = await runServerEffect(
+    respondInterviewAlternative({
+      actor,
+      decisionReason: decoded.value.reason,
+      requestId: decoded.value.requestId,
+      response: decoded.value.response,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  const applicationId =
+    params.application !== undefined && params.application.length > 0
+      ? params.application
+      : result.value.applicationId;
+
+  setStudentFlash(
+    cookies,
+    decoded.value.response === "accept"
+      ? "Alternative interview time accepted. RSVP reset and reminders were replaced."
+      : "Alternative interview time declined. The original appointment remains.",
+    {
+      link: {
+        href: `/student/applications/${applicationId}`,
+        label: "View application",
+      },
+      title:
+        decoded.value.response === "accept"
+          ? "Interview time changed"
+          : "Alternative declined",
       tone: "success",
     }
   );

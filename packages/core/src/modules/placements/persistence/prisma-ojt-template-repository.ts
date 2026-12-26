@@ -595,6 +595,7 @@ const publishTemplateTx = async (
         },
       ],
       notices: [],
+      representativeNotices: [],
     })
   );
 };

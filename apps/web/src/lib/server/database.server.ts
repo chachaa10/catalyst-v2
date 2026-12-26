@@ -64,6 +64,8 @@ const databaseKeys = [
   "featureFlag",
   "file",
   "institution",
+  "interviewRescheduleRequest",
+  "interviewRound",
   "job",
   "notification",
   "offer",

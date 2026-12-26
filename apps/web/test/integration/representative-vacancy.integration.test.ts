@@ -464,7 +464,7 @@ describe("representative vacancy", () => {
             },
           },
         }),
-        1
+        4
       );
 
       await run(
@@ -495,6 +495,13 @@ describe("representative vacancy", () => {
         }),
         1
       );
+
+      const cancelledRound = await db.interviewRound.findFirstOrThrow({
+        where: { applicationId: world.application.id },
+      });
+
+      assert.notEqual(cancelledRound.cancelledAt, null);
+      assert.equal(cancelledRound.cancelKind, "vacancy");
       assert.equal(
         await db.job.count({
           where: {
@@ -522,11 +529,14 @@ describe("representative vacancy", () => {
         where: { recipientId: world.student.id },
       });
 
-      assert.equal(studentNotices.length, 1);
-      assert.match(studentNotices[0]?.title ?? "", /cancelled/iu);
-      assert.doesNotMatch(studentNotices[0]?.body ?? "", /@vacancy\.test/u);
+      const cancellationNotice = studentNotices.find((notice) =>
+        /cancelled/iu.test(notice.title)
+      );
+
+      assert.ok(cancellationNotice);
+      assert.doesNotMatch(cancellationNotice.body ?? "", /@vacancy\.test/u);
       assert.doesNotMatch(
-        studentNotices[0]?.body ?? "",
+        cancellationNotice.body ?? "",
         /external|placement/iu
       );
 
@@ -609,7 +619,7 @@ describe("representative vacancy", () => {
       );
 
       assert.equal(publishBlocked.code, "FORBIDDEN");
-      assert.match(publishBlocked.message, /no active representative/iu);
+      assert.match(publishBlocked.message, /active company membership/iu);
 
       const createBlocked = await run(
         outcomeOf(
@@ -685,6 +695,16 @@ describe("representative vacancy", () => {
   it("allows a new claim during vacancy and restores recruitment after successor approval", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedVacancyWorld(db);
+
+      await run(
+        scheduleInterview({
+          actor: world.representativeActor,
+          applicationId: world.application.slug,
+          mode: "video",
+          notes: "Bring a portfolio.",
+          scheduledAt: addDays(world.now, 2).toISOString(),
+        })
+      );
 
       await run(
         deactivateAccount({
@@ -833,7 +853,28 @@ describe("representative vacancy", () => {
         },
       });
 
-      assert.equal(interviews, 1);
+      assert.equal(interviews, 2);
+
+      const rounds = await db.interviewRound.findMany({
+        orderBy: { roundNumber: "asc" },
+        where: { applicationId: world.application.id },
+      });
+
+      assert.equal(rounds.length, 2);
+      assert.equal(rounds[0]?.cancelKind, "vacancy");
+      assert.equal(rounds[1]?.roundNumber, 2);
+      assert.equal(rounds[1]?.cancelledAt, null);
+      assert.equal(
+        await db.job.count({
+          where: {
+            idempotencyKey: {
+              startsWith: `interview-reminder:${world.application.slug}:`,
+            },
+            status: "pending",
+          },
+        }),
+        4
+      );
 
       const storedApplication = await db.application.findUniqueOrThrow({
         where: { id: world.application.id },

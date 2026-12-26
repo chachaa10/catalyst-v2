@@ -5,6 +5,7 @@ import type {
   OfferExtensionRequestView,
   OfferRow,
   OfferTargetWarning,
+  StudentApplicationDetail,
 } from "@core/modules/applications/domain/application";
 import type {
   ApplicationOutcome,
@@ -48,6 +49,7 @@ export interface AppliedApplication {
 export interface WithdrawnApplication {
   readonly application: ApplicationRow;
   readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly interviewNotices?: readonly CancelledInterviewNoticeFacts[];
 }
 
 export interface InterviewInput {
@@ -55,6 +57,42 @@ export interface InterviewInput {
   mode: InterviewMode;
   notes: string | null;
   scheduledAt: Date;
+}
+
+export interface InterviewNoticeFacts {
+  readonly alternativeStartsAt?: string | null | undefined;
+  readonly applicationId: string;
+  readonly companyName: string;
+  readonly originalScheduledAt?: string | null | undefined;
+  readonly reason?: string | null | undefined;
+  readonly representatives: readonly ApplicationNoticeRecipient[];
+  readonly role: string;
+  readonly scheduledAt: string;
+  readonly student: ApplicationNoticeRecipient;
+}
+
+export interface CancelledInterviewNoticeFacts extends InterviewNoticeFacts {
+  readonly cancelKind: string;
+  readonly roundId: string;
+  readonly roundNumber: number;
+}
+
+export interface InterviewRoundMutationOutcome {
+  readonly application: ApplicationDetail;
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly notice: InterviewNoticeFacts | null;
+}
+
+export interface InterviewCancellationNoticeOutcome {
+  readonly application: ApplicationDetail;
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly cancelledInterviews: readonly CancelledInterviewNoticeFacts[];
+}
+
+export interface StudentInterviewMutationOutcome {
+  readonly application: StudentApplicationDetail;
+  readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly notice: InterviewNoticeFacts | null;
 }
 
 export interface ApplicationsQuery {
@@ -105,6 +143,7 @@ export interface BulkReviewNotice {
 export interface BulkReviewOutcome {
   readonly auditEvents: readonly ApplicationAuditEvent[];
   readonly batchId: string;
+  readonly interviewNotices?: readonly CancelledInterviewNoticeFacts[];
   readonly notices: readonly BulkReviewNotice[];
   readonly results: readonly BulkReviewResultItem[];
   readonly status: EmployerBulkReviewStatus;
@@ -122,6 +161,7 @@ export interface BulkReviewInput {
 export interface ReviewedApplication {
   readonly application: ApplicationDetail;
   readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly interviewNotices?: readonly CancelledInterviewNoticeFacts[];
   readonly notice: {
     companyName: string;
     recipient: ApplicationNoticeRecipient;
@@ -167,6 +207,7 @@ export interface OfferResponseValue {
 
 export interface OfferResponseOutcome extends OfferResponseValue {
   readonly auditEvents: readonly ApplicationAuditEvent[];
+  readonly interviewNotices?: readonly CancelledInterviewNoticeFacts[];
 }
 
 export interface OfferMutationValue {

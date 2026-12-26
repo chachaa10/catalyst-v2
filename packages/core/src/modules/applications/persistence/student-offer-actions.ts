@@ -36,6 +36,8 @@ import {
   pendingCompetingOfferRowSchema,
   studentOfferRecordSchema,
 } from "./application-row-schemas";
+import { cancelFutureInterviewsWithClient } from "./interview-rounds";
+import type { CancelledInterviewNotice } from "./interview-rounds";
 import { cancelOfferReminderJobs } from "./offer-reminder-jobs";
 import { parseOfferTerms } from "./offer-snapshots";
 import {
@@ -62,6 +64,7 @@ export interface OfferMutationOutcome {
   auditEvents: readonly ApplicationAuditEvent[];
   confirmation: OfferAcceptanceConfirmation | null;
   noticeTarget: OfferNoticeTarget | null;
+  interviewNotices?: readonly CancelledInterviewNotice[];
   offer: {
     createdAt: Date;
     expiresAt: Date | null;
@@ -654,7 +657,22 @@ const closeCompetingRecordsFor = async (
     }
   }
 
-  return Result.succeed({ competingApplications, pendingCompetingOffers });
+  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+    actorId: input.actorId,
+    actorRole: "student",
+    applicationIds: competingIds,
+    kind: "competing_closure",
+    now: input.now,
+    reason: "Another offer was accepted.",
+  });
+
+  input.events.push(...cancelled.auditEvents);
+
+  return Result.succeed({
+    competingApplications,
+    interviewNotices: cancelled.cancellations,
+    pendingCompetingOffers,
+  });
 };
 
 const closeOutstandingExternalRequestsFor = async (
@@ -896,7 +914,7 @@ const acceptStudentOfferInTransaction = async (
     return Result.fail(decodedCompetitors.failure);
   }
 
-  const { competingApplications, pendingCompetingOffers } =
+  const { competingApplications, interviewNotices, pendingCompetingOffers } =
     decodedCompetitors.success;
 
   const decodedRequests = await closeOutstandingExternalRequestsFor(tx, {
@@ -1013,6 +1031,7 @@ const acceptStudentOfferInTransaction = async (
     applicationSlug,
     auditEvents,
     confirmation,
+    interviewNotices,
     noticeTarget: {
       applicationSlug,
       companyName,
@@ -1155,6 +1174,7 @@ export const declineStudentOffer = async (
         responseDeadline: (offer.expiresAt ?? offer.createdAt).toISOString(),
         role: offer.application.posting.positionTitle,
       },
+      interviewNotices: [],
       offer: {
         createdAt: offer.createdAt,
         expiresAt: offer.expiresAt,

@@ -1,9 +1,23 @@
 import {
   applicationOutcomeSchema,
+  approveInterviewReschedule,
+  approveInterviewRescheduleSchema,
   bulkReviewApplications,
   bulkReviewApplicationsSchema,
+  cancelInterview,
+  cancelInterviewSchema,
+  changeInterview,
+  changeInterviewSchema,
+  declineInterviewReschedule,
+  declineInterviewRescheduleSchema,
+  proposeInterviewAlternative,
+  proposeInterviewAlternativeSchema,
+  recordInterviewAttendance,
+  recordInterviewAttendanceSchema,
   reviewApplication,
   reviewApplicationSchema,
+  scheduleInterview,
+  scheduleInterviewSchema,
 } from "@catalyst-v2/core/applications";
 import type {
   ApplicationOutcome,
@@ -16,6 +30,7 @@ import { Option, Schema } from "effect";
 
 import type { ApplicationsBulkResultView } from "#lib/features/company/applications/types.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { formatManilaDateTime, manilaDateTimeToIso } from "#lib/ojt/manila.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
@@ -250,6 +265,379 @@ export const bulkReviewAction = async (event: ActionInput) => {
       status: result.value.status,
     },
     message: `${action}: ${updated} updated, ${skipped} skipped. Skipped records stay unchanged.`,
+    ok: true,
+  };
+};
+
+const optionalNumber = (value: string) => {
+  const trimmed = value.trim();
+  const parsed = Number(trimmed);
+
+  return trimmed.length > 0 && Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const timeValue = (value: string) => {
+  const trimmed = value.trim();
+
+  return trimmed.length === 0 ? "" : (manilaDateTimeToIso(trimmed) ?? trimmed);
+};
+
+const interviewLabels = {
+  ...labels,
+  durationMinutes: "duration",
+  instructions: "instructions",
+  interviewId: "interview",
+  location: "location",
+  mode: "mode",
+  phoneContact: "phone",
+  requestId: "reschedule request",
+  scheduledAt: "interview time",
+  videoLink: "video link",
+} as const;
+
+export const scheduleInterviewAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+
+  const applicationId =
+    event.params.application !== undefined &&
+    event.params.application.length > 0
+      ? event.params.application
+      : textOf(formData, "applicationId");
+
+  const mode = textOf(formData, "mode") || "onsite";
+
+  const scheduledAt = timeValue(textOf(formData, "scheduledAt"));
+
+  const candidate = {
+    applicationId,
+    durationMinutes: optionalNumber(textOf(formData, "durationMinutes")),
+    instructions: textOf(formData, "instructions") || undefined,
+    location: textOf(formData, "location") || undefined,
+    mode,
+    notes: textOf(formData, "notes") || undefined,
+    phoneContact: textOf(formData, "phoneContact") || undefined,
+    scheduledAt: scheduledAt || " ",
+    title: textOf(formData, "title") || undefined,
+    videoLink: textOf(formData, "videoLink") || undefined,
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeUnknownEffect(scheduleInterviewSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    scheduleInterview({
+      actor,
+      applicationId: decoded.value.applicationId,
+      durationMinutes: decoded.value.durationMinutes,
+      instructions: decoded.value.instructions,
+      location: decoded.value.location,
+      mode: decoded.value.mode,
+      notes: decoded.value.notes ?? null,
+      phoneContact: decoded.value.phoneContact,
+      scheduledAt: decoded.value.scheduledAt,
+      title: decoded.value.title,
+      videoLink: decoded.value.videoLink,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message: `Interview scheduled for ${formatManilaDateTime(decoded.value.scheduledAt)}. Reminders are queued at 24 hours and 1 hour before.`,
+    ok: true,
+  };
+};
+
+export const changeInterviewAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+  const scheduledAt = timeValue(textOf(formData, "scheduledAt"));
+  const mode = textOf(formData, "mode");
+
+  const candidate = {
+    durationMinutes: optionalNumber(textOf(formData, "durationMinutes")),
+    instructions: textOf(formData, "instructions") || undefined,
+    interviewId: textOf(formData, "interviewId"),
+    location: textOf(formData, "location") || undefined,
+    mode: mode.length === 0 ? undefined : mode,
+    phoneContact: textOf(formData, "phoneContact") || undefined,
+    reason: textOf(formData, "reason"),
+    scheduledAt: scheduledAt.length === 0 ? undefined : scheduledAt,
+    title: textOf(formData, "title") || undefined,
+    videoLink: textOf(formData, "videoLink") || undefined,
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeUnknownEffect(changeInterviewSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    changeInterview({
+      actor,
+      durationMinutes: decoded.value.durationMinutes,
+      instructions: decoded.value.instructions,
+      interviewId: decoded.value.interviewId,
+      location: decoded.value.location,
+      mode: decoded.value.mode,
+      phoneContact: decoded.value.phoneContact,
+      reason: decoded.value.reason,
+      scheduledAt: decoded.value.scheduledAt,
+      title: decoded.value.title,
+      videoLink: decoded.value.videoLink,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message:
+      "Interview time changed. The original appointment and change history are kept, RSVP resets, and reminders were replaced.",
+    ok: true,
+  };
+};
+
+export const approveRescheduleAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+  const scheduledAt = timeValue(textOf(formData, "scheduledAt"));
+
+  const candidate = {
+    durationMinutes: optionalNumber(textOf(formData, "durationMinutes")),
+    reason: textOf(formData, "reason") || undefined,
+    requestId: textOf(formData, "requestId"),
+    scheduledAt: scheduledAt.length === 0 ? undefined : scheduledAt,
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeEffect(approveInterviewRescheduleSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    approveInterviewReschedule({
+      actor,
+      durationMinutes: decoded.value.durationMinutes,
+      reason: decoded.value.reason,
+      requestId: decoded.value.requestId,
+      scheduledAt: decoded.value.scheduledAt,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message:
+      "Reschedule approved. Both parties were notified, RSVP resets, and current reminders were replaced.",
+    ok: true,
+  };
+};
+
+export const proposeAlternativeAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+
+  const candidate = {
+    durationMinutes: optionalNumber(textOf(formData, "durationMinutes")),
+    reason: textOf(formData, "reason") || undefined,
+    requestId: textOf(formData, "requestId"),
+    scheduledAt: timeValue(textOf(formData, "scheduledAt")) || " ",
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeEffect(proposeInterviewAlternativeSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    proposeInterviewAlternative({
+      actor,
+      durationMinutes: decoded.value.durationMinutes,
+      reason: decoded.value.reason,
+      requestId: decoded.value.requestId,
+      scheduledAt: decoded.value.scheduledAt,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message:
+      "Alternative time proposed. The original appointment stays until the student accepts it.",
+    ok: true,
+  };
+};
+
+export const declineRescheduleAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+
+  const candidate = {
+    reason: textOf(formData, "reason"),
+    requestId: textOf(formData, "requestId"),
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeEffect(declineInterviewRescheduleSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    declineInterviewReschedule({
+      actor,
+      reason: decoded.value.reason,
+      requestId: decoded.value.requestId,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message:
+      "Reschedule declined with the reason. The original appointment stays in place.",
+    ok: true,
+  };
+};
+
+export const recordAttendanceAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+
+  const candidate = {
+    interviewId: textOf(formData, "interviewId"),
+    note: textOf(formData, "note") || undefined,
+    outcome: textOf(formData, "outcome"),
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeUnknownEffect(recordInterviewAttendanceSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    recordInterviewAttendance({
+      actor,
+      interviewId: decoded.value.interviewId,
+      note: decoded.value.note,
+      outcome: decoded.value.outcome,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message: `Interview attendance recorded as ${decoded.value.outcome}. RSVP stays separate and no automatic rejection was applied.`,
+    ok: true,
+  };
+};
+
+export const cancelInterviewAction = async (event: ActionInput) => {
+  const { actor } = await loadRoleHome(
+    event.locals.session,
+    "company_representative"
+  );
+
+  const formData = await event.request.formData();
+
+  const candidate = {
+    interviewId: textOf(formData, "interviewId"),
+    reason: textOf(formData, "reason"),
+  };
+
+  const decoded = await runServerEffect(
+    Schema.decodeEffect(cancelInterviewSchema)(candidate, {
+      errors: "all",
+    })
+  );
+
+  if (!decoded.ok) {
+    return failureResponse(decoded.error, interviewLabels);
+  }
+
+  const result = await runServerEffect(
+    cancelInterview({
+      actor,
+      interviewId: decoded.value.interviewId,
+      reason: decoded.value.reason,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, interviewLabels);
+  }
+
+  return {
+    message:
+      "Interview cancelled. Both parties were notified, open reschedule requests closed, and current reminders were cancelled.",
     ok: true,
   };
 };

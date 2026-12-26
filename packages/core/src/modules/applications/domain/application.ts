@@ -1,7 +1,9 @@
 import type {
   ApplicationOutcome,
   ApplicationStatus,
-  InterviewMode,
+  InterviewAttendanceOutcome,
+  InterviewCancellationKind,
+  InterviewRescheduleStatus,
   OfferStatus,
 } from "./application-policy";
 
@@ -77,12 +79,9 @@ export interface ApplicationDetail extends ApplicationRow {
   branchName: string | null;
   coverNote: string | null;
   documents: EmployerApplicationDocument[];
-  interview: {
-    id: string;
-    mode: InterviewMode;
-    notes: string | null;
-    scheduledAt: string;
-  } | null;
+  interview: StudentInterviewSummary | null;
+  interviews?: StudentInterviewSummary[];
+  interviewWarnings?: InterviewRoundWarnings | null;
   previousAttempts: ApplicationAttemptSummary[];
   rejectionReason: string | null;
   resumeDocumentId: string;
@@ -427,19 +426,86 @@ export interface StudentApplyContext {
   warnings: StudentDocumentBlocker[];
 }
 
+export interface InterviewRoundWarnings {
+  representativeConflict: boolean;
+  studentConflict: boolean;
+}
+
+export interface InterviewRescheduleRequestSummary {
+  decidedAt?: string | null;
+  decisionReason?: string | null;
+  id?: string;
+  proposedStartsAt?: string | null;
+  proposedDurationMinutes?: number | null;
+  reason: string | null;
+  requestedAt: string;
+  requestedByRole?: string;
+  alternativeStartsAt?: string | null;
+  alternativeDurationMinutes?: number | null;
+  status?: InterviewRescheduleStatus;
+}
+
+export interface InterviewRoundDetails {
+  attendanceNote: string | null;
+  attendanceOutcome: InterviewAttendanceOutcome | null;
+  attendanceRecordedAt: string | null;
+  cancelKind: InterviewCancellationKind | null;
+  cancelReason: string | null;
+  cancelled: boolean;
+  cancelledAt: string | null;
+  confirmed: boolean;
+  confirmedAt: string | null;
+  durationMinutes: number;
+  instructions: string | null;
+  location: string | null;
+  mode: string;
+  notes: string | null;
+  originalDurationMinutes: number;
+  originalStartsAt: string;
+  overlapWarnings: InterviewRoundWarnings;
+  phoneContact: string | null;
+  roundNumber: number;
+  rsvpAt: string | null;
+  scheduleVersion: number;
+  scheduledAt: string;
+  title: string | null;
+  videoLink: string | null;
+}
+
+export interface InterviewRoundSummary extends InterviewRoundDetails {
+  id: string;
+  pendingReschedule: boolean;
+  rescheduleRequests: InterviewRescheduleRequestSummary[];
+}
+
 export interface StudentInterviewSummary {
+  attendanceNote?: string | null;
+  attendanceOutcome?: InterviewAttendanceOutcome | null;
+  attendanceRecordedAt?: string | null;
+  cancelKind?: InterviewCancellationKind | null;
+  cancelReason?: string | null;
   cancelled?: boolean;
   cancelledAt?: string | null;
   confirmed: boolean;
   confirmedAt: string | null;
+  durationMinutes?: number;
+  id?: string;
+  instructions?: string | null;
+  location?: string | null;
   mode: string;
   notes: string | null;
+  originalDurationMinutes?: number;
+  originalStartsAt?: string;
+  overlapWarnings?: InterviewRoundWarnings;
   pendingReschedule: boolean;
-  rescheduleRequests: {
-    reason: string | null;
-    requestedAt: string;
-  }[];
+  phoneContact?: string | null;
+  rescheduleRequests: InterviewRescheduleRequestSummary[];
+  roundNumber?: number;
+  rsvpAt?: string | null;
+  scheduleVersion?: number;
   scheduledAt: string;
+  title?: string | null;
+  videoLink?: string | null;
 }
 
 export interface StudentApplicationListItem {
@@ -490,6 +556,8 @@ export interface StudentApplicationEvent {
     | "interview"
     | "interview_confirm"
     | "interview_reschedule"
+    | "interview_reschedule_decision"
+    | "interview_attendance"
     | "offer"
     | "withdraw"
     | "closed"
@@ -539,6 +607,7 @@ export interface StudentApplicationDetail extends StudentApplicationListItem {
     canConfirm: boolean;
     canRequestReschedule: boolean;
   };
+  interviews?: StudentInterviewSummary[];
   offer: {
     deadline: string;
     href: string;

@@ -578,7 +578,7 @@ describe("posting takedown", () => {
             },
           },
         }),
-        1
+        4
       );
 
       await run(

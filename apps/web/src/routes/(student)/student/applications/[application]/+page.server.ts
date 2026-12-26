@@ -1,6 +1,7 @@
 import {
   confirmInterviewAction,
   rescheduleInterviewAction,
+  respondAlternativeAction,
   withdrawApplicationAction,
 } from "#lib/server/student/recruitment/applications/actions.server.ts";
 import { loadApplicationDetailPageData } from "#lib/server/student/recruitment/applications/load.server.ts";
@@ -16,5 +17,6 @@ export const load = (async ({ locals, params }) =>
 export const actions = {
   confirmInterview: async (event) => await confirmInterviewAction(event),
   rescheduleInterview: async (event) => await rescheduleInterviewAction(event),
+  respondAlternative: async (event) => await respondAlternativeAction(event),
   withdraw: async (event) => await withdrawApplicationAction(event),
 } satisfies Actions;

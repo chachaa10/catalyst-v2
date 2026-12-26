@@ -136,6 +136,8 @@ model Application {
   offers     Offer[]     @relation("Offer_application_id")
   offerExtensionRequests OfferExtensionRequest[] @relation("OfferExtensionRequest_application_id")
   placement  Placement?  @relation("Placement_application_id")
+  interviewRounds          InterviewRound[]            @relation("InterviewRound_application_id")
+  interviewRescheduleRequests InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_application_id")
 
   @@index([studentId, status], map: "applications_student_id_status_idx")
   @@index([postingId, status], map: "applications_posting_id_status_idx")

@@ -93,7 +93,32 @@ const applicationValidationCopy: Record<
   },
   interview_time_invalid: {
     field: "scheduledAt",
-    message: "Enter the interview time.",
+    message: "Enter a future interview time.",
+  },
+  interview_duration_invalid: {
+    field: "durationMinutes",
+    message: "Choose an interview duration from 5 to 480 minutes.",
+  },
+  interview_title_too_long: {
+    field: "title",
+    message: "Keep the interview title to 160 characters or fewer.",
+  },
+  interview_instructions_too_long: {
+    field: "instructions",
+    message: "Keep the interview instructions to 2000 characters or fewer.",
+  },
+  interview_mode_detail_invalid: {
+    field: "location",
+    message:
+      "Keep the interview details short and valid for the selected mode.",
+  },
+  interview_attendance_outcome_invalid: {
+    field: "outcome",
+    message: "Choose completed or absent.",
+  },
+  interview_alternative_time_invalid: {
+    field: "scheduledAt",
+    message: "Enter a future alternative interview time.",
   },
   offer_acceptance_acknowledgment_required: {
     field: "acknowledged",
@@ -172,6 +197,8 @@ const applicationValidationCopy: Record<
 
 const applicationNotFoundCopy: Record<ApplicationNotFoundReason, string> = {
   application: "Application not found.",
+  interview: "Interview not found.",
+  interview_reschedule_request: "Reschedule request not found.",
   document: "Document not found.",
   offer: "Offer not found.",
   posting: "Posting not found.",
@@ -240,9 +267,16 @@ const applicationConflictCopy: Record<
   interview_attendance_already_confirmed:
     "You already confirmed attendance for this interview.",
   interview_cancelled: "The interview was cancelled.",
+  interview_not_active: "The interview can no longer be changed.",
   interview_not_scheduled: "No interview is scheduled for this application.",
   interview_reschedule_already_requested:
     "A reschedule request is already waiting for the employer.",
+  interview_reschedule_not_pending:
+    "This reschedule request was already decided.",
+  interview_reschedule_alternative_unavailable:
+    "No alternative interview time is waiting for your response.",
+  interview_attendance_already_recorded:
+    "Attendance was already recorded for this interview.",
   offer_already_answered: "The offer was already answered.",
   offer_already_issued: "The application already holds a pending offer.",
   offer_expired: "The offer expired.",
@@ -268,8 +302,12 @@ const applicationDatabaseCopy: Record<ApplicationDatabaseReason, string> = {
   bulk_review: "Could not save the bulk review.",
   compare_applications: "Could not compare the applications.",
   compare_offers: "Could not compare the offers.",
+  change_interview: "Could not change the interview.",
   confirm_interview: "Could not confirm the interview.",
   decide_offer_extension: "Could not decide the extension request.",
+  decide_interview_reschedule: "Could not decide the reschedule request.",
+  cancel_interview: "Could not cancel the interview.",
+  record_interview_attendance: "Could not record interview attendance.",
   discard_application_draft: "Could not discard the application draft.",
   expire_offers: "Could not expire the offers.",
   load_application_form: "Could not load the application form.",

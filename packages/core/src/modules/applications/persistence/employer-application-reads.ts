@@ -22,6 +22,12 @@ import {
   attemptSummaryRowSchema,
   auditWithActorSchema,
 } from "./application-row-schemas";
+import {
+  interviewSummaryOf,
+  loadInterviewRecordsForApplication,
+  primaryInterviewSummaryFor,
+  summariesWithWarnings,
+} from "./interview-rounds";
 import type { TransactionClient } from "./student-shared";
 
 export interface AttemptContext {
@@ -207,8 +213,41 @@ export const employerDetailFor = async (
     return Result.fail(timeline.failure);
   }
 
+  const interviewRecords = await loadInterviewRecordsForApplication(
+    db,
+    record.id
+  );
+
+  if (Result.isFailure(interviewRecords)) {
+    return Result.fail(interviewRecords.failure);
+  }
+
+  const interviews = await summariesWithWarnings(db, {
+    application: {
+      id: record.id,
+      posting: { companyId: record.posting.companyId },
+      studentId: record.studentId,
+    },
+    records: interviewRecords.success,
+  });
+
+  const primaryRecord = primaryInterviewSummaryFor(
+    interviewRecords.success,
+    new Date()
+  );
+
+  const primary =
+    primaryRecord === null
+      ? null
+      : (interviews.find(
+          (summary) => summary.id === String(primaryRecord.id)
+        ) ?? interviewSummaryOf(primaryRecord));
+
   return toDetail(record, {
     attemptNumber: attemptContext.success.attemptNumber,
+    interview: primary,
+    interviews,
+    interviewWarnings: primary?.overlapWarnings ?? null,
     previousAttempts: attemptContext.success.previousAttempts,
     timeline: timeline.success,
   }) satisfies Result.Result<ApplicationDetail, RowDecodeError>;

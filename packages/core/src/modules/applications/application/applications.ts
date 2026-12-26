@@ -27,6 +27,10 @@ import {
   studentNoticeTemplates,
 } from "@core/modules/notifications/notifications.public";
 import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
+import type {
+  RepresentativeNoticeTemplate,
+  StudentNoticeTemplate,
+} from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
 import { DateTime, Effect, Option } from "effect";
@@ -49,6 +53,8 @@ import { ApplicationSubmissionPort } from "./ports/application-submission-port";
 import type {
   ApplicationAuditEvent,
   BulkReviewDecisionInput,
+  CancelledInterviewNoticeFacts,
+  InterviewNoticeFacts,
 } from "./ports/applications-ports";
 import { OfferManagementPort } from "./ports/offer-management-port";
 import { PostingTakedownPort } from "./ports/posting-takedown-port";
@@ -218,6 +224,160 @@ const queueReviewNotice = (input: {
     Effect.mapError((cause) => applicationDatabaseError(input.reason, cause))
   );
 };
+
+const interviewNoticeVariables = (facts: InterviewNoticeFacts) => ({
+  alternativeScheduledAt: facts.alternativeStartsAt ?? "",
+  company: facts.companyName,
+  originalScheduledAt: facts.originalScheduledAt ?? "",
+  reason: facts.reason ?? "",
+  role: facts.role,
+  scheduledAt: facts.scheduledAt,
+});
+
+const queueInterviewNoticePair = (input: {
+  facts: InterviewNoticeFacts;
+  reason: ApplicationDatabaseReason;
+  representativeTemplate: RepresentativeNoticeTemplate;
+  studentTemplate: StudentNoticeTemplate;
+}) =>
+  Effect.gen(function* queueInterviewNoticePairEffect() {
+    const variables = interviewNoticeVariables(input.facts);
+
+    yield* queueStudentNotice({
+      recipient: input.facts.student,
+      relatedId: input.facts.applicationId,
+      relatedType: "application",
+      template: input.studentTemplate,
+      variables,
+    }).pipe(
+      Effect.mapError((cause) => applicationDatabaseError(input.reason, cause))
+    );
+
+    yield* Effect.forEach(
+      input.facts.representatives,
+      (recipient) =>
+        queueRepresentativeNotice({
+          recipient,
+          relatedId: input.facts.applicationId,
+          relatedType: "application",
+          template: input.representativeTemplate,
+          variables,
+        }).pipe(
+          Effect.mapError((cause) =>
+            applicationDatabaseError(input.reason, cause)
+          )
+        ),
+      { discard: true }
+    );
+  });
+
+const queueInterviewCancellationNotices = (
+  facts: readonly CancelledInterviewNoticeFacts[] | undefined,
+  reason: ApplicationDatabaseReason
+) =>
+  Effect.forEach(
+    facts ?? [],
+    (notice) =>
+      queueInterviewNoticePair({
+        facts: notice,
+        reason,
+        representativeTemplate:
+          representativeNoticeTemplates.interviewCancelled,
+        studentTemplate: studentNoticeTemplates.interviewCancelled,
+      }),
+    { discard: true }
+  );
+
+const queueInterviewChangedNotices = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : queueInterviewNoticePair({
+        facts,
+        reason,
+        representativeTemplate: representativeNoticeTemplates.interviewChanged,
+        studentTemplate: studentNoticeTemplates.interviewChanged,
+      });
+
+const queueInterviewInvitationNotices = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : queueInterviewNoticePair({
+        facts,
+        reason,
+        representativeTemplate:
+          representativeNoticeTemplates.interviewScheduled,
+        studentTemplate: studentNoticeTemplates.interviewInvited,
+      });
+
+const queueInterviewRescheduleRequestNotice = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : Effect.forEach(
+        facts.representatives,
+        (recipient) =>
+          queueRepresentativeNotice({
+            recipient,
+            relatedId: facts.applicationId,
+            relatedType: "application",
+            template:
+              representativeNoticeTemplates.interviewRescheduleRequested,
+            variables: interviewNoticeVariables(facts),
+          }).pipe(
+            Effect.mapError((cause) => applicationDatabaseError(reason, cause))
+          ),
+        { discard: true }
+      );
+
+const queueInterviewApprovedNotices = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : queueInterviewNoticePair({
+        facts,
+        reason,
+        representativeTemplate:
+          representativeNoticeTemplates.interviewRescheduleApproved,
+        studentTemplate: studentNoticeTemplates.interviewRescheduleApproved,
+      });
+
+const queueInterviewAlternativeNotices = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : queueInterviewNoticePair({
+        facts,
+        reason,
+        representativeTemplate:
+          representativeNoticeTemplates.interviewRescheduleAlternative,
+        studentTemplate: studentNoticeTemplates.interviewRescheduleAlternative,
+      });
+
+const queueInterviewDeclinedNotices = (
+  facts: InterviewNoticeFacts | null,
+  reason: ApplicationDatabaseReason
+) =>
+  facts === null
+    ? Effect.void
+    : queueInterviewNoticePair({
+        facts,
+        reason,
+        representativeTemplate:
+          representativeNoticeTemplates.interviewRescheduleDeclined,
+        studentTemplate: studentNoticeTemplates.interviewRescheduleDeclined,
+      });
 
 export const applyToPosting = Effect.fn("applications.applyToPosting")(
   function* applyToPosting(input: {
@@ -429,14 +589,21 @@ export const withdrawApplication = Effect.fn(
   return yield* inApplicationTransaction(
     "withdraw_application",
     Effect.gen(function* withdrawApplicationEffect() {
+      const now = yield* DateTime.nowAsDate;
+
       const outcome = yield* repository.withdrawApplication({
         actor: input.actor,
         applicationId: input.applicationId,
+        now,
         reason: trimmedOrNull(input.reason),
       });
 
       yield* recordApplicationAudits(
         outcome.auditEvents,
+        "withdraw_application"
+      );
+      yield* queueInterviewCancellationNotices(
+        outcome.interviewNotices,
         "withdraw_application"
       );
 
@@ -485,10 +652,13 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
     return yield* inApplicationTransaction(
       "save_review",
       Effect.gen(function* reviewApplicationEffect() {
+        const now = yield* DateTime.nowAsDate;
+
         const outcome = yield* repository.reviewApplication({
           actor: input.actor,
           applicationId: input.applicationId,
           note: note.length === 0 ? null : note,
+          now,
           status: input.status,
         });
 
@@ -504,6 +674,11 @@ export const reviewApplication = Effect.fn("applications.reviewApplication")(
             status: input.status,
           });
         }
+
+        yield* queueInterviewCancellationNotices(
+          outcome.interviewNotices,
+          "save_review"
+        );
 
         return outcome.application;
       })
@@ -586,6 +761,11 @@ export const bulkReviewApplications = Effect.fn(
           status: input.status,
         });
       }
+
+      yield* queueInterviewCancellationNotices(
+        outcome.interviewNotices,
+        "bulk_review"
+      );
 
       return {
         batchId: outcome.batchId,
@@ -677,9 +857,15 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
   function* scheduleInterview(input: {
     actor: Actor;
     applicationId: string;
+    durationMinutes?: number | null | undefined;
+    instructions?: string | null | undefined;
+    location?: string | null | undefined;
     mode: InterviewMode;
-    notes?: string | null;
+    notes?: string | null | undefined;
+    phoneContact?: string | null | undefined;
     scheduledAt: string;
+    title?: string | null | undefined;
+    videoLink?: string | null | undefined;
   }) {
     const scope = companyScope(input.actor);
 
@@ -702,6 +888,11 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
     }
 
     const scheduledAt = DateTime.toDate(parsedScheduledAt.value);
+    const now = yield* DateTime.nowAsDate;
+
+    if (scheduledAt.getTime() <= now.getTime()) {
+      return yield* applicationValidationError("interview_time_invalid");
+    }
 
     const repository = yield* ApplicationReviewPort;
 
@@ -712,13 +903,24 @@ export const scheduleInterview = Effect.fn("applications.scheduleInterview")(
           actor: input.actor,
           interview: {
             applicationId: input.applicationId,
+            durationMinutes: input.durationMinutes,
+            instructions: input.instructions ?? trimmedOrNull(input.notes),
+            location: input.location,
             mode: input.mode,
             notes: trimmedOrNull(input.notes),
+            phoneContact: input.phoneContact,
             scheduledAt,
+            title: input.title,
+            videoLink: input.videoLink,
           },
+          now,
         });
 
         yield* recordApplicationAudits(outcome.auditEvents, "record_interview");
+        yield* queueInterviewInvitationNotices(
+          outcome.notice,
+          "record_interview"
+        );
 
         return outcome.application;
       })
@@ -1098,6 +1300,10 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
         });
 
         yield* recordApplicationAudits(outcome.auditEvents, "answer_offer");
+        yield* queueInterviewCancellationNotices(
+          outcome.interviewNotices,
+          "answer_offer"
+        );
 
         return {
           application: outcome.application,
@@ -1669,6 +1875,7 @@ export const confirmInterviewAttendance = Effect.fn(
 )(function* confirmInterviewAttendance(input: {
   actor: Actor;
   applicationId: string;
+  interviewId?: string | null | undefined;
 }) {
   yield* requireStudentAccount(input.actor);
   yield* authorizeApplication({
@@ -1686,6 +1893,8 @@ export const confirmInterviewAttendance = Effect.fn(
       const outcome = yield* repository.confirmInterview({
         actor: input.actor,
         applicationId: input.applicationId,
+        interviewId: input.interviewId,
+        now: yield* DateTime.nowAsDate,
       });
 
       yield* recordApplicationAudits(outcome.auditEvents, "confirm_interview");
@@ -1700,6 +1909,9 @@ export const requestInterviewReschedule = Effect.fn(
 )(function* requestInterviewReschedule(input: {
   actor: Actor;
   applicationId: string;
+  interviewId?: string | null | undefined;
+  proposedDurationMinutes?: number | null | undefined;
+  proposedStartsAt?: string | null | undefined;
   reason: string;
 }) {
   yield* requireStudentAccount(input.actor);
@@ -1720,14 +1932,36 @@ export const requestInterviewReschedule = Effect.fn(
     return yield* applicationValidationError("reason_too_long");
   }
 
+  const proposedStartsAt =
+    input.proposedStartsAt === undefined ||
+    input.proposedStartsAt === null ||
+    input.proposedStartsAt.trim().length === 0
+      ? null
+      : DateTime.make(input.proposedStartsAt);
+
+  if (proposedStartsAt !== null && Option.isNone(proposedStartsAt)) {
+    return yield* applicationValidationError(
+      "interview_alternative_time_invalid"
+    );
+  }
+
   const repository = yield* StudentApplicationPort;
 
   return yield* inApplicationTransaction(
     "request_interview_time",
     Effect.gen(function* requestInterviewRescheduleEffect() {
+      const now = yield* DateTime.nowAsDate;
+
       const outcome = yield* repository.requestInterviewReschedule({
         actor: input.actor,
         applicationId: input.applicationId,
+        interviewId: input.interviewId,
+        now,
+        proposedDurationMinutes: input.proposedDurationMinutes,
+        proposedStartsAt:
+          proposedStartsAt === null
+            ? null
+            : DateTime.toDate(proposedStartsAt.value),
         reason,
       });
 
@@ -1735,6 +1969,414 @@ export const requestInterviewReschedule = Effect.fn(
         outcome.auditEvents,
         "request_interview_time"
       );
+      yield* queueInterviewRescheduleRequestNotice(
+        outcome.notice,
+        "request_interview_time"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const changeInterview = Effect.fn("applications.changeInterview")(
+  function* changeInterview(input: {
+    actor: Actor;
+    durationMinutes?: number | null | undefined;
+    instructions?: string | null | undefined;
+    interviewId: string;
+    location?: string | null | undefined;
+    mode?: InterviewMode | undefined;
+    phoneContact?: string | null | undefined;
+    reason: string;
+    scheduledAt?: string | null | undefined;
+    title?: string | null | undefined;
+    videoLink?: string | null | undefined;
+  }) {
+    const scope = companyScope(input.actor);
+
+    const authorization: AuthorizeInput = {
+      action: "create",
+      actor: input.actor,
+      resource: "interview",
+      targetId: input.interviewId,
+      targetType: "application",
+    };
+
+    yield* authorizeApplication(
+      scope === null ? authorization : { ...authorization, scope }
+    );
+
+    const scheduledAt =
+      input.scheduledAt === undefined ||
+      input.scheduledAt === null ||
+      input.scheduledAt.trim().length === 0
+        ? null
+        : DateTime.make(input.scheduledAt);
+
+    if (scheduledAt !== null && Option.isNone(scheduledAt)) {
+      return yield* applicationValidationError("interview_time_invalid");
+    }
+
+    const repository = yield* ApplicationReviewPort;
+    const now = yield* DateTime.nowAsDate;
+
+    return yield* inApplicationTransaction(
+      "change_interview",
+      Effect.gen(function* changeInterviewEffect() {
+        const outcome = yield* repository.changeInterview({
+          actor: input.actor,
+          durationMinutes: input.durationMinutes,
+          instructions: input.instructions,
+          interviewId: input.interviewId,
+          location: input.location,
+          mode: input.mode,
+          now,
+          phoneContact: input.phoneContact,
+          reason: input.reason,
+          scheduledAt:
+            scheduledAt === null
+              ? undefined
+              : DateTime.toDate(scheduledAt.value),
+          title: input.title,
+          videoLink: input.videoLink,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "change_interview");
+        yield* queueInterviewChangedNotices(outcome.notice, "change_interview");
+
+        return outcome.application;
+      })
+    );
+  }
+);
+
+export const approveInterviewReschedule = Effect.fn(
+  "applications.approveInterviewReschedule"
+)(function* approveInterviewReschedule(input: {
+  actor: Actor;
+  durationMinutes?: number | null | undefined;
+  reason?: string | null | undefined;
+  requestId: string;
+  scheduledAt?: string | null | undefined;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "create",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.requestId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+
+  const scheduledAt =
+    input.scheduledAt === undefined ||
+    input.scheduledAt === null ||
+    input.scheduledAt.trim().length === 0
+      ? null
+      : DateTime.make(input.scheduledAt);
+
+  if (scheduledAt !== null && Option.isNone(scheduledAt)) {
+    return yield* applicationValidationError("interview_time_invalid");
+  }
+
+  const repository = yield* ApplicationReviewPort;
+  const now = yield* DateTime.nowAsDate;
+
+  return yield* inApplicationTransaction(
+    "decide_interview_reschedule",
+    Effect.gen(function* approveRescheduleEffect() {
+      const outcome = yield* repository.decideInterviewReschedule({
+        actor: input.actor,
+        decision: "approve",
+        decisionReason: input.reason,
+        durationMinutes: input.durationMinutes,
+        now,
+        requestId: input.requestId,
+        scheduledAt:
+          scheduledAt === null ? undefined : DateTime.toDate(scheduledAt.value),
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "decide_interview_reschedule"
+      );
+      yield* queueInterviewApprovedNotices(
+        outcome.notice,
+        "decide_interview_reschedule"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const proposeInterviewAlternative = Effect.fn(
+  "applications.proposeInterviewAlternative"
+)(function* proposeInterviewAlternative(input: {
+  actor: Actor;
+  durationMinutes?: number | null | undefined;
+  reason?: string | null | undefined;
+  requestId: string;
+  scheduledAt: string;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "create",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.requestId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+  const parsed = DateTime.make(input.scheduledAt);
+
+  if (Option.isNone(parsed)) {
+    return yield* applicationValidationError(
+      "interview_alternative_time_invalid"
+    );
+  }
+
+  const repository = yield* ApplicationReviewPort;
+  const now = yield* DateTime.nowAsDate;
+
+  return yield* inApplicationTransaction(
+    "decide_interview_reschedule",
+    Effect.gen(function* proposeAlternativeEffect() {
+      const outcome = yield* repository.decideInterviewReschedule({
+        actor: input.actor,
+        decision: "alternative",
+        decisionReason: input.reason,
+        durationMinutes: input.durationMinutes,
+        now,
+        requestId: input.requestId,
+        scheduledAt: DateTime.toDate(parsed.value),
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "decide_interview_reschedule"
+      );
+      yield* queueInterviewAlternativeNotices(
+        outcome.notice,
+        "decide_interview_reschedule"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const declineInterviewReschedule = Effect.fn(
+  "applications.declineInterviewReschedule"
+)(function* declineInterviewReschedule(input: {
+  actor: Actor;
+  reason: string;
+  requestId: string;
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "create",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.requestId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+  const reason = input.reason.trim();
+
+  if (reason.length < reasonMinLength) {
+    return yield* applicationValidationError("reason_too_short");
+  }
+
+  if (reason.length > reasonMaxLength) {
+    return yield* applicationValidationError("reason_too_long");
+  }
+
+  const repository = yield* ApplicationReviewPort;
+  const now = yield* DateTime.nowAsDate;
+
+  return yield* inApplicationTransaction(
+    "decide_interview_reschedule",
+    Effect.gen(function* declineRescheduleEffect() {
+      const outcome = yield* repository.decideInterviewReschedule({
+        actor: input.actor,
+        decision: "decline",
+        decisionReason: reason,
+        now,
+        requestId: input.requestId,
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "decide_interview_reschedule"
+      );
+      yield* queueInterviewDeclinedNotices(
+        outcome.notice,
+        "decide_interview_reschedule"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const recordInterviewAttendance = Effect.fn(
+  "applications.recordInterviewAttendance"
+)(function* recordInterviewAttendance(input: {
+  actor: Actor;
+  interviewId: string;
+  note?: string | null | undefined;
+  outcome: "completed" | "absent";
+}) {
+  const scope = companyScope(input.actor);
+
+  const authorization: AuthorizeInput = {
+    action: "create",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.interviewId,
+    targetType: "application",
+  };
+
+  yield* authorizeApplication(
+    scope === null ? authorization : { ...authorization, scope }
+  );
+  const repository = yield* ApplicationReviewPort;
+  const now = yield* DateTime.nowAsDate;
+
+  return yield* inApplicationTransaction(
+    "record_interview_attendance",
+    Effect.gen(function* recordAttendanceEffect() {
+      const outcome = yield* repository.recordInterviewAttendance({
+        actor: input.actor,
+        interviewId: input.interviewId,
+        note: input.note,
+        now,
+        outcome: input.outcome,
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "record_interview_attendance"
+      );
+
+      return outcome.application;
+    })
+  );
+});
+
+export const cancelInterview = Effect.fn("applications.cancelInterview")(
+  function* cancelInterview(input: {
+    actor: Actor;
+    interviewId: string;
+    reason: string;
+  }) {
+    const scope = companyScope(input.actor);
+
+    const authorization: AuthorizeInput = {
+      action: "create",
+      actor: input.actor,
+      resource: "interview",
+      targetId: input.interviewId,
+      targetType: "application",
+    };
+
+    yield* authorizeApplication(
+      scope === null ? authorization : { ...authorization, scope }
+    );
+    const reason = input.reason.trim();
+
+    if (reason.length < reasonMinLength) {
+      return yield* applicationValidationError("reason_too_short");
+    }
+
+    const repository = yield* ApplicationReviewPort;
+    const now = yield* DateTime.nowAsDate;
+
+    return yield* inApplicationTransaction(
+      "cancel_interview",
+      Effect.gen(function* cancelInterviewEffect() {
+        const outcome = yield* repository.cancelInterview({
+          actor: input.actor,
+          interviewId: input.interviewId,
+          now,
+          reason,
+        });
+
+        yield* recordApplicationAudits(outcome.auditEvents, "cancel_interview");
+
+        if (outcome.notice !== null) {
+          yield* queueInterviewNoticePair({
+            facts: outcome.notice,
+            reason: "cancel_interview",
+            representativeTemplate:
+              representativeNoticeTemplates.interviewCancelled,
+            studentTemplate: studentNoticeTemplates.interviewCancelled,
+          });
+        }
+
+        return outcome.application;
+      })
+    );
+  }
+);
+
+export const respondInterviewAlternative = Effect.fn(
+  "applications.respondInterviewAlternative"
+)(function* respondInterviewAlternative(input: {
+  actor: Actor;
+  decisionReason?: string | null | undefined;
+  requestId: string;
+  response: "accept" | "decline";
+}) {
+  yield* requireStudentAccount(input.actor);
+  yield* authorizeApplication({
+    action: "read",
+    actor: input.actor,
+    resource: "interview",
+    targetId: input.requestId,
+    targetType: "application",
+  });
+  const repository = yield* StudentApplicationPort;
+
+  return yield* inApplicationTransaction(
+    "decide_interview_reschedule",
+    Effect.gen(function* respondAlternativeEffect() {
+      const outcome = yield* repository.respondInterviewAlternative({
+        actor: input.actor,
+        decisionReason: input.decisionReason,
+        now: yield* DateTime.nowAsDate,
+        requestId: input.requestId,
+        response: input.response,
+      });
+
+      yield* recordApplicationAudits(
+        outcome.auditEvents,
+        "decide_interview_reschedule"
+      );
+      yield* input.response === "accept"
+        ? queueInterviewChangedNotices(
+            outcome.notice,
+            "decide_interview_reschedule"
+          )
+        : queueInterviewDeclinedNotices(
+            outcome.notice,
+            "decide_interview_reschedule"
+          );
 
       return outcome.application;
     })

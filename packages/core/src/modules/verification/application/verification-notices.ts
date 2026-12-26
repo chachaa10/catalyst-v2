@@ -180,6 +180,10 @@ const studentTemplateFor = (event: VerificationNoticeEvent) => {
 };
 
 const representativeTemplateFor = (event: VerificationNoticeEvent) => {
+  if (event.kind === "interview_cancelled") {
+    return representativeNoticeTemplates.interviewCancelled;
+  }
+
   if (event.kind === "decision") {
     return representativeNoticeTemplates.verificationDecision;
   }
