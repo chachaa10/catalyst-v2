@@ -156,6 +156,7 @@ const postingSelect = {
   publicationAt: true,
   publicationById: true,
   publicationFailure: true,
+  recordVersion: true,
   responsibilities: true,
   _count: {
     select: {
@@ -595,6 +596,34 @@ const representativeRecipientsFor = async (
     email: user.email,
     userId: String(user.id),
   }));
+};
+
+const publicationFailureRecipients = async (
+  db: TransactionClient,
+  companyId: bigint
+) => {
+  const company = await db.company.findUnique({
+    select: {
+      employerUser: {
+        select: {
+          banned: true,
+          email: true,
+          id: true,
+          role: true,
+          status: true,
+        },
+      },
+    },
+    where: { id: companyId },
+  });
+
+  const recipient = company?.employerUser;
+
+  return recipient?.role === "company_representative" &&
+    recipient.status === "active" &&
+    !recipient.banned
+    ? [{ email: recipient.email, userId: String(recipient.id) }]
+    : [];
 };
 
 const toDate = (date: string) => new Date(date);
@@ -1751,7 +1780,6 @@ const draftWriteFields = (
     .join(", ")
     .slice(0, 200),
   positionTitle: draft.title,
-  publicationFailure: null,
   qualifications: trimmedOrNull(draft.qualifications),
   responsibilities: trimmedOrNull(draft.responsibilities),
   workArrangement: "onsite" as const,
@@ -1865,6 +1893,10 @@ const saveScheduleRecord = async (
   }
 
   if (input.at) {
+    if (current.publicationFailure !== null) {
+      throw internshipConflictError("publish_failed_schedule_manually");
+    }
+
     if (
       input.at.getTime() <= input.now.getTime() ||
       postingDateInManila(input.at) > postingDateOf(current.deadline)
@@ -1875,11 +1907,20 @@ const saveScheduleRecord = async (
     await validatePublication(db, current, input.at);
   }
 
+  if (input.at === null && current.publicationAt === null) {
+    return Result.map(toDetail(current), (posting) => ({
+      auditEvents: [],
+      posting,
+      representativeRecipients: [],
+    }));
+  }
+
   const posting = await db.posting.update({
     data: {
       publicationAt: input.at,
       publicationById: input.at ? actorBigIntId(input.actorId) : null,
       publicationFailure: input.failure ?? null,
+      recordVersion: { increment: 1 },
     },
     select: postingSelect,
     where: { id: current.id },
@@ -1888,7 +1929,7 @@ const saveScheduleRecord = async (
   const failed = input.failure !== undefined;
 
   const representativeRecipients = failed
-    ? await representativeRecipientsFor(db, current.companyId)
+    ? await publicationFailureRecipients(db, current.companyId)
     : [];
 
   const action = scheduleAuditAction(input.at, failed);
@@ -2171,6 +2212,7 @@ const publicationMethods = (db: DatabaseClient) =>
         Result.flatMap(await lockOwnedPosting(db, input), (row) =>
           Result.map(toDetail(row), (posting) => ({
             posting,
+            recordVersion: row.recordVersion,
             scheduledById:
               row.publicationById === null ? null : String(row.publicationById),
           }))
@@ -2185,6 +2227,7 @@ const publicationMethods = (db: DatabaseClient) =>
             company: { select: { slug: true } },
             publicationAt: true,
             publicationById: true,
+            recordVersion: true,
             slug: true,
           },
           take: 100,
@@ -2203,6 +2246,7 @@ const publicationMethods = (db: DatabaseClient) =>
                     at: row.publicationAt,
                     companyId: row.company.slug,
                     postingId: row.slug,
+                    recordVersion: row.recordVersion,
                     userId: String(row.publicationById),
                   },
                 ]

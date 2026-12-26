@@ -385,6 +385,8 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
     "The posting takedown review is already pending.",
   posting_takedown_review_required:
     "The posting needs Auditor review before republication.",
+  publish_failed_schedule_manually:
+    "Review the draft and publish it manually after a failed schedule.",
   representative_vacant:
     "The company has no active representative. Recruitment is paused until a successor is approved.",
   takedown_review_required:

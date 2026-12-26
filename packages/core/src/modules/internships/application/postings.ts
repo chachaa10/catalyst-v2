@@ -629,15 +629,25 @@ const processScheduledPublication = (now: Date) =>
       return yield* inInternshipTransaction(
         "could_not_publish_the_posting",
         Effect.gen(function* publishScheduledTransaction() {
-          const { posting, scheduledById } =
-            yield* repository.lockPublication(target);
+          const locked = yield* repository
+            .lockPublication(target)
+            .pipe(
+              Effect.catchTag("InternshipNotFoundError", () =>
+                Effect.succeed(null)
+              )
+            );
 
           if (
-            posting.publication?.scheduledAt !== candidate.at.toISOString() ||
-            scheduledById !== candidate.userId
+            !locked ||
+            locked.recordVersion !== candidate.recordVersion ||
+            locked.posting.publication?.scheduledAt !==
+              candidate.at.toISOString() ||
+            locked.scheduledById !== candidate.userId
           ) {
             return "skipped" as const;
           }
+
+          const { posting } = locked;
 
           const outcome = yield* Effect.result(
             requirePublicationGate(target).pipe(
