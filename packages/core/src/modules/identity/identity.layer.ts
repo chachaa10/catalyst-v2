@@ -4,10 +4,12 @@ import { identityDatabaseError } from "./application/identity-errors";
 import { AuthorityAccountWorkflow } from "./application/ports/authority-account-workflow";
 import { DenialAuditWriter } from "./application/ports/denial-audit-writer";
 import { IdentityRepository } from "./application/ports/identity-repository";
+import { InvitationDeliveryRepository } from "./application/ports/invitation-delivery-repository";
 import { TermsRepository } from "./application/ports/terms-repository";
 import { createDenialAuditWriter } from "./application/record-denial";
 import { createPrismaAuthorityAccountWorkflow } from "./persistence/prisma-authority-account-workflow";
 import { createPrismaIdentityRepository } from "./persistence/prisma-identity-repository";
+import { invitationDeliveryRepository } from "./persistence/prisma-invitation-delivery-repository";
 import { createPrismaTermsRepository } from "./persistence/prisma-terms-repository";
 
 const staffAccountStates = ["active", "deactivated", "invited"] as const;
@@ -58,5 +60,6 @@ export const IdentityLayer = Layer.mergeAll(
   IdentityRepositoryLive,
   DenialAuditWriterLive,
   TermsRepositoryLive,
-  AuthorityAccountWorkflowLive
+  AuthorityAccountWorkflowLive,
+  Layer.succeed(InvitationDeliveryRepository, invitationDeliveryRepository)
 );

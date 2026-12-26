@@ -41,16 +41,26 @@ export type MailDeliveryClass =
   | "failed";
 
 export const classifyMailError = (error: MailError) => {
-  if (QUOTA_PATTERN.test(error.message)) {
+  if (["ETIMEDOUT", "ECONNRESET", "EPIPE", "ESOCKET"].includes(error.code)) {
+    return "uncertain";
+  }
+
+  if (
+    error.responseCode !== undefined &&
+    error.responseCode >= 400 &&
+    error.responseCode < 600 &&
+    error.response !== undefined &&
+    QUOTA_PATTERN.test(error.response)
+  ) {
     return "quota";
+  }
+
+  if (QUOTA_PATTERN.test(error.message)) {
+    return "uncertain";
   }
 
   if (error.code === "EAUTH" || AUTH_PATTERN.test(error.message)) {
     return "auth";
-  }
-
-  if (["ETIMEDOUT", "ECONNRESET", "EPIPE", "ESOCKET"].includes(error.code)) {
-    return "uncertain";
   }
 
   return error.retryable ? "transient" : "failed";
@@ -62,21 +72,27 @@ const hasText = (value: string | null | undefined): value is string =>
 export class MailError extends Error {
   readonly code: string;
   readonly retryable: boolean;
+  readonly responseCode: number | undefined;
+  readonly response: string | undefined;
 
   constructor(options: {
     cause?: unknown;
     code: string;
     message: string;
     retryable: boolean;
+    responseCode?: number | undefined;
+    response?: string | undefined;
   }) {
     super(options.message, { cause: options.cause });
     this.name = "MailError";
     this.code = options.code;
     this.retryable = options.retryable;
+    this.responseCode = options.responseCode;
+    this.response = options.response;
   }
 }
 
-const toMailError = ({ cause: error }: { cause?: unknown }) => {
+export const toMailError = ({ cause: error }: { cause?: unknown }) => {
   if (error instanceof MailError) {
     return error;
   }
@@ -107,7 +123,20 @@ const toMailError = ({ cause: error }: { cause?: unknown }) => {
       ? fields.message
       : "The email could not be sent.";
 
-  return new MailError({ cause: error, code, message, retryable });
+  const response =
+    Predicate.hasProperty(fields, "response") &&
+    Predicate.isString(fields.response)
+      ? fields.response
+      : undefined;
+
+  return new MailError({
+    cause: error,
+    code,
+    message,
+    response,
+    responseCode,
+    retryable,
+  });
 };
 
 const assertMessage = ({
