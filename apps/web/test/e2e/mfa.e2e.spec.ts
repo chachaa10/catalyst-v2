@@ -155,7 +155,9 @@ const signInWithPassword = async (
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 };
 
-test.describe.serial("mandatory multi-factor authentication", () => {
+const mfaSuite = "mandatory multi-factor authentication @admin-credential";
+
+test.describe.serial(mfaSuite, () => {
   test.beforeAll(async () => {
     await seedAuthRolesFixture(databaseUrl());
     await seedFreshAdmin();

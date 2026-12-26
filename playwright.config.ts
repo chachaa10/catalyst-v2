@@ -25,7 +25,7 @@ export default defineConfig({
   },
   projects: [
     { name: "app", grepInvert: credentialTest, teardown: "admin-credential" },
-    { name: "admin-credential", grep: credentialTest },
+    { name: "admin-credential", grep: credentialTest, workers: 1 },
   ],
   webServer: {
     command: `bunx vp dev --config vite.e2e.config.ts --port ${e2ePort} --strictPort --bypass-lock`,
