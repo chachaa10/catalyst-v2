@@ -50,14 +50,19 @@ These rules are settled behavior. Apply them without asking again.
 Use bun for every command.
 
 - `bun run dev` - start the app. It starts the local database first.
-- `bun run check` - the one check command. It auto-formats and auto-fixes lint with `effect-tsgo vp check --fix`, then runs the native element check, the ui-barrel check, the color check, `bun run typecheck`, and the architecture tests. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
+- `bun run check` - the one check command. It runs `bun run check:fast`, `bun run typecheck`, and `bun run check:architecture`.
+- `bun run check:fast` - auto-format and auto-fix lint with `effect-tsgo vp check --fix`, then run the Svelte lint, native element, ui-barrel, color, and role coverage checks. Formatting and fixable lint errors are fixed in place. Only errors with no safe fix remain.
+- `bun run check:role-coverage` - verify that every browser test runs once across role shards and credential journeys, that role and cross-role areas stay covered, and that mocked integration tests keep module isolation.
 - `bun run check:architecture` - run the ArchUnitTS architecture rules alone.
+- `bun run check:worker-size` - build the Worker and enforce the Cloudflare limits.
+- `bun run check:worker-size:prod` - build without the Vite Task cache and enforce the Cloudflare limits for production deploy.
 - `bun run check:svelte-tags` - run the native element check alone.
 - `bun run typecheck` - run TypeScript checks in every package and Svelte checks. Included in `bun run check`.
 - `bun run prepare:worktree` - install dependencies and generate local files in a fresh worktree.
 - `bun run test:unit -- --run --project unit` - run the unit suite.
 - `bun run test:unit -- --run --project component` - run Svelte component tests in jsdom.
-- `bunx vp test --project integration` - run integration tests against per-worker test databases.
+- `bunx vp test --project integration` - run integration tests that do not use module mocks against per-worker test databases, with module isolation off for speed.
+- `bunx vp test --project integration-mocked` - run integration tests that use module mocks with module isolation on. Keep this list in `vitest.config.ts` in sync with the tests that call `vi.mock`, `vi.hoisted`, `vi.doMock`, or `vi.spyOn`.
 - `bun run test:e2e:local <spec>` - run one e2e spec locally against the Vite dev server.
 - `bun run test:e2e:review` - run the two-worker cross-feature e2e group with no retries.
 - `bun run db:generate` - generate the Prisma client.
@@ -68,6 +73,8 @@ Use bun for every command.
 In a fresh worktree, run `bun run prepare:worktree` before checks, builds, or tests.
 
 Lint and format config lives in the `lint` and `fmt` blocks in the root `vite.config.ts`. Keep `oxlint/plugins/**` in place. The `@effect/tsgo` patch in the `prepare` script stays as it is. Do not change tsgo. Run `vp check` and `vp lint` through `effect-tsgo vp ...` (the `check`, `lint`, and `fix` scripts already do this) so the patched Effect rules load.
+
+The `run.tasks` block in the root `vite.config.ts` caches `db:generate`, `typecheck`, and `build` with explicit source inputs. Keep `cacheInputs` in sync with every source or config directory that affects those commands. Runtime logs, generated output, and build artifacts stay excluded so they cannot cause false cache hits or misses. CI restores the Vite Task cache and uses a fixed placeholder Varlock key for non-production jobs. The production deploy builds without the task cache.
 
 ## Documentation and implementation tracking
 
@@ -84,7 +91,7 @@ Historical requirements provide background. Keep applicable [security and qualit
 
 ## Testing
 
-Test boilerplate lives in `apps/web/test/`. The integration setup in `apps/web/test/integration/global-setup.ts` creates one migrated template database and clones it per Vitest worker. Name integration tests `<name>.integration.test.ts`.
+Test boilerplate lives in `apps/web/test/`. The integration setup in `apps/web/test/integration/global-setup.ts` creates one migrated template database and clones it per Vitest worker. Name integration tests `<name>.integration.test.ts`. The `integration` Vitest project runs tests that do not use module mocks with isolation off. The `integration-mocked` project runs the files listed in `mockedIntegrationTests` in `vitest.config.ts` with isolation on.
 
 The e2e setup in `apps/web/test/e2e/` creates a guarded `catalyst_e2e_` database, runs migrations, and serves the app with the Vite dev server and emulated Cloudflare bindings. Name e2e tests `<name>.e2e.spec.ts`. The `catalyst-test-naming/test-file-naming` lint rule enforces both names on real test files. Support files stay exempt.
 
@@ -96,7 +103,7 @@ Drive the app with `bunx playwright-cli` when you check the app yourself.
 
 Find the relevant Playwright specs in `apps/web/test/e2e/`. Run only the spec that covers the change locally. Do not run the full suite for local changes. The e2e setup derives its database name from the checkout path, so two worktrees can run at the same time. Never point Playwright at the development database.
 
-Credential-mutating specs carry the `@admin-credential` tag. Playwright runs them after the other specs in the one-worker `admin-credential` project. Leave this tag off ordinary specs so they can run in parallel. Run `bun run test:e2e:review` before merging a change that touches shared Admin flows or browser fixtures. Set `E2E_PORT` if the default port is in use.
+Credential-mutating specs carry the `@admin-credential` tag. Playwright runs them after the other specs in the one-worker `admin-credential` project. Leave this tag off ordinary specs so they can run in parallel. CI sets `E2E_CREDENTIAL_TESTS=off` on role shards and `E2E_CREDENTIAL_TESTS=only` on the dedicated credential job. Leave the variable unset for local runs. Run `bun run check:role-coverage` after you add or retag a browser spec. Run `bun run test:e2e:review` before merging a change that touches shared Admin flows or browser fixtures. Set `E2E_PORT` if the default port is in use.
 
 Browser failures keep Playwright traces under `test-results`. The e2e dev server writes its log to `.pi/logs/e2e-dev-server.log`.
 

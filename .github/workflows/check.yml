@@ -21,36 +21,36 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+      - name: Set up CI
+        uses: ./.github/actions/setup
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Restore the Vite Task cache
+        id: vp_cache
+        uses: actions/cache/restore@v4
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
-
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
+          path: node_modules/.vite/task-cache
+          key: vp-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vp-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Patch TypeScript and Oxlint with Effect diagnostics
         if: matrix.check == 'lint'
         run: bunx effect-tsgo patch --typescript --oxlint
 
-      - name: Write the placeholder environment
-        run: cp .github/ci.env apps/web/.env.local
-
-      - name: Generate the Prisma client
+      - name: Run formatting, linting, Svelte checks, role coverage, and static guards
         if: matrix.check == 'lint'
-        run: bun run db:generate
-
-      - name: Run Oxlint, Oxfmt, Svelte lint, native tags, and dead-code checks
-        if: matrix.check == 'lint'
-        run: bun run check
+        run: bun run check:fast
 
       - name: Run TypeScript and Svelte checks
         if: matrix.check == 'types'
         run: bun run typecheck
+
+      - name: Save the Vite Task cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vp_cache.outputs.cache-primary-key }}
 
   check:
     name: Lint, format, types, architecture, and Worker size
@@ -74,23 +74,27 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+      - name: Set up CI
+        uses: ./.github/actions/setup
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Restore the Vite Task cache
+        id: vp_cache
+        uses: actions/cache/restore@v4
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
-
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Generate the Prisma client
-        run: bun run db:generate
+          path: node_modules/.vite/task-cache
+          key: vp-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vp-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Enforce the architecture rules
         run: bun run check:architecture
+
+      - name: Save the Vite Task cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vp_cache.outputs.cache-primary-key }}
 
   worker-size:
     name: Worker size guard
@@ -100,28 +104,46 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+      - name: Set up CI
+        uses: ./.github/actions/setup
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Restore the Vite Task cache
+        id: vp_cache
+        uses: actions/cache/restore@v4
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
-
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Write the placeholder environment and a CI Varlock key
-        run: |
-          cp .github/ci.env apps/web/.env.local
-          printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain)" > apps/web/.env.varlock-key
+          path: node_modules/.vite/task-cache
+          key: vp-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vp-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build the Worker and enforce the size limit
         run: bun run check:worker-size
 
-  test:
-    name: Unit tests
+      - name: Save the Vite Task cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vp_cache.outputs.cache-primary-key }}
+
+  unit:
+    name: Unit and component tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up CI
+        uses: ./.github/actions/setup
+
+      - name: Run the unit and component tests
+        env:
+          NODE_ENV: test
+        run: bun run test:unit -- --run --project unit --project component
+
+  integration:
+    name: Integration tests (isolated modules)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -138,38 +160,35 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+      - name: Set up CI
+        uses: ./.github/actions/setup
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Restore the Vite Task cache
+        id: vp_cache
+        uses: actions/cache/restore@v4
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
+          path: node_modules/.vite/task-cache
+          key: vp-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vp-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Write the placeholder environment
-        run: cp .github/ci.env apps/web/.env.local
-
-      - name: Generate the Prisma client
-        run: bun run db:generate
-
-      - name: Run the unit and integration tests
+      - name: Run the integration tests without module mocks
         env:
           NODE_ENV: test
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
-        run: bun run test:unit -- --run
+        run: bun run test:unit -- --run --project integration
 
-  e2e-shard:
-    name: Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})
+      - name: Save the Vite Task cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.vite/task-cache
+          key: ${{ steps.vp_cache.outputs.cache-primary-key }}
+
+  integration-mocked:
+    name: Integration tests (mocked modules)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -184,31 +203,70 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v5
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
+      - name: Set up CI
+        uses: ./.github/actions/setup
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Run the integration tests with module mocks
+        env:
+          NODE_ENV: test
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: bun run test:unit -- --run --project integration-mocked
+
+  test:
+    name: Unit, component, and integration tests
+    needs: [unit, integration, integration-mocked]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check unit, component, and integration tests passed
+        env:
+          UNIT_RESULT: ${{ needs.unit.result }}
+          INTEGRATION_RESULT: ${{ needs.integration.result }}
+          MOCKED_RESULT: ${{ needs.integration-mocked.result }}
+        run: test "$UNIT_RESULT" = success && test "$INTEGRATION_RESULT" = success && test "$MOCKED_RESULT" = success
+
+  e2e-shard:
+    name: Browser role journeys (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up CI
+        uses: ./.github/actions/setup
+
+      - name: Restore the Playwright browser cache
+        uses: actions/cache@v4
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
-
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Write the placeholder environment
-        run: cp .github/ci.env apps/web/.env.local
-
-      - name: Generate the Prisma client
-        run: bun run db:generate
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Install the browser
-        run: bunx playwright install --with-deps --only-shell chromium
+        run: |
+          bunx playwright install --only-shell chromium
+          bunx playwright install-deps --dry-run chromium-headless-shell || bunx playwright install-deps chromium-headless-shell
 
       # The shard runs on its own runner with its own database and test ports.
       # Keep one worker because tests within a shard can alter shared records.
-      - name: Run the browser journeys
+      - name: Run the browser role journeys
         env:
+          E2E_CREDENTIAL_TESTS: off
           E2E_DATABASE_NAME: catalyst_e2e_ci_${{ matrix.shard }}
           E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -225,17 +283,68 @@ jobs:
             .pi/logs/e2e-dev-server.log
           retention-days: 7
 
+  e2e-credentials:
+    name: Browser credential journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up CI
+        uses: ./.github/actions/setup
+
+      - name: Restore the Playwright browser cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install the browser
+        run: |
+          bunx playwright install --only-shell chromium
+          bunx playwright install-deps --dry-run chromium-headless-shell || bunx playwright install-deps chromium-headless-shell
+
+      - name: Run the credential journeys
+        env:
+          E2E_CREDENTIAL_TESTS: only
+          E2E_DATABASE_NAME: catalyst_e2e_ci_credentials
+          E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: bunx playwright test --project=admin-credential
+
+      - name: Keep the failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-credentials
+          path: |
+            playwright-report
+            test-results
+            .pi/logs/e2e-dev-server.log
+          retention-days: 7
+
   e2e:
     name: Browser journeys
-    needs: e2e-shard
+    needs: [e2e-shard, e2e-credentials]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Check all shards passed
+      - name: Check all shards and credential journeys passed
         env:
           SHARD_RESULT: ${{ needs.e2e-shard.result }}
-        run: test "$SHARD_RESULT" = success
+          CREDENTIALS_RESULT: ${{ needs.e2e-credentials.result }}
+        run: test "$SHARD_RESULT" = success && test "$CREDENTIALS_RESULT" = success
 
   deploy:
     name: Production deploy
@@ -276,23 +385,17 @@ jobs:
             fi
           done
 
-      - name: Read Bun version from package.json
-        id: bun_version
-        run: echo "version=$(node -p 'require("./package.json").packageManager.split("@")[1]')" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up CI
+        uses: ./.github/actions/setup
         with:
-          bun-version: ${{ steps.bun_version.outputs.version }}
-
-      - name: Install the dependencies
-        run: bun install --frozen-lockfile
+          environment: false
+          prisma: false
 
       - name: Write a CI Varlock key
-        run: printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain)" > apps/web/.env.varlock-key
+        run: printf '_VARLOCK_ENV_KEY=%s\n' "$(bunx varlock generate-key --plain | awk '{print $NF}')" > apps/web/.env.varlock-key
 
       - name: Build the production Worker and enforce the size limit
-        run: bun run check:worker-size
+        run: bun run check:worker-size:prod
 
       - name: Apply production database migrations
         run: bun run db:migrate:prod
