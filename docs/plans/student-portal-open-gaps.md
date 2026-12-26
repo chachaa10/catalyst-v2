@@ -45,6 +45,7 @@ The [representative delivery plan](employer-portal-wbs.md) tracks these changes 
 
 ## Verification notes
 
+- Phase 4 [external host browser flow](../../apps/web/test/e2e/external-host.e2e.spec.ts), [queue integration](../../apps/web/test/integration/verification-queue.integration.test.ts) and [file access integration](../../apps/web/test/integration/file-access.integration.test.ts) verify business-only host proposals and denial of representative access to external placements after a claim. Student document submission, confidential evaluation channels and separate deployment clearance remain under later phases.
 - Automated tests, typecheck, and lint were not run for these slices. Verification used Playwright browser checks and database assertions.
 - The Placement office synthetic fixtures are documented in `scripts/dev-fixtures/README.md`.
 - Final merged-branch browser smoke verified the announcement inquiry flow on the main dev server and restored the main local database to its prior table-count baseline.

@@ -18,7 +18,7 @@ The [case queue](../../packages/core/src/modules/verification/persistence/prisma
 
 [The shared queue](../../apps/web/src/routes/%28auditor%29/auditor/queue/+page.server.ts) uses request submission time for waiting and assignment activity for release. The [hourly workflow](../../.github/workflows/verification-queue.yml) needs the migrated database and the `DATABASE_URL` repository secret. It writes in-app reminders and releases with the audit event. Run `bun packages/core/scripts/sweep-verification.ts` with the same environment for catch-up. Verify the deployed schedule after merge.
 
-[Queue integration tests](../../apps/web/test/integration/verification-queue.integration.test.ts) exercise the six sources with synthetic submissions. [Browser tests](../../apps/web/test/e2e/verification-queue.e2e.spec.ts) cover desktop and mobile claims. The legacy company registration upload supplies only the company name and industry. Future producers must supply safe location, organization, requirement and duplicate facts through `submitVerification`. Keep applicant feedback separate from internal notes. The combined reviewer, evidence versions and corrections remain open under 4.2.
+[Queue integration tests](../../apps/web/test/integration/verification-queue.integration.test.ts) exercise the six sources with synthetic submissions. [Browser tests](../../apps/web/test/e2e/verification-queue.e2e.spec.ts) cover desktop and mobile claims. The legacy company registration upload supplies only the company name and industry. Future producers must supply safe location, organization, requirement and duplicate facts through `submitVerification`. Keep applicant feedback separate from internal notes. The [registration workflow](../../apps/web/test/integration/verification-registration-workflow.integration.test.ts) and [evidence workflow](../../apps/web/test/integration/evidence.integration.test.ts) cover the combined reviewer, evidence versions and corrections under 4.2.
 
 ## Round 3 checks
 
@@ -52,5 +52,13 @@ Trace company views, reports, downloads and queue creation against the [isolatio
 ## Cross-role verification backlog
 
 Verify company_manager maps to the school Auditor. Test the last active Auditor guard, the three-day invitation window and queue access after activation. Confirm Admin reassignment cannot expose evidence or approve changes.
+
+## Company eligibility verification
+
+Phase 4 evidence is linked in [checklist item 4](../../IMPLEMENTATION_CHECKLIST.md). Three checks remain:
+
+- Reconcile [permission defaults](../../packages/core/src/modules/identity/domain/permissions.ts) with Adviser-owned MOA decisions and preview-only evidence access. The [file access integration](../../apps/web/test/integration/file-access.integration.test.ts) denies original business evidence downloads to Auditors, while the [legacy evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) still requests `document.download` and the defaults still grant `moa.decide`.
+- Consolidate the separate Auditor and student evidence preview endpoints before adding new preview consumers.
+- Keep school policy decisions on serious-rejection clearance, evidence alternatives and renewal exceptions separate from software delivery.
 
 See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).
