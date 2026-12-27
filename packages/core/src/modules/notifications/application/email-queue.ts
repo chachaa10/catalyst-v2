@@ -24,6 +24,7 @@ export type EmailDeliveryOutcome =
 export type EmailRetryClass = "invitation" | "notice";
 
 export interface EmailQueueServiceContract {
+  readonly prepareInterviewReminder: EmailQueueRepositoryContract["prepareInterviewReminder"];
   readonly acquireLock: RepositoryEffect<void>;
   readonly claimDueJobs: (input: {
     readonly dailyLimit?: number | undefined;
@@ -126,6 +127,7 @@ const positiveLimit = (limit: number) => Math.max(1, Math.floor(limit));
 
 export const createEmailQueue = (repository: EmailQueueRepositoryContract) =>
   ({
+    prepareInterviewReminder: repository.prepareInterviewReminder,
     acquireLock: repository.acquireLock,
     claimDueJobs: (input) =>
       Effect.gen(function* claimDueJobsEffect() {

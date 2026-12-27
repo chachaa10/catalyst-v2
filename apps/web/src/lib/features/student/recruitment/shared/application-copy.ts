@@ -55,7 +55,6 @@ const reapplyReasonCopy = new Map<string, string>([
   ["enrollment_required", "You must be enrolled in the active term."],
   ["ongoing_placement_exists", "You already hold an ongoing placement."],
   ["posting_closed", "The posting is closed."],
-  ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_program_mismatch", "This posting is for another program."],
   ["posting_taken_down", "The posting is unavailable."],
   ["posting_year_level_too_low", "This posting needs a higher year level."],
@@ -71,6 +70,19 @@ export const reapplyReasonLabelFor = (code: string) =>
 
 const offerBlockedCopy = new Map<string, string>([
   ["application_no_longer_open", "The application is no longer open."],
+  [
+    "company_review_missing",
+    "The company registration evidence is not yet reviewed.",
+  ],
+  ["company_review_open", "The company registration is still under review."],
+  [
+    "company_review_rejected",
+    "The company registration was rejected. Evidence must be corrected.",
+  ],
+  [
+    "company_review_returned",
+    "The company registration was returned for correction.",
+  ],
   ["company_suspended", "The school suspended recruitment for this company."],
   ["company_unavailable", "The company is no longer available."],
   ["company_vacant", "The company is not recruiting right now."],
@@ -79,12 +91,31 @@ const offerBlockedCopy = new Map<string, string>([
     "evidence_restricted",
     "The company needs to renew expired evidence before recruiting.",
   ],
+  [
+    "membership_inactive",
+    "An active company membership is needed to act for the company.",
+  ],
+  [
+    "representative_review_missing",
+    "The representative authority is not yet reviewed.",
+  ],
+  [
+    "representative_review_open",
+    "The representative authority is still under review.",
+  ],
+  [
+    "representative_review_rejected",
+    "The representative authority was rejected.",
+  ],
+  [
+    "representative_review_returned",
+    "The representative authority was returned for correction.",
+  ],
   ["enrollment_required", "You must be enrolled in the active term."],
   ["offer_expired", "The offer expired."],
   ["offer_no_longer_open", "The offer is not open."],
   ["ongoing_placement_exists", "You already hold an ongoing placement."],
   ["posting_archived", "The posting is no longer open."],
-  ["posting_no_free_slot", "The posting holds no free slot."],
   ["posting_not_open", "The posting is not open."],
   ["posting_program_mismatch", "This posting is for another program."],
   ["posting_taken_down", "The posting is unavailable."],
@@ -146,6 +177,12 @@ const applyBlockerCopy: Record<StudentApplyBlockerCode, ApplyBlockerCopy> = {
     message: "You have no adviser-signed endorsement letter on file yet.",
     nextStep:
       "Upload a PDF, JPG or PNG endorsement letter in step 2 or from your documents.",
+  },
+  missing_requirement: {
+    actionLabel: "Open documents",
+    message: "You have no supporting document on file for this posting yet.",
+    nextStep:
+      "Upload a PDF, JPG or PNG supporting document in step 2 or from your documents.",
   },
   missing_resume: {
     actionLabel: "Open documents",

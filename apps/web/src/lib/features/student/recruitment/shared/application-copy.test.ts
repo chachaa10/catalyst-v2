@@ -15,6 +15,7 @@ const blockerCodes = [
   "deadline_passed",
   "enrollment_required",
   "missing_endorsement",
+  "missing_requirement",
   "missing_resume",
   "no_slots",
   "ongoing_placement",
@@ -86,6 +87,13 @@ describe("application copy", () => {
         message: "You have no adviser-signed endorsement letter on file yet.",
         nextStep:
           "Upload a PDF, JPG or PNG endorsement letter in step 2 or from your documents.",
+      },
+      {
+        actionLabel: "Open documents",
+        message:
+          "You have no supporting document on file for this posting yet.",
+        nextStep:
+          "Upload a PDF, JPG or PNG supporting document in step 2 or from your documents.",
       },
       {
         actionLabel: "Open documents",

@@ -30,6 +30,33 @@ export const compareOffersHref = (offerIds: string[]) =>
     ? "/student/offers/compare"
     : `/student/offers/compare?offers=${encodeURIComponent(offerIds.join(","))}`;
 
+export const manilaDateTimeInputValue = (value: string | null | undefined) => {
+  if (value === null || value === undefined || value.length === 0) {
+    return "";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    timeZone: "Asia/Manila",
+    year: "numeric",
+  }).formatToParts(date);
+
+  const part = (type: string) =>
+    parts.find((entry) => entry.type === type)?.value ?? "00";
+
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+};
+
 export const offerPayLabel = (
   allowance: { label: string; period: string },
   centavos: number | null

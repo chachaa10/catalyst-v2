@@ -89,6 +89,19 @@ const seedCapacityScenario = async (db: Database) => {
     },
   });
 
+  await db.companyRepresentative.create({
+    data: {
+      companyId: company.id,
+      email: employer.email,
+      fullName: employer.name,
+      isAuthorizedRepresentative: true,
+      jobTitle: "Recruiter",
+      slug: "capacity-representative",
+      status: "active",
+      userId: employer.id,
+    },
+  });
+
   const posting = await db.posting.create({
     data: {
       availableSlots: 1,
@@ -170,7 +183,7 @@ const seedCapacityScenario = async (db: Database) => {
   };
 };
 
-describe("concurrent sendOffer capacity enforcement", () => {
+describe("concurrent sendOffer without slot reservation", () => {
   afterAll(async () => {
     await firstRuntime.dispose();
     await secondRuntime.dispose();
@@ -181,7 +194,7 @@ describe("concurrent sendOffer capacity enforcement", () => {
     ]);
   });
 
-  it("grants only one pending offer when two offers race for the last slot", async () => {
+  it("allows concurrent offers across applications while pending offers reserve zero slots", async () => {
     await truncateTestDatabase(seedClient);
     const seeded = await seedCapacityScenario(seedClient);
 
@@ -217,18 +230,67 @@ describe("concurrent sendOffer capacity enforcement", () => {
       )
     );
 
-    expect(outcomes.filter((outcome) => outcome.code === "ok")).toHaveLength(1);
-    expect(outcomes.filter((outcome) => outcome.code !== "ok")).toStrictEqual([
-      { code: "CONFLICT", message: "The posting holds no free slot." },
+    expect(outcomes).toStrictEqual([
+      { code: "ok", message: "" },
+      { code: "ok", message: "" },
     ]);
 
     const availability = await seedClient.$queryRaw<
-      { remaining_slots: number }[]
-    >`SELECT remaining_slots FROM vw_posting_availability WHERE slug = ${seeded.postingSlug}`;
+      { live_offer_count: number; remaining_slots: number }[]
+    >`SELECT live_offer_count, remaining_slots FROM vw_posting_availability WHERE slug = ${seeded.postingSlug}`;
 
-    expect(availability).toStrictEqual([{ remaining_slots: 0 }]);
+    expect(availability).toStrictEqual([
+      { live_offer_count: 2, remaining_slots: 1 },
+    ]);
     await expect(
       seedClient.offer.count({ where: { status: "pending" } })
+    ).resolves.toBe(2);
+  });
+
+  it("enforces one pending offer per application under a concurrent race", async () => {
+    await truncateTestDatabase(seedClient);
+    const seeded = await seedCapacityScenario(seedClient);
+
+    const outcomes = await Effect.runPromise(
+      Effect.all(
+        [
+          Effect.promise(
+            async () =>
+              await firstRuntime.runPromise(
+                outcomeOf(
+                  sendOffer({
+                    actor: seeded.actor,
+                    applicationId: seeded.applicationSlugs[0],
+                    responseDeadline: seeded.responseDeadline,
+                  })
+                )
+              )
+          ),
+          Effect.promise(
+            async () =>
+              await secondRuntime.runPromise(
+                outcomeOf(
+                  sendOffer({
+                    actor: seeded.actor,
+                    applicationId: seeded.applicationSlugs[0],
+                    responseDeadline: seeded.responseDeadline,
+                  })
+                )
+              )
+          ),
+        ],
+        { concurrency: "unbounded" }
+      )
+    );
+
+    expect(outcomes.filter((outcome) => outcome.code === "ok")).toHaveLength(1);
+    expect(outcomes.filter((outcome) => outcome.code !== "ok")).toStrictEqual([
+      { code: "CONFLICT", message: "The application holds an open offer." },
+    ]);
+    await expect(
+      seedClient.offer.count({
+        where: { application: { slug: seeded.applicationSlugs[0] } },
+      })
     ).resolves.toBe(1);
   });
 });

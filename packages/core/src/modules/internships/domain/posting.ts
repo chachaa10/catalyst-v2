@@ -4,6 +4,11 @@ import type {
   PostingTakedownStatus,
   WorkMode,
 } from "./posting-policy";
+import type {
+  AllowanceCategory,
+  PostingApplicationRequirement,
+  PostingBranchView,
+} from "./publication";
 
 export interface PostingRow {
   applicationCount: number;
@@ -32,6 +37,7 @@ export interface PostingRow {
   location: string;
   ojtStartYear: number;
   programCode: string;
+  scheduledAt?: string | null;
   slots: number;
   status: PostingStatus;
   takedownAt: string | null;
@@ -46,6 +52,30 @@ export interface PostingRow {
 }
 
 export interface PostingDetail extends PostingRow {
+  archiveReason?: string | null;
+  archivedAt?: string | null;
+  intakeCutoff?: string;
+  publication?:
+    | {
+        allowanceCategory: AllowanceCategory | null;
+        allowReapply: boolean;
+        applicationRequirements: readonly PostingApplicationRequirement[];
+        branches: readonly PostingBranchView[];
+        deadline: string;
+        department: string | null;
+        eligibleAllPrograms: boolean;
+        expectedStart: string;
+        failure: string | null;
+        programIds: readonly string[];
+        responsibilities: string | null;
+        skills: readonly {
+          name: string;
+          slug: string;
+          type: "required" | "preferred";
+        }[];
+        scheduledAt: string | null;
+      }
+    | undefined;
   closeReason: string | null;
   conditions: string | null;
   description: string;

@@ -32,8 +32,7 @@ const expireOffersInTransaction = async (
       slug: true,
     },
     where: {
-      application: { status: "offered" },
-      expiresAt: { lt: input.now },
+      expiresAt: { lte: input.now },
       status: "pending",
     },
   });
@@ -52,11 +51,13 @@ const expireOffersInTransaction = async (
     return Result.succeed([] satisfies ExpiredOfferRecord[]);
   }
 
+  const dueSlugs = due.map((row) => row.slug);
+
   await client.offer.updateMany({
     data: { respondedAt: input.now, status: "expired" },
     where: {
-      application: { status: "offered" },
-      expiresAt: { lt: input.now },
+      expiresAt: { lte: input.now },
+      slug: { in: dueSlugs },
       status: "pending",
     },
   });
@@ -67,6 +68,28 @@ const expireOffersInTransaction = async (
       status: "offered",
     },
   });
+  await client.offerExtensionRequest.updateMany({
+    data: {
+      decidedAt: input.now,
+      decisionReason: "Offer expired",
+      status: "superseded",
+    },
+    where: {
+      offer: { slug: { in: dueSlugs } },
+      status: "pending",
+    },
+  });
+  await Promise.all(
+    dueSlugs.map(
+      async (slug) =>
+        await client.job.deleteMany({
+          where: {
+            idempotencyKey: { startsWith: `offer-reminder:${slug}:` },
+            status: { in: ["pending", "retry", "failed"] },
+          },
+        })
+    )
+  );
 
   const records: ExpiredOfferRecord[] = due.map((row) => ({
     applicationId: row.application.slug,

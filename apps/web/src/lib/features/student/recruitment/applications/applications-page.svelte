@@ -5,8 +5,15 @@
 	import Briefcase01Icon from "@hugeicons/core-free-icons/Briefcase01Icon";
 	import Calendar03Icon from "@hugeicons/core-free-icons/Calendar03Icon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import { onMount } from "svelte";
+	import { invalidateAll } from "$app/navigation";
 
+	import {
+		actionDataOf,
+		actionDidSucceed,
+		actionErrorOf,
+		actionFieldErrorsOf,
+		isActionRecord,
+	} from "#lib/action-payload.ts";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -16,11 +23,8 @@
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import { cn } from "#lib/utils.js";
 
-	import type { ApplyDraft } from "#lib/features/student/recruitment/apply/draft-store.ts";
-	import {
-		clearApplyDraft,
-		listApplyDrafts
-	} from "#lib/features/student/recruitment/apply/draft-store.ts";
+	import type { StudentApplicationDraft } from "@catalyst-v2/core/applications";
+
 	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 	import type { ApplicationTab, ApplicationsPageData } from "./types.ts";
 	import {
@@ -41,26 +45,11 @@
 
 	let { data }: Props = $props();
 
-	let drafts = $state<ApplyDraft[]>([]);
+	const drafts = $derived(data.kind === "ready" ? data.drafts : []);
 	let discardOpen = $state(false);
-	let discardTarget = $state<ApplyDraft | null>(null);
-
-	const refreshDrafts = (ownerKey: string) => {
-		drafts = listApplyDrafts(ownerKey);
-	};
-
-	onMount(() => {
-		refreshDrafts(data.ownerKey);
-	});
-
-	$effect(() => {
-		const key = data.ownerKey;
-		const {tab} = data;
-
-		if (tab === "drafts" || tab === "all") {
-			refreshDrafts(key);
-		}
-	});
+	let discardTarget = $state<StudentApplicationDraft | null>(null);
+	let discardBusy = $state(false);
+	let discardError = $state<string | null>(null);
 
 	const nowMs = Date.now();
 
@@ -76,7 +65,7 @@
 		if (tab === "drafts") {
 			return {
 				actionLabel: "Explore internships",
-				description: "Start an application from an open internship. Drafts stay private on this device.",
+				description: "Start an application from an open internship. Drafts stay private to your account.",
 				href: "/student/postings",
 				title: "No saved drafts"
 			};
@@ -126,25 +115,55 @@
 		};
 	};
 
-	const beginDiscard = (draft: ApplyDraft) => {
+	const beginDiscard = (draft: StudentApplicationDraft) => {
 		discardTarget = draft;
+		discardError = null;
 		discardOpen = true;
 	};
 
-	const confirmDiscard = () => {
+	const confirmDiscard = async () => {
 		if (discardTarget === null) {
 			return;
 		}
 
-		clearApplyDraft(data.ownerKey, discardTarget.postingSlug);
-		refreshDrafts(data.ownerKey);
+		discardBusy = true;
+		discardError = null;
+		const formData = new FormData();
+		formData.set("postingId", discardTarget.postingSlug);
+
+		const response = await fetch(`${window.location.pathname}?/discardDraft`, {
+			method: "POST",
+			body: formData,
+			headers: { "x-sveltekit-action": "true" }
+		});
+
+		const rawPayload: unknown = await response.json().catch(() => null);
+		const payload = isActionRecord(rawPayload) ? rawPayload : undefined;
+		const actionData = actionDataOf(payload);
+		const failed = !response.ok || !actionDidSucceed(payload);
+
+		if (failed) {
+			discardBusy = false;
+			const fieldErrors = actionFieldErrorsOf(actionData);
+			discardError =
+				actionErrorOf(actionData) ??
+				Object.values(fieldErrors)[0] ??
+				"Could not discard the draft. Try again.";
+
+			return;
+		}
+
+		const {companyName} = discardTarget;
+		const role = discardTarget.postingTitle;
+		discardBusy = false;
+		discardOpen = false;
+		discardTarget = null;
+		await invalidateAll();
 		actionToast({
-			text: `${discardTarget.companyName} — ${discardTarget.role}. The saved draft was removed.`,
+			text: `${companyName} — ${role}. The saved draft was removed.`,
 			title: "Draft discarded",
 			tone: "success"
 		});
-		discardOpen = false;
-		discardTarget = null;
 	};
 
 	const readyItems = $derived(
@@ -158,7 +177,7 @@
 <div class="flex flex-col gap-5">
 	<PageHeader
 		title="My applications"
-		description="Track every attempt, interview, offer and next step. Drafts stay private on this device."
+		description="Track every attempt, interview, offer and next step. Drafts stay private to your account."
 	>
 		<Button href="/student/postings" variant="outline">
 			<HugeiconsIcon icon={Briefcase01Icon} data-icon="inline-start" aria-hidden="true" />
@@ -211,7 +230,7 @@
 							<div class="min-w-0 flex-1">
 								<p class="text-xs font-medium text-muted-foreground">{draft.companyName}</p>
 								<h2 class="mt-0.5 text-[17px] leading-snug font-semibold text-foreground">
-									{draft.role}
+									{draft.postingTitle}
 								</h2>
 								<p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
 									<span>Step {draft.step} of 3</span>
@@ -286,7 +305,7 @@
 								<span>{item.location}</span>
 							</p>
 							<p class="mt-1 text-xs text-muted-foreground">
-								Submitted {formatStudentDateTime(item.submittedAt)}
+								Attempt {item.attemptNumber} · Submitted {formatStudentDateTime(item.submittedAt)}
 							</p>
 						</div>
 						<div class="flex flex-col items-start gap-1.5 sm:items-end">
@@ -395,14 +414,17 @@
 			<AlertDialog.Title>Discard this draft?</AlertDialog.Title>
 			<AlertDialog.Description>
 				{#if discardTarget}
-					The saved step, message and document choices for {discardTarget.companyName} — {discardTarget.role} are removed. Uploaded files stay in your library.
+					The saved step, message and document choices for {discardTarget.companyName} — {discardTarget.postingTitle} are removed. Uploaded files stay in your library.
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
+		{#if discardError}
+			<p class="px-6 text-sm text-destructive" role="alert">{discardError}</p>
+		{/if}
 		<AlertDialog.Footer>
-			<AlertDialog.Cancel>Keep draft</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={confirmDiscard}>
-				Discard draft
+			<AlertDialog.Cancel disabled={discardBusy}>Keep draft</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" disabled={discardBusy} aria-busy={discardBusy} onclick={confirmDiscard}>
+				{discardBusy ? "Discarding draft…" : "Discard draft"}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

@@ -1,4 +1,6 @@
 import {
+  requestOfferExtension,
+  requestOfferExtensionSchema,
   respondOfferSchema,
   respondToOffer,
 } from "@catalyst-v2/core/applications";
@@ -13,8 +15,10 @@ import { requireStudent } from "#lib/server/student/session.server.ts";
 
 const labels = {
   acknowledged: "acknowledgment",
+  alternateBranchAcknowledged: "alternate location consent",
   offerId: "offer",
   reason: "reason",
+  requestedUntil: "requested deadline",
 } as const;
 
 const formText = (formData: FormData, key: string, fallback = "") => {
@@ -25,6 +29,16 @@ const formText = (formData: FormData, key: string, fallback = "") => {
 
 const pluralCount = (count: number, singular: string) =>
   `${count} ${count === 1 ? singular : `${singular}s`}`;
+
+const manilaDeadlineTextFor = (value: string) => {
+  const trimmed = value.trim();
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(trimmed)) {
+    return `${trimmed}:00+08:00`;
+  }
+
+  return trimmed;
+};
 
 type ActionInput = Pick<
   RequestEvent,
@@ -73,11 +87,10 @@ export const acceptOfferAction = async ({
   const offerId = params.offer ?? "";
   const acknowledged = formText(formData, "acknowledged") === "true";
 
-  const candidate = {
-    acknowledged,
-    offerId,
-    response: "accept" as const,
-  };
+  const alternateBranchAcknowledged =
+    formText(formData, "alternateBranchAcknowledged") === "true";
+
+  const values = { acknowledged, offerId, response: "accept" as const };
 
   if (!acknowledged) {
     const message =
@@ -86,15 +99,24 @@ export const acceptOfferAction = async ({
     return fail(400, {
       error: message,
       fieldErrors: { acknowledged: message },
-      values: candidate,
+      values,
     });
   }
 
-  const decoded = await decodeWith(respondOfferSchema, {
-    acknowledged: true,
-    offerId: candidate.offerId,
-    response: candidate.response,
-  });
+  const decodedCandidate = alternateBranchAcknowledged
+    ? {
+        acknowledged: true as const,
+        alternateBranchAcknowledged: true as const,
+        offerId,
+        response: "accept" as const,
+      }
+    : {
+        acknowledged: true as const,
+        offerId,
+        response: "accept" as const,
+      };
+
+  const decoded = await decodeWith(respondOfferSchema, decodedCandidate);
 
   if (!decoded.ok) {
     return decoded.response;
@@ -104,13 +126,15 @@ export const acceptOfferAction = async ({
     respondToOffer({
       acknowledged: true,
       actor,
+      alternateBranchAcknowledged:
+        decoded.value.alternateBranchAcknowledged === true,
       offerId: decoded.value.offerId,
       response: "accept",
     })
   );
 
   if (!result.ok) {
-    return failureResponse(result.error, candidate);
+    return failureResponse(result.error, values);
   }
 
   const { confirmation } = result.value;
@@ -118,7 +142,7 @@ export const acceptOfferAction = async ({
   if (confirmation === null) {
     return fail(500, {
       error: "The placement confirmation is missing. Try again.",
-      values: candidate,
+      values,
     });
   }
 
@@ -192,4 +216,56 @@ export const declineOfferAction = async ({
     303,
     `/student/applications/${result.value.application.applicationId}`
   );
+};
+
+export const requestOfferExtensionAction = async ({
+  cookies,
+  locals,
+  params,
+  request,
+}: ActionInput) => {
+  const actor = await requireStudent(locals);
+  const formData = await request.formData();
+  const offerId = params.offer ?? "";
+  const requestedUntilValue = formText(formData, "requestedUntil");
+
+  const candidate = {
+    offerId,
+    reason: formText(formData, "reason"),
+    requestedUntil: manilaDeadlineTextFor(requestedUntilValue),
+  };
+
+  const decoded = await decodeWith(requestOfferExtensionSchema, candidate);
+
+  if (!decoded.ok) {
+    return decoded.response;
+  }
+
+  const result = await runServerEffect(
+    requestOfferExtension({
+      actor,
+      offerId: decoded.value.offerId,
+      reason: decoded.value.reason ?? null,
+      requestedUntil: decoded.value.requestedUntil,
+    })
+  );
+
+  if (!result.ok) {
+    return failureResponse(result.error, candidate);
+  }
+
+  setStudentFlash(
+    cookies,
+    `Extension requested until ${decoded.value.requestedUntil}. The current deadline stays in force until the employer approves the request before it expires.`,
+    {
+      link: {
+        href: `/student/offers/${decoded.value.offerId}`,
+        label: "View offer",
+      },
+      title: "Extension requested",
+      tone: "success",
+    }
+  );
+
+  return redirect(303, `/student/offers/${decoded.value.offerId}`);
 };

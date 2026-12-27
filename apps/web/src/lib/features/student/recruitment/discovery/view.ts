@@ -26,8 +26,7 @@ export const sortOptions: readonly { label: string; value: DiscoverySort }[] = [
   { label: "Best match", value: "match" },
   { label: "Newest", value: "newest" },
   { label: "Closing soon", value: "closing" },
-  { label: "Available slots", value: "slots" },
-  { label: "Highest allowance", value: "allowance" },
+  { label: "Accepting locations", value: "slots" },
 ];
 
 export const allowanceOptions: readonly {
@@ -193,10 +192,7 @@ export const buildPostingsQuery = (state: BrowseLinkState) => {
   appendSkillQueryValues(params, state.skills);
   setFilterQueryValue(params, "industry", state.industry);
   setNotDefaultQueryValue(params, "allowance", state.allowance, "all");
-  setNotDefaultQueryValue(params, "schedule", state.schedule, "all");
   setNotDefaultQueryValue(params, "closing", state.closing, "any");
-  setNonEmptyQueryValue(params, "startFrom", state.startFrom);
-  setNonEmptyQueryValue(params, "startTo", state.startTo);
   setNotDefaultQueryValue(params, "eligibility", state.eligibility, "all");
   setQueryValue(params, "sort", state.sort);
   setPageQueryValue(params, state.page);

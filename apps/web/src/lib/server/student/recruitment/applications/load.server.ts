@@ -1,10 +1,11 @@
 import {
   getStudentApplicationDetail,
-  getStudentPublicKey,
+  listStudentApplicationDrafts,
   listStudentApplications,
 } from "@catalyst-v2/core/applications";
 import type {
   StudentApplicationDetail,
+  StudentApplicationDraft,
   StudentApplicationListItem,
 } from "@catalyst-v2/core/applications";
 import { error } from "@sveltejs/kit";
@@ -45,14 +46,13 @@ export type ApplicationsPageData =
   | {
       kind: "error";
       message: string;
-      ownerKey: string;
       tab: ApplicationTab;
     }
   | {
       counts: ApplicationsCounts;
+      drafts: StudentApplicationDraft[];
       items: StudentApplicationListItem[];
       kind: "ready";
-      ownerKey: string;
       tab: ApplicationTab;
     };
 
@@ -120,25 +120,24 @@ export const loadApplicationsPageData = async (
 ) => {
   const actor = await requireStudent(locals);
   const tab = parseTab(url.searchParams.get("tab"));
-  const ownerKeyResult = await runServerEffect(getStudentPublicKey({ actor }));
 
-  if (!ownerKeyResult.ok) {
+  const [draftsResult, result] = await Promise.all([
+    runServerEffect(listStudentApplicationDrafts({ actor })),
+    runServerEffect(listStudentApplications({ actor })),
+  ]);
+
+  if (!draftsResult.ok) {
     return {
       kind: "error",
-      message: diagnose(ownerKeyResult.error).message,
-      ownerKey: "",
+      message: diagnose(draftsResult.error).message,
       tab,
     } satisfies ApplicationsPageData;
   }
-
-  const ownerKey = ownerKeyResult.value;
-  const result = await runServerEffect(listStudentApplications({ actor }));
 
   if (!result.ok) {
     return {
       kind: "error",
       message: diagnose(result.error).message,
-      ownerKey,
       tab,
     } satisfies ApplicationsPageData;
   }
@@ -147,9 +146,9 @@ export const loadApplicationsPageData = async (
 
   return {
     counts: countsFor(items),
+    drafts: draftsResult.value,
     items,
     kind: "ready",
-    ownerKey,
     tab,
   } satisfies ApplicationsPageData;
 };

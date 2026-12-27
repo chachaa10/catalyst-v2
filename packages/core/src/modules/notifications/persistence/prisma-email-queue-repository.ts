@@ -1,10 +1,12 @@
 import { Prisma } from "@catalyst-v2/db/generated";
 import type {
   EmailQueueClaimInput,
+  EmailQueueJobRecord,
   EmailQueueOutcomeInput,
   EmailQueueReleaseInput,
   EmailQueueRepositoryContract,
 } from "@core/modules/notifications/application/ports/email-queue-repository";
+import { noticeContentOf } from "@core/modules/notifications/domain/notification";
 import {
   authenticationEmailSubjectTypes,
   dailyBulkLimitFromSetting,
@@ -12,13 +14,15 @@ import {
   philippineDayStart,
   routineNoticeTemplates,
 } from "@core/shared/email-queue";
+import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import type { Result } from "effect";
-import { Effect, Schema } from "effect";
+import { Effect, Schema, Option } from "effect";
 
+import { applicationConversationAccessForActor } from "./inbox-prisma-repository";
 import { asNotificationError } from "./persistence-errors";
 
 type NotificationDatabaseReason = Parameters<typeof asNotificationError>[1];
@@ -404,8 +408,123 @@ const resolveDailyLimitImpl = (db: DatabaseClient, override?: number) => {
   });
 };
 
+const reminderPayload = Schema.Struct({
+  recipientUserId: Schema.String,
+  roundSlug: Schema.String,
+  scheduleVersion: Schema.Finite,
+  template: Schema.Literals([
+    "student_interview_reminder",
+    "representative_interview_reminder",
+  ]),
+  variables: Schema.Record(Schema.String, Schema.String),
+});
+
+const reminderIdentity = (job: EmailQueueJobRecord) => {
+  const decoded = Schema.decodeUnknownOption(reminderPayload)(job.payload);
+
+  if (
+    Option.isNone(decoded) ||
+    job.subjectSlug === null ||
+    job.subjectType !== "application"
+  ) {
+    return null;
+  }
+
+  const payload = decoded.value;
+  const recipientId = toBigIntId(payload.recipientUserId);
+
+  if (recipientId === null) {
+    return null;
+  }
+
+  return { recipientId, payload, applicationSlug: job.subjectSlug };
+};
+
+const prepareReminder = async (
+  db: DatabaseClient,
+  job: EmailQueueJobRecord,
+  now: Date
+) => {
+  const identity = reminderIdentity(job);
+
+  if (identity === null) {
+    return null;
+  }
+
+  const { recipientId, payload, applicationSlug } = identity;
+
+  const round = await db.interviewRound.findFirst({
+    where: {
+      slug: payload.roundSlug,
+      scheduleVersion: payload.scheduleVersion,
+      applicationId: job.subjectId,
+      application: { slug: applicationSlug },
+      startsAt: { gt: now },
+      cancelledAt: null,
+      attendanceOutcome: null,
+    },
+    select: { startsAt: true },
+  });
+
+  if (
+    round === null ||
+    round.startsAt.toISOString() !== payload.variables["scheduledAt"]
+  ) {
+    return null;
+  }
+
+  const access = await applicationConversationAccessForActor(db, {
+    actorId: payload.recipientUserId,
+    applicationSlug,
+  });
+
+  if (access?.authorized !== true) {
+    return null;
+  }
+
+  const recipient = await db.user.findFirst({
+    where: {
+      id: recipientId,
+      role:
+        payload.template === "student_interview_reminder"
+          ? "student"
+          : "company_representative",
+      status: "active",
+      archivedAt: null,
+      banned: { not: true },
+    },
+    select: { email: true },
+  });
+
+  if (recipient === null) {
+    return null;
+  }
+
+  const slug = `interview-reminder-${String(job.id)}`;
+  await db.notification.upsert({
+    where: { slug },
+    update: {},
+    create: {
+      ...noticeContentOf(payload),
+      slug,
+      recipientId,
+      subjectSlug: applicationSlug,
+      subjectType: "application",
+    },
+  });
+
+  return recipient.email;
+};
+
 export const createPrismaEmailQueueRepository = () =>
   ({
+    prepareInterviewReminder: (job, now) =>
+      withActiveDatabase((db) =>
+        dbCall(
+          "read_notice_queue",
+          async () => await prepareReminder(db, job, now)
+        )
+      ),
     acquireLock: withActiveDatabase((db) =>
       dbCall("read_notice_queue", async () => {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-email-queue'))`;

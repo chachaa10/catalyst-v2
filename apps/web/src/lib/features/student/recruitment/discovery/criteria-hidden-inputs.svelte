@@ -15,11 +15,11 @@
 <input type="hidden" name="location" value={criteria.location} />
 <input type="hidden" name="program" value={criteria.program} />
 <input type="hidden" name="q" value={criteria.q} />
-<input type="hidden" name="schedule" value={criteria.schedule} />
+
 {#each criteria.skills as skill (skill)}
 	<input type="hidden" name="skills" value={skill} />
 {/each}
 <input type="hidden" name="sort" value={criteria.sort} />
-<input type="hidden" name="startFrom" value={criteria.startFrom} />
-<input type="hidden" name="startTo" value={criteria.startTo} />
+
+
 <input type="hidden" name="tab" value={criteria.tab} />

@@ -1,3 +1,4 @@
+import { closeRecruitmentForPlacement } from "@core/modules/applications/applications.public";
 import type {
   CompanyMode,
   DuplicateMatch,
@@ -26,7 +27,7 @@ import {
 } from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { Effect, Predicate } from "effect";
+import { DateTime, Effect, Predicate } from "effect";
 
 import {
   placementConflictError,
@@ -195,6 +196,7 @@ export interface ExternalRequestDetailView {
   readonly companyStatus: string;
   readonly companyWebsite: string | null;
   readonly competingApplications: readonly {
+    interviews: readonly string[];
     readonly companyName: string;
     readonly positionTitle: string;
     readonly slug: string;
@@ -1390,6 +1392,66 @@ export const createExternalRegistrationServiceWith = (
         );
       }),
 
+    reviews: (actor: Actor) =>
+      Effect.gen(function* reviews() {
+        if (actor.role !== "adviser") {
+          return yield* placementForbiddenError("queue_adviser_only");
+        }
+
+        const rows = yield* repo.reviews(actor.userId);
+
+        return rows.map(
+          ({
+            slug,
+            student,
+            company,
+            positionTitle,
+            supervisor,
+            contact,
+            location,
+            schedule,
+            proof,
+          }) => ({
+            slug,
+            student,
+            company,
+            positionTitle,
+            supervisor,
+            contact,
+            location,
+            schedule,
+            proof,
+          })
+        );
+      }),
+    reviewProof: (actor: Actor, slug: string) =>
+      Effect.gen(function* reviewProof() {
+        if (actor.role !== "adviser") {
+          return yield* placementForbiddenError("queue_adviser_only");
+        }
+
+        const [row] = yield* repo.reviews(actor.userId, slug);
+
+        if (!row) {
+          return yield* placementNotFoundError("file");
+        }
+
+        return { storageKey: row.storageKey, fileName: row.proof };
+      }),
+    approveRequest: (input: { actor: Actor; requestId: string }) =>
+      Effect.gen(function* approveRequest() {
+        if (input.actor.role !== "adviser") {
+          return yield* placementForbiddenError("queue_adviser_only");
+        }
+
+        return yield* commitPlacementWrite(
+          "submit_registration",
+          repo.approveRequest({
+            actor: input.actor,
+            requestSlug: input.requestId,
+          })
+        );
+      }),
     confirmPlacement: (input: {
       acknowledged: boolean;
       actor: Actor;
@@ -1406,9 +1468,30 @@ export const createExternalRegistrationServiceWith = (
 
         return yield* commitPlacementWrite(
           "confirm_external_placement",
-          repo.confirmPlacement({
-            actor: input.actor,
-            requestSlug: input.requestId,
+          Effect.gen(function* confirmAndCloseRecruitment() {
+            const outcome = yield* repo.confirmPlacement({
+              actor: input.actor,
+              requestSlug: input.requestId,
+            });
+
+            const closed = yield* closeRecruitmentForPlacement({
+              studentId: BigInt(input.actor.userId),
+              now: yield* DateTime.nowAsDate,
+            }).pipe(
+              Effect.mapError((cause) =>
+                placementDatabaseError("confirm_external_placement", cause)
+              )
+            );
+
+            return {
+              ...outcome,
+              value: { ...outcome.value, ...closed },
+              auditEvents: outcome.auditEvents.map((event) =>
+                event.action === "external.confirm"
+                  ? { ...event, metadata: { ...event.metadata, ...closed } }
+                  : event
+              ),
+            };
           })
         );
       }),

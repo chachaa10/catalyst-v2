@@ -1,0 +1,20 @@
+name: Recruitment posting jobs
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: recruitment-posting-jobs
+jobs:
+  sweep:
+    runs-on: self-hosted
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run db:generate
+      - run: bun packages/core/scripts/sweep-recruitment.ts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

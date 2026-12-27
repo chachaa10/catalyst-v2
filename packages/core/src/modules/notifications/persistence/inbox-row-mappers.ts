@@ -18,6 +18,7 @@ const isoOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString();
 
 export interface InboxAudienceUserRow {
+  email: string;
   id: bigint;
   name: string | null;
   role: string;
@@ -32,6 +33,7 @@ export const inboxAudienceOf = (userInput: InboxAudienceUserRow | null) => {
     decodeRowResult(inboxAudienceUserRowSchema, userInput),
     (user) =>
       ({
+        email: user.email,
         name: user.name ?? "Staff member",
         role: user.role,
         userId: String(user.id),

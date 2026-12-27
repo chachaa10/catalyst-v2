@@ -274,6 +274,19 @@ export const mapStudentFailure = (error: StudentError) => {
 };
 
 const internshipValidationCopy: Record<InternshipValidationReason, string> = {
+  choose_distinct_registered_locations:
+    "Choose distinct locations registered to this company and enter a positive target for each.",
+  choose_an_allowance_category: "Choose an allowance classification.",
+  choose_approved_application_requirements:
+    "Choose only approved application requirements.",
+  choose_distinct_posting_skills:
+    "Choose each active skill once, as required or preferred.",
+  choose_company_programs:
+    "Choose at least one active school program or allow all programs.",
+  enter_a_future_publication_time:
+    "Choose a future publication time on or before the application deadline.",
+  enter_posting_responsibilities:
+    "Describe the responsibilities for this internship.",
   choose_a_review_decision: "Choose a review decision.",
   choose_a_valid_takedown_category: "Choose a valid takedown category.",
   choose_the_company_for_the_posting: "Choose the company for the posting.",
@@ -284,6 +297,8 @@ const internshipValidationCopy: Record<InternshipValidationReason, string> = {
   enter_a_valid_date: "Enter a valid date.",
   enter_one_slot_or_more: "Enter one slot or more.",
   enter_the_work_location: "Enter the work location.",
+  keep_the_archive_reason_to_500_characters_or_fewer:
+    "Keep the archive reason to 500 characters or fewer.",
   keep_the_review_note_to_2000_characters_or_fewer:
     "Keep the review note to 2000 characters or fewer.",
   keep_the_takedown_explanation_to_2000_characters_or_fewer:
@@ -345,7 +360,15 @@ const internshipForbiddenCopy: Record<InternshipForbiddenReason, string> = {
 };
 
 const internshipConflictCopy: Record<InternshipConflictReason, string> = {
+  published_posting_terms_are_locked:
+    "Duplicate this posting to change its published terms. You can correct the description or extend the application deadline here.",
+  cancel_scheduled_publication_first:
+    "Cancel the scheduled publication before continuing.",
+  only_independent_drafts_can_be_deleted:
+    "Only drafts without applications, placements or saved references can be deleted.",
   a_closed_posting_does_not_change: "A closed posting does not change.",
+  reached_target_requires_override:
+    "This location reached its target. Choose Reopen above target to continue accepting applications.",
   a_posting_reopens_before_its_deadline_while_the_term_is_active:
     "A posting reopens before its deadline while the term is active.",
   close_the_posting_and_open_a_new_one_after_the_first_application:
@@ -361,6 +384,9 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
     "The posting correction is already approved for republication.",
   posting_correction_under_review:
     "The posting correction is under Auditor review.",
+  posting_has_unresolved_applications:
+    "Resolve every remaining application one at a time before archiving.",
+  posting_not_closed: "Only a closed posting can be archived.",
   posting_not_taken_down: "The posting is not under a takedown.",
   posting_takedown_review_not_pending:
     "The posting has no correction waiting for Auditor review.",
@@ -368,6 +394,8 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
     "The posting takedown review is already pending.",
   posting_takedown_review_required:
     "The posting needs Auditor review before republication.",
+  publish_failed_schedule_manually:
+    "Review the draft and publish it manually after a failed schedule.",
   representative_vacant:
     "The company has no active representative. Recruitment is paused until a successor is approved.",
   takedown_review_required:
@@ -381,6 +409,7 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
 
 const internshipDatabaseCopy: Record<InternshipDatabaseReason, string> = {
   authorize: "Could not read the permissions.",
+  could_not_archive_the_posting: "Could not archive the posting.",
   could_not_close_the_posting: "Could not close the posting.",
   could_not_create_the_posting: "Could not create the posting.",
   could_not_delete_the_search: "Could not delete the search.",

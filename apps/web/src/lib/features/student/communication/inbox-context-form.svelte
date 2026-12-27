@@ -10,11 +10,12 @@
 	import type { InboxContextData } from "./types.ts";
 
 	interface Props {
+		basePath?: string;
 		context: InboxContextData;
 		filters: InboxFilterState;
 	}
 
-	let { context, filters }: Props = $props();
+	let { basePath = "/student/inbox", context, filters }: Props = $props();
 
 	let busy = $state(false);
 	const resuming = $derived(context.existingThreadSlug !== null);
@@ -26,7 +27,7 @@
 
 <form
 	method="POST"
-	action="/student/inbox?/start"
+	action={`${basePath}?/start`}
 	novalidate
 	use:enhance={() => {
 		busy = true;

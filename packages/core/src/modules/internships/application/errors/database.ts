@@ -2,6 +2,7 @@ import { Data } from "effect";
 
 export type InternshipDatabaseReason =
   | "authorize"
+  | "could_not_archive_the_posting"
   | "could_not_close_the_posting"
   | "could_not_create_the_posting"
   | "could_not_delete_the_search"

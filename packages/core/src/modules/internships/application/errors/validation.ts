@@ -1,6 +1,13 @@
 import { Data } from "effect";
 
 export type InternshipValidationReason =
+  | "choose_distinct_registered_locations"
+  | "choose_an_allowance_category"
+  | "choose_approved_application_requirements"
+  | "choose_company_programs"
+  | "choose_distinct_posting_skills"
+  | "enter_a_future_publication_time"
+  | "enter_posting_responsibilities"
   | "choose_a_review_decision"
   | "choose_a_valid_takedown_category"
   | "choose_the_company_for_the_posting"
@@ -10,6 +17,7 @@ export type InternshipValidationReason =
   | "enter_a_valid_date"
   | "enter_one_slot_or_more"
   | "enter_the_work_location"
+  | "keep_the_archive_reason_to_500_characters_or_fewer"
   | "keep_the_review_note_to_2000_characters_or_fewer"
   | "keep_the_takedown_explanation_to_2000_characters_or_fewer"
   | "sign_in_to_save_bookmarks"

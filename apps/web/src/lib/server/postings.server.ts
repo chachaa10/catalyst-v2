@@ -88,3 +88,54 @@ export const postingFormValues = (posting: PostingDetail) => {
     workMode: posting.workMode,
   } satisfies PostingFormValues;
 };
+
+export const parsePublicationForm = (body: FormData) => ({
+  allowanceCategory: textOf(body, "allowanceCategory") || null,
+  allowReapply: body.has("allowReapply"),
+  applicationRequirements: body.getAll("requirement").flatMap((value) => {
+    if (value instanceof File) {
+      return [];
+    }
+
+    const trimmed = value.trim();
+
+    return trimmed.length > 0 ? [trimmed] : [];
+  }),
+  branches: [...body.entries()].flatMap(([name, value]) =>
+    name.startsWith("target-") &&
+    !(value instanceof File) &&
+    value.trim() !== ""
+      ? [{ locationId: name.slice(7), target: value.trim() }]
+      : []
+  ),
+  deadline: textOf(body, "deadline"),
+  department: textOf(body, "department"),
+  description: textOf(body, "description"),
+  eligibleAllPrograms: body.has("eligibleAllPrograms"),
+  expectedStart: textOf(body, "expectedStart"),
+  programIds: body.getAll("programId"),
+  qualifications: textOf(body, "qualifications"),
+  responsibilities: textOf(body, "responsibilities"),
+  skills: [...body.entries()].flatMap(([name, value]) =>
+    name.startsWith("skill-") && value !== ""
+      ? [{ slug: name.slice(6), type: value }]
+      : []
+  ),
+  title: textOf(body, "title"),
+});
+
+export const postingDraftSeed = (title: string) => ({
+  allowanceCategory: null,
+  allowReapply: true,
+  applicationRequirements: [],
+  branches: [],
+  deadline: "",
+  department: "",
+  description: "",
+  eligibleAllPrograms: false,
+  expectedStart: "",
+  programIds: [],
+  qualifications: "",
+  responsibilities: "",
+  title,
+});

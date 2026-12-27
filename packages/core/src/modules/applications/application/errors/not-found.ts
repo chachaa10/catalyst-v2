@@ -7,7 +7,9 @@ export type ApplicationNotFoundReason =
   | "document"
   | "student_account"
   | "student_profile"
-  | "student_record_scope";
+  | "student_record_scope"
+  | "interview"
+  | "interview_reschedule_request";
 
 export class ApplicationNotFoundError extends Data.TaggedError(
   "ApplicationNotFoundError"

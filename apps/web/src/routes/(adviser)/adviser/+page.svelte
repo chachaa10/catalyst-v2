@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import { enhance } from "$app/forms";
 	import ClipboardCheckIcon from "@hugeicons/core-free-icons/ClipboardCheckIcon";
 	import InboxIcon from "@hugeicons/core-free-icons/InboxIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
@@ -13,13 +15,15 @@
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 	import { formatHomeDate } from "#lib/features/role-home/role-home.ts";
 
-	import type { PageData } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
 	interface Props {
 		data: PageData;
+		form: ActionData;
 	}
 
-	let { data }: Props = $props();
+	let { data, form }: Props = $props();
+	let busy = $state(false);
 
 	const shownWar = $derived(
 		data.summary.kind === "ready" ? data.summary.value.war.slice(0, 5) : []
@@ -37,12 +41,49 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={InboxIcon}>
+	{#if form?.message}
+		<p role="alert">{form.message}</p>
+	{/if}
+	{#if form?.approved}
+		<p role="status">{form.approved} approved. The student can now confirm the placement.</p>
+	{/if}
+	{#if data.reviews === null}
+		<p role="alert">External requests could not be loaded.</p>
+	{:else if data.reviews.length}
+		<section class="flex flex-col gap-3">
+			<h2 class="text-lg font-semibold">External placement reviews</h2>
+			{#each data.reviews as review (review.slug)}
+				<Card>
+					<CardContent class="flex flex-col gap-2 text-sm">
+						<h3 class="font-medium">{review.student} · {review.positionTitle} at {review.company}</h3>
+						<p>{review.location} · {review.schedule}</p>
+						<p>Supervisor · {review.supervisor} · {review.contact}</p>
+						<Button variant="link" class="self-start px-0" href={`/adviser/external/${review.slug}/proof`}>
+							Download acceptance evidence · {review.proof}
+						</Button>
+						<form method="POST" action="?/approveExternal" use:enhance={() => {
+							busy = true;
+							return async ({ update }) => {
+								busy = false;
+								await update();
+							};
+						}}>
+							<input type="hidden" name="requestId" value={review.slug} />
+							<Button type="submit" disabled={busy} aria-busy={busy}>
+								{busy ? "Approving…" : "Approve evidence and supervision"}
+							</Button>
+						</form>
+					</CardContent>
+				</Card>
+			{/each}
+		</section>
+	{/if}
 	{#if data.summary.kind === "error"}
 		<HomeError message={data.summary.message} />
 	{:else if data.summary.kind === "empty"}
 		<HomeEmpty
 			icon={ClipboardCheckIcon}
-			title="Nothing waiting for review"
+			title="No reports waiting for review"
 			text="No weekly reports or narrative reports are waiting for your decision. New submissions will appear here. Contact the student or the school office if you expected a report."
 		/>
 	{:else}

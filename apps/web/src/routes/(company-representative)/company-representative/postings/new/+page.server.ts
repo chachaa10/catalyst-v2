@@ -1,68 +1,68 @@
+import { resolve } from "$app/paths";
 import {
-  createPosting,
-  listPostingPrograms,
+  publicationDraftSchema,
+  savePublicationDraft,
 } from "@catalyst-v2/core/internships";
-import { error, fail } from "@sveltejs/kit";
+import { fail, redirect } from "@sveltejs/kit";
+import { Effect, Schema } from "effect";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { textOf } from "#lib/server/admin-load.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
-import {
-  emptyPostingFormValues,
-  parsePostingForm,
-} from "#lib/server/postings.server.ts";
+import { setPostingFlash } from "#lib/server/flash.server.ts";
+import { postingDraftSeed } from "#lib/server/postings.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
-  const { actor, account } = await loadRoleHome(
+  const { account } = await loadRoleHome(
     locals.session,
     "company_representative"
   );
 
-  const result = await runServerEffect(listPostingPrograms({ actor }));
-
-  if (!result.ok) {
-    const failure = diagnose(result.error);
-
-    error(failure.status ?? 500, failure.message);
-  }
-
-  return {
-    account,
-    programs: result.value,
-    values: emptyPostingFormValues(result.value),
-  };
+  return { account };
 }) satisfies PageServerLoad;
 
 export const actions = {
-  default: async ({ locals, request }) => {
+  start: async ({ cookies, locals, request }) => {
     const { actor } = await loadRoleHome(
       locals.session,
       "company_representative"
     );
 
     const body = await request.formData();
+    const title = textOf(body, "title");
 
     const result = await runServerEffect(
-      createPosting({ actor, input: parsePostingForm(body) })
+      Schema.decodeEffect(publicationDraftSchema)(postingDraftSeed(title)).pipe(
+        Effect.flatMap((draft) => savePublicationDraft({ actor, draft }))
+      )
     );
 
     if (!result.ok) {
-      console.error(result.error);
-
       const failure = diagnose(result.error);
 
       return fail(failure.status ?? 500, {
         error: failure.message,
         fieldErrors: failure.fieldErrors ?? {},
+        title,
       });
     }
 
-    return {
-      message: `Draft posting created: ${result.value.title}. Open the posting to publish it directly.`,
-      ok: true,
-      postingId: result.value.id,
-    };
+    const path = resolve(
+      "/(company-representative)/company-representative/postings/[posting]",
+      {
+        posting: result.value.id,
+      }
+    );
+
+    setPostingFlash(
+      cookies,
+      `${result.value.title || "Untitled internship"} is a private draft.`,
+      "Draft created"
+    );
+
+    return redirect(303, path);
   },
 } satisfies Actions;

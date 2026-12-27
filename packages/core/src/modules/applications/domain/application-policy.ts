@@ -12,6 +12,39 @@ export const applicationStatuses = [
 
 export type ApplicationStatus = (typeof applicationStatuses)[number];
 
+export const applicationOutcomes = [
+  "submitted",
+  "under_review",
+  "shortlisted",
+  "offered",
+  "offer_accepted",
+  "offer_declined",
+  "rejected",
+  "withdrawn",
+  "closed",
+  "expired",
+] as const;
+
+export type ApplicationOutcome = (typeof applicationOutcomes)[number];
+
+export const revokedEmployerAccessOutcomes: readonly ApplicationOutcome[] = [
+  "rejected",
+  "withdrawn",
+  "closed",
+];
+
+export const employerAccessRevoked = (outcome: ApplicationOutcome) =>
+  revokedEmployerAccessOutcomes.includes(outcome);
+
+export const employerBulkReviewStatuses = [
+  "under_review",
+  "shortlisted",
+  "rejected",
+] as const;
+
+export type EmployerBulkReviewStatus =
+  (typeof employerBulkReviewStatuses)[number];
+
 export const offerStatuses = [
   "open",
   "accepted",
@@ -25,6 +58,45 @@ export type OfferStatus = (typeof offerStatuses)[number];
 export const interviewModes = ["onsite", "phone", "video"] as const;
 
 export type InterviewMode = (typeof interviewModes)[number];
+
+export const interviewAttendanceOutcomes = ["completed", "absent"] as const;
+
+export type InterviewAttendanceOutcome =
+  (typeof interviewAttendanceOutcomes)[number];
+
+export const interviewRescheduleStatuses = [
+  "pending",
+  "approved",
+  "alternative_proposed",
+  "declined",
+  "withdrawn",
+  "cancelled",
+] as const;
+
+export type InterviewRescheduleStatus =
+  (typeof interviewRescheduleStatuses)[number];
+
+export const interviewCancellationKinds = [
+  "withdrawal",
+  "rejection",
+  "competing_closure",
+  "takedown",
+  "vacancy",
+  "representative",
+] as const;
+
+export type InterviewCancellationKind =
+  (typeof interviewCancellationKinds)[number];
+
+export const defaultInterviewDurationMinutes = 30;
+export const minInterviewDurationMinutes = 5;
+export const maxInterviewDurationMinutes = 480;
+export const interviewReminderLeadMinutes = [1440, 60] as const;
+export const interviewTitleMaxLength = 160;
+export const interviewInstructionsMaxLength = 2000;
+export const interviewLocationMaxLength = 300;
+export const interviewPhoneContactMaxLength = 80;
+export const interviewVideoLinkMaxLength = 500;
 
 export const activeApplicationStatuses: readonly ApplicationStatus[] = [
   "submitted",
@@ -125,7 +197,7 @@ export const offerIsExpired = (
   offer: { responseDeadline: Date; status: OfferStatus },
   now: Date = new Date()
 ) =>
-  offer.status === "open" && offer.responseDeadline.getTime() < now.getTime();
+  offer.status === "open" && now.getTime() >= offer.responseDeadline.getTime();
 
 interface ExpirableOffer {
   applicationStatus: ApplicationStatus;
@@ -136,7 +208,7 @@ interface ExpirableOffer {
 
 export const isExpiredOffer = (offer: ExpirableOffer, now: Date) =>
   offer.offerStatus === "open" &&
-  offer.responseDeadline.getTime() < now.getTime() &&
+  now.getTime() >= offer.responseDeadline.getTime() &&
   offer.applicationStatus === "offered";
 
 export const statusAfterExpiry = (status: ApplicationStatus) =>

@@ -11,10 +11,24 @@ import {
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   closePosting,
+  correctPublishedPosting,
   createPosting,
+  deletePostingDraft,
+  defaultDiscoveryCriteria,
+  discoverPostings,
+  duplicatePosting,
+  runScheduledPostingPublications,
+  savePublicationDraft,
+  schedulePostingPublication,
   getPosting,
+  getDiscoveryPosting,
+  getVerifiedCompanyProfile,
+  listSavedBookmarks,
   listPostings,
   publishPosting,
+  reopenPosting,
+  runPostingDeadlineJobs,
+  setPostingBookmark,
   requestPostingRepublishReview,
   reviewPostingRepublish,
   takeDownPosting,
@@ -33,8 +47,9 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Effect, ManagedRuntime, Option, Schema } from "effect";
-import { afterAll, describe, it } from "vite-plus/test";
+import { Effect, ManagedRuntime, Option, Result, Schema } from "effect";
+import { TestClock } from "effect/testing";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
 import {
@@ -43,6 +58,7 @@ import {
   seedAdmin,
   withTestDatabase,
 } from "./harness";
+import type { TestSuite } from "./harness";
 import { truncateTestDatabase } from "./truncate";
 
 const addDays = (date: Date, days: number) =>
@@ -562,7 +578,7 @@ describe("posting takedown", () => {
             },
           },
         }),
-        1
+        4
       );
 
       await run(
@@ -1229,7 +1245,10 @@ const raceSecond = createPrismaClient({ DATABASE_URL: raceDatabaseUrl });
 const raceRuntimeOne = ManagedRuntime.make(createAppLayer(raceFirst));
 const raceRuntimeTwo = ManagedRuntime.make(createAppLayer(raceSecond));
 
-describe("posting takedown concurrency", () => {
+const runRace: TestSuite["run"] = async (effect) =>
+  await raceRuntimeOne.runPromise(effect);
+
+describe("posting takedown and publication concurrency", () => {
   afterAll(async () => {
     await raceRuntimeOne.dispose();
     await raceRuntimeTwo.dispose();
@@ -1304,5 +1323,905 @@ describe("posting takedown concurrency", () => {
     assert.equal(notices, 1);
 
     await truncateTestDatabase(raceSeed);
+  });
+
+  it("skips stale jobs for deleted, cancelled and replaced schedules in the same batch", async () => {
+    const db = raceSeed;
+    await truncateTestDatabase(db);
+
+    try {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        runRace,
+        world
+      );
+
+      const [deleted, cancelled, replaced] = await Promise.all([
+        runRace(savePublicationDraft({ actor, draft })),
+        runRace(savePublicationDraft({ actor, draft })),
+        runRace(savePublicationDraft({ actor, draft })),
+      ]);
+
+      const now = addDays(world.now, 3);
+      const scheduledFor = manilaTimeInput(now);
+
+      const schedule = async (id: string, time: string | null) =>
+        await runRace(
+          schedulePostingPublication({
+            actor,
+            postingId: id,
+            scheduledFor: time,
+          })
+        );
+
+      await Promise.all([
+        schedule(postingId, manilaTimeInput(addDays(world.now, 2))),
+        schedule(deleted.id, scheduledFor),
+        schedule(cancelled.id, scheduledFor),
+        schedule(replaced.id, scheduledFor),
+      ]);
+
+      const { batch } = await db.$transaction(
+        async (blocker) => {
+          const [backend] = await blocker.$queryRaw<{ pid: number }[]>`
+          SELECT pg_backend_pid() AS pid`;
+
+          const pid = backend?.pid ?? 0;
+          await blocker.$queryRaw`SELECT id FROM postings WHERE slug = ${postingId} FOR UPDATE`;
+
+          const runningBatch = raceRuntimeTwo.runPromise(
+            runScheduledPostingPublications({ now })
+          );
+
+          await expect
+            .poll(
+              async () => {
+                const [row] = await db.$queryRaw<{ waiting: boolean }[]>`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND ${pid}::integer = ANY(pg_blocking_pids(pid))
+            ) AS waiting`;
+
+                return row?.waiting;
+              },
+              { timeout: 4000 }
+            )
+            .toBe(true);
+
+          await Promise.all([
+            schedule(cancelled.id, null),
+            schedule(replaced.id, scheduledFor),
+            schedule(deleted.id, null),
+          ]);
+          await runRace(deletePostingDraft({ actor, postingId: deleted.id }));
+
+          return { batch: runningBatch };
+        },
+        { timeout: 15_000 }
+      );
+
+      assert.deepEqual(await batch, [
+        "published",
+        "skipped",
+        "skipped",
+        "skipped",
+      ]);
+
+      const cancelledDraft = await runRace(
+        getPosting({ actor, postingId: cancelled.id })
+      );
+
+      const replacedDraft = await runRace(
+        getPosting({ actor, postingId: replaced.id })
+      );
+
+      assert.equal(cancelledDraft.status, "draft");
+      assert.equal(replacedDraft.status, "draft");
+      assert.deepEqual(
+        await runRace(runScheduledPostingPublications({ now })),
+        ["published"]
+      );
+      assert.deepEqual(
+        await runRace(runScheduledPostingPublications({ now })),
+        []
+      );
+    } finally {
+      await truncateTestDatabase(db);
+    }
+  });
+});
+
+const manilaTimeInput = (date: Date) =>
+  new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 16);
+
+const createPublicationFixture = async (
+  db: Database,
+  run: TestSuite["run"],
+  world: Awaited<ReturnType<typeof seedWorld>>,
+  deadline = addDays(world.now, 7).toISOString().slice(0, 10)
+) => {
+  const locations = await db.companyBranch.createManyAndReturn({
+    data: ["Manila", "Quezon City"].map((address) => ({
+      address,
+      companyId: world.company.id,
+    })),
+  });
+
+  const actor = world.representativeActor;
+
+  const draft = {
+    allowanceCategory: "with_allowance",
+    allowReapply: true,
+    branches: locations.map((location) => ({
+      locationId: String(location.id),
+      target: location.address === "Manila" ? 3 : 2,
+    })),
+    deadline,
+    department: "Engineering",
+    description: "Support the development and testing of internal software.",
+    eligibleAllPrograms: false,
+    expectedStart: "",
+    programIds: [world.program.slug],
+    qualifications: "",
+    responsibilities: "Write tests and review changes with a mentor.",
+    title: "Branch publication intern",
+  } satisfies Parameters<typeof savePublicationDraft>[0]["draft"];
+
+  const posting = await run(savePublicationDraft({ actor, draft }));
+
+  return { actor, draft, postingId: posting.id };
+};
+
+const atTime = <A, E, R>(iso: string, effect: Effect.Effect<A, E, R>) =>
+  TestClock.setTime(Date.parse(iso)).pipe(
+    Effect.andThen(effect),
+    Effect.provide(TestClock.layer())
+  );
+
+describe("branch application intake", () => {
+  it("enforces the Manila target cutoff before jobs run and requires an override to reopen", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-31"
+      );
+
+      const publication = await run(
+        atTime("2027-03-09T04:00:00Z", publishPosting({ actor, postingId }))
+      );
+
+      const [branch, other] = publication.publication?.branches ?? [];
+      assert.ok(branch && other);
+      const target = { actor, postingId, branchId: branch.id };
+      const student = { actor: world.firstStudentActor, postingId };
+      const before = "2027-03-17T15:59:59.999Z";
+      const cutoff = "2027-03-17T16:00:00.000Z";
+      await db.postingBranch.update({
+        where: { id: BigInt(branch.id) },
+        data: { targetReachedAt: new Date("2027-03-09T16:01:00Z") },
+      });
+      await run(
+        atTime(before, setPostingBookmark({ ...student, saved: true }))
+      );
+      const initial = await run(atTime(before, getDiscoveryPosting(student)));
+      assert.equal(initial.cutoff, cutoff);
+      assert.equal(initial.branches?.[0]?.cutoff, cutoff);
+      assert.equal(initial.branches?.[0]?.accepting, true);
+
+      const query = {
+        ...defaultDiscoveryCriteria,
+        page: 1,
+        posting: null,
+        savedSearch: null,
+      };
+
+      const search = await run(
+        atTime(cutoff, discoverPostings({ actor: student.actor, query }))
+      );
+
+      const saved = await run(
+        atTime(cutoff, listSavedBookmarks({ actor: student.actor }))
+      );
+
+      const detail = await run(atTime(cutoff, getDiscoveryPosting(student)));
+
+      for (const item of [
+        search.items.find((row) => row.slug === postingId),
+        saved.available.find((row) => row.slug === postingId),
+        detail,
+      ]) {
+        assert.deepEqual(
+          item?.branches?.map((row) => [row.accepting, row.cutoff]),
+          [
+            [false, cutoff],
+            [true, "2027-04-07T16:00:00.000Z"],
+          ]
+        );
+      }
+
+      const denied = await run(
+        atTime(
+          cutoff,
+          Effect.result(
+            applyToPosting({
+              ...student,
+              branchId: branch.id,
+              consent: true,
+              sharingAcknowledged: true,
+              resumeDocumentId: "resume",
+              endorsementDocumentId: "endorsement",
+            })
+          )
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(denied) && denied.failure.reason,
+        "posting_not_open"
+      );
+
+      const conflict = await run(
+        atTime(cutoff, Effect.result(reopenPosting(target)))
+      );
+
+      assert.equal(
+        Result.isFailure(conflict) && conflict.failure.reason,
+        "reached_target_requires_override"
+      );
+      await run(
+        atTime(cutoff, reopenPosting({ ...target, overrideTarget: true }))
+      );
+      const reopened = await run(atTime(cutoff, getDiscoveryPosting(student)));
+      assert.equal(reopened.branches?.[0]?.accepting, true);
+      assert.equal(reopened.branches?.[0]?.cutoff, "2027-04-07T16:00:00.000Z");
+    });
+  });
+
+  it("retains the target clock across deadline extension and removes only that clock with Keep open", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId, draft } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-10"
+      );
+
+      const published = await run(
+        atTime("2027-03-09T04:00:00Z", publishPosting({ actor, postingId }))
+      );
+
+      const [branch] = published.publication?.branches ?? [];
+      assert.ok(branch);
+      const now = "2027-03-12T04:00:00Z";
+      await db.postingBranch.update({
+        where: { id: BigInt(branch.id) },
+        data: { targetReachedAt: new Date(now) },
+      });
+
+      const read = async () =>
+        await run(
+          atTime(
+            now,
+            getDiscoveryPosting({ actor: world.firstStudentActor, postingId })
+          )
+        );
+
+      const initialDeadline = await read();
+      assert.equal(
+        initialDeadline.branches?.[0]?.cutoff,
+        "2027-03-17T16:00:00.000Z"
+      );
+      await run(
+        atTime(
+          now,
+          correctPublishedPosting({
+            actor,
+            postingId,
+            description: draft.description,
+            deadline: "2027-03-31",
+          })
+        )
+      );
+      const extended = await read();
+      assert.equal(extended.branches?.[0]?.cutoff, "2027-03-19T16:00:00.000Z");
+      await run(
+        atTime(
+          now,
+          reopenPosting({
+            actor,
+            postingId,
+            branchId: branch.id,
+            keepOpen: true,
+          })
+        )
+      );
+      const keptOpen = await read();
+      assert.equal(keptOpen.branches?.[0]?.cutoff, "2027-04-07T16:00:00.000Z");
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-03-20T00:00:00Z") })
+        ),
+        []
+      );
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-04-07T16:00:00Z") })
+        ),
+        ["skipped", "skipped", "processed"]
+      );
+    });
+  });
+
+  it("keeps discovery, bookmarks and submission in sync through the Manila deadline with delayed processing", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-31"
+      );
+
+      const student = world.firstStudentActor;
+      const lastMoment = "2027-04-07T15:59:59.999Z";
+      const cutoff = "2027-04-07T16:00:00.000Z";
+
+      const published = await run(
+        atTime("2027-03-30T04:00:00.000Z", publishPosting({ actor, postingId }))
+      );
+
+      const [manila, quezon] = published.publication?.branches ?? [];
+      assert.ok(manila && quezon);
+      await run(
+        atTime(
+          lastMoment,
+          setPostingBookmark({ actor: student, postingId, saved: true })
+        )
+      );
+
+      const atDeadline = await run(
+        atTime(lastMoment, getDiscoveryPosting({ actor: student, postingId }))
+      );
+
+      assert.equal(atDeadline.deadline, "2027-04-07");
+      assert.equal(atDeadline.cutoff, cutoff);
+
+      await run(
+        atTime(
+          lastMoment,
+          closePosting({
+            actor,
+            branchId: manila.id,
+            postingId,
+            reason: "The Manila training team is unavailable.",
+          })
+        )
+      );
+
+      const query = {
+        ...defaultDiscoveryCriteria,
+        page: 1,
+        posting: null,
+        savedSearch: null,
+      };
+
+      const search = await run(
+        atTime(lastMoment, discoverPostings({ actor: student, query }))
+      );
+
+      const company = await run(
+        atTime(
+          lastMoment,
+          getVerifiedCompanyProfile({
+            actor: student,
+            companyId: world.company.slug,
+          })
+        )
+      );
+
+      const saved = await run(
+        atTime(lastMoment, listSavedBookmarks({ actor: student }))
+      );
+
+      const detail = await run(
+        atTime(lastMoment, getDiscoveryPosting({ actor: student, postingId }))
+      );
+
+      for (const posting of [
+        search.items.find(({ slug }) => slug === postingId),
+        company.openings.find(({ slug }) => slug === postingId),
+        saved.available.find(({ slug }) => slug === postingId),
+        detail,
+      ]) {
+        assert.deepEqual(
+          posting?.branches?.map(({ accepting, address }) => [
+            address,
+            accepting,
+          ]),
+          [
+            ["Manila", false],
+            ["Quezon City", true],
+          ]
+        );
+      }
+
+      const submission = {
+        actor: student,
+        consent: true,
+        endorsementDocumentId: "endorsement",
+        postingId,
+        resumeDocumentId: "resume",
+        sharingAcknowledged: true,
+      };
+
+      const deniedBranch = await run(
+        atTime(
+          lastMoment,
+          Effect.result(applyToPosting({ ...submission, branchId: manila.id }))
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(deniedBranch) && deniedBranch.failure.reason,
+        "posting_not_open"
+      );
+
+      const eligibleBranch = await run(
+        atTime(
+          lastMoment,
+          Effect.result(applyToPosting({ ...submission, branchId: quezon.id }))
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(eligibleBranch) && eligibleBranch.failure.reason,
+        "resume_document_missing"
+      );
+
+      const late = await run(
+        atTime(
+          cutoff,
+          Effect.result(applyToPosting({ ...submission, branchId: quezon.id }))
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(late) && late.failure.reason,
+        "application_deadline_passed"
+      );
+
+      const unavailable = await run(
+        atTime(cutoff, listSavedBookmarks({ actor: student }))
+      );
+
+      assert.equal(
+        unavailable.unavailable.find(
+          ({ postingSlug }) => postingSlug === postingId
+        )?.state,
+        "deadline_passed"
+      );
+
+      const hidden = await run(
+        atTime(
+          cutoff,
+          Effect.result(getDiscoveryPosting({ actor: student, postingId }))
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(hidden) && hidden.failure.reason,
+        "posting_not_found"
+      );
+
+      assert.deepEqual(
+        await run(runPostingDeadlineJobs({ now: new Date(cutoff) })),
+        ["skipped", "skipped", "processed"]
+      );
+      assert.deepEqual(
+        await run(runPostingDeadlineJobs({ now: new Date(cutoff) })),
+        []
+      );
+      const closed = await run(getPosting({ actor, postingId }));
+      assert.equal(
+        closed.publication?.branches.find(({ id }) => id === quezon.id)
+          ?.closedAt,
+        cutoff
+      );
+      assert.equal(
+        closed.publication?.branches.find(({ id }) => id === manila.id)
+          ?.closeReason,
+        "The Manila training team is unavailable."
+      );
+    });
+  });
+
+  it("replaces deadline notices after extension and keeps closed locations closed until an eligible representative reopens them", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-31"
+      );
+
+      const initial = "2027-03-30T04:00:00.000Z";
+
+      const publication = await run(
+        atTime(initial, publishPosting({ actor, postingId }))
+      );
+
+      const [branch] = publication.publication?.branches ?? [];
+      assert.ok(branch);
+
+      const missingReason = await run(
+        atTime(
+          initial,
+          Effect.result(
+            closePosting({ actor, branchId: branch.id, postingId, reason: "" })
+          )
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(missingReason) && missingReason.failure.reason,
+        "write_a_reason_with_5_characters_or_more"
+      );
+      await run(
+        atTime(
+          initial,
+          closePosting({
+            actor,
+            postingId,
+            reason: "Training has been rescheduled.",
+          })
+        )
+      );
+
+      const reopenAt = "2027-04-03T04:00:00.000Z";
+
+      const expiredDate = await run(
+        atTime(
+          reopenAt,
+          Effect.result(
+            reopenPosting({ actor, branchId: branch.id, postingId })
+          )
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(expiredDate) && expiredDate.failure.reason,
+        "a_posting_reopens_before_its_deadline_while_the_term_is_active"
+      );
+
+      const updated = await run(
+        atTime(
+          reopenAt,
+          correctPublishedPosting({
+            actor,
+            deadline: "2027-04-20",
+            description: draft.description,
+            postingId,
+          })
+        )
+      );
+
+      assert.equal(updated.status, "closed");
+      assert.ok(
+        updated.publication?.branches.every(
+          ({ closedAt }) => closedAt !== null
+        ) === true
+      );
+
+      const reopened = await run(
+        atTime(
+          reopenAt,
+          reopenPosting({ actor, branchId: branch.id, postingId })
+        )
+      );
+
+      assert.equal(reopened.status, "published");
+      assert.equal(
+        reopened.publication?.branches.find(({ id }) => id === branch.id)
+          ?.closedAt,
+        null
+      );
+      assert.equal(
+        reopened.publication?.branches.filter(
+          ({ closedAt }) => closedAt === null
+        ).length,
+        1
+      );
+
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-04-07T16:00:00.000Z") })
+        ),
+        []
+      );
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-04-20T16:00:00.000Z") })
+        ),
+        ["processed"]
+      );
+
+      const visible = await run(
+        atTime(
+          "2027-04-20T16:00:00.000Z",
+          getDiscoveryPosting({ actor: world.firstStudentActor, postingId })
+        )
+      );
+
+      assert.equal(visible.deadline, "2027-04-27");
+    });
+  });
+});
+
+describe("branch publication lifecycle", () => {
+  it("publishes the scheduled draft once when its registered workplaces and programs are eligible", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world
+      );
+
+      const due = new Date(
+        `${addDays(world.now, 2).toISOString().slice(0, 16)}:00.000Z`
+      );
+
+      const schedule = await run(
+        schedulePostingPublication({
+          actor,
+          postingId,
+          scheduledFor: manilaTimeInput(due),
+        })
+      );
+
+      assert.equal(schedule.status, "draft");
+      assert.equal(schedule.publication?.scheduledAt, due.toISOString());
+      assert.deepEqual(
+        await run(
+          runScheduledPostingPublications({ now: new Date(due.getTime() - 1) })
+        ),
+        []
+      );
+
+      const studentRead = await run(
+        outcomeOf(getPosting({ actor: world.firstStudentActor, postingId }))
+      );
+
+      assert.equal(studentRead.code, "NOT_FOUND");
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        ["published"]
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        []
+      );
+
+      const published = await run(getPosting({ actor, postingId }));
+      assert.equal(published.status, "published");
+      assert.deepEqual(
+        published.publication?.branches.map(({ address, target }) => [
+          address,
+          target,
+        ]),
+        [
+          ["Manila", 3],
+          ["Quezon City", 2],
+        ]
+      );
+
+      const staleSave = await run(
+        outcomeOf(
+          savePublicationDraft({
+            actor,
+            draft: { ...draft, branches: draft.branches.slice(0, 1) },
+            postingId,
+          })
+        )
+      );
+
+      assert.equal(staleSave.code, "CONFLICT");
+
+      const description =
+        "Corrected description of the work with the team's mentor.";
+
+      await run(
+        correctPublishedPosting({
+          actor,
+          deadline: draft.deadline,
+          description,
+          postingId,
+        })
+      );
+
+      const audit = await db.auditLog.findFirstOrThrow({
+        where: { action: "posting.correct", entitySlug: postingId },
+      });
+
+      assert.equal(JSON.stringify(audit.newValues).includes(description), true);
+      assert.equal(
+        JSON.stringify(audit.newValues).includes(draft.description),
+        true
+      );
+
+      const copy = await run(duplicatePosting({ actor, postingId }));
+      assert.equal(copy.status, "draft");
+      assert.equal(copy.publication?.scheduledAt, null);
+      assert.equal(copy.publication?.deadline, "");
+      assert.deepEqual(
+        copy.publication?.branches.map(({ target }) => target),
+        [3, 2]
+      );
+
+      const blockedDelete = await run(
+        outcomeOf(deletePostingDraft({ actor, postingId }))
+      );
+
+      assert.equal(blockedDelete.code, "CONFLICT");
+      await run(deletePostingDraft({ actor, postingId: copy.id }));
+
+      const deleted = await run(
+        outcomeOf(getPosting({ actor, postingId: copy.id }))
+      );
+
+      assert.equal(deleted.code, "NOT_FOUND");
+    });
+  });
+
+  it("returns a scheduled draft to private when eligibility has changed", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world
+      );
+
+      const due = addDays(world.now, 2);
+      await run(
+        schedulePostingPublication({
+          actor,
+          postingId,
+          scheduledFor: manilaTimeInput(due),
+        })
+      );
+
+      await db.company.update({
+        data: { status: "suspended" },
+        where: { id: world.company.id },
+      });
+      await db.companyRepresentative.create({
+        data: {
+          companyId: world.company.id,
+          email: world.firstStudent.email,
+          fullName: "Company contact",
+          isAuthorizedRepresentative: false,
+          slug: "publication-company-contact",
+          status: "active",
+          userId: world.firstStudent.id,
+        },
+      });
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        ["returned"]
+      );
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        []
+      );
+      const posting = await run(getPosting({ actor, postingId }));
+      assert.equal(posting.status, "draft");
+      assert.equal(posting.publishedAt, null);
+      assert.equal(posting.publication?.scheduledAt, null);
+      assert.match(posting.publication?.failure ?? "", /eligibility changed/u);
+
+      const notices = await db.notification.findMany({
+        select: { recipientId: true },
+        where: {
+          subjectSlug: postingId,
+          title: { startsWith: "Scheduled publication failed" },
+        },
+      });
+
+      assert.deepEqual(
+        notices.map(({ recipientId }) => recipientId),
+        [world.representative.id]
+      );
+
+      await db.company.update({
+        data: { status: "verified" },
+        where: { id: world.company.id },
+      });
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: due })),
+        []
+      );
+
+      await run(
+        schedulePostingPublication({ actor, postingId, scheduledFor: null })
+      );
+
+      const edited = await run(
+        savePublicationDraft({
+          actor,
+          draft: {
+            ...draft,
+            description:
+              "Update the role description before publishing it manually.",
+          },
+          postingId,
+        })
+      );
+
+      assert.equal(edited.publication?.failure, posting.publication?.failure);
+
+      const reschedule = await run(
+        outcomeOf(
+          schedulePostingPublication({
+            actor,
+            postingId,
+            scheduledFor: manilaTimeInput(addDays(due, 1)),
+          })
+        )
+      );
+
+      assert.equal(reschedule.code, "CONFLICT");
+
+      const published = await run(publishPosting({ actor, postingId }));
+      assert.equal(published.status, "published");
+      assert.equal(published.publication?.failure, null);
+    });
+  });
+
+  it("rechecks the Philippine deadline when a publication job runs late", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, draft, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world
+      );
+
+      await run(
+        schedulePostingPublication({
+          actor,
+          postingId,
+          scheduledFor: `${draft.deadline}T23:59`,
+        })
+      );
+
+      const nextManilaDay = new Date(`${draft.deadline}T16:00:00Z`);
+      assert.deepEqual(
+        await run(runScheduledPostingPublications({ now: nextManilaDay })),
+        ["returned"]
+      );
+      const posting = await run(getPosting({ actor, postingId }));
+      assert.equal(posting.status, "draft");
+      assert.equal(posting.publication?.scheduledAt, null);
+      assert.equal(
+        posting.publication?.failure,
+        "The application deadline passed."
+      );
+    });
   });
 });

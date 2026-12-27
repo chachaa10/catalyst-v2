@@ -130,6 +130,8 @@ enum JobStatus {
 }
 
 enum JobType {
+  posting_deadline @map("posting_deadline")
+  offer_reminder   @map("offer_reminder")
   email_notification     @map("email_notification")
   file_scan              @map("file_scan")
   export_generation      @map("export_generation")
@@ -169,6 +171,13 @@ enum OfferStatus {
   declined  @map("declined")
   expired   @map("expired")
   withdrawn @map("withdrawn")
+}
+
+enum OfferExtensionStatus {
+  pending    @map("pending")
+  approved   @map("approved")
+  denied     @map("denied")
+  superseded @map("superseded")
 }
 
 enum ParticipantRole {
@@ -375,4 +384,33 @@ enum WeeklyReportStatus {
 
 enum WorkArrangement {
   onsite @map("onsite")
+}
+
+enum InterviewMode {
+  onsite @map("onsite")
+  phone  @map("phone")
+  video  @map("video")
+}
+
+enum InterviewAttendanceOutcome {
+  completed @map("completed")
+  absent    @map("absent")
+}
+
+enum InterviewRescheduleStatus {
+  pending              @map("pending")
+  approved             @map("approved")
+  alternative_proposed @map("alternative_proposed")
+  declined             @map("declined")
+  withdrawn            @map("withdrawn")
+  cancelled            @map("cancelled")
+}
+
+enum InterviewCancellationKind {
+  withdrawal        @map("withdrawal")
+  rejection         @map("rejection")
+  competing_closure @map("competing_closure")
+  takedown          @map("takedown")
+  vacancy           @map("vacancy")
+  representative    @map("representative")
 }

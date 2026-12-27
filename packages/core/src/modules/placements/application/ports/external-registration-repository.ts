@@ -90,6 +90,28 @@ export interface ExternalRegistrationRepository {
     readonly positionTitle: string;
     readonly previousStatus: string;
   }>;
+  readonly reviews: (
+    adviserId: string,
+    slug?: string
+  ) => RepositoryEffect<
+    readonly {
+      slug: string;
+      student: string;
+      company: string;
+      positionTitle: string;
+      supervisor: string;
+      contact: string;
+      location: string;
+      schedule: string;
+      proof: string;
+      storageKey: string;
+      studentId: string;
+    }[]
+  >;
+  readonly approveRequest: (input: {
+    actor: Actor;
+    requestSlug: string;
+  }) => WriteEffect<string>;
   readonly confirmPlacement: (input: {
     readonly actor: Actor;
     readonly requestSlug: string;
@@ -216,6 +238,7 @@ export interface DetailRecord {
     readonly status: string;
   }[];
   readonly competingApplications: readonly {
+    interviews: readonly string[];
     readonly companyName: string;
     readonly positionTitle: string;
     readonly slug: string;

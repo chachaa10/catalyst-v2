@@ -2,9 +2,15 @@ import { Data } from "effect";
 
 export type ApplicationDatabaseReason =
   | "authorize"
+  | "bulk_review"
+  | "compare_applications"
   | "expire_offers"
   | "posting_takedown"
   | "record_interview"
+  | "change_interview"
+  | "decide_interview_reschedule"
+  | "record_interview_attendance"
+  | "cancel_interview"
   | "submit_application"
   | "read_application"
   | "read_applications"
@@ -23,7 +29,18 @@ export type ApplicationDatabaseReason =
   | "read_your_offers"
   | "record_uploaded_file"
   | "request_interview_time"
-  | "withdraw_offer";
+  | "withdraw_offer"
+  | "save_application_draft"
+  | "discard_application_draft"
+  | "read_application_drafts"
+  | "preview_application"
+  | "decide_offer_extension"
+  | "read_offer_context"
+  | "read_offer_document"
+  | "offer_reminders"
+  | "reissue_offer"
+  | "request_offer_extension"
+  | "run_offer_deadline_jobs";
 
 export class ApplicationDatabaseError extends Data.TaggedError(
   "ApplicationDatabaseError"

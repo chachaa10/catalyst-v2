@@ -70,14 +70,30 @@ const requireStudent = (actor: Actor) =>
         )
       );
 
+const legacySavedSearchCriteria = Schema.Struct({
+  ...discoveryCriteriaSchema.fields,
+  sort: Schema.Union([
+    discoveryCriteriaSchema.fields.sort,
+    Schema.Literal("allowance"),
+  ]),
+});
+
 const decodeCriteria = (filters: SavedSearchRecord["filters"]) => {
-  const decoded = Schema.decodeUnknownOption(discoveryCriteriaSchema)(filters);
+  const decoded = Schema.decodeUnknownOption(legacySavedSearchCriteria)(
+    filters
+  );
 
   if (Option.isNone(decoded)) {
     return defaultDiscoveryCriteria;
   }
 
-  return normalizeSavedSearchCriteria(decoded.value);
+  return normalizeSavedSearchCriteria({
+    ...decoded.value,
+    schedule: "all",
+    sort: decoded.value.sort === "allowance" ? "match" : decoded.value.sort,
+    startFrom: "",
+    startTo: "",
+  });
 };
 
 const toSavedSearchView = (record: SavedSearchRecord) => ({

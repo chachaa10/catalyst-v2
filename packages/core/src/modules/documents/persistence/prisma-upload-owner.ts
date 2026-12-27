@@ -10,7 +10,11 @@ import { profileUserIdRowSchema, slugRowSchema } from "./documents-row-schemas";
 
 type OwnerClient = Pick<
   Database,
-  "company" | "placement" | "requirementTemplate" | "studentProfile"
+  | "application"
+  | "company"
+  | "placement"
+  | "requirementTemplate"
+  | "studentProfile"
 >;
 
 type OwnerLookup = (
@@ -143,6 +147,48 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
   return Result.map(decodeRowResult(slugRowSchema, company), (row) => row.slug);
 };
 
+const representativeApplicationFile: OwnerLookup = async (db, input) => {
+  const userId = toBigIntId(input.actor.userId);
+  const ownerSlug = input.ownerId;
+
+  if (userId === null || !hasText(ownerSlug)) {
+    return Result.succeed(null);
+  }
+
+  const application = await db.application.findFirst({
+    select: { slug: true },
+    where: {
+      slug: ownerSlug,
+      posting: {
+        company: {
+          OR: [
+            { employerUserId: userId },
+            {
+              employerClaims: {
+                some: { claimantId: userId, status: "approved" },
+              },
+            },
+            {
+              companyRepresentatives: {
+                some: { status: "active", userId },
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  if (application === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(
+    decodeRowResult(slugRowSchema, application),
+    (row) => row.slug
+  );
+};
+
 const profileFiles = new Set<DocumentType>([
   "company_acceptance",
   "endorsement_letter",
@@ -163,31 +209,35 @@ const companyFiles = new Set<DocumentType>([
   "representative_authority",
 ]);
 
-const lookupFor = (input: DocumentOwnerQuery) => {
-  const { actor, ownerType, type } = input;
+const uploadLookups = new Map<
+  string,
+  (type: DocumentOwnerQuery["type"]) => OwnerLookup | null
+>([
+  [
+    "student:student_profile",
+    (type) => (profileFiles.has(type) ? studentProfileFile : null),
+  ],
+  [
+    "student:placement",
+    (type) => (placementFiles.has(type) ? studentPlacementFile : null),
+  ],
+  [
+    "adviser:requirement_template",
+    (type) => (type === "ojt_template" ? adviserTemplateFile : null),
+  ],
+  [
+    "company_representative:company",
+    (type) => (companyFiles.has(type) ? employerCompanyFile : null),
+  ],
+  [
+    "company_representative:application",
+    (type) => (type === "company_pdf" ? representativeApplicationFile : null),
+  ],
+]);
 
-  if (actor.role === "student" && ownerType === "student_profile") {
-    return profileFiles.has(type) ? studentProfileFile : null;
-  }
-
-  if (actor.role === "student" && ownerType === "placement") {
-    return placementFiles.has(type) ? studentPlacementFile : null;
-  }
-
-  if (
-    actor.role === "adviser" &&
-    ownerType === "requirement_template" &&
-    type === "ojt_template"
-  ) {
-    return adviserTemplateFile;
-  }
-
-  if (actor.role === "company_representative" && ownerType === "company") {
-    return companyFiles.has(type) ? employerCompanyFile : null;
-  }
-
-  return null;
-};
+const lookupFor = (input: DocumentOwnerQuery) =>
+  uploadLookups.get(`${input.actor.role}:${input.ownerType}`)?.(input.type) ??
+  null;
 
 export const getUploadOwner = async (
   db: OwnerClient,

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
+  import { allowanceCategoryLabels } from "@catalyst-v2/core/internships-client";
 	import BadgeCheckIcon from "@hugeicons/core-free-icons/BadgeCheckIcon";
 	import MapPinIcon from "@hugeicons/core-free-icons/MapPinIcon";
 	import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
@@ -42,6 +43,8 @@
 	);
 
 	const payLabel = $derived.by(() => {
+    if (posting.allowanceCategory) {return allowanceCategoryLabels[posting.allowanceCategory];}
+
 		if (posting.allowanceCentavos === null) {
 			return "Allowance not stated";
 		}
@@ -120,7 +123,7 @@
 
 		<p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
 			<HugeiconsIcon icon={MapPinIcon} class="size-3.5 shrink-0" aria-hidden="true" />
-			<span class="truncate">{posting.location} · Onsite</span>
+			<span class="truncate">{posting.branches?.length ? posting.branches.filter((branch) => branch.accepting !== false).map((branch) => branch.address).join(", ") : posting.location} · Onsite</span>
 		</p>
 
 		<div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -129,8 +132,8 @@
 			</span>
 			<span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
 				<HugeiconsIcon icon={UserGroupIcon} class="size-3.5" aria-hidden="true" />
-				{posting.remainingSlots}
-				{posting.remainingSlots === 1 ? "slot" : "slots"} available
+				{posting.remainingSlots || 1}
+				{(posting.remainingSlots || 1) === 1 ? "location" : "locations"} accepting
 			</span>
 		</div>
 
@@ -143,7 +146,15 @@
 		{/if}
 
 		<p class="mt-2 text-xs text-muted-foreground">
-			Apply by {formatStudentDate(posting.deadline)}
+			{#if posting.branches?.some((branch) => branch.accepting && branch.cutoff !== posting.cutoff)}
+        {#each posting.branches as branch (branch.id)}
+          {#if branch.accepting && branch.cutoff}
+            <span class="block">{branch.address} · Apply by {formatStudentDate(branch.cutoff.slice(0, 10))}</span>
+          {/if}
+        {/each}
+      {:else}
+        Apply by {formatStudentDate(posting.deadline)}
+      {/if}
 		</p>
 	</a>
 

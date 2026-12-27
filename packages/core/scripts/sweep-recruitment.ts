@@ -1,0 +1,31 @@
+import { createPrismaClient } from "@catalyst-v2/db";
+import { Config, Effect } from "effect";
+
+import { createAppLayer } from "../src/layers";
+import { runOfferDeadlineJobs } from "../src/modules/applications/applications.public";
+import {
+  runPostingDeadlineJobs,
+  runScheduledPostingPublications,
+} from "../src/modules/internships/internships.public";
+
+const program = Effect.gen(function* runRecruitmentSweep() {
+  const url = yield* Config.String("DATABASE_URL");
+
+  const db = yield* Effect.acquireRelease(
+    Effect.sync(() => createPrismaClient({ DATABASE_URL: url })),
+    (client) =>
+      Effect.promise(async () => {
+        await client.$disconnect();
+      })
+  );
+
+  yield* Effect.gen(function* runRecruitmentJobs() {
+    const publications = yield* runScheduledPostingPublications({});
+    const deadlines = yield* runPostingDeadlineJobs({});
+    const offers = yield* runOfferDeadlineJobs({});
+
+    return { deadlines, offers, publications };
+  }).pipe(Effect.provide(createAppLayer(db)));
+});
+
+await Effect.runPromise(Effect.scoped(program));

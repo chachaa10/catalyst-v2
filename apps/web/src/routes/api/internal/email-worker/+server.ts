@@ -1,5 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+import { runOfferDeadlineJobs } from "@catalyst-v2/core/applications";
+import {
+  runPostingDeadlineJobs,
+  runScheduledPostingPublications,
+} from "@catalyst-v2/core/internships";
+
+import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
 import { runAcademicTransitions } from "#lib/server/term-transition-worker.server.ts";
 import { ENV } from "@/env.server";
@@ -36,8 +43,46 @@ export const POST = async ({ request }: { request: Request }) => {
 
   const transitions = await runAcademicTransitions();
 
+  const publications = await runServerEffect(
+    runScheduledPostingPublications({})
+  );
+
+  if (!publications.ok) {
+    console.error("Scheduled posting publication failed", publications.error);
+
+    return Response.json(
+      { error: "Scheduled posting publication failed." },
+      { status: 500 }
+    );
+  }
+
+  const deadlines = await runServerEffect(runPostingDeadlineJobs({}));
+
+  if (!deadlines.ok) {
+    console.error("Posting deadline jobs failed", deadlines.error);
+
+    return Response.json(
+      { error: "Posting deadline jobs failed." },
+      { status: 500 }
+    );
+  }
+
+  const offers = await runServerEffect(runOfferDeadlineJobs({}));
+
+  if (!offers.ok) {
+    console.error("Offer deadline jobs failed", offers.error);
+
+    return Response.json(
+      { error: "Offer deadline jobs failed." },
+      { status: 500 }
+    );
+  }
+
   return Response.json({
     ...result.value,
+    deadlines: deadlines.value,
+    offers: offers.value,
     transitions,
+    publications: publications.value,
   });
 };

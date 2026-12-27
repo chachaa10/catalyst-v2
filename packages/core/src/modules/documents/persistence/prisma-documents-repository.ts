@@ -26,12 +26,17 @@ import type {
   LibraryWorkspaceData,
 } from "@core/modules/documents/domain/library-policy";
 import type { Actor } from "@core/shared/actor";
+import { applicationConversationAccessFor } from "@core/shared/application-conversation";
+import type {
+  ApplicationConversationCompanyFacts,
+  ApplicationConversationFacts,
+} from "@core/shared/application-conversation";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, pipe, Result } from "effect";
+import { Effect, pipe, Predicate, Result } from "effect";
 
 import {
   companyDocumentOwnerRowSchema,
@@ -286,6 +291,44 @@ const fromTimeRecord: OwnerDerivation = async (db, fileId) => {
   } satisfies DerivedOwner);
 };
 
+const fromOffer: OwnerDerivation = async (db, fileId) => {
+  const offerRow = await db.offer.findFirst({
+    select: { slug: true },
+    where: { companyPdfFileId: fileId },
+  });
+
+  if (offerRow === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.map(decodeRowResult(slugRowSchema, offerRow), (row) => ({
+    ownerId: row.slug,
+    ownerType: "offer",
+    type: "company_pdf",
+  }));
+};
+
+const fromThreadMessageFile: OwnerDerivation = async (db, fileId) => {
+  const link = await db.threadMessageFile.findFirst({
+    select: {
+      message: {
+        select: { thread: { select: { slug: true } } },
+      },
+    },
+    where: { fileId },
+  });
+
+  if (link === null) {
+    return Result.succeed(null);
+  }
+
+  return Result.succeed({
+    ownerId: link.message.thread.slug,
+    ownerType: "thread_message",
+    type: "other",
+  } satisfies DerivedOwner);
+};
+
 const derivations: readonly OwnerDerivation[] = [
   fromStudentProfile,
   fromApplication,
@@ -295,6 +338,8 @@ const derivations: readonly OwnerDerivation[] = [
   fromRequirementTemplate,
   fromWeeklyReport,
   fromTimeRecord,
+  fromOffer,
+  fromThreadMessageFile,
 ];
 
 type OwnerDerivationAt = (
@@ -383,6 +428,15 @@ const studentAllows = async (
     return placement !== null;
   }
 
+  if (owner.ownerType === "offer") {
+    const offer = await db.offer.findFirst({
+      select: { id: true },
+      where: { application: { studentId: actorId }, slug: owner.ownerId },
+    });
+
+    return offer !== null;
+  }
+
   if (owner.ownerType === "unowned") {
     return owner.ownerId === String(actorId);
   }
@@ -416,39 +470,249 @@ const adviserAllows = async (
   return false;
 };
 
+const revokedApplicationStatuses = ["rejected", "withdrawn", "closed"] as const;
+
+const snapshotDocumentIds = (value: Prisma.JsonValue) => {
+  if (!Predicate.isObject(value)) {
+    return [];
+  }
+
+  const { entries } = value;
+
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+
+  return entries.flatMap((entry) => {
+    if (!Predicate.isObject(entry)) {
+      return [];
+    }
+
+    const { documentId } = entry;
+
+    return Predicate.isString(documentId) ? [documentId] : [];
+  });
+};
+
+const accessibleCompanyIdsFor = async (db: DatabaseClient, actorId: bigint) => {
+  const companies = await db.company.findMany({
+    select: { id: true, slug: true },
+    where: {
+      OR: [
+        { employerUserId: actorId },
+        {
+          employerClaims: {
+            some: { claimantId: actorId, status: "approved" },
+          },
+        },
+        {
+          companyRepresentatives: {
+            some: { status: "active", userId: actorId },
+          },
+        },
+      ],
+    },
+  });
+
+  return companies;
+};
+
 const employerAllows = async (
   db: DatabaseClient,
   actorId: bigint,
-  owner: DerivedOwner
+  owner: DerivedOwner,
+  file: FileRecord
 ) => {
-  if (owner.ownerType === "company") {
-    const company = await db.company.findFirst({
-      select: { id: true },
-      where: { employerUserId: actorId, slug: owner.ownerId },
-    });
+  const companies = await accessibleCompanyIdsFor(db, actorId);
 
-    return company !== null;
+  if (companies.length === 0) {
+    return false;
   }
 
-  if (owner.ownerType === "application") {
-    const application = await db.application.findFirst({
+  if (
+    owner.ownerType === "company" &&
+    companies.some((company) => company.slug === owner.ownerId)
+  ) {
+    return true;
+  }
+
+  const companyIds = companies.map((company) => company.id);
+
+  if (owner.ownerType === "offer") {
+    const offer = await db.offer.findFirst({
       select: { id: true },
       where: {
-        posting: { company: { employerUserId: actorId } },
+        application: { posting: { companyId: { in: companyIds } } },
         slug: owner.ownerId,
       },
     });
 
-    return application !== null;
+    return offer !== null;
   }
 
-  return false;
+  const applications = await db.application.findMany({
+    select: {
+      documentsSnapshot: true,
+      endorsementFileId: true,
+      resumeFileId: true,
+      slug: true,
+    },
+    where: {
+      posting: { companyId: { in: companyIds } },
+      status: { notIn: [...revokedApplicationStatuses] },
+    },
+  });
+
+  return applications.some(
+    (application) =>
+      application.resumeFileId === file.id ||
+      application.endorsementFileId === file.id ||
+      snapshotDocumentIds(application.documentsSnapshot).includes(file.slug)
+  );
+};
+
+const conversationUserSelect = {
+  archivedAt: true,
+  banned: true,
+  id: true,
+  status: true,
+} as const;
+
+const activeConversationUser = (
+  user: {
+    archivedAt: Date | null;
+    banned: boolean;
+    id: bigint;
+    status: string;
+  } | null
+) =>
+  user !== null &&
+  user.status === "active" &&
+  user.archivedAt === null &&
+  !user.banned;
+
+const threadMessageAllows = async (
+  db: DatabaseClient,
+  actor: ActorLike,
+  file: FileRecord,
+  threadSlug: string
+) => {
+  if (file.scanStatus === "infected") {
+    return false;
+  }
+
+  const actorId = toBigIntId(actor.userId);
+
+  if (actorId === null) {
+    return false;
+  }
+
+  const thread = await db.communicationThread.findFirst({
+    select: {
+      id: true,
+      subjectId: true,
+      subjectType: true,
+      threadParticipants: {
+        select: { id: true },
+        where: { userId: actorId },
+      },
+    },
+    where: { slug: threadSlug },
+  });
+
+  if (thread === null) {
+    return false;
+  }
+
+  if (thread.subjectType !== "internship_application") {
+    return thread.threadParticipants.length > 0;
+  }
+
+  const application = await db.application.findUnique({
+    select: {
+      posting: {
+        select: {
+          company: {
+            select: {
+              archivedAt: true,
+              companyRepresentatives: {
+                select: { user: { select: conversationUserSelect } },
+                where: {
+                  isAuthorizedRepresentative: true,
+                  status: "active",
+                  userId: { not: null },
+                },
+              },
+              employerClaims: {
+                select: { claimant: { select: conversationUserSelect } },
+                where: { status: "approved" },
+              },
+              employerUser: { select: conversationUserSelect },
+              employerUserId: true,
+              status: true,
+              vacantAt: true,
+            },
+          },
+          takedownStatus: true,
+        },
+      },
+      status: true,
+      studentId: true,
+    },
+    where: { id: thread.subjectId },
+  });
+
+  if (application === null) {
+    return false;
+  }
+
+  const { company } = application.posting;
+
+  const employerUser =
+    company.employerUser !== null &&
+    activeConversationUser(company.employerUser)
+      ? company.employerUser
+      : null;
+
+  const activeRepresentatives = company.companyRepresentatives.flatMap((row) =>
+    row.user !== null && activeConversationUser(row.user) ? [row.user] : []
+  );
+
+  const approvedClaimants = company.employerClaims.flatMap((row) =>
+    row.claimant !== null && activeConversationUser(row.claimant)
+      ? [row.claimant]
+      : []
+  );
+
+  const companyFacts: ApplicationConversationCompanyFacts = {
+    archivedAt: company.archivedAt,
+    employerUserId: employerUser === null ? null : String(employerUser.id),
+    status: company.status,
+    vacantAt: company.vacantAt,
+  };
+
+  const facts: ApplicationConversationFacts = {
+    activeRepresentativeUserIds: activeRepresentatives.map((user) =>
+      String(user.id)
+    ),
+    approvedClaimantUserIds: approvedClaimants.map((user) => String(user.id)),
+    company: companyFacts,
+    status: application.status,
+    studentId: String(application.studentId),
+    takedownStatus: application.posting.takedownStatus,
+  };
+
+  return applicationConversationAccessFor({
+    actor: { role: actor.role, userId: actor.userId },
+    facts,
+  }).authorized;
 };
 
 const isAllowed = async (
   db: DatabaseClient,
   actor: ActorLike,
-  owner: DerivedOwner
+  owner: DerivedOwner,
+  file: FileRecord
 ) => {
   const actorId = toBigIntId(actor.userId);
 
@@ -465,7 +729,7 @@ const isAllowed = async (
   }
 
   if (actor.role === "company_representative") {
-    return await employerAllows(db, actorId, owner);
+    return await employerAllows(db, actorId, owner, file);
   }
 
   return false;
@@ -612,6 +876,7 @@ const librarySupportingFiles = async (
     documentSubmissionVersions: { none: {} },
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
+    offerCompanyPdfs: { none: {} },
     requirementTemplates: { none: {} },
     studentProfiles: { none: {} },
     threadMessageFiles: { none: {} },
@@ -647,6 +912,7 @@ const expiredUnreferencedWhere = (now: Date) => {
     documentSubmissionVersions: { none: {} },
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
+    offerCompanyPdfs: { none: {} },
     requirementTemplates: { none: {} },
     retentionExpiresAt: { lte: now },
     studentProfiles: { none: {} },
@@ -698,7 +964,10 @@ const resolveRecordAccess = async (
     actorId !== null &&
     record.uploadedById === actorId;
 
-  const allowed = ownStudentUpload || (await isAllowed(db, actor, owner));
+  const allowed =
+    owner.ownerType === "thread_message"
+      ? await threadMessageAllows(db, actor, record, owner.ownerId)
+      : ownStudentUpload || (await isAllowed(db, actor, owner, record));
 
   return pipe(
     toPrivateFile(record, owner),

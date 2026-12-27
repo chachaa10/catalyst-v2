@@ -1,6 +1,9 @@
 import { getActiveTerm } from "@catalyst-v2/core/academics";
 import type { TermDetail } from "@catalyst-v2/core/academics";
-import { expireOffers } from "@catalyst-v2/core/applications";
+import {
+  expireOffers,
+  runOfferDeadlineJobs,
+} from "@catalyst-v2/core/applications";
 import { purgeExpiredFiles } from "@catalyst-v2/core/documents";
 import {
   noticeRetrySchema,
@@ -108,6 +111,12 @@ export const actions = {
 
     if (!expired.ok) {
       return failWith(expired.error);
+    }
+
+    const offerJobs = await runServerEffect(runOfferDeadlineJobs({ now }));
+
+    if (!offerJobs.ok) {
+      return failWith(offerJobs.error);
     }
 
     const delivered = await runEmailWorker({ now });

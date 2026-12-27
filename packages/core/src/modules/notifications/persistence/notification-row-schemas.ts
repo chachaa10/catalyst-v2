@@ -119,6 +119,7 @@ const participantRoleSchema = Schema.NullOr(
 );
 
 export const inboxAudienceUserRowSchema = Schema.Struct({
+  email: Schema.String,
   id: Schema.BigInt,
   name: Schema.NullOr(Schema.String),
   role: Schema.String,

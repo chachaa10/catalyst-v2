@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
+  import { allowanceCategoryLabels } from "@catalyst-v2/core/internships-client";
 	import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 	import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
@@ -58,6 +59,8 @@
 	);
 
 	const payLabel = $derived.by(() => {
+    if (posting.allowanceCategory) {return allowanceCategoryLabels[posting.allowanceCategory];}
+
 		if (posting.allowanceCentavos === null) {
 			return "Not stated";
 		}
@@ -134,14 +137,29 @@
 		</h2>
 		<p class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
 			<HugeiconsIcon icon={MapPinIcon} class="size-4 shrink-0" aria-hidden="true" />
-			<span>{posting.location}</span>
+			<span>{posting.branches?.length ? posting.branches.filter((branch) => branch.accepting !== false).map((branch) => branch.address).join(", ") : posting.location}</span>
 			<span aria-hidden="true">·</span>
 			<span>Onsite</span>
-			<span aria-hidden="true">·</span>
-			<span>{scheduleCategoryLabels[posting.scheduleCategory]}</span>
+			{#if posting.department}<span aria-hidden="true">·</span><span>{posting.department}</span>{/if}
 		</p>
 
-		<div class={actionBarClass}>
+    {#if posting.branches?.length}
+      <section class="my-4 grid gap-1" aria-labelledby="onsite-workplaces">
+        <h3 id="onsite-workplaces" class="text-sm font-medium">Onsite workplaces</h3>
+        <ul class="list-disc pl-5 text-sm">
+          {#each posting.branches as branch (branch.id)}
+            <li>
+              {branch.address} · Target {branch.target} · {branch.accepting === false ? "Closed" : "Accepting applications"}
+              {#if branch.accepting !== false && branch.cutoff}
+                through {formatStudentDate(branch.cutoff.slice(0, 10))} Philippine time
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
+    <div class={actionBarClass}>
 			{#if posting.eligibility.eligible}
 				<Button href={applyHref} class="min-h-9">Apply</Button>
 			{:else}
@@ -174,22 +192,22 @@
 			<div>
 				<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
 					<HugeiconsIcon icon={UserGroupIcon} class="size-4 shrink-0" aria-hidden="true" />
-					Available slots
+					Accepting locations
 				</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">
-					{posting.remainingSlots}
-					{#if posting.capacity > 0}
-						of {posting.capacity}
-					{/if}
+					{posting.remainingSlots || 1}
 				</dd>
 			</div>
 			<div>
 				<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
 					<HugeiconsIcon icon={CalendarCheck01Icon} class="size-4 shrink-0" aria-hidden="true" />
-					Apply by
+					{posting.branches?.some((branch) => branch.accepting && branch.cutoff !== posting.cutoff) ? "First location closes on" : "Apply by"}
 				</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">
-					{formatStudentDate(posting.deadline)}
+					{formatStudentDate(posting.deadline)} Philippine time
+          {#if posting.postedDeadline && posting.postedDeadline !== posting.deadline}
+            <span class="block text-xs font-normal text-muted-foreground">Posted deadline {formatStudentDate(posting.postedDeadline)}</span>
+          {/if}
 				</dd>
 			</div>
 			<div>
@@ -201,6 +219,7 @@
 					{formatStudentDate(posting.expectedStartDate)}
 				</dd>
 			</div>
+      {#if posting.schedule}
 			<div>
 				<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
 					<HugeiconsIcon icon={Clock01Icon} class="size-4 shrink-0" aria-hidden="true" />
@@ -215,6 +234,7 @@
 					</dd>
 				{/if}
 			</div>
+      {/if}
 			<div>
 				<dt class="text-xs text-muted-foreground">Program</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">{programLabel}</dd>

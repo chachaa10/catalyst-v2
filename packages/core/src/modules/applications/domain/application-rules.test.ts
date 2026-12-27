@@ -57,11 +57,19 @@ describe("posting open rule", () => {
     ).toBe("company_suspended");
   });
 
-  it("rejects a posting after the Philippine deadline end", () => {
+  it("accepts through April 7 and rejects at midnight on April 8 in Manila", () => {
+    const marchPosting = { ...posting, deadline: new Date("2027-03-31") };
+
     expect(
       postingOpenProblemFor({
-        now: new Date("2026-01-01T00:00:00.000Z"),
-        posting: { ...posting, deadline: new Date("2025-12-31T00:00:00.000Z") },
+        now: new Date("2027-04-07T15:59:59.999Z"),
+        posting: marchPosting,
+      })
+    ).toBeNull();
+    expect(
+      postingOpenProblemFor({
+        now: new Date("2027-04-07T16:00:00.000Z"),
+        posting: marchPosting,
       })
     ).toBe("application_deadline_passed");
   });
@@ -99,13 +107,13 @@ describe("offer response rule", () => {
     expect(offerResponseConflictFor({ ...offer, now })).toBeNull();
   });
 
-  it("accepts a response exactly at the offer deadline", () => {
+  it("rejects a response exactly at the offer deadline", () => {
     expect(
       offerResponseConflictFor({
         ...offer,
         now: offer.offerExpiresAt,
       })
-    ).toBeNull();
+    ).toBe("offer_expired");
   });
 
   it("rejects a response strictly after the offer deadline", () => {
@@ -147,7 +155,6 @@ describe("offer acceptance rule", () => {
       offerAcceptanceProblemFor({
         applicationStatus: "offered",
         enrollment,
-        freeSlots: 1,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -162,7 +169,6 @@ describe("offer acceptance rule", () => {
       offerAcceptanceProblemFor({
         applicationStatus: "offered",
         enrollment,
-        freeSlots: 0,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -183,7 +189,6 @@ describe("offer acceptance rule", () => {
           ...enrollment,
           program: { ojtStartYear: 3, requiredHoursDefault: 0 },
         },
-        freeSlots: 1,
         now,
         offerExpiresAt: offer.offerExpiresAt,
         offerStatus: "pending",
@@ -200,7 +205,6 @@ describe("offer acceptance preview rule", () => {
       offerAcceptanceBlockedReasonsFor({
         applicationStatus: "offered",
         enrollment: null,
-        freeSlots: 0,
         now,
         offerExpiresAt: new Date("2026-05-01T00:00:00.000Z"),
         offerStatus: "pending",
@@ -209,7 +213,6 @@ describe("offer acceptance preview rule", () => {
       })
     ).toStrictEqual([
       "offer_expired",
-      "posting_no_free_slot",
       "ongoing_placement_exists",
       "enrollment_required",
       "program_required_hours_missing",

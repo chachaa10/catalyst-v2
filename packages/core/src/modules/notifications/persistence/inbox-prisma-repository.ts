@@ -32,9 +32,18 @@ import type {
   InboxAudience,
   InboxContextCandidate,
   InboxMessageRecord,
+  InboxParticipantSeed,
   InboxSubjectResolution,
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
+import {
+  applicationConversationAccessFor,
+  applicationConversationSummaryOnlyStatuses,
+} from "@core/shared/application-conversation";
+import type {
+  ApplicationConversationFacts,
+  ApplicationConversationCompanyFacts,
+} from "@core/shared/application-conversation";
 import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -89,12 +98,216 @@ interface IdentityWhere {
 
 interface ResolveInboxSubjectInput {
   actorId: string;
+  actorRole: string;
   now?: Date;
   purpose?: "inbox" | "inquiry";
   subjectId: string | null;
   subjectSlug: string | null;
   subjectType: string;
 }
+
+interface ConversationUserRow {
+  archivedAt: Date | null;
+  banned: boolean;
+  email: string;
+  id: bigint;
+  name: string | null;
+  role: string;
+  status: string;
+}
+
+const activeConversationUser = (user: ConversationUserRow | null) =>
+  user !== null &&
+  user.status === "active" &&
+  user.archivedAt === null &&
+  !user.banned;
+
+const conversationUserSelect = {
+  archivedAt: true,
+  banned: true,
+  email: true,
+  id: true,
+  name: true,
+  role: true,
+  status: true,
+} as const;
+
+const applicationConversationSelect = {
+  id: true,
+  posting: {
+    select: {
+      company: {
+        select: {
+          archivedAt: true,
+          companyRepresentatives: {
+            orderBy: { id: "asc" },
+            select: { user: { select: conversationUserSelect } },
+            where: {
+              isAuthorizedRepresentative: true,
+              status: "active",
+              userId: { not: null },
+            },
+          },
+          employerClaims: {
+            orderBy: { id: "asc" },
+            select: { claimant: { select: conversationUserSelect } },
+            where: { status: "approved" },
+          },
+          employerUser: { select: conversationUserSelect },
+          employerUserId: true,
+          id: true,
+          registeredName: true,
+          status: true,
+          vacantAt: true,
+        },
+      },
+      positionTitle: true,
+      takedownStatus: true,
+    },
+  },
+  slug: true,
+  status: true,
+  student: { select: conversationUserSelect },
+  studentId: true,
+} as const;
+
+type ApplicationConversationRow = Prisma.ApplicationGetPayload<{
+  select: typeof applicationConversationSelect;
+}>;
+
+interface ConversationFactsResult {
+  readonly facts: ApplicationConversationFacts;
+  readonly primaryRepresentative: ConversationUserRow | null;
+  readonly representativeUsers: ConversationUserRow[];
+}
+
+const conversationFactsOf = (application: ApplicationConversationRow) => {
+  const { company } = application.posting;
+
+  const employerUser =
+    company.employerUser !== null &&
+    activeConversationUser(company.employerUser)
+      ? company.employerUser
+      : null;
+
+  const activeRepresentatives = company.companyRepresentatives.flatMap((row) =>
+    row.user !== null && activeConversationUser(row.user) ? [row.user] : []
+  );
+
+  const approvedClaimants = company.employerClaims.flatMap((row) =>
+    row.claimant !== null && activeConversationUser(row.claimant)
+      ? [row.claimant]
+      : []
+  );
+
+  const representativeUsers: ConversationUserRow[] = [];
+  const seen = new Set<string>();
+
+  for (const user of [
+    ...(employerUser === null ? [] : [employerUser]),
+    ...activeRepresentatives,
+    ...approvedClaimants,
+  ]) {
+    const id = String(user.id);
+
+    if (!seen.has(id)) {
+      seen.add(id);
+      representativeUsers.push(user);
+    }
+  }
+
+  const companyFacts: ApplicationConversationCompanyFacts = {
+    archivedAt: company.archivedAt,
+    employerUserId: employerUser === null ? null : String(employerUser.id),
+    status: company.status,
+    vacantAt: company.vacantAt,
+  };
+
+  const facts: ApplicationConversationFacts = {
+    activeRepresentativeUserIds: activeRepresentatives.map((user) =>
+      String(user.id)
+    ),
+    approvedClaimantUserIds: approvedClaimants.map((user) => String(user.id)),
+    company: companyFacts,
+    status: application.status,
+    studentId: String(application.studentId),
+    takedownStatus: application.posting.takedownStatus,
+  };
+
+  return {
+    facts,
+    primaryRepresentative: representativeUsers[0] ?? null,
+    representativeUsers,
+  } satisfies ConversationFactsResult;
+};
+
+const applicationConversationRowFor = async (
+  db: DatabaseClient,
+  applicationId: bigint
+) =>
+  await db.application.findUnique({
+    select: applicationConversationSelect,
+    where: { id: applicationId },
+  });
+
+const participantSeedsFor = (
+  application: ApplicationConversationRow,
+  participantIds: readonly string[]
+) =>
+  participantIds.map((userId) => {
+    const participantRole: InboxParticipantSeed["participantRole"] =
+      userId === String(application.studentId)
+        ? "student"
+        : "company_representative";
+
+    return { participantRole, userId } satisfies InboxParticipantSeed;
+  });
+
+export const applicationConversationAccessForActor = async (
+  db: DatabaseClient,
+  input: { actorId: string; applicationSlug: string }
+) => {
+  const actorId = toBigIntId(input.actorId);
+
+  if (actorId === null) {
+    return null;
+  }
+
+  const actor = await db.user.findUnique({
+    select: {
+      archivedAt: true,
+      banned: true,
+      role: true,
+      status: true,
+    },
+    where: { id: actorId },
+  });
+
+  if (
+    actor === null ||
+    actor.status !== "active" ||
+    actor.archivedAt !== null ||
+    actor.banned
+  ) {
+    return null;
+  }
+
+  const application = await db.application.findFirst({
+    select: applicationConversationSelect,
+    where: { slug: input.applicationSlug },
+  });
+
+  if (application === null) {
+    return null;
+  }
+
+  const { facts } = conversationFactsOf(application);
+
+  return applicationConversationAccessFor({
+    actor: { role: actor.role, userId: input.actorId },
+    facts,
+  });
+};
 
 type InboxSubjectResolver = (
   db: DatabaseClient,
@@ -335,6 +548,59 @@ const findInboxThreadImpl = (
     );
   });
 
+const findInboxThreadBySlugImpl = (
+  db: DatabaseClient,
+  input: { threadSlug: string }
+) =>
+  Effect.gen(function* findInboxThreadBySlugEffect() {
+    const row = yield* dbCall(
+      "read_conversation",
+      async () =>
+        await db.communicationThread.findFirst({
+          select: threadCoreSelect,
+          where: { slug: input.threadSlug },
+        })
+    );
+
+    if (row === null) {
+      return null;
+    }
+
+    return yield* decode(
+      "read_conversation",
+      inboxThreadCandidateOf(row, null, 0)
+    );
+  });
+
+const findInboxThreadForSubjectImpl = (
+  db: DatabaseClient,
+  input: { subjectId: string; subjectType: string }
+) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, "check_existing_conversation"),
+    try: async () => {
+      const subjectId = toBigIntId(input.subjectId);
+
+      const subjectType = Schema.decodeUnknownOption(threadSubjectTypeSchema)(
+        input.subjectType
+      );
+
+      if (subjectId === null || Option.isNone(subjectType)) {
+        return null;
+      }
+
+      const thread = await db.communicationThread.findFirst({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { slug: true, status: true },
+        where: { subjectId, subjectType: subjectType.value },
+      });
+
+      return thread === null
+        ? null
+        : { slug: thread.slug, status: thread.status };
+    },
+  });
+
 const markInboxThreadReadImpl = (
   db: DatabaseClient,
   input: { now: Date; threadId: string; userId: string }
@@ -388,42 +654,48 @@ const listInboxMessagesImpl = (
   });
 
 const resolveInboxSubjectByType = {
-  internship_application: async (db, actorId, identity) => {
+  internship_application: async (db, actorId, identity, input) => {
     const application = await db.application.findFirst({
-      select: {
-        id: true,
-        posting: {
-          select: {
-            company: {
-              select: {
-                employerUser: {
-                  select: { id: true, name: true, role: true },
-                },
-                registeredName: true,
-              },
-            },
-            positionTitle: true,
-          },
-        },
-        slug: true,
-      },
-      where: { ...identity, studentId: actorId },
+      select: applicationConversationSelect,
+      where: identity,
     });
 
     if (application === null) {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(
-      inboxAudienceOf(application.posting.company.employerUser),
-      (audience) =>
-        inboxApplicationSubject({
-          applicationId: String(application.id),
-          applicationSlug: application.slug,
-          audience,
-          companyName: application.posting.company.registeredName,
-          positionTitle: application.posting.positionTitle,
-        })
+    const { facts, primaryRepresentative } = conversationFactsOf(application);
+
+    const access = applicationConversationAccessFor({
+      actor: { role: input.actorRole, userId: String(actorId) },
+      facts,
+    });
+
+    if (!access.authorized) {
+      return Result.succeed(unauthorized());
+    }
+
+    const audienceUser =
+      input.actorRole === "student"
+        ? primaryRepresentative
+        : application.student;
+
+    return Result.map(inboxAudienceOf(audienceUser), (audience) =>
+      inboxApplicationSubject({
+        applicationId: String(application.id),
+        applicationSlug: application.slug,
+        audience,
+        canAttach: access.canAttach,
+        canReply: access.canReply,
+        companyName: application.posting.company.registeredName,
+        participants: participantSeedsFor(application, access.participantIds),
+        positionTitle: application.posting.positionTitle,
+        recordHref:
+          input.actorRole === "student"
+            ? `/student/applications/${application.slug}`
+            : `/company-representative/applications/${application.slug}`,
+        visibleParticipantIds: access.participantIds,
+      })
     );
   },
   external_placement_request: async (db, actorId, identity) => {
@@ -434,13 +706,13 @@ const resolveInboxSubjectByType = {
         placement: {
           select: {
             adviser: {
-              select: { id: true, name: true, role: true },
+              select: { email: true, id: true, name: true, role: true },
             },
           },
         },
         positionTitle: true,
         reviewedByAdviser: {
-          select: { id: true, name: true, role: true },
+          select: { email: true, id: true, name: true, role: true },
         },
         slug: true,
       },
@@ -470,7 +742,7 @@ const resolveInboxSubjectByType = {
         placement: {
           select: {
             adviser: {
-              select: { id: true, name: true, role: true },
+              select: { email: true, id: true, name: true, role: true },
             },
             company: { select: { registeredName: true } },
           },
@@ -502,7 +774,7 @@ const resolveInboxSubjectByType = {
         placement: {
           select: {
             adviser: {
-              select: { id: true, name: true, role: true },
+              select: { email: true, id: true, name: true, role: true },
             },
             company: { select: { registeredName: true } },
           },
@@ -534,7 +806,7 @@ const resolveInboxSubjectByType = {
         placement: {
           select: {
             adviser: {
-              select: { id: true, name: true, role: true },
+              select: { email: true, id: true, name: true, role: true },
             },
             company: { select: { registeredName: true } },
           },
@@ -571,7 +843,7 @@ const resolveInboxSubjectByType = {
         placement: {
           select: {
             adviser: {
-              select: { id: true, name: true, role: true },
+              select: { email: true, id: true, name: true, role: true },
             },
             company: { select: { registeredName: true } },
             studentId: true,
@@ -611,7 +883,7 @@ const resolveInboxSubjectByType = {
         id: true,
         requesterId: true,
         reviewer: {
-          select: { id: true, name: true, role: true },
+          select: { email: true, id: true, name: true, role: true },
         },
         slug: true,
         targetUserId: true,
@@ -638,7 +910,7 @@ const resolveInboxSubjectByType = {
     const complaint = await db.companyComplaint.findFirst({
       select: {
         assignedManager: {
-          select: { id: true, name: true, role: true },
+          select: { email: true, id: true, name: true, role: true },
         },
         id: true,
         slug: true,
@@ -666,7 +938,7 @@ const resolveInboxSubjectByType = {
     const announcement = await db.announcement.findFirst({
       select: {
         archivedAt: true,
-        author: { select: { id: true, name: true, role: true } },
+        author: { select: { email: true, id: true, name: true, role: true } },
         id: true,
         programId: true,
         publishAt: true,
@@ -719,35 +991,250 @@ const inboxSubjectResolvers = new Map<string, InboxSubjectResolver>(
   Object.entries(resolveInboxSubjectByType)
 );
 
+interface InboxActorRow {
+  readonly archivedAt: Date | null;
+  readonly banned: boolean;
+  readonly role: string;
+  readonly status: string;
+}
+
+const activeInboxActorRole = (actor: InboxActorRow | null) => {
+  if (
+    actor === null ||
+    actor.status !== "active" ||
+    actor.archivedAt !== null ||
+    actor.banned
+  ) {
+    return null;
+  }
+
+  if (actor.role !== "student" && actor.role !== "company_representative") {
+    return null;
+  }
+
+  return actor.role;
+};
+
+const resolveInboxSubjectRecord = async (
+  db: DatabaseClient,
+  input: Omit<ResolveInboxSubjectInput, "actorRole">
+) => {
+  const actorId = toBigIntId(input.actorId);
+
+  if (actorId === null) {
+    return Result.succeed(unauthorized());
+  }
+
+  const identity = identityWhere(input.subjectId, input.subjectSlug);
+
+  if (identity === null) {
+    return Result.succeed(unauthorized());
+  }
+
+  const resolve = inboxSubjectResolvers.get(input.subjectType);
+
+  if (resolve === undefined) {
+    return Result.succeed(unauthorized());
+  }
+
+  const actorRole = activeInboxActorRole(
+    await db.user.findUnique({
+      select: {
+        archivedAt: true,
+        banned: true,
+        role: true,
+        status: true,
+      },
+      where: { id: actorId },
+    })
+  );
+
+  if (actorRole === null) {
+    return Result.succeed(unauthorized());
+  }
+
+  if (
+    actorRole === "company_representative" &&
+    input.subjectType !== "internship_application"
+  ) {
+    return Result.succeed(unauthorized());
+  }
+
+  return await resolve(db, actorId, identity, { ...input, actorRole });
+};
+
 const resolveInboxSubjectImpl = (
   db: DatabaseClient,
-  input: ResolveInboxSubjectInput
+  input: Omit<ResolveInboxSubjectInput, "actorRole">
 ) =>
   Effect.gen(function* resolveInboxSubjectEffect() {
-    const result = yield* dbCall("check_conversation_record", async () => {
-      const actorId = toBigIntId(input.actorId);
-
-      if (actorId === null) {
-        return Result.succeed(unauthorized());
-      }
-
-      const identity = identityWhere(input.subjectId, input.subjectSlug);
-
-      if (identity === null) {
-        return Result.succeed(unauthorized());
-      }
-
-      const resolve = inboxSubjectResolvers.get(input.subjectType);
-
-      if (resolve === undefined) {
-        return Result.succeed(unauthorized());
-      }
-
-      return await resolve(db, actorId, identity, input);
-    });
+    const result = yield* dbCall(
+      "check_conversation_record",
+      async () => await resolveInboxSubjectRecord(db, input)
+    );
 
     return yield* decode("check_conversation_record", result);
   });
+
+const representativeContextCandidates = async (
+  db: DatabaseClient,
+  actorId: bigint
+) => {
+  const companies = await db.company.findMany({
+    select: { id: true },
+    where: {
+      archivedAt: null,
+      OR: [
+        { employerUserId: actorId },
+        {
+          companyRepresentatives: {
+            some: {
+              isAuthorizedRepresentative: true,
+              status: "active",
+              userId: actorId,
+            },
+          },
+        },
+      ],
+      vacantAt: null,
+    },
+  });
+
+  if (companies.length === 0) {
+    return [] satisfies InboxContextCandidate[];
+  }
+
+  const applications = await db.application.findMany({
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, slug: true },
+    take: 8,
+    where: {
+      posting: {
+        companyId: { in: companies.map((company) => company.id) },
+      },
+      status: { notIn: [...applicationConversationSummaryOnlyStatuses] },
+    },
+  });
+
+  return applications.map(
+    (row) =>
+      ({
+        subjectId: String(row.id),
+        subjectSlug: row.slug,
+        subjectType: "internship_application",
+      }) satisfies InboxContextCandidate
+  );
+};
+
+const studentContextCandidates = async (
+  db: DatabaseClient,
+  actorId: bigint
+) => {
+  const [
+    applications,
+    externalRequests,
+    reports,
+    requests,
+    submissions,
+    corrections,
+    complaints,
+  ] = await Promise.all([
+    db.application.findMany({
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: {
+        status: { notIn: [...applicationConversationSummaryOnlyStatuses] },
+        studentId: actorId,
+      },
+    }),
+    db.externalPlacementRequest.findMany({
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: {
+        status: { notIn: ["draft", "rejected", "withdrawn"] },
+        studentId: actorId,
+      },
+    }),
+    db.weeklyReport.findMany({
+      orderBy: { weekStartDate: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: { studentId: actorId },
+    }),
+    db.placementChangeRequest.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: {
+        OR: [{ placement: { studentId: actorId } }, { requestedById: actorId }],
+      },
+    }),
+    db.documentSubmission.findMany({
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: {
+        OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
+      },
+    }),
+    db.accountCorrectionRequest.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: {
+        OR: [{ requesterId: actorId }, { targetUserId: actorId }],
+      },
+    }),
+    db.companyComplaint.findMany({
+      orderBy: { createdAt: "desc" },
+      select: { id: true, slug: true },
+      take: 3,
+      where: { complainantId: actorId },
+    }),
+  ]);
+
+  return [
+    ...applications.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "internship_application",
+    })),
+    ...externalRequests.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "external_placement_request",
+    })),
+    ...reports.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "weekly_report",
+    })),
+    ...requests.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "placement_request",
+    })),
+    ...submissions.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "document_submission",
+    })),
+    ...corrections.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "account_correction",
+    })),
+    ...complaints.map((row) => ({
+      subjectId: String(row.id),
+      subjectSlug: row.slug,
+      subjectType: "company_complaint",
+    })),
+  ].filter(
+    (candidate) => inboxCategoryForSubject(candidate.subjectType) !== null
+  );
+};
 
 const listInboxContextCandidatesImpl = (
   db: DatabaseClient,
@@ -762,98 +1249,16 @@ const listInboxContextCandidatesImpl = (
         return [] satisfies InboxContextCandidate[];
       }
 
-      const [
-        externalRequests,
-        reports,
-        requests,
-        submissions,
-        corrections,
-        complaints,
-      ] = await Promise.all([
-        db.externalPlacementRequest.findMany({
-          orderBy: { updatedAt: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: {
-            status: { notIn: ["draft", "rejected", "withdrawn"] },
-            studentId: actorId,
-          },
-        }),
-        db.weeklyReport.findMany({
-          orderBy: { weekStartDate: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: { studentId: actorId },
-        }),
-        db.placementChangeRequest.findMany({
-          orderBy: { createdAt: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: {
-            OR: [
-              { placement: { studentId: actorId } },
-              { requestedById: actorId },
-            ],
-          },
-        }),
-        db.documentSubmission.findMany({
-          orderBy: { updatedAt: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: {
-            OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
-          },
-        }),
-        db.accountCorrectionRequest.findMany({
-          orderBy: { createdAt: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: {
-            OR: [{ requesterId: actorId }, { targetUserId: actorId }],
-          },
-        }),
-        db.companyComplaint.findMany({
-          orderBy: { createdAt: "desc" },
-          select: { id: true, slug: true },
-          take: 3,
-          where: { complainantId: actorId },
-        }),
-      ]);
+      const actor = await db.user.findUnique({
+        select: { role: true },
+        where: { id: actorId },
+      });
 
-      return [
-        ...externalRequests.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "external_placement_request",
-        })),
-        ...reports.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "weekly_report",
-        })),
-        ...requests.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "placement_request",
-        })),
-        ...submissions.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "document_submission",
-        })),
-        ...corrections.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "account_correction",
-        })),
-        ...complaints.map((row) => ({
-          subjectId: String(row.id),
-          subjectSlug: row.slug,
-          subjectType: "company_complaint",
-        })),
-      ].filter(
-        (candidate) => inboxCategoryForSubject(candidate.subjectType) !== null
-      );
+      if (actor?.role === "company_representative") {
+        return await representativeContextCandidates(db, actorId);
+      }
+
+      return await studentContextCandidates(db, actorId);
     },
   });
 
@@ -912,6 +1317,7 @@ const createInboxThreadImpl = (
   db: DatabaseClient,
   input: {
     actorId: string;
+    actorRole: string;
     audience: InboxAudience;
     now: Date;
     subjectId: string;
@@ -953,7 +1359,7 @@ const createInboxThreadImpl = (
               create: [
                 {
                   lastReadAt: input.now,
-                  participantRole: "student",
+                  participantRole: inboxParticipantRoleFor(input.actorRole),
                   userId: actorId,
                 },
                 {
@@ -972,7 +1378,7 @@ const createInboxThreadImpl = (
           {
             action: "inbox.thread.start",
             actorId: input.actorId,
-            actorRole: "student",
+            actorRole: input.actorRole,
             metadata: {
               audienceId: input.audience.userId,
               subjectSlug: input.subjectSlug,
@@ -985,6 +1391,121 @@ const createInboxThreadImpl = (
         ];
 
         return { auditEvents, slug: thread.slug };
+      }),
+  });
+
+const ensureApplicationConversationThreadImpl = (
+  db: DatabaseClient,
+  input: {
+    actorId: string;
+    actorRole: string;
+    now: Date;
+    participants: readonly InboxParticipantSeed[];
+    subjectId: string;
+    subjectSlug: string;
+    title: string;
+  }
+) =>
+  Effect.tryPromise({
+    catch: (cause) => asNotificationError(cause, "start_conversation"),
+    try: async () =>
+      await runWithClient(db, async (tx) => {
+        const actorId = requireBigInt(input.actorId, "student_record_missing");
+        const subjectId = requireBigInt(input.subjectId, "record_missing");
+        const lockKey = `application-thread:${input.subjectId}`;
+
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-application-thread'), hashtext(${lockKey}))`;
+
+        const uniqueParticipants = new Map<string, InboxParticipantSeed>();
+
+        for (const participant of input.participants) {
+          uniqueParticipants.set(participant.userId, participant);
+        }
+
+        const participants = [...uniqueParticipants.values()].map(
+          (participant) => ({
+            participantRole: participant.participantRole,
+            userId: requireBigInt(participant.userId, "staff_record_missing"),
+          })
+        );
+
+        const existing = await tx.communicationThread.findFirst({
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, slug: true },
+          where: { subjectId, subjectType: "internship_application" },
+        });
+
+        if (existing !== null) {
+          await tx.threadParticipant.deleteMany({
+            where: {
+              threadId: existing.id,
+              userId: {
+                notIn: participants.map((participant) => participant.userId),
+              },
+            },
+          });
+
+          await Promise.all(
+            participants.map(
+              async (participant) =>
+                await tx.threadParticipant.upsert({
+                  create: {
+                    lastReadAt:
+                      participant.userId === actorId ? input.now : null,
+                    participantRole: participant.participantRole,
+                    threadId: existing.id,
+                    userId: participant.userId,
+                  },
+                  update: { participantRole: participant.participantRole },
+                  where: {
+                    threadId_userId: {
+                      threadId: existing.id,
+                      userId: participant.userId,
+                    },
+                  },
+                })
+            )
+          );
+
+          return { auditEvents: [], created: false, slug: existing.slug };
+        }
+
+        const thread = await tx.communicationThread.create({
+          data: {
+            createdById: actorId,
+            slug: `inbox-${randomUUID()}`,
+            status: "open",
+            subjectId,
+            subjectSlug: input.subjectSlug,
+            subjectType: "internship_application",
+            threadParticipants: {
+              create: participants.map((participant) => ({
+                lastReadAt: participant.userId === actorId ? input.now : null,
+                participantRole: participant.participantRole,
+                userId: participant.userId,
+              })),
+            },
+            title: input.title,
+          },
+          select: { slug: true },
+        });
+
+        const auditEvents: AuditInput[] = [
+          {
+            action: "inbox.thread.start",
+            actorId: input.actorId,
+            actorRole: input.actorRole,
+            metadata: {
+              subjectSlug: input.subjectSlug,
+              subjectType: "internship_application",
+            },
+            outcome: "done",
+            targetId: thread.slug,
+            targetType: "communication_thread",
+          },
+        ];
+
+        return { auditEvents, created: true, slug: thread.slug };
       }),
   });
 
@@ -1031,10 +1552,97 @@ const threadMessageDataFor = (input: {
     threadId: input.threadId,
   }) satisfies Prisma.ThreadMessageUncheckedCreateInput;
 
+interface MessageActorRow {
+  readonly archivedAt: Date | null;
+  readonly banned: boolean;
+  readonly role: string;
+  readonly status: string;
+}
+
+const activeMessageActor = (actor: MessageActorRow | null) =>
+  actor !== null &&
+  actor.status === "active" &&
+  actor.archivedAt === null &&
+  !actor.banned &&
+  (actor.role === "student" || actor.role === "company_representative")
+    ? actor
+    : null;
+
+const authorizeApplicationMessageInTransaction = async (
+  tx: DatabaseClient,
+  input: {
+    actorId: bigint;
+    actorUserId: string;
+    attachmentsCount: number;
+    now: Date;
+    subjectId: bigint;
+    threadId: bigint;
+  }
+) => {
+  const actor = activeMessageActor(
+    await tx.user.findUnique({
+      select: {
+        archivedAt: true,
+        banned: true,
+        role: true,
+        status: true,
+      },
+      where: { id: input.actorId },
+    })
+  );
+
+  if (actor === null) {
+    throw notificationNotFoundError("conversation");
+  }
+
+  const application = await applicationConversationRowFor(tx, input.subjectId);
+
+  if (application === null) {
+    throw notificationNotFoundError("conversation");
+  }
+
+  const access = applicationConversationAccessFor({
+    actor: { role: actor.role, userId: input.actorUserId },
+    facts: conversationFactsOf(application).facts,
+  });
+
+  if (!access.authorized) {
+    throw notificationNotFoundError("conversation");
+  }
+
+  if (!access.canReply || (input.attachmentsCount > 0 && !access.canAttach)) {
+    throw notificationConflictError("conversation_closed");
+  }
+
+  const participantIds = access.participantIds.flatMap((userId) => {
+    const parsed = toBigIntId(userId);
+
+    return parsed === null ? [] : [parsed];
+  });
+
+  await tx.threadParticipant.deleteMany({
+    where: { threadId: input.threadId, userId: { notIn: participantIds } },
+  });
+
+  await tx.threadParticipant.upsert({
+    create: {
+      lastReadAt: input.now,
+      participantRole: inboxParticipantRoleFor(actor.role),
+      threadId: input.threadId,
+      userId: input.actorId,
+    },
+    update: {},
+    where: {
+      threadId_userId: { threadId: input.threadId, userId: input.actorId },
+    },
+  });
+};
+
 const createInboxMessageInTransaction = async (
   tx: DatabaseClient,
   input: {
     actorId: string;
+    actorRole: string;
     attachments: InboxAttachmentMetaInput[];
     body: string;
     now: Date;
@@ -1047,15 +1655,32 @@ const createInboxMessageInTransaction = async (
   const threadId = requireBigInt(input.threadId, "conversation_missing");
 
   const thread = await tx.communicationThread.findFirst({
-    select: { id: true, status: true },
-    where: {
-      id: threadId,
-      threadParticipants: { some: { userId: actorId } },
-    },
+    select: { id: true, status: true, subjectId: true, subjectType: true },
+    where: { id: threadId },
   });
 
   if (thread === null) {
     throw notificationNotFoundError("conversation");
+  }
+
+  if (thread.subjectType === "internship_application") {
+    await authorizeApplicationMessageInTransaction(tx, {
+      actorId,
+      actorUserId: input.actorId,
+      attachmentsCount: input.attachments.length,
+      now: input.now,
+      subjectId: thread.subjectId,
+      threadId: thread.id,
+    });
+  } else {
+    const participant = await tx.threadParticipant.findFirst({
+      select: { id: true },
+      where: { threadId: thread.id, userId: actorId },
+    });
+
+    if (participant === null) {
+      throw notificationNotFoundError("conversation");
+    }
   }
 
   if (thread.status !== "open") {
@@ -1135,11 +1760,16 @@ const createInboxMessageInTransaction = async (
     where: { id: thread.id },
   });
 
+  const createdWithFiles = await tx.threadMessage.findUniqueOrThrow({
+    select: messageCheckSelect,
+    where: { id: created.id },
+  });
+
   const auditEvents: AuditInput[] = [
     {
       action: "inbox.message.send",
       actorId: input.actorId,
-      actorRole: "student",
+      actorRole: input.actorRole,
       metadata: { attachmentCount: input.attachments.length },
       outcome: "done",
       targetId: created.slug,
@@ -1150,7 +1780,7 @@ const createInboxMessageInTransaction = async (
   return {
     auditEvents,
     duplicate: false,
-    message: inboxMessageRecordOf(created),
+    message: inboxMessageRecordOf(createdWithFiles),
   };
 };
 
@@ -1158,6 +1788,7 @@ const createInboxMessageImpl = (
   db: DatabaseClient,
   input: {
     actorId: string;
+    actorRole: string;
     attachments: InboxAttachmentMetaInput[];
     body: string;
     now: Date;
@@ -1514,12 +2145,20 @@ export const createPrismaInboxRepository = () =>
       withActiveDatabase((db) => createInboxMessageImpl(db, input)),
     createInboxThread: (input) =>
       withActiveDatabase((db) => createInboxThreadImpl(db, input)),
+    ensureApplicationConversationThread: (input) =>
+      withActiveDatabase((db) =>
+        ensureApplicationConversationThreadImpl(db, input)
+      ),
     findInboxAttachment: (input) =>
       withActiveDatabase((db) => findInboxAttachmentImpl(db, input)),
     findInboxThread: (input) =>
       withActiveDatabase((db) => findInboxThreadImpl(db, input)),
+    findInboxThreadBySlug: (input) =>
+      withActiveDatabase((db) => findInboxThreadBySlugImpl(db, input)),
     findInboxThreadBySubject: (input) =>
       withActiveDatabase((db) => findInboxThreadBySubjectImpl(db, input)),
+    findInboxThreadForSubject: (input) =>
+      withActiveDatabase((db) => findInboxThreadForSubjectImpl(db, input)),
     listInboxCandidates: (input) =>
       withActiveDatabase((db) => listInboxCandidatesImpl(db, input)),
     listInboxContextCandidates: (input) =>

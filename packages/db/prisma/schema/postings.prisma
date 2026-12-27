@@ -13,6 +13,12 @@ model Posting {
   location            String          @map("location") @db.VarChar(200)
   workArrangement     WorkArrangement @map("work_arrangement")
   schedule            String?         @map("schedule") @db.Text
+  branchBased          Boolean         @default(false) @map("branch_based")
+  allowanceCategory    AllowanceCategory? @map("allowance_category")
+  department           String?         @map("department") @db.VarChar(120)
+  publicationAt        DateTime?       @map("publication_at") @db.Timestamptz(6)
+  publicationById      BigInt?         @map("publication_by_id")
+  publicationFailure   String?         @map("publication_failure") @db.VarChar(200)
   allowanceCentavos   BigInt?         @map("allowance_centavos")
   availableSlots      Int             @map("available_slots")
   deadline            DateTime        @map("deadline") @db.Date
@@ -28,6 +34,7 @@ model Posting {
   archivedAt          DateTime?       @map("archived_at") @db.Timestamptz(6)
   archivedById        BigInt?         @map("archived_by_id")
   archiveReason       String?         @map("archive_reason") @db.Text
+  applicationRequirements Json?       @map("application_requirements") @db.JsonB
   takedownStatus      String?         @map("takedown_status") @db.VarChar(20)
   takedownCategory    String?         @map("takedown_category") @db.VarChar(40)
   takedownExplanation String?         @map("takedown_explanation") @db.Text
@@ -41,6 +48,7 @@ model Posting {
   createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  branches         PostingBranch[]
   company          Company           @relation("Posting_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   createdBy        User              @relation("Posting_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   reviewer         User?             @relation("Posting_reviewer_id", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -49,6 +57,7 @@ model Posting {
   postingPrograms  PostingProgram[]  @relation("PostingProgram_posting_id")
   postingSkills    PostingSkill[]    @relation("PostingSkill_posting_id")
   applications     Application[]     @relation("Application_posting_id")
+  applicationDrafts ApplicationDraft[] @relation("ApplicationDraft_posting_id")
   placements       Placement[]       @relation("Placement_posting_id")
 
   @@index([companyId, status], map: "postings_company_id_status_idx")
@@ -56,6 +65,8 @@ model Posting {
   @@index([archivedById], map: "idx_postings_archived_by_id")
   @@index([createdById], map: "idx_postings_created_by_id")
   @@index([reviewerId], map: "idx_postings_reviewer_id")
+  @@unique([id, companyId], map: "postings_id_company_id_key")
+  @@index([publicationAt], map: "postings_publication_at_idx")
   @@map("postings")
 }
 
@@ -93,13 +104,23 @@ model Application {
   slug            String            @unique @map("slug") @db.VarChar(160)
   studentId       BigInt            @map("student_id")
   postingId       BigInt            @map("posting_id")
+  branchId        BigInt?           @map("branch_id")
   enrollmentId    BigInt?           @map("enrollment_id")
   resumeFileId    BigInt?           @map("resume_file_id")
+  endorsementFileId BigInt?         @map("endorsement_file_id")
   status          ApplicationStatus @default(submitted) @map("status")
   coverNote       String?           @map("cover_note") @db.Text
+  acknowledgedAt  DateTime?         @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgmentText String?        @map("acknowledgment_text") @db.Text
+  acknowledgmentVersion String?     @map("acknowledgment_version") @db.VarChar(20)
+  termsSnapshot   Json?             @map("terms_snapshot") @db.JsonB
+  documentsSnapshot Json?           @map("documents_snapshot") @db.JsonB
   rejectionReason String?           @map("rejection_reason") @db.Text
+  withdrawalReason String?          @map("withdrawal_reason") @db.Text
   decidedById     BigInt?           @map("decided_by_id")
   decidedAt       DateTime?         @map("decided_at") @db.Timestamptz(6)
+  withdrawnAt     DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  readAt          DateTime?         @map("read_at") @db.Timestamptz(6)
   appliedAt       DateTime          @default(now()) @map("applied_at") @db.Timestamptz(6)
   recordVersion   Int               @default(1) @map("record_version")
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -107,18 +128,52 @@ model Application {
 
   student    User        @relation("Application_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   posting    Posting     @relation("Application_posting_id", fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  branch     PostingBranch? @relation("Application_branch_id", fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   enrollment Enrollment? @relation("Application_enrollment_id", fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   resumeFile File?       @relation("Application_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  endorsementFile File?  @relation("Application_endorsement_file_id", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   decidedBy  User?       @relation("Application_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   offers     Offer[]     @relation("Offer_application_id")
+  offerExtensionRequests OfferExtensionRequest[] @relation("OfferExtensionRequest_application_id")
   placement  Placement?  @relation("Placement_application_id")
+  interviewRounds          InterviewRound[]            @relation("InterviewRound_application_id")
+  interviewRescheduleRequests InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_application_id")
 
   @@index([studentId, status], map: "applications_student_id_status_idx")
   @@index([postingId, status], map: "applications_posting_id_status_idx")
   @@index([decidedById], map: "idx_applications_decided_by_id")
   @@index([enrollmentId], map: "idx_applications_enrollment_id")
   @@index([resumeFileId], map: "idx_applications_resume_file_id")
+  @@index([branchId], map: "idx_applications_branch_id")
+  @@index([endorsementFileId], map: "idx_applications_endorsement_file_id")
   @@map("applications")
+}
+
+model ApplicationDraft {
+  id                BigInt   @id @default(autoincrement()) @map("id")
+  studentId         BigInt   @map("student_id")
+  postingId         BigInt   @map("posting_id")
+  branchId          BigInt?  @map("branch_id")
+  coverNote         String?  @map("cover_note") @db.Text
+  resumeFileId      BigInt?  @map("resume_file_id")
+  endorsementFileId BigInt?  @map("endorsement_file_id")
+  requirementFiles  Json?    @map("requirement_files") @db.JsonB
+  step              Int      @default(1) @map("step")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student         User          @relation("ApplicationDraft_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  posting         Posting       @relation("ApplicationDraft_posting_id", fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  branch          PostingBranch? @relation("ApplicationDraft_branch_id", fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  resumeFile      File?         @relation("ApplicationDraft_resume_file_id", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  endorsementFile File?         @relation("ApplicationDraft_endorsement_file_id", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([studentId, postingId], map: "uq_application_draft_student_posting")
+  @@index([postingId], map: "idx_application_drafts_posting_id")
+  @@index([branchId], map: "idx_application_drafts_branch_id")
+  @@index([resumeFileId], map: "idx_application_drafts_resume_file_id")
+  @@index([endorsementFileId], map: "idx_application_drafts_endorsement_file_id")
+  @@map("application_drafts")
 }
 
 model Offer {
@@ -130,16 +185,70 @@ model Offer {
   status        OfferStatus @default(pending) @map("status")
   expiresAt     DateTime?   @map("expires_at") @db.Timestamptz(6)
   respondedAt   DateTime?   @map("responded_at") @db.Timestamptz(6)
+  versionNo     Int         @default(1) @map("version_no")
+  previousOfferId BigInt?   @map("previous_offer_id")
+  appliedBranchId BigInt?   @map("applied_branch_id")
+  offeredBranchId BigInt?   @map("offered_branch_id")
+  acceptedBranchId BigInt?  @map("accepted_branch_id")
+  alternateBranchConsentAt DateTime? @map("alternate_branch_consent_at") @db.Timestamptz(6)
+  alternateBranchConsentText String? @map("alternate_branch_consent_text") @db.Text
+  termsSnapshot Json?       @map("terms_snapshot") @db.JsonB
+  letterSnapshot Json?      @map("letter_snapshot") @db.JsonB
+  companyPdfFileId BigInt?  @map("company_pdf_file_id")
+  withdrawnReason String?   @map("withdrawn_reason") @db.Text
+  declineReason String?     @map("decline_reason") @db.Text
+  resolvedById  BigInt?     @map("resolved_by_id")
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   application Application @relation("Offer_application_id", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   offeredBy   User        @relation("Offer_offered_by_id", fields: [offeredById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  resolvedBy  User?       @relation("Offer_resolved_by_id", fields: [resolvedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  previousOffer Offer?    @relation("Offer_previous_offer_id", fields: [previousOfferId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reissuedOffers Offer[]  @relation("Offer_previous_offer_id")
+  appliedBranch PostingBranch? @relation("Offer_applied_branch_id", fields: [appliedBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  offeredBranch PostingBranch? @relation("Offer_offered_branch_id", fields: [offeredBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  acceptedBranch PostingBranch? @relation("Offer_accepted_branch_id", fields: [acceptedBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  companyPdfFile File?    @relation("Offer_company_pdf_file_id", fields: [companyPdfFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  extensionRequests OfferExtensionRequest[] @relation("OfferExtensionRequest_offer_id")
 
   @@index([status, expiresAt], map: "offers_status_expires_at_idx")
   @@index([offeredById], map: "idx_offers_offered_by_id")
   @@index([applicationId], map: "idx_offers_application_id")
+  @@index([previousOfferId], map: "idx_offers_previous_offer_id")
+  @@index([appliedBranchId], map: "idx_offers_applied_branch_id")
+  @@index([offeredBranchId], map: "idx_offers_offered_branch_id")
+  @@index([acceptedBranchId], map: "idx_offers_accepted_branch_id")
+  @@index([companyPdfFileId], map: "idx_offers_company_pdf_file_id")
+  @@index([resolvedById], map: "idx_offers_resolved_by_id")
   @@map("offers")
+}
+
+model OfferExtensionRequest {
+  id            BigInt                @id @default(autoincrement()) @map("id")
+  slug          String                @unique @map("slug") @db.VarChar(160)
+  offerId       BigInt                @map("offer_id")
+  applicationId BigInt                @map("application_id")
+  requestedById BigInt                @map("requested_by_id")
+  requestedUntil DateTime             @map("requested_until") @db.Timestamptz(6)
+  reason        String?               @db.Text
+  status        OfferExtensionStatus  @default(pending) @map("status")
+  decidedById   BigInt?               @map("decided_by_id")
+  decidedAt     DateTime?             @map("decided_at") @db.Timestamptz(6)
+  decisionReason String?              @map("decision_reason") @db.Text
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  offer         Offer       @relation("OfferExtensionRequest_offer_id", fields: [offerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  application   Application @relation("OfferExtensionRequest_application_id", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  requestedBy   User        @relation("OfferExtensionRequest_requested_by_id", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decidedBy     User?       @relation("OfferExtensionRequest_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([offerId, status], map: "offer_extension_requests_offer_id_status_idx")
+  @@index([applicationId], map: "idx_offer_extension_requests_application_id")
+  @@index([requestedById], map: "idx_offer_extension_requests_requested_by_id")
+  @@index([decidedById], map: "idx_offer_extension_requests_decided_by_id")
+  @@map("offer_extension_requests")
 }
 
 model StudentBookmark {
@@ -168,4 +277,34 @@ model StudentSavedSearch {
 
   @@index([studentId, createdAt], map: "idx_student_saved_searches_student_id_created_at")
   @@map("student_saved_searches")
+}
+
+enum AllowanceCategory {
+  with_allowance
+  without_allowance
+  to_be_discussed
+}
+
+model PostingBranch {
+  id         BigInt @id @default(autoincrement())
+  postingId  BigInt @map("posting_id")
+  companyId  BigInt @map("company_id")
+  locationId BigInt @map("location_id")
+  target     Int
+  targetReachedAt DateTime? @map("target_reached_at") @db.Timestamptz(6)
+  keptOpenAt DateTime? @map("kept_open_at") @db.Timestamptz(6)
+  closedAt   DateTime? @map("closed_at") @db.Timestamptz(6)
+  closeReason String? @map("close_reason") @db.VarChar(500)
+  posting      Posting        @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  location     CompanyBranch  @relation(fields: [locationId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+  applications Application[]  @relation("Application_branch_id")
+  applicationDrafts ApplicationDraft[] @relation("ApplicationDraft_branch_id")
+  offersApplied Offer[] @relation("Offer_applied_branch_id")
+  offersOffered Offer[] @relation("Offer_offered_branch_id")
+  offersAccepted Offer[] @relation("Offer_accepted_branch_id")
+  placements Placement[] @relation("Placement_branch_id")
+
+  @@unique([postingId, locationId])
+  @@index([locationId, companyId])
+  @@map("posting_branches")
 }

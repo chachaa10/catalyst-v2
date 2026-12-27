@@ -3,12 +3,14 @@ import { randomUUID } from "node:crypto";
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
 import type { AuditMetadata } from "@core/modules/audit/audit.public";
+import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
   placementNotFoundError,
   placementValidationError,
 } from "@core/modules/placements/application/placement-errors";
 import type {
+  PlacementError,
   PlacementDatabaseReason,
   PlacementValidationReason,
 } from "@core/modules/placements/application/placement-errors";
@@ -56,7 +58,7 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
+import { decodeRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import type { Schema } from "effect";
@@ -67,8 +69,6 @@ import {
   adviserScopeAssignmentSchema,
   cleanupCompanyRowSchema,
   competingApplicationRowSchema,
-  convertedApplicationRowSchema,
-  convertedOfferRowSchema,
   convertedRequestRowSchema,
   enrollmentHoursRowSchema,
   externalAdviserRowSchema,
@@ -124,14 +124,9 @@ const asAppError = (cause: unknown, reason: PlacementDatabaseReason) => {
   return asPlacementError(cause, reason);
 };
 
-const decode = <A>(
-  reason: PlacementDatabaseReason,
-  result: Result.Result<A, RowDecodeError>
-) => liftRowResult(result, (cause) => asAppError(cause, reason));
-
 const dbResultCall = <A>(
   reason: PlacementDatabaseReason,
-  run: () => Promise<Result.Result<A, RowDecodeError>>
+  run: () => Promise<Result.Result<A, RowDecodeError | PlacementError>>
 ) =>
   Effect.gen(function* dbResultCallEffect() {
     const result = yield* Effect.tryPromise({
@@ -139,7 +134,10 @@ const dbResultCall = <A>(
       try: run,
     });
 
-    return yield* decode(reason, result);
+    return yield* Result.match(result, {
+      onFailure: (cause) => Effect.fail(asAppError(cause, reason)),
+      onSuccess: Effect.succeed,
+    });
   });
 
 type RequestDetailRow = Schema.Schema.Type<
@@ -790,10 +788,16 @@ const adviserIdForScope = async (
     where: {
       AND: [
         { OR: sectionMatches },
-        { OR: [{ programId: null }, { programId: input.programId }] },
+        { programId: input.programId },
         { OR: [{ yearLevel: null }, { yearLevel: input.yearLevel }] },
       ],
       status: "active",
+      adviser: {
+        role: "adviser",
+        status: "active",
+        archivedAt: null,
+        banned: false,
+      },
       termId: input.termId,
     },
   });
@@ -1008,6 +1012,11 @@ const requestDetailFor = async (
     db.application.findMany({
       orderBy: { appliedAt: "desc" },
       select: {
+        interviewRounds: {
+          where: { cancelledAt: null, startsAt: { gt: new Date() } },
+          orderBy: { startsAt: "asc" },
+          select: { startsAt: true },
+        },
         posting: {
           select: {
             company: { select: { registeredName: true } },
@@ -1095,6 +1104,9 @@ const requestDetailFor = async (
       Result.map(
         decodeRowResult(competingApplicationRowSchema, application),
         (decoded) => ({
+          interviews: application.interviewRounds.map((round) =>
+            round.startsAt.toISOString()
+          ),
           companyName: decoded.posting.company.registeredName,
           positionTitle: decoded.posting.positionTitle,
           slug: decoded.slug,
@@ -2038,7 +2050,8 @@ const requireConfirmActor = async (tx: TransactionClient, actorId: bigint) => {
 const requireConfirmableRequest = async (
   tx: TransactionClient,
   actorId: bigint,
-  requestSlug: string
+  requestSlug: string,
+  review = false
 ) => {
   const requestResult = await loadOwnedRequestBasicRow(
     tx,
@@ -2056,7 +2069,11 @@ const requireConfirmableRequest = async (
     throw notFoundError("registration_request");
   }
 
-  if (request.status !== "approved") {
+  if (
+    review
+      ? request.status !== "submitted" && request.status !== "under_review"
+      : request.status !== "approved"
+  ) {
     throw conflictError(
       request.status === "confirmed"
         ? "external_request_already_confirmed"
@@ -2093,7 +2110,8 @@ const requireConfirmableRequest = async (
 
   if (
     request.proofOfAcceptanceFile === null ||
-    request.proofOfAcceptanceFile.scanStatus === "infected"
+    request.proofOfAcceptanceFile.uploadedById !== actorId ||
+    request.proofOfAcceptanceFile.scanStatus !== "clean"
   ) {
     throw conflictError("external_proof_no_longer_valid");
   }
@@ -2103,7 +2121,8 @@ const requireConfirmableRequest = async (
 
 const requireConfirmEnrollment = async (
   tx: TransactionClient,
-  actorId: bigint
+  actorId: bigint,
+  enrollmentId: bigint | null
 ) => {
   const ongoingPlacement = await tx.placement.findFirst({
     select: { id: true },
@@ -2130,13 +2149,14 @@ const requireConfirmEnrollment = async (
       yearLevel: true,
     },
     where: {
+      id: enrollmentId ?? 0n,
       status: "enrolled",
       studentId: actorId,
       term: { status: "active" },
     },
   });
 
-  if (enrollment === null) {
+  if (enrollment === null || enrollment.id !== enrollmentId) {
     throw conflictError("external_not_enrolled_active_term");
   }
 
@@ -2244,124 +2264,10 @@ const createConfirmedPlacement = async (
       workArrangement: request.workArrangement ?? "onsite",
       workLocation: request.workLocation,
     },
-    select: { slug: true },
+    select: { slug: true, requiredHoursSnapshot: true },
   });
 
-  return decodeRowResult(slugRowSchema, placementRow);
-};
-
-const closeCompetingApplications = async (
-  tx: TransactionClient,
-  events: PlacementRecordedEvents,
-  actorId: bigint,
-  requestSlug: string,
-  confirmedAt: Date
-) => {
-  const applicationRows = await tx.application.findMany({
-    orderBy: { appliedAt: "desc" },
-    select: { id: true, slug: true, status: true },
-    where: {
-      status: { in: [...competingApplicationStatuses] },
-      studentId: actorId,
-    },
-  });
-
-  const decodedResult = Result.all(
-    applicationRows.map((row) =>
-      decodeRowResult(convertedApplicationRowSchema, row)
-    )
-  );
-
-  if (Result.isFailure(decodedResult)) {
-    return Result.fail(decodedResult.failure);
-  }
-
-  const competingApplications = decodedResult.success;
-
-  if (competingApplications.length > 0) {
-    await tx.application.updateMany({
-      data: { decidedAt: confirmedAt, status: "closed" },
-      where: {
-        id: { in: competingApplications.map((row) => row.id) },
-      },
-    });
-
-    for (const application of competingApplications) {
-      events.audits.push({
-        action: "external.confirm.application_closed",
-        actorId: String(actorId),
-        actorRole: "student",
-        metadata: {
-          previousStatus: application.status,
-          requestSlug,
-        },
-        outcome: "done",
-        reason: "External placement confirmed.",
-        targetId: application.slug,
-        targetType: "application",
-      });
-    }
-  }
-
-  return Result.succeed(competingApplications);
-};
-
-const withdrawPendingOffers = async (
-  tx: TransactionClient,
-  events: PlacementRecordedEvents,
-  actorId: bigint,
-  requestSlug: string,
-  confirmedAt: Date
-) => {
-  const offerRows = await tx.offer.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      application: { select: { slug: true } },
-      id: true,
-      slug: true,
-      status: true,
-    },
-    where: {
-      application: { studentId: actorId },
-      status: "pending",
-    },
-  });
-
-  const decodedResult = Result.all(
-    offerRows.map((row) => decodeRowResult(convertedOfferRowSchema, row))
-  );
-
-  if (Result.isFailure(decodedResult)) {
-    return Result.fail(decodedResult.failure);
-  }
-
-  const pendingOffers = decodedResult.success;
-
-  if (pendingOffers.length > 0) {
-    await tx.offer.updateMany({
-      data: { respondedAt: confirmedAt, status: "withdrawn" },
-      where: { id: { in: pendingOffers.map((row) => row.id) } },
-    });
-
-    for (const offer of pendingOffers) {
-      events.audits.push({
-        action: "external.confirm.offer_withdrawn",
-        actorId: String(actorId),
-        actorRole: "student",
-        metadata: {
-          applicationSlug: offer.application.slug,
-          previousStatus: offer.status,
-          requestSlug,
-        },
-        outcome: "done",
-        reason: "External placement confirmed.",
-        targetId: offer.slug,
-        targetType: "offer",
-      });
-    }
-  }
-
-  return Result.succeed(pendingOffers);
+  return Result.succeed(placementRow);
 };
 
 const withdrawOtherRequests = async (
@@ -2395,7 +2301,10 @@ const withdrawOtherRequests = async (
   if (otherRequests.length > 0) {
     await tx.externalPlacementRequest.updateMany({
       data: { decidedAt: confirmedAt, status: "withdrawn" },
-      where: { id: { in: otherRequests.map((row) => row.id) } },
+      where: {
+        status: { in: [...ongoingRequestStatuses] },
+        id: { in: otherRequests.map((row) => row.id) },
+      },
     });
 
     for (const other of otherRequests) {
@@ -2423,7 +2332,9 @@ const confirmPlacementOnClient: (
   events: PlacementRecordedEvents,
   actorId: bigint,
   requestSlug: string
-) => Promise<Result.Result<ConfirmSummaryRecord, RowDecodeError>> = async (
+) => Promise<
+  Result.Result<ConfirmSummaryRecord, RowDecodeError | PlacementError>
+> = async (
   tx: TransactionClient,
   events: PlacementRecordedEvents,
   actorId: bigint,
@@ -2447,7 +2358,11 @@ const confirmPlacementOnClient: (
 
   const request = requestResult.success;
 
-  const enrollmentResult = await requireConfirmEnrollment(tx, actorId);
+  const enrollmentResult = await requireConfirmEnrollment(
+    tx,
+    actorId,
+    request.enrollmentId
+  );
 
   if (Result.isFailure(enrollmentResult)) {
     return Result.fail(enrollmentResult.failure);
@@ -2462,6 +2377,12 @@ const confirmPlacementOnClient: (
   }
 
   const { adviser, adviserId } = adviserResult.success;
+
+  if (adviserId === null || adviserId !== request.reviewedByAdviserId) {
+    return Result.fail(
+      conflictError("external_request_not_awaiting_confirmation")
+    );
+  }
 
   const confirmedAt = new Date();
 
@@ -2479,34 +2400,6 @@ const confirmPlacementOnClient: (
   }
 
   const placement = placementResult.success;
-
-  const competingApplicationsResult = await closeCompetingApplications(
-    tx,
-    events,
-    actorId,
-    request.slug,
-    confirmedAt
-  );
-
-  if (Result.isFailure(competingApplicationsResult)) {
-    return Result.fail(competingApplicationsResult.failure);
-  }
-
-  const competingApplications = competingApplicationsResult.success;
-
-  const pendingOffersResult = await withdrawPendingOffers(
-    tx,
-    events,
-    actorId,
-    request.slug,
-    confirmedAt
-  );
-
-  if (Result.isFailure(pendingOffersResult)) {
-    return Result.fail(pendingOffersResult.failure);
-  }
-
-  const pendingOffers = pendingOffersResult.success;
 
   const otherRequestsResult = await withdrawOtherRequests(
     tx,
@@ -2526,16 +2419,29 @@ const confirmPlacementOnClient: (
   await tx.externalPlacementRequest.update({
     data: { decidedAt: confirmedAt, status: "confirmed" },
     select: { id: true },
-    where: { id: request.id },
+    where: { id: request.id, status: "approved", updatedAt: request.updatedAt },
   });
 
+  const student = await tx.user.findUniqueOrThrow({
+    where: { id: actorId },
+    select: { email: true },
+  });
+
+  events.notices.push({
+    dedupeKey: `placement:${placement.slug}`,
+    recipient: { email: student.email, userId: String(actorId) },
+    relatedId: placement.slug,
+    relatedType: "placement",
+    template: studentNoticeTemplates.placementConfirmed,
+    variables: { company: request.company.registeredName },
+  });
   auditDraft(events, {
     action: "external.confirm",
     actorId,
     metadata: {
       adviserName: adviser?.name ?? "Not assigned",
-      closedApplicationCount: competingApplications.length,
-      closedApplicationSlugs: competingApplications.map((row) => row.slug),
+      closedApplicationCount: 0,
+      closedApplicationSlugs: [],
       closedRequestCount: otherRequests.length,
       closedRequestSlugs: otherRequests.map((row) => row.slug),
       companyName: request.company.registeredName,
@@ -2543,26 +2449,26 @@ const confirmPlacementOnClient: (
       confirmedAt: confirmedAt.toISOString(),
       placementSlug: placement.slug,
       positionTitle: request.positionTitle,
-      requiredHoursSnapshot: decodedEnrollment.program.requiredHoursDefault,
-      withdrawnOfferCount: pendingOffers.length,
-      withdrawnOfferSlugs: pendingOffers.map((row) => row.slug),
+      requiredHoursSnapshot: placement.requiredHoursSnapshot,
+      withdrawnOfferCount: 0,
+      withdrawnOfferSlugs: [],
     },
     requestSlug: request.slug,
   });
 
   return Result.succeed({
     adviserName: adviser?.name ?? null,
-    closedApplicationCount: competingApplications.length,
-    closedApplicationSlugs: competingApplications.map((row) => row.slug),
+    closedApplicationCount: 0,
+    closedApplicationSlugs: [],
     closedRequestCount: otherRequests.length,
     closedRequestSlugs: otherRequests.map((row) => row.slug),
     companyName: request.company.registeredName,
     confirmedAt: confirmedAt.toISOString(),
     placementSlug: placement.slug,
     positionTitle: request.positionTitle,
-    requiredHoursSnapshot: decodedEnrollment.program.requiredHoursDefault,
-    withdrawnOfferCount: pendingOffers.length,
-    withdrawnOfferSlugs: pendingOffers.map((row) => row.slug),
+    requiredHoursSnapshot: placement.requiredHoursSnapshot,
+    withdrawnOfferCount: 0,
+    withdrawnOfferSlugs: [],
   } satisfies ConfirmSummaryRecord);
 };
 
@@ -2687,6 +2593,201 @@ const discardDraftOnClient: (
     companyName: request.company.registeredName,
     positionTitle: request.positionTitle,
   });
+};
+
+const reviewCandidates = async (
+  db: DatabaseClient,
+  adviserId: bigint,
+  slug?: string
+) => {
+  const requests = await db.externalPlacementRequest.findMany({
+    where: {
+      slug: slug ?? { not: "" },
+      status: { in: ["submitted", "under_review"] },
+      companyReviewStatus: { in: ["approved", "not_required"] },
+      company: {
+        status: "verified",
+        archivedAt: null,
+        suspendedAt: null,
+        mergedIntoId: null,
+      },
+      proofOfAcceptanceFile: { scanStatus: "clean" },
+      enrollment: {
+        status: "enrolled",
+        term: {
+          status: "active",
+          adviserAssignments: { some: { adviserId, status: "active" } },
+        },
+        program: { status: "active" },
+      },
+    },
+    select: {
+      slug: true,
+      studentId: true,
+      student: { select: { name: true } },
+      company: { select: { registeredName: true } },
+      enrollment: true,
+      positionTitle: true,
+      supervisorName: true,
+      supervisorContact: true,
+      workLocation: true,
+      schedule: true,
+      proofOfAcceptanceFile: {
+        select: {
+          uploadedById: true,
+          originalFilename: true,
+          storageKey: true,
+        },
+      },
+    },
+  });
+
+  return requests;
+};
+
+const assignedReviews = async (
+  db: DatabaseClient,
+  adviserId: bigint,
+  requests: Awaited<ReturnType<typeof reviewCandidates>>
+) => {
+  const rows = [];
+
+  const candidates = await Promise.all(
+    requests.map(async (row) => ({
+      row,
+      assigned:
+        row.enrollment === null
+          ? null
+          : await adviserIdForScope(db, row.enrollment),
+    }))
+  );
+
+  for (const { row, assigned } of candidates) {
+    if (
+      !row.enrollment ||
+      row.enrollment.studentId !== row.studentId ||
+      row.proofOfAcceptanceFile.uploadedById !== row.studentId ||
+      row.supervisorName === null ||
+      row.supervisorName === "" ||
+      row.supervisorContact === null ||
+      row.supervisorContact === ""
+    ) {
+      continue;
+    }
+
+    if (assigned === null) {
+      continue;
+    }
+
+    if (Result.isFailure(assigned)) {
+      return Result.fail(assigned.failure);
+    }
+
+    if (assigned.success === adviserId) {
+      rows.push({
+        slug: row.slug,
+        student: row.student.name,
+        studentId: String(row.studentId),
+        company: row.company.registeredName,
+        positionTitle: row.positionTitle,
+        supervisor: row.supervisorName,
+        contact: row.supervisorContact,
+        location: row.workLocation ?? "",
+        schedule: row.schedule ?? "",
+        proof: row.proofOfAcceptanceFile.originalFilename,
+        storageKey: row.proofOfAcceptanceFile.storageKey,
+      });
+    }
+  }
+
+  return Result.succeed(rows);
+};
+
+const approveOnClient = async (
+  tx: DatabaseClient,
+  input: { actor: Actor; requestSlug: string }
+) => {
+  const events = createPlacementRecordedEvents();
+
+  const adviserId = requireBigInt(input.actor.userId, "student_record_missing");
+
+  const row = await tx.externalPlacementRequest.findUnique({
+    where: { slug: input.requestSlug },
+    select: { studentId: true },
+  });
+
+  if (row === null) {
+    return Result.fail(notFoundError("registration_request"));
+  }
+
+  const active = await requireConfirmActor(tx, row.studentId);
+
+  if (Result.isFailure(active)) {
+    return Result.fail(active.failure);
+  }
+
+  const checked = await requireConfirmableRequest(
+    tx,
+    row.studentId,
+    input.requestSlug,
+    true
+  );
+
+  if (Result.isFailure(checked)) {
+    return Result.fail(checked.failure);
+  }
+
+  const request = checked.success;
+
+  const scope = await requireConfirmEnrollment(
+    tx,
+    row.studentId,
+    request.enrollmentId
+  );
+
+  if (Result.isFailure(scope)) {
+    return Result.fail(scope.failure);
+  }
+
+  const assigned = await adviserIdForScope(tx, scope.success.enrollment);
+
+  if (Result.isFailure(assigned)) {
+    return Result.fail(assigned.failure);
+  }
+
+  if (
+    assigned.success !== adviserId ||
+    request.supervisorName === null ||
+    request.supervisorName === "" ||
+    request.supervisorContact === null ||
+    request.supervisorContact === ""
+  ) {
+    return Result.fail(notFoundError("registration_request"));
+  }
+
+  await tx.externalPlacementRequest.update({
+    where: {
+      id: request.id,
+      status: request.status,
+      updatedAt: request.updatedAt,
+    },
+    data: {
+      status: "approved",
+      reviewedByAdviserId: adviserId,
+      decidedAt: new Date(),
+    },
+  });
+  events.audits.push({
+    action: "external.approve",
+    actorId: input.actor.userId,
+    actorRole: "adviser",
+    metadata: {},
+    outcome: "done",
+    targetId: request.slug,
+    targetType: "external_placement_request",
+  });
+
+  return Result.succeed(toPlacementWriteOutcome(request.positionTitle, events));
 };
 
 const buildPrismaExternalRegistrationRepository = (db: Database) => ({
@@ -3170,6 +3271,19 @@ const buildPrismaExternalRegistrationRepository = (db: Database) => ({
       );
     }),
 
+  reviews: (userId: string, slug?: string) =>
+    dbResultCall("read_registration_request", async () => {
+      const adviserId = requireBigInt(userId, "student_record_missing");
+
+      const requests = await reviewCandidates(db, adviserId, slug);
+
+      return await assignedReviews(db, adviserId, requests);
+    }),
+  approveRequest: (input: { actor: Actor; requestSlug: string }) =>
+    dbResultCall(
+      "submit_registration",
+      async () => await approveOnClient(db, input)
+    ),
   confirmPlacement: (input: { actor: Actor; requestSlug: string }) =>
     dbResultCall("confirm_external_placement", async () => {
       const events = createPlacementRecordedEvents();

@@ -15,6 +15,7 @@ export interface StudentOfferPortContract {
   readonly getStudentOfferDetail: (input: {
     actor: Actor;
     offerId: string;
+    now: Date;
   }) => ApplicationsRepositoryEffect<StudentOfferDetail>;
   readonly listStudentOffers: (input: {
     actor: Actor;

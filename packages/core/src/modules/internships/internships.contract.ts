@@ -69,10 +69,17 @@ export const postingFormSchema = Schema.Struct({
   workMode: workModeSchema,
 });
 
-export const closePostingSchema = Schema.Struct({
+export const postingIntakeTargetSchema = Schema.Struct({
+  branchId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isPattern(/^[1-9][0-9]*$/u)))
+  ),
   postingId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
   ),
+});
+
+export const closePostingSchema = Schema.Struct({
+  ...postingIntakeTargetSchema.fields,
   reason: Schema.String.pipe(
     Schema.check(
       Schema.isTrimmed(),
@@ -85,6 +92,17 @@ export const closePostingSchema = Schema.Struct({
 export const postingIdSchema = Schema.Struct({
   postingId: Schema.String.pipe(
     Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const archivePostingSchema = Schema.Struct({
+  postingId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(500))
+    )
   ),
 });
 
@@ -133,6 +151,10 @@ export const postingListQuerySchema = Schema.Struct({
 export type PostingFormPayload = Schema.Schema.Type<typeof postingFormSchema>;
 
 export type ClosePostingPayload = Schema.Schema.Type<typeof closePostingSchema>;
+
+export type ArchivePostingPayload = Schema.Schema.Type<
+  typeof archivePostingSchema
+>;
 
 export type TakeDownPostingPayload = Schema.Schema.Type<
   typeof takeDownPostingSchema

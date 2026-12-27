@@ -346,3 +346,22 @@ export const takeFlash = (cookies: Cookies) =>
 
 export const takeStudentFlash = (cookies: Cookies) =>
   readFlash(cookies, STUDENT_FLASH_COOKIE, STUDENT_FLASH_PATH);
+
+const POSTING_FLASH_COOKIE = "posting_flash";
+const POSTING_FLASH_PATH = "/company-representative/postings";
+
+export const setPostingFlash = (
+  cookies: Cookies,
+  text: string,
+  title: string
+) => {
+  writeFeedback(
+    cookies,
+    POSTING_FLASH_COOKIE,
+    POSTING_FLASH_PATH,
+    feedbackFor(text, { surface: "toast", title })
+  );
+};
+
+export const takePostingFlash = (cookies: Cookies) =>
+  readFlash(cookies, POSTING_FLASH_COOKIE, POSTING_FLASH_PATH);

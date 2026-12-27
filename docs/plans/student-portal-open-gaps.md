@@ -27,8 +27,8 @@ The following residuals were found after the m2 review pass and fixed in `db6f5f
 
 The [representative delivery plan](employer-portal-wbs.md) tracks these changes across both roles. Earlier smoke results do not verify these decisions.
 
-- Align search, bookmarks, application drafts and submissions with location selection, allowance labels and actual closing dates. Remove monetary sorts and posting schedule filters.
-- Replace reservation and hard capacity checks with branch targets and seven-day intake grace. Preserve one confirmed placement per student and independent offer expiry.
+- [Branch intake tests](../../apps/web/test/integration/posting-takedown.integration.test.ts) verify search, bookmarks, direct links and final submission at the Manila cutoff before the worker runs. Verify draft recovery across closure separately. Remove monetary sorts and posting schedule filters.
+- [Offer tests](../../apps/web/test/integration/offer-lifecycle.integration.test.ts) verify independent expiry and acceptance above target. Both race orders and retries leave one placement pending requirements. [Browser tests](../../apps/web/test/e2e/offer-lifecycle.e2e.spec.ts) cover assigned Adviser approval and both student responses.
 - Preserve previous attempts, optional attendance replies, changed-branch consent and generic competing closures. Never disclose the selected company.
 - Keep external placement access restricted after a company claim. Test denial of all representative access, student document submission, confidential evaluation channels and separate deployment clearance.
 

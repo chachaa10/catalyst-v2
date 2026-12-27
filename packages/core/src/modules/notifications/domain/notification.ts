@@ -21,18 +21,33 @@ export type AdminNoticeTemplate =
   (typeof adminNoticeTemplates)[keyof typeof adminNoticeTemplates];
 
 export const studentNoticeTemplates = {
+  applicationRejected: "student_application_rejected",
+  applicationShortlisted: "student_application_shortlisted",
+  applicationUnderReview: "student_application_under_review",
   clearanceCleared: "student_clearance_cleared",
   studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
   interviewCancelled: "student_interview_cancelled",
+  interviewChanged: "student_interview_changed",
+  interviewInvited: "student_interview_invited",
   interviewReminder: "student_interview_reminder",
+  interviewRescheduleAlternative: "student_interview_reschedule_alternative",
+  interviewRescheduleApproved: "student_interview_reschedule_approved",
+  interviewRescheduleDeclined: "student_interview_reschedule_declined",
+  messageReceived: "student_message_received",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
+  offerExtensionDenied: "student_offer_extension_denied",
+  offerExtended: "student_offer_extended",
+  offerIssued: "student_offer_issued",
+  offerReminder: "student_offer_reminder",
+  offerWithdrawn: "student_offer_withdrawn",
   postingTakenDown: "student_posting_taken_down",
   verificationDecision: "student_verification_decision",
   verificationNotice: "student_verification_notice",
   verificationResubmission: "student_verification_resubmission",
+  placementConfirmed: "student_placement_confirmed",
   externalHostNotice: "student_external_host_notice",
   vacancyNotice: "student_vacancy_notice",
   warRecorded: "student_war_recorded",
@@ -44,9 +59,22 @@ export type StudentNoticeTemplate =
 
 export const representativeNoticeTemplates = {
   interviewCancelled: "representative_interview_cancelled",
+  interviewChanged: "representative_interview_changed",
+  interviewReminder: "representative_interview_reminder",
+  interviewRescheduleAlternative:
+    "representative_interview_reschedule_alternative",
+  interviewRescheduleApproved: "representative_interview_reschedule_approved",
+  interviewRescheduleDeclined: "representative_interview_reschedule_declined",
+  interviewRescheduleRequested: "representative_interview_reschedule_requested",
+  interviewScheduled: "representative_interview_scheduled",
+  messageReceived: "representative_message_received",
+  placementConfirmed: "representative_placement_confirmed",
+  unavailable: "representative_student_unavailable",
+  offerOutcome: "representative_offer_outcome",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
   postingTakedown: "representative_posting_takedown",
+  postingDeadline: "representative_posting_deadline",
   verificationDecision: "representative_verification_decision",
   verificationNotice: "representative_verification_notice",
   verificationResubmission: "representative_verification_resubmission",
@@ -67,21 +95,48 @@ const notificationTypes = {
   admin_verification_reminder: "company_verification",
   admin_verification_resubmission: "company_verification",
   representative_interview_cancelled: "application",
+  representative_interview_changed: "application",
+  representative_interview_reminder: "application",
+  representative_interview_reschedule_alternative: "application",
+  representative_interview_reschedule_approved: "application",
+  representative_interview_reschedule_declined: "application",
+  representative_interview_reschedule_requested: "application",
+  representative_interview_scheduled: "application",
+  representative_message_received: "new_message",
+  representative_placement_confirmed: "application",
+  representative_student_unavailable: "application",
+  student_placement_confirmed: "deployment",
+  representative_offer_outcome: "offer",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
   representative_posting_takedown: "posting_review",
+  representative_posting_deadline: "deadline",
   representative_verification_decision: "company_verification",
   representative_verification_notice: "company_verification",
   representative_verification_resubmission: "company_verification",
   student_announcement: "announcement",
+  student_application_rejected: "application",
+  student_application_shortlisted: "application",
+  student_application_under_review: "application",
   student_clearance_cleared: "document_review",
   student_clearance_returned: "document_review",
   student_external_host_notice: "external_placement",
   student_interview_cancelled: "application",
+  student_interview_changed: "application",
+  student_interview_invited: "application",
   student_interview_reminder: "application",
+  student_interview_reschedule_alternative: "application",
+  student_interview_reschedule_approved: "application",
+  student_interview_reschedule_declined: "application",
+  student_message_received: "new_message",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
+  student_offer_extension_denied: "offer",
+  student_offer_extended: "offer",
+  student_offer_issued: "offer",
+  student_offer_reminder: "offer",
+  student_offer_withdrawn: "offer",
   student_posting_taken_down: "posting_review",
   student_vacancy_notice: "application",
   student_verification_decision: "company_verification",
@@ -104,20 +159,78 @@ export const notificationTypeForTemplate = (template: string) =>
   notificationTypeEntries.find(([key]) => key === template)?.[1] ??
   "new_message";
 
+export const messageNoticeTemplates = [
+  studentNoticeTemplates.messageReceived,
+  representativeNoticeTemplates.messageReceived,
+] as const;
+
+export const isMessageNoticeTemplate = (template: string) =>
+  messageNoticeTemplates.some((value) => value === template);
+
+export const messageEmailSettingKey = "notifications.message_email_enabled";
+
+export type MessageEmailSettingValue = boolean | string | null;
+
+export const messageEmailEnabledFromSetting = (
+  value: MessageEmailSettingValue
+) => {
+  if (value === false) {
+    return false;
+  }
+
+  if (value === true || value === null) {
+    return true;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  return (
+    normalized !== "false" &&
+    normalized !== "0" &&
+    normalized !== "off" &&
+    normalized !== "disabled"
+  );
+};
+
 const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
+  [studentNoticeTemplates.applicationRejected]:
+    "Update on your application: <role> at <company>",
+  [studentNoticeTemplates.applicationShortlisted]:
+    "You are shortlisted: <role> at <company>",
+  [studentNoticeTemplates.applicationUnderReview]:
+    "Your application is under review: <role> at <company>",
   [studentNoticeTemplates.clearanceCleared]: "You are cleared to start OJT",
   [studentNoticeTemplates.studentAnnouncement]:
     "New notice for <sectionCode>: <title>",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction",
   [studentNoticeTemplates.interviewCancelled]: "An interview was cancelled",
+  [studentNoticeTemplates.interviewChanged]:
+    "Interview time changed: <role> at <company>",
+  [studentNoticeTemplates.interviewInvited]:
+    "Interview invitation: <role> at <company>",
   [studentNoticeTemplates.interviewReminder]:
     "Interview reminder: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleAlternative]:
+    "Interview alternative proposed: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleApproved]:
+    "Interview reschedule approved: <role> at <company>",
+  [studentNoticeTemplates.interviewRescheduleDeclined]:
+    "Interview reschedule declined: <role> at <company>",
+  [studentNoticeTemplates.messageReceived]: "New message in Catalyst",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report was accepted",
   [studentNoticeTemplates.narrativeReturned]:
     "Your Narrative Report needs a correction",
   [studentNoticeTemplates.offerExpired]: "Your offer expired",
+  [studentNoticeTemplates.offerExtensionDenied]:
+    "Extension request declined: <role>",
+  [studentNoticeTemplates.offerExtended]: "Offer deadline extended: <role>",
+  [studentNoticeTemplates.offerIssued]: "Internship offer: <role> at <company>",
+  [studentNoticeTemplates.offerReminder]:
+    "Offer deadline approaching: <role> at <company>",
+  [studentNoticeTemplates.offerWithdrawn]:
+    "Offer withdrawn: <role> at <company>",
   [studentNoticeTemplates.postingTakenDown]:
     "An internship posting is no longer available",
   [studentNoticeTemplates.verificationDecision]:
@@ -125,6 +238,7 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.verificationNotice]: "<title>",
   [studentNoticeTemplates.verificationResubmission]:
     "Verification request resubmitted: <title>",
+  [studentNoticeTemplates.placementConfirmed]: "Placement confirmed",
   [studentNoticeTemplates.externalHostNotice]: "<title>",
   [studentNoticeTemplates.vacancyNotice]: "<title>",
   [studentNoticeTemplates.warRecorded]: "Your WAR for week <week> was recorded",
@@ -133,20 +247,48 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
 };
 
 const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
+  [studentNoticeTemplates.applicationRejected]:
+    "Your application for <role> at <company> was not selected. Open Catalyst to read the reason and your attempt history.",
+  [studentNoticeTemplates.applicationShortlisted]:
+    "Your application for <role> at <company> was shortlisted. Open Catalyst to review your application.",
+  [studentNoticeTemplates.applicationUnderReview]:
+    "Your application for <role> at <company> is under review. Open Catalyst to review your application.",
   [studentNoticeTemplates.clearanceCleared]:
     "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction. Open Catalyst, read the reason, and submit the full corrected set.",
   [studentNoticeTemplates.interviewCancelled]:
     "An upcoming interview for <role> at <company> was cancelled. Open Catalyst to review your application.",
+  [studentNoticeTemplates.interviewChanged]:
+    "Your interview for <role> at <company> moved to <scheduledAt>. Open Catalyst to review the updated invitation and respond again.",
+  [studentNoticeTemplates.interviewInvited]:
+    "You are invited to an interview for <role> at <company> on <scheduledAt>. Open Catalyst to review the details and respond.",
   [studentNoticeTemplates.interviewReminder]:
     "Your interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review your application.",
+  [studentNoticeTemplates.interviewRescheduleAlternative]:
+    "An alternative interview time for <role> at <company> was proposed for <alternativeScheduledAt>. Open Catalyst to accept or decline it. The original time remains until you accept.",
+  [studentNoticeTemplates.interviewRescheduleApproved]:
+    "Your interview for <role> at <company> was rescheduled to <scheduledAt>. Open Catalyst to review the updated invitation and respond again.",
+  [studentNoticeTemplates.interviewRescheduleDeclined]:
+    "Your interview reschedule request for <role> at <company> was declined. Open Catalyst to review the reason. The original time remains.",
+  [studentNoticeTemplates.messageReceived]:
+    "You have a new message in an authorized conversation. Open Catalyst to read it.",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
   [studentNoticeTemplates.narrativeReturned]:
     "Your Narrative Report needs a correction. Open Catalyst, read the reason, and submit the corrected report.",
   [studentNoticeTemplates.offerExpired]:
     "Your offer passed its answer deadline. Open Catalyst to read the application state.",
+  [studentNoticeTemplates.offerExtensionDenied]:
+    "The company declined the extension request for <role> at <company>. The response deadline remains <responseDeadline>. Open Catalyst to review the offer.",
+  [studentNoticeTemplates.offerExtended]:
+    "The company approved a new response deadline of <responseDeadline> for <role> at <company>. Open Catalyst to review the offer.",
+  [studentNoticeTemplates.offerIssued]:
+    "You received an internship offer for <role> at <company>. The response deadline is <responseDeadline>. Open Catalyst to review the issued terms and letter.",
+  [studentNoticeTemplates.offerReminder]:
+    "Your offer for <role> at <company> expires at <responseDeadline>. Open Catalyst to respond or request more time in the application conversation.",
+  [studentNoticeTemplates.offerWithdrawn]:
+    "The company withdrew the offer for <role> at <company>. Reason: <reason>. Open Catalyst to review the application.",
   [studentNoticeTemplates.postingTakenDown]:
     "An internship posting you applied to is no longer available. Open Catalyst to review your application.",
   [studentNoticeTemplates.studentAnnouncement]:
@@ -154,6 +296,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.verificationDecision]: "<body>",
   [studentNoticeTemplates.verificationNotice]: "<body>",
   [studentNoticeTemplates.verificationResubmission]: "<body>",
+  [studentNoticeTemplates.placementConfirmed]:
+    "Your placement at <company> is pending requirements. Wait for clearance before starting. Open My placement in Catalyst.",
   [studentNoticeTemplates.externalHostNotice]: "<body>",
   [studentNoticeTemplates.vacancyNotice]: "<body>",
   [studentNoticeTemplates.warRecorded]:
@@ -168,11 +312,31 @@ const representativeNoticeSubjects: Record<
 > = {
   [representativeNoticeTemplates.interviewCancelled]:
     "Interview cancelled: <role>",
+  [representativeNoticeTemplates.interviewChanged]:
+    "Interview time changed: <role>",
+  [representativeNoticeTemplates.interviewReminder]:
+    "Interview reminder: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleAlternative]:
+    "Interview alternative proposed: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleApproved]:
+    "Interview reschedule approved: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleDeclined]:
+    "Interview reschedule declined: <role> at <company>",
+  [representativeNoticeTemplates.interviewRescheduleRequested]:
+    "Reschedule requested: <role> at <company>",
+  [representativeNoticeTemplates.interviewScheduled]:
+    "Interview scheduled: <role> at <company>",
+  [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
+  [representativeNoticeTemplates.placementConfirmed]: "Offer accepted",
+  [representativeNoticeTemplates.unavailable]: "Application closed",
+  [representativeNoticeTemplates.offerOutcome]:
+    "Offer <outcome>: <studentName> for <role>",
   [representativeNoticeTemplates.postingCorrectionApproved]:
     "Posting approved for republication: <role>",
   [representativeNoticeTemplates.postingCorrectionReturned]:
     "Posting correction returned: <role>",
   [representativeNoticeTemplates.postingTakedown]: "Posting taken down: <role>",
+  [representativeNoticeTemplates.postingDeadline]: "<title>",
   [representativeNoticeTemplates.verificationDecision]:
     "Verification decision: <title>",
   [representativeNoticeTemplates.verificationNotice]: "<title>",
@@ -183,11 +347,34 @@ const representativeNoticeSubjects: Record<
 const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
   {
     [representativeNoticeTemplates.interviewCancelled]:
-      "An upcoming interview for <role> was cancelled because the posting was taken down. Open Catalyst to review the application.",
+      "An upcoming interview for <role> was cancelled. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewChanged]:
+      "An interview for <role> moved to <scheduledAt>. Open Catalyst to review the updated schedule.",
+    [representativeNoticeTemplates.interviewReminder]:
+      "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleAlternative]:
+      "An alternative interview time for <role> at <company> was proposed for <alternativeScheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleApproved]:
+      "The interview reschedule for <role> at <company> was approved. The interview is now at <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.interviewRescheduleDeclined]:
+      "The interview reschedule for <role> at <company> was declined. Reason: <reason>. The original time remains.",
+    [representativeNoticeTemplates.interviewRescheduleRequested]:
+      "The student requested another interview time for <role> at <company>. Reason: <reason>. Open Catalyst to approve, propose another time or decline.",
+    [representativeNoticeTemplates.interviewScheduled]:
+      "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
+    [representativeNoticeTemplates.messageReceived]:
+      "You have a new message in an authorized conversation. Open Catalyst to read it.",
+    [representativeNoticeTemplates.placementConfirmed]:
+      "<student> accepted the offer for <role> at <location>. School clearance is pending.",
+    [representativeNoticeTemplates.unavailable]:
+      "This student is no longer available for this internship.",
+    [representativeNoticeTemplates.offerOutcome]:
+      "The offer for <studentName> for <role> is now <outcome>. Response deadline: <responseDeadline>. Open Catalyst to review the offer history.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
       "The Company Auditor approved your corrected posting <role>. Open Catalyst to republish the posting.",
     [representativeNoticeTemplates.postingCorrectionReturned]:
       "The Company Auditor returned your corrected posting <role>. <note> Open Catalyst to correct it and request review again.",
+    [representativeNoticeTemplates.postingDeadline]: "<body>",
     [representativeNoticeTemplates.postingTakedown]:
       "The Company Auditor took down <role>. Category: <category>. Explanation: <explanation>. Next step: Correct the posting and request Auditor review before republication.",
     [representativeNoticeTemplates.verificationDecision]: "<body>",

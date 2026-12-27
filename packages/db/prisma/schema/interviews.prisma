@@ -1,0 +1,72 @@
+model InterviewRound {
+  id                      BigInt                     @id @default(autoincrement()) @map("id")
+  slug                    String                     @unique @map("slug") @db.VarChar(160)
+  applicationId           BigInt                     @map("application_id")
+  roundNumber             Int                        @map("round_number")
+  title                   String?                    @map("title") @db.VarChar(160)
+  mode                    InterviewMode              @map("mode")
+  startsAt                DateTime                   @map("starts_at") @db.Timestamptz(6)
+  durationMinutes         Int                        @default(30) @map("duration_minutes")
+  instructions            String?                    @map("instructions") @db.Text
+  location                String?                    @map("location") @db.Text
+  phoneContact            String?                    @map("phone_contact") @db.VarChar(80)
+  videoLink               String?                    @map("video_link") @db.Text
+  originalStartsAt        DateTime                   @map("original_starts_at") @db.Timestamptz(6)
+  originalDurationMinutes Int                        @default(30) @map("original_duration_minutes")
+  scheduleVersion         Int                        @default(1) @map("schedule_version")
+  rsvpAt                  DateTime?                  @map("rsvp_at") @db.Timestamptz(6)
+  attendanceOutcome       InterviewAttendanceOutcome? @map("attendance_outcome")
+  attendanceRecordedAt    DateTime?                  @map("attendance_recorded_at") @db.Timestamptz(6)
+  attendanceRecordedById  BigInt?                    @map("attendance_recorded_by_id")
+  attendanceNote          String?                    @map("attendance_note") @db.Text
+  cancelledAt             DateTime?                  @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason            String?                    @map("cancel_reason") @db.Text
+  cancelKind              InterviewCancellationKind? @map("cancel_kind")
+  createdById             BigInt?                    @map("created_by_id")
+  createdAt               DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  application     Application                 @relation("InterviewRound_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy       User?                       @relation("InterviewRound_created_by_id", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  attendanceBy    User?                       @relation("InterviewRound_attendance_recorded_by_id", fields: [attendanceRecordedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  rescheduleRequests InterviewRescheduleRequest[] @relation("InterviewRescheduleRequest_interview_id")
+
+  @@unique([applicationId, roundNumber], map: "uq_interview_round_application_round")
+  @@index([applicationId, startsAt], map: "idx_interview_rounds_application_starts_at")
+  @@index([startsAt], map: "idx_interview_rounds_starts_at")
+  @@index([createdById], map: "idx_interview_rounds_created_by_id")
+  @@index([attendanceRecordedById], map: "idx_interview_rounds_attendance_recorded_by_id")
+  @@map("interview_rounds")
+}
+
+model InterviewRescheduleRequest {
+  id                         BigInt                     @id @default(autoincrement()) @map("id")
+  slug                       String                     @unique @map("slug") @db.VarChar(160)
+  interviewId                BigInt                     @map("interview_id")
+  applicationId              BigInt                     @map("application_id")
+  requestedById              BigInt?                    @map("requested_by_id")
+  requestedByRole            String                     @map("requested_by_role") @db.VarChar(30)
+  reason                     String                     @map("reason") @db.Text
+  proposedStartsAt           DateTime?                  @map("proposed_starts_at") @db.Timestamptz(6)
+  proposedDurationMinutes    Int?                       @map("proposed_duration_minutes")
+  status                     InterviewRescheduleStatus @default(pending) @map("status")
+  alternativeStartsAt        DateTime?                  @map("alternative_starts_at") @db.Timestamptz(6)
+  alternativeDurationMinutes Int?                       @map("alternative_duration_minutes")
+  decidedById                BigInt?                    @map("decided_by_id")
+  decidedAt                  DateTime?                  @map("decided_at") @db.Timestamptz(6)
+  decisionReason             String?                    @map("decision_reason") @db.Text
+  createdAt                  DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  interview   InterviewRound @relation("InterviewRescheduleRequest_interview_id", fields: [interviewId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  application Application    @relation("InterviewRescheduleRequest_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requestedBy User?          @relation("InterviewRescheduleRequest_requested_by_id", fields: [requestedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  decidedBy   User?          @relation("InterviewRescheduleRequest_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([interviewId, createdAt], map: "idx_interview_reschedule_requests_interview_created_at")
+  @@index([applicationId], map: "idx_interview_reschedule_requests_application_id")
+  @@index([status], map: "idx_interview_reschedule_requests_status")
+  @@index([requestedById], map: "idx_interview_reschedule_requests_requested_by_id")
+  @@index([decidedById], map: "idx_interview_reschedule_requests_decided_by_id")
+  @@map("interview_reschedule_requests")
+}

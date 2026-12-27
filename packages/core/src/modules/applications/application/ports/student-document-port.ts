@@ -30,7 +30,7 @@ export interface StudentDocumentPortContract {
     mimeType: string;
     sizeBytes: number;
     storageKey: string;
-    type: "endorsement_letter" | "resume";
+    type: "endorsement_letter" | "other" | "resume";
   }) => ApplicationsRepositoryEffect<RecordedDocumentUpload>;
 }
 

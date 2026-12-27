@@ -19,6 +19,7 @@
 		postingStatusText,
 		postingTakedownDisplayed,
 	} from "#lib/features/company/postings/presentation.ts";
+	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import RoleHomeShell from "#lib/features/role-home/components/role-home-shell.svelte";
 
 	import type { PageData } from "./$types";
@@ -28,7 +29,11 @@
 	}
 
 	let { data }: Props = $props();
-</script>
+
+    $effect(() => {
+      if (data.flash) {actionToast(data.flash);}
+    });
+  </script>
 
 <svelte:head>
 	<title>Internship postings · Catalyst</title>
@@ -66,9 +71,9 @@
 						<CardHeader>
 							<div class="flex flex-wrap items-start justify-between gap-3">
 								<div>
-									<h2 class="text-lg leading-6 font-semibold">{posting.title}</h2>
+									<h2 class="text-lg leading-6 font-semibold">{posting.title || "Untitled internship"}</h2>
 									<p class="text-sm text-muted-foreground">
-										{posting.location} · {postingStatusText(posting.status)} · {posting.applicationCount}
+										{posting.location} · {posting.scheduledAt ? "Scheduled" : postingStatusText(posting.status)} · {posting.applicationCount}
 										{posting.applicationCount === 1 ? "application" : "applications"}
 									</p>
 								</div>

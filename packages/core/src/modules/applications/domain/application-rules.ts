@@ -1,4 +1,8 @@
-import { isPostingTakedownActive } from "@core/modules/internships/internships.public";
+import {
+  isPostingTakedownActive,
+  postingIntakeProblem,
+} from "@core/modules/internships/internships.public";
+import type { PostingIntakeFacts } from "@core/modules/internships/internships.public";
 import {
   companyEvidenceRestrictedAt,
   evidenceToday,
@@ -14,9 +18,6 @@ import { canTransition } from "./application-policy";
 export { isPostingTakedownActive } from "@core/modules/internships/internships.public";
 
 type FactId = bigint | string;
-
-export const philippineDeadlineEndMs = (deadline: Date) =>
-  deadline.getTime() + 86_400_000 - 8 * 3_600_000 - 1;
 
 export interface CompanyAvailabilityFacts {
   archivedAt: Date | null;
@@ -38,67 +39,13 @@ export const companyEvidenceRestrictedFor = (
     evidenceToday(now)
   );
 
-export interface PostingOpenFacts {
-  archivedAt: Date | null;
-  company: CompanyAvailabilityFacts;
-  deadline: Date;
-  status: string;
-  takedownStatus?: string | null;
-}
-
-export type PostingOpenProblem =
-  | "company_unavailable"
-  | "company_suspended"
-  | "company_unverified"
-  | "company_vacant"
-  | "evidence_restricted"
-  | "posting_not_open"
-  | "posting_taken_down"
-  | "application_deadline_passed";
-
-const postingProblem = (reason: PostingOpenProblem) => reason;
+export type PostingOpenFacts = PostingIntakeFacts;
 
 export const postingOpenProblemFor = (input: {
+  branchId?: string | undefined;
   now: Date;
   posting: PostingOpenFacts;
-}) => {
-  const { posting } = input;
-  const { company } = posting;
-
-  if (isPostingTakedownActive(posting.takedownStatus)) {
-    return postingProblem("posting_taken_down");
-  }
-
-  if (company.archivedAt !== null) {
-    return postingProblem("company_unavailable");
-  }
-
-  if (company.suspendedAt !== null || company.status === "suspended") {
-    return postingProblem("company_suspended");
-  }
-
-  if (companyVacancyActive(company)) {
-    return postingProblem("company_vacant");
-  }
-
-  if (company.status !== "verified") {
-    return postingProblem("company_unverified");
-  }
-
-  if (companyEvidenceRestrictedFor(company, input.now)) {
-    return postingProblem("evidence_restricted");
-  }
-
-  if (posting.archivedAt !== null || posting.status !== "published") {
-    return postingProblem("posting_not_open");
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return postingProblem("application_deadline_passed");
-  }
-
-  return null;
-};
+}) => postingIntakeProblem(input.posting, input.now, input.branchId);
 
 export interface EligibilityProgramFacts {
   ojtStartYear: number;
@@ -202,7 +149,7 @@ export const offerResponseConflictFor = (input: {
 }) => {
   const expiredByTime =
     input.offerExpiresAt !== null &&
-    input.offerExpiresAt.getTime() < input.now.getTime();
+    input.now.getTime() >= input.offerExpiresAt.getTime();
 
   if (
     input.offerStatus === "expired" ||
@@ -230,10 +177,18 @@ export type OfferAcceptanceProblemReason =
   | "company_unavailable"
   | "company_unverified"
   | "company_vacant"
+  | "company_review_missing"
+  | "company_review_open"
+  | "company_review_rejected"
+  | "company_review_returned"
+  | "membership_inactive"
+  | "representative_review_missing"
+  | "representative_review_open"
+  | "representative_review_rejected"
+  | "representative_review_returned"
   | "evidence_restricted"
   | "posting_taken_down"
   | "ongoing_placement_exists"
-  | "posting_no_free_slot"
   | "enrollment_required"
   | "posting_program_mismatch"
   | "posting_year_level_too_low"
@@ -296,15 +251,35 @@ const postingAcceptanceProblemFor = (input: {
   return null;
 };
 
+const recruitmentGateProblems = new Map<string, OfferAcceptanceProblemReason>([
+  ["company_suspended", "company_suspended"],
+  ["company_unavailable", "company_unavailable"],
+  ["company_vacant", "company_vacant"],
+  ["company_review_missing", "company_review_missing"],
+  ["company_review_open", "company_review_open"],
+  ["company_review_rejected", "company_review_rejected"],
+  ["company_review_returned", "company_review_returned"],
+  ["membership_inactive", "membership_inactive"],
+  ["representative_vacant", "company_vacant"],
+  ["representative_review_missing", "representative_review_missing"],
+  ["representative_review_open", "representative_review_open"],
+  ["representative_review_rejected", "representative_review_rejected"],
+  ["representative_review_returned", "representative_review_returned"],
+  ["evidence_restricted", "evidence_restricted"],
+]);
+
+const recruitmentGateProblemFor = (code: string) =>
+  code === "allowed" ? null : (recruitmentGateProblems.get(code) ?? null);
+
 export const offerAcceptanceProblemFor = (input: {
   applicationStatus: string;
   enrollment: EligibilityEnrollmentFacts | null;
-  freeSlots: number;
   now: Date;
   offerExpiresAt: Date | null;
   offerStatus: string;
   ongoingPlacement: boolean;
   posting: PostingOpenFacts & EligibilityPostingFacts;
+  recruitmentGate?: { readonly allowed: boolean; readonly code: string } | null;
 }) => {
   const responseAttendance = offerResponseConflictFor(input);
 
@@ -321,12 +296,18 @@ export const offerAcceptanceProblemFor = (input: {
     return acceptanceProblem(postingIssue);
   }
 
-  if (input.ongoingPlacement) {
-    return acceptanceProblem("ongoing_placement_exists");
+  const gate = input.recruitmentGate;
+
+  if (gate !== undefined && gate !== null && !gate.allowed) {
+    const gateIssue = recruitmentGateProblemFor(gate.code);
+
+    if (gateIssue !== null) {
+      return acceptanceProblem(gateIssue);
+    }
   }
 
-  if (input.freeSlots < 1) {
-    return acceptanceProblem("posting_no_free_slot");
+  if (input.ongoingPlacement) {
+    return acceptanceProblem("ongoing_placement_exists");
   }
 
   if (input.enrollment === null) {
@@ -389,12 +370,12 @@ const companyBlockedReasonsFor = (
 export const offerAcceptanceBlockedReasonsFor = (input: {
   applicationStatus: string;
   enrollment: EligibilityEnrollmentFacts | null;
-  freeSlots: number;
   now: Date;
   offerExpiresAt: Date | null;
   offerStatus: string;
   ongoingPlacement: boolean;
   posting: PostingOpenFacts & EligibilityPostingFacts;
+  recruitmentGate?: { readonly allowed: boolean; readonly code: string } | null;
 }) => {
   const blockedReasons: OfferAcceptanceProblemReason[] = [];
   const { posting } = input;
@@ -405,7 +386,7 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
 
   if (
     input.offerExpiresAt !== null &&
-    input.offerExpiresAt.getTime() < input.now.getTime()
+    input.now.getTime() >= input.offerExpiresAt.getTime()
   ) {
     blockedReasons.push("offer_expired");
   }
@@ -428,8 +409,16 @@ export const offerAcceptanceBlockedReasonsFor = (input: {
 
   blockedReasons.push(...companyBlockedReasonsFor(posting.company, input.now));
 
-  if (input.freeSlots < 1) {
-    blockedReasons.push("posting_no_free_slot");
+  if (
+    input.recruitmentGate !== undefined &&
+    input.recruitmentGate !== null &&
+    !input.recruitmentGate.allowed
+  ) {
+    const gateProblem = recruitmentGateProblemFor(input.recruitmentGate.code);
+
+    if (gateProblem !== null) {
+      blockedReasons.push(gateProblem);
+    }
   }
 
   if (input.ongoingPlacement) {
@@ -562,7 +551,6 @@ export type ReapplyLabelCode = "apply_again" | "reapply";
 export type ReapplyReasonCode =
   | ""
   | "application_already_open"
-  | "posting_no_free_slot"
   | "reapply_allowed"
   | ReapplyDenialReason;
 
@@ -594,28 +582,21 @@ export const reapplyEligibilityOutcomeFor = (input: {
 
   const { posting } = input;
 
-  if (isPostingTakedownActive(posting.takedownStatus)) {
-    return reapplyDenied("posting_taken_down");
-  }
+  const problem = postingIntakeProblem(posting, input.now);
 
-  if (posting.archivedAt !== null || posting.status !== "published") {
-    return reapplyDenied("posting_closed");
-  }
+  const reapplyReasons = {
+    application_deadline_passed: "deadline_passed",
+    company_suspended: "company_unavailable",
+    company_unavailable: "company_unavailable",
+    company_unverified: "company_unavailable",
+    company_vacant: "company_unavailable",
+    evidence_restricted: "evidence_restricted",
+    posting_not_open: "posting_closed",
+    posting_taken_down: "posting_taken_down",
+  } as const;
 
-  if (
-    posting.company.status !== "verified" ||
-    posting.company.archivedAt !== null ||
-    posting.company.suspendedAt !== null
-  ) {
-    return reapplyDenied("company_unavailable");
-  }
-
-  if (companyEvidenceRestrictedFor(posting.company, input.now)) {
-    return reapplyDenied("evidence_restricted");
-  }
-
-  if (philippineDeadlineEndMs(posting.deadline) < input.now.getTime()) {
-    return reapplyDenied("deadline_passed");
+  if (problem !== null) {
+    return reapplyDenied(reapplyReasons[problem]);
   }
 
   if (!posting.allowReapply) {
@@ -641,7 +622,6 @@ export const reapplyEligibilityOutcomeFor = (input: {
 
 export const reapplyAvailabilityOutcomeFor = (input: {
   existingApplication: boolean;
-  freeSlots: number;
   postingSlug: string;
 }) => {
   if (input.existingApplication) {
@@ -650,15 +630,6 @@ export const reapplyAvailabilityOutcomeFor = (input: {
       href: null,
       label: "reapply" satisfies ReapplyLabelCode,
       reason: "application_already_open" satisfies ReapplyReasonCode,
-    };
-  }
-
-  if (input.freeSlots < 1) {
-    return {
-      allowed: false,
-      href: null,
-      label: "reapply" satisfies ReapplyLabelCode,
-      reason: "posting_no_free_slot" satisfies ReapplyReasonCode,
     };
   }
 
@@ -680,6 +651,7 @@ export const notApplicableReapplyStateFor = () => ({
 type LibraryDocumentValidationReason =
   | "resume_document_missing"
   | "endorsement_document_missing"
+  | "requirement_document_missing"
   | "document_not_owned";
 
 type LibraryDocumentProblem =
@@ -699,12 +671,16 @@ export const libraryDocumentProblemFor = (input: {
     profileResume: boolean;
     uploadType: string | null;
   } | null;
-  type: "resume" | "endorsement_letter";
+  type: "resume" | "endorsement_letter" | "other";
 }) => {
-  const missingReason =
-    input.type === "resume"
-      ? "resume_document_missing"
-      : "endorsement_document_missing";
+  let missingReason: LibraryDocumentValidationReason =
+    "requirement_document_missing";
+
+  if (input.type === "resume") {
+    missingReason = "resume_document_missing";
+  } else if (input.type === "endorsement_letter") {
+    missingReason = "endorsement_document_missing";
+  }
 
   if (input.file === null) {
     return validationProblem(missingReason);
@@ -726,7 +702,7 @@ export const libraryDocumentProblemFor = (input: {
     return null;
   }
 
-  if (input.file.uploadType !== "endorsement_letter") {
+  if (input.file.uploadType !== input.type) {
     return validationProblem(missingReason);
   }
 
@@ -743,12 +719,12 @@ export const sendOfferProblemFor = (input: {
   applicationStatus: Parameters<typeof canTransition>[0];
   hasOpenOffer: boolean;
 }) => {
-  if (!canTransition(input.applicationStatus, "offered")) {
-    return sendOfferProblem("application_offer_transition_invalid");
-  }
-
   if (input.hasOpenOffer) {
     return sendOfferProblem("application_offer_already_open");
+  }
+
+  if (!canTransition(input.applicationStatus, "offered")) {
+    return sendOfferProblem("application_offer_transition_invalid");
   }
 
   return null;
