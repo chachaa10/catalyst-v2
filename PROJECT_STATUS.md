@@ -84,8 +84,12 @@ All five interviews and [Audit D1–D22](docs/specification/DECISION_REGISTER.md
 
 Use the [glossary](GLOSSARY.md), [superseded requirements](docs/plans/superseded-requirements.md), [verification policy](docs/plans/company-verification-policy.md), [recruitment lifecycle](docs/plans/recruitment-lifecycle.md), [permissions](docs/plans/permissions-and-visibility.md) and [notification matrix](docs/plans/notification-matrix.md) for intended behavior. The [historical requirements](docs/requirements) provide background. Recheck source and runtime evidence when updating this snapshot.
 
+## Phase 6 implementation update
+
+Phase 6 deployment and work records are implemented on the current branch. The [deployment and work-records integration suite](apps/web/test/integration/deployment-work-records.integration.test.ts) verifies linked notarized MOA coverage, the five initial requirement modes, Sunday–Saturday attendance and rest rules, signed WAR versions, Week 1 deployment, batch review, formal holds, one-time credit release, overtime authorization and ceilings, summary reconciliation, external isolation and rollover continuity. The Adviser [placements workspace](apps/web/src/routes/(adviser)/adviser/placements), [weekly report queue](apps/web/src/routes/(adviser)/adviser/war) and [school forms](apps/web/src/routes/(adviser)/adviser/templates) expose these actions. The internal representative [hosted students](apps/web/src/routes/(company-representative)/company-representative/placements) page exposes authorized summaries. The inventory above keeps its original revision for unrelated areas.
+
 ## BSIS planning update
 
-No BSIS workflow is certified by this update. See the [five-role baseline](docs/plans/bsis-ojt-cross-role-draft.md) and [decision record](docs/plans/bsis-ojt-gap-review.md).
+Phase 6 records now cover the BSIS deployment, credit, rest, overtime and summary checks listed in the [implementation checklist](IMPLEMENTATION_CHECKLIST.md). No BSIS workflow outside those checks is certified by this update. See the [five-role baseline](docs/plans/bsis-ojt-cross-role-draft.md) and [decision record](docs/plans/bsis-ojt-gap-review.md).
 
 Admin maintains programs, terms, sections, assignments and defaults, and preserves locked cohort targets. Plan IS 181 for fourth year, first semester, six units, 486 required hours, 500 maximum credit, 430 PEF threshold, eight regular hours and Sunday–Saturday weeks with weekly rest. Admin sets required hours. The assigned Adviser configures PEF thresholds and maximum credit, evidence modes, academic reviews, overtime and completion. Exclude Admin termination and internship evidence access.
