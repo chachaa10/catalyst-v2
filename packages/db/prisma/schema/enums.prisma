@@ -414,3 +414,26 @@ enum InterviewCancellationKind {
   vacancy           @map("vacancy")
   representative    @map("representative")
 }
+
+enum RequirementSubmissionMode {
+  physical @map("physical")
+  digital  @map("digital")
+  both     @map("both")
+  either   @map("either")
+}
+
+enum PlacementHoldSource {
+  school  @map("school")
+  company @map("company")
+}
+
+enum PlacementHoldStatus {
+  active   @map("active")
+  released @map("released")
+}
+
+enum OvertimeAuthorizationStatus {
+  pending  @map("pending")
+  approved @map("approved")
+  denied   @map("denied")
+}

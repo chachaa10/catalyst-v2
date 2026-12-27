@@ -146,6 +146,24 @@ const REQUIREMENTS: readonly RequirementSeed[] = [
     instructions: "Company proof of acceptance of the student.",
   },
   {
+    slug: "valid-ids",
+    name: "Valid IDs (student and parent or guardian)",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions:
+      "Photocopy one valid ID for the student and one for a parent or guardian together on one sheet of short bond paper.",
+  },
+  {
+    slug: "com",
+    name: "Certificate of Matriculation (COM)",
+    stage: "pre_deployment",
+    frequency: "once",
+    isRequired: true,
+    instructions:
+      "Photocopy the fourth-year first-semester Certificate of Matriculation on short bond paper.",
+  },
+  {
     slug: "ledger",
     name: "Ledger",
     stage: "during",
