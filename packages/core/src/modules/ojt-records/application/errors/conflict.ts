@@ -33,7 +33,14 @@ export type OjtRecordsConflictReason =
   | "war_placement_not_deployed"
   | "war_placement_paused"
   | "war_report_locked"
-  | "gated_progress";
+  | "gated_progress"
+  | "recording_blocked"
+  | "moa_coverage_invalid"
+  | "hold_not_found"
+  | "hold_already_released"
+  | "overtime_not_pending"
+  | "summary_not_allowed"
+  | "war_rest_day_required";
 
 export interface OjtRecordsConflictOptions {
   readonly gate?: "hours_short" | "hours_target_missing" | undefined;

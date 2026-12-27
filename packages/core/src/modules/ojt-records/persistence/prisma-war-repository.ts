@@ -24,7 +24,11 @@ import {
   formatClockTime,
   minutesOfUtcDate,
 } from "@core/modules/ojt-records/domain/time-record";
-import { warStatusEditable } from "@core/modules/ojt-records/domain/war-report";
+import {
+  decodeWarDayStatuses,
+  decodeWarDayStatusesJson,
+  warStatusEditable,
+} from "@core/modules/ojt-records/domain/war-report";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -43,6 +47,7 @@ import {
   warTimeRecordRowSchema,
 } from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
+import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = DatabaseClient;
 
@@ -111,6 +116,7 @@ const fileRefOf = (rowInput: FileRecord | null | undefined) => {
 
 const reportSelect = {
   createdAt: true,
+  dayStatuses: true,
   id: true,
   reviewFeedback: true,
   reviewedAt: true,
@@ -127,6 +133,7 @@ const reportSelect = {
 
 interface ReportRecord {
   createdAt: Date;
+  dayStatuses: unknown;
   id: bigint;
   reviewFeedback: string | null;
   reviewedAt: Date | null;
@@ -145,6 +152,7 @@ const reportOf = (rowInput: ReportRecord) =>
   Result.flatMap(decodeRowResult(warReportRecordSchema, rowInput), (row) =>
     Result.map(fileRefOf(row.supportingFile), (supportingFile) => ({
       createdAt: row.createdAt.toISOString(),
+      dayStatuses: decodeWarDayStatuses(row.dayStatuses),
       id: String(row.id),
       reviewFeedback: row.reviewFeedback,
       reviewedAt: row.reviewedAt?.toISOString() ?? null,
@@ -329,8 +337,16 @@ const activePlacementFor = async (
     return Result.fail(placementResult.failure);
   }
 
-  if (placementResult.success.status !== "active") {
-    throw conflictError("war_placement_not_active");
+  if (
+    placementResult.success.status === "completed" ||
+    placementResult.success.status === "cancelled" ||
+    placementResult.success.status === "terminated"
+  ) {
+    throw conflictError("war_placement_completed_or_ended");
+  }
+
+  if (placementResult.success.status === "inactive") {
+    throw conflictError("war_placement_paused");
   }
 
   return placementResult;
@@ -502,6 +518,23 @@ const saveDraftImpl = async (
   const weekStartDate = dateOnlyToUtc(input.weekStart);
   const weekEndDate = dateOnlyToUtc(input.weekEnd);
 
+  const weekTimeRows = await tx.timeRecord.findMany({
+    select: { workDate: true },
+    where: {
+      placementId: placement.id,
+      status: { not: "voided" },
+      workDate: { gte: weekStartDate, lte: weekEndDate },
+    },
+  });
+
+  await assertRecordingAllowedOnDates(tx, {
+    dates:
+      weekTimeRows.length > 0
+        ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
+        : [input.weekStart],
+    placementId: placement.id,
+  });
+
   const existingRow = await tx.weeklyReport.findUnique({
     select: reportSelect,
     where: {
@@ -529,22 +562,37 @@ const saveDraftImpl = async (
     });
   }
 
+  const dayStatuses = decodeWarDayStatusesJson(input.dayStatuses);
+
+  const baseCreate = {
+    placementId: placement.id,
+    slug: randomUUID(),
+    status: "draft",
+    studentId: actorId,
+    summary: input.summary,
+    weekEndDate,
+    weekStartDate,
+  } satisfies Prisma.WeeklyReportUncheckedCreateInput;
+
+  const baseUpdate = {
+    summary: input.summary,
+    weekEndDate,
+  };
+
   const savedRow =
     existing === null
       ? await tx.weeklyReport.create({
-          data: {
-            placementId: placement.id,
-            slug: randomUUID(),
-            status: "draft",
-            studentId: actorId,
-            summary: input.summary,
-            weekEndDate,
-            weekStartDate,
-          },
+          data:
+            dayStatuses === null
+              ? baseCreate
+              : { ...baseCreate, dayStatuses: { ...dayStatuses } },
           select: reportSelect,
         })
       : await tx.weeklyReport.update({
-          data: { summary: input.summary, weekEndDate },
+          data:
+            dayStatuses === null
+              ? baseUpdate
+              : { ...baseUpdate, dayStatuses: { ...dayStatuses } },
           select: reportSelect,
           where: { id: existing.id },
         });
@@ -599,6 +647,23 @@ const submitReportImpl = async (
 
   const weekStartDate = dateOnlyToUtc(input.weekStart);
   const weekEndDate = dateOnlyToUtc(input.weekEnd);
+
+  const weekTimeRows = await tx.timeRecord.findMany({
+    select: { workDate: true },
+    where: {
+      placementId: placement.id,
+      status: { not: "voided" },
+      workDate: { gte: weekStartDate, lte: weekEndDate },
+    },
+  });
+
+  await assertRecordingAllowedOnDates(tx, {
+    dates:
+      weekTimeRows.length > 0
+        ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
+        : [input.weekStart],
+    placementId: placement.id,
+  });
 
   const existingRow = await tx.weeklyReport.findUnique({
     select: reportSelect,
@@ -681,6 +746,19 @@ const submitReportImpl = async (
   }
 
   const saved = savedResult.success;
+
+  await tx.weeklyReportVersion.create({
+    data: {
+      contentSha256: input.contentHash,
+      fileId: createdFile.id,
+      reportId: saved.id,
+      revision,
+      slug: randomUUID(),
+      submittedAt: now,
+      submittedById: actorId,
+      summary: input.summary,
+    },
+  });
 
   events.audits.push(
     {
@@ -779,6 +857,46 @@ const buildPrismaWarRepository = (db: Database) => {
 
     listReportHistory: (input) =>
       dbResultCall("read_report_history", async () => {
+        const report = await db.weeklyReport.findUnique({
+          select: { id: true },
+          where: { slug: input.reportSlug },
+        });
+
+        if (report !== null) {
+          const versions = await db.weeklyReportVersion.findMany({
+            orderBy: { revision: "asc" },
+            select: {
+              contentSha256: true,
+              file: { select: { originalFilename: true, slug: true } },
+              id: true,
+              revision: true,
+              submittedAt: true,
+              submittedBy: { select: { name: true } },
+            },
+            where: { reportId: report.id },
+          });
+
+          if (versions.length > 0) {
+            return Result.succeed(
+              versions.map((version) => ({
+                action: "weekly_report.submit",
+                actorName: version.submittedBy.name,
+                actorRole: "student",
+                changedDays: [],
+                contentSha256: version.contentSha256,
+                createdAt: version.submittedAt.toISOString(),
+                documentId: version.file.slug,
+                fileName: version.file.originalFilename,
+                id: String(version.id),
+                outcome: "done",
+                reason: null,
+                recordedMinutes: null,
+                revision: version.revision,
+              }))
+            );
+          }
+        }
+
         const rows = await db.auditLog.findMany({
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: {

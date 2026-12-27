@@ -25,6 +25,15 @@ export type OjtRecordsDatabaseReason =
   | "save_report_draft"
   | "save_time_record"
   | "submit_report"
+  | "confirm_moa_coverage"
+  | "create_hold"
+  | "create_moa_coverage"
+  | "create_overtime_authorization"
+  | "decide_overtime_authorization"
+  | "decide_overtime"
+  | "read_work_records"
+  | "release_hold"
+  | "submit_overtime"
   | "submit_signed_report"
   | "submit_time_record";
 

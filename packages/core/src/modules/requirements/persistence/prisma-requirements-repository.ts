@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  DocumentSubmissionStatus,
+  Prisma,
+} from "@catalyst-v2/db/generated";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { maxFileBytes } from "@core/modules/documents/documents.public";
 import { clearanceEvidenceKinds } from "@core/modules/placements/placements.public";
@@ -10,15 +13,21 @@ import type {
   FolderClearanceState,
   FolderDraftFileRow,
   FolderDraftRow,
+  RecordPhysicalReceiptInput,
+  RecordPhysicalReceiptResult,
   RemoveRequirementDraftRecordInput,
   RemoveRequirementDraftRecordResult,
   RequirementsRepositoryContract,
+  ReviewRequirementInput,
+  ReviewRequirementResult,
   SaveRequirementDraftRecordInput,
   SaveRequirementDraftRecordResult,
   SubmitRequirementFolderRecordInput,
   SubmitRequirementFolderRecordResult,
   SubmitRequirementRecordInput,
   SubmitRequirementRecordResult,
+  UpdateRequirementModeInput,
+  UpdateRequirementModeResult,
 } from "@core/modules/requirements/application/ports/requirements-repository";
 import type { RequirementsDatabaseReason } from "@core/modules/requirements/application/requirements-errors";
 import {
@@ -164,6 +173,9 @@ const requirementSelect = {
         },
       },
       id: true,
+      physicalReceivedAt: true,
+      physicalReceivedNote: true,
+      physicalReceivedBy: { select: { name: true } },
       reviewFeedback: true,
       reviewedAt: true,
       reviewedBy: { select: { name: true } },
@@ -200,10 +212,14 @@ const requirementSelect = {
   scopeYearLevel: true,
   slug: true,
   stage: true,
+  submissionMode: true,
 } as const;
 
 const submissionDetailSelect = {
   approvedVersionId: true,
+  physicalReceivedAt: true,
+  physicalReceivedById: true,
+  physicalReceivedNote: true,
   documentSubmissionVersions: {
     orderBy: { versionNo: "desc" as const },
     select: {
@@ -424,6 +440,7 @@ const readStudentRequirements = async (
         : null,
       slug: record.slug,
       stage: requirementStageOf(record.stage),
+      submissionMode: record.submissionMode,
       submissions: record.documentSubmissions.map((submission) => ({
         approvedVersionId:
           submission.approvedVersionId === null
@@ -431,6 +448,9 @@ const readStudentRequirements = async (
             : String(submission.approvedVersionId),
         createdAt: submission.createdAt.toISOString(),
         id: String(submission.id),
+        physicalReceivedAt: isoOf(submission.physicalReceivedAt),
+        physicalReceivedByName: submission.physicalReceivedBy?.name ?? null,
+        physicalReceivedNote: submission.physicalReceivedNote,
         reviewFeedback: submission.reviewFeedback,
         reviewedAt: isoOf(submission.reviewedAt),
         reviewerName: submission.reviewedBy?.name ?? null,
@@ -1725,6 +1745,398 @@ const readFolderClearanceStateFor = async (
   return state;
 };
 
+const updateRequirementModeTx = async (
+  tx: TransactionClient,
+  input: UpdateRequirementModeInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const requirement = await tx.requirement.findFirst({
+    select: { id: true, submissionMode: true },
+    where: {
+      isCurrent: true,
+      slug: input.requirementSlug,
+      status: "active",
+    },
+  });
+
+  if (requirement === null) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  await tx.requirement.update({
+    data: { updatedById: actorId, submissionMode: input.mode },
+    where: { id: requirement.id },
+  });
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.mode_update",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: input.mode,
+          previousMode: requirement.submissionMode,
+          requirementSlug: input.requirementSlug,
+        },
+        outcome: "done",
+        targetId: input.requirementSlug,
+        targetType: "requirement",
+      },
+    ],
+    mode: input.mode,
+    requirementSlug: input.requirementSlug,
+  } satisfies UpdateRequirementModeResult;
+};
+
+const adviserPlacementRequirementFor = async (
+  tx: TransactionClient,
+  input: {
+    actorId: bigint;
+    placementSlug: string;
+    requirementSlug: string;
+  }
+) => {
+  const placement = await tx.placement.findUnique({
+    select: { adviserId: true, id: true, studentId: true, slug: true },
+    where: { slug: input.placementSlug },
+  });
+
+  if (placement === null || placement.adviserId !== input.actorId) {
+    throw requirementsNotFoundError("placement");
+  }
+
+  const requirement = await tx.requirement.findFirst({
+    select: { id: true, name: true, slug: true, submissionMode: true },
+    where: {
+      isCurrent: true,
+      slug: input.requirementSlug,
+      status: "active",
+    },
+  });
+
+  if (requirement === null) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  return { placement, requirement };
+};
+
+const physicalReceiptStatus = (
+  mode: string,
+  digitalApproved: boolean,
+  existingStatus: DocumentSubmissionStatus | undefined
+) => {
+  if (mode === "physical" || mode === "either") {
+    return "approved";
+  }
+
+  if (mode === "both" && digitalApproved) {
+    return "approved";
+  }
+
+  return existingStatus ?? "pending_submission";
+};
+
+const recordPhysicalReceiptTx = async (
+  tx: TransactionClient,
+  input: RecordPhysicalReceiptInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const { placement, requirement } = await adviserPlacementRequirementFor(tx, {
+    actorId,
+    placementSlug: input.placementSlug,
+    requirementSlug: input.requirementSlug,
+  });
+
+  if (requirement.submissionMode === "digital") {
+    throw requirementsConflictError("requirement_locked");
+  }
+
+  const existing = await tx.documentSubmission.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      approvedVersionId: true,
+      id: true,
+      physicalReceivedAt: true,
+      status: true,
+    },
+    where: {
+      placementId: placement.id,
+      requirementId: requirement.id,
+      studentId: placement.studentId,
+    },
+  });
+
+  const digitalApproved =
+    existing?.approvedVersionId !== null &&
+    existing?.approvedVersionId !== undefined;
+
+  const mode = requirement.submissionMode;
+
+  const finalStatus = physicalReceiptStatus(
+    mode,
+    digitalApproved,
+    existing?.status
+  );
+
+  const { now } = input;
+
+  const baseCreateData = {
+    physicalReceivedAt: now,
+    physicalReceivedById: actorId,
+    physicalReceivedNote: input.note,
+    placementId: placement.id,
+    requirementId: requirement.id,
+    slug: randomUUID(),
+    status: finalStatus,
+    studentId: placement.studentId,
+    updatedAt: now,
+  };
+
+  const createData =
+    finalStatus === "approved"
+      ? { ...baseCreateData, reviewedAt: now, reviewedById: actorId }
+      : baseCreateData;
+
+  const baseUpdateData = {
+    physicalReceivedAt: now,
+    physicalReceivedById: actorId,
+    physicalReceivedNote: input.note,
+    status: finalStatus,
+    updatedAt: now,
+  };
+
+  const updateData =
+    finalStatus === "approved"
+      ? {
+          ...baseUpdateData,
+          reviewFeedback: null,
+          reviewedAt: now,
+          reviewedById: actorId,
+        }
+      : baseUpdateData;
+
+  const saved =
+    existing === null
+      ? await tx.documentSubmission.create({
+          data: createData,
+          select: {
+            physicalReceivedAt: true,
+            slug: true,
+            status: true,
+          },
+        })
+      : await tx.documentSubmission.update({
+          data: updateData,
+          select: {
+            physicalReceivedAt: true,
+            slug: true,
+            status: true,
+          },
+          where: { id: existing.id },
+        });
+
+  if (saved.physicalReceivedAt === null) {
+    throw requirementsDatabaseError(
+      "submit_requirement",
+      new Error("missing physical receipt timestamp")
+    );
+  }
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.physical_receipt",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode,
+          note: input.note,
+          previousStatus: existing?.status ?? null,
+          requirementSlug: requirement.slug,
+          status: saved.status,
+        },
+        outcome: "done",
+        targetId: saved.slug,
+        targetType: "document_submission",
+      },
+    ],
+    physicalReceivedAt: saved.physicalReceivedAt.toISOString(),
+    status: saved.status,
+    submissionSlug: saved.slug,
+  } satisfies RecordPhysicalReceiptResult;
+};
+
+const reviewRequirementTx = async (
+  tx: TransactionClient,
+  input: ReviewRequirementInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const { placement, requirement } = await adviserPlacementRequirementFor(tx, {
+    actorId,
+    placementSlug: input.placementSlug,
+    requirementSlug: input.requirementSlug,
+  });
+
+  const existing = await tx.documentSubmission.findFirst({
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: {
+      approvedVersionId: true,
+      id: true,
+      physicalReceivedAt: true,
+      reviewFeedback: true,
+      status: true,
+    },
+    where: {
+      placementId: placement.id,
+      requirementId: requirement.id,
+      studentId: placement.studentId,
+    },
+  });
+
+  if (existing === null) {
+    throw requirementsConflictError("no_draft");
+  }
+
+  if (existing.status !== "submitted" && existing.status !== "under_review") {
+    throw requirementsConflictError("submit_not_allowed_status");
+  }
+
+  if (input.decision === "return") {
+    if (input.reason.trim().length < 5) {
+      throw requirementsValidationError("review_reason_too_short");
+    }
+
+    const updated = await tx.documentSubmission.update({
+      data: {
+        reviewFeedback: input.reason.trim(),
+        reviewedAt: input.now,
+        reviewedById: actorId,
+        status: "needs_revision",
+        updatedAt: input.now,
+      },
+      select: { slug: true, status: true },
+      where: { id: existing.id },
+    });
+
+    return {
+      auditEvents: [
+        {
+          action: "requirement.return",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          metadata: {
+            previousFeedback: existing.reviewFeedback,
+            previousStatus: existing.status,
+            requirementSlug: requirement.slug,
+          },
+          outcome: "done",
+          reason: input.reason.trim(),
+          targetId: updated.slug,
+          targetType: "document_submission",
+        },
+      ],
+      status: updated.status,
+      submissionSlug: updated.slug,
+    } satisfies ReviewRequirementResult;
+  }
+
+  if (requirement.submissionMode === "physical") {
+    throw requirementsConflictError("requirement_locked");
+  }
+
+  const latestVersion = await tx.documentSubmissionVersion.findFirst({
+    orderBy: { versionNo: "desc" },
+    select: { createdAt: true, id: true, versionNo: true },
+    where: { submissionId: existing.id },
+  });
+
+  if (latestVersion === null) {
+    throw requirementsValidationError("draft_file_required");
+  }
+
+  const physicalReceived = existing.physicalReceivedAt !== null;
+
+  const satisfied = requirement.submissionMode !== "both" || physicalReceived;
+
+  const nextStatus = satisfied ? "approved" : "under_review";
+
+  const updated = await tx.documentSubmission.update({
+    data: {
+      approvedVersionId: latestVersion.id,
+      reviewFeedback: null,
+      reviewedAt: input.now,
+      reviewedById: actorId,
+      status: nextStatus,
+      updatedAt: input.now,
+    },
+    select: { slug: true, status: true },
+    where: { id: existing.id },
+  });
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.approve",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: requirement.submissionMode,
+          physicalReceived,
+          previousStatus: existing.status,
+          requirementSlug: requirement.slug,
+          versionNo: latestVersion.versionNo,
+        },
+        outcome: "done",
+        targetId: updated.slug,
+        targetType: "document_submission",
+      },
+    ],
+    status: updated.status,
+    submissionSlug: updated.slug,
+  } satisfies ReviewRequirementResult;
+};
+
+const readAdviserRequirementsFor = async (
+  db: DatabaseClient,
+  input: { actorId: string; placementSlug: string }
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const placement = await db.placement.findFirst({
+    select: {
+      adviserId: true,
+      company: { select: { registeredName: true } },
+      slug: true,
+      status: true,
+      student: { select: { id: true, name: true } },
+    },
+    where: { slug: input.placementSlug },
+  });
+
+  if (placement === null || placement.adviserId !== actorId) {
+    return null;
+  }
+
+  const facts = await readStudentRequirements(db, {
+    userId: String(placement.student.id),
+  });
+
+  return {
+    facts,
+    placement: {
+      companyName: placement.company.registeredName,
+      placementSlug: placement.slug,
+      status: placement.status,
+      studentName: placement.student.name,
+    },
+  };
+};
+
 const runWithClient = async <A>(
   client: DatabaseClient,
   run: (tx: DatabaseClient) => Promise<A>
@@ -1769,6 +2181,11 @@ const createRequirementsRepositoryFor = (db: DatabaseClient) =>
         catch: (cause) => asRequirementsError(cause, "read_template"),
         try: async () => await findRequirementTemplateFile(db, input),
       }),
+    readAdviserRequirements: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_requirements"),
+        try: async () => await readAdviserRequirementsFor(db, input),
+      }),
     readFolderClearanceState: (input) =>
       Effect.tryPromise({
         catch: (cause) => asRequirementsError(cause, "read_folder_clearance"),
@@ -1799,6 +2216,24 @@ const createRequirementsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: (cause) => asRequirementsError(cause, "read_requirements"),
         try: async () => await readStudentRequirements(db, input),
+      }),
+    recordPhysicalReceipt: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "review_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await recordPhysicalReceiptTx(tx, input)
+          ),
+      }),
+    reviewRequirement: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "review_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await reviewRequirementTx(tx, input)
+          ),
       }),
     readUploadFile: (input) =>
       Effect.tryPromise({
@@ -1844,6 +2279,15 @@ const createRequirementsRepositoryFor = (db: DatabaseClient) =>
             async (tx) => await submitRequirementTx(tx, input)
           ),
       }),
+    updateRequirementMode: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await updateRequirementModeTx(tx, input)
+          ),
+      }),
   }) satisfies RequirementsRepositoryContract;
 
 const runOnRepository = <A, E>(
@@ -1858,6 +2302,8 @@ export const createPrismaRequirementsRepository = () => {
       runOnRepository((repo) => repo.discardUpload(input)),
     findRequirementTemplate: (input) =>
       runOnRepository((repo) => repo.findRequirementTemplate(input)),
+    readAdviserRequirements: (input) =>
+      runOnRepository((repo) => repo.readAdviserRequirements(input)),
     readFolderClearanceState: (input) =>
       runOnRepository((repo) => repo.readFolderClearanceState(input)),
     readFolderDraft: (input) =>
@@ -1866,6 +2312,10 @@ export const createPrismaRequirementsRepository = () => {
       runOnRepository((repo) => repo.readStudentRequirements(input)),
     readUploadFile: (input) =>
       runOnRepository((repo) => repo.readUploadFile(input)),
+    recordPhysicalReceipt: (input) =>
+      runOnRepository((repo) => repo.recordPhysicalReceipt(input)),
+    reviewRequirement: (input) =>
+      runOnRepository((repo) => repo.reviewRequirement(input)),
     removeDraft: (input) => runOnRepository((repo) => repo.removeDraft(input)),
     saveDraft: (input) => runOnRepository((repo) => repo.saveDraft(input)),
     saveFolderDraft: (input) =>
@@ -1874,6 +2324,8 @@ export const createPrismaRequirementsRepository = () => {
       runOnRepository((repo) => repo.submitFolder(input)),
     submitRequirement: (input) =>
       runOnRepository((repo) => repo.submitRequirement(input)),
+    updateRequirementMode: (input) =>
+      runOnRepository((repo) => repo.updateRequirementMode(input)),
   };
 
   return repository;

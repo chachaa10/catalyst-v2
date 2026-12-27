@@ -25,7 +25,9 @@ export type RequirementsValidationReason =
   | "folder_nothing_to_submit"
   | "folder_revision_file_missing"
   | "notes_too_long"
+  | "review_reason_too_short"
   | "revision_file_required"
+  | "submission_mode_invalid"
   | "student_record_missing"
   | "student_record_not_found"
   | "template_version_invalid";

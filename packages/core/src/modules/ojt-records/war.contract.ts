@@ -18,6 +18,9 @@ export const warDayEntrySchema = Schema.Struct({
       })
     )
   ),
+  status: Schema.optional(
+    Schema.Literals(["worked", "absent", "no_duty", "day_off"])
+  ),
   workDate: dateOnlyString,
 });
 

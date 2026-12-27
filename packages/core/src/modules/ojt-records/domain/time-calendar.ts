@@ -60,7 +60,7 @@ export const weekdayOfDateOnly = (value: string) =>
   dateOnlyToUtc(value).getUTCDay();
 
 export const startOfWeekDateOnly = (value: string) => {
-  const weekday = (weekdayOfDateOnly(value) + 6) % 7;
+  const weekday = weekdayOfDateOnly(value);
 
   return addDaysToDateOnly(value, -weekday);
 };

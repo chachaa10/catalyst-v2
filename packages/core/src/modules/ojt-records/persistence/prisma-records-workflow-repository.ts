@@ -29,6 +29,15 @@ import {
   weekMinutes,
   weekNumberFor,
 } from "@core/modules/ojt-records/domain/records-workflow";
+import {
+  manilaDateOnly,
+  startOfWeekDateOnly,
+  utcToDateOnly,
+} from "@core/modules/ojt-records/domain/time-calendar";
+import {
+  decodeWarDayStatuses,
+  warRestProblem,
+} from "@core/modules/ojt-records/domain/war-report";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
@@ -36,6 +45,7 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Option, Result } from "effect";
+import type { Schema } from "effect";
 
 import {
   draftTimeRowSchema,
@@ -614,6 +624,7 @@ const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
 
 const warRowOf = (input: {
   minutes: number | null;
+  placementId: string;
   record: {
     reviewFeedback: string | null;
     reviewedAt: Date | null;
@@ -635,6 +646,7 @@ const warRowOf = (input: {
       decidedAt: record.reviewedAt?.toISOString() ?? null,
       documentId: record.supportingFile?.slug ?? "",
       id: record.slug,
+      placementId: input.placementId,
       recordedMinutes: status === "recorded" ? input.minutes : null,
       reportId: record.slug,
       returnReason: status === "returned" ? record.reviewFeedback : null,
@@ -647,6 +659,7 @@ const warRowOf = (input: {
   });
 
 const weeklySelect = {
+  dayStatuses: true,
   id: true,
   placement: {
     select: {
@@ -864,6 +877,180 @@ interface DecideWarInput {
   submissionId: string;
 }
 
+type WorkflowWeeklyRecord = Schema.Schema.Type<
+  typeof workflowWeeklyRecordSchema
+>;
+
+const warRestViolation = (record: WorkflowWeeklyRecord, now: Date) => {
+  if (record.dayStatuses === null) {
+    return null;
+  }
+
+  const statuses = decodeWarDayStatuses(record.dayStatuses) ?? {};
+
+  const effectiveStart =
+    record.placement.officialStartDate === null
+      ? manilaDateOnly(record.placement.confirmedAt)
+      : utcToDateOnly(record.placement.officialStartDate);
+
+  return warRestProblem({
+    officialStartDate: effectiveStart,
+    statuses,
+    upperDate: manilaDateOnly(now),
+    weekEnd: utcToDateOnly(record.weekEndDate),
+    weekStart: utcToDateOnly(record.weekStartDate),
+  });
+};
+
+const returnWarTx = async (
+  tx: TransactionClient,
+  input: {
+    actor: Actor;
+    now: Date;
+    reason: string;
+    record: WorkflowWeeklyRecord;
+  },
+  events: RecordedEvents
+) => {
+  const actorId = actorBigInt(input.actor);
+  const placementId = input.record.placement.id;
+
+  await tx.weeklyReport.update({
+    data: {
+      reviewFeedback: input.reason,
+      reviewedAt: input.now,
+      reviewedById: actorId,
+      status: "needs_revision",
+    },
+    where: { id: input.record.id },
+  });
+  await tx.timeRecord.updateMany({
+    data: {
+      reviewReason: input.reason,
+      reviewedAt: input.now,
+      reviewedById: actorId,
+      status: "needs_revision",
+    },
+    where: {
+      placementId,
+      status: { in: ["draft", "needs_revision", "submitted"] },
+      workDate: {
+        gte: input.record.weekStartDate,
+        lte: input.record.weekEndDate,
+      },
+    },
+  });
+  events.audits.push({
+    action: "weekly_report.return",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: { revision: 1 },
+    outcome: "done",
+    reason: input.reason,
+    targetId: input.record.slug,
+    targetType: "weekly_report",
+  });
+  recordStudentNotice(events, {
+    relatedId: input.record.slug,
+    relatedType: "weekly_report",
+    student: input.record.placement.student,
+    template: studentNoticeTemplates.warReturned,
+    variables: {
+      reason: input.reason,
+      status: "returned",
+      week: String(
+        weekNumberFor(
+          input.record.placement.officialStartDate ??
+            input.record.placement.confirmedAt,
+          input.record.weekStartDate
+        )
+      ),
+    },
+  });
+};
+
+const deployPlacementTx = async (
+  tx: TransactionClient,
+  input: { now: Date; record: WorkflowWeeklyRecord }
+) => {
+  const placementId = input.record.placement.id;
+
+  if (input.record.placement.officialStartDate !== null) {
+    const placement = await tx.placement.findUnique({
+      select: { deployedAt: true },
+      where: { id: placementId },
+    });
+
+    if (placement?.deployedAt === null) {
+      await tx.placement.update({
+        data: { deployedAt: input.now },
+        where: { id: placementId },
+      });
+    }
+
+    return;
+  }
+
+  const firstWeekStart = startOfWeekDateOnly(
+    manilaDateOnly(input.record.placement.confirmedAt)
+  );
+
+  if (utcToDateOnly(input.record.weekStartDate) !== firstWeekStart) {
+    return;
+  }
+
+  const firstDuty = await tx.timeRecord.findFirst({
+    orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
+    select: { workDate: true },
+    where: {
+      placementId,
+      status: "approved",
+      workDate: {
+        gte: input.record.weekStartDate,
+        lte: input.record.weekEndDate,
+      },
+    },
+  });
+
+  await tx.placement.update({
+    data: {
+      deployedAt: input.now,
+      officialStartDate: firstDuty?.workDate ?? input.record.weekStartDate,
+    },
+    where: { id: placementId },
+  });
+};
+
+const approveWarTx = async (
+  tx: TransactionClient,
+  input: { actor: Actor; now: Date; record: WorkflowWeeklyRecord }
+) => {
+  const actorId = actorBigInt(input.actor);
+  const placementId = input.record.placement.id;
+
+  await tx.weeklyReport.update({
+    data: {
+      reviewFeedback: null,
+      reviewedAt: input.now,
+      reviewedById: actorId,
+      status: "approved",
+    },
+    where: { id: input.record.id },
+  });
+  await tx.timeRecord.updateMany({
+    data: { reviewedAt: input.now, reviewedById: actorId, status: "approved" },
+    where: {
+      placementId,
+      status: { in: ["draft", "needs_revision", "submitted"] },
+      workDate: {
+        gte: input.record.weekStartDate,
+        lte: input.record.weekEndDate,
+      },
+    },
+  });
+  await deployPlacementTx(tx, { now: input.now, record: input.record });
+};
+
 const decideWarTx = async (
   tx: TransactionClient,
   input: DecideWarInput,
@@ -907,74 +1094,20 @@ const decideWarTx = async (
   const now = new Date();
   const placementId = record.placement.id;
 
-  if (input.decision === "return") {
-    await tx.weeklyReport.update({
-      data: {
-        reviewFeedback: input.reason,
-        reviewedAt: now,
-        reviewedById: actorId,
-        status: "needs_revision",
-      },
-      where: { id: record.id },
-    });
-    await tx.timeRecord.updateMany({
-      data: {
-        reviewReason: input.reason,
-        reviewedAt: now,
-        reviewedById: actorId,
-        status: "needs_revision",
-      },
-      where: {
-        placementId,
-        status: "draft",
-        workDate: { gte: record.weekStartDate, lte: record.weekEndDate },
-      },
-    });
-    events.audits.push({
-      action: "weekly_report.return",
-      actorId: input.actor.userId,
-      actorRole: input.actor.role,
-      metadata: { revision: 1 },
-      outcome: "done",
-      reason: input.reason,
-      targetId: record.slug,
-      targetType: "weekly_report",
-    });
-    recordStudentNotice(events, {
-      relatedId: record.slug,
-      relatedType: "weekly_report",
-      student: record.placement.student,
-      template: studentNoticeTemplates.warReturned,
-      variables: {
-        reason: input.reason,
-        status: "returned",
-        week: String(
-          weekNumberFor(
-            record.placement.officialStartDate ?? record.placement.confirmedAt,
-            record.weekStartDate
-          )
-        ),
-      },
-    });
-  } else {
-    await tx.weeklyReport.update({
-      data: {
-        reviewFeedback: null,
-        reviewedAt: now,
-        reviewedById: actorId,
-        status: "approved",
-      },
-      where: { id: record.id },
-    });
-    await tx.timeRecord.updateMany({
-      data: { reviewedAt: now, reviewedById: actorId, status: "approved" },
-      where: {
-        placementId,
-        status: { in: ["draft", "needs_revision"] },
-        workDate: { gte: record.weekStartDate, lte: record.weekEndDate },
-      },
-    });
+  const restProblem =
+    input.decision === "record" ? warRestViolation(record, now) : null;
+
+  if (restProblem !== null && input.reason.trim().length < 5) {
+    throw conflictError(restProblem, { status: "rest_day_required" });
   }
+
+  await (input.decision === "return"
+    ? returnWarTx(
+        tx,
+        { actor: input.actor, now, reason: input.reason, record },
+        events
+      )
+    : approveWarTx(tx, { actor: input.actor, now, record }));
 
   const updatedDecoded = decodeRowResult(
     workflowWeeklyRecordSchema,
@@ -1030,6 +1163,7 @@ const decideWarTx = async (
 
   return warRowOf({
     minutes: minutesResult.success,
+    placementId: record.placement.slug,
     record: updated,
     studentName: record.placement.student.name,
   });
@@ -1406,6 +1540,7 @@ const submitSignedWarTx = async (
     if (duplicate.weekStartDate.getTime() === weekStart.getTime()) {
       return warRowOf({
         minutes: null,
+        placementId: duplicate.placement.slug,
         record: duplicate,
         studentName: placement.student.name,
       });
@@ -1484,6 +1619,7 @@ const submitSignedWarTx = async (
 
   return warRowOf({
     minutes: null,
+    placementId: placement.slug,
     record: weekly,
     studentName: placement.student.name,
   });
@@ -1858,6 +1994,114 @@ const listNarrativesFor = async (
   );
 };
 
+const reopenWarTx = async (
+  tx: TransactionClient,
+  input: WorkflowInput<"reopenWar">,
+  events: RecordedEvents
+) => {
+  const recordRow = await tx.weeklyReport.findUnique({
+    select: {
+      id: true,
+      placement: {
+        select: {
+          adviserId: true,
+          id: true,
+          status: true,
+          student: { select: { email: true, id: true, name: true } },
+        },
+      },
+      slug: true,
+      status: true,
+      weekStartDate: true,
+    },
+    where: { slug: input.submissionId },
+  });
+
+  if (recordRow === null) {
+    throw notFoundError("signed_report");
+  }
+
+  const actorId = actorBigInt(input.actor);
+
+  if (actorId === null || recordRow.placement.adviserId !== actorId) {
+    throw notFoundError("signed_report");
+  }
+
+  if (recordRow.status !== "approved") {
+    throw conflictError("report_not_under_review");
+  }
+
+  if (
+    recordRow.placement.status === "completed" ||
+    recordRow.placement.status === "cancelled" ||
+    recordRow.placement.status === "terminated"
+  ) {
+    throw conflictError("war_placement_completed_or_ended");
+  }
+
+  if (input.reason.trim().length < 5) {
+    throw validationError("reason_too_short");
+  }
+
+  const now = new Date();
+
+  await tx.weeklyReport.update({
+    data: {
+      reviewFeedback: input.reason.trim(),
+      reviewedAt: now,
+      reviewedById: actorId,
+      status: "needs_revision",
+    },
+    where: { id: recordRow.id },
+  });
+
+  events.audits.push({
+    action: "weekly_report.reopen",
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: { weekStart: recordRow.weekStartDate.toISOString() },
+    outcome: "done",
+    reason: input.reason.trim(),
+    targetId: recordRow.slug,
+    targetType: "weekly_report",
+  });
+  recordStudentNotice(events, {
+    relatedId: recordRow.slug,
+    relatedType: "weekly_report",
+    student: recordRow.placement.student,
+    template: studentNoticeTemplates.warReturned,
+    variables: {
+      reason: input.reason.trim(),
+      status: "returned",
+      week: String(
+        weekNumberFor(recordRow.weekStartDate, recordRow.weekStartDate)
+      ),
+    },
+  });
+
+  const updated = await tx.weeklyReport.findUniqueOrThrow({
+    select: weeklySelect,
+    where: { id: recordRow.id },
+  });
+
+  const decoded = decodeRowResult(workflowWeeklyRecordSchema, updated);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  return Result.succeed({
+    auditEvents: events.audits,
+    noticeEvents: events.notices,
+    report: warRowOf({
+      minutes: null,
+      placementId: decoded.success.placement.slug,
+      record: decoded.success,
+      studentName: recordRow.placement.student.name,
+    }).pipe(Result.getOrThrow),
+  });
+};
+
 const listWarQueueFor = async (
   client: TransactionClient,
   input: WorkflowInput<"listWarQueue">
@@ -1890,10 +2134,11 @@ const listWarQueueFor = async (
       Result.map(
         warRowOf({
           minutes: null,
+          placementId: record.placement.slug,
           record,
           studentName: record.placement.student.name,
         }),
-        (warRow) => ({ ...warRow, placementId: record.placement.slug })
+        (warRow) => warRow
       )
     )
   );
@@ -2214,6 +2459,12 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
             report,
           })
         );
+      }),
+    reopenWar: (input) =>
+      dbResultCall("save_report_decision", async () => {
+        const events = createRecordedEvents();
+
+        return await reopenWarTx(db, input, events);
       }),
     deleteJournalEntry: (input) =>
       dbResultCall("delete_note", async () => {

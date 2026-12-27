@@ -53,6 +53,7 @@ import {
   workDateRowSchema,
 } from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
+import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = DatabaseClient;
 
@@ -558,6 +559,11 @@ const updateExistingTimeRecordOnClient = async (
     throw timeRecordLocked(owned.status);
   }
 
+  await assertRecordingAllowedOnDates(tx, {
+    dates: input.days.map((day) => day.date),
+    placementId,
+  });
+
   const [day] = input.days;
 
   if (day === undefined) {
@@ -670,12 +676,21 @@ const saveRecordOnClient = async (
 
   const placementRow = await tx.placement.findFirst({
     select: placementSelect,
-    where: { id: placementId, status: "active", studentId },
+    where: {
+      id: placementId,
+      status: { in: ["pending_requirements", "pending_deployment", "active"] },
+      studentId,
+    },
   });
 
   if (placementRow === null) {
     throw conflictError("time_placement_inactive");
   }
+
+  await assertRecordingAllowedOnDates(tx, {
+    dates: input.days.map((day) => day.date),
+    placementId,
+  });
 
   const placementDecoded = decodeRowResult(
     timePlacementRecordSchema,
@@ -836,6 +851,18 @@ const submitRecordImpl = async (
   }
 
   const owned = editableSubmitOwnerOrThrow(ownedDecoded.success);
+
+  const placementRecord = await tx.timeRecord.findFirst({
+    select: { placementId: true },
+    where: { id: owned.id },
+  });
+
+  if (placementRecord !== null) {
+    await assertRecordingAllowedOnDates(tx, {
+      dates: [utcToDateOnly(owned.workDate)],
+      placementId: placementRecord.placementId,
+    });
+  }
 
   const submittedAt = new Date();
 

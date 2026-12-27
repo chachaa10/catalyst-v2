@@ -399,3 +399,76 @@ export const warCompletionIssueReasons = (
 
   return issues;
 };
+
+export const warDayStatusKeys = [
+  "worked",
+  "absent",
+  "no_duty",
+  "day_off",
+] as const;
+
+export type WarDayStatusKey = (typeof warDayStatusKeys)[number];
+
+export type WarDayStatusMap = Readonly<
+  Partial<Record<string, WarDayStatusKey>>
+>;
+
+export const warDayStatusMapSchema = Schema.Record(
+  Schema.String,
+  Schema.Literals(warDayStatusKeys)
+);
+
+const decodeWarDayStatusesJsonOption = Schema.decodeOption(
+  Schema.fromJsonString(warDayStatusMapSchema)
+);
+
+export const isWarDayStatusKey = (value: unknown): value is WarDayStatusKey =>
+  typeof value === "string" &&
+  warDayStatusKeys.some((status) => status === value);
+
+export const decodeWarDayStatuses = (
+  value: WarDayStatusMap | null | undefined
+) => value ?? null;
+
+export const decodeWarDayStatusesJson = (value: string | null | undefined) => {
+  const text = value?.trim() ?? "";
+
+  if (text.length === 0) {
+    return null;
+  }
+
+  const parsed = decodeWarDayStatusesJsonOption(text);
+
+  return Option.isSome(parsed) ? parsed.value : null;
+};
+
+export const encodeWarDayStatuses = (statuses: WarDayStatusMap) =>
+  JSON.stringify(
+    Object.fromEntries(
+      Object.entries(statuses).filter(([, status]) => isWarDayStatusKey(status))
+    )
+  );
+
+export const warQualifiesAsRest = (status: WarDayStatusKey | undefined) =>
+  status === "day_off" || status === "no_duty";
+
+export const warRestProblem = (input: {
+  officialStartDate: string;
+  statuses: WarDayStatusMap;
+  upperDate: string;
+  weekEnd: string;
+  weekStart: string;
+}) => {
+  if (
+    input.officialStartDate > input.weekStart ||
+    input.upperDate < input.weekEnd
+  ) {
+    return null;
+  }
+
+  const hasRest = warWeekDays(input.weekStart).some((date) =>
+    warQualifiesAsRest(input.statuses[date])
+  );
+
+  return hasRest ? null : ("war_rest_day_required" as const);
+};

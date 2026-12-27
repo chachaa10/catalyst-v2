@@ -27,6 +27,10 @@ export const studentNoticeTemplates = {
   clearanceCleared: "student_clearance_cleared",
   studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
+  moaCoverageConfirmed: "student_moa_coverage_confirmed",
+  placementHold: "student_placement_hold",
+  overtimeDecision: "student_overtime_decision",
+  creditReleased: "student_credit_released",
   interviewCancelled: "student_interview_cancelled",
   interviewChanged: "student_interview_changed",
   interviewInvited: "student_interview_invited",
@@ -120,7 +124,11 @@ const notificationTypes = {
   student_application_under_review: "application",
   student_clearance_cleared: "document_review",
   student_clearance_returned: "document_review",
+  student_credit_released: "completion",
   student_external_host_notice: "external_placement",
+  student_moa_coverage_confirmed: "deployment",
+  student_overtime_decision: "weekly_report_review",
+  student_placement_hold: "deployment",
   student_interview_cancelled: "application",
   student_interview_changed: "application",
   student_interview_invited: "application",
@@ -204,6 +212,13 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "New notice for <sectionCode>: <title>",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction",
+  [studentNoticeTemplates.moaCoverageConfirmed]:
+    "Your MOA coverage is confirmed",
+  [studentNoticeTemplates.placementHold]: "Your placement has a formal hold",
+  [studentNoticeTemplates.overtimeDecision]:
+    "Your overtime letter was <decision>",
+  [studentNoticeTemplates.creditReleased]:
+    "Your verified hours were released for credit",
   [studentNoticeTemplates.interviewCancelled]: "An interview was cancelled",
   [studentNoticeTemplates.interviewChanged]:
     "Interview time changed: <role> at <company>",
@@ -257,6 +272,14 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction. Open Catalyst, read the reason, and submit the full corrected set.",
+  [studentNoticeTemplates.moaCoverageConfirmed]:
+    "Your adviser confirmed notarized MOA coverage from <coveredFrom> to <coveredUntil>. Open Catalyst to read your placement record.",
+  [studentNoticeTemplates.placementHold]:
+    "A formal hold covers <startsOn> to <endsOn>. Reason: <reason>. Open Catalyst to review your placement record.",
+  [studentNoticeTemplates.overtimeDecision]:
+    "Your overtime letter for <coveredFrom> to <coveredUntil> was <decision>. Reason: <reason>. Open Catalyst to review your work summary.",
+  [studentNoticeTemplates.creditReleased]:
+    "Your mandatory initial requirements are complete. Eligible verified time is now counted once toward official credit. Open Catalyst to read the record.",
   [studentNoticeTemplates.interviewCancelled]:
     "An upcoming interview for <role> at <company> was cancelled. Open Catalyst to review your application.",
   [studentNoticeTemplates.interviewChanged]:

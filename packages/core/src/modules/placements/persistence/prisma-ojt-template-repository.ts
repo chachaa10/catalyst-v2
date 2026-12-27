@@ -153,7 +153,11 @@ const resolveSection = async (
   sectionCourseId: string
 ) => {
   const assignment = await client.adviserAssignment.findFirst({
-    select: { section: { select: sectionSelect }, sectionId: true },
+    select: {
+      adviserId: true,
+      section: { select: sectionSelect },
+      sectionId: true,
+    },
     where: { slug: sectionCourseId, status: "active" },
   });
 

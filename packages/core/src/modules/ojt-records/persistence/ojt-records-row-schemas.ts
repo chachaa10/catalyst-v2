@@ -1,3 +1,4 @@
+import { warDayStatusMapSchema } from "@core/modules/ojt-records/domain/war-report";
 import { jsonObjectRowSchema } from "@core/shared/persistence-row";
 import { Schema } from "effect";
 
@@ -189,6 +190,7 @@ export const warFileRecordSchema = Schema.Struct({
 
 export const warReportRecordSchema = Schema.Struct({
   createdAt: Schema.Date,
+  dayStatuses: Schema.NullOr(warDayStatusMapSchema),
   id: Schema.BigInt,
   reviewFeedback: Schema.NullOr(Schema.String),
   reviewedAt: Schema.NullOr(Schema.Date),
@@ -364,6 +366,7 @@ export const workflowSubmissionRecordSchema = Schema.Struct({
 });
 
 export const workflowWeeklyRecordSchema = Schema.Struct({
+  dayStatuses: Schema.NullOr(warDayStatusMapSchema),
   id: Schema.BigInt,
   placement: Schema.Struct({
     adviserId: Schema.NullOr(Schema.BigInt),

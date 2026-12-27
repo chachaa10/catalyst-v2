@@ -1,5 +1,8 @@
 import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-records-errors";
-import type { WarTimeRecordFact } from "@core/modules/ojt-records/domain/war-report";
+import type {
+  WarDayStatusMap,
+  WarTimeRecordFact,
+} from "@core/modules/ojt-records/domain/war-report";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -35,6 +38,7 @@ export interface WarFileRef {
 
 export interface WarReportRecord {
   readonly createdAt: string;
+  readonly dayStatuses: WarDayStatusMap | null;
   readonly id: string;
   readonly reviewFeedback: string | null;
   readonly reviewedAt: string | null;
@@ -77,6 +81,7 @@ export type WarTimeRecordRow = WarTimeRecordFact;
 export interface WarSaveDraftInput {
   readonly actorId: string;
   readonly changedDates: readonly string[];
+  readonly dayStatuses?: string | null;
   readonly placementId: string;
   readonly summary: string;
   readonly weekEnd: string;

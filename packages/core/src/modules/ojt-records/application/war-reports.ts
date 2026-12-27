@@ -2,17 +2,25 @@ import {
   manilaDateOnly,
   weekdayOfDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
-import type { WarDerivedDay } from "@core/modules/ojt-records/domain/war-report";
+import type {
+  WarDayStatusKey,
+  WarDayStatusMap,
+  WarDerivedDay,
+} from "@core/modules/ojt-records/domain/war-report";
 import {
+  decodeWarDayStatuses,
   decodeWarSummary,
   deriveWarDays,
+  encodeWarDayStatuses,
   encodeWarSummary,
+  isWarDayStatusKey,
   normalizeWarWeek,
   warAuthorizedWeekStarts,
   warCompletionIssueReasons,
   warContentHash,
   warDateAuthorized,
   warLockedReason,
+  warRestProblem,
   warStatusEditable,
   warUpperDate,
   warWeekDays,
@@ -100,6 +108,7 @@ export interface StudentWarDay {
   readonly authorized: boolean;
   readonly breakMinutes: number;
   readonly date: string;
+  readonly dayStatus: string | null;
   readonly isFuture: boolean;
   readonly netMinutes: number;
   readonly records: readonly WarTimeRecordRow[];
@@ -135,6 +144,7 @@ export interface StudentWarWeekReady {
   readonly contentHash: string;
   readonly copyJournal: WarJournalEntry | null;
   readonly creditedMinutes: number | null;
+  readonly dayStatuses: import("../domain/war-report").WarDayStatusMap;
   readonly days: readonly StudentWarDay[];
   readonly editable: boolean;
   readonly history: readonly StudentWarHistoryEntry[];
@@ -144,6 +154,7 @@ export interface StudentWarWeekReady {
   readonly lockedReason: string | null;
   readonly placement: WarPlacementContext;
   readonly report: WarReportRecord | null;
+  readonly restProblem: string | null;
   readonly status: string;
   readonly today: string;
   readonly totalMinutes: number;
@@ -248,19 +259,10 @@ const placementBlock = (
   }
 
   if (
-    placement.status === "pending_requirements" ||
-    placement.status === "pending_deployment"
+    placement.status === "completed" ||
+    placement.status === "cancelled" ||
+    placement.status === "terminated"
   ) {
-    return {
-      blockedCode: "placement_inactive",
-      blockedReason:
-        "Your placement is not active yet. Weekly reports open after your adviser confirms deployment.",
-      kind: "blocked",
-      today,
-    } satisfies PlacementGateBlocked;
-  }
-
-  if (placement.status !== "active") {
     return {
       blockedCode: "placement_inactive",
       blockedReason:
@@ -320,13 +322,6 @@ const conflictFromGate = (
 
   if (placement?.status === "inactive") {
     return ojtRecordsConflictError("war_placement_paused");
-  }
-
-  if (
-    placement?.status === "pending_requirements" ||
-    placement?.status === "pending_deployment"
-  ) {
-    return ojtRecordsConflictError("war_placement_not_deployed");
   }
 
   return ojtRecordsConflictError("war_placement_completed_or_ended");
@@ -585,7 +580,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
       return {
         blockedCode: "outside_bounds",
         blockedReason:
-          "That week falls outside your authorized placement dates. Weekly reports cover Monday weeks from your official start through today or the recorded placement end.",
+          "That week falls outside your authorized placement dates. Weekly reports cover Sunday to Saturday weeks from your official start through today or the recorded placement end.",
         kind: "blocked",
         today,
       } satisfies StudentWarWeekBlocked;
@@ -617,6 +612,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
         : yield* repository.listReportHistory({ reportSlug: report.slug });
 
     const decoded = decodeWarSummary(report?.summary);
+    const dayStatuses = decodeWarDayStatuses(report?.dayStatuses) ?? {};
     const derivedDays = deriveWarDays(weekStart, records);
 
     const days: StudentWarDay[] = derivedDays.map((day) => ({
@@ -628,6 +624,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
       }),
       breakMinutes: day.breakMinutes,
       date: day.date,
+      dayStatus: dayStatuses[day.date] ?? (day.worked ? "worked" : null),
       isFuture: day.date > today,
       netMinutes: day.netMinutes,
       records: day.records,
@@ -668,6 +665,14 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
         ? null
         : (journalEntries.find((entry) => entry.id === copySlug) ?? null);
 
+    const restProblem = warRestProblem({
+      officialStartDate,
+      statuses: dayStatuses,
+      upperDate,
+      weekEnd,
+      weekStart,
+    });
+
     const history: StudentWarHistoryEntry[] = rawHistory.map((entry) => ({
       ...entry,
       synthetic: false,
@@ -702,6 +707,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
       contentHash,
       copyJournal,
       creditedMinutes,
+      dayStatuses,
       days,
       editable,
       history: sortHistory(history),
@@ -711,6 +717,7 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
       lockedReason: report === null ? null : warLockedReason(report.status),
       placement: activePlacement,
       report,
+      restProblem,
       status,
       today,
       totalMinutes,
@@ -750,10 +757,64 @@ const mergeDraftAccomplishments = (input: {
   return next;
 };
 
+const startDraftStatuses = (oldStatuses: WarDayStatusMap) => {
+  const nextStatuses: Record<string, WarDayStatusKey> = {};
+
+  for (const [date, status] of Object.entries(oldStatuses)) {
+    if (status !== undefined) {
+      nextStatuses[date] = status;
+    }
+  }
+
+  return nextStatuses;
+};
+
+const applyDraftStatusInputs = (
+  nextStatuses: Record<string, WarDayStatusKey>,
+  days: readonly {
+    status?: string | null | undefined;
+    workDate: string;
+  }[]
+) => {
+  for (const day of days) {
+    if (day.status === undefined || day.status === null) {
+      continue;
+    }
+
+    if (!isWarDayStatusKey(day.status)) {
+      return false;
+    }
+
+    nextStatuses[day.workDate] = day.status;
+  }
+
+  return true;
+};
+
+const finalizeDraftStatuses = (
+  nextStatuses: Record<string, WarDayStatusKey>,
+  workedDates: readonly string[],
+  derivedDays: readonly WarDerivedDay[]
+) => {
+  for (const date of workedDates) {
+    nextStatuses[date] ??= "worked";
+  }
+
+  for (const day of derivedDays) {
+    if (day.worked && nextStatuses[day.date] === "day_off") {
+      nextStatuses[day.date] = "worked";
+    }
+  }
+};
+
 export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
   function* saveStudentWarDraft(input: {
     actor: Actor;
-    days: readonly { accomplishments: string; workDate: string }[];
+    days: readonly {
+      accomplishments: string;
+      status?: string | null | undefined;
+      workDate: string;
+    }[];
     weekStart: string;
   }) {
     yield* authorize({
@@ -847,6 +908,15 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
       )
       .toSorted();
 
+    const oldStatuses = decodeWarDayStatuses(report?.dayStatuses) ?? {};
+    const nextStatuses = startDraftStatuses(oldStatuses);
+
+    if (!applyDraftStatusInputs(nextStatuses, input.days)) {
+      return yield* ojtRecordsValidationError("war_draft_invalid");
+    }
+
+    finalizeDraftStatuses(nextStatuses, workedDates, derivedDays);
+
     const weekDays = new Set(warWeekDays(weekStart));
     const outsideWeek = [...allDates].find((date) => !weekDays.has(date));
 
@@ -862,6 +932,7 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
         const outcome = yield* repository.saveDraft({
           actorId: input.actor.userId,
           changedDates,
+          dayStatuses: encodeWarDayStatuses(nextStatuses),
           placementId: activePlacement.id,
           summary: encodeWarSummary(next),
           weekEnd,

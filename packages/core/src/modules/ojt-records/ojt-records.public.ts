@@ -157,7 +157,9 @@ export {
 
 export {
   decideWar,
+  decideWarBatch,
   deleteWarDraft,
+  reopenWar,
   listWarQueue,
   listWarReports,
   saveWarDraft,
@@ -320,3 +322,79 @@ export {
   warWeekDays,
   warWeekNumber,
 } from "./domain/war-report";
+
+export {
+  confirmMoaCoverage,
+  createPlacementHold,
+  decideOvertimeAuthorization,
+  listMoaCoverages,
+  listOvertimeAuthorizations,
+  listPlacementHolds,
+  readAdviserWorkSummaries,
+  readPlacementWorkSummary,
+  readRepresentativeInternSummaries,
+  readStudentLedger,
+  readWorkCreditSummary,
+  reconcilePlacementCreditRelease,
+  releasePlacementHold,
+  submitOvertimeAuthorization,
+} from "./application/work-records";
+
+export type { WorkCreditSummaryView } from "./application/work-records";
+
+export { WorkRecordsRepository } from "./application/ports/work-records-repository";
+
+export type {
+  CreateHoldInput,
+  CreateMoaCoverageInput,
+  CreateOvertimeAuthorizationInput,
+  DecideOvertimeAuthorizationInput,
+  LedgerPlacementFacts,
+  MoaCoverageRow,
+  OvertimeAuthorizationRow,
+  PlacementCreditFactRow,
+  PlacementHoldRow,
+  ReleaseHoldInput,
+  WorkPlacementContext,
+  WorkRecordsRepositoryContract,
+} from "./application/ports/work-records-repository";
+
+export {
+  computePlacementCredit,
+  modeAllowsDigital,
+  modeAllowsPhysical,
+  modeRequiresDigital,
+  modeRequiresPhysical,
+  moaCoverageValidOn,
+  moaCoveredAtPlacementStart,
+  moaRecordingAllowedOn,
+  placementHeldOn,
+  recordingBlockedMessage,
+  recordingBlockedReason,
+  requirementSubmissionModeLabels,
+  requirementSubmissionModeOf,
+  requirementSubmissionModes,
+  submissionRequirementSatisfied,
+} from "./domain/work-eligibility";
+
+export type {
+  MoaCoverageFact,
+  OvertimeAuthorizationFact,
+  PlacementCreditTimeFact,
+  PlacementCreditFacts,
+  PlacementCreditSummary,
+  PlacementHoldFact,
+  RecordingBlockedReason,
+  RequirementSubmissionMode,
+} from "./domain/work-eligibility";
+
+export {
+  decodeWarDayStatuses,
+  encodeWarDayStatuses,
+  isWarDayStatusKey,
+  warDayStatusKeys,
+  warQualifiesAsRest,
+  warRestProblem,
+} from "./domain/war-report";
+
+export type { WarDayStatusKey, WarDayStatusMap } from "./domain/war-report";

@@ -548,7 +548,7 @@ const shiftDateKey = (key: string, days: number) => {
 
 const weekStartKeyOf = (key: string) => {
   const date = dateFromKey(key);
-  const weekday = (date.getUTCDay() + 6) % 7;
+  const weekday = date.getUTCDay();
 
   date.setUTCDate(date.getUTCDate() - weekday);
 

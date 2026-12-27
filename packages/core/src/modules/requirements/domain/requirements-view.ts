@@ -1,3 +1,7 @@
+import { requirementSubmissionModeOf } from "@core/modules/ojt-records/ojt-records.public";
+
+export type { RequirementSubmissionMode } from "@core/modules/ojt-records/ojt-records.public";
+
 export const requirementStages = [
   "pre_deployment",
   "during",
@@ -64,6 +68,9 @@ export interface RequirementSubmissionFacts {
   approvedVersionId: string | null;
   createdAt: string;
   id: string;
+  physicalReceivedAt: string | null;
+  physicalReceivedNote: string | null;
+  physicalReceivedByName: string | null;
   reviewFeedback: string | null;
   reviewedAt: string | null;
   reviewerName: string | null;
@@ -91,6 +98,7 @@ export interface RequirementFacts {
   scope: RequirementScopeFacts | null;
   slug: string;
   stage: RequirementStage;
+  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
   submissions: RequirementSubmissionFacts[];
   templates: RequirementTemplateFacts[];
 }
@@ -248,6 +256,7 @@ export interface RequirementApprovedVersionView {
 
 export interface RequirementListItemView {
   deadline: string | null;
+  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
   hasTemplate: boolean;
   instructions: string | null;
   isRequired: boolean;
@@ -265,7 +274,9 @@ export interface RequirementListItemView {
 export type InitialFolderKind =
   | "company_acceptance"
   | "memorandum_of_agreement"
-  | "statement_of_co_responsibility";
+  | "statement_of_co_responsibility"
+  | "valid_ids"
+  | "certificate_of_matriculation";
 
 export interface InitialFolderItemView {
   feedback: string | null;
@@ -324,6 +335,9 @@ export interface RequirementDetailView {
   maxSizeLabel: string;
   name: string;
   nextAction: RequirementNextAction | null;
+  physicalReceivedAt: string | null;
+  physicalReceivedNote: string | null;
+  physicalReceivedByName: string | null;
   placement: {
     companyName: string;
     slug: string;
@@ -335,6 +349,7 @@ export interface RequirementDetailView {
   stage: RequirementStage;
   stageLabel: string;
   status: string | null;
+  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
   statusKey: RequirementStatusKey;
   statusLabel: string;
   submittedAt: string | null;
@@ -798,12 +813,14 @@ const requirementPermissionsOf = (input: {
   actionable: boolean;
   currentVersion: RequirementVersionFacts | null;
   latestSubmission: RequirementSubmissionFacts | null;
+  modeAllowsDigital: boolean;
   replacementReady: boolean;
   statusKey: RequirementStatusKey;
   versionCount: number;
 }) => {
   const canUpload =
     input.actionable &&
+    input.modeAllowsDigital &&
     (input.statusKey === "missing" ||
       input.statusKey === "draft" ||
       input.statusKey === "needs_revision");
@@ -812,12 +829,14 @@ const requirementPermissionsOf = (input: {
 
   const canRemove =
     input.actionable &&
+    input.modeAllowsDigital &&
     ((input.statusKey === "draft" &&
       isPendingSubmission(input.latestSubmission)) ||
       (input.statusKey === "needs_revision" && input.replacementReady));
 
   const canSubmit =
     input.actionable &&
+    input.modeAllowsDigital &&
     ((input.statusKey === "draft" && input.currentVersion !== null) ||
       (input.statusKey === "needs_revision" && input.replacementReady));
 
@@ -941,10 +960,16 @@ const deriveRequirementCore = (
 
   const actionable = placement !== null && !placementClosed && !locked;
 
+  const { submissionMode } = requirement;
+
+  const modeAllowsDigital =
+    requirementSubmissionModeOf(submissionMode) !== "physical";
+
   const permissions = requirementPermissionsOf({
     actionable,
     currentVersion,
     latestSubmission,
+    modeAllowsDigital,
     replacementReady,
     statusKey,
     versionCount: versions.length,
@@ -1009,6 +1034,18 @@ const folderSlots = [
     pattern: /(?:co[- ]responsibility|\bscr\b)/iu,
     slug: "scr",
   },
+  {
+    kind: "valid_ids",
+    label: "Valid IDs (student and parent or guardian)",
+    pattern: /(?:valid ids?|\bids?\b)/iu,
+    slug: "valid-ids",
+  },
+  {
+    kind: "certificate_of_matriculation",
+    label: "Certificate of Matriculation (COM)",
+    pattern: /(?:certificate of matriculation|\bcom\b)/iu,
+    slug: "com",
+  },
 ] as const satisfies readonly {
   kind: InitialFolderKind;
   label: string;
@@ -1031,16 +1068,25 @@ const toFolderItemView = (slot: FolderSlotState) => ({
   statusLabel: slot.statusLabel,
 });
 
-const folderSlotReady = (core: DerivedRequirementCore) =>
+const folderSlotReady = (
+  core: DerivedRequirementCore,
+  mode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode
+) =>
+  mode === "physical" ||
   core.statusKey === "approved" ||
   core.statusKey === "submitted" ||
   core.statusKey === "under_review" ||
   core.statusKey === "draft" ||
-  (core.statusKey === "needs_revision" && core.replacementReady);
+  (core.statusKey === "needs_revision" && core.replacementReady) ||
+  (mode === "either" && core.latestSubmission?.physicalReceivedAt !== null);
 
-const folderSlotNeedsSubmit = (core: DerivedRequirementCore) =>
-  core.statusKey === "draft" ||
-  (core.statusKey === "needs_revision" && core.replacementReady);
+const folderSlotNeedsSubmit = (
+  core: DerivedRequirementCore,
+  mode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode
+) =>
+  mode !== "physical" &&
+  (core.statusKey === "draft" ||
+    (core.statusKey === "needs_revision" && core.replacementReady));
 
 const folderSlotStateOf = (
   slot: (typeof folderSlots)[number],
@@ -1080,14 +1126,18 @@ const folderSlotStateOf = (
 
   used.add(match.requirement.slug);
 
-  const { core } = match;
+  const { core, requirement } = match;
+
+  const requirementMode = requirementSubmissionModeOf(
+    requirement.submissionMode
+  );
 
   const state: FolderSlotState = {
     feedback: core.feedback?.text ?? null,
     kind: slot.kind,
     label: slot.label,
-    needsSubmit: folderSlotNeedsSubmit(core),
-    ready: folderSlotReady(core),
+    needsSubmit: folderSlotNeedsSubmit(core, requirementMode),
+    ready: folderSlotReady(core, requirementMode),
     replacementReady: core.replacementReady,
     requirementSlug: match.requirement.slug,
     statusKey: core.statusKey,
@@ -1219,6 +1269,7 @@ export const buildRequirementsList = (input: {
   for (const { core, requirement } of derived) {
     const item: RequirementListItemView = {
       deadline: requirement.deadline,
+      submissionMode: requirement.submissionMode,
       hasTemplate: core.template !== null,
       instructions: requirement.instructions,
       isRequired: requirement.isRequired,
@@ -1316,6 +1367,10 @@ export const buildRequirementDetail = (input: {
     maxSizeLabel: "10 MB",
     name: requirement.name,
     nextAction: core.nextAction,
+    physicalReceivedAt: core.latestSubmission?.physicalReceivedAt ?? null,
+    physicalReceivedByName:
+      core.latestSubmission?.physicalReceivedByName ?? null,
+    physicalReceivedNote: core.latestSubmission?.physicalReceivedNote ?? null,
     placement:
       facts.placement === null
         ? null
@@ -1332,6 +1387,7 @@ export const buildRequirementDetail = (input: {
     status: core.rawStatus,
     statusKey: core.statusKey,
     statusLabel: core.statusLabel,
+    submissionMode: requirement.submissionMode,
     submittedAt: core.latestSubmission?.submittedAt ?? null,
     template: core.template,
     templateLocked: core.templateLocked,

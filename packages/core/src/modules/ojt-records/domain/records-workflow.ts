@@ -25,7 +25,7 @@ export const startOfWeek = (date: Date) => {
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
   );
 
-  const weekday = (day.getUTCDay() + 6) % 7;
+  const weekday = day.getUTCDay();
 
   return new Date(day.getTime() - weekday * 86_400_000);
 };

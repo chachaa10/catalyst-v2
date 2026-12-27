@@ -33,6 +33,13 @@ const requirementStageSchema = Schema.Literals([
 
 const scanStatusSchema = Schema.Literals(["pending", "clean", "infected"]);
 
+const requirementSubmissionModeSchema = Schema.Literals([
+  "physical",
+  "digital",
+  "both",
+  "either",
+]);
+
 export const idRowSchema = Schema.Struct({ id: Schema.BigInt });
 
 export const idSlugRowSchema = Schema.Struct({
@@ -91,6 +98,9 @@ export const requirementRecordSchema = Schema.Struct({
         })
       ),
       id: Schema.BigInt,
+      physicalReceivedAt: Schema.NullOr(Schema.Date),
+      physicalReceivedNote: Schema.NullOr(Schema.String),
+      physicalReceivedBy: Schema.NullOr(Schema.Struct({ name: Schema.String })),
       reviewFeedback: Schema.NullOr(Schema.String),
       reviewedAt: Schema.NullOr(Schema.Date),
       reviewedBy: Schema.NullOr(Schema.Struct({ name: Schema.String })),
@@ -134,6 +144,7 @@ export const requirementRecordSchema = Schema.Struct({
   scopeYearLevel: Schema.NullOr(Schema.Finite),
   slug: Schema.String,
   stage: requirementStageSchema,
+  submissionMode: requirementSubmissionModeSchema,
 });
 
 export const placementLookupRowSchema = Schema.Struct({
@@ -150,6 +161,9 @@ export const requirementLookupRowSchema = Schema.Struct({
 
 export const submissionDetailRowSchema = Schema.Struct({
   approvedVersionId: Schema.NullOr(Schema.BigInt),
+  physicalReceivedAt: Schema.NullOr(Schema.Date),
+  physicalReceivedById: Schema.NullOr(Schema.BigInt),
+  physicalReceivedNote: Schema.NullOr(Schema.String),
   documentSubmissionVersions: array(
     Schema.Struct({
       createdAt: Schema.Date,

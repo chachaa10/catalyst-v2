@@ -15,6 +15,7 @@ import { authorizeOjtRecords as authorize } from "./ojt-records-authorize";
 import { ojtRecordsValidationError } from "./ojt-records-errors";
 import { RecordsWorkflowRepository } from "./ports/records-workflow-repository";
 import { inOjtRecordsTransaction } from "./transaction";
+import { reconcilePlacementCreditRelease } from "./work-records";
 
 const weekStartOf = (value: string) => {
   const parsed = DateTime.make(value);
@@ -218,15 +219,21 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
     });
 
     if (input.decision === "record") {
-      const minutes = input.recordedMinutes ?? -1;
-
-      if (!Number.isInteger(minutes) || minutes < 0) {
+      if (
+        input.recordedMinutes !== undefined &&
+        input.recordedMinutes !== null &&
+        (!Number.isInteger(input.recordedMinutes) || input.recordedMinutes < 0)
+      ) {
         return yield* ojtRecordsValidationError("signed_minutes_required", {
           field: "recordedMinutes",
         });
       }
 
-      if (minutes > warWeekMaxMinutes) {
+      if (
+        input.recordedMinutes !== undefined &&
+        input.recordedMinutes !== null &&
+        input.recordedMinutes > warWeekMaxMinutes
+      ) {
         return yield* ojtRecordsValidationError("signed_minutes_too_large", {
           field: "recordedMinutes",
         });
@@ -239,7 +246,7 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
 
     const repository = yield* RecordsWorkflowRepository;
 
-    return yield* inOjtRecordsTransaction(
+    const report = yield* inOjtRecordsTransaction(
       "save_report_decision",
       Effect.gen(function* decideWarTransaction() {
         const outcome = yield* repository.decideWar({
@@ -262,6 +269,15 @@ export const decideWar = Effect.fn("ojt-records.decideWar")(
         return outcome.report;
       })
     );
+
+    if (input.decision === "record") {
+      yield* reconcilePlacementCreditRelease({
+        actor: input.actor,
+        placementId: report.placementId,
+      }).pipe(Effect.ignore);
+    }
+
+    return report;
   }
 );
 
@@ -281,3 +297,82 @@ export const listWarQueue = Effect.fn("ojt-records.listWarQueue")(
 
 export const warWeekEnd = (weekStart: string) =>
   endOfWeek(startOfWeek(new Date(weekStart))).toISOString();
+
+export const reopenWar = Effect.fn("ojt-records.reopenWar")(
+  function* reopenWar(input: {
+    actor: Actor;
+    reason: string;
+    submissionId: string;
+  }) {
+    yield* authorize({
+      action: "decide",
+      actor: input.actor,
+      resource: "weekly_report",
+      targetId: input.submissionId,
+      targetType: "war_submission",
+    });
+
+    if (input.reason.trim().length < 5) {
+      return yield* ojtRecordsValidationError("reason_too_short", {
+        field: "reason",
+      });
+    }
+
+    const repository = yield* RecordsWorkflowRepository;
+
+    return yield* inOjtRecordsTransaction(
+      "save_report_decision",
+      Effect.gen(function* reopenWarTransaction() {
+        const outcome = yield* repository.reopenWar({
+          actor: input.actor,
+          reason: input.reason.trim(),
+          submissionId: input.submissionId,
+        });
+
+        yield* recordOjtAudits(outcome.auditEvents, "save_report_decision");
+        yield* queueOjtStudentNotices(
+          outcome.noticeEvents,
+          "save_report_decision"
+        );
+
+        return outcome.report;
+      })
+    );
+  }
+);
+
+export const decideWarBatch = Effect.fn("ojt-records.decideWarBatch")(
+  function* decideWarBatch(input: {
+    actor: Actor;
+    decision: "record" | "return";
+    reason?: string | null;
+    submissionIds: readonly string[];
+  }) {
+    const ids = [
+      ...new Set(
+        input.submissionIds.map((id) => id.trim()).filter((id) => id.length > 0)
+      ),
+    ];
+
+    if (ids.length === 0) {
+      return yield* ojtRecordsValidationError("war_days_required", {
+        field: "submissionIds",
+      });
+    }
+
+    const results = [];
+
+    for (const submissionId of ids) {
+      const result = yield* decideWar({
+        actor: input.actor,
+        decision: input.decision,
+        reason: input.reason ?? null,
+        submissionId,
+      });
+
+      results.push(result);
+    }
+
+    return results;
+  }
+);

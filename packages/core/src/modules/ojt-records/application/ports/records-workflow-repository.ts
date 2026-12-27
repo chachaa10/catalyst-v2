@@ -41,6 +41,7 @@ export interface WarSubmissionRow {
   decidedAt: string | null;
   documentId: string;
   id: string;
+  placementId: string;
   recordedMinutes: number | null;
   reportId: string;
   returnReason: string | null;
@@ -51,9 +52,7 @@ export interface WarSubmissionRow {
   weekStart: string;
 }
 
-export interface WarQueueRow extends WarSubmissionRow {
-  placementId: string;
-}
+export type WarQueueRow = WarSubmissionRow;
 
 export interface NarrativeRow {
   decidedAt: string | null;
@@ -143,6 +142,11 @@ export interface RecordsWorkflowRepositoryContract {
   readonly listWarReports: (input: {
     actorId: string;
   }) => Effect.Effect<WarReportRow[], OjtRecordsError>;
+  readonly reopenWar: (input: {
+    actor: Actor;
+    reason: string;
+    submissionId: string;
+  }) => Effect.Effect<WarDecisionOutcome, OjtRecordsError>;
   readonly saveJournalEntry: (input: {
     actorId: string;
     body: string;

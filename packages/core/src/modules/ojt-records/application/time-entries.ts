@@ -74,16 +74,16 @@ export interface TimeWorkspaceReady {
 export type TimeWorkspaceView = TimeWorkspaceBlocked | TimeWorkspaceReady;
 
 const placementBlockedReason = (status: string) => {
-  if (status === "active") {
+  if (
+    status === "active" ||
+    status === "pending_requirements" ||
+    status === "pending_deployment"
+  ) {
     return null;
   }
 
   if (status === "inactive") {
     return "Your placement is paused. Time records are read-only until your adviser resumes it.";
-  }
-
-  if (status === "pending_requirements" || status === "pending_deployment") {
-    return "Your placement is not active yet. Time records open after deployment is confirmed.";
   }
 
   if (status === "completed") {
@@ -96,10 +96,6 @@ const placementBlockedReason = (status: string) => {
 const placementConflictReasonFor = (status: string) => {
   if (status === "inactive") {
     return "time_placement_paused" as const;
-  }
-
-  if (status === "pending_requirements" || status === "pending_deployment") {
-    return "time_placement_not_deployed" as const;
   }
 
   if (status === "completed") {
