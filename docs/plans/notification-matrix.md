@@ -53,11 +53,11 @@ On Adviser replacement notify incoming and outgoing Advisers and affected studen
 - For BSIS notify the authorized internal representative at the configured 430-credit preparation milestone and at 486 official hours. Do not request PEF uploads. Exclude external placements, evaluations and scores.
 - Keep external placement updates between the student and authorized school staff. Exclude representatives from all external placement alerts.
 
-## Delivery and testing
+## Delivery
 
-Commit the change, authoritative notice and delivery intent together. Send after commit. Deduplicate retries by event, recipient and applicable schedule version. Use Philippine time. Recheck status and access before dispatch and when opening a link. Avoid catch-up bursts, stale reminders and duplicate alerts after rescheduling. A failed email does not undo acceptance.
+Follow the shared [delivery contract](../specification/NOTIFICATION_RULES.md#delivery-and-recovery). Use Philippine time. Notifications never expose scores, evidence, complaint details, rival identity or sensitive feedback.
 
-The representative's routine email follows preferences. LCC must confirm mandatory representative delivery categories. Preserve student notification history for the approved default of 90 days independently of business record retention. Notifications never expose scores, evidence, complaint details, rival identity or sensitive feedback.
+The representative's routine email follows preferences. LCC must confirm mandatory representative delivery categories. Preserve student notification history for the approved default of 90 days independent of business record retention.
 
 ## BSIS milestone delivery
 
@@ -78,13 +78,7 @@ Group routine submissions by activity with counts and links to authorized record
 
 ## Activation email delivery
 
-Apply the [shared delivery contract](../specification/NOTIFICATION_RULES.md) for first-login OTP and activation without a temporary password. Admin Q37 requires immediate or deferred dispatch, failure handling and sender limit handling. See [Admin Q37.1–5](admin-portal.md#email-delivery-safeguards).
-
-- Persist one activation job per new account with the successful import. Dispatch only after commit and release. Start three-day validity at dispatch, excluding time waiting in the queue. Pause on sender authentication failure and report it in System Health. Never log passwords or links.
-- Track held, queued, accepted by SMTP, retry scheduled, uncertain and needs attention. SMTP acceptance does not prove inbox delivery. Reconcile uncertain outcomes before resending. Never repeat accepted jobs on batch retry.
-- Retry temporary failures with increasing delays and a retry limit. Stop on invalid addresses until corrected. Pause the sender on quota errors, including quota-specific permanent SMTP codes. Respect provider recovery windows, then resume pending work gradually. Escalate configuration failures to maintainers.
-- Apply the Admin-selected daily bulk limit (default 400). Prioritize OTP and recovery, urgent recruitment and academic notices, invitations, then general announcements. Share a configurable sender budget across email types and reserve capacity for recovery. [Personal Gmail](https://support.google.com/mail/answer/22839?hl=en) may restrict sending above 500 messages per day for 1–24 hours. Use the actual sender policy, including [Workspace limits](https://support.google.com/a/answer/166852?hl=en) when applicable.
-- Allow targeted resend after correction. Invalidate old links on intentional reissue. Preserve valid links during safe retries. Preserve accounts and enrollments on delivery failure. Retry only affected emails.
+First-login OTP and activation follow the [shared delivery contract](../specification/NOTIFICATION_RULES.md). Activation links start their three-day validity at dispatch. Sender limits and retries follow the delivery contract. See [Admin Q37.1–5](admin-portal.md#email-delivery-safeguards).
 
 ## Admin announcements and alerts
 

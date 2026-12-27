@@ -2,21 +2,6 @@
 
 [Approved product decisions](student-portal.md) · [First desktop design](#first-desktop-design) · [Assignments](#work-packages) · [Release checks](#release-checks)
 
-The main thread owns product decisions, screen design, dependencies, dispatch and acceptance. Only Pi workers implement or change code, fixtures, tests and migrations. They do not invent layouts, wording, interactions or business rules. A worker reports a missing decision to the main thread and continues independent work. Do not launch nested workers.
-
-## Original prototype baseline
-
-The first milestone is a reviewable desktop journey using synthetic data. At the prototype baseline, Home showed a placement summary. See [current gaps](student-portal-open-gaps.md) for later integration evidence. The approved inventory covers 39 student routes, including 14 sidebar destinations. A route in the inventory does not imply a working screen.
-
-| Package | Pi assignment | State | Evidence or exit condition |
-| --- | --- | --- | --- |
-| 0.1 | planclose | Verified | All 13 rounds approved, links intact and policy caveats retained |
-| 0.2 | fixtures | Verified | [Eight synthetic student states](student-prototype/scenarios.json) |
-| 0.3 | fixturecheck | Verified | [Independent fixture checks](student-prototype/verify.mjs) pass against 0.2 |
-| 0.4 | Main thread | Designed | Home hierarchy and state rules below |
-| 0.5–0.8 | Pi prototype implementation | Desktop prototype ready for review | [Live prototype](http://127.0.0.1:5186/design-system?student=1#active/home). Main checked all eight Home states and 17 views at 1440 px, both confirmation paths, a corrected sample SCR, time entry through the weekly report and completed records. Simulated data only. |
-| 0.9 | Pi integration and browser evidence | Desktop review in progress, mobile pending | Desktop review underway against the 0.5–0.8 evidence; mobile review not yet started |
-
 ## First desktop design
 
 The student should immediately see what they can do, who is acting next and whether they may start work. Use one shell and change the content with the placement state. The main thread reviews the live development catalog before releasing any screen brief for implementation.
@@ -71,22 +56,6 @@ Each ID has one writer at a time. IDs separated by commas in the dependency colu
 | 6.1 | Certificate, student-visible PEF, Narrative Report and final queue | 5.3 | Independent approvals, no confidential export and no premature completion |
 | 6.2 | Adviser completion, history, summary and limited access | 6.1 | Use the final Narrative recording date. Deny reopening. Earlier placements remain accessible. |
 | 7.1 | Integrated tests, policy validation and release evidence | 6.2 | Both pathways, denial cases, interrupted journey and production safeguards verified |
-
-## Parallel dispatch
-
-| Window | Independent Pi assignments | Join condition |
-| --- | --- | --- |
-| Completed first wave | 0.1 plan closeout, 0.2 synthetic data and 0.3 independent checks | 0.3 runs after 0.2 writes the data |
-| Design review | 0.6 recruitment, 0.7 OJT and 0.8 Home and records | One shell owner connects links after the screens pass review |
-| Foundations | 1.2 identity, 1.3 files and 1.4 communication | Approve public interfaces and serialize schema work first |
-| Recruitment | 2.1 then 2.2, alongside 3.1 then 3.2 and 2.3 | Integrate at 3.3. Start 4.2 as capacity permits after 1.5. |
-| Academic work | Split data reads, authorized reviewer actions and fixture-based tests within a package | Keep approval, time credit and corrections under a single transaction owner |
-
-Use one Pi integration writer for shared navigation, root layouts, shared contracts, Prisma migrations, package exports and layer wiring. That writer implements the main thread’s integration instructions. Feature workers own only their assigned feature directories and tests. If two assignments need one file, queue the second change. Never let concurrent workers format the entire tree.
-
-## Dispatch and review contract
-
-The main thread supplies the ID, prerequisites, exact file allowlist, exclusions, existing source of truth, visible copy, component choices, layout, breakpoints, state transitions and acceptance checks. Pi returns changed paths, commands, results, screenshots where relevant and unresolved facts. No Pi worker decides UI or delegates further. The main thread inspects evidence, sends precise fixes back to Pi and updates this tracker after acceptance.
 
 ## Release checks
 

@@ -1,6 +1,6 @@
 // ============================================================================
 // CATALYST — Database schema (dbdiagram.io / DBML, PostgreSQL dialect)
-// Source: Catalyst-Functional-Requirements-v6.md
+// Historical schema design. Current schema lives in packages/db/prisma.
 // Import: dbdiagram.io -> Import -> paste / upload this .dbml file.
 //
 // DESIGN DECISIONS (read before implementing)

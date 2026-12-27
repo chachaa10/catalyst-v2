@@ -14,7 +14,7 @@ This is the entry point for the five-role product baseline. It describes intende
 
 ## How to use the baseline
 
-Audit D1–D22 control conflicts with older interviews. Shared specifications own cross-role rules. Portal plans supply screen behavior, detailed exceptions and acceptance examples. WBS files describe future tasks. Gap trackers record verification work. Earlier functional requirements, SQL, schema notes and prototypes provide historical context. Retain applicable security and quality requirements including [SEC-03](../requirements/Catalyst-Non-Functional-Requirements-v2.md#security). Never infer permission from a legacy route.
+Audit D1–D22 control conflicts with older interviews. Shared specifications own cross-role rules. Portal plans supply screen behavior, detailed exceptions and acceptance examples. WBS files describe future tasks. Gap trackers record verification work. Pruned requirement files remain in git history for background. Retain applicable security and quality requirements including [SEC-03](../requirements/Catalyst-Non-Functional-Requirements-v2.md#security). Never infer permission from a legacy route.
 
 ## Five responsibilities
 

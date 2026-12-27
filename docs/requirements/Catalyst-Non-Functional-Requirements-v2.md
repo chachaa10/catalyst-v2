@@ -2,13 +2,13 @@
 
 Status: Proposed baseline; targets require testing and school approval.
 Scope: Five roles, internal and external internship placements, contextual communication, legal acceptance, protected records. AI deferred.
-Deployment: Vercel Hobby Functions, Neon PostgreSQL Free, Cloudflare R2; 5,000+ students; capstone followed by institutional deployment.
+Deployment: Cloudflare Workers, Neon PostgreSQL, Cloudflare R2; 5,000+ students; capstone followed by institutional deployment.
 
 ## Deployment gates
 
 - Capstone uses synthetic data and free quotas; no guaranteed uptime. School production requires approved hosting eligibility, budget, privacy review, operational ownership, capacity and recovery tests.
 - Do not weaken security or delete required records to remain within free quotas.
-- Verify provider quotas before each release. Vercel Hobby is intended for personal non-commercial use; confirm institutional eligibility or migrate.
+- Verify provider quotas before each release and confirm institutional eligibility for each service.
 
 ## Security
 
@@ -52,7 +52,7 @@ Deployment: Vercel Hobby Functions, Neon PostgreSQL Free, Cloudflare R2; 5,000+ 
 - ARCH-01: Stateless modular monolith, feature-first vertical slices, strict TypeScript, explicit API contracts. No mandatory Redis, Kubernetes or microservices.
 - ARCH-02: Serverless-compatible pooled PostgreSQL connections; migration-compatible connection for migrations; colocate functions/database where feasible; no unnecessary keep-alive.
 - ARCH-03: Persistent data only in PostgreSQL/object storage; no reliance on instance memory, local disk or work continuing after a response.
-- ARCH-04: Durable jobs table as the outbox for email and deferred tasks; bounded batches, idempotent processing, retry/backoff, failure visibility and manual recovery. Use QStash for timely managed delivery and retries, Vercel Cron for daily reconciliation, and Resend for transactional email; all are proposed freemium providers.
+- ARCH-04: Durable jobs table as the outbox for email and deferred tasks; bounded batches, idempotent processing, retry/backoff, failure visibility and manual recovery. Use the configured scheduler and transactional email provider.
 - ARCH-05: Storage adapter and standard PostgreSQL exports permit migration without rewriting domain logic.
 
 ## File storage
@@ -111,7 +111,7 @@ Deployment: Vercel Hobby Functions, Neon PostgreSQL Free, Cloudflare R2; 5,000+ 
 
 ## Freemium infrastructure and cost controls
 
-- COST-01: Use Vercel Functions, Neon PostgreSQL, Cloudflare R2, QStash, Resend, Vercel Cron, Sentry, GitHub and GitHub Actions as the proposed baseline. Each external service must have a usable free tier or approved budget before activation. Do not assume free usage is a hard spending cap.
+- COST-01: Use Cloudflare Workers and R2, Neon PostgreSQL, GitHub Actions and the configured email provider as the baseline. Each external service must have a usable free tier or approved budget before activation. Do not assume free usage is a hard spending cap.
 - COST-02: Verify current pricing, quotas, billing requirements, institutional eligibility and data processing terms before enabling each provider. Record the verified limits in an operational runbook. Use synthetic data for the capstone.
 - COST-03: Track database storage, compute and transfer; function invocations, CPU and memory; object bytes and operations; queue deliveries, email volume, monitoring events and CI usage. Apply OPS-04 thresholds and application-side quotas where feasible. Configure provider spending controls where available; obtain approval for paid usage.
 - COST-04: No mandatory Redis, dedicated worker server, Kubernetes, microservices or real-time messaging infrastructure. AI remains deferred. Do not remove essential security or academic records to reduce cost.
@@ -134,13 +134,13 @@ Deployment: Vercel Hobby Functions, Neon PostgreSQL Free, Cloudflare R2; 5,000+ 
 
 - JOB-01: Keep applications, approvals, rendered hours, audit records and in-app notifications synchronous and transactional. Insert required jobs rows (email jobs referencing their notification
   rows) in the same PostgreSQL transaction as the business change.
-- JOB-02: After commit, attempt immediate dispatch to QStash or process a bounded task directly. QStash invokes authenticated Vercel Function endpoints; verify signatures and reject replay where applicable. Persist job state in PostgreSQL, not function memory. Vercel after()/waitUntil() may assist dispatch but must not be the sole reliability mechanism.
+- JOB-02: After commit, attempt immediate dispatch or process a bounded task directly. Authenticated worker endpoints verify signatures and reject replay where applicable. Persist job state in PostgreSQL, not function memory. Request-scoped background helpers may assist dispatch but must not be the sole reliability mechanism.
 - JOB-03: Persist the delivery lifecycle in the jobs table (notifications
   carry no delivery state). Track pending, processing, retry and
   completed/failed states, attempts, next retry time, lease expiry, idempotency key and sanitized error details. Claim jobs atomically, recover expired leases, use bounded exponential backoff with jitter, and expose failed jobs for authorized manual recovery. Assume at-least-once delivery; use provider idempotency where available and tolerate duplicate callbacks.
-- JOB-04: Use Vercel Cron for daily reconciliation, abandoned upload cleanup and maintenance within plan limits. Validate offer/posting expiration on access and mutation regardless of scheduler timing. Protect cron endpoints with secrets; prevent overlapping runs. Do not rely on daily cron alone for activation or password reset.
+- JOB-04: Use the configured scheduler for reconciliation, abandoned upload cleanup and maintenance within plan limits. Validate offer and posting expiration on access and mutation regardless of scheduler timing. Protect scheduled endpoints with secrets and prevent overlapping runs. Do not rely on daily cron alone for activation or password reset.
 - JOB-05: Proposed target: initiate eligible transactional email dispatch within 60 seconds under normal conditions; measure dispatch separately from inbox delivery. Provide resend controls with rate limits and token expiry; handle provider outages without falsely reporting delivery. Retry only while relevant and safe; expired security tokens must not be sent.
-- JOB-06: Use Resend with a verified sender domain for transactional email; minimize sensitive content, link to authenticated resources, track provider acceptance and delivery failures separately. In-app notifications remain authoritative. Domain registration may require a paid budget.
+- JOB-06: Use a verified sender domain for transactional email; minimize sensitive content, link to authenticated resources, track provider acceptance and delivery failures separately. In-app notifications remain authoritative. Domain registration may require a paid budget.
 - JOB-07: Queue payloads contain opaque task references rather than personal records or secrets. Workers revalidate current eligibility, use bounded execution time and batch sizes, and avoid unnecessary database wakeups. Large exports and scanning may use deferred jobs only when justified.
 - JOB-08: Test lost dispatch after commit, duplicate deliveries, concurrent claims, expired leases, provider throttling, exhausted retries, scheduler failure and recovery. Daily reconciliation is a fallback, not a timely delivery guarantee; production must demonstrate timely recovery or provision a more frequent approved scheduler.
 
@@ -167,20 +167,17 @@ Admin may tune within policy). Keys live in `system_settings` unless noted.
 
 ## Monitoring and deployment additions
 
-- OBS-03: Use Sentry or equivalent freemium error tracking with PII scrubbing, restricted access and sampling. Disable sensitive request bodies, session replay and document capture by default. Provider dashboards and alerts supplement durable business audit records.
-- MAINT-03: Use GitHub and GitHub Actions for source control and CI, with Vercel deployment integration. Require passing type checks, lint, tests and builds before production release; protect secrets and production deployment permissions.
+- OBS-03: Use error tracking with PII scrubbing, restricted access and sampling. Disable sensitive request bodies, session replay and document capture by default. Provider dashboards and alerts supplement durable business audit records.
+- MAINT-03: Use GitHub and GitHub Actions for source control and CI, with the deployment workflow. Require passing type checks, lint, tests and builds before production release; protect secrets and production deployment permissions.
 
 ## Provider planning reference
 
 Verify current plan terms and limits using official documentation; no quota or price is guaranteed by this specification.
 
-- Vercel: <https://vercel.com/docs/plans/hobby> ; <https://vercel.com/docs/cron-jobs>
+- Cloudflare Workers: <https://developers.cloudflare.com/workers/platform/limits/>
+- Cloudflare R2: <https://developers.cloudflare.com/r2/pricing/>
 - Neon: <https://neon.com/pricing>
-- Cloudflare R2: <https://developers.cloudflare.com/r2/pricing/> ; <https://developers.cloudflare.com/r2/api/s3/presigned-urls/>
-- QStash: <https://upstash.com/pricing/qstash>
-- Resend: <https://resend.com/pricing>
-- Sentry: <https://sentry.io/pricing/>
-- GitHub: <https://github.com/pricing>
+- GitHub Actions: <https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions>
 
 ## Open decisions
 

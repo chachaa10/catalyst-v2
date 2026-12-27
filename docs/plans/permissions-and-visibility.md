@@ -54,18 +54,8 @@ Recheck preview authorization on each access. Keep original files private and de
 
 School retention is separate from representative access. Preserve authorized student and school records under retention policy. See [D6](cross-portal-workflows.md#final-decision-round) for external access.
 
-## BSIS academic boundaries
+## Academic and Admin boundaries
 
-Students submit their own signed WARs, letters and evidence. Only the assigned Adviser verifies hours, authorizes overtime, sets submission modes and decides completion. Restrict private journals to the student. Scope announcement groups to assigned students. Neither representative nor Auditor can inspect individual WARs, overtime letters, DTR, evaluation, score or Narrative. The Auditor sees authorized MOA status only. Administrative configuration grants no blanket evidence access. No supervisor identity or login is required by the portal.
+Students submit their own signed WARs, letters and evidence. Only the assigned Adviser verifies hours, authorizes overtime, sets submission modes and decides completion. Restrict private journals to the student. Scope announcement groups to assigned students. The Auditor sees authorized MOA status only. No supervisor identity or login is required.
 
-## Adviser profile and historical access
-
-Only photo and contact number are self-editable profile fields. Admin controls institutional identity and assignments. Changing the term filter never expands authority. Keep history within authorized records and completed records read-only. Follow [Round 10](ojt-adviser-portal.md#round-10-decisions) for 2FA and session controls.
-
-## Admin access
-
-Follow [Admin Q62–69](admin-portal.md#round-8-decisions). Apply the same restrictions to search, Archive, downloads and direct URLs. Allow individual school enrollment and staff assignments. Restrict internship visibility to aggregate counts. Verification reassignment exposes only company name, assigned Auditor and review status. Deny Admin company decisions, internship files, individual hours, evaluation scores, private conversations and journals. Keep correction discussions within authorized requests.
-
-## Program ownership and recovery
-
-Match program and academic term together. One active Adviser covers all sections, including those added later. Preserve explicit unfinished-placement ownership. Recheck access on reassignment. See [role permissions](../specification/ROLE_PERMISSIONS.md) for archive coverage and representative recovery versus protected corrections.
+See [role permissions](../specification/ROLE_PERMISSIONS.md#account-boundaries) for Admin and Adviser boundaries, archive coverage and representative recovery. Follow [Adviser Round 10](ojt-adviser-portal.md#round-10-decisions) for 2FA and session controls. Recheck access on reassignment and preserve explicit unfinished-placement ownership.

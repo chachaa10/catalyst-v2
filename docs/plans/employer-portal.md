@@ -44,16 +44,7 @@ Autosave private drafts. Step one collects position, optional department, descri
 
 All locations share terms. One live application per student per posting selects one location. Freeze locations and targets at first publication. Permit description corrections and deadline extensions with activity history. Snapshot applied terms and exact files. Duplicate into a fresh draft for changed terms or another recruitment cycle. Reset dates, decisions and applicants.
 
-### Intake and target rules
-
-The [recruitment lifecycle](recruitment-lifecycle.md) defines the shared clocks, transitions and acceptance cases. These are the representative-facing controls.
-
-- Count confirmed internal placements by location through completion. Never reserve slots. Warn before exceeding target and honor valid offers.
-- Start a seven-calendar-day grace period per location on reaching target and another after the end of the shared deadline day in Asia/Manila. Allow applications through the end of the seventh calendar day following each trigger date in Philippine time. Use the earliest active cutoff and display the real remaining window. A March 31 deadline permits submissions through April 7 inclusive. Recheck on submission regardless of job timing.
-- Keep open dismisses the target trigger for that cycle. A deadline extension recalculates the date trigger. Notify at trigger, two days remaining and closure. Close manually with a reason or automatically at cutoff. Allow branch reopening with a valid deadline and an explicit target override if already filled. No pause state.
-- A timely renewal returned after day 30 has one seven-calendar-day correction window. A timely correction preserves eligibility during review. Further returns do not extend the window.
-- After a takedown, correct the affected posting and request Auditor review.
-- Ordinary closure stops new applications only. Review, interview, issue and accept offers on existing applications. An Auditor takedown requires a reason, history and notice. Resolve the remaining applications individually after closing intake. Archive only after resolution. Delete only unpublished independent drafts.
+Intake clocks, targets, grace, reopening and closure follow the [recruitment lifecycle](recruitment-lifecycle.md#posting-and-branch-intake). Ordinary closure stops new applications only. Resolve remaining applications individually before archiving. Delete only unpublished independent drafts.
 
 ## Applicant to confirmed placement
 
@@ -73,35 +64,9 @@ Supply signed acceptance for internal students. Review school terms first. Route
 
 Handle performance remediation outside Catalyst. No direct Adviser messaging or placement exit action.
 
-## Decision index and operating details
+## Operating details
 
-| Interview decisions | Final rule |
-| --- | --- |
-| Q1–21 | Five roles. Use [current domain terms](../../GLOSSARY.md). One active representative, multiple locations, independent contacts and no supervisor account. |
-| Q22–40 | One resumable submission. Optional registry checks. No separate readiness questionnaire or branch assessment screen. LCC confirms special eligibility and MOA timing. |
-| Q41–51 | Overview first. Show linked counts, keyboard search, calendar and the authenticated company directory. Settings belongs in account utilities. |
-| Q52–78 | Three posting steps. One branch choice per application. The company can propose another listed location only with informed student acceptance. No routine Auditor moderation. |
-| Q79–108 | Targets stay fixed after publication. No offer cap or reservations. Notify at the start of grace, two days before automatic closure and on closure or reopening. Retain withdrawal and decision reasons. |
-| Q109–123 | Table by default. Optional board and side-by-side comparison for up to three same-posting candidates. Link previous attempt summaries and outcomes only. No talent directory, ratings or private recruitment notes. |
-| Q124–138 | Individual rounds. Interview is an event. Review, shortlist and interview are optional. Phone, video and onsite are supported. External meeting links remain private to participants. |
-| Q139–154 | One pending offer per application. A student can compare three offers. Requests for more time use messaging. Acceptance confirms placement and preserves school clearance requirements. |
-| Q155–165 | Company-facing roster, summary progress, scoped exports, evidence handoff and adviser requests. Historical access is reduced. |
-
-### Applicant data and actions
-
-Share only the application-authorized name, photograph, program, year, required hours, skills and résumé. Use the résumé for additional professional information. Keep the selected branch, message and required documents on the application. Contact details require authorized sharing. Exclude residential address, birth date, student number, identity documents and competing applications. The student previews exactly what is shared. Restrict file access again at download.
-
-Show the number of skills listed and distinguish missing information from lack of proficiency. Preserve list filters, selection and scroll position when reviewing a candidate. Require a separate action to start review. Once intake closes, resolve each outstanding application individually. Send interviews and offers individually. Never bulk-download applicant documents. Permit reapplication after rejection or voluntary withdrawal when enabled and intake remains open.
-
-### Offer and attendance exceptions
-
-Warn without blocking if outstanding offers plus confirmed interns would exceed target. Give the student a separate offer response deadline. A pending extension request does not change expiry. A representative may withdraw a pending offer with a reason only before acceptance. Correct material terms by withdrawing and reissuing. Require acknowledgment of changed branch and consequences. Do not apply posting grace to offer expiry.
-
-Keep the interview invitation, student response and actual attendance separate. A pending reschedule does not cancel the original. Send both parties changes and reminders, skip reminders already past and preserve attendance outcomes. After a missed interview the representative may reschedule or continue review. Withdrawal, rejection and competing closure cancel upcoming interviews and reminders automatically. Notify both parties.
-
-### Shared communication and privacy
-
-Use the [notification matrix](notification-matrix.md) for recipients and reminders. Use the application conversation for interviews, scheduling events and offers. Defer formal complaint handling to a future release. Scope every notification, attachment and search result to the current participant. Keep sensitive content out of email. Provide calendar agenda and month views using Philippine time. Recheck access after a representative change or placement closure.
+Use [application disclosure](permissions-and-visibility.md#application-disclosure) for shared fields, [recruitment lifecycle](recruitment-lifecycle.md#offers-and-confirmation) for offer expiry and changed-branch consent, and [notification matrix](notification-matrix.md) for recipients and reminders. Restrict file access again at download. Defer formal complaint handling.
 
 ## Screen and interaction detail
 
@@ -147,6 +112,3 @@ Use existing posting and applicant lists for operational detail. Omit the option
 
 Keep the highest-priority decision visible before secondary summaries. On narrow screens stack filters, summary facts and record actions. Keep table overflow local. Provide keyboard alternatives to dragging. Return focus after closing a dialog. Preserve draft input and field-level feedback after errors. Distinguish a filtered empty result from no records and denied access. Test changes during review, session expiry, long names, pending requests and duplicate submissions.
 
-## Account and placement boundaries
-
-Use Account email for a personal or business address. Require email OTP from first login. Admin assists with recovery only. Submit protected identity, email and company changes to the Auditor and verify changed email ownership. Deployment starts with verified Week 1. Only internal internship summaries may display that milestone.

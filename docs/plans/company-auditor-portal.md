@@ -6,13 +6,11 @@ First-release product specification through Q97. School sign-off items remain se
 
 ## Inherited rules
 
-- Use [Company Auditor](../../GLOSSARY.md) for the school reviewer. Admin provisions staff and oversees access. The Company Representative acts for one company. The OJT Adviser checks placement evidence and decides clearance and completion.
-- Apply the [verification policy](company-verification-policy.md). Check company legitimacy and representative authority in one registration decision. Reuse valid verification. Review possible duplicates, claims, replacements and protected changes. Keep approved values and prior evidence versions.
-- A student can propose a host without a representative. Verify the company when necessary. Pass the result to the adviser. Never expose external placements to representatives, including after a claim, replacement or duplicate resolution.
-- Approved companies with approved representatives publish directly. The Auditor can take down a specific posting with a recorded reason and notice. Keep ordinary closure, takedown and verification separate.
-- Send expiry reminders 30, 14 and 7 days in advance. Allow 30 calendar days after required verification evidence expires. Keep the seven-day posting intake period and MOA validity separate.
-- Company suspension are excluded from the first release under Adviser Q70.
-- Keep Adviser support and individual posting takedowns available independently of complaints.
+Use [Company Auditor](../../GLOSSARY.md) for the school reviewer. Admin provisions staff and oversees access. The OJT Adviser checks placement evidence and decides clearance and completion.
+
+Apply the [verification policy](company-verification-policy.md). Check company legitimacy and representative authority in one registration decision. Reuse valid verification. Students can propose hosts without a representative. Never expose external placements to representatives after a claim, replacement or duplicate resolution. Approved companies with approved representatives publish directly. The Auditor can take down a specific posting with a recorded reason and notice.
+
+Keep ordinary closure, takedown and verification separate. Keep the seven-day posting intake period and MOA validity separate. Company suspension is excluded from the first release under Adviser Q70. Keep Adviser support and individual posting takedowns available independently of complaints.
 
 ## Round 1 decisions
 
@@ -152,7 +150,7 @@ Exclude student complaint forms, routing, investigation tools, alerts and report
 
 ## Requirements basis
 
-Read the [functional scope](../requirements/Catalyst-Functional-Requirements-v6.md#company-manager) alongside the [superseded rules](superseded-requirements.md) and [shared decisions](cross-portal-workflows.md). The historical [glossary](../requirements/GLOSSARY.md) and [schema audit](../requirements/schema-audit.md) describe earlier terminology and structures. Use the [non-functional baseline](../requirements/Catalyst-Non-Functional-Requirements-v2.md) for verification targets. The archived [privacy notice](../requirements/Catalyst-Data-Privacy-Notice.md) and [terms](../requirements/Catalyst-Terms-and-Conditions.md) are stale historical references only.
+Background: [superseded rules](superseded-requirements.md), [shared decisions](cross-portal-workflows.md) and [non-functional baseline](../requirements/Catalyst-Non-Functional-Requirements-v2.md). The archived policy drafts are stale.
 
 ## BSIS placement boundary
 
@@ -160,4 +158,4 @@ Apply Q7 to both pathways. Company approval alone cannot open attendance. Only t
 
 ## Account and vacancy handoff
 
-Staff accept a three-day invitation link, set a permanent password and complete required email OTP. Account email may be personal or institutional. Review protected representative identity, email and business changes. Verify new email ownership. Restrict Admin reassignment visibility to company name, assigned Auditor and review status. A representative vacancy cancels upcoming interviews and reminders. Notify participants, preserve applications and allow an eligible successor to reschedule. An uninterrupted approved replacement alone does not create a vacancy.
+Follow [workflow lifecycles](../specification/WORKFLOW_LIFECYCLES.md) for invitations, recovery, protected changes and representative vacancies. A representative vacancy cancels upcoming interviews and reminders while preserving applications.

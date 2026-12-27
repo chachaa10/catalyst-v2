@@ -134,40 +134,6 @@ Paper instructions describe physical copies. Keep all IDs, SCR and COM private t
 - Q61–62 revised by BSIS D8.1 and D40.1. Confirm the proposed schedule and applicable notarized MOA independently of the full folder. Allow attendance and signed WARs on eligible placements. Establish official start from the verified first valid Week 1 duty date. Automatically release eligible credit only after all mandatory initial checks pass.
 - Announce consultation times by section. Keep consultation separate from company duty schedules. Signatory details stay on forms. No supervisor registration or change workflow.
 
-## Interview coverage
-
-1. Assignments, access, continuity, hours ownership and home priorities.
-2. Roster, student detail, pre-placement follow-up, placement monitoring and external review.
-3. Agreements, scoped requirements, template versions, deadlines, exemptions, conflicting rules and deployment clearance.
-4. Attendance, signed weekly evidence, excess hours, corrections, late work and credit reconciliation.
-5. Formal holds, resumption and requirement deadline extensions.
-6. Completion evidence, confidentiality, outcomes, completion dates, archived records and corrections.
-7. Announcements, contextual messages, reminders, reports, exports, profile, security and accessibility.
-8. Cross-role walkthroughs, failure recovery, acceptance criteria and final confirmation.
-
-## Source map
-
-The six historical Markdown files inform this plan. Apply the [current glossary](../../GLOSSARY.md), [decision register](superseded-requirements.md), [Student plan](student-portal.md), [Representative plan](employer-portal.md), [Auditor plan](company-auditor-portal.md) and [handoffs](cross-portal-workflows.md) when later decisions supersede older language.
-
-| Source | Review coverage |
-| --- | --- |
-| [Functional requirements](../requirements/Catalyst-Functional-Requirements-v6.md#adviser) | Adviser duties, Admin assignments, placement paths, eligibility, communication and audit |
-| [Non-functional requirements](../requirements/Catalyst-Non-Functional-Requirements-v2.md) | Proposed access, reliability, file, job, performance and test targets |
-| [Historical glossary](../requirements/GLOSSARY.md) | Assignment scope, enrollment, supervision and record terminology |
-| [Schema audit](../requirements/schema-audit.md) | Historical relationships, queues, credit and version history |
-| [Archived stale privacy notice](../requirements/Catalyst-Data-Privacy-Notice.md) | Authorized recipients, evidence access, retention and rights requests |
-| [Archived stale terms](../requirements/Catalyst-Terms-and-Conditions.md) | Academic authority, evidence accuracy, acknowledgment and school procedures |
-
-## BSIS Adviser workflow
-
-Apply the [cross-role baseline](bsis-ojt-cross-role-draft.md) and [form instructions](bsis-ojt-gap-review.md#preparation-details-to-preserve) across both placement paths.
-
-- Target manual announcements to all assigned students, sections, individuals or predefined progress groups. Keep voluntary checking available. The system handles PEF eligibility automatically.
-- Review accumulated Sunday–Saturday WARs by student. Compare signed evidence and intervals. Verify valid weeks independently. Flag missing rest and resolve disputed hours. Preserve prior evidence on corrections.
-- Review the student-written company-signed letter once per coverage period or placement. Confirm dates and limits. Verify regular time independently. Release covered verified overtime once, including earlier covered work. Denial preserves actuals.
-- At 430 official hours, sign and mark the printed PEF. Return defective scans. After student upload of the evaluated scan with score and signature, record or directly correct the score out of 100. Show it to the student. No academic grade calculation.
-- At 486 official hours apply the physical certificate rule below. Check the Narrative appendices including mandatory company ID and monthly DTR. Offer configurable pre-check before binding. Default to physical softbound required and digital optional. Confirm completion using the mandatory checklist.
-
 ## Policy limits
 
 Before completion recalculate corrected WAR totals. Preserve unlocked steps, signed documents and evaluation results even below a milestone. Block completion until all conditions hold again. See the [remaining policy backlog](bsis-ojt-cross-role-draft.md#policy-backlog). Completed records stay closed.
@@ -224,7 +190,3 @@ Only the assigned Adviser can export PEF scores in the PEF report and masterlist
 - Q111–113. Use the [navigation and student tabs](#navigation-and-monitoring) and Q112 dashboard above. Keep Weekly Reports & Overtime together in the sidebar with separate filtered work queues. Retain separate Evaluation and Completion pages.
 - Q114–115. Select academic year and semester within existing pages. Recheck access when switching. Preserve authorized unfinished work with its responsible Adviser across semesters. Completed records are read-only. Show history within documents, WARs and student records. Retain audit events internally. No separate Archive or Activity History page.
 - Q116. Exclude supervisor and parent portals, placement cancellation, termination, transfer, company suspension and reinstatement, complaints, group chat, direct Adviser–Representative messages, electronic signatures, online evaluation questionnaires, academic grade computation, automatic Narrative generation, appointments, announcement acknowledgment, scheduled reports, extra analytics dashboards and reopening completed internships.
-
-## Shared milestone and delivery rules
-
-Use the [academic lifecycle](../specification/WORKFLOW_LIFECYCLES.md#academic-milestones) for deployment. Verify Week 1 even when other initial items still hold credit. For announcements, offer a private linked question, require email attempts for important notices and allow optional email for normal notices. Follow [delivery rules](../specification/NOTIFICATION_RULES.md).

@@ -2,7 +2,7 @@
 
 For intended behavior, use the [active glossary](../../GLOSSARY.md), [shared rules](cross-portal-workflows.md) and role plans. For actual behavior, check source code and the role gap trackers. Frozen requirements remain historical evidence. A proposal or school sign-off item is never an approved rule.
 
-Source keys refer to the frozen [functional requirements](../requirements/Catalyst-Functional-Requirements-v6.md), [glossary](../requirements/GLOSSARY.md) and [schema audit](../requirements/schema-audit.md). Unqualified question numbers refer to the Company Representative decisions. Auditor numbers refer to the [Auditor plan](company-auditor-portal.md).
+Historical source keys in the table refer to pruned requirement files kept in git history. Unqualified question numbers refer to the Company Representative decisions. Auditor numbers refer to the [Auditor plan](company-auditor-portal.md).
 
 | Earlier assumption or conflict | Current direction | Decision source |
 | --- | --- | --- |

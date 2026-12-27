@@ -8,25 +8,6 @@ All eight interview rounds are complete through Q69. The [work breakdown](admin-
 
 Admin prepares LCC accounts and academic records, assigns staff and resolves administrative requests. Students should know who their Adviser is and which requirements apply before starting OJT.
 
-## Authority already established
-
-| Area | Admin work | Boundary |
-| --- | --- | --- |
-| Students | Maintain institutional records, enrollment and protected corrections. Verify replacement email. | Students edit personal contact details and preferences. Private journals stay private. |
-| Staff | Invite OJT Advisers and Company Auditors. Maintain institutional identity and assignments. | Company Representatives register separately. One representative per company and one company per representative. |
-| Companies | Monitor status and reassign verification work to an Auditor. | Only the Company Auditor decides verification and representative replacement. No routine posting moderation, complaints or company suspension in release one. |
-| Academics | Maintain programs, terms, sections, defaults and program assignments by term. | Only the assigned Adviser handles MOA coverage, evidence, WAR, overtime, PEF and completion. No Admin termination or change of host. |
-| Communications | Publish school-wide or to selected academic audiences. Resolve recipients at publication. | Advisers publish within assigned scope. No acknowledgment tracking. |
-| Oversight | View aggregate internship counts only. Keep individual enrollment and assignment management separate. | No PEF scores in Admin reports, automated reports or analytics dashboards. |
-
-## Semester workflow
-
-1. Prepare the term, program, OJT course and sections. For BSIS use IS 181, fourth year, first semester, six units. Record 486 required hours, 430 for automatic PEF eligibility and 500 maximum credit. Preserve actual hours. Other programs need their own confirmed rules.
-2. Set default hours. Preserve any justified program-wide Adviser override separately. Validate threshold ≤ target ≤ applicable credit ceiling. Lock all three together before the semester starts. No individual exceptions or post-lock edits. Apply the same checks to copied settings.
-3. Require a section on new enrollment. Assign one Adviser per program and term, covering all current and future sections. Prevent overlapping owners and section overrides.
-4. Repair missing legacy sections through Admin. Where a program lacks an Adviser, allow otherwise eligible applications, offer acceptance, external requests and initial uploads. Require assignment for academic decisions and deployment.
-5. At semester close, preserve unfinished placements, original Adviser and locked hours. A new enrollment alone never changes placement ownership. Explicit reassignment preserves history and removes the former Adviser's access to transferred work.
-
 ## Staff continuity
 
 Keep at least one active Company Auditor after initial setup. On deactivation revoke access immediately, release unfinished reviews to the shared queue and preserve their history. Admin may reassign a review without deciding its outcome. Complete the Q3 Adviser handoff before deactivation.
@@ -42,7 +23,7 @@ Keep at least one active Company Auditor after initial setup. On deactivation re
 | Q5 A | Confirmed | Show company information, verification status, aggregate placement and recruitment counts. Exclude individual application histories and posting details. |
 | Q6 B | Confirmed | Provide a dedicated read-only System Health page. Monitoring does not grant technical configuration privileges. |
 
-Admin TOTP, no self-deactivation, no self-archive and no self-approval of protected corrections are the [requirements baseline](../requirements/Catalyst-Functional-Requirements-v6.md#admin). See Q15 for recovery.
+Admin TOTP, no self-deactivation, no self-archive and no self-approval of protected corrections follow the [account boundaries](../specification/ROLE_PERMISSIONS.md#account-boundaries). See Q15 for recovery.
 
 ## Round 2 account decisions
 
