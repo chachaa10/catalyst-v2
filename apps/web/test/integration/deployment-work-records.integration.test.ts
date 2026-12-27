@@ -14,6 +14,7 @@ import {
   listMoaCoverages,
   listOvertimeAuthorizations,
   listPlacementHolds,
+  listSharedMoaCoverages,
   readRepresentativeInternSummaries,
   readAdviserWorkSummaries,
   readPlacementWorkSummary,
@@ -462,6 +463,40 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      const otherAdviser = await db.user.create({
+        data: {
+          email: "other-moa-adviser@test.local",
+          givenName: "Owen",
+          institutionId: BigInt(base.institutionSlugId),
+          name: "Owen Adviser",
+          role: "adviser",
+          slug: "other-moa-adviser",
+          status: "active",
+          surname: "Adviser",
+        },
+      });
+
+      const otherAdviserActor: Actor = {
+        assignmentId: otherAdviser.slug,
+        role: "adviser",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(otherAdviser.id),
+      };
+
+      const sharedDirectory = await run(
+        listSharedMoaCoverages({ actor: otherAdviserActor })
+      );
+
+      const otherFolderDenied = await run(
+        outcomeOf(
+          readPlacementWorkSummary({
+            actor: otherAdviserActor,
+            placementId: firstPlacement.slug,
+          })
+        )
+      );
+
       const continuingSummary = await run(
         readPlacementWorkSummary({
           actor: student.actor,
@@ -570,6 +605,15 @@ describe("Phase 6 deployment and work records", () => {
           (row) => row.agreementReference
         ),
         auditorDecision: auditorDecision.code,
+        otherFolderDenied: otherFolderDenied.code,
+        sharedDirectory: {
+          companyName: sharedDirectory[0]?.companyName,
+          coveredFrom: sharedDirectory[0]?.coveredFrom,
+          notarized: sharedDirectory[0]?.notarized,
+          rows: sharedDirectory.length,
+          status: sharedDirectory[0]?.status,
+          verifiedByName: sharedDirectory[0]?.verifiedByName,
+        },
         continuingCanRecord: continuingSummary.canRecord,
         coverageAudits,
         coverageNotices,
@@ -593,6 +637,15 @@ describe("Phase 6 deployment and work records", () => {
       }).toStrictEqual({
         auditorCoverageList: ["LCC-MOA-2026-001"],
         auditorDecision: "FORBIDDEN",
+        otherFolderDenied: "NOT_FOUND",
+        sharedDirectory: {
+          companyName: "Records Company",
+          coveredFrom: "2026-11-01",
+          notarized: true,
+          rows: 2,
+          status: "active",
+          verifiedByName: "Ada Adviser",
+        },
         continuingCanRecord: true,
         coverageAudits: 3,
         coverageNotices: 3,
@@ -1286,6 +1339,17 @@ describe("Phase 6 deployment and work records", () => {
         },
       });
 
+      const printedTotalMismatch = await run(
+        outcomeOf(
+          decideWar({
+            actor: base.adviser,
+            decision: "record",
+            recordedMinutes: 999,
+            submissionId: weekReport.slug,
+          })
+        )
+      );
+
       await run(
         decideWar({
           actor: base.adviser,
@@ -1364,6 +1428,10 @@ describe("Phase 6 deployment and work records", () => {
         officialStartDate:
           placementAfterWeekOne.officialStartDate?.toISOString().slice(0, 10) ??
           null,
+        printedTotalMismatch: {
+          code: printedTotalMismatch.code,
+          message: printedTotalMismatch.message,
+        },
         releases,
         secondReconcile: secondReconcile.released,
       }).toStrictEqual({
@@ -1377,6 +1445,11 @@ describe("Phase 6 deployment and work records", () => {
         },
         deployedAtPresent: true,
         officialStartDate: "2026-12-03",
+        printedTotalMismatch: {
+          code: "CONFLICT",
+          message:
+            "The printed total does not match the recorded structured minutes. Return the report for correction.",
+        },
         releases: 1,
         secondReconcile: false,
       });

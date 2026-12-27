@@ -1647,7 +1647,7 @@ describe("OJT records through the ojt-records facade", () => {
     );
   });
 
-  it("audits and notifies the recorded week minutes instead of adviser supplied minutes", async () => {
+  it("flags a mismatched printed total and audits the recorded week minutes", async () => {
     storedBytes.clear();
 
     await withTestDatabase(
@@ -1703,11 +1703,26 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
+        const mismatch = await run(
+          outcomeOf(
+            decideWar({
+              actor: base.adviser,
+              decision: "record",
+              recordedMinutes: 480,
+              submissionId: submitted.reportId,
+            })
+          )
+        );
+
+        const auditAfterMismatch = await db.auditLog.count({
+          where: { action: "weekly_report.record" },
+        });
+
         const recorded = await run(
           decideWar({
             actor: base.adviser,
             decision: "record",
-            recordedMinutes: 480,
+            recordedMinutes: 120,
             submissionId: submitted.reportId,
           })
         );
@@ -1721,15 +1736,19 @@ describe("OJT records through the ojt-records facade", () => {
         });
 
         expect({
+          auditAfterMismatch,
           auditMinutes: hasRecordedMinutes(audit.newValues)
             ? audit.newValues.recordedMinutes
             : undefined,
+          mismatch: mismatch.code,
           noticeMinutes: hasNoticeMinutes(noticeJob.payload)
             ? noticeJob.payload.variables?.minutes
             : undefined,
           recordedMinutes: recorded.recordedMinutes,
         }).toStrictEqual({
+          auditAfterMismatch: 0,
           auditMinutes: 120,
+          mismatch: "CONFLICT",
           noticeMinutes: "120",
           recordedMinutes: 120,
         });
