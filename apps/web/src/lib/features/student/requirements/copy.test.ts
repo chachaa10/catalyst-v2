@@ -119,7 +119,7 @@ describe("requirements copy", () => {
       ].join("\n")
     ).toBe(
       [
-        "All three initial documents are already submitted or approved.",
+        "All required initial documents are already submitted or approved.",
         "Confirm your placement before submitting the initial folder.",
         "This placement is closed. Records are read-only.",
         "Document is not ready for folder submission.",
@@ -129,13 +129,13 @@ describe("requirements copy", () => {
     expect(
       (
         [
-          { code: "folder_summary_ready", readyCount: 0, total: 3 },
-          { code: "folder_summary_submit", readyCount: 3, total: 3 },
+          { code: "folder_summary_ready", readyCount: 0, total: 5 },
+          { code: "folder_summary_submit", readyCount: 5, total: 5 },
         ] satisfies readonly RequirementFolderSummary[]
       ).map((summary) => requirementFolderSummaryCopy(summary))
     ).toStrictEqual([
-      "0 of 3 initial documents are ready.",
-      "3 of 3 initial documents are ready. Submit the folder to send drafts and corrections for review.",
+      "0 of 5 initial documents are ready.",
+      "5 of 5 initial documents are ready. Submit the folder to send drafts and corrections for review.",
     ]);
   });
 

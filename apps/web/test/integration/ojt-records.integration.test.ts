@@ -324,6 +324,7 @@ describe("OJT records through the ojt-records facade", () => {
       const base = await seedBase(db);
       const student = await makeStudent(db, base);
       const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const monday = addDaysToDateOnly(weekStart, 1);
       const officialStart = addDaysToDateOnly(weekStart, -14);
 
       const placement = await makePlacement(db, base, student, {
@@ -380,7 +381,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: weekStart,
+          workDate: monday,
         })
       );
 
@@ -402,7 +403,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: addDaysToDateOnly(weekStart, 1),
+          workDate: addDaysToDateOnly(weekStart, 2),
         })
       );
 
@@ -416,7 +417,7 @@ describe("OJT records through the ojt-records facade", () => {
       const timeWorkspace = await run(
         readTimeWorkspace({
           actor: student.actor,
-          date: weekStart,
+          date: monday,
           week: weekStart,
         })
       );
@@ -809,8 +810,9 @@ describe("OJT records through the ojt-records facade", () => {
       });
 
       const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
-      const tuesday = addDaysToDateOnly(weekStart, 1);
-      const wednesday = addDaysToDateOnly(weekStart, 2);
+      const monday = addDaysToDateOnly(weekStart, 1);
+      const tuesday = addDaysToDateOnly(weekStart, 2);
+      const wednesday = addDaysToDateOnly(weekStart, 3);
       const officialStart = addDaysToDateOnly(weekStart, -14);
 
       await makePlacement(db, base, student, {
@@ -833,7 +835,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: weekStart,
+          workDate: monday,
         })
       );
 
@@ -884,7 +886,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: weekStart,
+          workDate: monday,
         })
       );
 
@@ -962,7 +964,7 @@ describe("OJT records through the ojt-records facade", () => {
               mode: "simple",
               offScheduleExplanation: null,
               startTime: "09:00",
-              workDate: weekStart,
+              workDate: monday,
             })
           )
         ),
@@ -1014,7 +1016,7 @@ describe("OJT records through the ojt-records facade", () => {
       const workspace = await run(
         readTimeWorkspace({
           actor: student.actor,
-          date: weekStart,
+          date: monday,
           week: weekStart,
         })
       );
@@ -1076,7 +1078,7 @@ describe("OJT records through the ojt-records facade", () => {
             status: "draft",
             timeIn: "09:00",
             timeOut: "12:00",
-            workDate: weekStart,
+            workDate: monday,
           },
         },
         duplicateDate: {
@@ -1100,7 +1102,7 @@ describe("OJT records through the ojt-records facade", () => {
             status: "draft",
             timeIn: "09:00",
             timeOut: "11:00",
-            workDate: weekStart,
+            workDate: monday,
           },
         },
         moveConflict: {
@@ -1130,7 +1132,7 @@ describe("OJT records through the ojt-records facade", () => {
             status: "draft",
             timeIn: "09:00",
             timeOut: "12:00",
-            workDate: weekStart,
+            workDate: monday,
           },
         },
       });
@@ -1497,7 +1499,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: weekStart,
+          workDate: addDaysToDateOnly(weekStart, 1),
         })
       );
 
@@ -1512,7 +1514,7 @@ describe("OJT records through the ojt-records facade", () => {
           mode: "simple",
           offScheduleExplanation: null,
           startTime: "09:00",
-          workDate: weekStart,
+          workDate: addDaysToDateOnly(weekStart, 1),
         }).pipe(
           Effect.match({
             onFailure: (error) => error,
