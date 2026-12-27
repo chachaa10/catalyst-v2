@@ -27,6 +27,9 @@ export const studentNoticeTemplates = {
   clearanceCleared: "student_clearance_cleared",
   studentAnnouncement: "student_announcement",
   clearanceReturned: "student_clearance_returned",
+  requirementReviewed: "student_requirement_reviewed",
+  requirementReturned: "student_requirement_returned",
+  requirementReceiptRecorded: "student_requirement_receipt_recorded",
   moaCoverageConfirmed: "student_moa_coverage_confirmed",
   placementHold: "student_placement_hold",
   overtimeDecision: "student_overtime_decision",
@@ -124,6 +127,9 @@ const notificationTypes = {
   student_application_under_review: "application",
   student_clearance_cleared: "document_review",
   student_clearance_returned: "document_review",
+  student_requirement_reviewed: "document_review",
+  student_requirement_returned: "document_review",
+  student_requirement_receipt_recorded: "document_review",
   student_credit_released: "completion",
   student_external_host_notice: "external_placement",
   student_moa_coverage_confirmed: "deployment",
@@ -212,6 +218,12 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "New notice for <sectionCode>: <title>",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction",
+  [studentNoticeTemplates.requirementReviewed]:
+    "Requirement reviewed: <requirementName>",
+  [studentNoticeTemplates.requirementReturned]:
+    "Requirement needs a correction: <requirementName>",
+  [studentNoticeTemplates.requirementReceiptRecorded]:
+    "Physical receipt recorded: <requirementName>",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your MOA coverage is confirmed",
   [studentNoticeTemplates.placementHold]: "Your placement has a formal hold",
@@ -272,6 +284,12 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your initial folder is cleared. The OJT office opens your placement. Open Catalyst to read the placement record before you start.",
   [studentNoticeTemplates.clearanceReturned]:
     "Your initial folder needs a correction. Open Catalyst, read the reason, and submit the full corrected set.",
+  [studentNoticeTemplates.requirementReviewed]:
+    "Your <requirementName> review is complete with status: <status>. Open Catalyst to review your requirements.",
+  [studentNoticeTemplates.requirementReturned]:
+    "Your <requirementName> needs a correction. Reason: <reason>. Open Catalyst to correct and resubmit it.",
+  [studentNoticeTemplates.requirementReceiptRecorded]:
+    "Your adviser recorded physical receipt for <requirementName> with status: <status>. Open Catalyst to review your requirements.",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your adviser confirmed notarized MOA coverage from <coveredFrom> to <coveredUntil>. Open Catalyst to read your placement record.",
   [studentNoticeTemplates.placementHold]:

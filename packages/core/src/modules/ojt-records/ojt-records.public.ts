@@ -330,6 +330,7 @@ export {
   listMoaCoverages,
   listOvertimeAuthorizations,
   listPlacementHolds,
+  listSharedMoaCoverages,
   readAdviserWorkSummaries,
   readPlacementWorkSummary,
   readRepresentativeInternSummaries,
@@ -355,6 +356,7 @@ export type {
   PlacementCreditFactRow,
   PlacementHoldRow,
   ReleaseHoldInput,
+  SharedMoaCoverageRow,
   WorkPlacementContext,
   WorkRecordsRepositoryContract,
 } from "./application/ports/work-records-repository";

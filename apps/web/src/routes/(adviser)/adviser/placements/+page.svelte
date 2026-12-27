@@ -87,4 +87,45 @@
 			</Card.Content>
 		</Card.Root>
 	{/if}
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title class="text-lg">Shared agreement directory</Card.Title>
+			<Card.Description>
+				Read-only coverage records shared across placements by agreement reference. Access
+				to this directory does not open another student's folder.
+			</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			{#if data.sharedCoverages.length === 0}
+				<p class="text-sm text-muted-foreground">
+					No shared agreements are recorded yet. Use an agreement reference when confirming
+					coverage to add one.
+				</p>
+			{:else}
+				<ul class="flex flex-col divide-y divide-border text-sm">
+					{#each data.sharedCoverages as coverage (coverage.agreementReference + coverage.companyName + coverage.coveredFrom + coverage.status)}
+						<li class="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+							<div class="min-w-0">
+								<p class="font-medium">
+									{coverage.agreementReference} · {coverage.companyName}
+								</p>
+								<p class="text-xs text-muted-foreground">
+									{coverage.coveredFrom} to {coverage.coveredUntil ?? "no fixed expiry"} ·
+									{coverage.coveredWorkplace ?? "All assigned workplaces"} ·
+									{coverage.notarized ? "Notarized" : "Not notarized"} · {coverage.status}
+									{#if coverage.verifiedByName}
+										· Reviewed by {coverage.verifiedByName}
+									{/if}
+								</p>
+								{#if coverage.notes}
+									<p class="text-xs text-muted-foreground">{coverage.notes}</p>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</Card.Content>
+	</Card.Root>
 </div>

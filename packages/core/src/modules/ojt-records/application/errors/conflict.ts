@@ -40,6 +40,7 @@ export type OjtRecordsConflictReason =
   | "hold_already_released"
   | "overtime_not_pending"
   | "summary_not_allowed"
+  | "war_printed_total_mismatch"
   | "war_rest_day_required";
 
 export interface OjtRecordsConflictOptions {

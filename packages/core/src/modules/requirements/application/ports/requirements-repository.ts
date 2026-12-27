@@ -135,7 +135,11 @@ export interface RecordPhysicalReceiptInput {
 export interface RecordPhysicalReceiptResult {
   auditEvents: readonly AuditInput[];
   physicalReceivedAt: string;
+  placementSlug: string;
+  requirementName: string;
   status: string;
+  studentEmail: string;
+  studentId: string;
   submissionSlug: string;
 }
 
@@ -151,7 +155,11 @@ export interface ReviewRequirementInput {
 
 export interface ReviewRequirementResult {
   auditEvents: readonly AuditInput[];
+  placementSlug: string;
+  requirementName: string;
   status: string;
+  studentEmail: string;
+  studentId: string;
   submissionSlug: string;
 }
 

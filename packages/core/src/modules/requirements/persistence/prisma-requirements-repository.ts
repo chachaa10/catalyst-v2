@@ -1752,7 +1752,14 @@ const updateRequirementModeTx = async (
   const actorId = requireActorId(input.actorId);
 
   const requirement = await tx.requirement.findFirst({
-    select: { id: true, submissionMode: true },
+    select: {
+      id: true,
+      scopeProgramId: true,
+      scopeSectionId: true,
+      scopeTermId: true,
+      scopeYearLevel: true,
+      submissionMode: true,
+    },
     where: {
       isCurrent: true,
       slug: input.requirementSlug,
@@ -1761,6 +1768,43 @@ const updateRequirementModeTx = async (
   });
 
   if (requirement === null) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  const scopeFilters: Prisma.AdviserAssignmentWhereInput[] = [];
+
+  if (requirement.scopeTermId !== null) {
+    scopeFilters.push({ termId: requirement.scopeTermId });
+  }
+
+  if (requirement.scopeProgramId !== null) {
+    scopeFilters.push({
+      OR: [{ programId: requirement.scopeProgramId }, { programId: null }],
+    });
+  }
+
+  if (requirement.scopeSectionId !== null) {
+    scopeFilters.push({
+      OR: [{ sectionId: requirement.scopeSectionId }, { sectionId: null }],
+    });
+  }
+
+  if (requirement.scopeYearLevel !== null) {
+    scopeFilters.push({
+      OR: [{ yearLevel: requirement.scopeYearLevel }, { yearLevel: null }],
+    });
+  }
+
+  const assignment = await tx.adviserAssignment.findFirst({
+    select: { id: true },
+    where: {
+      adviserId: actorId,
+      AND: scopeFilters,
+      status: "active",
+    },
+  });
+
+  if (assignment === null) {
     throw requirementsNotFoundError("requirement");
   }
 
@@ -1799,7 +1843,13 @@ const adviserPlacementRequirementFor = async (
   }
 ) => {
   const placement = await tx.placement.findUnique({
-    select: { adviserId: true, id: true, studentId: true, slug: true },
+    select: {
+      adviserId: true,
+      id: true,
+      slug: true,
+      student: { select: { email: true, id: true } },
+      studentId: true,
+    },
     where: { slug: input.placementSlug },
   });
 
@@ -1965,7 +2015,11 @@ const recordPhysicalReceiptTx = async (
       },
     ],
     physicalReceivedAt: saved.physicalReceivedAt.toISOString(),
+    placementSlug: placement.slug,
+    requirementName: requirement.name,
     status: saved.status,
+    studentEmail: placement.student.email,
+    studentId: String(placement.studentId),
     submissionSlug: saved.slug,
   } satisfies RecordPhysicalReceiptResult;
 };
@@ -2040,7 +2094,11 @@ const reviewRequirementTx = async (
           targetType: "document_submission",
         },
       ],
+      placementSlug: placement.slug,
+      requirementName: requirement.name,
       status: updated.status,
+      studentEmail: placement.student.email,
+      studentId: String(placement.studentId),
       submissionSlug: updated.slug,
     } satisfies ReviewRequirementResult;
   }
@@ -2096,7 +2154,11 @@ const reviewRequirementTx = async (
         targetType: "document_submission",
       },
     ],
+    placementSlug: placement.slug,
+    requirementName: requirement.name,
     status: updated.status,
+    studentEmail: placement.student.email,
+    studentId: String(placement.studentId),
     submissionSlug: updated.slug,
   } satisfies ReviewRequirementResult;
 };

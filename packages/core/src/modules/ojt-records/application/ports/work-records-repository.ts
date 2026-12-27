@@ -11,6 +11,7 @@ import type { Effect } from "effect";
 export interface WorkPlacementContext {
   readonly adviserId: string | null;
   readonly adviserName: string | null;
+  readonly branchName: string | null;
   readonly carryOverMinutes: number;
   readonly companyEmployerUserId: string | null;
   readonly companyId: string;
@@ -51,6 +52,25 @@ export interface MoaCoverageRow extends MoaCoverageFact {
   readonly documentId: string | null;
   readonly notes: string | null;
   readonly placementId: string;
+  readonly verifiedAt: string;
+  readonly verifiedById: string;
+  readonly verifiedByName: string | null;
+}
+
+export interface SharedMoaCoverageRow {
+  readonly agreementReference: string;
+  readonly companyName: string;
+  readonly coveredFrom: string;
+  readonly coveredProgramId: string | null;
+  readonly coveredUntil: string | null;
+  readonly coveredWorkplace: string | null;
+  readonly createdAt: string;
+  readonly documentId: string | null;
+  readonly isActive: boolean;
+  readonly notes: string | null;
+  readonly notarized: boolean;
+  readonly slug: string;
+  readonly status: "active" | "inactive";
   readonly verifiedAt: string;
   readonly verifiedById: string;
   readonly verifiedByName: string | null;
@@ -187,6 +207,9 @@ export interface WorkRecordsRepositoryContract {
   readonly listMoaCoverages: (
     placementId: string
   ) => Effect.Effect<MoaCoverageRow[], OjtRecordsError>;
+  readonly listSharedMoaCoverages: (input: {
+    agreementReference: string | null;
+  }) => Effect.Effect<SharedMoaCoverageRow[], OjtRecordsError>;
   readonly listOvertimeAuthorizations: (
     placementId: string
   ) => Effect.Effect<OvertimeAuthorizationRow[], OjtRecordsError>;

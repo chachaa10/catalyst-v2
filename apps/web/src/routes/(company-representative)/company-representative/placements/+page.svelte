@@ -45,6 +45,7 @@
 						<Table.Row>
 							<Table.Head class="ps-4">Student</Table.Head>
 							<Table.Head>Program</Table.Head>
+							<Table.Head>Branch</Table.Head>
 							<Table.Head>Adviser</Table.Head>
 							<Table.Head>Official start</Table.Head>
 							<Table.Head class="text-right">Official credit</Table.Head>
@@ -60,6 +61,7 @@
 									<p class="text-xs text-muted-foreground">{row.status}</p>
 								</Table.Cell>
 								<Table.Cell>{row.programName}</Table.Cell>
+								<Table.Cell>{row.branchName ?? "Not recorded"}</Table.Cell>
 								<Table.Cell>{row.adviserName ?? "Not assigned"}</Table.Cell>
 								<Table.Cell>{row.officialStartDate ?? "Not set"}</Table.Cell>
 								<Table.Cell class="text-right tabular-nums">

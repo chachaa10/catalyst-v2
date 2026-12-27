@@ -707,6 +707,30 @@ const weekMinutesIn = async (
   );
 };
 
+const plannedWeekMinutesIn = async (
+  client: TransactionClient,
+  input: { placementId: bigint; weekEnd: Date; weekStart: Date }
+) => {
+  const rawRows = await client.timeRecord.findMany({
+    select: {
+      breakMinutes: true,
+      renderedMinutes: true,
+      timeIn: true,
+      timeOut: true,
+    },
+    where: {
+      placementId: input.placementId,
+      status: { in: ["approved", "draft", "needs_revision", "submitted"] },
+      workDate: { gte: input.weekStart, lte: input.weekEnd },
+    },
+  });
+
+  return Result.map(
+    Result.all(rawRows.map((row) => decodeRowResult(draftTimeRowSchema, row))),
+    (rows) => rows.reduce((total, row) => total + netOf(row), 0)
+  );
+};
+
 const dayTimes = (day: WarDayInput) => {
   const base = dateOnly(new Date(day.workDate));
   const [first] = day.ranges;
@@ -1051,6 +1075,37 @@ const approveWarTx = async (
   await deployPlacementTx(tx, { now: input.now, record: input.record });
 };
 
+const checkPrintedTotalTx = async (
+  tx: TransactionClient,
+  input: {
+    decision: WarDecision;
+    recordedMinutes: number | null;
+    record: WorkflowWeeklyRecord;
+  }
+) => {
+  if (input.decision !== "record" || input.recordedMinutes === null) {
+    return Result.succeed(undefined);
+  }
+
+  const plannedMinutes = await plannedWeekMinutesIn(tx, {
+    placementId: input.record.placement.id,
+    weekEnd: input.record.weekEndDate,
+    weekStart: input.record.weekStartDate,
+  });
+
+  if (Result.isFailure(plannedMinutes)) {
+    return plannedMinutes;
+  }
+
+  if (plannedMinutes.success !== input.recordedMinutes) {
+    throw conflictError("war_printed_total_mismatch", {
+      recordedMinutes: plannedMinutes.success,
+    });
+  }
+
+  return Result.succeed(undefined);
+};
+
 const decideWarTx = async (
   tx: TransactionClient,
   input: DecideWarInput,
@@ -1099,6 +1154,16 @@ const decideWarTx = async (
 
   if (restProblem !== null && input.reason.trim().length < 5) {
     throw conflictError(restProblem, { status: "rest_day_required" });
+  }
+
+  const totalCheck = await checkPrintedTotalTx(tx, {
+    decision: input.decision,
+    recordedMinutes: input.recordedMinutes,
+    record,
+  });
+
+  if (Result.isFailure(totalCheck)) {
+    return Result.fail(totalCheck.failure);
   }
 
   await (input.decision === "return"

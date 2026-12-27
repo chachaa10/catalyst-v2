@@ -9,7 +9,10 @@ import { DateTime, Effect } from "effect";
 
 import { authorizeRequirements } from "./authorize";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
-import { recordRequirementAudits } from "./requirement-events";
+import {
+  queueRequirementNotices,
+  recordRequirementAudits,
+} from "./requirement-events";
 import {
   requirementsForbiddenError,
   requirementsValidationError,
@@ -108,6 +111,24 @@ export const recordRequirementPhysicalReceipt = Effect.fn(
       });
 
       yield* recordRequirementAudits(outcome.auditEvents, "submit_requirement");
+      yield* queueRequirementNotices(
+        [
+          {
+            recipient: {
+              email: outcome.studentEmail,
+              userId: outcome.studentId,
+            },
+            relatedId: outcome.submissionSlug,
+            relatedType: "document_submission",
+            template: "student_requirement_receipt_recorded",
+            variables: {
+              requirementName: outcome.requirementName,
+              status: outcome.status,
+            },
+          },
+        ],
+        "submit_requirement"
+      );
       yield* reconcilePlacementCreditRelease({
         actor: input.actor,
         placementId: input.placementSlug,
@@ -167,6 +188,38 @@ export const reviewRequirementSubmission = Effect.fn(
       });
 
       yield* recordRequirementAudits(outcome.auditEvents, "submit_requirement");
+      yield* queueRequirementNotices(
+        [
+          input.decision === "return"
+            ? {
+                recipient: {
+                  email: outcome.studentEmail,
+                  userId: outcome.studentId,
+                },
+                relatedId: outcome.submissionSlug,
+                relatedType: "document_submission",
+                template: "student_requirement_returned",
+                variables: {
+                  reason,
+                  requirementName: outcome.requirementName,
+                },
+              }
+            : {
+                recipient: {
+                  email: outcome.studentEmail,
+                  userId: outcome.studentId,
+                },
+                relatedId: outcome.submissionSlug,
+                relatedType: "document_submission",
+                template: "student_requirement_reviewed",
+                variables: {
+                  requirementName: outcome.requirementName,
+                  status: outcome.status,
+                },
+              },
+        ],
+        "submit_requirement"
+      );
       yield* reconcilePlacementCreditRelease({
         actor: input.actor,
         placementId: input.placementSlug,

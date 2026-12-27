@@ -123,6 +123,10 @@
 						<div class="flex flex-wrap gap-3">
 							<form method="POST" action="?/decide" class="flex flex-wrap items-end gap-2">
 								<input type="hidden" name="submissionId" value={row.id} />
+								<Field.Field class="min-w-36">
+									<Field.FieldLabel for={`printed-total-${row.id}`}>Printed total minutes (optional)</Field.FieldLabel>
+									<Input id={`printed-total-${row.id}`} name="recordedMinutes" type="number" min="0" step="1" />
+								</Field.Field>
 								<Field.Field class="min-w-56 flex-1">
 									<Field.FieldLabel for={`record-reason-${row.id}`}>Rest-day reason (optional)</Field.FieldLabel>
 									<Input id={`record-reason-${row.id}`} name="reason" placeholder="Required when a rest day is missing" />

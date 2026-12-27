@@ -23,6 +23,7 @@ export const load = (async ({ locals }) => {
       ? result.value.map((row) => ({
           actualMinutes: row.credit.actualMinutes,
           adviserName: row.adviserName,
+          branchName: row.branchName,
           companyName: row.companyName,
           officialMinutes: row.credit.officialMinutes,
           officialStartDate: row.officialStartDate,

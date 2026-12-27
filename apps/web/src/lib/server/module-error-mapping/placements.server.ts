@@ -642,6 +642,8 @@ const ojtRecordsConflictCopy: Record<
   hold_already_released: () => "This hold was already released.",
   overtime_not_pending: () => "This overtime letter already has a decision.",
   summary_not_allowed: () => "You do not have permission to read this summary.",
+  war_printed_total_mismatch: () =>
+    "The printed total does not match the recorded structured minutes. Return the report for correction.",
   war_rest_day_required: () =>
     "A full week needs a day off or no-duty day. Add the rest marker or an Adviser resolution.",
   gated_progress: (context) => {

@@ -53,12 +53,17 @@ export const actions = {
       textOf(formData, "decision") === "return" ? "return" : "record";
 
     const submissionId = textOf(formData, "submissionId");
+    const recordedRaw = textOf(formData, "recordedMinutes");
+
+    const recordedMinutes =
+      recordedRaw.length === 0 ? null : Number(recordedRaw);
 
     const result = await runServerEffect(
       decideWar({
         actor,
         decision,
         reason: optionalTextOf(formData, "reason"),
+        recordedMinutes: decision === "record" ? recordedMinutes : null,
         submissionId,
       })
     );

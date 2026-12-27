@@ -18,6 +18,7 @@ import type {
   MoaCoverageRow,
   OvertimeAuthorizationRow,
   PlacementHoldRow,
+  SharedMoaCoverageRow,
   ReleaseHoldInput,
   WorkPlacementContext,
 } from "@core/modules/ojt-records/application/ports/work-records-repository";
@@ -74,6 +75,7 @@ const mapPlacementEnrollment = (row: {
 const mapPlacement = (row: {
   adviser: { id: bigint; name: string } | null;
   adviserId: bigint | null;
+  branch: { location: { address: string } } | null;
   carryOverMinutes: number;
   company: {
     employerUserId: bigint | null;
@@ -117,6 +119,7 @@ const mapPlacement = (row: {
   ({
     adviserId: idOf(row.adviserId ?? row.adviser?.id),
     adviserName: row.adviser?.name ?? null,
+    branchName: row.branch?.location.address ?? null,
     carryOverMinutes: row.carryOverMinutes,
     companyEmployerUserId: idOf(row.company.employerUserId),
     companyId: String(row.company.id),
@@ -147,6 +150,7 @@ const mapPlacement = (row: {
 const placementSelect = {
   adviser: { select: { id: true, name: true } },
   adviserId: true,
+  branch: { select: { location: { select: { address: true } } } },
   carryOverMinutes: true,
   company: {
     select: { employerUserId: true, id: true, registeredName: true },
@@ -234,6 +238,45 @@ const mapMoa = (
     verifiedById: String(row.verifiedById),
     verifiedByName: null,
   }) satisfies MoaCoverageRow;
+
+const mapSharedMoa = (
+  row: {
+    agreementReference: string | null;
+    coveredFrom: Date;
+    coveredProgramId: bigint | null;
+    coveredUntil: Date | null;
+    coveredWorkplace: string | null;
+    createdAt: Date;
+    documentId: bigint | null;
+    isActive: boolean;
+    notes: string | null;
+    notarized: boolean;
+    placement: { company: { registeredName: string } };
+    slug: string;
+    verifiedAt: Date;
+    verifiedById: bigint;
+  },
+  documentSlug: string | null,
+  verifiedByName: string | null
+) =>
+  ({
+    agreementReference: row.agreementReference ?? "",
+    companyName: row.placement.company.registeredName,
+    coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
+    coveredProgramId: idOf(row.coveredProgramId),
+    coveredUntil: dateKeyOf(row.coveredUntil),
+    coveredWorkplace: row.coveredWorkplace,
+    createdAt: row.createdAt.toISOString(),
+    documentId: documentSlug,
+    isActive: row.isActive,
+    notes: row.notes,
+    notarized: row.notarized,
+    slug: row.slug,
+    status: row.isActive ? "active" : "inactive",
+    verifiedAt: row.verifiedAt.toISOString(),
+    verifiedById: String(row.verifiedById),
+    verifiedByName,
+  }) satisfies SharedMoaCoverageRow;
 
 const mapHold = (row: {
   createdAt: Date;
@@ -973,6 +1016,82 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
               );
 
               return mapMoa(row, slug);
+            }),
+          { concurrency: 1 }
+        );
+      }),
+
+    listSharedMoaCoverages: (input: { agreementReference: string | null }) =>
+      Effect.gen(function* listSharedMoaCoveragesEffect() {
+        const rows = yield* run(
+          "read_work_records",
+          async () =>
+            await db.placementMoaCoverage.findMany({
+              orderBy: [{ agreementReference: "asc" }, { coveredFrom: "desc" }],
+              select: {
+                agreementReference: true,
+                coveredFrom: true,
+                coveredProgramId: true,
+                coveredUntil: true,
+                coveredWorkplace: true,
+                createdAt: true,
+                documentId: true,
+                isActive: true,
+                notes: true,
+                notarized: true,
+                placement: {
+                  select: {
+                    company: { select: { registeredName: true } },
+                  },
+                },
+                slug: true,
+                verifiedAt: true,
+                verifiedById: true,
+              },
+              where: {
+                agreementReference:
+                  input.agreementReference === null
+                    ? { not: null }
+                    : {
+                        contains: input.agreementReference,
+                        mode: "insensitive",
+                      },
+              },
+            })
+        );
+
+        const reviewerIds = rows.map((row) => row.verifiedById);
+
+        const reviewers =
+          reviewerIds.length === 0
+            ? []
+            : yield* run(
+                "read_work_records",
+                async () =>
+                  await db.user.findMany({
+                    select: { id: true, name: true },
+                    where: { id: { in: reviewerIds } },
+                  })
+              );
+
+        const namesById = new Map(
+          reviewers.map((user) => [String(user.id), user.name])
+        );
+
+        return yield* Effect.forEach(
+          rows,
+          (row) =>
+            Effect.gen(function* mapSharedMoaEffect() {
+              const documentId = yield* run(
+                "read_work_records",
+                async () => await readFileSlug(row.documentId)
+              );
+
+              return mapSharedMoa(
+                row,
+                documentId,
+                namesById.get(String(row.verifiedById)) ?? null
+              );
             }),
           { concurrency: 1 }
         );

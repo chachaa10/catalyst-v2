@@ -23,6 +23,7 @@ import type {
   OvertimeAuthorizationRow,
   PlacementCreditFactRow,
   PlacementHoldRow,
+  SharedMoaCoverageRow,
   WorkPlacementContext,
 } from "./ports/work-records-repository";
 import { inOjtRecordsTransaction } from "./transaction";
@@ -285,6 +286,34 @@ export const listMoaCoverages = Effect.fn("ojt-records.listMoaCoverages")(
     )) satisfies MoaCoverageRow[];
   }
 );
+
+export const listSharedMoaCoverages = Effect.fn(
+  "ojt-records.listSharedMoaCoverages"
+)(function* listSharedMoaCoverages(input: {
+  actor: Actor;
+  agreementReference?: string | null;
+}) {
+  yield* authorize({
+    action: "read",
+    actor: input.actor,
+    resource: "moa",
+    targetType: "moa",
+  });
+
+  if (
+    input.actor.role !== "adviser" &&
+    input.actor.role !== "auditor" &&
+    input.actor.role !== "admin"
+  ) {
+    return yield* ojtRecordsForbiddenError("action_not_allowed");
+  }
+
+  const repository = yield* WorkRecordsRepository;
+
+  return (yield* repository.listSharedMoaCoverages({
+    agreementReference: nullableText(input.agreementReference),
+  })) satisfies SharedMoaCoverageRow[];
+});
 
 export const createPlacementHold = Effect.fn("ojt-records.createPlacementHold")(
   function* createPlacementHold(input: {
@@ -789,7 +818,7 @@ export const readRepresentativeInternSummaries = Effect.fn(
     (placement) =>
       Effect.map(creditFor(repository, placement), (credit) => ({
         adviserName: placement.adviserName,
-        branchName: null,
+        branchName: placement.branchName,
         companyName: placement.companyName,
         credit,
         officialStartDate: placement.officialStartDate,
