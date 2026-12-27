@@ -238,6 +238,11 @@ describe("typed errors rollout through the public facades", () => {
         },
       });
 
+      await db.company.update({
+        data: { employerUserId: employer.id },
+        where: { id: company.id },
+      });
+
       const actor: Actor = {
         assignmentId: employer.slug,
         role: "company_representative",
