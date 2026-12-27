@@ -4,16 +4,6 @@
       "type": "http",
       "exposure": "codemode",
       "url": "https://mcp.svelte.dev/mcp"
-    },
-    "neon": {
-      "type": "http",
-      "exposure": "codemode",
-      "url": "https://mcp.neon.tech/mcp"
-    },
-    "better-auth": {
-      "type": "http",
-      "exposure": "codemode",
-      "url": "https://mcp.better-auth.com/mcp"
     }
   }
 }
