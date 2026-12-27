@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from "svelte";
+	import { toast } from "svelte-sonner";
 	import { enhance } from "$app/forms";
 	import type { SubmitFunction } from "$app/forms";
 	import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
@@ -9,7 +10,7 @@
 	import {
 		actionDataOf,
 		actionErrorOf,
-		actionFieldErrorOf,
+		actionFieldErrorsOf,
 		isActionRecord,
 		isString,
 	} from "#lib/action-payload.ts";
@@ -30,6 +31,7 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
+	import { rescheduleStatusLabel } from "#lib/features/role-home/reschedule-status.ts";
 	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 
 	import type { ApplicationDetailPageData } from "./types.ts";
@@ -42,6 +44,9 @@
 		offerStatusTone,
 		outcomeLabel,
 		outcomeTone,
+		roundStatusLabel,
+		roundStatusTone,
+		sortedAttempts,
 	} from "./view.ts";
 
 	interface Props {
@@ -52,6 +57,7 @@
 	let { data, form }: Props = $props();
 
 	let pending = $state<string | null>(null);
+	let failedDecision = $state<string | null>(null);
 	let localError = $state<string | null>(null);
 	let rejectOpen = $state(false);
 	let rejectReason = $state("");
@@ -94,44 +100,130 @@
 		isString(formRecord?.["message"]) ? formRecord["message"] : ""
 	);
 
-	const rejectReasonError = $derived(actionFieldErrorOf(formRecord, "reason"));
+	const decisionFieldErrors = $derived(
+		failedDecision === null ? {} : actionFieldErrorsOf(formRecord)
+	);
+
+	const fieldErrorFor = (decision: string, field: string) =>
+		failedDecision === decision ? decisionFieldErrors[field] : undefined;
+
+	const rejectReasonError = $derived(fieldErrorFor("reject", "reason"));
+
+	const withdrawOfferReasonError = $derived(
+		fieldErrorFor("withdrawOffer", "reason")
+	);
+
+	const reissueBranchError = $derived(
+		fieldErrorFor("reissueOffer", "branchId")
+	);
+
+	const reissueDeadlineError = $derived(
+		fieldErrorFor("reissueOffer", "responseDeadline")
+	);
+
+	const reissueReasonError = $derived(fieldErrorFor("reissueOffer", "reason"));
+
+	const reissueSenderNoteError = $derived(
+		fieldErrorFor("reissueOffer", "senderNote")
+	);
+
+	const reissuePdfError = $derived(
+		fieldErrorFor("reissueOffer", "file") ??
+			fieldErrorFor("reissueOffer", "companyPdfDocumentId") ??
+			fieldErrorFor("reissueOffer", "companyPdf")
+	);
+
+	const issueBranchError = $derived(fieldErrorFor("issueOffer", "branchId"));
+
+	const issueDeadlineError = $derived(
+		fieldErrorFor("issueOffer", "responseDeadline")
+	);
+
+	const issuePdfError = $derived(
+		fieldErrorFor("issueOffer", "file") ??
+			fieldErrorFor("issueOffer", "companyPdfDocumentId") ??
+			fieldErrorFor("issueOffer", "companyPdf")
+	);
+
+	const issueSenderNoteError = $derived(
+		fieldErrorFor("issueOffer", "senderNote")
+	);
+
+	const approveDeadlineError = $derived(
+		fieldErrorFor("approveExtension", "approvedDeadline")
+	);
+
+	const approveReasonError = $derived(
+		fieldErrorFor("approveExtension", "reason")
+	);
+
+	const denyReasonError = $derived(fieldErrorFor("denyExtension", "reason"));
+
+	const decisionFailure = (result: { type: string; data?: unknown }) => {
+		const payload =
+			result.type === "failure" && isActionRecord(result.data)
+				? actionDataOf(result.data)
+				: undefined;
+
+		return (
+			actionErrorOf(payload) ?? "Could not save the review decision. Try again."
+		);
+	};
+
+	const destructiveDecisions = new Set(["reject", "withdrawOffer"]);
+
+	const notifyDecisionSuccess = (
+		name: string,
+		result: { type: string; data?: unknown }
+	) => {
+		if (result.type !== "success" || !destructiveDecisions.has(name)) {
+			return;
+		}
+
+		const successMessage = interviewSuccessMessage(result);
+
+		if (successMessage.length > 0) {
+			toast.success(successMessage);
+		}
+	};
+
+	const resetDecisionDialogs = () => {
+		rejectOpen = false;
+		rejectReason = "";
+		withdrawOpen = false;
+		withdrawReason = "";
+		reissueOpen = false;
+		reissueOfferId = "";
+	};
 
 	const enhanceDecision: (name: string) => SubmitFunction =
 		(name) => () => {
 			pending = name;
 			localError = null;
+			failedDecision = null;
 
 			return async ({ result, update }) => {
 				if (result.type === "failure" || result.type === "error") {
-					const payload =
-						result.type === "failure" && isActionRecord(result.data)
-							? actionDataOf(result.data)
-							: undefined;
+					failedDecision = name;
+
+					if (result.type === "failure") {
+						await update({ reset: false });
+					}
 
 					pending = null;
-					localError =
-						actionErrorOf(payload) ??
-						"Could not save the review decision. Try again.";
+					localError = decisionFailure(result);
 
 					return;
 				}
 
 				pending = null;
-				rejectOpen = false;
-				rejectReason = "";
-				withdrawOpen = false;
-				withdrawReason = "";
-				reissueOpen = false;
-				reissueOfferId = "";
+				notifyDecisionSuccess(name, result);
+				resetDecisionDialogs();
 				await update({ reset: false });
 			};
 		};
 
-	const reasonEntry = $derived(
-		application.previousAttempts.toSorted(
-			(left, right) => right.attemptNumber - left.attemptNumber
-		)
-	);
+	const reasonEntry = $derived(sortedAttempts(application));
 
 	let interviewPending = $state<string | null>(null);
 	let interviewError = $state<string | null>(null);
@@ -151,90 +243,13 @@
 		return [application.interview];
 	};
 
-	const roundStatusLabel = (round: NonNullable<typeof application.interview>) => {
-		if (round.cancelled) {
-			return "Cancelled";
-		}
-
-		if (round.attendanceOutcome === "completed") {
-			return "Completed";
-		}
-
-		if (round.attendanceOutcome === "absent") {
-			return "Absent";
-		}
-
-		const latest = round.rescheduleRequests.at(-1);
-
-		if (latest?.status === "alternative_proposed") {
-			return "Alternative proposed";
-		}
-
-		if (latest?.status === "pending") {
-			return "Reschedule requested";
-		}
-
-		if (round.confirmed) {
-			return "RSVP confirmed";
-		}
-
-		return "Scheduled";
-	};
-
-	const roundStatusTone = (round: NonNullable<typeof application.interview>) => {
-		if (round.cancelled) {
-			return "neutral" as const;
-		}
-
-		if (round.attendanceOutcome === "completed") {
-			return "success" as const;
-		}
-
-		if (round.attendanceOutcome === "absent") {
-			return "warning" as const;
-		}
-
-		if (round.rescheduleRequests.some((request) => request.status === "pending")) {
-			return "attention" as const;
-		}
-
-		if (round.confirmed) {
-			return "success" as const;
-		}
-
-		return "active" as const;
-	};
-
 	const pendingRequestsOf = (round: NonNullable<typeof application.interview>) =>
 		round.rescheduleRequests.filter((request) => request.status === "pending");
 
-	const rescheduleStatusLabel = (status: string | undefined) => {
-		if (status === "approved") {
-			return "Approved";
-		}
-
-		if (status === "alternative_proposed") {
-			return "Alternative proposed";
-		}
-
-		if (status === "declined") {
-			return "Declined";
-		}
-
-		if (status === "withdrawn") {
-			return "Withdrawn";
-		}
-
-		if (status === "cancelled") {
-			return "Cancelled";
-		}
-
-		return "Waiting for decision";
-	};
-
-	const interviewFailureMessage = (
-		result: { type: string; data?: unknown }
-	) => {
+	const interviewFailureMessage = (result: {
+		type: string;
+		data?: unknown;
+	}) => {
 		if (result.type !== "failure" && result.type !== "error") {
 			return null;
 		}
@@ -262,8 +277,39 @@
 		return isString(payload?.["message"]) ? payload["message"] : "";
 	};
 
+	let confirmation = $state<{
+		form: HTMLFormElement;
+		label: string;
+	} | null>(null);
+
+	let confirmedForm: HTMLFormElement | null = null;
+
+	const confirmAction = (target: HTMLFormElement, label: string) => {
+		if (confirmedForm === target) {
+			confirmedForm = null;
+
+			return true;
+		}
+
+		confirmation = { form: target, label };
+
+		return false;
+	};
+
 	const enhanceInterview: (name: string) => SubmitFunction =
-		(name) => () => {
+		(name) => ({ formElement, cancel }) => {
+			if (
+				(name === "decline" || name === "cancel") &&
+				!confirmAction(
+					formElement,
+					name === "cancel" ? "Cancel interview" : "Decline reschedule"
+				)
+			) {
+				cancel();
+
+				return;
+			}
+
 			interviewPending = name;
 			interviewError = null;
 			interviewMessage = "";
@@ -279,11 +325,67 @@
 				}
 
 				interviewMessage = interviewSuccessMessage(result);
+
+				if (
+					result.type === "success" &&
+					(name === "cancel" || name === "decline") &&
+					interviewMessage.length > 0
+				) {
+					toast.success(interviewMessage);
+				}
+
 				interviewPending = null;
 				await update({ reset: false });
 			};
 		};
 </script>
+
+<Dialog.Root
+	open={confirmation !== null}
+	onOpenChange={(open) => {
+		if (!open) {
+			confirmation = null;
+		}
+	}}
+>
+	<Dialog.Content class="max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>{confirmation?.label}?</Dialog.Title>
+			<Dialog.Description>
+				The student will receive your decision and reason.
+			</Dialog.Description>
+		</Dialog.Header>
+		<Dialog.Footer>
+			<Button variant="outline" onclick={() => (confirmation = null)}>
+				Go back
+			</Button>
+			<Button
+				variant="destructive"
+				onclick={() => {
+					const target = confirmation?.form;
+					confirmation = null;
+
+					if (target) {
+						confirmedForm = target;
+						target.requestSubmit();
+						confirmedForm = null;
+					}
+				}}
+			>
+				{confirmation?.label}
+			</Button>
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>
+
+{#snippet dialogFailure(name: string)}
+	{#if failedDecision === name && shownError !== null}
+		<Alert.Root variant="destructive">
+			<Alert.Title>Action not completed</Alert.Title>
+			<Alert.Description>{shownError}</Alert.Description>
+		</Alert.Root>
+	{/if}
+{/snippet}
 
 <div class="flex flex-col gap-5">
 	<div class="flex flex-wrap items-start justify-between gap-3">
@@ -390,6 +492,7 @@
 								</Dialog.Description>
 							</Dialog.Header>
 							<form method="POST" action="?/reject" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("reject")}>
+{@render dialogFailure("reject")}
 								<Field.Field data-invalid={rejectReasonError !== undefined}>
 									<Field.FieldLabel for="reject-reason">Rejection reason</Field.FieldLabel>
 									<Textarea
@@ -524,10 +627,16 @@
 															<Field.Field>
 																<Field.FieldLabel for={`approve-deadline-${request.id}`}>Approved deadline (optional)</Field.FieldLabel>
 																<Input id={`approve-deadline-${request.id}`} name="approvedDeadline" type="datetime-local" value={manilaDateTimeInputValue(request.requestedUntil)} />
+																{#if approveDeadlineError}
+																	<Field.FieldError>{approveDeadlineError}</Field.FieldError>
+																{/if}
 															</Field.Field>
 															<Field.Field>
 																<Field.FieldLabel for={`approve-reason-${request.id}`}>Decision note (optional)</Field.FieldLabel>
 																<Input id={`approve-reason-${request.id}`} name="reason" maxlength={500} />
+																{#if approveReasonError}
+																	<Field.FieldError>{approveReasonError}</Field.FieldError>
+																{/if}
 															</Field.Field>
 															<Button type="submit" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "approveExtension"}>
 																{pending === "approveExtension" ? "Approving…" : "Approve extension"}
@@ -538,6 +647,9 @@
 															<Field.Field>
 																<Field.FieldLabel for={`deny-reason-${request.id}`}>Denial note (optional)</Field.FieldLabel>
 																<Input id={`deny-reason-${request.id}`} name="reason" maxlength={500} />
+																{#if denyReasonError}
+																	<Field.FieldError>{denyReasonError}</Field.FieldError>
+																{/if}
 															</Field.Field>
 															<Button type="submit" variant="outline" size="sm" class="min-h-9" disabled={pending !== null} aria-busy={pending === "denyExtension"}>
 																{pending === "denyExtension" ? "Declining…" : "Decline extension"}
@@ -592,6 +704,9 @@
 										</NativeSelect.Option>
 									{/each}
 								</NativeSelect.Root>
+								{#if issueBranchError}
+									<Field.FieldError>{issueBranchError}</Field.FieldError>
+								{/if}
 								{#if selectedBranch?.exceedsTarget}
 									<Alert.Root>
 										<Alert.Title>Target warning</Alert.Title>
@@ -607,15 +722,24 @@
 								<Field.FieldLabel for="offer-deadline">Response deadline (optional)</Field.FieldLabel>
 								<Input id="offer-deadline" name="responseDeadline" type="datetime-local" value={manilaDateTimeInputValue(offerContext.defaultResponseDeadline)} />
 								<p class="text-xs text-muted-foreground">Defaults to seven days from issue. Expiry applies at the exact deadline.</p>
+								{#if issueDeadlineError}
+									<Field.FieldError>{issueDeadlineError}</Field.FieldError>
+								{/if}
 							</Field.Field>
 							<Field.Field>
 								<Field.FieldLabel for="offer-pdf">Company PDF (optional)</Field.FieldLabel>
 								<Input id="offer-pdf" name="companyPdf" type="file" accept="application/pdf" />
+								{#if issuePdfError}
+									<Field.FieldError>{issuePdfError}</Field.FieldError>
+								{/if}
 							</Field.Field>
 						</div>
 						<Field.Field>
 							<Field.FieldLabel for="offer-note">Employer message (optional)</Field.FieldLabel>
 							<Textarea id="offer-note" name="senderNote" rows={3} maxlength={1000} />
+							{#if issueSenderNoteError}
+								<Field.FieldError>{issueSenderNoteError}</Field.FieldError>
+							{/if}
 						</Field.Field>
 						<div>
 							<Button type="submit" disabled={pending !== null} aria-busy={pending === "issueOffer"}>
@@ -640,10 +764,14 @@
 				</Dialog.Description>
 			</Dialog.Header>
 			<form method="POST" action="?/withdrawOffer" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("withdrawOffer")}>
+{@render dialogFailure("withdrawOffer")}
 				<input type="hidden" name="offerId" value={withdrawOfferId} />
 				<Field.Field>
 					<Field.FieldLabel for="withdraw-offer-reason">Withdrawal reason</Field.FieldLabel>
 					<Textarea id="withdraw-offer-reason" name="reason" rows={3} maxlength={500} required minlength={5} bind:value={withdrawReason} />
+{#if withdrawOfferReasonError}
+									<Field.FieldError>{withdrawOfferReasonError}</Field.FieldError>
+								{/if}
 				</Field.Field>
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button type="button" variant="outline" disabled={pending === "withdrawOffer"} onclick={() => (withdrawOpen = false)}>Cancel</Button>
@@ -664,6 +792,7 @@
 				</Dialog.Description>
 			</Dialog.Header>
 			<form method="POST" action="?/reissueOffer" enctype="multipart/form-data" class="mt-4 flex flex-col gap-4" use:enhance={enhanceDecision("reissueOffer")}>
+{@render dialogFailure("reissueOffer")}
 				<input type="hidden" name="offerId" value={reissueOfferId} />
 				{#if offerContext.branches.length > 0}
 					<Field.Field>
@@ -675,24 +804,39 @@
 								</NativeSelect.Option>
 							{/each}
 						</NativeSelect.Root>
+						{#if reissueBranchError}
+							<Field.FieldError>{reissueBranchError}</Field.FieldError>
+						{/if}
 					</Field.Field>
 				{/if}
 				<Field.Field>
 					<Field.FieldLabel for="reissue-deadline">Response deadline (optional)</Field.FieldLabel>
 					<Input id="reissue-deadline" name="responseDeadline" type="datetime-local" />
+								{#if reissueDeadlineError}
+									<Field.FieldError>{reissueDeadlineError}</Field.FieldError>
+								{/if}
 					<p class="text-xs text-muted-foreground">Defaults to seven days from issue.</p>
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="reissue-reason">Reissue reason (optional)</Field.FieldLabel>
 					<Textarea id="reissue-reason" name="reason" rows={2} maxlength={500} />
+{#if reissueReasonError}
+									<Field.FieldError>{reissueReasonError}</Field.FieldError>
+								{/if}
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="reissue-note">Employer message (optional)</Field.FieldLabel>
 					<Textarea id="reissue-note" name="senderNote" rows={2} maxlength={1000} />
+{#if reissueSenderNoteError}
+									<Field.FieldError>{reissueSenderNoteError}</Field.FieldError>
+								{/if}
 				</Field.Field>
 				<Field.Field>
 					<Field.FieldLabel for="reissue-pdf">Company PDF (optional)</Field.FieldLabel>
 					<Input id="reissue-pdf" name="companyPdf" type="file" accept="application/pdf" />
+{#if reissuePdfError}
+									<Field.FieldError>{reissuePdfError}</Field.FieldError>
+								{/if}
 				</Field.Field>
 				<div class="flex flex-wrap justify-end gap-2">
 					<Button type="button" variant="outline" disabled={pending === "reissueOffer"} onclick={() => (reissueOpen = false)}>Cancel</Button>

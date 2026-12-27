@@ -53,6 +53,10 @@ export interface EmailQueueReleaseInput {
 }
 
 export interface EmailQueueRepositoryContract {
+  readonly prepareInterviewReminder: (
+    job: EmailQueueJobRecord,
+    now: Date
+  ) => RepositoryEffect<string | null>;
   readonly acquireLock: RepositoryEffect<void>;
   readonly claimDueJobs: (
     input: EmailQueueClaimInput

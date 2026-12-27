@@ -1,9 +1,12 @@
 import type {
+  ApplicationRow,
   ApplicationOutcome,
   ApplicationStatus,
 } from "@catalyst-v2/core/applications";
 
 import type { StatusTone } from "#lib/components/app/types.ts";
+
+import type { ApplicationDetailPageData } from "./types.ts";
 
 export const outcomeLabels: Record<ApplicationOutcome, string> = {
   closed: "Closed",
@@ -169,3 +172,73 @@ export const manilaDateTimeInputValue = (value: string | null | undefined) => {
 
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 };
+
+export const roundStatusLabel = (
+  round: NonNullable<ApplicationDetailPageData["application"]["interview"]>
+) => {
+  if (round.cancelled === true) {
+    return "Cancelled";
+  }
+
+  if (round.attendanceOutcome === "completed") {
+    return "Completed";
+  }
+
+  if (round.attendanceOutcome === "absent") {
+    return "Absent";
+  }
+
+  const latest = round.rescheduleRequests.at(-1);
+
+  if (latest?.status === "alternative_proposed") {
+    return "Alternative proposed";
+  }
+
+  if (latest?.status === "pending") {
+    return "Reschedule requested";
+  }
+
+  if (round.confirmed) {
+    return "RSVP confirmed";
+  }
+
+  return "Scheduled";
+};
+
+export const roundStatusTone = (
+  round: NonNullable<ApplicationDetailPageData["application"]["interview"]>
+) => {
+  if (round.cancelled === true) {
+    return "neutral" as const;
+  }
+
+  if (round.attendanceOutcome === "completed") {
+    return "success" as const;
+  }
+
+  if (round.attendanceOutcome === "absent") {
+    return "warning" as const;
+  }
+
+  if (
+    round.rescheduleRequests.some((request) => request.status === "pending")
+  ) {
+    return "attention" as const;
+  }
+
+  if (round.confirmed) {
+    return "success" as const;
+  }
+
+  return "active" as const;
+};
+
+export const sortedAttempts = (
+  application: ApplicationDetailPageData["application"]
+) =>
+  application.previousAttempts.toSorted(
+    (left, right) => right.attemptNumber - left.attemptNumber
+  );
+
+export const selectable = (item: ApplicationRow) =>
+  !["rejected", "withdrawn", "closed", "offer_accepted"].includes(item.outcome);

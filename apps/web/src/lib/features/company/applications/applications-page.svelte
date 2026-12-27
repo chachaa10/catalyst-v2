@@ -30,7 +30,6 @@
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 
-	import type { ApplicationRow } from "@catalyst-v2/core/applications";
 	import { formatPhilippineDateTime } from "#lib/features/student/recruitment/shared/format.ts";
 
 	import type {
@@ -42,6 +41,7 @@
 		openIntake,
 		outcomeLabel,
 		outcomeTone,
+		selectable,
 	} from "./view.ts";
 
 	interface Props {
@@ -147,11 +147,6 @@
 	const canBulk = $derived(openIntake(data.selectedPosting));
 	const formMessage = $derived(messageOf(formRecord));
 
-	const selectable = (item: ApplicationRow) =>
-		!["rejected", "withdrawn", "closed", "offer_accepted"].includes(
-			item.outcome
-		);
-
 	const selectedValues = $derived([...selected]);
 
 	const enhanceBulk: SubmitFunction = () => {
@@ -164,6 +159,10 @@
 					result.type === "failure" && isActionRecord(result.data)
 						? actionDataOf(result.data)
 						: undefined;
+
+				if (result.type === "failure") {
+					await update({ reset: false });
+				}
 
 				bulkBusy = false;
 				bulkLocalError =
@@ -206,7 +205,7 @@
 		<CardContent>
 			<form method="GET" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
 				<div class="grid gap-1.5 lg:col-span-2">
-					<label for="application-search" class="text-sm font-medium">Search</label>
+					<label for="application-search" class="text-sm font-medium">Search (optional)</label>
 					<Input
 						id="application-search"
 						name="search"
@@ -215,7 +214,7 @@
 					/>
 				</div>
 				<div class="grid gap-1.5">
-					<label for="application-posting" class="text-sm font-medium">Posting</label>
+					<label for="application-posting" class="text-sm font-medium">Posting (optional)</label>
 					<Select.Root
 						type="single"
 						name="postingId"
@@ -240,7 +239,7 @@
 					</Select.Root>
 				</div>
 				<div class="grid gap-1.5">
-					<label for="application-outcome" class="text-sm font-medium">Outcome</label>
+					<label for="application-outcome" class="text-sm font-medium">Outcome (optional)</label>
 					<Select.Root
 						type="single"
 						name="outcome"
@@ -278,7 +277,7 @@
 					</Select.Root>
 				</div>
 				<div class="grid gap-1.5">
-					<label for="application-read" class="text-sm font-medium">Read state</label>
+					<label for="application-read" class="text-sm font-medium">Read state (optional)</label>
 					<Select.Root
 						type="single"
 						name="read"

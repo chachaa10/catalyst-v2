@@ -415,9 +415,33 @@ export const changeInterviewAction = async (event: ActionInput) => {
     return failureResponse(result.error, interviewLabels);
   }
 
+  const previous = result.value.previousInterview;
+
+  const current = result.value.interviews?.find(
+    (round) => round.id === decoded.value.interviewId
+  );
+
+  const changes =
+    previous && current
+      ? [
+          ["Title", previous.title ?? "Untitled", current.title ?? "Untitled"],
+          [
+            "Time",
+            formatManilaDateTime(previous.scheduledAt),
+            formatManilaDateTime(current.scheduledAt),
+          ],
+          [
+            "Duration",
+            `${String(previous.durationMinutes)} min`,
+            `${String(current.durationMinutes)} min`,
+          ],
+        ].flatMap(([label, before, after]) =>
+          before === after ? [] : [`${label} ${before} → ${after}`]
+        )
+      : [];
+
   return {
-    message:
-      "Interview time changed. The original appointment and change history are kept, RSVP resets, and reminders were replaced.",
+    message: [...changes, "RSVP reset and reminders replaced."].join(". "),
     ok: true,
   };
 };

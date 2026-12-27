@@ -4,12 +4,16 @@ import type {
   ApplicationStatus as DbApplicationStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
-import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
+import type {
+  ApplicationDatabaseReason,
+  ApplicationError,
+} from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
   applicationForbiddenError,
   applicationNotFoundError,
   applicationValidationError,
+  isApplicationError,
 } from "@core/modules/applications/application/application-errors";
 import type { ApplicationReviewPortContract } from "@core/modules/applications/application/ports/application-review-port";
 import type { ApplicationSubmissionPortContract } from "@core/modules/applications/application/ports/application-submission-port";
@@ -117,7 +121,10 @@ import {
   respondInterviewAlternativeWithClient,
   scheduleInterviewRoundWithClient,
 } from "./interview-rounds";
-import type { CancelledInterviewNotice } from "./interview-rounds";
+import type {
+  CancelledInterviewNotice,
+  InterviewCancellationOutcome,
+} from "./interview-rounds";
 import {
   cancelOfferReminderJobs,
   scheduleOfferReminders,
@@ -170,15 +177,27 @@ const runWithClient = async <A>(
   run: (tx: TransactionClient) => Promise<A>
 ) => await run(client);
 
-const decode = <A>(
+const decode: <A>(
   reason: ApplicationDatabaseReason,
-  result: Result.Result<A, RowDecodeError>
-) => liftRowResult(result, (cause) => asApplicationError(cause, reason));
+  result: Result.Result<A, RowDecodeError | ApplicationError>
+) => Effect.Effect<A, ApplicationError> = (reason, result) => {
+  if (Result.isSuccess(result)) {
+    return Effect.succeed(result.success);
+  }
 
-const dbResultCall = <A>(
+  if (isApplicationError(result.failure)) {
+    return Effect.fail(result.failure);
+  }
+
+  return liftRowResult(Result.fail(result.failure), (cause) =>
+    asApplicationError(cause, reason)
+  );
+};
+
+const dbResultCall: <A>(
   reason: ApplicationDatabaseReason,
-  run: () => Promise<Result.Result<A, RowDecodeError>>
-) =>
+  run: () => Promise<Result.Result<A, RowDecodeError | ApplicationError>>
+) => Effect.Effect<A, ApplicationError> = (reason, run) =>
   Effect.gen(function* dbResultCallEffect() {
     const result = yield* Effect.tryPromise({
       catch: (cause) => asApplicationError(cause, reason),
@@ -921,7 +940,7 @@ const withdrawApplicationInTransaction = async (
     throw applicationConflictError("application_not_withdrawable");
   }
 
-  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+  const cancelledResult = await cancelFutureInterviewsWithClient(tx, {
     actorId: input.actor.userId,
     actorRole: input.actor.role,
     applicationIds: [current.id],
@@ -929,6 +948,12 @@ const withdrawApplicationInTransaction = async (
     now,
     reason: input.reason ?? "Application withdrawn.",
   });
+
+  if (Result.isFailure(cancelledResult)) {
+    return Result.fail(cancelledResult.failure);
+  }
+
+  const cancelled = cancelledResult.success;
 
   const auditEvents: ApplicationAuditEvent[] = [
     ...cancelled.auditEvents,
@@ -1481,10 +1506,14 @@ const reviewNoticeFor = (
 };
 
 const emptyInterviewCancellations = () => {
-  const auditEvents: ApplicationAuditEvent[] = [];
-  const cancellations: CancelledInterviewNotice[] = [];
+  const outcome: InterviewCancellationOutcome = {
+    auditEvents: [],
+    cancellations: [],
+    cancelledCount: 0,
+    remindersCancelled: 0,
+  };
 
-  return { auditEvents, cancellations };
+  return outcome;
 };
 
 const reviewApplicationInTransaction = async (
@@ -1545,17 +1574,27 @@ const reviewApplicationInTransaction = async (
         })
       : [];
 
-  const cancelled =
-    input.status === "rejected"
-      ? await cancelFutureInterviewsWithClient(tx, {
-          actorId: input.actor.userId,
-          actorRole: input.actor.role,
-          applicationIds: [current.id],
-          kind: "rejection",
-          now,
-          reason: input.note ?? "Application rejected.",
-        })
-      : emptyInterviewCancellations();
+  let cancelled: {
+    auditEvents: readonly ApplicationAuditEvent[];
+    cancellations: readonly CancelledInterviewNotice[];
+  } = emptyInterviewCancellations();
+
+  if (input.status === "rejected") {
+    const cancelledResult = await cancelFutureInterviewsWithClient(tx, {
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      applicationIds: [current.id],
+      kind: "rejection",
+      now,
+      reason: input.note ?? "Application rejected.",
+    });
+
+    if (Result.isFailure(cancelledResult)) {
+      return Result.fail(cancelledResult.failure);
+    }
+
+    cancelled = cancelledResult.success;
+  }
 
   const auditEvents: ApplicationAuditEvent[] = [
     reviewAudit,
@@ -1712,7 +1751,7 @@ const sendOfferInTransaction = async (
     where: { applicationId: current.id },
   });
 
-  const issued = await issueOfferInTransaction(tx, {
+  const issuedResult = await issueOfferInTransaction(tx, {
     actorId: input.actor.userId,
     application: {
       branchId: current.branchId,
@@ -1730,6 +1769,12 @@ const sendOfferInTransaction = async (
     previousOffer,
     senderNote: trimmedOrNull(input.senderNote),
   });
+
+  if (Result.isFailure(issuedResult)) {
+    return Result.fail(issuedResult.failure);
+  }
+
+  const issued = issuedResult.success;
 
   const decodedRefreshed = await readApplication(tx, current.slug);
 
@@ -1981,7 +2026,7 @@ const reissueOfferInTransaction = async (
     });
   }
 
-  const issued = await issueOfferInTransaction(tx, {
+  const issuedResult = await issueOfferInTransaction(tx, {
     actorId: input.actor.userId,
     application: {
       branchId: current.branchId,
@@ -2004,6 +2049,12 @@ const reissueOfferInTransaction = async (
     },
     senderNote: trimmedOrNull(input.senderNote) ?? predecessor.senderNote,
   });
+
+  if (Result.isFailure(issuedResult)) {
+    return Result.fail(issuedResult.failure);
+  }
+
+  const issued = issuedResult.success;
 
   auditEvents.push({
     action: "offer.reissue",
@@ -3178,7 +3229,7 @@ const applyPostingTakedownImpl = async (
 
   const studentRecipients = postingStudentRecipients(applications);
 
-  const cancelled = await cancelFutureInterviewsWithClient(db, {
+  const cancelledResult = await cancelFutureInterviewsWithClient(db, {
     actorId: input.actorId,
     actorRole: input.actorRole,
     kind: "takedown",
@@ -3187,7 +3238,13 @@ const applyPostingTakedownImpl = async (
     reason: "The posting is no longer available.",
   });
 
-  return {
+  if (Result.isFailure(cancelledResult)) {
+    return Result.fail(cancelledResult.failure);
+  }
+
+  const cancelled = cancelledResult.success;
+
+  return Result.succeed({
     auditEvents: cancelled.auditEvents,
     cancelledInterviews: cancelled.cancellations.map((notice) => ({
       applicationId: notice.applicationId,
@@ -3204,7 +3261,7 @@ const applyPostingTakedownImpl = async (
     representativeRecipients,
     role: posting.positionTitle,
     studentRecipients,
-  };
+  });
 };
 
 const addInterviewInTransaction = async (
@@ -3694,17 +3751,27 @@ const bulkReviewApplicationsInTransaction = async (
 
   await releaseBulkOffers(tx, input, appliedOffers);
 
-  const cancelled =
-    input.status === "rejected"
-      ? await cancelFutureInterviewsWithClient(tx, {
-          actorId: input.actor.userId,
-          actorRole: input.actor.role,
-          applicationIds: successfulPlans.map((plan) => plan.record.id),
-          kind: "rejection",
-          now: input.now,
-          reason: input.reason ?? "Application rejected.",
-        })
-      : emptyInterviewCancellations();
+  let cancelled: {
+    auditEvents: readonly ApplicationAuditEvent[];
+    cancellations: readonly CancelledInterviewNotice[];
+  } = emptyInterviewCancellations();
+
+  if (input.status === "rejected") {
+    const cancelledResult = await cancelFutureInterviewsWithClient(tx, {
+      actorId: input.actor.userId,
+      actorRole: input.actor.role,
+      applicationIds: successfulPlans.map((plan) => plan.record.id),
+      kind: "rejection",
+      now: input.now,
+      reason: input.reason ?? "Application rejected.",
+    });
+
+    if (Result.isFailure(cancelledResult)) {
+      return Result.fail(cancelledResult.failure);
+    }
+
+    cancelled = cancelledResult.success;
+  }
 
   const batchId = randomUUID();
 
@@ -3881,8 +3948,9 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
     ...prismaOfferExpiryRepository,
 
     applyPostingTakedown: (input) =>
-      dbResultCall("posting_takedown", async () =>
-        Result.succeed(await applyPostingTakedownImpl(db, input))
+      dbResultCall(
+        "posting_takedown",
+        async () => await applyPostingTakedownImpl(db, input)
       ),
 
     addInterview: (input) =>
@@ -3951,6 +4019,7 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         }
 
         return Result.succeed({
+          previousInterview: outcome.success.previousInterview,
           application: application.success,
           auditEvents: outcome.success.auditEvents,
           notice: outcome.success.notice,

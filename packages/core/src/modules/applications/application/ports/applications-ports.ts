@@ -79,6 +79,9 @@ export interface CancelledInterviewNoticeFacts extends InterviewNoticeFacts {
 }
 
 export interface InterviewRoundMutationOutcome {
+  readonly previousInterview?:
+    | { durationMinutes: number; title: string | null; scheduledAt: string }
+    | undefined;
   readonly application: ApplicationDetail;
   readonly auditEvents: readonly ApplicationAuditEvent[];
   readonly notice: InterviewNoticeFacts | null;

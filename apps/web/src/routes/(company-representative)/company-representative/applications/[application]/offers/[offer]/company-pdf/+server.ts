@@ -3,8 +3,8 @@ import { error } from "@sveltejs/kit";
 
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
 import { privateDownload } from "#lib/server/ojt/private-download.server.ts";
+import { privateDocumentError } from "#lib/server/student/recruitment/shared/download.server.ts";
 
 import type { RequestHandler } from "./$types";
 
@@ -23,16 +23,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
   );
 
   if (!result.ok) {
-    const failure = diagnose(result.error);
-
-    error(
-      failure.code === "NOT_FOUND" || failure.code === "FORBIDDEN"
-        ? 404
-        : (failure.status ?? 400),
-      failure.code === "NOT_FOUND" || failure.code === "FORBIDDEN"
-        ? "Document not found."
-        : failure.message
-    );
+    privateDocumentError(result.error);
   }
 
   return privateDownload({

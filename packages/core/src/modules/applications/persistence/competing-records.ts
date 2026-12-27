@@ -178,7 +178,7 @@ export const closeCompetingRecordsFor = async (
     }
   }
 
-  const cancelled = await cancelFutureInterviewsWithClient(tx, {
+  const cancelledResult = await cancelFutureInterviewsWithClient(tx, {
     actorId: input.actorId,
     actorRole: "student",
     applicationIds: competingIds,
@@ -186,6 +186,12 @@ export const closeCompetingRecordsFor = async (
     now: input.now,
     reason: "This student is no longer available for this internship.",
   });
+
+  if (Result.isFailure(cancelledResult)) {
+    return Result.fail(cancelledResult.failure);
+  }
+
+  const cancelled = cancelledResult.success;
 
   input.events.push(...cancelled.auditEvents);
 

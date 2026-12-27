@@ -262,6 +262,53 @@ const handleFailure = (
   });
 };
 
+const prepareDelivery = Effect.fn("notifications.prepareDelivery")(
+  function* prepareDelivery(
+    queue: EmailQueueServiceContract,
+    job: EmailQueueJobRecord,
+    now: Date
+  ) {
+    if (job.idempotencyKey?.startsWith("interview-reminder:") !== true) {
+      return messageOf(job);
+    }
+
+    const address = yield* inNotificationTransaction(
+      "record_notice_delivery",
+      queue.prepareInterviewReminder(job, now)
+    );
+
+    if (address === null) {
+      return null;
+    }
+
+    return messageOf({
+      ...job,
+      payload: { ...payloadOf(job), recipientEmail: address },
+    });
+  }
+);
+
+const relayClaim = (input: {
+  dailyLimit?: number;
+  limit?: number;
+  now: Date;
+}) => {
+  const { now } = input;
+
+  const claimInput: RelayClaimDraft = {
+    excludeSubjectTypes: excludedSubjectTypes,
+    limit: Math.min(Math.max(input.limit ?? emailJobLimit, 1), emailJobLimit),
+    maxAttempts: emailMaxAttempts,
+    now,
+  };
+
+  if (input.dailyLimit !== undefined) {
+    claimInput.dailyLimit = input.dailyLimit;
+  }
+
+  return claimInput;
+};
+
 export const relayEmailJobs = Effect.fn("notifications.relayEmailJobs")(
   function* relayEmailJobs(input: {
     dailyLimit?: number;
@@ -272,20 +319,9 @@ export const relayEmailJobs = Effect.fn("notifications.relayEmailJobs")(
     const mailer = yield* NoticeMailer;
     const { now } = input;
 
-    const claimInput: RelayClaimDraft = {
-      excludeSubjectTypes: excludedSubjectTypes,
-      limit: Math.min(Math.max(input.limit ?? emailJobLimit, 1), emailJobLimit),
-      maxAttempts: emailMaxAttempts,
-      now,
-    };
-
-    if (input.dailyLimit !== undefined) {
-      claimInput.dailyLimit = input.dailyLimit;
-    }
-
     const jobs = yield* inNotificationTransaction(
       "read_notice_queue",
-      queue.claimDueJobs(claimInput)
+      queue.claimDueJobs(relayClaim(input))
     );
 
     let sent = 0;
@@ -298,7 +334,14 @@ export const relayEmailJobs = Effect.fn("notifications.relayEmailJobs")(
         continue;
       }
 
-      const prepared = messageOf(job);
+      const prepared = yield* prepareDelivery(queue, job, now);
+
+      if (prepared === null) {
+        yield* recordOutcome(queue, job, leaseExpiresAt, now, {
+          status: "completed",
+        });
+        continue;
+      }
 
       if (prepared.message === null) {
         yield* recordOutcome(queue, job, leaseExpiresAt, now, {

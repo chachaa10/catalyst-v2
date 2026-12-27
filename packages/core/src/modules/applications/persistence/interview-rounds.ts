@@ -4,6 +4,7 @@ import type {
   ApplicationStatus as DbApplicationStatus,
   Prisma,
 } from "@catalyst-v2/db/generated";
+import type { ApplicationError } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -48,11 +49,15 @@ import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Option, Result, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 export type InterviewTransactionClient = Parameters<
   Parameters<DatabaseClient["$transaction"]>[0]
 >[0];
+
+type InterviewFailure = RowDecodeError | ApplicationError;
+
+type InterviewResult<A> = Result.Result<A, InterviewFailure>;
 
 const nullableDate = Schema.NullOr(Schema.Date);
 const nullableString = Schema.NullOr(Schema.String);
@@ -169,6 +174,9 @@ type InterviewCancellationKindValue =
   | "representative";
 
 export interface InterviewMutationOutcome {
+  readonly previousInterview?:
+    | { durationMinutes: number; title: string | null; scheduledAt: string }
+    | undefined;
   readonly applicationId: string;
   readonly auditEvents: readonly ApplicationAuditEvent[];
   readonly interview: InterviewRoundSummary;
@@ -255,21 +263,23 @@ const trimmedOrNull = (value: string | null | undefined, max: number) => {
 
 const actorBigIntId = (actor: Actor) => toBigIntId(actor.userId);
 
-const requireInterviewDuration = (value: number | null | undefined) => {
+const requireInterviewDuration: (
+  value: number | null | undefined
+) => InterviewResult<number> = (value) => {
   const duration = interviewDurationValue(value);
 
-  if (duration === null) {
-    throw applicationValidationError("interview_duration_invalid");
-  }
-
-  return duration;
+  return duration === null
+    ? Result.fail(applicationValidationError("interview_duration_invalid"))
+    : Result.succeed(duration);
 };
 
-const requireFutureInterviewTime = (value: Date, now: Date) => {
-  if (Number.isNaN(value.getTime()) || value.getTime() <= now.getTime()) {
-    throw applicationValidationError("interview_time_invalid");
-  }
-};
+const requireFutureInterviewTime: (
+  value: Date,
+  now: Date
+) => InterviewResult<undefined> = (value, now) =>
+  Number.isNaN(value.getTime()) || value.getTime() <= now.getTime()
+    ? Result.fail(applicationValidationError("interview_time_invalid"))
+    : Result.succeed(undefined);
 
 const validateInterviewDetails = (input: {
   instructions?: string | null | undefined;
@@ -279,47 +289,65 @@ const validateInterviewDetails = (input: {
   videoLink?: string | null | undefined;
 }) => {
   if ((input.title?.trim().length ?? 0) > interviewTitleMaxLength) {
-    throw applicationValidationError("interview_title_too_long");
+    return Result.fail(applicationValidationError("interview_title_too_long"));
   }
 
   if (
     (input.instructions?.trim().length ?? 0) > interviewInstructionsMaxLength
   ) {
-    throw applicationValidationError("interview_instructions_too_long");
+    return Result.fail(
+      applicationValidationError("interview_instructions_too_long")
+    );
   }
 
   if ((input.location?.trim().length ?? 0) > interviewLocationMaxLength) {
-    throw applicationValidationError("interview_mode_detail_invalid");
+    return Result.fail(
+      applicationValidationError("interview_mode_detail_invalid")
+    );
   }
 
   if (
     (input.phoneContact?.trim().length ?? 0) > interviewPhoneContactMaxLength
   ) {
-    throw applicationValidationError("interview_mode_detail_invalid");
+    return Result.fail(
+      applicationValidationError("interview_mode_detail_invalid")
+    );
   }
 
   if ((input.videoLink?.trim().length ?? 0) > interviewVideoLinkMaxLength) {
-    throw applicationValidationError("interview_mode_detail_invalid");
+    return Result.fail(
+      applicationValidationError("interview_mode_detail_invalid")
+    );
   }
+
+  return Result.succeed(undefined);
 };
 
-const resolveRepresentativeCompany = async (
+const resolveRepresentativeCompany: (
   client: InterviewTransactionClient,
   actor: Actor
-) => {
+) => Promise<
+  InterviewResult<{
+    active: boolean;
+    employerUserId: bigint | null;
+    id: bigint;
+    registeredName: string;
+    slug: string;
+  }>
+> = async (client, actor) => {
   if (
     actor.role !== "company_representative" ||
     actor.scopeType !== "company" ||
     actor.scopeId === null ||
     actor.scopeId.length === 0
   ) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   const actorId = actorBigIntId(actor);
 
   if (actorId === null) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   const company = await client.company.findFirst({
@@ -333,11 +361,11 @@ const resolveRepresentativeCompany = async (
   });
 
   if (company === null) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   if (company.employerUserId === actorId) {
-    return { ...company, active: true };
+    return Result.succeed({ ...company, active: true });
   }
 
   const claim = await client.employerClaim.findFirst({
@@ -346,7 +374,7 @@ const resolveRepresentativeCompany = async (
   });
 
   if (claim !== null) {
-    return { ...company, active: true };
+    return Result.succeed({ ...company, active: true });
   }
 
   const representative = await client.companyRepresentative.findFirst({
@@ -354,21 +382,23 @@ const resolveRepresentativeCompany = async (
     where: { companyId: company.id, status: "active", userId: actorId },
   });
 
-  return { ...company, active: representative !== null };
+  return Result.succeed({ ...company, active: representative !== null });
 };
 
-const requireStudentActorId = (actor: Actor) => {
+const requireStudentActorId: (actor: Actor) => InterviewResult<bigint> = (
+  actor
+) => {
   if (actor.role !== "student") {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   const studentId = actorBigIntId(actor);
 
   if (studentId === null) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
-  return studentId;
+  return Result.succeed(studentId);
 };
 
 const applicationFactsSelect = {
@@ -436,22 +466,22 @@ interface ApplicationFactsRow {
   termsSnapshot: Prisma.JsonValue | null;
 }
 
-const readApplicationFacts = async (
+const readApplicationFacts: (
   client: InterviewTransactionClient,
   ref: string
-) => {
+) => Promise<InterviewResult<ApplicationFactsRow>> = async (client, ref) => {
   const record = await client.application.findFirst({
     select: applicationFactsSelect,
     where: slugOrIdWhere(ref),
   });
 
   if (record === null) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   const facts: ApplicationFactsRow = record;
 
-  return facts;
+  return Result.succeed(facts);
 };
 
 const factsFor = (record: ApplicationFactsRow) => {
@@ -473,24 +503,53 @@ const factsFor = (record: ApplicationFactsRow) => {
   };
 };
 
-const requireApplicationCompany = async (
+const requireApplicationCompany: (
   client: InterviewTransactionClient,
   actor: Actor,
   applicationRef: string
-) => {
-  const company = await resolveRepresentativeCompany(client, actor);
-  const record = await readApplicationFacts(client, applicationRef);
+) => Promise<
+  InterviewResult<{
+    company: {
+      active: boolean;
+      employerUserId: bigint | null;
+      id: bigint;
+      registeredName: string;
+      slug: string;
+    };
+    facts: ReturnType<typeof factsFor>;
+    record: ApplicationFactsRow;
+  }>
+> = async (client, actor, applicationRef) => {
+  const companyResult = await resolveRepresentativeCompany(client, actor);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+  const recordResult = await readApplicationFacts(client, applicationRef);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
 
   if (record.posting.companyId !== company.id) {
-    throw applicationNotFoundError("application");
+    return Result.fail(applicationNotFoundError("application"));
   }
 
   if (!company.active) {
-    requireRecruitmentUsable(record);
-    throw applicationNotFoundError("application");
+    const usable = recruitmentUsableCheck(record);
+
+    if (Result.isFailure(usable)) {
+      return Result.fail(usable.failure);
+    }
+
+    return Result.fail(applicationNotFoundError("application"));
   }
 
-  return { company, facts: factsFor(record), record };
+  return Result.succeed({ company, facts: factsFor(record), record });
 };
 
 const takedownActiveStatuses = ["taken_down", "pending_review", "returned"];
@@ -498,14 +557,18 @@ const takedownActiveStatuses = ["taken_down", "pending_review", "returned"];
 const postingTakedownActive = (status: string | null | undefined) =>
   takedownActiveStatuses.some((value) => value === status);
 
-const requireRecruitmentUsable = (record: ApplicationFactsRow) => {
+const recruitmentUsableCheck: (
+  record: ApplicationFactsRow
+) => InterviewResult<undefined> = (record) => {
   if (postingTakedownActive(record.posting.takedownStatus)) {
-    throw applicationConflictError("posting_taken_down");
+    return Result.fail(applicationConflictError("posting_taken_down"));
   }
 
   if (record.posting.company.vacantAt !== null) {
-    throw applicationConflictError("company_vacant");
+    return Result.fail(applicationConflictError("company_vacant"));
   }
+
+  return Result.succeed(undefined);
 };
 
 const interviewableStatuses: ReadonlySet<DbApplicationStatus> = new Set([
@@ -517,11 +580,14 @@ const interviewableStatuses: ReadonlySet<DbApplicationStatus> = new Set([
   "expired",
 ]);
 
-const requireInterviewableStatus = (status: DbApplicationStatus) => {
-  if (!interviewableStatuses.has(status)) {
-    throw applicationConflictError("application_interview_transition_invalid");
-  }
-};
+const interviewableStatusCheck: (
+  status: DbApplicationStatus
+) => InterviewResult<undefined> = (status) =>
+  interviewableStatuses.has(status)
+    ? Result.succeed(undefined)
+    : Result.fail(
+        applicationConflictError("application_interview_transition_invalid")
+      );
 
 const recipientsForRecord = async (
   client: InterviewTransactionClient,
@@ -569,17 +635,22 @@ export const placementRecipients = async (
     select: applicationFactsSelect,
   });
 
-  const targets = await Promise.all(
-    rows.map(async (row) => {
-      const recipients = await recipientsForRecord(client, row);
+  const targets = await Effect.runPromise(
+    Effect.forEach(
+      rows,
+      (row) =>
+        Effect.promise(async () => {
+          const recipients = await recipientsForRecord(client, row);
 
-      return recipients.map((recipient) => ({
-        applicationId: row.slug,
-        student: row.student.name,
-        role: row.posting.positionTitle,
-        recipient,
-      }));
-    })
+          return recipients.map((recipient) => ({
+            applicationId: row.slug,
+            student: row.student.name,
+            role: row.posting.positionTitle,
+            recipient,
+          }));
+        }),
+      { concurrency: "unbounded" }
+    )
   );
 
   return targets.flat();
@@ -623,10 +694,15 @@ type InterviewRoundRow = Prisma.InterviewRoundGetPayload<{
 const decodeRound = (row: InterviewRoundRow) =>
   decodeRowResult(interviewRoundRowSchema, row);
 
-const loadRound = async (
+const loadRound: (
   client: InterviewTransactionClient,
   interviewId: string
-) => {
+) => Promise<
+  InterviewResult<{
+    application: ApplicationFactsRow;
+    record: InterviewRoundRecord;
+  }>
+> = async (client, interviewId) => {
   const row = await client.interviewRound.findFirst({
     select: {
       ...roundSelect,
@@ -638,7 +714,7 @@ const loadRound = async (
   });
 
   if (row === null) {
-    throw applicationNotFoundError("interview");
+    return Result.fail(applicationNotFoundError("interview"));
   }
 
   const decoded = decodeRound(row);
@@ -849,26 +925,28 @@ export const summariesWithWarnings = async (
     };
     records: readonly InterviewRoundRecord[];
   }
-) => {
-  const summaries = await Promise.all(
-    input.records.map(async (record) => {
-      const warnings =
-        record.cancelledAt === null
-          ? await overlapWarningsForRound(client, {
-              companyId: input.application.posting.companyId,
-              durationMinutes: record.durationMinutes,
-              roundId: record.id,
-              startsAt: record.startsAt,
-              studentId: input.application.studentId,
-            })
-          : { representativeConflict: false, studentConflict: false };
+) =>
+  await Effect.runPromise(
+    Effect.forEach(
+      input.records,
+      (record) =>
+        Effect.promise(async () => {
+          const warnings =
+            record.cancelledAt === null
+              ? await overlapWarningsForRound(client, {
+                  companyId: input.application.posting.companyId,
+                  durationMinutes: record.durationMinutes,
+                  roundId: record.id,
+                  startsAt: record.startsAt,
+                  studentId: input.application.studentId,
+                })
+              : { representativeConflict: false, studentConflict: false };
 
-      return interviewSummaryOf(record, warnings);
-    })
+          return interviewSummaryOf(record, warnings);
+        }),
+      { concurrency: "unbounded" }
+    )
   );
-
-  return summaries;
-};
 
 export const primaryInterviewSummaryFor = (
   records: readonly InterviewRoundRecord[],
@@ -990,7 +1068,7 @@ const scheduleRoundReminders = async (
     })),
   ];
 
-  const jobs = [];
+  const jobs: Prisma.JobCreateManyInput[] = [];
 
   for (const lead of leadTimes) {
     for (const recipient of recipients) {
@@ -1014,40 +1092,31 @@ const scheduleRoundReminders = async (
         userId: recipient.userId,
       });
 
-      jobs.push(
-        client.job.upsert({
-          create: {
-            idempotencyKey,
-            jobType: "email_notification",
-            nextAttemptAt: lead.reminderAt,
-            payload: {
-              recipientEmail: recipient.email,
-              template,
-              variables,
-            },
-            status: "pending",
-            subjectId: input.application.id,
-            subjectSlug: input.application.slug,
-            subjectType: "application",
-          },
-          update: {
-            nextAttemptAt: lead.reminderAt,
-            payload: {
-              recipientEmail: recipient.email,
-              template,
-              variables,
-            },
-            status: "pending",
-          },
-          where: { idempotencyKey },
-        })
-      );
+      jobs.push({
+        idempotencyKey,
+        jobType: "email_notification",
+        nextAttemptAt: lead.reminderAt,
+        payload: {
+          recipientUserId: recipient.userId,
+          roundSlug: input.record.slug,
+          scheduleVersion: input.record.scheduleVersion,
+          template,
+          variables,
+        },
+        status: "pending",
+        subjectId: input.application.id,
+        subjectSlug: input.application.slug,
+        subjectType: "application",
+      });
     }
   }
 
-  await Promise.all(jobs);
+  const created = await client.job.createMany({
+    data: jobs,
+    skipDuplicates: true,
+  });
 
-  return jobs.length;
+  return created.count;
 };
 
 const auditEventOf = (input: {
@@ -1085,21 +1154,54 @@ export const scheduleInterviewRoundWithClient = async (
   }
 ) => {
   if (!interviewModes.some((mode) => mode === input.mode)) {
-    throw applicationValidationError("interview_mode_detail_invalid");
+    return Result.fail(
+      applicationValidationError("interview_mode_detail_invalid")
+    );
   }
 
-  validateInterviewDetails(input);
-  requireFutureInterviewTime(input.startsAt, input.now);
-  const durationMinutes = requireInterviewDuration(input.durationMinutes);
+  const detailCheck = validateInterviewDetails(input);
 
-  const { facts, record } = await requireApplicationCompany(
+  if (Result.isFailure(detailCheck)) {
+    return Result.fail(detailCheck.failure);
+  }
+
+  const timeCheck = requireFutureInterviewTime(input.startsAt, input.now);
+
+  if (Result.isFailure(timeCheck)) {
+    return Result.fail(timeCheck.failure);
+  }
+
+  const durationResult = requireInterviewDuration(input.durationMinutes);
+
+  if (Result.isFailure(durationResult)) {
+    return Result.fail(durationResult.failure);
+  }
+
+  const durationMinutes = durationResult.success;
+
+  const companyResult = await requireApplicationCompany(
     client,
     input.actor,
     input.applicationId
   );
 
-  requireRecruitmentUsable(record);
-  requireInterviewableStatus(record.status);
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const { facts, record } = companyResult.success;
+
+  const usable = recruitmentUsableCheck(record);
+
+  if (Result.isFailure(usable)) {
+    return Result.fail(usable.failure);
+  }
+
+  const statusCheck = interviewableStatusCheck(record.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   const actorId = actorBigIntId(input.actor);
 
@@ -1201,11 +1303,23 @@ export const scheduleInterviewRoundWithClient = async (
   } satisfies InterviewMutationOutcome);
 };
 
-const loadOwnedRepresentativeRound = async (
+const loadOwnedRepresentativeRound: (
   client: InterviewTransactionClient,
   input: { actor: Actor; interviewId: string }
-) => {
-  const company = await resolveRepresentativeCompany(client, input.actor);
+) => Promise<
+  InterviewResult<{
+    application: ApplicationFactsRow;
+    company: { id: bigint; registeredName: string; slug: string };
+    record: InterviewRoundRecord;
+  }>
+> = async (client, input) => {
+  const companyResult = await resolveRepresentativeCompany(client, input.actor);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
   const loaded = await loadRound(client, input.interviewId);
 
   if (Result.isFailure(loaded)) {
@@ -1215,12 +1329,17 @@ const loadOwnedRepresentativeRound = async (
   const { application, record } = loaded.success;
 
   if (application.posting.companyId !== company.id) {
-    throw applicationNotFoundError("interview");
+    return Result.fail(applicationNotFoundError("interview"));
   }
 
   if (!company.active) {
-    requireRecruitmentUsable(application);
-    throw applicationNotFoundError("interview");
+    const usable = recruitmentUsableCheck(application);
+
+    if (Result.isFailure(usable)) {
+      return Result.fail(usable.failure);
+    }
+
+    return Result.fail(applicationNotFoundError("interview"));
   }
 
   return Result.succeed({
@@ -1264,38 +1383,103 @@ const closeOpenRequests = async (
   return updated.count;
 };
 
-export const changeInterviewRoundWithClient = async (
-  client: InterviewTransactionClient,
-  input: {
-    actor: Actor;
-    durationMinutes?: number | null | undefined;
-    instructions?: string | null | undefined;
-    interviewId: string;
-    location?: string | null | undefined;
-    mode?: InterviewMode | undefined;
-    now: Date;
-    phoneContact?: string | null | undefined;
-    reason: string;
-    startsAt?: Date | undefined;
-    title?: string | null | undefined;
-    videoLink?: string | null | undefined;
-  }
-) => {
+interface InterviewRoundChangeInput {
+  actor: Actor;
+  durationMinutes?: number | null | undefined;
+  instructions?: string | null | undefined;
+  interviewId: string;
+  location?: string | null | undefined;
+  mode?: InterviewMode | undefined;
+  now: Date;
+  phoneContact?: string | null | undefined;
+  reason: string;
+  startsAt?: Date | undefined;
+  title?: string | null | undefined;
+  videoLink?: string | null | undefined;
+}
+
+const validateInterviewChange: (
+  input: InterviewRoundChangeInput
+) => InterviewResult<string> = (input) => {
   const reason = input.reason.trim();
 
   if (reason.length < reasonMinLength) {
-    throw applicationValidationError("reason_too_short");
+    return Result.fail(applicationValidationError("reason_too_short"));
   }
 
-  validateInterviewDetails(input);
+  const detailCheck = validateInterviewDetails(input);
+
+  if (Result.isFailure(detailCheck)) {
+    return Result.fail(detailCheck.failure);
+  }
 
   if (
     input.mode !== undefined &&
     !interviewModes.some((mode) => mode === input.mode)
   ) {
-    throw applicationValidationError("interview_mode_detail_invalid");
+    return Result.fail(
+      applicationValidationError("interview_mode_detail_invalid")
+    );
   }
 
+  return Result.succeed(reason);
+};
+
+const nextInterviewDurationFor: (
+  record: InterviewRoundRecord,
+  requestedDuration: number | null | undefined
+) => InterviewResult<number> = (record, requestedDuration) => {
+  if (requestedDuration === undefined || requestedDuration === null) {
+    return Result.succeed(record.durationMinutes);
+  }
+
+  return requireInterviewDuration(requestedDuration);
+};
+
+const interviewRoundChangeData = (
+  input: InterviewRoundChangeInput,
+  record: InterviewRoundRecord,
+  values: { durationMinutes: number; now: Date; startsAt: Date }
+) => ({
+  durationMinutes: values.durationMinutes,
+  instructions:
+    input.instructions === undefined
+      ? record.instructions
+      : trimmedOrNull(input.instructions, interviewInstructionsMaxLength),
+  location:
+    input.location === undefined
+      ? record.location
+      : trimmedOrNull(input.location, interviewLocationMaxLength),
+  mode: input.mode ?? record.mode,
+  phoneContact:
+    input.phoneContact === undefined
+      ? record.phoneContact
+      : trimmedOrNull(input.phoneContact, interviewPhoneContactMaxLength),
+  rsvpAt: null,
+  scheduleVersion: record.scheduleVersion + 1,
+  startsAt: values.startsAt,
+  title:
+    input.title === undefined
+      ? record.title
+      : trimmedOrNull(input.title, interviewTitleMaxLength),
+  updatedAt: values.now,
+  videoLink:
+    input.videoLink === undefined
+      ? record.videoLink
+      : trimmedOrNull(input.videoLink, interviewVideoLinkMaxLength),
+});
+
+export const changeInterviewRoundWithClient = async (
+  client: InterviewTransactionClient,
+  input: InterviewRoundChangeInput
+) => {
+  const changeValidation = validateInterviewChange(input);
+
+  if (Result.isFailure(changeValidation)) {
+    return Result.fail(changeValidation.failure);
+  }
+
+  const reason = changeValidation.success;
   const loaded = await loadOwnedRepresentativeRound(client, input);
 
   if (Result.isFailure(loaded)) {
@@ -1303,21 +1487,39 @@ export const changeInterviewRoundWithClient = async (
   }
 
   const { application, record } = loaded.success;
-  requireRecruitmentUsable(application);
-  requireInterviewableStatus(application.status);
+  const usable = recruitmentUsableCheck(application);
+
+  if (Result.isFailure(usable)) {
+    return Result.fail(usable.failure);
+  }
+
+  const statusCheck = interviewableStatusCheck(application.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   if (record.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   const nextStartsAt = input.startsAt ?? record.startsAt;
-  requireFutureInterviewTime(nextStartsAt, input.now);
+  const timeCheck = requireFutureInterviewTime(nextStartsAt, input.now);
 
-  const nextDuration =
-    input.durationMinutes === undefined || input.durationMinutes === null
-      ? record.durationMinutes
-      : requireInterviewDuration(input.durationMinutes);
+  if (Result.isFailure(timeCheck)) {
+    return Result.fail(timeCheck.failure);
+  }
 
+  const durationResult = nextInterviewDurationFor(
+    record,
+    input.durationMinutes
+  );
+
+  if (Result.isFailure(durationResult)) {
+    return Result.fail(durationResult.failure);
+  }
+
+  const nextDuration = durationResult.success;
   const { now } = input;
   const actorId = actorBigIntId(input.actor);
 
@@ -1330,34 +1532,11 @@ export const changeInterviewRoundWithClient = async (
   });
 
   await client.interviewRound.update({
-    data: {
+    data: interviewRoundChangeData(input, record, {
       durationMinutes: nextDuration,
-      instructions:
-        input.instructions === undefined
-          ? record.instructions
-          : trimmedOrNull(input.instructions, interviewInstructionsMaxLength),
-      location:
-        input.location === undefined
-          ? record.location
-          : trimmedOrNull(input.location, interviewLocationMaxLength),
-      mode: input.mode ?? record.mode,
-      phoneContact:
-        input.phoneContact === undefined
-          ? record.phoneContact
-          : trimmedOrNull(input.phoneContact, interviewPhoneContactMaxLength),
-      rsvpAt: null,
-      scheduleVersion: record.scheduleVersion + 1,
+      now,
       startsAt: nextStartsAt,
-      title:
-        input.title === undefined
-          ? record.title
-          : trimmedOrNull(input.title, interviewTitleMaxLength),
-      updatedAt: now,
-      videoLink:
-        input.videoLink === undefined
-          ? record.videoLink
-          : trimmedOrNull(input.videoLink, interviewVideoLinkMaxLength),
-    },
+    }),
     where: { id: record.id },
   });
 
@@ -1400,6 +1579,11 @@ export const changeInterviewRoundWithClient = async (
   });
 
   return Result.succeed({
+    previousInterview: {
+      title: record.title,
+      durationMinutes: record.durationMinutes,
+      scheduledAt: record.startsAt.toISOString(),
+    },
     applicationId: application.slug,
     auditEvents: [
       auditEventOf({
@@ -1437,7 +1621,7 @@ export const cancelInterviewRoundWithClient = async (
   const reason = input.reason.trim();
 
   if (reason.length < reasonMinLength) {
-    throw applicationValidationError("reason_too_short");
+    return Result.fail(applicationValidationError("reason_too_short"));
   }
 
   const loaded = await loadOwnedRepresentativeRound(client, input);
@@ -1449,7 +1633,7 @@ export const cancelInterviewRoundWithClient = async (
   const { application, record } = loaded.success;
 
   if (record.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   const { now } = input;
@@ -1519,39 +1703,49 @@ export const cancelInterviewRoundWithClient = async (
   } satisfies InterviewMutationOutcome);
 };
 
-const loadStudentApplicationForInterview = async (
+const loadStudentApplicationForInterview: (
   client: InterviewTransactionClient,
   input: { actor: Actor; applicationId: string }
-) => {
-  const studentId = requireStudentActorId(input.actor);
-  const record = await readApplicationFacts(client, input.applicationId);
+) => Promise<InterviewResult<ApplicationFactsRow>> = async (client, input) => {
+  const studentResult = requireStudentActorId(input.actor);
 
-  if (record.studentId !== studentId) {
-    throw applicationNotFoundError("application");
+  if (Result.isFailure(studentResult)) {
+    return Result.fail(studentResult.failure);
   }
 
-  return record;
-};
+  const recordResult = await readApplicationFacts(client, input.applicationId);
 
-const requireStudentInterviewableStatus = (status: DbApplicationStatus) => {
-  if (
-    status === "offer_accepted" ||
-    status === "rejected" ||
-    status === "withdrawn" ||
-    status === "closed"
-  ) {
-    throw applicationConflictError("application_not_active");
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
   }
+
+  const record = recordResult.success;
+
+  if (record.studentId !== studentResult.success) {
+    return Result.fail(applicationNotFoundError("application"));
+  }
+
+  return Result.succeed(record);
 };
 
-const findStudentRound = async (
+const studentInterviewableStatusCheck: (
+  status: DbApplicationStatus
+) => InterviewResult<undefined> = (status) =>
+  status === "offer_accepted" ||
+  status === "rejected" ||
+  status === "withdrawn" ||
+  status === "closed"
+    ? Result.fail(applicationConflictError("application_not_active"))
+    : Result.succeed(undefined);
+
+const findStudentRound: (
   client: InterviewTransactionClient,
   input: {
     applicationId: bigint;
     interviewId?: string | null | undefined;
     now: Date;
   }
-) => {
+) => Promise<InterviewResult<InterviewRoundRecord>> = async (client, input) => {
   if (
     input.interviewId !== undefined &&
     input.interviewId !== null &&
@@ -1566,13 +1760,13 @@ const findStudentRound = async (
     });
 
     if (row === null) {
-      throw applicationNotFoundError("interview");
+      return Result.fail(applicationNotFoundError("interview"));
     }
 
     const decoded = decodeRound(row);
 
     if (Result.isFailure(decoded)) {
-      return decoded;
+      return Result.fail(decoded.failure);
     }
 
     return Result.succeed(decoded.success);
@@ -1607,7 +1801,7 @@ const findStudentRound = async (
   });
 
   if (latest === null) {
-    throw applicationConflictError("interview_not_scheduled");
+    return Result.fail(applicationConflictError("interview_not_scheduled"));
   }
 
   const decodedLatest = decodeRound(latest);
@@ -1617,7 +1811,7 @@ const findStudentRound = async (
   }
 
   if (decodedLatest.success.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   return Result.succeed(decodedLatest.success);
@@ -1632,8 +1826,18 @@ export const confirmStudentInterviewRoundWithClient = async (
     now: Date;
   }
 ) => {
-  const record = await loadStudentApplicationForInterview(client, input);
-  requireStudentInterviewableStatus(record.status);
+  const recordResult = await loadStudentApplicationForInterview(client, input);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
+  const statusCheck = studentInterviewableStatusCheck(record.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   const roundResult = await findStudentRound(client, {
     applicationId: record.id,
@@ -1648,7 +1852,7 @@ export const confirmStudentInterviewRoundWithClient = async (
   const round = roundResult.success;
 
   if (round.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   if (round.rsvpAt !== null) {
@@ -1754,11 +1958,11 @@ const normalizedRescheduleRequestFor = (input: {
   const reason = input.reason.trim();
 
   if (reason.length < reasonMinLength) {
-    throw applicationValidationError("reason_too_short");
+    return Result.fail(applicationValidationError("reason_too_short"));
   }
 
   if (reason.length > reasonMaxLength) {
-    throw applicationValidationError("reason_too_long");
+    return Result.fail(applicationValidationError("reason_too_long"));
   }
 
   const proposedDuration =
@@ -1772,18 +1976,27 @@ const normalizedRescheduleRequestFor = (input: {
     input.proposedDurationMinutes !== null &&
     proposedDuration === null
   ) {
-    throw applicationValidationError("interview_duration_invalid");
+    return Result.fail(
+      applicationValidationError("interview_duration_invalid")
+    );
   }
 
   if (input.proposedStartsAt !== undefined && input.proposedStartsAt !== null) {
-    requireFutureInterviewTime(input.proposedStartsAt, input.now);
+    const timeCheck = requireFutureInterviewTime(
+      input.proposedStartsAt,
+      input.now
+    );
+
+    if (Result.isFailure(timeCheck)) {
+      return Result.fail(timeCheck.failure);
+    }
   }
 
-  return {
+  return Result.succeed({
     proposedDurationMinutes: proposedDuration,
     proposedStartsAt: input.proposedStartsAt ?? null,
     reason: reason.slice(0, reasonMaxLength),
-  };
+  });
 };
 
 export const requestInterviewRescheduleWithClient = async (
@@ -1798,15 +2011,30 @@ export const requestInterviewRescheduleWithClient = async (
     reason: string;
   }
 ) => {
-  const draft = normalizedRescheduleRequestFor({
+  const draftResult = normalizedRescheduleRequestFor({
     now: input.now,
     proposedDurationMinutes: input.proposedDurationMinutes,
     proposedStartsAt: input.proposedStartsAt,
     reason: input.reason,
   });
 
-  const record = await loadStudentApplicationForInterview(client, input);
-  requireStudentInterviewableStatus(record.status);
+  if (Result.isFailure(draftResult)) {
+    return Result.fail(draftResult.failure);
+  }
+
+  const draft = draftResult.success;
+  const recordResult = await loadStudentApplicationForInterview(client, input);
+
+  if (Result.isFailure(recordResult)) {
+    return Result.fail(recordResult.failure);
+  }
+
+  const record = recordResult.success;
+  const statusCheck = studentInterviewableStatusCheck(record.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   const roundResult = await findStudentRound(client, {
     applicationId: record.id,
@@ -1821,7 +2049,7 @@ export const requestInterviewRescheduleWithClient = async (
   const round = roundResult.success;
 
   if (round.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   if (
@@ -1829,10 +2057,18 @@ export const requestInterviewRescheduleWithClient = async (
       interviewRescheduleOpen(request.status)
     )
   ) {
-    throw applicationConflictError("interview_reschedule_already_requested");
+    return Result.fail(
+      applicationConflictError("interview_reschedule_already_requested")
+    );
   }
 
-  const studentId = requireStudentActorId(input.actor);
+  const studentResult = requireStudentActorId(input.actor);
+
+  if (Result.isFailure(studentResult)) {
+    return Result.fail(studentResult.failure);
+  }
+
+  const studentId = studentResult.success;
   const requestSlug = randomUUID();
 
   await client.interviewRescheduleRequest.create({
@@ -1920,10 +2156,71 @@ export const requestInterviewRescheduleWithClient = async (
   });
 };
 
-const loadRequestForDecision = async (
+const requireStudentRequestAccess: (
+  application: ApplicationFactsRow,
+  actor: Actor
+) => InterviewResult<undefined> = (application, actor) => {
+  const studentResult = requireStudentActorId(actor);
+
+  if (Result.isFailure(studentResult)) {
+    return Result.fail(studentResult.failure);
+  }
+
+  if (application.studentId !== studentResult.success) {
+    return Result.fail(
+      applicationNotFoundError("interview_reschedule_request")
+    );
+  }
+
+  return Result.succeed(undefined);
+};
+
+const requireRepresentativeRequestAccess: (
+  client: InterviewTransactionClient,
+  application: ApplicationFactsRow,
+  actor: Actor
+) => Promise<InterviewResult<undefined>> = async (
+  client,
+  application,
+  actor
+) => {
+  const companyResult = await resolveRepresentativeCompany(client, actor);
+
+  if (Result.isFailure(companyResult)) {
+    return Result.fail(companyResult.failure);
+  }
+
+  const company = companyResult.success;
+
+  if (application.posting.companyId !== company.id) {
+    return Result.fail(
+      applicationNotFoundError("interview_reschedule_request")
+    );
+  }
+
+  if (company.active) {
+    return Result.succeed(undefined);
+  }
+
+  const usable = recruitmentUsableCheck(application);
+
+  if (Result.isFailure(usable)) {
+    return Result.fail(usable.failure);
+  }
+
+  return Result.fail(applicationNotFoundError("interview_reschedule_request"));
+};
+
+const loadRequestForDecision: (
   client: InterviewTransactionClient,
   input: { actor: Actor; requestId: string; student: boolean }
-) => {
+) => Promise<
+  InterviewResult<{
+    application: ApplicationFactsRow;
+    request: InterviewRescheduleRequestRecord;
+    round: InterviewRoundRecord;
+  }>
+> = async (client, input) => {
   const request = await client.interviewRescheduleRequest.findFirst({
     select: {
       alternativeDurationMinutes: true,
@@ -1954,28 +2251,23 @@ const loadRequestForDecision = async (
   });
 
   if (request === null) {
-    throw applicationNotFoundError("interview_reschedule_request");
+    return Result.fail(
+      applicationNotFoundError("interview_reschedule_request")
+    );
   }
 
   const application: ApplicationFactsRow = request.interview.application;
 
-  if (input.student) {
-    const studentId = requireStudentActorId(input.actor);
+  const accessResult = input.student
+    ? requireStudentRequestAccess(application, input.actor)
+    : await requireRepresentativeRequestAccess(
+        client,
+        application,
+        input.actor
+      );
 
-    if (application.studentId !== studentId) {
-      throw applicationNotFoundError("interview_reschedule_request");
-    }
-  } else {
-    const company = await resolveRepresentativeCompany(client, input.actor);
-
-    if (application.posting.companyId !== company.id) {
-      throw applicationNotFoundError("interview_reschedule_request");
-    }
-
-    if (!company.active) {
-      requireRecruitmentUsable(application);
-      throw applicationNotFoundError("interview_reschedule_request");
-    }
+  if (Result.isFailure(accessResult)) {
+    return Result.fail(accessResult.failure);
   }
 
   const decodedRound = decodeRound(request.interview);
@@ -2028,19 +2320,30 @@ const approvedTargetFor = (input: {
     input.request.alternativeStartsAt;
 
   if (startsAt === null || startsAt === undefined) {
-    throw applicationValidationError("interview_time_invalid");
+    return Result.fail(applicationValidationError("interview_time_invalid"));
   }
 
-  requireFutureInterviewTime(startsAt, input.now);
+  const timeCheck = requireFutureInterviewTime(startsAt, input.now);
 
-  const duration = requireInterviewDuration(
+  if (Result.isFailure(timeCheck)) {
+    return Result.fail(timeCheck.failure);
+  }
+
+  const durationResult = requireInterviewDuration(
     input.approvedDurationMinutes ??
       input.request.proposedDurationMinutes ??
       input.request.alternativeDurationMinutes ??
       input.round.durationMinutes
   );
 
-  return { duration, startsAt };
+  if (Result.isFailure(durationResult)) {
+    return Result.fail(durationResult.failure);
+  }
+
+  return Result.succeed({
+    duration: durationResult.success,
+    startsAt,
+  });
 };
 
 const applyApprovedReschedule = async (
@@ -2059,7 +2362,13 @@ const applyApprovedReschedule = async (
     studentDecision: boolean;
   }
 ) => {
-  const target = approvedTargetFor(input);
+  const targetResult = approvedTargetFor(input);
+
+  if (Result.isFailure(targetResult)) {
+    return Result.fail(targetResult.failure);
+  }
+
+  const target = targetResult.success;
   const targetStartsAt = target.startsAt;
   const { duration } = target;
   const actorId = actorBigIntId(input.actor);
@@ -2186,17 +2495,29 @@ const proposeAlternativeWithClient = async (
     input.request.alternativeStartsAt;
 
   if (alternativeStartsAt === null || alternativeStartsAt === undefined) {
-    throw applicationValidationError("interview_alternative_time_invalid");
+    return Result.fail(
+      applicationValidationError("interview_alternative_time_invalid")
+    );
   }
 
-  requireFutureInterviewTime(alternativeStartsAt, input.now);
+  const timeCheck = requireFutureInterviewTime(alternativeStartsAt, input.now);
 
-  const duration = requireInterviewDuration(
+  if (Result.isFailure(timeCheck)) {
+    return Result.fail(timeCheck.failure);
+  }
+
+  const durationResult = requireInterviewDuration(
     input.durationMinutes ??
       input.request.proposedDurationMinutes ??
       input.request.alternativeDurationMinutes ??
       input.round.durationMinutes
   );
+
+  if (Result.isFailure(durationResult)) {
+    return Result.fail(durationResult.failure);
+  }
+
+  const duration = durationResult.success;
 
   const actorId = actorBigIntId(input.actor);
 
@@ -2272,7 +2593,7 @@ const declineRescheduleWithClient = async (
   }
 ) => {
   if ((input.decisionReason?.length ?? 0) < reasonMinLength) {
-    throw applicationValidationError("reason_too_short");
+    return Result.fail(applicationValidationError("reason_too_short"));
   }
 
   const actorId = actorBigIntId(input.actor);
@@ -2351,15 +2672,26 @@ export const decideInterviewRescheduleWithClient = async (
   }
 
   const { application, request, round } = loaded.success;
-  requireRecruitmentUsable(application);
-  requireInterviewableStatus(application.status);
+  const usable = recruitmentUsableCheck(application);
+
+  if (Result.isFailure(usable)) {
+    return Result.fail(usable.failure);
+  }
+
+  const statusCheck = interviewableStatusCheck(application.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   if (round.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   if (request.status !== "pending") {
-    throw applicationConflictError("interview_reschedule_not_pending");
+    return Result.fail(
+      applicationConflictError("interview_reschedule_not_pending")
+    );
   }
 
   if (input.decision === "approve") {
@@ -2424,18 +2756,22 @@ export const respondInterviewAlternativeWithClient = async (
   }
 
   const { application, request, round } = loaded.success;
-  requireStudentInterviewableStatus(application.status);
+  const statusCheck = studentInterviewableStatusCheck(application.status);
+
+  if (Result.isFailure(statusCheck)) {
+    return Result.fail(statusCheck.failure);
+  }
 
   if (round.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   if (
     request.status !== "alternative_proposed" ||
     request.alternativeStartsAt === null
   ) {
-    throw applicationConflictError(
-      "interview_reschedule_alternative_unavailable"
+    return Result.fail(
+      applicationConflictError("interview_reschedule_alternative_unavailable")
     );
   }
 
@@ -2510,13 +2846,14 @@ export const respondInterviewAlternativeWithClient = async (
   } satisfies InterviewDecisionOutcome);
 };
 
-const attendanceOutcomeValue = (outcome: string) => {
-  if (outcome === "completed" || outcome === "absent") {
-    return outcome;
-  }
-
-  throw applicationValidationError("interview_attendance_outcome_invalid");
-};
+const attendanceOutcomeValue: (
+  outcome: string
+) => InterviewResult<"absent" | "completed"> = (outcome) =>
+  outcome === "completed" || outcome === "absent"
+    ? Result.succeed(outcome)
+    : Result.fail(
+        applicationValidationError("interview_attendance_outcome_invalid")
+      );
 
 export const recordInterviewAttendanceWithClient = async (
   client: InterviewTransactionClient,
@@ -2528,7 +2865,13 @@ export const recordInterviewAttendanceWithClient = async (
     outcome: string;
   }
 ) => {
-  const outcome = attendanceOutcomeValue(input.outcome);
+  const outcomeResult = attendanceOutcomeValue(input.outcome);
+
+  if (Result.isFailure(outcomeResult)) {
+    return Result.fail(outcomeResult.failure);
+  }
+
+  const outcome = outcomeResult.success;
   const loaded = await loadOwnedRepresentativeRound(client, input);
 
   if (Result.isFailure(loaded)) {
@@ -2538,11 +2881,13 @@ export const recordInterviewAttendanceWithClient = async (
   const { application, record } = loaded.success;
 
   if (record.cancelledAt !== null) {
-    throw applicationConflictError("interview_cancelled");
+    return Result.fail(applicationConflictError("interview_cancelled"));
   }
 
   if (record.attendanceOutcome !== null) {
-    throw applicationConflictError("interview_attendance_already_recorded");
+    return Result.fail(
+      applicationConflictError("interview_attendance_already_recorded")
+    );
   }
 
   await client.interviewRound.update({
@@ -2603,7 +2948,7 @@ export const recordInterviewAttendanceWithClient = async (
 const interviewSummaryForRoundOnly = (record: InterviewRoundRecord) =>
   interviewSummaryOf(record);
 
-export const cancelFutureInterviewsWithClient = async (
+export const cancelFutureInterviewsWithClient: (
   client: InterviewTransactionClient,
   input: {
     actorId: string | null;
@@ -2616,17 +2961,20 @@ export const cancelFutureInterviewsWithClient = async (
     reason: string;
     studentId?: bigint | undefined;
   }
+) => Promise<InterviewResult<InterviewCancellationOutcome>> = async (
+  client,
+  input
 ) => {
   let applicationWhere: Prisma.ApplicationWhereInput = {};
 
   if (input.applicationIds !== undefined) {
     if (input.applicationIds.length === 0) {
-      return {
+      return Result.succeed({
         auditEvents: [],
         cancellations: [],
         cancelledCount: 0,
         remindersCancelled: 0,
-      };
+      });
     }
 
     applicationWhere = {
@@ -2651,15 +2999,15 @@ export const cancelFutureInterviewsWithClient = async (
   }
 
   if (Object.keys(applicationWhere).length === 0) {
-    return {
+    return Result.succeed({
       auditEvents: [],
       cancellations: [],
       cancelledCount: 0,
       remindersCancelled: 0,
-    };
+    });
   }
 
-  const rows = await client.interviewRound.findMany({
+  const affected = await client.interviewRound.findMany({
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     select: {
       ...roundSelect,
@@ -2668,48 +3016,20 @@ export const cancelFutureInterviewsWithClient = async (
     where: {
       application: applicationWhere,
       cancelledAt: null,
-      startsAt: { gt: input.now },
     },
-  });
-
-  if (rows.length === 0) {
-    return {
-      auditEvents: [],
-      cancellations: [],
-      cancelledCount: 0,
-      remindersCancelled: 0,
-    };
-  }
-
-  const decoded = Result.all(rows.map((row) => decodeRound(row)));
-
-  if (Result.isFailure(decoded)) {
-    throw decoded.failure;
-  }
-
-  const roundIds = decoded.success.map((row) => row.id);
-
-  await client.interviewRound.updateMany({
-    data: {
-      cancelKind: input.kind,
-      cancelReason: input.reason.slice(0, reasonMaxLength),
-      cancelledAt: input.now,
-      updatedAt: input.now,
-    },
-    where: { cancelledAt: null, id: { in: roundIds } },
   });
 
   await closeOpenRequests(client, {
     decidedById: input.actorId === null ? null : toBigIntId(input.actorId),
     decisionReason: input.reason.slice(0, reasonMaxLength),
-    interviewIds: roundIds,
+    interviewIds: affected.map((row) => row.id),
     now: input.now,
     status: "cancelled",
   });
 
   const applicationSlugs = [
     ...new Set(
-      rows.map((row) => {
+      affected.map((row) => {
         const application: ApplicationFactsRow = row.application;
 
         return application.slug;
@@ -2727,6 +3047,35 @@ export const cancelFutureInterviewsWithClient = async (
     },
   });
 
+  const rows = affected.filter((row) => row.startsAt > input.now);
+
+  if (rows.length === 0) {
+    return Result.succeed({
+      auditEvents: [],
+      cancellations: [],
+      cancelledCount: 0,
+      remindersCancelled: deletedReminders.count,
+    });
+  }
+
+  const decoded = Result.all(rows.map((row) => decodeRound(row)));
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const roundIds = decoded.success.map((row) => row.id);
+
+  await client.interviewRound.updateMany({
+    data: {
+      cancelKind: input.kind,
+      cancelReason: input.reason.slice(0, reasonMaxLength),
+      cancelledAt: input.now,
+      updatedAt: input.now,
+    },
+    where: { cancelledAt: null, id: { in: roundIds } },
+  });
+
   const auditEvents: ApplicationAuditEvent[] = [];
   const cancellations: CancelledInterviewNotice[] = [];
   const applicationsByCompany = new Map<bigint, ApplicationFactsRow>();
@@ -2736,17 +3085,23 @@ export const cancelFutureInterviewsWithClient = async (
     applicationsByCompany.set(application.posting.companyId, application);
   }
 
-  const recipientEntries = await Promise.all(
-    [...applicationsByCompany.entries()].map(
-      async ([companyId, application]) => {
-        const recipients = await recipientsForRecord(client, application);
-
-        return [companyId, recipients] as const;
-      }
+  const recipientEntries = await Effect.runPromise(
+    Effect.forEach(
+      [...applicationsByCompany.entries()],
+      ([companyId, application]) =>
+        Effect.promise(async () => ({
+          companyId,
+          recipients: await recipientsForRecord(client, application),
+        })),
+      { concurrency: "unbounded" }
     )
   );
 
-  const recipientsByCompany = new Map(recipientEntries);
+  const recipientsByCompany = new Map(
+    recipientEntries.map(
+      (entry) => [entry.companyId, entry.recipients] as const
+    )
+  );
 
   for (const [index, row] of rows.entries()) {
     const application: ApplicationFactsRow = row.application;
@@ -2796,10 +3151,10 @@ export const cancelFutureInterviewsWithClient = async (
     });
   }
 
-  return {
+  return Result.succeed({
     auditEvents,
     cancellations,
     cancelledCount: rows.length,
     remindersCancelled: deletedReminders.count,
-  };
+  });
 };

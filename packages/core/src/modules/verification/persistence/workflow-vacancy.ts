@@ -12,7 +12,7 @@ import type {
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import { toBigIntId } from "@core/shared/keys";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Option, Schema } from "effect";
+import { Option, Result, Schema } from "effect";
 
 const emptyOutcome = {
   auditEvents: [],
@@ -54,7 +54,7 @@ const cancelCompanyInterviews = async (
     where: { posting: { companyId: input.companyId } },
   });
 
-  const cancelled = await cancelFutureInterviewsWithClient(db, {
+  const cancelledResult = await cancelFutureInterviewsWithClient(db, {
     actorId: input.actorId === null ? null : String(input.actorId),
     actorRole: input.actorId === null ? "system" : "admin",
     companyId: input.companyId,
@@ -62,6 +62,15 @@ const cancelCompanyInterviews = async (
     now: input.now,
     reason: "The company cannot continue recruitment.",
   });
+
+  const cancelled = Result.isSuccess(cancelledResult)
+    ? cancelledResult.success
+    : {
+        auditEvents: [],
+        cancellations: [],
+        cancelledCount: 0,
+        remindersCancelled: 0,
+      };
 
   const auditEvents: AuditInput[] = cancelled.auditEvents.map((event) => ({
     action: event.action,

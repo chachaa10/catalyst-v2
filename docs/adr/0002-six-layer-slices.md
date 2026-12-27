@@ -1,6 +1,6 @@
 # ADR 0002: Six layers inside vertical slices, Effect throughout
 
-- **Status:** Accepted (architecture grilling, 2026-12-11); amended 2026-12-20 for portal transport and presentation model shape
+- **Status:** Accepted (architecture grilling, 2026-12-11); amended 2026-12-20 for portal transport and presentation model shape; amended 2026-12-27 for authenticated binary downloads
 - **Status note:** `refs/effect.md`, `docs/architecture.md`, the `routes/api`
   endpoints, the in-memory test harness, and the Playwright e2e suite named
   below have since been removed from this branch. The decisions stand. Read
@@ -41,7 +41,11 @@ per-feature Passive View and Presentation Model folders. From outside in:
 3. **Transport Boundary** — SvelteKit server loads serve portal reads and
    named form actions serve interactive portal submissions. `+server.ts`
    endpoints survive only for external/machine consumers (webhooks, Neon
-   functions, health). Remote functions stay limited to the two existing
+   functions, health) and for authenticated binary file downloads.
+   Authenticated binary downloads may use a scoped `+server.ts` GET route only
+   when it resolves the session actor, calls an authorized read use case, and
+   streams the returned file. It makes no access decision and holds no policy.
+   Remote functions stay limited to the two existing
    modules (`design-system/catalog.remote.ts` and
    `routes/terms-and-conditions/terms-acknowledgement.remote.ts`); no new
    remote function module is added while the feature is experimental. Transport does exactly three things: resolve the

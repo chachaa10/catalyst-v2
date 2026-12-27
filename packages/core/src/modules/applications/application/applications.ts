@@ -2149,7 +2149,10 @@ export const changeInterview = Effect.fn("applications.changeInterview")(
         yield* recordApplicationAudits(outcome.auditEvents, "change_interview");
         yield* queueInterviewChangedNotices(outcome.notice, "change_interview");
 
-        return outcome.application;
+        return {
+          ...outcome.application,
+          previousInterview: outcome.previousInterview,
+        };
       })
     );
   }

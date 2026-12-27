@@ -29,6 +29,7 @@
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import { formatStudentDate, formatStudentDateTime } from "#lib/features/student/format.ts";
+	import { rescheduleStatusLabel } from "#lib/features/role-home/reschedule-status.ts";
 
 	import type {
 		StudentApplicationDetail,
@@ -44,7 +45,7 @@
 		interviewModeLabel,
 		interviewStateLabel,
 		offerStatusLabel,
-		timelineKindLabel
+		timelineKindLabel,
 	} from "./view.ts";
 	import WithdrawDialog from "./withdraw-dialog.svelte";
 
@@ -194,30 +195,6 @@
 				request.status === "pending" ||
 				request.status === "alternative_proposed"
 		) ?? null;
-
-	const rescheduleStatusLabel = (status: string | undefined) => {
-		if (status === "approved") {
-			return "Approved";
-		}
-
-		if (status === "alternative_proposed") {
-			return "Alternative proposed";
-		}
-
-		if (status === "declined") {
-			return "Declined";
-		}
-
-		if (status === "withdrawn") {
-			return "Withdrawn";
-		}
-
-		if (status === "cancelled") {
-			return "Cancelled";
-		}
-
-		return "Waiting for response";
-	};
 
 	const handleAlternative: (requestId: string) => SubmitFunction =
 		(requestId) => () => {

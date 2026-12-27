@@ -21,9 +21,10 @@ import {
 import type { StudentInterviewSummary } from "@catalyst-v2/core/applications";
 import type { Actor } from "@catalyst-v2/core/identity";
 import { closePosting } from "@catalyst-v2/core/internships";
+import { NoticeMailer, relayEmailJobs } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterAll, describe, it } from "vite-plus/test";
 
@@ -383,6 +384,98 @@ const seedWorld = async (db: Database) => {
 describe("interview rounds", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("rechecks reminder recipients and drops elapsed reminders and open changes", async () => {
+    const delivered: string[] = [];
+
+    const noticeMailer = Layer.succeed(
+      NoticeMailer,
+      NoticeMailer.of({
+        send: (message) =>
+          Effect.sync(() => {
+            delivered.push(message.subject);
+          }),
+      })
+    );
+
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const world = await seedWorld(db);
+        const at = (hour: number) => isoAt(world.now, hours(hour));
+
+        const detail = await run(
+          atTime(
+            at(0),
+            scheduleInterview({
+              actor: world.repAActor,
+              applicationId: world.appA1.slug,
+              mode: "video",
+              scheduledAt: at(48),
+            })
+          )
+        );
+
+        const round = roundOf(detail);
+        await run(
+          atTime(
+            at(1),
+            requestInterviewReschedule({
+              actor: world.student1Actor,
+              applicationId: world.appA1.slug,
+              interviewId: round.id,
+              reason: "Request another time.",
+            })
+          )
+        );
+        await db.user.update({
+          where: { id: world.student1.id },
+          data: { banned: true },
+        });
+        await run(relayEmailJobs({ now: new Date(at(24)) }));
+
+        const reminders = await db.notification.findMany({
+          where: {
+            slug: { startsWith: "interview-reminder-" },
+            subjectSlug: world.appA1.slug,
+          },
+        });
+
+        assert.equal(reminders.length, 1);
+        assert.notEqual(reminders[0]?.recipientId, world.student1.id);
+        assert.equal(delivered.length, 1);
+        await db.user.update({
+          where: { id: world.student1.id },
+          data: { banned: false },
+        });
+        await run(relayEmailJobs({ now: new Date(at(49)) }));
+        assert.equal(delivered.length, 1);
+        await run(
+          atTime(
+            at(50),
+            withdrawApplication({
+              actor: world.student1Actor,
+              applicationId: world.appA1.slug,
+              reason: "Withdrawing after missed appointment.",
+            })
+          )
+        );
+
+        const savedRescheduleRequest =
+          await db.interviewRescheduleRequest.findFirstOrThrow({
+            where: { interviewId: BigInt(round.id ?? "0") },
+          });
+
+        assert.equal(savedRescheduleRequest.status, "cancelled");
+
+        const savedRound = await db.interviewRound.findUniqueOrThrow({
+          where: { id: BigInt(round.id ?? "0") },
+        });
+
+        assert.equal(savedRound.cancelledAt, null);
+      },
+      { noticeMailer }
+    );
   });
 
   it("schedules individual rounds with Philippine times, 30-minute defaults, scoped overlap warnings and reminder cutoffs", async () => {

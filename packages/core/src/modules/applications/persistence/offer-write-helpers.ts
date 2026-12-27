@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import {
-  applicationConflictError,
-  applicationValidationError,
-} from "@core/modules/applications/application/application-errors";
+import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/generated";
+import type { ApplicationError } from "@core/modules/applications/application/application-errors";
+import { applicationValidationError } from "@core/modules/applications/application/application-errors";
 import type { OfferNoticeTarget } from "@core/modules/applications/application/ports/applications-ports";
 import type { OfferTargetWarning } from "@core/modules/applications/domain/application";
 import {
@@ -11,6 +10,7 @@ import {
   offerTargetWarningFor,
 } from "@core/modules/applications/domain/offer-policy";
 import { toBigIntId } from "@core/shared/keys";
+import { Result } from "effect";
 
 import { scheduleOfferReminders } from "./offer-reminder-jobs";
 import {
@@ -53,7 +53,7 @@ const resolveCompanyPdfFile = async (
   input: { actorId: string; documentId: string | null }
 ) => {
   if (input.documentId === null || input.documentId.trim().length === 0) {
-    return null;
+    return Result.succeed(null);
   }
 
   const actorId = toBigIntId(input.actorId);
@@ -76,10 +76,10 @@ const resolveCompanyPdfFile = async (
     file.mimeType !== "application/pdf" ||
     file.scanStatus === "infected"
   ) {
-    throw applicationValidationError("offer_pdf_invalid");
+    return Result.fail(applicationValidationError("offer_pdf_invalid"));
   }
 
-  return file;
+  return Result.succeed(file);
 };
 
 const targetWarningFor = async (
@@ -159,10 +159,16 @@ const releaseOfferInputFor = async (
     terms,
   });
 
-  const companyPdf = await resolveCompanyPdfFile(tx, {
+  const companyPdfResult = await resolveCompanyPdfFile(tx, {
     actorId: input.actorId,
     documentId: input.companyPdfDocumentId,
   });
+
+  if (Result.isFailure(companyPdfResult)) {
+    return Result.fail(companyPdfResult.failure);
+  }
+
+  const companyPdf = companyPdfResult.success;
 
   const warningInput: Parameters<typeof targetWarningFor>[1] = {
     branchId: offeredBranchId,
@@ -177,7 +183,7 @@ const releaseOfferInputFor = async (
 
   const targetWarning = await targetWarningFor(tx, warningInput);
 
-  return {
+  return Result.succeed({
     appliedBranchId,
     companyPdf,
     letter,
@@ -185,13 +191,18 @@ const releaseOfferInputFor = async (
     targetWarning,
     terms,
     versionNo: (input.previousOffer?.versionNo ?? 0) + 1,
-  };
+  });
 };
+
+type ReleaseOfferDetails = Extract<
+  Awaited<ReturnType<typeof releaseOfferInputFor>>,
+  { _tag: "Success" }
+>["success"];
 
 const offerRecordDataFor = (
   input: IssueOfferInput,
   actorId: bigint,
-  details: Awaited<ReturnType<typeof releaseOfferInputFor>>
+  details: ReleaseOfferDetails
 ) => ({
   acceptedBranchId: null,
   alternateBranchConsentAt: null,
@@ -212,17 +223,42 @@ const offerRecordDataFor = (
   versionNo: details.versionNo,
 });
 
-export const issueOfferInTransaction = async (
+export interface IssueOfferOutcome {
+  mode: IssueOfferInput["mode"];
+  noticeTarget: OfferNoticeTarget;
+  offer: {
+    applicationSlug: string;
+    createdAt: Date;
+    expiresAt: Date | null;
+    previousOfferId: string | null;
+    slug: string;
+    status: DbOfferStatus;
+    targetWarning: OfferTargetWarning;
+    versionNo: number;
+  };
+  targetWarning: OfferTargetWarning;
+}
+
+export const issueOfferInTransaction: (
   tx: TransactionClient,
   input: IssueOfferInput
+) => Promise<Result.Result<IssueOfferOutcome, ApplicationError>> = async (
+  tx,
+  input
 ) => {
   const actorId = toBigIntId(input.actorId);
 
   if (actorId === null) {
-    throw applicationValidationError("employer_account_invalid");
+    return Result.fail(applicationValidationError("employer_account_invalid"));
   }
 
-  const details = await releaseOfferInputFor(tx, input);
+  const detailsResult = await releaseOfferInputFor(tx, input);
+
+  if (Result.isFailure(detailsResult)) {
+    return Result.fail(detailsResult.failure);
+  }
+
+  const details = detailsResult.success;
 
   const created = await tx.offer.create({
     data: offerRecordDataFor(input, actorId, details),
@@ -262,7 +298,7 @@ export const issueOfferInTransaction = async (
     role: input.posting.positionTitle,
   };
 
-  return {
+  return Result.succeed({
     mode: input.mode,
     noticeTarget,
     offer: {
@@ -276,64 +312,5 @@ export const issueOfferInTransaction = async (
       versionNo: created.versionNo,
     },
     targetWarning: details.targetWarning,
-  } satisfies {
-    mode: IssueOfferInput["mode"];
-    noticeTarget: OfferNoticeTarget;
-    offer: {
-      applicationSlug: string;
-      createdAt: Date;
-      expiresAt: Date | null;
-      previousOfferId: string | null;
-      slug: string;
-      status: string;
-      targetWarning: OfferTargetWarning;
-      versionNo: number;
-    };
-    targetWarning: OfferTargetWarning;
-  };
-};
-
-export const requireOfferCompanyPdf = async (
-  tx: TransactionClient,
-  input: { actorId: string; documentId: string | null; applicationId: bigint }
-) => {
-  if (input.documentId === null || input.documentId.trim().length === 0) {
-    return null;
-  }
-
-  const actorId = toBigIntId(input.actorId);
-
-  const file = await tx.file.findFirst({
-    select: {
-      id: true,
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      uploadedById: true,
-    },
-    where: slugOrIdWhere(input.documentId.trim()),
-  });
-
-  if (
-    file === null ||
-    actorId === null ||
-    file.uploadedById !== actorId ||
-    file.mimeType !== "application/pdf" ||
-    file.scanStatus === "infected"
-  ) {
-    throw applicationValidationError("offer_pdf_invalid");
-  }
-
-  return file;
-};
-
-export const assertApplicationOfferTransition = (status: string) => {
-  if (
-    status === "offer_accepted" ||
-    status === "rejected" ||
-    status === "withdrawn" ||
-    status === "closed"
-  ) {
-    throw applicationConflictError("application_offer_transition_invalid");
-  }
+  } satisfies IssueOfferOutcome);
 };
