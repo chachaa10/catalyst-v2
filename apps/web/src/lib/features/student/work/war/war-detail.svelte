@@ -430,6 +430,19 @@
 		</Alert.Root>
 	{/if}
 
+	{#if week.restProblem !== null}
+		<Alert.Root
+			class="border-state-warning-ink/30 bg-state-warning-soft text-state-warning-ink"
+		>
+			<HugeiconsIcon icon={InformationCircleIcon} aria-hidden="true" />
+			<Alert.Title>Weekly rest day needs attention</Alert.Title>
+			<Alert.Description class="text-foreground/80">
+				This full week has no qualifying rest day. Mark a Day off or No duty day before
+				your adviser records disputed hours.
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+
 	<WarDayEditor bind:saveBusy={saveBusy} bind:values={values} {form} {week} />
 
 	<WarSubmissionPanel bind:submitBusy={submitBusy} {dirty} {form} {week} />

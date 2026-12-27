@@ -155,18 +155,61 @@ export const readWarDetail = async (input: {
 };
 
 const daysFromForm = (formData: FormData) => {
-  const days: { accomplishments: string; workDate: string }[] = [];
+  type DraftStatus = "worked" | "absent" | "no_duty" | "day_off";
+
+  interface DraftDay {
+    accomplishments: string;
+    status?: DraftStatus;
+    workDate: string;
+  }
+
+  const statuses: readonly DraftStatus[] = [
+    "worked",
+    "absent",
+    "no_duty",
+    "day_off",
+  ];
+
+  const rows = new Map<string, DraftDay>();
+
+  const entryFor = (workDate: string) => {
+    const existing = rows.get(workDate);
+
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    const created: DraftDay = {
+      accomplishments: "",
+      workDate,
+    };
+
+    rows.set(workDate, created);
+
+    return created;
+  };
 
   for (const [key, value] of formData.entries()) {
-    if (key.startsWith("accomplishment_") && !(value instanceof File)) {
-      days.push({
-        accomplishments: value,
-        workDate: key.slice("accomplishment_".length),
-      });
+    if (value instanceof File) {
+      continue;
+    }
+
+    if (key.startsWith("accomplishment_")) {
+      entryFor(key.slice("accomplishment_".length)).accomplishments = value;
+    }
+
+    if (key.startsWith("status_")) {
+      const status = value.trim();
+
+      const parsedStatus = statuses.find((candidate) => candidate === status);
+
+      if (parsedStatus !== undefined) {
+        entryFor(key.slice("status_".length)).status = parsedStatus;
+      }
     }
   }
 
-  return days;
+  return [...rows.values()];
 };
 
 const saveConsequenceTitle = (result: StudentWarSaveResult) => {

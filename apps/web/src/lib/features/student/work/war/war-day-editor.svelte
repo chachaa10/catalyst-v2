@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import { enhance } from "$app/forms";
@@ -11,6 +12,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { Spinner } from "#lib/components/ui/spinner/index.js";
 	import { Textarea } from "#lib/components/ui/textarea/index.js";
 	import { formatStudentDate } from "#lib/features/student/format.ts";
@@ -35,6 +37,45 @@
 
 	const workedDays = $derived(week.days.filter((day) => day.worked));
 	const saved = $derived(form?.saved);
+
+	const statusOptions = [
+		{ label: "Not set", value: "" },
+		{ label: "Worked", value: "worked" },
+		{ label: "Absent", value: "absent" },
+		{ label: "No duty", value: "no_duty" },
+		{ label: "Day off", value: "day_off" },
+	];
+
+	const initialStatuses = (current: StudentWarWeekReady) =>
+		Object.fromEntries(
+			current.days.map((day) => [day.date, day.dayStatus ?? ""])
+		);
+
+	let statusValues = $state<Record<string, string>>(
+		untrack(() => initialStatuses(week))
+	);
+
+	let lastStatusKey = $state(
+		untrack(
+			() =>
+				`${week.weekStart}|${week.status}|${week.days
+					.map((day) => `${day.date}:${day.dayStatus ?? ""}`)
+					.join(",")}`
+		)
+	);
+
+	const statusKey = $derived(
+		`${week.weekStart}|${week.status}|${week.days
+			.map((day) => `${day.date}:${day.dayStatus ?? ""}`)
+			.join(",")}`
+	);
+
+	$effect(() => {
+		if (statusKey !== lastStatusKey) {
+			lastStatusKey = statusKey;
+			statusValues = initialStatuses(week);
+		}
+	});
 
 	const saveError = $derived(
 		form?.intent === "save" && form.error !== undefined ? form.error : undefined
@@ -185,6 +226,35 @@
 						{/each}
 					</div>
 				{/if}
+
+				<fieldset class="flex flex-col gap-3 rounded-lg border border-border p-4">
+					<legend class="px-1 text-sm font-semibold text-foreground">
+						Daily attendance markers
+					</legend>
+					<p class="text-xs text-muted-foreground">
+						Each full week needs one Day off or No duty day. Blank and Absent days do not
+						qualify. Partial first and last weeks skip this rule.
+					</p>
+					<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{#each week.days as day (day.date)}
+							{@const selectId = `day-status-${day.date}`}
+							<Field.Field>
+								<Field.FieldLabel for={selectId}>{dayLabel(day.date)}</Field.FieldLabel>
+								<NativeSelect.Root
+									id={selectId}
+									name={`status_${day.date}`}
+									bind:value={statusValues[day.date]}
+								>
+									{#each statusOptions as option (option.value)}
+										<NativeSelect.Option value={option.value}>
+											{option.label}
+										</NativeSelect.Option>
+									{/each}
+								</NativeSelect.Root>
+							</Field.Field>
+						{/each}
+					</div>
+				</fieldset>
 
 				<div class="flex flex-wrap items-center gap-2">
 					<Button

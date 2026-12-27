@@ -8,13 +8,13 @@ const addDays = (iso: string, days: number) =>
   isoDate(new Date(parseIsoDate(iso).getTime() + days * dayInMs));
 
 const weekdayLabels = [
+  "Sunday",
   "Monday",
   "Tuesday",
   "Wednesday",
   "Thursday",
   "Friday",
   "Saturday",
-  "Sunday",
 ] as const;
 
 export const weekDays = (weekStart: string) =>
@@ -23,14 +23,18 @@ export const weekDays = (weekStart: string) =>
     label,
   }));
 
-export const mondayOf = (value: string) => {
+export const weekStartOf = (value: string) => {
   const date = parseIsoDate(value);
-  const offset = (date.getUTCDay() + 6) % 7;
+  const offset = date.getUTCDay();
 
   return addDays(value, -offset);
 };
 
-export const nextMonday = (value: string) => addDays(mondayOf(value), 7);
+export const mondayOf = weekStartOf;
+
+export const nextWeek = (value: string) => addDays(weekStartOf(value), 7);
+
+export const nextMonday = nextWeek;
 
 export const todayIso = (now = new Date()) => isoDate(now);
 

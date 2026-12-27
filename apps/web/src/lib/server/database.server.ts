@@ -69,9 +69,12 @@ const databaseKeys = [
   "job",
   "notification",
   "offer",
+  "overtimeAuthorization",
   "permissionGrant",
   "placement",
   "placementChangeRequest",
+  "placementHold",
+  "placementMoaCoverage",
   "policyAcceptance",
   "policyDocument",
   "posting",
@@ -107,6 +110,7 @@ const databaseKeys = [
   "verificationEvent",
   "verificationRequest",
   "weeklyReport",
+  "weeklyReportVersion",
 ] as const satisfies readonly (keyof Database)[];
 
 const databaseKeySet = new Set<PropertyKey>(databaseKeys);

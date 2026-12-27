@@ -35,7 +35,7 @@
 			<div class="min-w-0">
 				<Card.Title class="text-lg">Authorized weeks</Card.Title>
 				<Card.Description>
-					Weeks count from your official start on Monday. Time totals come from your time
+					Weeks run Sunday through Saturday from your official start. Time totals come from your time
 					records, and credited minutes appear only after your adviser approves the week.
 				</Card.Description>
 			</div>

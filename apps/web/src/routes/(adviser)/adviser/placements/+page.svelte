@@ -1,0 +1,90 @@
+<script lang="ts">
+	import { Button } from "#lib/components/ui/button/index.js";
+	import * as Card from "#lib/components/ui/card/index.js";
+	import * as Table from "#lib/components/ui/table/index.js";
+
+	import type { PageData } from "./$types";
+
+	let { data }: { data: PageData } = $props();
+
+	const hours = (minutes: number | null) =>
+		minutes === null
+			? "—"
+			: `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+</script>
+
+<svelte:head>
+	<title>Placements and work records · OJT Adviser · Catalyst</title>
+</svelte:head>
+
+<div class="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
+	<div class="flex flex-wrap items-start justify-between gap-3">
+		<div>
+			<h1 class="text-2xl font-semibold">Students and work records</h1>
+			<p class="mt-1 text-sm text-muted-foreground">
+				Assigned placements, MOA coverage, formal holds, overtime and credit summaries.
+			</p>
+		</div>
+		<Button href="/adviser/war">Open weekly report queue</Button>
+	</div>
+
+	{#if data.error}
+		<p role="alert" class="rounded-md border border-destructive/40 p-3 text-sm">
+			{data.error}
+		</p>
+	{:else if data.rows.length === 0}
+		<Card.Root>
+			<Card.Content class="py-6 text-sm text-muted-foreground">
+				No students are assigned to your programs yet.
+			</Card.Content>
+		</Card.Root>
+	{:else}
+		<Card.Root>
+			<Card.Content class="p-0">
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head class="ps-4">Student</Table.Head>
+							<Table.Head>Company</Table.Head>
+							<Table.Head>Official start</Table.Head>
+							<Table.Head class="text-right">Official credit</Table.Head>
+							<Table.Head class="text-right">Remaining</Table.Head>
+							<Table.Head class="text-right">Pending overtime</Table.Head>
+							<Table.Head class="pe-4 text-right">Actions</Table.Head>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each data.rows as row (row.slug)}
+							<Table.Row>
+								<Table.Cell class="ps-4">
+									<p class="font-medium">{row.studentName}</p>
+									<p class="text-xs text-muted-foreground">{row.status}</p>
+								</Table.Cell>
+								<Table.Cell>{row.companyName}</Table.Cell>
+								<Table.Cell>{row.officialStartDate ?? "Not set"}</Table.Cell>
+								<Table.Cell class="text-right tabular-nums">
+									{hours(row.officialMinutes)}
+								</Table.Cell>
+								<Table.Cell class="text-right tabular-nums">
+									{hours(row.remainingMinutes)}
+								</Table.Cell>
+								<Table.Cell class="text-right tabular-nums">
+									{row.pendingOvertimeMinutes} min
+								</Table.Cell>
+								<Table.Cell class="pe-4 text-right">
+									<Button
+										href={`/adviser/placements/${row.slug}`}
+										size="sm"
+										variant="outline"
+									>
+										Open workspace
+									</Button>
+								</Table.Cell>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			</Card.Content>
+		</Card.Root>
+	{/if}
+</div>
