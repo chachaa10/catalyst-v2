@@ -349,3 +349,5 @@ export type {
   VerifiedCompanyOption,
   WithdrawInput,
 } from "./domain/external-registration";
+
+export type { InternalPlacement } from "./persistence/internal-confirmation";

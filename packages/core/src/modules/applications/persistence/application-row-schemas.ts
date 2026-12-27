@@ -490,6 +490,7 @@ export const studentOfferRecordSchema = Schema.Struct({
       })
     ),
     branchId: Schema.NullOr(Schema.BigInt),
+    enrollmentId: Schema.NullOr(Schema.BigInt),
     id: Schema.BigInt,
     posting: studentPostingRecordSchema,
     slug: Schema.String,

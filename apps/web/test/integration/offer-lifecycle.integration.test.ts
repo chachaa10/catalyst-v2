@@ -15,16 +15,21 @@ import {
   withdrawOffer,
 } from "@catalyst-v2/core/applications";
 import type { Actor } from "@catalyst-v2/core/identity";
+import { createAppLayer } from "@catalyst-v2/core/layers";
+import { createExternalRegistrationService } from "@catalyst-v2/core/placements";
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
+import { createPrismaClient } from "@db/index";
+import { ManagedRuntime, Effect } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
+import { testDatabaseUrl } from "./env";
 import {
   closeTestDatabase,
   outcomeOf,
   seedAdmin,
   withTestDatabase,
 } from "./harness";
+import { truncateTestDatabase } from "./truncate";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -345,6 +350,304 @@ describe("internship offer lifecycle", () => {
   afterAll(async () => {
     await closeTestDatabase();
   });
+
+  it.each(["external", "internal"] as const)(
+    "confirms only the %s winner and preserves the loser on retry",
+    async (winner) => {
+      const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
+      const runtime = ManagedRuntime.make(createAppLayer(db));
+      const run = runtime.runPromise;
+
+      try {
+        await truncateTestDatabase(db);
+        const world = await seedOfferWorld(db);
+        const { actor, user } = studentAt(world, 0);
+        const application = applicationAt(world, 0);
+
+        const adviser = await db.user.create({
+          data: {
+            email: "assigned@offer.test",
+            givenName: "Assigned",
+            institutionId: BigInt(world.institutionId),
+            name: "Assigned Adviser",
+            role: "adviser",
+            slug: "assigned",
+            status: "active",
+            surname: "Adviser",
+          },
+        });
+
+        await db.adviserAssignment.create({
+          data: {
+            adviserId: adviser.id,
+            assignedById: BigInt(world.adminActor.userId),
+            programId: world.program.id,
+            sectionId: world.section.id,
+            slug: "assigned-section",
+            termId: world.term.id,
+          },
+        });
+
+        const proof = await db.file.create({
+          data: {
+            mimeType: "application/pdf",
+            originalFilename: "acceptance.pdf",
+            scanStatus: "clean",
+            sizeBytes: 2048n,
+            slug: "acceptance",
+            storageKey: "files/acceptance",
+            uploadedById: user.id,
+          },
+        });
+
+        const request = await db.externalPlacementRequest.create({
+          data: {
+            slug: "external-review",
+            studentId: user.id,
+            enrollmentId: application.enrollmentId,
+            companyId: world.company.id,
+            companyReviewStatus: "not_required",
+            positionTitle: "External intern",
+            supervisorName: "Supervisor",
+            supervisorContact: "supervisor@offer.test",
+            workLocation: "Manila",
+            schedule: "Weekdays",
+            proofOfAcceptanceFileId: proof.id,
+            status: "submitted",
+            submittedAt: new Date(),
+          },
+        });
+
+        const service = createExternalRegistrationService();
+
+        const reviewer = actorOf(
+          adviser,
+          "adviser",
+          world.institutionId,
+          "institution"
+        );
+
+        const other = { ...reviewer, userId: world.adminActor.userId };
+        assert.deepEqual(await run(service.reviews(other)), []);
+        await assert.rejects(run(service.reviewProof(other, request.slug)));
+        await assert.rejects(
+          run(service.approveRequest({ actor: other, requestId: request.slug }))
+        );
+        const reviews = await run(service.reviews(reviewer));
+        const evidence = await run(service.reviewProof(reviewer, request.slug));
+        assert.equal(reviews[0]?.slug, request.slug);
+        assert.equal(evidence.fileName, proof.originalFilename);
+        await run(
+          service.approveRequest({ actor: reviewer, requestId: request.slug })
+        );
+
+        const issued = await run(
+          sendOffer({
+            actor: world.representativeActor,
+            applicationId: application.slug,
+            branchId: String(world.manilaBranch.id),
+          })
+        );
+
+        const external = async () =>
+          await run(
+            service.confirmPlacement({
+              actor,
+              requestId: request.slug,
+              acknowledged: true,
+            })
+          );
+
+        const internal = async () =>
+          await run(
+            respondToOffer({
+              actor,
+              offerId: issued.offer.id,
+              response: "accept",
+              acknowledged: true,
+            })
+          );
+
+        const [win, lose] =
+          winner === "external"
+            ? ([external, internal] as const)
+            : ([internal, external] as const);
+
+        await db.programCohortSettings.create({
+          data: {
+            slug: "locked-target",
+            programId: world.program.id,
+            termId: world.term.id,
+            requiredHours: 450,
+            pefThresholdHours: 430,
+            lockedAt: new Date(),
+            createdById: BigInt(world.adminActor.userId),
+          },
+        });
+        await db.$executeRaw`ALTER TABLE notifications ADD CONSTRAINT reject_confirmation CHECK (subject_type <> 'placement')`;
+
+        try {
+          await assert.rejects(win());
+          assert.equal(await db.placement.count(), 0);
+          assert.equal(
+            await db.offer.count({ where: { status: "pending" } }),
+            1
+          );
+          assert.equal(
+            await db.externalPlacementRequest.count({
+              where: { status: "approved" },
+            }),
+            1
+          );
+          assert.equal(
+            await db.auditLog.count({
+              where: { action: { in: ["offer.accept", "external.confirm"] } },
+            }),
+            0
+          );
+        } finally {
+          await db.$executeRaw`ALTER TABLE notifications DROP CONSTRAINT reject_confirmation`;
+        }
+
+        const [winningResponse, losingResponse] = await db.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT id FROM users WHERE id=${user.id} FOR UPDATE`;
+
+            const waitForLocks: (
+              count: number,
+              attempt?: number
+            ) => Promise<void> = async (count: number, attempt = 0) => {
+              if (attempt >= 500) {
+                assert.fail("Confirmation did not reach the student lock");
+              }
+
+              const [row] = await tx.$queryRaw<
+                { blocked: bigint }[]
+              >`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%users%FOR UPDATE%'`;
+
+              if (Number(row?.blocked) >= count) {
+                return;
+              }
+
+              await tx.$queryRaw`SELECT 1 FROM pg_stat_clear_snapshot()`;
+
+              await waitForLocks(count, attempt + 1);
+            };
+
+            const first = win();
+            await waitForLocks(1);
+
+            const second = lose()
+              .then(() => false)
+              .catch(() => true);
+
+            await waitForLocks(2);
+
+            return [first, second] as const;
+          }
+        );
+
+        await winningResponse;
+        assert.equal(await losingResponse, true);
+        await assert.rejects(lose());
+        await assert.rejects(win());
+
+        const placements = await db.placement.findMany({
+          where: { studentId: user.id },
+        });
+
+        assert.equal(placements.length, 1);
+        assert.equal(placements[0]?.source, winner);
+        assert.equal(placements[0]?.requiredHoursSnapshot, 450);
+
+        const notice = await db.notification.findFirstOrThrow({
+          where: { subjectType: "placement", recipientId: user.id },
+        });
+
+        assert.equal(
+          await db.job.count({
+            where: { subjectSlug: notice.slug, jobType: "email_notification" },
+          }),
+          1
+        );
+
+        const companyNotice = await db.notification.findFirstOrThrow({
+          where: {
+            subjectSlug: application.slug,
+            recipientId: world.representative.id,
+            title:
+              winner === "external" ? "Application closed" : "Offer accepted",
+          },
+        });
+
+        if (winner === "external") {
+          assert.equal(
+            companyNotice.body,
+            "This student is no longer available for this internship."
+          );
+        }
+
+        assert.equal(placements[0]?.officialStartDate, null);
+        assert.equal(placements[0]?.deployedAt, null);
+        assert.equal(placements[0]?.carryOverMinutes, 0);
+
+        const resolved = await db.offer.findUniqueOrThrow({
+          where: { slug: issued.offer.id },
+        });
+
+        assert.equal(
+          resolved.status,
+          winner === "external" ? "withdrawn" : "accepted"
+        );
+
+        if (winner === "external") {
+          assert.equal(
+            resolved.withdrawnReason,
+            "This student is no longer available for this internship."
+          );
+        }
+
+        assert.equal(placements[0]?.status, "pending_requirements");
+        assert.equal(placements[0]?.enrollmentId, application.enrollmentId);
+
+        const finalRequest =
+          await db.externalPlacementRequest.findUniqueOrThrow({
+            where: { id: request.id },
+          });
+
+        assert.equal(
+          finalRequest.status,
+          winner === "external" ? "confirmed" : "withdrawn"
+        );
+        assert.equal(
+          await db.job.count({
+            where: {
+              jobType: "offer_reminder",
+              subjectSlug: issued.offer.id,
+              status: "pending",
+            },
+          }),
+          0
+        );
+        assert.equal(
+          await db.auditLog.count({
+            where: { action: { in: ["offer.accept", "external.confirm"] } },
+          }),
+          1
+        );
+        assert.equal(
+          await db.notification.count({
+            where: { subjectSlug: placements[0]?.slug ?? "" },
+          }),
+          1
+        );
+      } finally {
+        await runtime.dispose();
+        await truncateTestDatabase(db);
+        await db.$disconnect();
+      }
+    }
+  );
 
   it("issues one pending offer per application with snapshot, letter, alternate branch, target warning, PDF and comparison", async () => {
     await withTestDatabase(async ({ db, run }) => {

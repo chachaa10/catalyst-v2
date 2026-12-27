@@ -628,6 +628,7 @@
 						<p class="mt-1 text-sm text-muted-foreground">
 							Confirming creates one external placement, closes competing applications,
 							withdraws pending offers and closes other outstanding external requests.
+							Upcoming interviews to cancel · {request.competingApplications.flatMap((item) => item.interviews).length}.
 							This affects {request.competingApplications.length}
 							{request.competingApplications.length === 1
 								? "application"
@@ -644,7 +645,7 @@
 								{#each request.competingApplications as application (application.slug)}
 									<li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2">
 										<span>
-											{application.companyName} · {application.positionTitle}
+											{application.companyName} · {application.positionTitle}{#each application.interviews as date (date)}<span class="block">Interview cancelled on confirmation · {formatStudentDateTime(date)}</span>{/each}
 										</span>
 										<StatusBadge
 											label={application.status.replaceAll("_", " ")}

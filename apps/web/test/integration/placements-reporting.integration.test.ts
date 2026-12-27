@@ -1,6 +1,7 @@
 import { archiveTerm, createTerm } from "@catalyst-v2/core/academics";
 import { expireOffers } from "@catalyst-v2/core/applications";
 import { auditForTarget, listAudit } from "@catalyst-v2/core/audit";
+import { authorizeStoredFileDownload } from "@catalyst-v2/core/documents";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   NoticeMailer,
@@ -449,30 +450,87 @@ describe("placements through the placements facade", () => {
         scopeId: "acme",
       };
 
-      const read = async () => ({
-        list: await run(listPlacements({ actor, search: "" })),
-        search: await run(listPlacements({ actor, search: "Private" })),
+      const read = async (viewer = actor) => ({
+        proof: await run(
+          authorizeStoredFileDownload({
+            actor: viewer,
+            grantRole: viewer.role,
+            grantUserId: viewer.userId,
+            storageKey: file.storageKey,
+          })
+        ),
+        list: await run(listPlacements({ actor: viewer, search: "" })),
+        search: await run(listPlacements({ actor: viewer, search: "Private" })),
         direct: await run(
-          outcomeOf(getPlacement({ actor, placementId: placement.slug }))
+          outcomeOf(
+            getPlacement({ actor: viewer, placementId: placement.slug })
+          )
         ),
       });
 
       const hidden = {
+        proof: "not_found",
         list: [],
         search: [],
         direct: { code: "NOT_FOUND", message: "Placement not found." },
       };
 
-      await expect(read()).resolves.toStrictEqual(hidden);
+      const beforeClaim = await read();
       await db.company.update({
         where: { id: base.companyId },
         data: { employerUserId: rep.id },
       });
-      await expect(read()).resolves.toStrictEqual(hidden);
-      const detail = await run(getCompany({ actor, companyId: "acme" }));
+      const afterClaim = await read();
+      const claimedList = await run(listCompanyPlacements({ actor }));
+
+      const successor = await makeUser(db, base, {
+        name: "Replacement",
+        slug: "replacement",
+        email: "replacement@example.org",
+        role: "company_representative",
+      });
+
+      await db.company.update({
+        where: { id: base.companyId },
+        data: { employerUserId: successor.id },
+      });
+
+      const replacement = {
+        ...actor,
+        userId: String(successor.id),
+        assignmentId: successor.slug,
+      };
+
+      const afterReplacement = await read(replacement);
+      const former = await read();
+      expect([beforeClaim, afterClaim, afterReplacement, former]).toStrictEqual(
+        [hidden, hidden, hidden, hidden]
+      );
+      await expect(
+        run(
+          outcomeOf(
+            exportReport({
+              actor: replacement,
+              filter: {},
+              slug: "student-progress",
+              now: new Date(),
+            })
+          )
+        )
+      ).resolves.toMatchObject({ code: "FORBIDDEN" });
+
+      const detail = await run(
+        getCompany({ actor: replacement, companyId: "acme" })
+      );
+
       const listed = await run(listCompanies({ actor, search: "Acme" }));
-      const companyPlacements = await run(listCompanyPlacements({ actor }));
+
+      const companyPlacements = await run(
+        listCompanyPlacements({ actor: replacement })
+      );
+
       expect({
+        claimedList,
         activePlacements: detail.activePlacements,
         companyPlacements: companyPlacements.map((row) => row.id),
         listed: listed.map((row) => ({
@@ -480,6 +538,7 @@ describe("placements through the placements facade", () => {
           id: row.id,
         })),
       }).toStrictEqual({
+        claimedList: [],
         activePlacements: 0,
         companyPlacements: [],
         listed: [{ activePlacements: 0, id: "acme" }],

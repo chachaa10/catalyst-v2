@@ -3,6 +3,8 @@ import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 
 import type {
+  ApplicationAuditEvent,
+  CancelledInterviewNoticeFacts,
   ExpiredOfferRecord,
   OfferExtensionMutationOutcome,
   OfferGateFacts,
@@ -67,6 +69,25 @@ export interface OfferManagementPortContract {
     reason?: string | null;
     requestedUntil: Date;
   }) => ApplicationsRepositoryEffect<OfferExtensionMutationOutcome>;
+  readonly placementRecipients: (
+    slugs: readonly string[]
+  ) => ApplicationsRepositoryEffect<
+    readonly {
+      applicationId: string;
+      student: string;
+      role: string;
+      recipient: { userId: string; email: string };
+    }[]
+  >;
+  readonly closeRecruitment: (input: {
+    studentId: bigint;
+    now: Date;
+  }) => ApplicationsRepositoryEffect<{
+    auditEvents: ApplicationAuditEvent[];
+    interviewNotices: readonly CancelledInterviewNoticeFacts[];
+    closedApplicationSlugs: string[];
+    withdrawnOfferSlugs: string[];
+  }>;
   readonly respondOffer: (input: {
     acknowledged?: boolean;
     actor: Actor;

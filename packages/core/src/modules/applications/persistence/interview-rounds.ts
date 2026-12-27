@@ -560,6 +560,31 @@ const recipientsForRecord = async (
   );
 };
 
+export const placementRecipients = async (
+  client: InterviewTransactionClient,
+  slugs: readonly string[]
+) => {
+  const rows = await client.application.findMany({
+    where: { slug: { in: [...slugs] } },
+    select: applicationFactsSelect,
+  });
+
+  const targets = await Promise.all(
+    rows.map(async (row) => {
+      const recipients = await recipientsForRecord(client, row);
+
+      return recipients.map((recipient) => ({
+        applicationId: row.slug,
+        student: row.student.name,
+        role: row.posting.positionTitle,
+        recipient,
+      }));
+    })
+  );
+
+  return targets.flat();
+};
+
 const noticeFactsFor = async (
   client: InterviewTransactionClient,
   input: {

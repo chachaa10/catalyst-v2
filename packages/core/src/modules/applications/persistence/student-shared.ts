@@ -81,14 +81,7 @@ export const ongoingPlacementStatuses = [
   "pending_completion_review",
 ] as const;
 
-export const ongoingApplicationStatuses: DbApplicationStatus[] = [
-  "submitted",
-  "under_review",
-  "shortlisted",
-  "offered",
-  "offer_declined",
-  "expired",
-];
+export { ongoingApplicationStatuses } from "./competing-records";
 
 export const applicationDocumentUploadTypes = [
   "endorsement_letter",
@@ -303,6 +296,7 @@ export const studentOfferWithPostingSelect = {
         select: { id: true, location: { select: { address: true } } },
       },
       branchId: true,
+      enrollmentId: true,
       id: true,
       slug: true,
       status: true,
@@ -491,12 +485,18 @@ export type EnrollmentRecord = Prisma.EnrollmentGetPayload<{
 
 export const activeEnrollmentFor = async (
   client: TransactionClient,
-  studentId: bigint
+  studentId: bigint,
+  enrollmentId?: bigint | null
 ) => {
   const record = await client.enrollment.findFirst({
     orderBy: { enrolledAt: "desc" },
     select: enrollmentDisplaySelect,
-    where: { status: "enrolled", studentId, term: { status: "active" } },
+    where: {
+      id: enrollmentId ?? { gt: 0n },
+      status: "enrolled",
+      studentId,
+      term: { status: "active" },
+    },
   });
 
   return record === null

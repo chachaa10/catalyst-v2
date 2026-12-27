@@ -666,6 +666,7 @@ export interface OfferAcceptancePreview {
   blockedReasons: string[];
   canAccept: boolean;
   competingApplications: {
+    interviews: readonly string[];
     companyName: string;
     role: string;
     slug: string;

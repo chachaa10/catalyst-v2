@@ -1,4 +1,9 @@
-import { readAdviserQueue } from "@catalyst-v2/core/placements";
+import {
+  createExternalRegistrationService,
+  readAdviserQueue,
+} from "@catalyst-v2/core/placements";
+import { fail } from "@sveltejs/kit";
+import { Schema, Result } from "effect";
 
 import {
   loadRoleHome,
@@ -6,7 +11,9 @@ import {
 } from "#lib/features/role-home/role-home.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
+
+const registration = createExternalRegistrationService();
 
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
@@ -35,5 +42,36 @@ export const load = (async ({ locals }) => {
     (queue) => queue.counts.war === 0 && queue.counts.narratives === 0
   );
 
-  return { account, summary };
+  const reviews = await runServerEffect(registration.reviews(actor));
+
+  return { account, summary, reviews: reviews.ok ? reviews.value : null };
 }) satisfies PageServerLoad;
+
+export const actions = {
+  approveExternal: async ({ locals, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "adviser");
+
+    const body = await request.formData();
+
+    const decoded = Schema.decodeUnknownResult(Schema.NonEmptyString)(
+      body.get("requestId")
+    );
+
+    if (Result.isFailure(decoded)) {
+      return fail(400, { message: "Choose a request to review." });
+    }
+
+    const result = await runServerEffect(
+      registration.approveRequest({ actor, requestId: decoded.success })
+    );
+
+    if (!result.ok) {
+      return fail(409, {
+        message:
+          "This request could not be approved. Refresh the review queue and check the evidence.",
+      });
+    }
+
+    return { approved: result.value };
+  },
+} satisfies Actions;

@@ -17,6 +17,7 @@ import type {
   AuditMetadata,
   AuditOutcome,
 } from "@core/modules/audit/audit.public";
+import type { InternalPlacement } from "@core/modules/placements/placements.public";
 import type { Actor } from "@core/shared/actor";
 
 export interface ApplicationAuditEvent {
@@ -206,6 +207,7 @@ export interface OfferResponseValue {
 }
 
 export interface OfferResponseOutcome extends OfferResponseValue {
+  readonly placement: InternalPlacement | null;
   readonly auditEvents: readonly ApplicationAuditEvent[];
   readonly interviewNotices?: readonly CancelledInterviewNoticeFacts[];
 }

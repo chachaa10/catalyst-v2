@@ -100,11 +100,13 @@ import {
   studentPostingRecordSchema,
 } from "./application-row-schemas";
 import { metadataOf, stringField } from "./application-values";
+import { closeCompetingRecordsFor } from "./competing-records";
 import {
   attemptContextFor,
   employerDetailFor,
 } from "./employer-application-reads";
 import {
+  placementRecipients,
   cancelFutureInterviewsWithClient,
   cancelInterviewRoundWithClient,
   changeInterviewRoundWithClient,
@@ -2217,6 +2219,7 @@ const respondOfferImpl = async (
     application: toRow(decodedApplication.success),
     auditEvents: Result.succeed(outcome.auditEvents),
     confirmation: Result.succeed(outcome.confirmation),
+    placement: Result.succeed(outcome.placement ?? null),
     noticeTarget: Result.succeed(outcome.noticeTarget),
     interviewNotices: Result.succeed(outcome.interviewNotices ?? []),
     offer: toOffer({
@@ -4173,6 +4176,38 @@ const createApplicationsRepositoryFor = (db: TransactionClient) =>
         async () => await requestOfferExtensionInTransaction(db, input)
       ),
 
+    placementRecipients: (slugs) =>
+      dbResultCall("answer_offer", async () =>
+        Result.succeed(await placementRecipients(db, slugs))
+      ),
+    closeRecruitment: (input) =>
+      dbResultCall("answer_offer", async () => {
+        const events: Parameters<typeof closeCompetingRecordsFor>[1]["events"] =
+          [];
+
+        const closed = await closeCompetingRecordsFor(db, {
+          ...input,
+          events,
+          actorId: String(input.studentId),
+        });
+
+        if (Result.isFailure(closed)) {
+          return Result.fail(closed.failure);
+        }
+
+        const value = closed.success;
+
+        return Result.succeed({
+          auditEvents: events,
+          interviewNotices: value.interviewNotices,
+          closedApplicationSlugs: value.competingApplications.map(
+            (row) => row.slug
+          ),
+          withdrawnOfferSlugs: value.pendingCompetingOffers.map(
+            (row) => row.slug
+          ),
+        });
+      }),
     respondOffer: (input) =>
       dbResultCall(
         "answer_offer",
@@ -4447,6 +4482,10 @@ export const createPrismaApplicationsAdapter = () => {
       runOnRepository((repo) => repo.reissueOffer(input)),
     requestOfferExtension: (input) =>
       runOnRepository((repo) => repo.requestOfferExtension(input)),
+    placementRecipients: (slugs) =>
+      runOnRepository((repo) => repo.placementRecipients(slugs)),
+    closeRecruitment: (input) =>
+      runOnRepository((repo) => repo.closeRecruitment(input)),
     respondOffer: (input) =>
       runOnRepository((repo) => repo.respondOffer(input)),
     reviewApplication: (input) =>

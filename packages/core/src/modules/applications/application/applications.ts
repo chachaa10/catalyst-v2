@@ -30,6 +30,7 @@ import type {
   RepresentativeNoticeTemplate,
   StudentNoticeTemplate,
 } from "@core/modules/notifications/notifications.public";
+import { createInternalPlacement } from "@core/modules/placements/confirmation.public";
 import { checkRecruitmentGate } from "@core/modules/verification/verification.public";
 import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
@@ -1229,6 +1230,69 @@ export const withdrawOffer = Effect.fn("applications.withdrawOffer")(
   }
 );
 
+const notifyPlacementCompanies = Effect.fn(
+  "applications.notifyPlacementCompanies"
+)(function* notifyPlacementCompanies(
+  slugs: readonly string[],
+  winner?: { applicationId: string; workLocation: string }
+) {
+  const repository = yield* OfferManagementPort;
+  const recipients = yield* repository.placementRecipients(slugs);
+  yield* Effect.forEach(
+    recipients,
+    (target) => {
+      const accepted = winner?.applicationId === target.applicationId;
+
+      return queueRepresentativeNotice({
+        dedupeKey: `placement-response:${target.applicationId}:${
+          target.recipient.userId
+        }`,
+        recipient: target.recipient,
+        relatedId: target.applicationId,
+        relatedType: "application",
+        template: accepted
+          ? representativeNoticeTemplates.placementConfirmed
+          : representativeNoticeTemplates.unavailable,
+        variables: accepted
+          ? {
+              student: target.student,
+              role: target.role,
+              location: winner.workLocation,
+            }
+          : {},
+      }).pipe(
+        Effect.mapError((cause) =>
+          applicationDatabaseError("answer_offer", cause)
+        )
+      );
+    },
+    { discard: true }
+  );
+});
+
+export const closeRecruitmentForPlacement = Effect.fn(
+  "applications.closeRecruitmentForPlacement"
+)(function* closeRecruitmentForPlacement(input: {
+  studentId: bigint;
+  now: Date;
+}) {
+  const repository = yield* OfferManagementPort;
+  const closed = yield* repository.closeRecruitment(input);
+  yield* notifyPlacementCompanies(closed.closedApplicationSlugs);
+  yield* recordApplicationAudits(closed.auditEvents, "answer_offer");
+  yield* queueInterviewCancellationNotices(
+    closed.interviewNotices,
+    "answer_offer"
+  );
+
+  return {
+    closedApplicationSlugs: closed.closedApplicationSlugs,
+    withdrawnOfferSlugs: closed.withdrawnOfferSlugs,
+    closedApplicationCount: closed.closedApplicationSlugs.length,
+    withdrawnOfferCount: closed.withdrawnOfferSlugs.length,
+  };
+});
+
 export const respondToOffer = Effect.fn("applications.respondToOffer")(
   function* respondToOffer(input: {
     acknowledged?: boolean;
@@ -1298,6 +1362,41 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
           reason: reason.length === 0 ? null : reason,
           response: input.response,
         });
+
+        if (outcome.placement !== null) {
+          yield* createInternalPlacement(outcome.placement).pipe(
+            Effect.mapError((cause) =>
+              applicationDatabaseError("answer_offer", cause)
+            )
+          );
+        }
+
+        if (outcome.confirmation && outcome.noticeTarget) {
+          const target = outcome.noticeTarget;
+          const { confirmation } = outcome;
+          yield* notifyPlacementCompanies(
+            [
+              confirmation.applicationId,
+              ...confirmation.affectedApplications.map((row) => row.slug),
+            ],
+            confirmation
+          );
+          yield* queueStudentNotice({
+            dedupeKey: `placement:${outcome.confirmation.placementId}`,
+            recipient: {
+              email: target.recipientEmail,
+              userId: target.recipientUserId,
+            },
+            relatedId: outcome.confirmation.placementId,
+            relatedType: "placement",
+            template: studentNoticeTemplates.placementConfirmed,
+            variables: { company: target.companyName },
+          }).pipe(
+            Effect.mapError((cause) =>
+              applicationDatabaseError("answer_offer", cause)
+            )
+          );
+        }
 
         yield* recordApplicationAudits(outcome.auditEvents, "answer_offer");
         yield* queueInterviewCancellationNotices(

@@ -467,7 +467,7 @@
 				Your response
 			</h2>
 			<p class="mt-1 text-sm text-muted-foreground">
-				Accepting confirms one placement and closes competing paths. Declining releases this offer and keeps the application available for another offer.
+				Accepting confirms one placement and closes competing paths. Upcoming interviews to cancel · {preview.competingApplications.flatMap((item) => item.interviews).length}. Declining releases this offer and keeps the application available for another offer.
 			</p>
 
 			{#if pending}
@@ -571,7 +571,7 @@
 												{:else}
 													<ul class="flex flex-col gap-0.5">
 														{#each preview.competingApplications as item (item.slug)}
-															<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")})</li>
+															<li>{item.role} at {item.companyName} ({item.status.replaceAll("_", " ")}){#each item.interviews as date (date)}<span class="block">Interview cancelled on acceptance · {formatPhilippineDateTime(date)}</span>{/each}</li>
 														{/each}
 													</ul>
 												{/if}
@@ -620,7 +620,7 @@
 											aria-invalid={acceptFieldError !== null}
 										/>
 										<Field.FieldLabel for={acceptAckId} class="font-normal">
-											I understand that accepting this offer creates one placement and closes my competing applications, withdraws their pending offers and closes my outstanding external requests.
+											I understand that accepting this offer creates one placement and closes my competing applications, cancels their upcoming interviews, withdraws their pending offers and closes my outstanding external requests.
 										</Field.FieldLabel>
 									</Field.Field>
 									{#if acceptFieldError}

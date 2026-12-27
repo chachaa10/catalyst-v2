@@ -35,6 +35,7 @@ export {
   decideOfferExtension,
   declineInterviewReschedule,
   discardStudentApplicationDraft,
+  closeRecruitmentForPlacement,
   expireOffers,
   getApplication,
   getApplicationOfferContext,

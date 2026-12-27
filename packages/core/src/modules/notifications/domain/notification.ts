@@ -47,6 +47,7 @@ export const studentNoticeTemplates = {
   verificationDecision: "student_verification_decision",
   verificationNotice: "student_verification_notice",
   verificationResubmission: "student_verification_resubmission",
+  placementConfirmed: "student_placement_confirmed",
   externalHostNotice: "student_external_host_notice",
   vacancyNotice: "student_vacancy_notice",
   warRecorded: "student_war_recorded",
@@ -67,6 +68,8 @@ export const representativeNoticeTemplates = {
   interviewRescheduleRequested: "representative_interview_reschedule_requested",
   interviewScheduled: "representative_interview_scheduled",
   messageReceived: "representative_message_received",
+  placementConfirmed: "representative_placement_confirmed",
+  unavailable: "representative_student_unavailable",
   offerOutcome: "representative_offer_outcome",
   postingCorrectionApproved: "representative_posting_correction_approved",
   postingCorrectionReturned: "representative_posting_correction_returned",
@@ -100,6 +103,9 @@ const notificationTypes = {
   representative_interview_reschedule_requested: "application",
   representative_interview_scheduled: "application",
   representative_message_received: "new_message",
+  representative_placement_confirmed: "application",
+  representative_student_unavailable: "application",
+  student_placement_confirmed: "deployment",
   representative_offer_outcome: "offer",
   representative_posting_correction_approved: "posting_review",
   representative_posting_correction_returned: "posting_review",
@@ -232,6 +238,7 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.verificationNotice]: "<title>",
   [studentNoticeTemplates.verificationResubmission]:
     "Verification request resubmitted: <title>",
+  [studentNoticeTemplates.placementConfirmed]: "Placement confirmed",
   [studentNoticeTemplates.externalHostNotice]: "<title>",
   [studentNoticeTemplates.vacancyNotice]: "<title>",
   [studentNoticeTemplates.warRecorded]: "Your WAR for week <week> was recorded",
@@ -289,6 +296,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.verificationDecision]: "<body>",
   [studentNoticeTemplates.verificationNotice]: "<body>",
   [studentNoticeTemplates.verificationResubmission]: "<body>",
+  [studentNoticeTemplates.placementConfirmed]:
+    "Your placement at <company> is pending requirements. Wait for clearance before starting. Open My placement in Catalyst.",
   [studentNoticeTemplates.externalHostNotice]: "<body>",
   [studentNoticeTemplates.vacancyNotice]: "<body>",
   [studentNoticeTemplates.warRecorded]:
@@ -318,6 +327,8 @@ const representativeNoticeSubjects: Record<
   [representativeNoticeTemplates.interviewScheduled]:
     "Interview scheduled: <role> at <company>",
   [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
+  [representativeNoticeTemplates.placementConfirmed]: "Offer accepted",
+  [representativeNoticeTemplates.unavailable]: "Application closed",
   [representativeNoticeTemplates.offerOutcome]:
     "Offer <outcome>: <studentName> for <role>",
   [representativeNoticeTemplates.postingCorrectionApproved]:
@@ -353,6 +364,10 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
     [representativeNoticeTemplates.messageReceived]:
       "You have a new message in an authorized conversation. Open Catalyst to read it.",
+    [representativeNoticeTemplates.placementConfirmed]:
+      "<student> accepted the offer for <role> at <location>. School clearance is pending.",
+    [representativeNoticeTemplates.unavailable]:
+      "This student is no longer available for this internship.",
     [representativeNoticeTemplates.offerOutcome]:
       "The offer for <studentName> for <role> is now <outcome>. Response deadline: <responseDeadline>. Open Catalyst to review the offer history.",
     [representativeNoticeTemplates.postingCorrectionApproved]:
