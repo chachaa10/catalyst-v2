@@ -5,6 +5,7 @@ export type InternshipConflictReason =
   | "cancel_scheduled_publication_first"
   | "only_independent_drafts_can_be_deleted"
   | "a_closed_posting_does_not_change"
+  | "reached_target_requires_override"
   | "a_posting_reopens_before_its_deadline_while_the_term_is_active"
   | "close_the_posting_and_open_a_new_one_after_the_first_application"
   | "deadline_passed"

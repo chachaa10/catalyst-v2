@@ -469,7 +469,7 @@
 				{posting.companyName} · {posting.companyIndustry}
 			</p>
 			<p class="mt-1 text-xs text-muted-foreground">
-				{posting.workArrangement} · Apply by {formatStudentDate(posting.deadline)}
+				{posting.workArrangement} · Apply by {formatStudentDate(selectedBranch?.cutoff?.slice(0, 10) ?? posting.deadline)}
 			</p>
 		</div>
 	</div>

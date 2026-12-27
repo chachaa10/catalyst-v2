@@ -367,6 +367,8 @@ const internshipConflictCopy: Record<InternshipConflictReason, string> = {
   only_independent_drafts_can_be_deleted:
     "Only drafts without applications, placements or saved references can be deleted.",
   a_closed_posting_does_not_change: "A closed posting does not change.",
+  reached_target_requires_override:
+    "This location reached its target. Choose Reopen above target to continue accepting applications.",
   a_posting_reopens_before_its_deadline_while_the_term_is_active:
     "A posting reopens before its deadline while the term is active.",
   close_the_posting_and_open_a_new_one_after_the_first_application:

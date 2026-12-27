@@ -110,6 +110,8 @@ const resolvePostingForDraft = async (
     select: {
       branches: {
         select: {
+          targetReachedAt: true,
+          keptOpenAt: true,
           closedAt: true,
           id: true,
           location: { select: { address: true } },

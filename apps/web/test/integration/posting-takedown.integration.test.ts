@@ -1482,6 +1482,185 @@ const atTime = <A, E, R>(iso: string, effect: Effect.Effect<A, E, R>) =>
   );
 
 describe("branch application intake", () => {
+  it("enforces the Manila target cutoff before jobs run and requires an override to reopen", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-31"
+      );
+
+      const publication = await run(
+        atTime("2027-03-09T04:00:00Z", publishPosting({ actor, postingId }))
+      );
+
+      const [branch, other] = publication.publication?.branches ?? [];
+      assert.ok(branch && other);
+      const target = { actor, postingId, branchId: branch.id };
+      const student = { actor: world.firstStudentActor, postingId };
+      const before = "2027-03-17T15:59:59.999Z";
+      const cutoff = "2027-03-17T16:00:00.000Z";
+      await db.postingBranch.update({
+        where: { id: BigInt(branch.id) },
+        data: { targetReachedAt: new Date("2027-03-09T16:01:00Z") },
+      });
+      await run(
+        atTime(before, setPostingBookmark({ ...student, saved: true }))
+      );
+      const initial = await run(atTime(before, getDiscoveryPosting(student)));
+      assert.equal(initial.cutoff, cutoff);
+      assert.equal(initial.branches?.[0]?.cutoff, cutoff);
+      assert.equal(initial.branches?.[0]?.accepting, true);
+
+      const query = {
+        ...defaultDiscoveryCriteria,
+        page: 1,
+        posting: null,
+        savedSearch: null,
+      };
+
+      const search = await run(
+        atTime(cutoff, discoverPostings({ actor: student.actor, query }))
+      );
+
+      const saved = await run(
+        atTime(cutoff, listSavedBookmarks({ actor: student.actor }))
+      );
+
+      const detail = await run(atTime(cutoff, getDiscoveryPosting(student)));
+
+      for (const item of [
+        search.items.find((row) => row.slug === postingId),
+        saved.available.find((row) => row.slug === postingId),
+        detail,
+      ]) {
+        assert.deepEqual(
+          item?.branches?.map((row) => [row.accepting, row.cutoff]),
+          [
+            [false, cutoff],
+            [true, "2027-04-07T16:00:00.000Z"],
+          ]
+        );
+      }
+
+      const denied = await run(
+        atTime(
+          cutoff,
+          Effect.result(
+            applyToPosting({
+              ...student,
+              branchId: branch.id,
+              consent: true,
+              sharingAcknowledged: true,
+              resumeDocumentId: "resume",
+              endorsementDocumentId: "endorsement",
+            })
+          )
+        )
+      );
+
+      assert.equal(
+        Result.isFailure(denied) && denied.failure.reason,
+        "posting_not_open"
+      );
+
+      const conflict = await run(
+        atTime(cutoff, Effect.result(reopenPosting(target)))
+      );
+
+      assert.equal(
+        Result.isFailure(conflict) && conflict.failure.reason,
+        "reached_target_requires_override"
+      );
+      await run(
+        atTime(cutoff, reopenPosting({ ...target, overrideTarget: true }))
+      );
+      const reopened = await run(atTime(cutoff, getDiscoveryPosting(student)));
+      assert.equal(reopened.branches?.[0]?.accepting, true);
+      assert.equal(reopened.branches?.[0]?.cutoff, "2027-04-07T16:00:00.000Z");
+    });
+  });
+
+  it("retains the target clock across deadline extension and removes only that clock with Keep open", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db);
+
+      const { actor, postingId, draft } = await createPublicationFixture(
+        db,
+        run,
+        world,
+        "2027-03-10"
+      );
+
+      const published = await run(
+        atTime("2027-03-09T04:00:00Z", publishPosting({ actor, postingId }))
+      );
+
+      const [branch] = published.publication?.branches ?? [];
+      assert.ok(branch);
+      const now = "2027-03-12T04:00:00Z";
+      await db.postingBranch.update({
+        where: { id: BigInt(branch.id) },
+        data: { targetReachedAt: new Date(now) },
+      });
+
+      const read = async () =>
+        await run(
+          atTime(
+            now,
+            getDiscoveryPosting({ actor: world.firstStudentActor, postingId })
+          )
+        );
+
+      const initialDeadline = await read();
+      assert.equal(
+        initialDeadline.branches?.[0]?.cutoff,
+        "2027-03-17T16:00:00.000Z"
+      );
+      await run(
+        atTime(
+          now,
+          correctPublishedPosting({
+            actor,
+            postingId,
+            description: draft.description,
+            deadline: "2027-03-31",
+          })
+        )
+      );
+      const extended = await read();
+      assert.equal(extended.branches?.[0]?.cutoff, "2027-03-19T16:00:00.000Z");
+      await run(
+        atTime(
+          now,
+          reopenPosting({
+            actor,
+            postingId,
+            branchId: branch.id,
+            keepOpen: true,
+          })
+        )
+      );
+      const keptOpen = await read();
+      assert.equal(keptOpen.branches?.[0]?.cutoff, "2027-04-07T16:00:00.000Z");
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-03-20T00:00:00Z") })
+        ),
+        []
+      );
+      assert.deepEqual(
+        await run(
+          runPostingDeadlineJobs({ now: new Date("2027-04-07T16:00:00Z") })
+        ),
+        ["skipped", "skipped", "processed"]
+      );
+    });
+  });
+
   it("keeps discovery, bookmarks and submission in sync through the Manila deadline with delayed processing", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedWorld(db);

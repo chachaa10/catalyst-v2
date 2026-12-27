@@ -271,6 +271,7 @@ export interface StudentApplicationRequirement {
 }
 
 export interface StudentApplyBranch {
+  cutoff?: string;
   accepting: boolean;
   address: string;
   closedAt: string | null;

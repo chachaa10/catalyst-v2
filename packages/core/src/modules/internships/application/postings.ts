@@ -825,6 +825,8 @@ export const archivePosting = Effect.fn("internships.archivePosting")(
 
 export const reopenPosting = Effect.fn("internships.reopenPosting")(
   function* reopenPosting(input: {
+    keepOpen?: boolean;
+    overrideTarget?: boolean;
     actor: Actor;
     branchId?: string | undefined;
     postingId: string;
@@ -855,6 +857,8 @@ export const reopenPosting = Effect.fn("internships.reopenPosting")(
         });
 
         const outcome = yield* repository.reopenPosting({
+          keepOpen: input.keepOpen === true,
+          overrideTarget: input.overrideTarget === true,
           actorId: input.actor.userId,
           actorRole: input.actor.role,
           branchId: input.branchId,

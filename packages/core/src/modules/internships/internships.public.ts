@@ -234,6 +234,7 @@ export {
 } from "./domain/publication";
 
 export {
+  branchCutoff,
   postingDeadlineCutoff,
   postingIntakeLastDay,
   postingIntakeProblem,

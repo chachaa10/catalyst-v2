@@ -117,6 +117,7 @@ export const load = (async ({ cookies, locals, params }) => {
     account,
     flash: takePostingFlash(cookies),
     remainingApplications,
+    checkedAt: Date.now(),
     deadlineElapsed:
       postingResult.value.intakeCutoff !== undefined &&
       Date.parse(postingResult.value.intakeCutoff) <= Date.now(),
@@ -359,7 +360,7 @@ export const actions = {
     )?.address;
 
     return {
-      message: `Intake closed for ${location ?? result.value.title}. Existing applications, interviews and offers continue.`,
+      message: `Intake closed for ${location ?? result.value.title}. Existing applications, interviews, offers and confirmed placements continue.`,
       ok: true,
     };
   },
@@ -376,7 +377,16 @@ export const actions = {
       Schema.decodeEffect(postingIntakeTargetSchema)({
         branchId: branchId === "" ? undefined : branchId,
         postingId: params.posting,
-      }).pipe(Effect.flatMap((target) => reopenPosting({ actor, ...target })))
+      }).pipe(
+        Effect.flatMap((target) =>
+          reopenPosting({
+            actor,
+            ...target,
+            keepOpen: body.get("intent") === "keepOpen",
+            overrideTarget: body.get("intent") === "overrideTarget",
+          })
+        )
+      )
     );
 
     if (!result.ok) {
@@ -388,7 +398,10 @@ export const actions = {
     )?.address;
 
     return {
-      intakeMessage: `Intake reopened for ${location ?? result.value.title}.`,
+      intakeMessage:
+        body.get("intent") === "keepOpen"
+          ? `Removed the target cutoff for ${location ?? result.value.title}. The shared deadline still applies.`
+          : `Intake reopened for ${location ?? result.value.title}.`,
       ok: true,
     };
   },

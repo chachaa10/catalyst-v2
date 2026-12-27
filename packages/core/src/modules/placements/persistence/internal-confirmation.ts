@@ -1,4 +1,5 @@
 import { placementDatabaseError } from "@core/modules/placements/application/placement-errors";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect } from "effect";
 
@@ -52,6 +53,33 @@ export const createInternalPlacement = (input: InternalPlacement) =>
           },
           select: { slug: true },
         });
+
+        return await confirmedPlacementCountForBranch(db, input);
       },
     })
   );
+
+export const countedPlacementStatuses = [
+  "pending_requirements",
+  "pending_deployment",
+  "active",
+  "inactive",
+  "pending_completion_review",
+  "completed",
+] as const;
+
+export const confirmedPlacementCountForBranch = async (
+  client: DatabaseClient,
+  input: {
+    branchId: bigint | null;
+    postingId: bigint;
+  }
+) =>
+  await client.placement.count({
+    where: {
+      branchId: input.branchId,
+      postingId: input.postingId,
+      source: "internal",
+      status: { in: [...countedPlacementStatuses] },
+    },
+  });

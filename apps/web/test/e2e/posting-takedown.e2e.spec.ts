@@ -662,11 +662,36 @@ test("a representative cancels a schedule and publishes registered branches afte
       studentPage.getByText("Release testing", { exact: true })
     ).toBeVisible();
     await expect(
-      studentPage.getByText("Manila · Target 3", { exact: true })
+      studentPage.getByText(
+        "Manila · Target 3 · Accepting applications through"
+      )
     ).toBeVisible();
     await expect(
-      studentPage.getByText("Quezon City · Target 2", { exact: true })
+      studentPage.getByText(
+        "Quezon City · Target 2 · Accepting applications through"
+      )
     ).toBeVisible();
+
+    const manila = await db.postingBranch.findFirstOrThrow({
+      where: { posting: { slug: publishedSlug }, target: 3 },
+    });
+
+    await db.postingBranch.update({
+      where: { id: manila.id },
+      data: { targetReachedAt: new Date() },
+    });
+    await repPage.reload();
+    await repPage
+      .getByRole("button", { name: "Keep open", exact: true })
+      .click();
+    await expect(
+      repPage.getByText("Removed the target cutoff for Manila.", {
+        exact: false,
+      })
+    ).toBeVisible();
+    await expect(
+      repPage.getByRole("button", { name: "Keep open", exact: true })
+    ).toHaveCount(0);
   } finally {
     await repPage.close();
     await studentPage.close();

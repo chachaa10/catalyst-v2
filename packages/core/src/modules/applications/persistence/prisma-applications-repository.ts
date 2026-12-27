@@ -2360,6 +2360,8 @@ const getApplicationOfferContextImpl = async (
           branches: {
             orderBy: { id: "asc" },
             select: {
+              targetReachedAt: true,
+              keptOpenAt: true,
               closedAt: true,
               id: true,
               location: { select: { address: true } },

@@ -92,6 +92,12 @@ export interface PostingDeadlineOutcome {
 }
 
 export interface InternshipsRepositoryContract {
+  readonly recordTarget: (input: {
+    branchId: bigint;
+    postingId: bigint;
+    confirmedAt: Date;
+    count: number;
+  }) => Effect.Effect<void, InternshipError>;
   readonly listDueDeadlineJobs: (
     now: Date
   ) => Effect.Effect<PostingDeadlineJob[], InternshipError>;
@@ -235,6 +241,8 @@ export interface InternshipsRepositoryContract {
     postingId: string;
   }) => Effect.Effect<PostingOutcome, InternshipError>;
   readonly reopenPosting: (input: {
+    keepOpen: boolean;
+    overrideTarget: boolean;
     actorId: string;
     actorRole: string;
     branchId?: string | undefined;

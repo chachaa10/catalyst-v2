@@ -49,6 +49,7 @@ import {
 } from "@core/modules/applications/domain/application-rules";
 import {
   postingIntakeLastDay,
+  branchCutoff,
   postingIntakeProblem,
 } from "@core/modules/internships/internships.public";
 import { decodeRowResult } from "@core/shared/persistence-row";
@@ -229,6 +230,8 @@ export const applicationSelect = {
       branches: {
         orderBy: { id: "asc" },
         select: {
+          targetReachedAt: true,
+          keptOpenAt: true,
           closedAt: true,
           closeReason: true,
           id: true,
@@ -1994,6 +1997,7 @@ const defaultResumeIdFor = (documents: StudentDocumentLibrary) =>
 
 export const postingBranchesFor = (posting: StudentPostingFacts, now: Date) =>
   posting.branches.map((branch) => ({
+    cutoff: branchCutoff(posting.deadline, branch).toISOString(),
     accepting:
       branch.closedAt === null &&
       postingIntakeProblem(posting, now, String(branch.id)) === null,
@@ -2030,7 +2034,10 @@ export const termsSnapshotFor = (
     branchName: branch?.location.address ?? null,
     companyName: posting.company.registeredName,
     companySlug: posting.company.slug,
-    deadline: postingIntakeLastDay(posting.deadline),
+    deadline:
+      branch === null
+        ? postingIntakeLastDay(posting.deadline)
+        : branchCutoff(posting.deadline, branch).toISOString().slice(0, 10),
     description: posting.description,
     eligibleAllPrograms: posting.eligibleAllPrograms,
     expectedStartDate: dateOnly(posting.expectedStartDate),

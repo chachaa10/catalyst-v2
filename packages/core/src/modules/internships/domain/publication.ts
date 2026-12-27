@@ -23,6 +23,8 @@ export interface PostingBranchView {
   closedAt?: string | null;
   closeReason?: string | null;
   cutoff?: string;
+  reached?: boolean;
+  keptOpen?: boolean;
   id: string;
   locationId: string;
   target: number;

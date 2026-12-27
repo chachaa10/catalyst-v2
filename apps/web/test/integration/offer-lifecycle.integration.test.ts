@@ -15,6 +15,7 @@ import {
   withdrawOffer,
 } from "@catalyst-v2/core/applications";
 import type { Actor } from "@catalyst-v2/core/identity";
+import { runPostingDeadlineJobs } from "@catalyst-v2/core/internships";
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import { createExternalRegistrationService } from "@catalyst-v2/core/placements";
 import type { Database } from "@catalyst-v2/db";
@@ -867,7 +868,13 @@ describe("internship offer lifecycle", () => {
   });
 
   it("honors ten valid offers for a branch with a target of five", async () => {
-    await withTestDatabase(async ({ db, run }) => {
+    const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
+    const runtime = ManagedRuntime.make(createAppLayer(db));
+    const run = runtime.runPromise;
+
+    try {
+      await truncateTestDatabase(db);
+
       const world = await seedOfferWorld(db, {
         manilaTarget: 5,
         studentCount: 10,
@@ -892,19 +899,77 @@ describe("internship offer lifecycle", () => {
         assert.equal(result.targetWarning?.exceedsTarget, index >= 5);
       }
 
-      const accepted = await run(
-        Effect.forEach(
-          issued,
-          ({ offer }, index) =>
-            respondToOffer({
-              acknowledged: true,
-              actor: studentAt(world, index).actor,
-              offerId: offer.id,
-              response: "accept",
-            }),
-          { concurrency: 1 }
-        )
+      const acceptRange = async (start: number, end: number) =>
+        await run(
+          Effect.forEach(
+            issued.slice(start, end),
+            ({ offer }, index) =>
+              respondToOffer({
+                acknowledged: true,
+                actor: studentAt(world, start + index).actor,
+                offerId: offer.id,
+                response: "accept",
+              }),
+            { concurrency: 3 }
+          )
+        );
+
+      const readBranch = async () =>
+        await db.postingBranch.findUniqueOrThrow({
+          where: { id: world.manilaBranch.id },
+        });
+
+      const first = await acceptRange(0, 4);
+      const below = await readBranch();
+      assert.equal(below.targetReachedAt, null);
+      const crossing = await acceptRange(4, 6);
+      const threshold = await readBranch();
+      assert.ok(threshold.targetReachedAt);
+      const remaining = await acceptRange(6, 10);
+      const accepted = [...first, ...crossing, ...remaining];
+
+      const reached = await db.postingBranch.findUniqueOrThrow({
+        where: { id: world.manilaBranch.id },
+      });
+
+      assert.deepEqual(reached.targetReachedAt, threshold.targetReachedAt);
+      assert.equal(
+        await db.job.count({
+          where: {
+            idempotencyKey: { startsWith: `posting-target:${reached.id}:` },
+          },
+        }),
+        3
       );
+
+      const close = await db.job.findUniqueOrThrow({
+        where: { idempotencyKey: `posting-target:${reached.id}:close` },
+      });
+
+      assert.ok(close.nextAttemptAt);
+      assert.deepEqual(
+        await run(runPostingDeadlineJobs({ now: threshold.targetReachedAt })),
+        ["processed"]
+      );
+      const reminderAt = new Date(close.nextAttemptAt.getTime() - 2 * DAY_MS);
+      assert.deepEqual(await run(runPostingDeadlineJobs({ now: reminderAt })), [
+        "processed",
+      ]);
+      assert.deepEqual(
+        await run(runPostingDeadlineJobs({ now: close.nextAttemptAt })),
+        ["processed"]
+      );
+      assert.deepEqual(
+        await run(runPostingDeadlineJobs({ now: close.nextAttemptAt })),
+        []
+      );
+
+      const closed = await db.postingBranch.findUniqueOrThrow({
+        where: { id: reached.id },
+      });
+
+      assert.deepEqual(closed.closedAt, close.nextAttemptAt);
+      assert.deepEqual(closed.targetReachedAt, reached.targetReachedAt);
 
       for (const result of accepted) {
         assert.equal(
@@ -912,7 +977,11 @@ describe("internship offer lifecycle", () => {
           String(world.manilaBranch.id)
         );
       }
-    });
+    } finally {
+      await runtime.dispose();
+      await truncateTestDatabase(db);
+      await db.$disconnect();
+    }
   });
 
   it("enforces exact deadline expiry, accepts alternate branch consent with placement branch, and preserves outcomes across withdraw, decline, expiry and reissue", async () => {
@@ -972,6 +1041,30 @@ describe("internship offer lifecycle", () => {
       assert.notEqual(storedAccepted.alternateBranchConsentAt, null);
       assert.equal(placement.branchId, world.cebuBranch.id);
       assert.equal(placement.workLocation, "Cebu City");
+      await db.placement.update({
+        where: { id: placement.id },
+        data: { status: "completed" },
+      });
+
+      const completedContext = await run(
+        getApplicationOfferContext({
+          actor: world.representativeActor,
+          applicationId: applicationAt(world, 1).slug,
+        })
+      );
+
+      assert.equal(
+        completedContext.branches.find(
+          (row) => row.id === String(world.cebuBranch.id)
+        )?.confirmedPlacements,
+        1
+      );
+      assert.equal(
+        completedContext.branches.find(
+          (row) => row.id === String(world.manilaBranch.id)
+        )?.confirmedPlacements,
+        0
+      );
 
       const secondOffer = await run(
         sendOffer({

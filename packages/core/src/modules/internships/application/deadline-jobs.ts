@@ -56,3 +56,17 @@ export const runPostingDeadlineJobs = Effect.fn(
 
   return yield* Effect.forEach(jobs, process, { concurrency: 1 });
 });
+
+export const recordBranchConfirmation = Effect.fn(
+  "internships.recordBranchConfirmation"
+)(function* recordBranchConfirmation(input: {
+  branchId: bigint | null;
+  postingId: bigint;
+  confirmedAt: Date;
+  count: number;
+}) {
+  if (input.branchId !== null) {
+    const repository = yield* InternshipsRepository;
+    yield* repository.recordTarget({ ...input, branchId: input.branchId });
+  }
+});

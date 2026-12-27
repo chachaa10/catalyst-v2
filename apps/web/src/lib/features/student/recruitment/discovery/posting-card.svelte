@@ -146,7 +146,15 @@
 		{/if}
 
 		<p class="mt-2 text-xs text-muted-foreground">
-			Apply by {formatStudentDate(posting.deadline)}
+			{#if posting.branches?.some((branch) => branch.accepting && branch.cutoff !== posting.cutoff)}
+        {#each posting.branches as branch (branch.id)}
+          {#if branch.accepting && branch.cutoff}
+            <span class="block">{branch.address} · Apply by {formatStudentDate(branch.cutoff.slice(0, 10))}</span>
+          {/if}
+        {/each}
+      {:else}
+        Apply by {formatStudentDate(posting.deadline)}
+      {/if}
 		</p>
 	</a>
 

@@ -16,10 +16,30 @@ export const postingIntakeLastDay = (deadline: Date) =>
   new Date(deadline.getTime() + 7 * dayMs).toISOString().slice(0, 10);
 
 interface IntakeBranchFacts {
+  readonly targetReachedAt?: Date | null;
+  readonly keptOpenAt?: Date | null;
   readonly id: bigint;
   readonly closedAt: Date | null;
   readonly closeReason?: string | null;
 }
+
+export const targetCutoff = (branch: IntakeBranchFacts) =>
+  branch.targetReachedAt && !branch.keptOpenAt
+    ? postingDeadlineCutoff(
+        new Date(
+          Math.floor(
+            (branch.targetReachedAt.getTime() + manilaOffsetMs) / dayMs
+          ) * dayMs
+        )
+      )
+    : null;
+
+export const branchCutoff = (deadline: Date, branch: IntakeBranchFacts) => {
+  const target = targetCutoff(branch);
+  const shared = postingDeadlineCutoff(deadline);
+
+  return target && target < shared ? target : shared;
+};
 
 export interface PostingIntakeFacts {
   readonly archivedAt: Date | null;
@@ -129,7 +149,11 @@ export const postingIntakeProblem = (
 
   if (
     selected.length > 0 &&
-    selected.every((branch) => branch.closedAt !== null)
+    selected.every(
+      (branch) =>
+        branch.closedAt !== null ||
+        now >= branchCutoff(posting.deadline, branch)
+    )
   ) {
     return "posting_not_open";
   }

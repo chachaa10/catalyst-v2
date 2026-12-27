@@ -445,24 +445,38 @@
           {#if posting.publication?.branches.length}
             <ul class="divide-y divide-border">
               {#each posting.publication.branches as branch (branch.id)}
+                {@const closed = posting.status === "closed" || branch.closedAt || data.deadlineElapsed || (branch.cutoff && Date.parse(branch.cutoff) <= data.checkedAt)}
                 <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div>
                     <p class="text-sm font-medium">{branch.address}</p>
                     <p class="text-sm text-muted-foreground">
-                      Target {branch.target} · {posting.status === "closed" || branch.closedAt || data.deadlineElapsed ? "Closed" : "Accepting applications"}
+                      Target {branch.target} · {closed ? "Closed" : "Accepting applications"}
                     </p>
+                    {#if branch.cutoff && !closed}
+                      <p class="text-sm text-muted-foreground">Intake closes {publicationTime.format(new Date(branch.cutoff))} Philippine time.</p>
+                    {/if}
                     {#if branch.closeReason}
                       <p class="text-sm text-muted-foreground">{branch.closeReason}</p>
                     {/if}
                   </div>
-                  {#if posting.status === "closed" || branch.closedAt || data.deadlineElapsed}
+                  {#if closed}
                     <form method="POST" action="?/reopen" use:enhance={enhanceAction(branch.id)}>
                       <input type="hidden" name="branchId" value={branch.id} />
+                      {#if branch.reached}<input type="hidden" name="intent" value="overrideTarget" />{/if}
                       <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === branch.id}>
-                        {pendingAction === branch.id ? "Reopening…" : "Reopen location"}
+                        {pendingAction === branch.id ? "Reopening…" : branch.reached ? "Reopen above target" : "Reopen location"}
                       </Button>
                     </form>
                   {:else}
+                    {#if branch.reached && !branch.keptOpen}
+                      <form method="POST" action="?/reopen" use:enhance={enhanceAction(branch.id)}>
+                        <input type="hidden" name="branchId" value={branch.id} />
+                        <input type="hidden" name="intent" value="keepOpen" />
+                        <Button type="submit" variant="outline" disabled={pendingAction !== ""} aria-busy={pendingAction === branch.id}>
+                          {pendingAction === branch.id ? "Keeping open…" : "Keep open"}
+                        </Button>
+                      </form>
+                    {/if}
                     <ConfirmAction
                       action="?/close"
                       label="Close location"

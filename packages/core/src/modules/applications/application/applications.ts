@@ -18,6 +18,7 @@ import { defaultOfferResponseDeadline } from "@core/modules/applications/domain/
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { AuthorizeInput } from "@core/modules/identity/identity.public";
+import { recordBranchConfirmation } from "@core/modules/internships/intake.public";
 import {
   queueRepresentativeNotice,
   queueStudentNotice,
@@ -1364,7 +1365,11 @@ export const respondToOffer = Effect.fn("applications.respondToOffer")(
         });
 
         if (outcome.placement !== null) {
-          yield* createInternalPlacement(outcome.placement).pipe(
+          const { placement } = outcome;
+          yield* createInternalPlacement(placement).pipe(
+            Effect.flatMap((count) =>
+              recordBranchConfirmation({ ...placement, count })
+            ),
             Effect.mapError((cause) =>
               applicationDatabaseError("answer_offer", cause)
             )

@@ -99,6 +99,8 @@ export const companyRefRowSchema = Schema.Struct({
 });
 
 const postingBranchSchema = Schema.Struct({
+  targetReachedAt: Schema.NullOr(Schema.Date),
+  keptOpenAt: Schema.NullOr(Schema.Date),
   closedAt: Schema.NullOr(Schema.Date),
   closeReason: Schema.NullOr(Schema.String),
   id: Schema.BigInt,

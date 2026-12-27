@@ -208,6 +208,8 @@ export const studentPostingSelect = {
   branches: {
     orderBy: { id: "asc" },
     select: {
+      targetReachedAt: true,
+      keptOpenAt: true,
       closedAt: true,
       closeReason: true,
       id: true,
@@ -554,42 +556,7 @@ export const ongoingPlacementFor = async (
     : decodeRowResult(placementSummarySchema, record);
 };
 
-export const countedPlacementStatuses = [
-  "pending_requirements",
-  "pending_deployment",
-  "active",
-  "inactive",
-  "pending_completion_review",
-  "completed",
-] as const;
-
-export const confirmedPlacementCountForBranch = async (
-  client: TransactionClient,
-  input: {
-    branchId: bigint | null;
-    postingId: bigint;
-  }
-) => {
-  if (input.branchId === null) {
-    return await client.placement.count({
-      where: {
-        branchId: null,
-        postingId: input.postingId,
-        source: "internal",
-        status: { in: [...countedPlacementStatuses] },
-      },
-    });
-  }
-
-  return await client.placement.count({
-    where: {
-      branchId: input.branchId,
-      postingId: input.postingId,
-      source: "internal",
-      status: { in: [...countedPlacementStatuses] },
-    },
-  });
-};
+export { confirmedPlacementCountForBranch } from "@core/modules/placements/placements.public";
 
 export const validPendingOfferCountForBranch = async (
   client: TransactionClient,

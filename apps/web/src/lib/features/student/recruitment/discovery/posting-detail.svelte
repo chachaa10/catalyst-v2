@@ -151,7 +151,7 @@
             <li>
               {branch.address} · Target {branch.target} · {branch.accepting === false ? "Closed" : "Accepting applications"}
               {#if branch.accepting !== false && branch.cutoff}
-                through {formatStudentDate(posting.deadline)} Philippine time
+                through {formatStudentDate(branch.cutoff.slice(0, 10))} Philippine time
               {/if}
             </li>
           {/each}
@@ -201,7 +201,7 @@
 			<div>
 				<dt class="flex items-center gap-1.5 text-xs text-muted-foreground">
 					<HugeiconsIcon icon={CalendarCheck01Icon} class="size-4 shrink-0" aria-hidden="true" />
-					Apply by
+					{posting.branches?.some((branch) => branch.accepting && branch.cutoff !== posting.cutoff) ? "First location closes on" : "Apply by"}
 				</dt>
 				<dd class="mt-1 text-sm font-semibold text-foreground">
 					{formatStudentDate(posting.deadline)} Philippine time

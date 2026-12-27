@@ -351,3 +351,5 @@ export type {
 } from "./domain/external-registration";
 
 export type { InternalPlacement } from "./persistence/internal-confirmation";
+
+export { confirmedPlacementCountForBranch } from "./persistence/internal-confirmation";

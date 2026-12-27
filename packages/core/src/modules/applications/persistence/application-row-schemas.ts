@@ -151,6 +151,8 @@ const applicationPostingSchema = Schema.Struct({
   branchBased: Schema.Boolean,
   branches: array(
     Schema.Struct({
+      targetReachedAt: Schema.NullOr(Schema.Date),
+      keptOpenAt: Schema.NullOr(Schema.Date),
       closedAt: Schema.NullOr(Schema.Date),
       closeReason: Schema.NullOr(Schema.String),
       id: Schema.BigInt,
@@ -308,6 +310,8 @@ export const studentPostingRecordSchema = Schema.Struct({
   ),
   branches: array(
     Schema.Struct({
+      targetReachedAt: Schema.NullOr(Schema.Date),
+      keptOpenAt: Schema.NullOr(Schema.Date),
       closedAt: Schema.NullOr(Schema.Date),
       closeReason: Schema.NullOr(Schema.String),
       id: Schema.BigInt,
@@ -588,6 +592,8 @@ export const offerGateFactsRowSchema = Schema.Struct({
 });
 
 export const offerContextBranchRowSchema = Schema.Struct({
+  targetReachedAt: Schema.NullOr(Schema.Date),
+  keptOpenAt: Schema.NullOr(Schema.Date),
   closedAt: Schema.NullOr(Schema.Date),
   id: Schema.BigInt,
   location: Schema.Struct({ address: Schema.String }),

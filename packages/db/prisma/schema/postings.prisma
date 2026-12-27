@@ -291,6 +291,8 @@ model PostingBranch {
   companyId  BigInt @map("company_id")
   locationId BigInt @map("location_id")
   target     Int
+  targetReachedAt DateTime? @map("target_reached_at") @db.Timestamptz(6)
+  keptOpenAt DateTime? @map("kept_open_at") @db.Timestamptz(6)
   closedAt   DateTime? @map("closed_at") @db.Timestamptz(6)
   closeReason String? @map("close_reason") @db.VarChar(500)
   posting      Posting        @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)

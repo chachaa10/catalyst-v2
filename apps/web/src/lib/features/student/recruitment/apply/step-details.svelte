@@ -99,7 +99,7 @@
 					<HugeiconsIcon icon={Calendar03Icon} class="size-3.5" aria-hidden="true" />
 					Apply by
 				</dt>
-				<dd class="mt-0.5 font-medium text-foreground">{formatStudentDate(posting.deadline)}</dd>
+				<dd class="mt-0.5 font-medium text-foreground">{formatStudentDate(branches.find((branch) => branch.id === branchId)?.cutoff?.slice(0, 10) ?? posting.deadline)}</dd>
 			</div>
 		</dl>
 		<p class="mt-3 text-sm leading-5 text-muted-foreground">
@@ -138,6 +138,7 @@
 							<span class="text-sm font-medium text-foreground">{branch.address}</span>
 							<span class="text-xs text-muted-foreground">
 								Target {branch.target} · {branch.accepting ? "Accepting applications" : "Closed"}
+                {#if branch.accepting && branch.cutoff} through {formatStudentDate(branch.cutoff.slice(0, 10))} Philippine time{/if}
 							</span>
 						</Field.FieldLabel>
 					</Field.Field>
