@@ -231,7 +231,7 @@ test("representative reviews, bulk-decides and revokes stale file access", async
     await page.waitForLoadState("networkidle");
 
     await page.getByRole("button", { name: "Shortlist", exact: true }).click();
-    await expect(page.getByText("Decision recorded")).toBeVisible({
+    await expect(page.getByText(/Mikaela Ramos is shortlisted/u)).toBeVisible({
       timeout: 10_000,
     });
     await page.reload({ waitUntil: "networkidle" });

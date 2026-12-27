@@ -1319,6 +1319,7 @@ describe("representative vacancy", () => {
         orderBy: { id: "asc" },
         where: {
           recipientId: { in: [world.student.id, world.offerStudent.id] },
+          subjectType: "application",
         },
       });
 
