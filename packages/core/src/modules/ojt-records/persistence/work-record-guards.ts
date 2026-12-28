@@ -24,7 +24,14 @@ export const assertRecordingAllowedOnDates = async (
   }
 
   const placement = await client.placement.findUnique({
-    select: { id: true, officialStartDate: true, status: true },
+    select: {
+      branch: { select: { location: { select: { address: true } } } },
+      company: { select: { registeredName: true } },
+      id: true,
+      officialStartDate: true,
+      programId: true,
+      status: true,
+    },
     where: { id: input.placementId },
   });
 
@@ -37,7 +44,9 @@ export const assertRecordingAllowedOnDates = async (
       select: {
         agreementReference: true,
         coveredFrom: true,
+        coveredProgramId: true,
         coveredUntil: true,
+        coveredWorkplace: true,
         isActive: true,
         notarized: true,
         slug: true,
@@ -55,7 +64,10 @@ export const assertRecordingAllowedOnDates = async (
       ({
         agreementReference: row.agreementReference,
         coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
+        coveredProgramId:
+          row.coveredProgramId === null ? null : String(row.coveredProgramId),
         coveredUntil: dateKeyOf(row.coveredUntil),
+        coveredWorkplace: row.coveredWorkplace,
         isActive: row.isActive,
         notarized: row.notarized,
         slug: row.slug,
@@ -73,6 +85,12 @@ export const assertRecordingAllowedOnDates = async (
 
   const officialStartDate = dateKeyOf(placement.officialStartDate);
 
+  const scope = {
+    programId: String(placement.programId),
+    workplace:
+      placement.branch?.location.address ?? placement.company.registeredName,
+  };
+
   for (const date of input.dates) {
     const blocked = recordingBlockedReason({
       coverages: coverageFacts,
@@ -80,6 +98,7 @@ export const assertRecordingAllowedOnDates = async (
       holds: holdFacts,
       officialStartDate,
       placementStatus: placement.status,
+      scope,
     });
 
     if (blocked !== null) {

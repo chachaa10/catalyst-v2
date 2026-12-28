@@ -9,10 +9,15 @@ import {
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import { toPlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import type { OjtTemplateRepository as OjtTemplateRepositoryService } from "@core/modules/placements/application/ports/ojt-template-repository";
-import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
+import type {
+  OjtTemplateKind,
+  OjtTemplateVariant,
+} from "@core/modules/placements/domain/ojt-template";
 import {
   isOjtTemplateKind,
+  isOjtTemplateVariant,
   nextTemplateVersion,
+  normalizedTemplateVariant,
   ojtTemplateKinds,
 } from "@core/modules/placements/domain/ojt-template";
 import { toBigIntId } from "@core/shared/keys";
@@ -20,7 +25,7 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Result } from "effect";
+import { Effect, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -30,10 +35,30 @@ import {
   resolvedSectionSchema,
   slugRowSchema,
   templateFileRowSchema,
-  templateRecordSchema,
   templateRequirementRowSchema,
   versionNoRowSchema,
 } from "./placements-row-schemas";
+
+const templateRecordSchema = Schema.Struct({
+  createdAt: Schema.Date,
+  file: Schema.Struct({
+    mimeType: Schema.String,
+    originalFilename: Schema.String,
+    scanStatus: Schema.Literals(["pending", "clean", "infected"]),
+    sizeBytes: Schema.BigInt,
+    slug: Schema.String,
+    storageKey: Schema.String,
+  }),
+  requirement: Schema.Struct({
+    instructions: Schema.NullOr(Schema.String),
+    scopeSectionId: Schema.NullOr(Schema.BigInt),
+    slug: Schema.String,
+  }),
+  requirementId: Schema.BigInt,
+  slug: Schema.String,
+  variant: Schema.NullOr(Schema.String),
+  versionNo: Schema.Finite,
+});
 
 type OjtTemplateRepositoryContract = Parameters<
   typeof OjtTemplateRepositoryService.of
@@ -206,10 +231,11 @@ const templateSelect = {
     },
   },
   requirement: {
-    select: { instructions: true, slug: true },
+    select: { instructions: true, scopeSectionId: true, slug: true },
   },
   requirementId: true,
   slug: true,
+  variant: true,
   versionNo: true,
 } as const;
 
@@ -217,7 +243,14 @@ type TemplateRecord = Prisma.RequirementTemplateGetPayload<{
   select: typeof templateSelect;
 }>;
 
-const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
+const toRow = (
+  recordInput: TemplateRecord,
+  kind: OjtTemplateKind,
+  variant: OjtTemplateVariant | null = normalizedTemplateVariant(
+    kind,
+    recordInput.variant
+  )
+) =>
   Result.map(decodeRowResult(templateRecordSchema, recordInput), (record) => ({
     document: {
       documentId: record.file.slug,
@@ -227,6 +260,7 @@ const toRow = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
     instructions: record.requirement.instructions ?? "",
     kind,
     publishedAt: record.createdAt.toISOString(),
+    variant,
     version: record.versionNo,
   }));
 
@@ -241,38 +275,83 @@ const toFile = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
     }))
   );
 
+const preferTemplate = (candidate: TemplateRecord, current: TemplateRecord) => {
+  const scoped = candidate.requirement.scopeSectionId !== null;
+
+  if (scoped !== (current.requirement.scopeSectionId !== null)) {
+    return scoped;
+  }
+
+  return candidate.createdAt.getTime() === current.createdAt.getTime()
+    ? candidate.requirementId > current.requirementId
+    : candidate.createdAt > current.createdAt;
+};
+
 const latestTemplates = (recordsInput: TemplateRecord[]) =>
   Result.map(
     Result.all(
       recordsInput.map((row) => decodeRowResult(templateRecordSchema, row))
     ),
     (records) => {
-      const latest = new Map<bigint, TemplateRecord>();
+      const latest = new Map<
+        string,
+        {
+          kind: OjtTemplateKind;
+          record: TemplateRecord;
+          variant: OjtTemplateVariant | null;
+        }
+      >();
 
       for (const record of records) {
-        const current = latest.get(record.requirementId);
+        const kind = kindForRequirementSlug(record.requirement.slug);
 
-        if (current === undefined || record.versionNo > current.versionNo) {
-          latest.set(record.requirementId, record);
+        if (kind === null) {
+          continue;
+        }
+
+        const variant = normalizedTemplateVariant(kind, record.variant);
+        const key = `${record.requirementId.toString()}:${variant ?? ""}`;
+        const current = latest.get(key);
+
+        if (
+          current === undefined ||
+          record.versionNo > current.record.versionNo
+        ) {
+          latest.set(key, { kind, record, variant });
         }
       }
 
-      return [...latest.values()].flatMap((record) => {
-        const kind = kindForRequirementSlug(record.requirement.slug);
+      const selected: typeof latest = new Map();
 
-        return kind === null ? [] : [{ kind, record }];
-      });
+      for (const entry of latest.values()) {
+        const key = `${entry.kind}:${entry.variant ?? ""}`;
+        const current = selected.get(key);
+
+        if (
+          current === undefined ||
+          preferTemplate(entry.record, current.record)
+        ) {
+          selected.set(key, entry);
+        }
+      }
+
+      return [...selected.values()];
     }
   );
+
+const templateScopeWhere = (sectionIds: bigint[]) =>
+  sectionIds.length === 0
+    ? { scopeSectionId: null }
+    : {
+        OR: [{ scopeSectionId: { in: sectionIds } }, { scopeSectionId: null }],
+      };
 
 const templatesWhere: (
   sectionIds: bigint[]
 ) => Prisma.RequirementTemplateWhereInput = (sectionIds) => ({
   requirement: {
     AND: [
-      {
-        OR: [{ scopeSectionId: { in: sectionIds } }, { scopeSectionId: null }],
-      },
+      templateScopeWhere(sectionIds),
       {
         OR: baseSlugs.map((slug) => ({ slug: { startsWith: slug } })),
       },
@@ -408,14 +487,12 @@ const requirementFor = async (
 
 const findCurrentTemplateFor = async (
   db: Database,
-  input: { kind: OjtTemplateKind; sectionCourseIds: readonly string[] }
-) => {
-  if (input.sectionCourseIds.length === 0) {
-    return Result.succeed<Result.Result.Success<
-      ReturnType<typeof toFile>
-    > | null>(null);
+  input: {
+    kind: OjtTemplateKind;
+    sectionCourseIds: readonly string[];
+    variant?: OjtTemplateVariant | null | undefined;
   }
-
+) => {
   const sectionIdsResult = await resolveSectionIds(db, input.sectionCourseIds);
 
   if (Result.isFailure(sectionIdsResult)) {
@@ -423,21 +500,15 @@ const findCurrentTemplateFor = async (
   }
 
   const sectionIds = sectionIdsResult.success;
-
-  if (sectionIds.length === 0) {
-    return Result.succeed<Result.Result.Success<
-      ReturnType<typeof toFile>
-    > | null>(null);
-  }
-
   const definition = kindRequirements[input.kind];
+  const requestedVariant = normalizedTemplateVariant(input.kind, input.variant);
 
   const records = await db.requirementTemplate.findMany({
     orderBy: { versionNo: "desc" },
     select: templateSelect,
     where: {
       requirement: {
-        OR: [{ scopeSectionId: { in: sectionIds } }, { scopeSectionId: null }],
+        ...templateScopeWhere(sectionIds),
         slug: { startsWith: definition.slug },
         status: "active",
       },
@@ -445,13 +516,15 @@ const findCurrentTemplateFor = async (
   });
 
   return Result.flatMap(latestTemplates(records), (latest) => {
-    const [first] = latest;
+    const match = latest.find(
+      (entry) => entry.kind === input.kind && entry.variant === requestedVariant
+    );
 
-    return first === undefined
+    return match === undefined
       ? Result.succeed<Result.Result.Success<ReturnType<typeof toFile>> | null>(
           null
         )
-      : toFile(first.record, first.kind);
+      : toFile(match.record, match.kind);
   });
 };
 
@@ -459,12 +532,6 @@ const listCurrentTemplatesFor = async (
   db: Database,
   input: { sectionCourseIds: readonly string[] }
 ) => {
-  if (input.sectionCourseIds.length === 0) {
-    return Result.succeed<Result.Result.Success<ReturnType<typeof toRow>>[]>(
-      []
-    );
-  }
-
   const sectionIdsResult = await resolveSectionIds(db, input.sectionCourseIds);
 
   if (Result.isFailure(sectionIdsResult)) {
@@ -472,12 +539,6 @@ const listCurrentTemplatesFor = async (
   }
 
   const sectionIds = sectionIdsResult.success;
-
-  if (sectionIds.length === 0) {
-    return Result.succeed<Result.Result.Success<ReturnType<typeof toRow>>[]>(
-      []
-    );
-  }
 
   const records = await db.requirementTemplate.findMany({
     orderBy: [{ requirementId: "asc" }, { versionNo: "desc" }],
@@ -487,9 +548,17 @@ const listCurrentTemplatesFor = async (
 
   return Result.flatMap(latestTemplates(records), (latest) =>
     Result.map(
-      Result.all(latest.map(({ kind, record }) => toRow(record, kind))),
+      Result.all(
+        latest.map(({ kind, record, variant }) => toRow(record, kind, variant))
+      ),
       (rows) =>
-        rows.toSorted((left, right) => left.kind.localeCompare(right.kind))
+        rows.toSorted((left, right) => {
+          const kindOrder = left.kind.localeCompare(right.kind);
+
+          return kindOrder === 0
+            ? (left.variant ?? "").localeCompare(right.variant ?? "")
+            : kindOrder;
+        })
     )
   );
 };
@@ -536,6 +605,18 @@ const publishTemplateTx = async (
     throw failWith(validationError("template_kind_unknown"));
   }
 
+  if (
+    input.kind === "endorsement_letter" &&
+    input.variant !== null &&
+    input.variant !== undefined &&
+    !isOjtTemplateVariant(input.variant)
+  ) {
+    throw failWith(
+      validationError("template_kind_unknown", { field: "variant" })
+    );
+  }
+
+  const variant = normalizedTemplateVariant(input.kind, input.variant);
   const requirementResult = await requirementFor(tx, input, section, actorId);
 
   if (Result.isFailure(requirementResult)) {
@@ -567,6 +648,7 @@ const publishTemplateTx = async (
       requirementId: requirement.id,
       slug: randomUUID(),
       uploadedById: actorId,
+      variant,
       versionNo: nextTemplateVersion(current?.versionNo ?? null),
     },
     select: templateSelect,
@@ -580,7 +662,7 @@ const publishTemplateTx = async (
 
   const created = createdResult.success;
 
-  return Result.map(toRow(created, input.kind), (template) =>
+  return Result.map(toRow(created, input.kind, variant), (template) =>
     toPlacementWriteOutcome(template, {
       audits: [
         {
@@ -591,6 +673,7 @@ const publishTemplateTx = async (
             documentId: input.documentId,
             kind: input.kind,
             previousVersion: current?.versionNo ?? null,
+            variant,
             version: created.versionNo,
           },
           outcome: "done",

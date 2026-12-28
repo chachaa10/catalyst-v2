@@ -36,10 +36,25 @@ export const readPlacementProgress = Effect.fn(
     return yield* ojtRecordsNotFoundError("placement");
   }
 
+  const hours = {
+    recordedMinutes: progress.officialMinutes,
+    targetMinutes: progress.hours.targetMinutes,
+  };
+
   return {
     ...progress,
-    narrativeGate: hoursGate(progress.hours),
-    pefGate: hoursGate(progress.hours),
+    hours,
+    narrativeGate: hoursGate(hours),
+    pefGate: progress.pefUnlocked
+      ? { open: true, reason: null }
+      : {
+          open: false,
+          reason:
+            progress.pefThresholdMinutes === null ||
+            progress.pefThresholdMinutes <= 0
+              ? "The school has not confirmed the PEF threshold for this program."
+              : "The official credited hours do not reach the PEF threshold yet.",
+        },
   };
 });
 
@@ -63,25 +78,25 @@ export const openPefForm = Effect.fn("ojt-records.openPefForm")(
       return yield* ojtRecordsNotFoundError("placement");
     }
 
-    const gate = hoursGate(progress.hours);
-
-    if (!gate.open) {
+    if (!progress.pefUnlocked) {
       const gateReason =
-        progress.hours.targetMinutes === null ||
-        progress.hours.targetMinutes <= 0
+        progress.pefThresholdMinutes === null ||
+        progress.pefThresholdMinutes <= 0
           ? "hours_target_missing"
           : "hours_short";
 
       return yield* ojtRecordsConflictError("gated_progress", {
         gate: gateReason,
-        recordedMinutes: progress.hours.recordedMinutes,
+        recordedMinutes: progress.officialMinutes,
       });
     }
 
     return {
+      officialMinutes: progress.officialMinutes,
+      pefThresholdMinutes: progress.pefThresholdMinutes,
       placementId: progress.placementId,
-      recordedMinutes: progress.hours.recordedMinutes,
-      targetMinutes: progress.hours.targetMinutes,
+      recordedMinutes: progress.officialMinutes,
+      targetMinutes: progress.pefThresholdMinutes,
     };
   }
 );

@@ -18,6 +18,7 @@ import type {
   RecordsWorkflowRepositoryContract,
   WarReportRow,
 } from "@core/modules/ojt-records/application/ports/records-workflow-repository";
+import { WorkRecordsRepository } from "@core/modules/ojt-records/application/ports/work-records-repository";
 import type {
   NarrativeDecision,
   WarDayInput,
@@ -30,26 +31,31 @@ import {
   weekNumberFor,
 } from "@core/modules/ojt-records/domain/records-workflow";
 import {
+  dateOnlyToUtc,
   manilaDateOnly,
-  startOfWeekDateOnly,
   utcToDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
 import {
   decodeWarDayStatuses,
+  decodeWarSummary,
+  deriveWarDays,
+  encodeWarSummary,
+  warContentHash,
+  normalizeWarWeek,
   warRestProblem,
 } from "@core/modules/ojt-records/domain/war-report";
+import { computePlacementCredit } from "@core/modules/ojt-records/domain/work-eligibility";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Option, Result } from "effect";
-import type { Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 
 import {
   draftTimeRowSchema,
-  existingPlacementRowSchema,
+  existingWarRowSchema,
   hoursRowSchema,
   idRowSchema,
   idSlugRowSchema,
@@ -68,9 +74,18 @@ import {
   workflowWeeklyRecordSchema,
 } from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
+import {
+  assignedWarTemplateId,
+  freshSignatureRequired,
+  latestWarVersionFor,
+  saveWarVersion,
+  timeRecordRowOf,
+} from "./prisma-war-repository";
+import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
 type TransactionClient = DatabaseClient;
 
+const decodeWeeklyRow = Schema.decodeUnknownResult(workflowWeeklyRecordSchema);
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
@@ -120,6 +135,86 @@ const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
 
 const actorBigInt = (actor: Actor) => toBigIntId(actor.userId);
 
+const hasActiveAdviserAssignment = async (
+  tx: TransactionClient,
+  input: {
+    adviserId: bigint;
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint | null;
+  }
+) => {
+  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
+    { OR: [{ programId: input.programId }, { programId: null }] },
+  ];
+
+  if (input.termId !== null) {
+    conditions.push({ termId: input.termId });
+  }
+
+  if (input.sectionId !== null) {
+    conditions.push({
+      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
+    });
+  }
+
+  const row = await tx.adviserAssignment.findFirst({
+    select: { id: true },
+    where: {
+      adviserId: input.adviserId,
+      AND: conditions,
+      status: "active",
+    },
+  });
+
+  return row !== null;
+};
+
+const placementWeekNumber = (input: {
+  confirmedAt: Date;
+  officialStartDate: Date | null;
+  weekStartDate: Date;
+}) =>
+  weekNumberFor(
+    input.officialStartDate ?? input.confirmedAt,
+    input.weekStartDate
+  );
+
+const assertAssignedAdviser = async (
+  tx: TransactionClient,
+  actor: Actor,
+  placement: {
+    adviserId: bigint | null;
+    enrollment: { readonly termId: bigint } | null;
+    programId: bigint;
+    sectionId: bigint | null;
+  },
+  reason: "report" | "signed_report"
+) => {
+  const actorId = actorBigInt(actor);
+
+  if (
+    actorId === null ||
+    placement.adviserId === null ||
+    placement.adviserId !== actorId
+  ) {
+    throw notFoundError(reason);
+  }
+
+  const assigned = await hasActiveAdviserAssignment(tx, {
+    adviserId: actorId,
+    programId: placement.programId,
+    sectionId: placement.sectionId,
+    termId: placement.enrollment?.termId ?? null,
+  });
+
+  if (!assigned) {
+    throw notFoundError(reason);
+  }
+
+  return actorId;
+};
+
 const dateOnly = (date: Date) =>
   new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -149,7 +244,14 @@ const netOf = (row: {
   timeOut: Date;
 }) => row.renderedMinutes ?? computedMinutes(row);
 
-const weekStartOf = (value: string | Date) => dateOnly(new Date(value));
+const weekStartOf = (value: string | Date) => {
+  const dateText =
+    value instanceof Date ? utcToDateOnly(value) : value.slice(0, 10);
+
+  const normalized = normalizeWarWeek(dateText) ?? dateText;
+
+  return dateOnlyToUtc(normalized);
+};
 
 const fileSelect = {
   checksumSha256: true,
@@ -623,9 +725,11 @@ const warStatusOf: (status: string) => "in_review" | "recorded" | "returned" = (
 };
 
 const warRowOf = (input: {
+  revision?: number;
   minutes: number | null;
   placementId: string;
   record: {
+    versions: readonly { readonly revision: number }[];
     reviewFeedback: string | null;
     reviewedAt: Date | null;
     slug: string;
@@ -635,38 +739,51 @@ const warRowOf = (input: {
     weekStartDate: Date;
   };
   studentName: string;
+  weekNumber: number;
 }) =>
-  Result.map(decodeRowResult(warRowRecordSchema, input.record), (record) => {
-    const status: "recorded" | "returned" | "in_review" = warStatusOf(
-      record.status
-    );
+  Result.map(
+    Schema.decodeUnknownResult(warRowRecordSchema)(input.record),
+    (record) => {
+      const status: "recorded" | "returned" | "in_review" = warStatusOf(
+        record.status
+      );
 
-    return {
-      contentSha256: record.supportingFile?.checksumSha256 ?? "",
-      decidedAt: record.reviewedAt?.toISOString() ?? null,
-      documentId: record.supportingFile?.slug ?? "",
-      id: record.slug,
-      placementId: input.placementId,
-      recordedMinutes: status === "recorded" ? input.minutes : null,
-      reportId: record.slug,
-      returnReason: status === "returned" ? record.reviewFeedback : null,
-      revision: 1,
-      status,
-      studentName: input.studentName,
-      submittedAt: (record.submittedAt ?? new Date()).toISOString(),
-      weekStart: record.weekStartDate.toISOString(),
-    };
-  });
+      return {
+        contentSha256: record.supportingFile?.checksumSha256 ?? "",
+        decidedAt: record.reviewedAt?.toISOString() ?? null,
+        documentId: record.supportingFile?.slug ?? "",
+        id: record.slug,
+        placementId: input.placementId,
+        recordedMinutes: status === "recorded" ? input.minutes : null,
+        reportId: record.slug,
+        returnReason: status === "returned" ? record.reviewFeedback : null,
+        revision: input.revision ?? input.record.versions[0]?.revision ?? 1,
+        status,
+        studentName: input.studentName,
+        submittedAt: (record.submittedAt ?? new Date()).toISOString(),
+        weekNumber: input.weekNumber,
+        weekStart: record.weekStartDate.toISOString(),
+      };
+    }
+  );
 
 const weeklySelect = {
+  versions: {
+    orderBy: { revision: "desc" },
+    select: { revision: true },
+    take: 1,
+  },
   dayStatuses: true,
   id: true,
   placement: {
     select: {
       adviserId: true,
       confirmedAt: true,
+      enrollment: { select: { termId: true } },
       id: true,
       officialStartDate: true,
+      programId: true,
+      sectionId: true,
       slug: true,
       student: { select: { email: true, id: true, name: true } },
     },
@@ -779,15 +896,12 @@ const decideNarrativeTx = async (
     throw notFoundError("report");
   }
 
-  const actorId = actorBigInt(input.actor);
-
-  if (
-    actorId === null ||
-    record.placement.adviserId === null ||
-    record.placement.adviserId !== actorId
-  ) {
-    throw notFoundError("report");
-  }
+  const actorId = await assertAssignedAdviser(
+    tx,
+    input.actor,
+    record.placement,
+    "report"
+  );
 
   if (record.status !== "submitted" && record.status !== "under_review") {
     throw conflictError("report_holds_decision");
@@ -905,11 +1019,11 @@ type WorkflowWeeklyRecord = Schema.Schema.Type<
   typeof workflowWeeklyRecordSchema
 >;
 
-const warRestViolation = (record: WorkflowWeeklyRecord, now: Date) => {
-  if (record.dayStatuses === null) {
-    return null;
-  }
-
+const warRestViolation = async (
+  tx: TransactionClient,
+  record: WorkflowWeeklyRecord,
+  now: Date
+) => {
   const statuses = decodeWarDayStatuses(record.dayStatuses) ?? {};
 
   const effectiveStart =
@@ -917,12 +1031,25 @@ const warRestViolation = (record: WorkflowWeeklyRecord, now: Date) => {
       ? manilaDateOnly(record.placement.confirmedAt)
       : utcToDateOnly(record.placement.officialStartDate);
 
+  const workedRows = await tx.timeRecord.findMany({
+    select: { workDate: true },
+    where: {
+      placementId: record.placement.id,
+      status: { not: "voided" },
+      workDate: {
+        gte: record.weekStartDate,
+        lte: record.weekEndDate,
+      },
+    },
+  });
+
   return warRestProblem({
     officialStartDate: effectiveStart,
     statuses,
     upperDate: manilaDateOnly(now),
     weekEnd: utcToDateOnly(record.weekEndDate),
     weekStart: utcToDateOnly(record.weekStartDate),
+    workedDates: workedRows.map((row) => utcToDateOnly(row.workDate)),
   });
 };
 
@@ -968,7 +1095,7 @@ const returnWarTx = async (
     action: "weekly_report.return",
     actorId: input.actor.userId,
     actorRole: input.actor.role,
-    metadata: { revision: 1 },
+    metadata: { revision: input.record.versions[0]?.revision ?? 1 },
     outcome: "done",
     reason: input.reason,
     targetId: input.record.slug,
@@ -983,11 +1110,11 @@ const returnWarTx = async (
       reason: input.reason,
       status: "returned",
       week: String(
-        weekNumberFor(
-          input.record.placement.officialStartDate ??
-            input.record.placement.confirmedAt,
-          input.record.weekStartDate
-        )
+        placementWeekNumber({
+          confirmedAt: input.record.placement.confirmedAt,
+          officialStartDate: input.record.placement.officialStartDate,
+          weekStartDate: input.record.weekStartDate,
+        })
       ),
     },
   });
@@ -999,48 +1126,60 @@ const deployPlacementTx = async (
 ) => {
   const placementId = input.record.placement.id;
 
-  if (input.record.placement.officialStartDate !== null) {
-    const placement = await tx.placement.findUnique({
-      select: { deployedAt: true },
-      where: { id: placementId },
-    });
-
-    if (placement?.deployedAt === null) {
-      await tx.placement.update({
-        data: { deployedAt: input.now },
-        where: { id: placementId },
-      });
-    }
-
-    return;
-  }
-
-  const firstWeekStart = startOfWeekDateOnly(
-    manilaDateOnly(input.record.placement.confirmedAt)
-  );
-
-  if (utcToDateOnly(input.record.weekStartDate) !== firstWeekStart) {
-    return;
-  }
-
-  const firstDuty = await tx.timeRecord.findFirst({
-    orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-    select: { workDate: true },
-    where: {
-      placementId,
-      status: "approved",
-      workDate: {
-        gte: input.record.weekStartDate,
-        lte: input.record.weekEndDate,
-      },
+  const current = await tx.placement.findUnique({
+    select: {
+      deployedAt: true,
+      officialStartDate: true,
+      status: true,
     },
+    where: { id: placementId },
   });
 
+  if (current === null) {
+    return;
+  }
+
+  let { officialStartDate } = current;
+
+  if (officialStartDate === null) {
+    const firstDuty = await tx.timeRecord.findFirst({
+      orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
+      select: { workDate: true },
+      where: {
+        placementId,
+        status: "approved",
+        workDate: {
+          gte: input.record.weekStartDate,
+          lte: input.record.weekEndDate,
+        },
+      },
+    });
+
+    officialStartDate = firstDuty?.workDate ?? input.record.weekStartDate;
+  }
+
+  const status =
+    current.status === "pending_requirements" ||
+    current.status === "pending_deployment"
+      ? "active"
+      : current.status;
+
+  const data: Prisma.PlacementUncheckedUpdateInput = {};
+
+  if (current.deployedAt === null) {
+    data.deployedAt = input.now;
+  }
+
+  if (current.officialStartDate === null) {
+    data.officialStartDate = officialStartDate;
+  }
+
+  if (status !== current.status) {
+    data.status = status;
+  }
+
   await tx.placement.update({
-    data: {
-      deployedAt: input.now,
-      officialStartDate: firstDuty?.workDate ?? input.record.weekStartDate,
-    },
+    data,
     where: { id: placementId },
   });
 };
@@ -1120,7 +1259,7 @@ const decideWarTx = async (
     throw notFoundError("signed_report");
   }
 
-  const decoded = decodeRowResult(workflowWeeklyRecordSchema, recordRow);
+  const decoded = decodeWeeklyRow(recordRow);
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -1128,15 +1267,12 @@ const decideWarTx = async (
 
   const record = decoded.success;
 
-  const actorId = actorBigInt(input.actor);
-
-  if (
-    actorId === null ||
-    record.placement.adviserId === null ||
-    record.placement.adviserId !== actorId
-  ) {
-    throw notFoundError("signed_report");
-  }
+  await assertAssignedAdviser(
+    tx,
+    input.actor,
+    record.placement,
+    "signed_report"
+  );
 
   if (record.status === "approved") {
     throw conflictError("report_already_counts");
@@ -1150,7 +1286,9 @@ const decideWarTx = async (
   const placementId = record.placement.id;
 
   const restProblem =
-    input.decision === "record" ? warRestViolation(record, now) : null;
+    input.decision === "record"
+      ? await warRestViolation(tx, record, now)
+      : null;
 
   if (restProblem !== null && input.reason.trim().length < 5) {
     throw conflictError(restProblem, { status: "rest_day_required" });
@@ -1174,8 +1312,7 @@ const decideWarTx = async (
       )
     : approveWarTx(tx, { actor: input.actor, now, record }));
 
-  const updatedDecoded = decodeRowResult(
-    workflowWeeklyRecordSchema,
+  const updatedDecoded = decodeWeeklyRow(
     await tx.weeklyReport.findUniqueOrThrow({
       select: weeklySelect,
       where: { id: record.id },
@@ -1198,6 +1335,12 @@ const decideWarTx = async (
     return Result.fail(minutesResult.failure);
   }
 
+  const weekNumber = placementWeekNumber({
+    confirmedAt: record.placement.confirmedAt,
+    officialStartDate: record.placement.officialStartDate,
+    weekStartDate: record.weekStartDate,
+  });
+
   if (input.decision === "record") {
     events.audits.push({
       action: "weekly_report.record",
@@ -1216,12 +1359,7 @@ const decideWarTx = async (
       variables: {
         minutes: String(minutesResult.success),
         status: "recorded",
-        week: String(
-          weekNumberFor(
-            record.placement.officialStartDate ?? record.placement.confirmedAt,
-            record.weekStartDate
-          )
-        ),
+        week: String(weekNumber),
       },
     });
   }
@@ -1231,7 +1369,32 @@ const decideWarTx = async (
     placementId: record.placement.slug,
     record: updated,
     studentName: record.placement.student.name,
+    weekNumber,
   });
+};
+
+const guardedDraftSummary = async (
+  tx: TransactionClient,
+  input: WorkflowInput<"saveWarDraft">,
+  placementId: bigint,
+  weekStart: Date
+) => {
+  await assertRecordingAllowedOnDates(tx, {
+    dates:
+      input.days.length > 0
+        ? input.days.map((day) => utcToDateOnly(new Date(day.workDate)))
+        : [utcToDateOnly(weekStart)],
+    placementId,
+  });
+
+  return encodeWarSummary(
+    Object.fromEntries(
+      input.days.map((day) => [
+        utcToDateOnly(new Date(day.workDate)),
+        day.accomplishments,
+      ])
+    )
+  );
 };
 
 const saveWarDraftTx = async (
@@ -1250,6 +1413,8 @@ const saveWarDraftTx = async (
   const placement = placementResult.success;
   const weekStart = weekStartOf(input.weekStart);
   const weekEnd = endOfWeek(weekStart);
+
+  const summary = await guardedDraftSummary(tx, input, placement.id, weekStart);
 
   const overlapRow = await tx.weeklyReport.findFirst({
     select: { weekStartDate: true },
@@ -1333,14 +1498,14 @@ const saveWarDraftTx = async (
             slug: randomUUID(),
             status: "draft",
             studentId,
-            summary: "",
+            summary,
             weekEndDate: weekEnd,
             weekStartDate: weekStart,
           },
           select: { id: true, slug: true },
         })
       : await tx.weeklyReport.update({
-          data: { status: "draft", weekEndDate: weekEnd },
+          data: { status: "draft", summary, weekEndDate: weekEnd },
           select: { id: true, slug: true },
           where: { id: existing.id },
         });
@@ -1519,6 +1684,149 @@ const verifiedSha256Of = (file: {
     return createHash("sha256").update(bytes).digest("hex");
   });
 
+const signedWarRows = async (
+  tx: TransactionClient,
+  placementId: bigint,
+  checksum: string,
+  weekStart: Date,
+  weekEnd: Date
+) => {
+  const [duplicateRow, overlapRow, existingRow] = await Promise.all([
+    tx.weeklyReport.findFirst({
+      orderBy: { submittedAt: "desc" },
+      select: weeklySelect,
+      where: {
+        placementId,
+        supportingFile: {
+          checksumSha256: checksum,
+        },
+      },
+    }),
+    tx.weeklyReport.findFirst({
+      select: { weekStartDate: true },
+      where: {
+        placementId,
+        weekEndDate: { gte: weekStart },
+        weekStartDate: { lte: weekEnd },
+      },
+    }),
+    tx.weeklyReport.findUnique({
+      select: { id: true, status: true, summary: true, dayStatuses: true },
+      where: {
+        placementId_weekStartDate: {
+          placementId,
+          weekStartDate: weekStart,
+        },
+      },
+    }),
+  ]);
+
+  return Result.all({
+    duplicate:
+      duplicateRow === null
+        ? Result.succeed(null)
+        : decodeWeeklyRow(duplicateRow),
+    overlap:
+      overlapRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(weekStartDateRowSchema, overlapRow),
+    existing:
+      existingRow === null
+        ? Result.succeed(null)
+        : decodeRowResult(existingWarRowSchema, existingRow),
+  });
+};
+
+const prepareSignedWarVersion = async (
+  tx: TransactionClient,
+  input: WorkflowInput<"submitSignedWar">,
+  placement: Schema.Schema.Type<typeof workflowPlacementRecordSchema>,
+  existing: Schema.Schema.Type<typeof existingWarRowSchema> | null,
+  weekStart: Date,
+  weekEnd: Date
+) => {
+  const timeRows = await tx.timeRecord.findMany({
+    select: {
+      breakMinutes: true,
+      renderedMinutes: true,
+      slug: true,
+      status: true,
+      timeIn: true,
+      timeOut: true,
+      workDate: true,
+    },
+    where: {
+      placementId: placement.id,
+      status: { not: "voided" },
+      workDate: { gte: weekStart, lte: weekEnd },
+    },
+  });
+
+  const records = Result.all(timeRows.map(timeRecordRowOf));
+
+  if (Result.isFailure(records)) {
+    return Result.fail(records.failure);
+  }
+
+  const start = utcToDateOnly(weekStart);
+  await assertRecordingAllowedOnDates(tx, {
+    dates:
+      records.success.length > 0
+        ? records.success.map((row) => row.workDate)
+        : [start],
+    placementId: placement.id,
+  });
+  const summary = existing?.summary ?? "";
+
+  const snapshot = {
+    accomplishments: decodeWarSummary(summary).accomplishments,
+    dayStatuses: decodeWarDayStatuses(existing?.dayStatuses) ?? {},
+    days: deriveWarDays(start, records.success),
+    placementId: placement.slug,
+    studentId: input.actorId,
+    weekEnd: utcToDateOnly(weekEnd),
+    weekStart: start,
+  };
+
+  const contentHash = warContentHash(snapshot);
+  const version = await latestWarVersionFor(tx, existing?.id ?? null);
+
+  if (Result.isFailure(version)) {
+    return Result.fail(version.failure);
+  }
+
+  const latestVersion = version.success;
+  const unchangedContent = latestVersion?.contentSha256 === contentHash;
+
+  if (
+    freshSignatureRequired({
+      inputChecksum: input.contentSha256,
+      latestVersion,
+      unchangedContent,
+    })
+  ) {
+    throw validationError("hash_mismatch");
+  }
+
+  const template = await assignedWarTemplateId(tx, placement);
+
+  if (Result.isFailure(template)) {
+    return Result.fail(template.failure);
+  }
+
+  const revision = (latestVersion?.revision ?? 0) + (unchangedContent ? 0 : 1);
+
+  return Result.succeed({
+    contentHash,
+    latestVersion,
+    revision,
+    snapshot,
+    summary,
+    requirementTemplateId: template.success,
+    unchangedContent,
+  });
+};
+
 const submitSignedWarTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitSignedWar">,
@@ -1550,50 +1858,13 @@ const submitSignedWarTx = async (
   const weekStart = weekStartOf(input.weekStart);
   const weekEnd = endOfWeek(weekStart);
 
-  const [duplicateRow, overlapRow, existingRow] = await Promise.all([
-    tx.weeklyReport.findFirst({
-      orderBy: { submittedAt: "desc" },
-      select: weeklySelect,
-      where: {
-        placementId: placement.id,
-        supportingFile: {
-          checksumSha256: input.contentSha256,
-        },
-      },
-    }),
-    tx.weeklyReport.findFirst({
-      select: { weekStartDate: true },
-      where: {
-        placementId: placement.id,
-        weekEndDate: { gte: weekStart },
-        weekStartDate: { lte: weekEnd },
-      },
-    }),
-    tx.weeklyReport.findUnique({
-      select: { id: true, status: true },
-      where: {
-        placementId_weekStartDate: {
-          placementId: placement.id,
-          weekStartDate: weekStart,
-        },
-      },
-    }),
-  ]);
-
-  const rowsDecoded = Result.all({
-    duplicate:
-      duplicateRow === null
-        ? Result.succeed(null)
-        : decodeRowResult(workflowWeeklyRecordSchema, duplicateRow),
-    overlap:
-      overlapRow === null
-        ? Result.succeed(null)
-        : decodeRowResult(weekStartDateRowSchema, overlapRow),
-    existing:
-      existingRow === null
-        ? Result.succeed(null)
-        : decodeRowResult(existingPlacementRowSchema, existingRow),
-  });
+  const rowsDecoded = await signedWarRows(
+    tx,
+    placement.id,
+    input.contentSha256,
+    weekStart,
+    weekEnd
+  );
 
   if (Result.isFailure(rowsDecoded)) {
     return Result.fail(rowsDecoded.failure);
@@ -1602,16 +1873,23 @@ const submitSignedWarTx = async (
   const { duplicate, overlap, existing } = rowsDecoded.success;
 
   if (duplicate !== null) {
-    if (duplicate.weekStartDate.getTime() === weekStart.getTime()) {
+    if (duplicate.weekStartDate.getTime() !== weekStart.getTime()) {
+      throw conflictError("signed_report_already_on_file");
+    }
+
+    if (duplicate.status === "submitted" || duplicate.status === "approved") {
       return warRowOf({
         minutes: null,
         placementId: duplicate.placement.slug,
         record: duplicate,
         studentName: placement.student.name,
+        weekNumber: placementWeekNumber({
+          confirmedAt: duplicate.placement.confirmedAt,
+          officialStartDate: duplicate.placement.officialStartDate,
+          weekStartDate: duplicate.weekStartDate,
+        }),
       });
     }
-
-    throw conflictError("signed_report_already_on_file");
   }
 
   if (
@@ -1628,6 +1906,29 @@ const submitSignedWarTx = async (
   if (existing?.status === "submitted") {
     throw conflictError("signed_copy_adviser_holds");
   }
+
+  const prepared = await prepareSignedWarVersion(
+    tx,
+    input,
+    placement,
+    existing,
+    weekStart,
+    weekEnd
+  );
+
+  if (Result.isFailure(prepared)) {
+    return Result.fail(prepared.failure);
+  }
+
+  const {
+    contentHash,
+    latestVersion,
+    revision,
+    snapshot,
+    summary,
+    requirementTemplateId,
+    unchangedContent,
+  } = prepared.success;
 
   const now = new Date();
 
@@ -1660,7 +1961,7 @@ const submitSignedWarTx = async (
           where: { id: existing.id },
         });
 
-  const weeklyDecoded = decodeRowResult(workflowWeeklyRecordSchema, weeklyRow);
+  const weeklyDecoded = decodeWeeklyRow(weeklyRow);
 
   if (Result.isFailure(weeklyDecoded)) {
     return Result.fail(weeklyDecoded.failure);
@@ -1668,13 +1969,32 @@ const submitSignedWarTx = async (
 
   const weekly = weeklyDecoded.success;
 
+  await saveWarVersion(tx, {
+    actorId: studentId,
+    createdFileId: file.id,
+    latestVersion,
+    now,
+    requirementTemplateId,
+    revision,
+    savedReportId: weekly.id,
+    submit: {
+      contentHash,
+      dayStatuses: snapshot.dayStatuses,
+      structuredSnapshot: { ...snapshot, contentHash },
+      summary,
+    },
+    unchangedContent,
+  });
+
   events.audits.push({
     action: "weekly_report.submit",
     actorId: input.actorId,
     actorRole: "student",
     metadata: {
       contentSha256: input.contentSha256,
-      revision: 1,
+      contentHash,
+      revision,
+      unchangedContent,
       weekStart: weekStart.toISOString(),
     },
     outcome: "done",
@@ -1686,7 +2006,13 @@ const submitSignedWarTx = async (
     minutes: null,
     placementId: placement.slug,
     record: weekly,
+    revision,
     studentName: placement.student.name,
+    weekNumber: placementWeekNumber({
+      confirmedAt: placement.confirmedAt,
+      officialStartDate: placement.officialStartDate,
+      weekStartDate: weekly.weekStartDate,
+    }),
   });
 };
 
@@ -1969,6 +2295,9 @@ const getProgressFor = async (
       recordedMinutes: hoursResult.success,
       targetMinutes: targetMinutesOf(placement),
     },
+    officialMinutes: 0,
+    pefThresholdMinutes: null,
+    pefUnlocked: false,
     placementId: placement.slug,
     studentName: placement.student.name,
     weeklyMinutes: draftsDecoded.success.reduce(
@@ -2070,13 +2399,20 @@ const reopenWarTx = async (
       placement: {
         select: {
           adviserId: true,
+          confirmedAt: true,
+          enrollment: { select: { termId: true } },
           id: true,
+          officialStartDate: true,
+          programId: true,
+          sectionId: true,
+          slug: true,
           status: true,
           student: { select: { email: true, id: true, name: true } },
         },
       },
       slug: true,
       status: true,
+      weekEndDate: true,
       weekStartDate: true,
     },
     where: { slug: input.submissionId },
@@ -2086,13 +2422,14 @@ const reopenWarTx = async (
     throw notFoundError("signed_report");
   }
 
-  const actorId = actorBigInt(input.actor);
+  const actorId = await assertAssignedAdviser(
+    tx,
+    input.actor,
+    recordRow.placement,
+    "signed_report"
+  );
 
-  if (actorId === null || recordRow.placement.adviserId !== actorId) {
-    throw notFoundError("signed_report");
-  }
-
-  if (recordRow.status !== "approved") {
+  if (recordRow.status !== "approved" && recordRow.status !== "submitted") {
     throw conflictError("report_not_under_review");
   }
 
@@ -2104,15 +2441,23 @@ const reopenWarTx = async (
     throw conflictError("war_placement_completed_or_ended");
   }
 
-  if (input.reason.trim().length < 5) {
+  const reason = input.reason.trim();
+
+  if (reason.length < 5) {
     throw validationError("reason_too_short");
   }
 
   const now = new Date();
 
+  const weekNumber = placementWeekNumber({
+    confirmedAt: recordRow.placement.confirmedAt,
+    officialStartDate: recordRow.placement.officialStartDate,
+    weekStartDate: recordRow.weekStartDate,
+  });
+
   await tx.weeklyReport.update({
     data: {
-      reviewFeedback: input.reason.trim(),
+      reviewFeedback: reason,
       reviewedAt: now,
       reviewedById: actorId,
       status: "needs_revision",
@@ -2120,13 +2465,39 @@ const reopenWarTx = async (
     where: { id: recordRow.id },
   });
 
+  const resettableStatuses =
+    recordRow.status === "approved"
+      ? (["approved", "submitted", "draft", "needs_revision"] as const)
+      : (["submitted", "draft", "needs_revision"] as const);
+
+  await tx.timeRecord.updateMany({
+    data: {
+      reviewReason: reason,
+      reviewedAt: now,
+      reviewedById: actorId,
+      status: "needs_revision",
+    },
+    where: {
+      placementId: recordRow.placement.id,
+      status: { in: [...resettableStatuses] },
+      workDate: {
+        gte: recordRow.weekStartDate,
+        lte: recordRow.weekEndDate,
+      },
+    },
+  });
+
   events.audits.push({
     action: "weekly_report.reopen",
     actorId: input.actor.userId,
     actorRole: input.actor.role,
-    metadata: { weekStart: recordRow.weekStartDate.toISOString() },
+    metadata: {
+      previousStatus: recordRow.status,
+      weekNumber,
+      weekStart: recordRow.weekStartDate.toISOString(),
+    },
     outcome: "done",
-    reason: input.reason.trim(),
+    reason,
     targetId: recordRow.slug,
     targetType: "weekly_report",
   });
@@ -2136,11 +2507,9 @@ const reopenWarTx = async (
     student: recordRow.placement.student,
     template: studentNoticeTemplates.warReturned,
     variables: {
-      reason: input.reason.trim(),
+      reason,
       status: "returned",
-      week: String(
-        weekNumberFor(recordRow.weekStartDate, recordRow.weekStartDate)
-      ),
+      week: String(weekNumber),
     },
   });
 
@@ -2149,7 +2518,7 @@ const reopenWarTx = async (
     where: { id: recordRow.id },
   });
 
-  const decoded = decodeRowResult(workflowWeeklyRecordSchema, updated);
+  const decoded = decodeWeeklyRow(updated);
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -2162,7 +2531,12 @@ const reopenWarTx = async (
       minutes: null,
       placementId: decoded.success.placement.slug,
       record: decoded.success,
-      studentName: recordRow.placement.student.name,
+      studentName: decoded.success.placement.student.name,
+      weekNumber: placementWeekNumber({
+        confirmedAt: decoded.success.placement.confirmedAt,
+        officialStartDate: decoded.success.placement.officialStartDate,
+        weekStartDate: decoded.success.weekStartDate,
+      }),
     }).pipe(Result.getOrThrow),
   });
 };
@@ -2187,7 +2561,7 @@ const listWarQueueFor = async (
   });
 
   const recordsDecoded = Result.all(
-    rawRecords.map((row) => decodeRowResult(workflowWeeklyRecordSchema, row))
+    rawRecords.map((row) => decodeWeeklyRow(row))
   );
 
   if (Result.isFailure(recordsDecoded)) {
@@ -2202,6 +2576,10 @@ const listWarQueueFor = async (
           placementId: record.placement.slug,
           record,
           studentName: record.placement.student.name,
+          weekNumber: weekNumberFor(
+            record.placement.officialStartDate ?? record.placement.confirmedAt,
+            record.weekStartDate
+          ),
         }),
         (warRow) => warRow
       )
@@ -2702,10 +3080,40 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
         );
       }),
     getProgress: (input) =>
-      dbResultCall(
-        "read_placement",
-        async () => await getProgressFor(db, input)
-      ),
+      Effect.gen(function* getProgressEffect() {
+        const progress = yield* dbResultCall(
+          "read_placement",
+          async () => await getProgressFor(db, input)
+        );
+
+        if (progress === null) {
+          return null;
+        }
+
+        const workRepository = yield* WorkRecordsRepository;
+
+        const workPlacement = yield* workRepository.readPlacementBySlug(
+          progress.placementId
+        );
+
+        if (workPlacement === null) {
+          return progress;
+        }
+
+        const facts = yield* workRepository.readCreditFacts(workPlacement);
+        const credit = computePlacementCredit(facts);
+
+        return {
+          ...progress,
+          hours: {
+            recordedMinutes: credit.officialMinutes,
+            targetMinutes: progress.hours.targetMinutes,
+          },
+          officialMinutes: credit.officialMinutes,
+          pefThresholdMinutes: facts.pefThresholdMinutes,
+          pefUnlocked: credit.pefUnlocked,
+        } satisfies PlacementProgress;
+      }),
     listNarratives: (input) =>
       dbResultCall(
         "read_reports",

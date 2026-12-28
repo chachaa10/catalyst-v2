@@ -1,6 +1,10 @@
 import { Effect, Schema } from "effect";
 
-import { warAccomplishmentMaxLength } from "./domain/war-report";
+import { timeRecordStatuses } from "./domain/time-record";
+import {
+  warAccomplishmentMaxLength,
+  warDayStatusKeys,
+} from "./domain/war-report";
 
 const dateOnlyString = Schema.String.pipe(
   Schema.check(
@@ -10,6 +14,8 @@ const dateOnlyString = Schema.String.pipe(
   )
 );
 
+export const warDayStatusSchema = Schema.Literals(warDayStatusKeys);
+
 export const warDayEntrySchema = Schema.Struct({
   accomplishments: Schema.String.pipe(
     Schema.check(
@@ -18,9 +24,7 @@ export const warDayEntrySchema = Schema.Struct({
       })
     )
   ),
-  status: Schema.optional(
-    Schema.Literals(["worked", "absent", "no_duty", "day_off"])
-  ),
+  status: Schema.optional(Schema.NullOr(warDayStatusSchema)),
   workDate: dateOnlyString,
 });
 
@@ -140,6 +144,92 @@ export const decideWarSchema = Schema.Struct({
   ),
 });
 
+export const decideWarBatchSchema = Schema.Struct({
+  decision: warDecisionSchema,
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
+    )
+  ),
+  recordedMinutes: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.NumberFromString.pipe(
+        Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
+      )
+    )
+  ),
+  submissionIds: Schema.Array(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ).pipe(Schema.check(Schema.isMinLength(1))),
+});
+
+export const reopenWarSchema = Schema.Struct({
+  reason: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
+  ),
+  submissionId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
+export const timeRecordReviewDecisionSchema = Schema.Literals([
+  "approve",
+  "correct",
+  "return",
+]);
+
+const correctionFields = {
+  breakMinutes: Schema.optional(
+    Schema.NumberFromString.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(0),
+        Schema.isLessThanOrEqualTo(1440)
+      )
+    )
+  ),
+  endTime: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  renderedMinutes: Schema.optional(
+    Schema.NumberFromString.pipe(
+      Schema.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(0),
+        Schema.isLessThanOrEqualTo(1440)
+      )
+    )
+  ),
+  startTime: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  status: Schema.optional(Schema.Literals(timeRecordStatuses)),
+  timeIn: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  timeOut: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
+  workDate: Schema.optional(dateOnlyString),
+};
+
+export const timeRecordCorrectionSchema = Schema.Struct(correctionFields);
+
+export const reviewTimeRecordSchema = Schema.Struct({
+  ...correctionFields,
+  correction: Schema.optional(timeRecordCorrectionSchema),
+  decision: timeRecordReviewDecisionSchema,
+  reason: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isTrimmed(), Schema.isMaxLength(2000))
+    )
+  ),
+  slug: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
+});
+
 export type WarDraftPayload = Schema.Schema.Type<typeof warDraftSchema>;
 
 export type SubmitSignedWarPayload = Schema.Schema.Type<
@@ -147,3 +237,17 @@ export type SubmitSignedWarPayload = Schema.Schema.Type<
 >;
 
 export type DecideWarPayload = Schema.Schema.Type<typeof decideWarSchema>;
+
+export type DecideWarBatchPayload = Schema.Schema.Type<
+  typeof decideWarBatchSchema
+>;
+
+export type ReopenWarPayload = Schema.Schema.Type<typeof reopenWarSchema>;
+
+export type TimeRecordCorrectionPayload = Schema.Schema.Type<
+  typeof timeRecordCorrectionSchema
+>;
+
+export type ReviewTimeRecordPayload = Schema.Schema.Type<
+  typeof reviewTimeRecordSchema
+>;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
 import type { Prisma } from "@catalyst-v2/db/generated";
+import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -16,29 +17,33 @@ import type {
   TimePlacementView,
   TimeRecordRepositoryContract,
   TimeRecordRowView,
+  TimeReviewCorrectionInput,
   TimeSaveInput,
   TimeSaveResult,
 } from "@core/modules/ojt-records/application/ports/time-record-repository";
 import {
   dateOnlyToUtc,
+  isValidDateOnly,
   utcToDateOnly,
 } from "@core/modules/ojt-records/domain/time-calendar";
 import {
   formatClockTime,
   isEditableTimeRecordStatus,
   minutesOfUtcDate,
-  parseDailyLimitValue,
+  parseClockToMinutes,
+  defaultDailyLimitMinutes,
+  timeRecordStatuses,
 } from "@core/modules/ojt-records/domain/time-record";
 import type {
-  DailyLimitSetting,
   DayComputation,
+  TimeRecordStatus,
 } from "@core/modules/ojt-records/domain/time-record";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import type { DatabaseClient } from "@core/shared/transaction";
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   latestTimeRecordRowSchema,
@@ -96,20 +101,46 @@ const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   return parsed;
 };
 
-const timeRecordLocked = (status: string) => {
-  if (
-    status === "submitted" ||
-    status === "approved" ||
-    status === "rejected" ||
-    status === "voided"
-  ) {
-    return conflictError("time_record_locked", { status });
+const hasActiveAdviserAssignment = async (
+  tx: TransactionClient,
+  input: {
+    adviserId: bigint;
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint | null;
+  }
+) => {
+  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
+    { OR: [{ programId: input.programId }, { programId: null }] },
+  ];
+
+  if (input.termId !== null) {
+    conditions.push({ termId: input.termId });
   }
 
-  return conflictError("time_record_locked", { status });
+  if (input.sectionId !== null) {
+    conditions.push({
+      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
+    });
+  }
+
+  const row = await tx.adviserAssignment.findFirst({
+    select: { id: true },
+    where: {
+      adviserId: input.adviserId,
+      AND: conditions,
+      status: "active",
+    },
+  });
+
+  return row !== null;
 };
 
+const timeRecordLocked = (status: string) =>
+  conflictError("time_record_locked", { status });
+
 const placementSelect = {
+  dailyLimitMinutesSnapshot: true,
   adviser: { select: { name: true } },
   adviserId: true,
   company: { select: { registeredName: true } },
@@ -226,56 +257,6 @@ const savedViewOf = (
         workDate: utcToDateOnly(row.workDate),
       }) satisfies SavedTimeRecordView
   );
-
-const dailyLimitSettingOf = (value: Prisma.JsonValue | undefined) => {
-  const numberValue = Schema.decodeUnknownOption(Schema.Finite)(value);
-
-  if (Option.isSome(numberValue)) {
-    const setting: DailyLimitSetting = {
-      kind: "number",
-      minutes: numberValue.value,
-    };
-
-    return setting;
-  }
-
-  const textValue = Schema.decodeUnknownOption(Schema.String)(value);
-
-  if (Option.isSome(textValue)) {
-    const setting: DailyLimitSetting = {
-      kind: "text",
-      text: textValue.value,
-    };
-
-    return setting;
-  }
-
-  const objectValue = Schema.decodeUnknownOption(
-    Schema.Struct({ minutes: Schema.Finite })
-  )(value);
-
-  if (Option.isSome(objectValue)) {
-    const setting: DailyLimitSetting = {
-      kind: "object",
-      minutes: objectValue.value.minutes,
-    };
-
-    return setting;
-  }
-
-  const missing: DailyLimitSetting = { kind: "missing" };
-
-  return missing;
-};
-
-const dailyLimitFor = async (client: TransactionClient | Database) => {
-  const setting = await client.systemSetting.findUnique({
-    select: { settingValue: true },
-    where: { settingKey: "hours.daily_limit" },
-  });
-
-  return parseDailyLimitValue(dailyLimitSettingOf(setting?.settingValue));
-};
 
 const appendDayExplanations = (
   events: RecordedEvents,
@@ -904,6 +885,503 @@ const submitRecordImpl = async (
   });
 };
 
+const reviewSelect = {
+  breakMinutes: true,
+  id: true,
+  placement: {
+    select: {
+      adviserId: true,
+      enrollment: { select: { termId: true } },
+      id: true,
+      programId: true,
+      section: { select: { termId: true } },
+      sectionId: true,
+      slug: true,
+      status: true,
+      student: { select: { email: true, id: true, name: true } },
+    },
+  },
+  renderedMinutes: true,
+  reviewReason: true,
+  reviewedAt: true,
+  slug: true,
+  status: true,
+  submittedAt: true,
+  timeIn: true,
+  timeOut: true,
+  updatedAt: true,
+  workDate: true,
+} as const;
+
+const reviewRecordRowSelect = {
+  breakMinutes: true,
+  renderedMinutes: true,
+  reviewReason: true,
+  reviewedAt: true,
+  slug: true,
+  status: true,
+  submittedAt: true,
+  timeIn: true,
+  timeOut: true,
+  updatedAt: true,
+  workDate: true,
+} as const;
+
+type ReviewRecord = Prisma.TimeRecordGetPayload<{
+  select: typeof reviewSelect;
+}>;
+
+interface ReviewValues {
+  readonly breakMinutes: number;
+  readonly renderedMinutes: number;
+  readonly status: TimeRecordStatus;
+  readonly timeIn: Date;
+  readonly timeOut: Date;
+  readonly workDate: Date;
+}
+
+const hasCorrectionValue = <A>(value: A | null | undefined): value is A =>
+  value !== undefined && value !== null;
+
+const parseCorrectionTime = (
+  value: string,
+  kind: "in" | "out",
+  workDateText: string
+) => {
+  const trimmed = value.trim();
+
+  if (/^\d{4}-\d{2}-\d{2}T/u.test(trimmed)) {
+    const parsed = new Date(trimmed);
+
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  } else {
+    const minutes = parseClockToMinutes(trimmed);
+
+    if (minutes !== null) {
+      return dateTimeFor(workDateText, minutes);
+    }
+  }
+
+  throw validationError(
+    kind === "in" ? "time_start_invalid" : "time_end_invalid"
+  );
+};
+
+const correctionTimeRange = (input: {
+  correction: TimeReviewCorrectionInput | null;
+  timeIn: Date;
+  timeOut: Date;
+}) => {
+  if (input.timeOut.getTime() > input.timeIn.getTime()) {
+    return { timeIn: input.timeIn, timeOut: input.timeOut };
+  }
+
+  const { correction } = input;
+
+  const clockOnly =
+    hasCorrectionValue(correction?.timeIn) &&
+    hasCorrectionValue(correction?.timeOut) &&
+    !correction.timeIn.includes("T") &&
+    !correction.timeOut.includes("T");
+
+  if (!clockOnly) {
+    throw validationError("time_end_after_start");
+  }
+
+  return {
+    timeIn: input.timeIn,
+    timeOut: new Date(input.timeOut.getTime() + 86_400_000),
+  };
+};
+
+const correctionChangesRendered = (
+  correction: TimeReviewCorrectionInput | null
+) =>
+  correction !== null &&
+  (hasCorrectionValue(correction.breakMinutes) ||
+    hasCorrectionValue(correction.renderedMinutes) ||
+    hasCorrectionValue(correction.timeIn) ||
+    hasCorrectionValue(correction.timeOut) ||
+    hasCorrectionValue(correction.workDate) ||
+    hasCorrectionValue(correction.startTime) ||
+    hasCorrectionValue(correction.endTime));
+
+const correctedRenderedMinutes = (input: {
+  breakMinutes: number;
+  correction: TimeReviewCorrectionInput | null;
+  timeIn: Date;
+  timeOut: Date;
+}) => {
+  const durationMinutes = Math.max(
+    0,
+    Math.round((input.timeOut.getTime() - input.timeIn.getTime()) / 60_000)
+  );
+
+  if (input.breakMinutes >= durationMinutes && durationMinutes > 0) {
+    throw validationError("time_break_too_large");
+  }
+
+  const rendered = input.correction?.renderedMinutes;
+
+  if (!hasCorrectionValue(rendered)) {
+    return Math.max(0, durationMinutes - input.breakMinutes);
+  }
+
+  if (!Number.isInteger(rendered) || rendered < 0) {
+    throw validationError("time_record_invalid");
+  }
+
+  return rendered;
+};
+
+const correctedStatus = (
+  current: TimeRecordStatus,
+  correction: TimeReviewCorrectionInput | null
+) => {
+  const requested = correction?.status;
+
+  if (!hasCorrectionValue(requested)) {
+    return current;
+  }
+
+  if (!timeRecordStatuses.some((candidate) => candidate === requested)) {
+    throw validationError("time_record_invalid");
+  }
+
+  return requested;
+};
+
+const shiftedWorkDateValues = (input: {
+  correction: TimeReviewCorrectionInput;
+  record: ReviewRecord;
+  timeIn: Date;
+  timeOut: Date;
+}) => {
+  const { correction, record, timeIn, timeOut } = input;
+
+  if (!hasCorrectionValue(correction.workDate)) {
+    return { timeIn, timeOut, workDate: record.workDate };
+  }
+
+  if (!isValidDateOnly(correction.workDate)) {
+    throw validationError("time_work_date_invalid");
+  }
+
+  const workDate = dateOnlyToUtc(correction.workDate);
+  const delta = workDate.getTime() - record.workDate.getTime();
+
+  return {
+    timeIn: hasCorrectionValue(correction.timeIn)
+      ? timeIn
+      : new Date(timeIn.getTime() + delta),
+    timeOut: hasCorrectionValue(correction.timeOut)
+      ? timeOut
+      : new Date(timeOut.getTime() + delta),
+    workDate,
+  };
+};
+
+const reviewValuesOf = (
+  record: ReviewRecord,
+  correction: TimeReviewCorrectionInput | null
+) => {
+  const {
+    breakMinutes: recordBreakMinutes,
+    renderedMinutes: recordRenderedMinutes,
+    status: recordStatus,
+    timeIn: recordTimeIn,
+    timeOut: recordTimeOut,
+    workDate: recordWorkDate,
+  } = record;
+
+  let workDate = recordWorkDate;
+  let timeIn = recordTimeIn;
+  let timeOut = recordTimeOut;
+
+  if (correction !== null) {
+    const shifted = shiftedWorkDateValues({
+      correction,
+      record,
+      timeIn,
+      timeOut,
+    });
+
+    const {
+      timeIn: shiftedTimeIn,
+      timeOut: shiftedTimeOut,
+      workDate: shiftedWorkDate,
+    } = shifted;
+
+    workDate = shiftedWorkDate;
+    timeIn = shiftedTimeIn;
+    timeOut = shiftedTimeOut;
+
+    const workDateText = utcToDateOnly(workDate);
+
+    if (hasCorrectionValue(correction.timeIn)) {
+      timeIn = parseCorrectionTime(correction.timeIn, "in", workDateText);
+    }
+
+    if (hasCorrectionValue(correction.timeOut)) {
+      timeOut = parseCorrectionTime(correction.timeOut, "out", workDateText);
+    }
+  }
+
+  const range = correctionTimeRange({ correction, timeIn, timeOut });
+  const breakMinutes = correction?.breakMinutes ?? recordBreakMinutes;
+
+  if (breakMinutes < 0) {
+    throw validationError("time_break_negative");
+  }
+
+  const computedRendered = correctedRenderedMinutes({
+    breakMinutes,
+    correction,
+    timeIn: range.timeIn,
+    timeOut: range.timeOut,
+  });
+
+  const renderedMinutes = correctionChangesRendered(correction)
+    ? computedRendered
+    : (recordRenderedMinutes ?? computedRendered);
+
+  return {
+    breakMinutes,
+    renderedMinutes,
+    status: correctedStatus(recordStatus, correction),
+    timeIn: range.timeIn,
+    timeOut: range.timeOut,
+    workDate,
+  } satisfies ReviewValues;
+};
+
+const finalReviewStatus = (input: {
+  correctionStatus: TimeRecordStatus;
+  decision: "approve" | "correct" | "return";
+}) => {
+  if (input.decision === "approve") {
+    return "approved";
+  }
+
+  if (input.decision === "return") {
+    return "needs_revision";
+  }
+
+  return input.correctionStatus;
+};
+
+const reviewReasonFor = (input: {
+  decision: "approve" | "correct" | "return";
+  previousReason: string | null;
+  reason: string;
+  status: TimeRecordStatus;
+}) => {
+  if (input.decision === "approve") {
+    return null;
+  }
+
+  if (input.reason.length > 0) {
+    return input.reason;
+  }
+
+  if (input.status === "approved") {
+    return null;
+  }
+
+  return input.previousReason;
+};
+
+const reviewActionFor = (decision: "approve" | "correct" | "return") => {
+  if (decision === "approve") {
+    return "time_record.approve";
+  }
+
+  if (decision === "return") {
+    return "time_record.return";
+  }
+
+  return "time_record.correct";
+};
+
+const reviewNoticeFor = (input: {
+  decision: "approve" | "correct" | "return";
+  reason: string;
+  requirementName: string;
+  status: TimeRecordStatus;
+}) => {
+  if (input.decision === "return" || input.status === "needs_revision") {
+    return {
+      template: studentNoticeTemplates.requirementReturned,
+      variables: {
+        reason:
+          input.reason.length > 0
+            ? input.reason
+            : "Review the returned time record.",
+        requirementName: input.requirementName,
+      },
+    };
+  }
+
+  return {
+    template: studentNoticeTemplates.requirementReviewed,
+    variables: {
+      requirementName: input.requirementName,
+      status: input.status.replaceAll("_", " "),
+    },
+  };
+};
+
+const reviewedRecordFor = async (
+  tx: TransactionClient,
+  input: {
+    actorId: bigint;
+    slug: string;
+  }
+) => {
+  const record = await tx.timeRecord.findUnique({
+    select: reviewSelect,
+    where: { slug: input.slug },
+  });
+
+  if (record === null || record.placement.adviserId !== input.actorId) {
+    throw notFoundError("time_record");
+  }
+
+  const { placement } = record;
+
+  const assigned = await hasActiveAdviserAssignment(tx, {
+    adviserId: input.actorId,
+    programId: placement.programId,
+    sectionId: placement.sectionId,
+    termId: placement.enrollment?.termId ?? placement.section?.termId ?? null,
+  });
+
+  if (!assigned) {
+    throw notFoundError("time_record");
+  }
+
+  return record;
+};
+
+const reviewRecordImpl = async (
+  db: Database,
+  input: Parameters<TimeRecordRepositoryContract["reviewRecord"]>[0],
+  events: RecordedEvents
+) => {
+  const tx = db;
+  const actorId = requireBigInt(input.actor.userId, "student_record_missing");
+
+  const record = await reviewedRecordFor(tx, {
+    actorId,
+    slug: input.slug,
+  });
+
+  if (record.status === "voided") {
+    throw timeRecordLocked(record.status);
+  }
+
+  const reason = input.reason.trim();
+
+  if (input.decision === "return" && reason.length < 5) {
+    throw validationError("reason_too_short");
+  }
+
+  if (
+    (input.decision === "approve" || input.decision === "return") &&
+    record.status !== "submitted"
+  ) {
+    throw timeRecordLocked(record.status);
+  }
+
+  const values = reviewValuesOf(record, input.correction);
+
+  const status = finalReviewStatus({
+    correctionStatus: values.status,
+    decision: input.decision,
+  });
+
+  const reviewReason = reviewReasonFor({
+    decision: input.decision,
+    previousReason: record.reviewReason,
+    reason,
+    status,
+  });
+
+  const now = new Date();
+
+  const updatedRow = await tx.timeRecord.update({
+    data: {
+      breakMinutes: values.breakMinutes,
+      renderedMinutes: values.renderedMinutes,
+      reviewReason,
+      reviewedAt: now,
+      reviewedById: actorId,
+      status,
+      timeIn: values.timeIn,
+      timeOut: values.timeOut,
+      workDate: values.workDate,
+    },
+    select: reviewRecordRowSelect,
+    where: { id: record.id },
+  });
+
+  const updatedView = recordRowOf(updatedRow);
+
+  if (Result.isFailure(updatedView)) {
+    return Result.fail(updatedView.failure);
+  }
+
+  const workDateText = utcToDateOnly(values.workDate);
+
+  events.audits.push({
+    action: reviewActionFor(input.decision),
+    actorId: input.actor.userId,
+    actorRole: input.actor.role,
+    metadata: {
+      breakMinutes: values.breakMinutes,
+      newStatus: status,
+      previousStatus: record.status,
+      renderedMinutes: values.renderedMinutes,
+      timeIn: formatClockTime(minutesOfUtcDate(values.timeIn)),
+      timeOut: formatClockTime(minutesOfUtcDate(values.timeOut)),
+      workDate: workDateText,
+    },
+    outcome: "done",
+    reason: reason.length > 0 ? reason : null,
+    targetId: record.slug,
+    targetType: "time_record",
+  });
+
+  const requirementName = `time record for ${workDateText}`;
+
+  const notice = reviewNoticeFor({
+    decision: input.decision,
+    reason,
+    requirementName,
+    status,
+  });
+
+  events.notices.push({
+    recipient: {
+      email: record.placement.student.email,
+      userId: String(record.placement.student.id),
+    },
+    relatedId: record.slug,
+    relatedType: "time_record",
+    template: notice.template,
+    variables: notice.variables,
+  });
+
+  return Result.succeed({
+    auditEvents: events.audits,
+    noticeEvents: events.notices,
+    placementId: record.placement.slug,
+    record: updatedView.success,
+  });
+};
+
 const readContextImpl = async (
   db: Database,
   input: Parameters<TimeRecordRepositoryContract["readContext"]>[0]
@@ -927,7 +1405,8 @@ const readContextImpl = async (
 
   const placement = placementResult.success;
 
-  const dailyLimitMinutes = await dailyLimitFor(db);
+  const dailyLimitMinutes =
+    placementRow?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
 
   const latestWhere: Prisma.TimeRecordWhereInput = {
     status: { not: "voided" },
@@ -987,6 +1466,54 @@ const readContextImpl = async (
 
 const buildPrismaTimeRecordRepository = (db: Database) =>
   ({
+    listPlacementRecords: (input) =>
+      dbResultCall("read_time_records", async () => {
+        const placementId = requireBigInt(
+          input.placementId,
+          "placement_record_missing"
+        );
+
+        const placement = await db.placement.findUnique({
+          select: { dailyLimitMinutesSnapshot: true },
+          where: { id: placementId },
+        });
+
+        const dailyLimitMinutes =
+          placement?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
+
+        const rows = await db.timeRecord.findMany({
+          orderBy: [{ workDate: "desc" }, { timeIn: "desc" }],
+          select: {
+            breakMinutes: true,
+            renderedMinutes: true,
+            reviewReason: true,
+            reviewedAt: true,
+            slug: true,
+            status: true,
+            submittedAt: true,
+            timeIn: true,
+            timeOut: true,
+            updatedAt: true,
+            workDate: true,
+          },
+          take: 200,
+          where: {
+            placementId,
+            status: { not: "voided" },
+          },
+        });
+
+        return Result.map(Result.all(rows.map(recordRowOf)), (records) =>
+          records.map((record) => ({
+            ...record,
+            excessMinutes: Math.max(
+              0,
+              record.renderedMinutes - dailyLimitMinutes
+            ),
+          }))
+        );
+      }),
+
     listWeek: (input) =>
       dbResultCall("read_time_records", async () => {
         const studentId = requireBigInt(
@@ -1033,6 +1560,15 @@ const buildPrismaTimeRecordRepository = (db: Database) =>
         "read_time_records",
         async () => await readContextImpl(db, input)
       ),
+    reviewRecord: (input) =>
+      dbResultCall("save_time_record", async () => {
+        const events = createRecordedEvents();
+
+        return Result.map(
+          await reviewRecordImpl(db, input, events),
+          (outcome) => outcome
+        );
+      }),
     saveRecord: (input) =>
       dbResultCall<TimeSaveResult>("save_time_record", async () => {
         const events = createRecordedEvents();

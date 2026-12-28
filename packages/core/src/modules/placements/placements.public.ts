@@ -145,17 +145,26 @@ export {
   warWeekStatus,
 } from "./domain/placement-views";
 
-export type { OjtTemplateKind } from "./domain/ojt-template";
+export type {
+  OjtTemplateKind,
+  OjtTemplateVariant,
+} from "./domain/ojt-template";
 
 export {
+  isEndorsementTemplateKind,
   isOjtTemplateKind,
+  isOjtTemplateVariant,
   nextTemplateVersion,
+  normalizedTemplateVariant,
   ojtTemplateKinds,
+  ojtTemplateLabel,
   ojtTemplateLabels,
+  ojtTemplateVariants,
   requiresHoursTarget,
   templateInstructionsMaxLength,
   templateInstructionsMinLength,
   templateInstructionsProblem,
+  templateVariantAllowed,
 } from "./domain/ojt-template";
 
 export {

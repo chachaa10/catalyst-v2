@@ -1323,7 +1323,7 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
             data: {
               mimeType: input.detectedType ?? input.declaredType,
               originalFilename: input.fileName,
-              scanStatus: "pending",
+              scanStatus: input.scanStatus ?? "pending",
               sizeBytes: BigInt(input.sizeBytes),
               slug: randomUUID(),
               storageKey: input.storageKey,

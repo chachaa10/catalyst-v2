@@ -1,6 +1,9 @@
 import type { PlacementError } from "@core/modules/placements/application/placement-errors";
 import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
-import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
+import type {
+  OjtTemplateKind,
+  OjtTemplateVariant,
+} from "@core/modules/placements/domain/ojt-template";
 import type { FileRef } from "@core/modules/placements/domain/placement-views";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -10,6 +13,7 @@ export interface OjtTemplateRow {
   instructions: string;
   kind: OjtTemplateKind;
   publishedAt: string;
+  variant?: OjtTemplateVariant | null | undefined;
   version: number;
 }
 
@@ -27,12 +31,14 @@ export interface PublishTemplateInput {
   instructions: string;
   kind: OjtTemplateKind;
   sectionCourseId: string;
+  variant?: OjtTemplateVariant | null | undefined;
 }
 
 export interface OjtTemplateRepositoryContract {
   readonly findCurrentTemplate: (input: {
     kind: OjtTemplateKind;
     sectionCourseIds: readonly string[];
+    variant?: OjtTemplateVariant | null | undefined;
   }) => Effect.Effect<OjtTemplateFile | null, PlacementError>;
   readonly listCurrentTemplates: (input: {
     sectionCourseIds: readonly string[];

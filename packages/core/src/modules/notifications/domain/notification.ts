@@ -31,7 +31,9 @@ export const studentNoticeTemplates = {
   requirementReturned: "student_requirement_returned",
   requirementReceiptRecorded: "student_requirement_receipt_recorded",
   moaCoverageConfirmed: "student_moa_coverage_confirmed",
+  moaProposalReviewed: "student_moa_proposal_reviewed",
   placementHold: "student_placement_hold",
+  placementHoldReleased: "student_placement_hold_released",
   overtimeDecision: "student_overtime_decision",
   creditReleased: "student_credit_released",
   interviewCancelled: "student_interview_cancelled",
@@ -133,8 +135,10 @@ const notificationTypes = {
   student_credit_released: "completion",
   student_external_host_notice: "external_placement",
   student_moa_coverage_confirmed: "deployment",
+  student_moa_proposal_reviewed: "deployment",
   student_overtime_decision: "weekly_report_review",
   student_placement_hold: "deployment",
+  student_placement_hold_released: "deployment",
   student_interview_cancelled: "application",
   student_interview_changed: "application",
   student_interview_invited: "application",
@@ -226,7 +230,11 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Physical receipt recorded: <requirementName>",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your MOA coverage is confirmed",
+  [studentNoticeTemplates.moaProposalReviewed]:
+    "Your MOA proposal was <status>",
   [studentNoticeTemplates.placementHold]: "Your placement has a formal hold",
+  [studentNoticeTemplates.placementHoldReleased]:
+    "Your placement hold was released",
   [studentNoticeTemplates.overtimeDecision]:
     "Your overtime letter was <decision>",
   [studentNoticeTemplates.creditReleased]:
@@ -292,8 +300,12 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your adviser recorded physical receipt for <requirementName> with status: <status>. Open Catalyst to review your requirements.",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your adviser confirmed notarized MOA coverage from <coveredFrom> to <coveredUntil>. Open Catalyst to read your placement record.",
+  [studentNoticeTemplates.moaProposalReviewed]:
+    "Your <kind> MOA proposal was <status>. Reason: <reason>. Open Catalyst to review your placement record.",
   [studentNoticeTemplates.placementHold]:
     "A formal hold covers <startsOn> to <endsOn>. Reason: <reason>. Open Catalyst to review your placement record.",
+  [studentNoticeTemplates.placementHoldReleased]:
+    "The formal placement hold from <startsOn> to <endsOn> was released. Reason: <reason> Open Catalyst to review your placement record.",
   [studentNoticeTemplates.overtimeDecision]:
     "Your overtime letter for <coveredFrom> to <coveredUntil> was <decision>. Reason: <reason>. Open Catalyst to review your work summary.",
   [studentNoticeTemplates.creditReleased]:

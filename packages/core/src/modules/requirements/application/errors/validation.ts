@@ -34,6 +34,7 @@ export type RequirementsValidationReason =
 
 export interface RequirementsValidationFields {
   readonly allowedFormatsLabel?: string | undefined;
+  readonly field?: string | undefined;
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
   readonly reasons?: readonly RequirementBlockedReason[] | undefined;
@@ -43,6 +44,7 @@ export class RequirementsValidationError extends Data.TaggedError(
   "RequirementsValidationError"
 )<{
   readonly allowedFormatsLabel?: string | undefined;
+  readonly field?: string | undefined;
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
   readonly reason: RequirementsValidationReason;
@@ -56,6 +58,7 @@ export const requirementsValidationError = (
 ) =>
   new RequirementsValidationError({
     allowedFormatsLabel: fields.allowedFormatsLabel,
+    field: fields.field,
     fileProblem: fields.fileProblem,
     label: fields.label,
     reason,

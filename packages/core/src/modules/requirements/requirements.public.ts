@@ -38,6 +38,19 @@ export {
   readStudentRequirement,
 } from "./application/requirements-read";
 
+export { readInitialRequirementsClearance } from "./application/requirements-clearance";
+
+export { PlacementCreditReader } from "./application/ports/placement-credit-reader";
+
+export type {
+  PlacementCreditReadInput,
+  PlacementCreditSummaryFact,
+} from "./application/ports/placement-credit-reader";
+
+export { PlacementCreditRelease } from "./application/ports/placement-credit-release";
+
+export type { PlacementCreditReleaseInput } from "./application/ports/placement-credit-release";
+
 export {
   openRequirementTemplate,
   removeRequirementDraft,
@@ -57,6 +70,7 @@ export type {
   FolderDraftFiles,
   FolderDraftRoute,
   FolderDraftRow,
+  InitialRequirementsClearanceInput,
 } from "./application/ports/requirements-repository";
 
 export { folderDraftRoutes } from "./application/ports/requirements-repository";
@@ -107,11 +121,25 @@ export {
   requirementStatuses,
 } from "./domain/requirements-view";
 
+export type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
+
+export {
+  modeAllowsDigital,
+  modeAllowsPhysical,
+  modeRequiresDigital,
+  modeRequiresPhysical,
+  requirementSubmissionModeLabels,
+  requirementSubmissionModeOf,
+  requirementSubmissionModes,
+  submissionRequirementSatisfied,
+} from "@core/shared/requirement-mode";
+
 export {
   discardRequirementUploadSchema,
   requirementDocumentIdSchema,
   requirementSlugFormSchema,
   requirementSlugSchema,
+  requirementSubmissionModeSchema,
   requirementTemplateParamsSchema,
   requirementVersionSchema,
   saveRequirementDraftFormSchema,

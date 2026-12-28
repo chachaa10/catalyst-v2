@@ -219,8 +219,8 @@ const makePlacement = async (
       | "terminated";
     student: SeededStudent;
   }
-) =>
-  await db.placement.create({
+) => {
+  const placement = await db.placement.create({
     data: {
       adviserId: base.adviserId,
       carryOverMinutes: input.carryOverMinutes ?? 0,
@@ -228,6 +228,7 @@ const makePlacement = async (
       confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
       enrollmentId: input.student.enrollmentId,
       officialStartDate: new Date("2026-08-17"),
+      pefThresholdHoursSnapshot: 300,
       positionTitle: "OJT Intern",
       programId: base.programId,
       requiredHoursSnapshot: 300,
@@ -238,6 +239,26 @@ const makePlacement = async (
       studentId: input.student.id,
     },
   });
+
+  await db.placementMoaCoverage.create({
+    data: {
+      agreementReference: `MOA-${input.slug}`,
+      companyId: base.companyId,
+      coveredFrom: new Date("2026-08-17T00:00:00.000Z"),
+      coveredProgramId: base.programId,
+      coveredUntil: null,
+      coveredWorkplace: null,
+      isActive: true,
+      notarized: true,
+      placementId: placement.id,
+      slug: `coverage-${input.slug}`,
+      verifiedAt: new Date("2026-08-17T00:00:00.000Z"),
+      verifiedById: base.adviserId,
+    },
+  });
+
+  return placement;
+};
 
 const makeRequirement = async (
   db: Database,
@@ -513,7 +534,7 @@ describe("requirements through the requirements facade", () => {
         stage: "during",
       });
 
-      await makeRequirement(db, base, {
+      const missingRequirement = await makeRequirement(db, base, {
         deadline: "2026-09-01",
         name: "Missing Report",
         slug: "missing-req",
@@ -773,6 +794,8 @@ describe("requirements through the requirements facade", () => {
           carryOverMinutes: 0,
           gateOpen: false,
           officialMinutes: 0,
+          pefGateOpen: false,
+          pefThresholdMinutes: 18_000,
           targetMinutes: 18_000,
         },
         initialFolder: {
@@ -821,7 +844,7 @@ describe("requirements through the requirements facade", () => {
         ],
         lockedBySlug: {
           "performance-evaluation-form":
-            "Official approved hours are 0 min of 300 h. Final requirements open when official hours reach 300 h.",
+            "The evaluation form opens after approved hours reach the target. Official approved hours are 0 min of 300 h.",
           "superseded-req": "This requirement was superseded.",
           "waived-req": "This requirement was waived.",
         },
@@ -888,7 +911,7 @@ describe("requirements through the requirements facade", () => {
         performanceDetail: {
           locked: true,
           lockedReason:
-            "Official approved hours are 0 min of 300 h. Final requirements open when official hours reach 300 h.",
+            "The evaluation form opens after approved hours reach the target. Official approved hours are 0 min of 300 h.",
           nextAction: {
             href: "/student/records",
             label: "Wait for approved hours",
@@ -939,6 +962,15 @@ describe("requirements through the requirements facade", () => {
           submissionMode: "digital",
           templateVersion: null,
         },
+      });
+
+      await makeSubmissionFixture(db, {
+        fileSlug: "missing-req-file",
+        placementId: placement.id,
+        requirementId: missingRequirement.id,
+        slug: "missing-req-submission",
+        status: "waived",
+        studentId: student.id,
       });
 
       await db.placement.update({
@@ -1284,6 +1316,8 @@ describe("requirements through the requirements facade", () => {
             carryOverMinutes: 0,
             gateOpen: false,
             officialMinutes: 0,
+            pefGateOpen: false,
+            pefThresholdMinutes: null,
             targetMinutes: null,
           },
           initialFolder: {
@@ -3187,6 +3221,34 @@ describe("requirements through the requirements facade", () => {
       await db.placement.update({
         data: { carryOverMinutes: 18_000 },
         where: { id: placement.id },
+      });
+
+      const noInitialRequirements = await run(
+        outcomeOf(
+          openRequirementTemplate({
+            actor: student.actor,
+            now: readNow,
+            requirementSlug: performance.slug,
+            versionNo: 1,
+          })
+        )
+      );
+
+      expect(noInitialRequirements).toStrictEqual(pefLocked);
+
+      const initial = await makeRequirement(db, base, {
+        name: "Initial clearance",
+        slug: "initial-clearance",
+        stage: "pre_deployment",
+      });
+
+      await makeSubmissionFixture(db, {
+        fileSlug: "initial-clearance-file",
+        placementId: placement.id,
+        requirementId: initial.id,
+        slug: "initial-clearance-submission",
+        status: "waived",
+        studentId: student.id,
       });
 
       const pefOpened = await run(

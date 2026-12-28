@@ -8,6 +8,7 @@ export interface TemplateItemView {
   lockedReason: string | null;
   publishedAt: string;
   sizeBytes: number;
+  variant: string | null;
   version: number;
 }
 
@@ -15,7 +16,7 @@ export interface TemplatesListView {
   placement: {
     companyName: string;
     officialMinutes: number;
-    targetMinutes: number | null;
+    pefThresholdMinutes: number | null;
   } | null;
   templates: TemplateItemView[];
 }

@@ -66,40 +66,41 @@ model ExternalPlacementRequest {
 }
 
 model Placement {
-  id                     BigInt           @id @default(autoincrement()) @map("id")
-  slug                   String           @unique @map("slug") @db.VarChar(160)
-  studentId              BigInt           @map("student_id")
-  source                 PlacementSource  @map("source")
-  applicationId          BigInt?          @unique @map("application_id")
-  externalRequestId      BigInt?          @unique @map("external_request_id")
-  postingId              BigInt?          @map("posting_id")
-  branchId               BigInt?          @map("branch_id")
-  companyId              BigInt           @map("company_id")
-  enrollmentId           BigInt?          @map("enrollment_id")
-  programId              BigInt           @map("program_id")
-  sectionId              BigInt?          @map("section_id")
-  adviserId              BigInt?          @map("adviser_id")
-  positionTitle          String           @map("position_title") @db.VarChar(200)
-  workLocation           String?          @map("work_location") @db.VarChar(200)
-  workArrangement        WorkArrangement? @map("work_arrangement")
-  schedule               String?          @map("schedule") @db.Text
-  supervisorName         String?          @map("supervisor_name") @db.VarChar(150)
-  supervisorContact      String?          @map("supervisor_contact") @db.VarChar(100)
-  requiredHoursSnapshot  Int              @map("required_hours_snapshot")
-  pefThresholdHoursSnapshot Int?          @map("pef_threshold_hours_snapshot")
-  creditCeilingHoursSnapshot Int?         @map("credit_ceiling_hours_snapshot")
-  carryOverMinutes       Int              @default(0) @map("carry_over_minutes")
-  status                 PlacementStatus  @default(pending_requirements) @map("status")
-  confirmedAt            DateTime         @default(now()) @map("confirmed_at") @db.Timestamptz(6)
-  officialStartDate      DateTime?        @map("official_start_date") @db.Date
-  officialCompletionDate DateTime?        @map("official_completion_date") @db.Date
-  deployedAt             DateTime?        @map("deployed_at") @db.Timestamptz(6)
-  creditReleasedAt       DateTime?        @map("credit_released_at") @db.Timestamptz(6)
-  completedAt            DateTime?        @map("completed_at") @db.Timestamptz(6)
-  endedAt                DateTime?        @map("ended_at") @db.Timestamptz(6)
-  endReason              String?          @map("end_reason") @db.Text
-  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                         BigInt           @id @default(autoincrement()) @map("id")
+  slug                       String           @unique @map("slug") @db.VarChar(160)
+  studentId                  BigInt           @map("student_id")
+  source                     PlacementSource  @map("source")
+  applicationId              BigInt?          @unique @map("application_id")
+  externalRequestId          BigInt?          @unique @map("external_request_id")
+  postingId                  BigInt?          @map("posting_id")
+  branchId                   BigInt?          @map("branch_id")
+  companyId                  BigInt           @map("company_id")
+  enrollmentId               BigInt?          @map("enrollment_id")
+  programId                  BigInt           @map("program_id")
+  sectionId                  BigInt?          @map("section_id")
+  adviserId                  BigInt?          @map("adviser_id")
+  positionTitle              String           @map("position_title") @db.VarChar(200)
+  workLocation               String?          @map("work_location") @db.VarChar(200)
+  workArrangement            WorkArrangement? @map("work_arrangement")
+  schedule                   String?          @map("schedule") @db.Text
+  supervisorName             String?          @map("supervisor_name") @db.VarChar(150)
+  supervisorContact          String?          @map("supervisor_contact") @db.VarChar(100)
+  requiredHoursSnapshot      Int              @map("required_hours_snapshot")
+  dailyLimitMinutesSnapshot Int              @default(dbgenerated("placement_daily_limit_minutes()")) @map("daily_limit_minutes_snapshot")
+  pefThresholdHoursSnapshot  Int?             @map("pef_threshold_hours_snapshot")
+  creditCeilingHoursSnapshot Int?             @map("credit_ceiling_hours_snapshot")
+  carryOverMinutes           Int              @default(0) @map("carry_over_minutes")
+  status                     PlacementStatus  @default(pending_requirements) @map("status")
+  confirmedAt                DateTime         @default(now()) @map("confirmed_at") @db.Timestamptz(6)
+  officialStartDate          DateTime?        @map("official_start_date") @db.Date
+  officialCompletionDate     DateTime?        @map("official_completion_date") @db.Date
+  deployedAt                 DateTime?        @map("deployed_at") @db.Timestamptz(6)
+  creditReleasedAt           DateTime?        @map("credit_released_at") @db.Timestamptz(6)
+  completedAt                DateTime?        @map("completed_at") @db.Timestamptz(6)
+  endedAt                    DateTime?        @map("ended_at") @db.Timestamptz(6)
+  endReason                  String?          @map("end_reason") @db.Text
+  createdAt                  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   student                                   User                      @relation("Placement_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   application                               Application?              @relation("Placement_application_id", fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -119,6 +120,8 @@ model Placement {
   timeRecords                               TimeRecord[]              @relation("TimeRecord_placement_id")
   weeklyReports                             WeeklyReport[]            @relation("WeeklyReport_placement_id")
   moaCoverages                              PlacementMoaCoverage[]    @relation("PlacementMoaCoverage_placement_id")
+  moaProposals                              PlacementMoaProposal[]    @relation("PlacementMoaProposal_placement_id")
+  ledger                                    PlacementLedger?          @relation("PlacementLedger_placement_id")
   holds                                     PlacementHold[]           @relation("PlacementHold_placement_id")
   overtimeAuthorizations                    OvertimeAuthorization[]   @relation("OvertimeAuthorization_placement_id")
 
@@ -192,49 +195,139 @@ model CompanyComplaint {
   @@map("company_complaints")
 }
 
-model PlacementMoaCoverage {
-  id                  BigInt   @id @default(autoincrement()) @map("id")
-  slug                String   @unique @map("slug") @db.VarChar(160)
-  placementId         BigInt   @map("placement_id")
-  agreementReference  String?  @map("agreement_reference") @db.VarChar(160)
-  documentId          BigInt?  @map("document_id")
-  coveredProgramId    BigInt?  @map("covered_program_id")
-  coveredWorkplace    String?  @map("covered_workplace") @db.VarChar(200)
-  coveredFrom         DateTime @map("covered_from") @db.Date
-  coveredUntil        DateTime? @map("covered_until") @db.Date
-  notarized           Boolean  @default(false) @map("notarized")
-  isActive            Boolean  @default(true) @map("is_active")
-  verifiedById        BigInt   @map("verified_by_id")
-  verifiedAt          DateTime @map("verified_at") @db.Timestamptz(6)
-  notes               String?  @map("notes") @db.Text
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+model MoaSharedAgreement {
+  id                 BigInt    @id @default(autoincrement()) @map("id")
+  slug               String    @unique @map("slug") @db.VarChar(160)
+  companyId          BigInt    @map("company_id")
+  agreementReference String?   @map("agreement_reference") @db.VarChar(160)
+  documentId         BigInt?   @map("document_id")
+  coveredProgramId   BigInt?   @map("covered_program_id")
+  coveredWorkplace   String?   @map("covered_workplace") @db.VarChar(200)
+  coveredFrom        DateTime  @map("covered_from") @db.Date
+  coveredUntil       DateTime? @map("covered_until") @db.Date
+  notarized          Boolean   @default(false) @map("notarized")
+  isActive           Boolean   @default(true) @map("is_active")
+  notes              String?   @map("notes") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement Placement @relation("PlacementMoaCoverage_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  company        Company                @relation("MoaSharedAgreement_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  document       File?                  @relation("MoaSharedAgreement_document_id", fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  coveredProgram Program?               @relation("MoaSharedAgreement_covered_program_id", fields: [coveredProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  coverages      PlacementMoaCoverage[] @relation("PlacementMoaCoverage_shared_agreement_id")
+
+  @@index([companyId], map: "idx_moa_shared_agreements_company_id")
+  @@index([documentId], map: "idx_moa_shared_agreements_document_id")
+  @@index([coveredProgramId], map: "idx_moa_shared_agreements_covered_program_id")
+  @@map("moa_shared_agreements")
+}
+
+model PlacementMoaProposal {
+  id                 BigInt            @id @default(autoincrement()) @map("id")
+  slug               String            @unique @map("slug") @db.VarChar(160)
+  placementId        BigInt            @map("placement_id")
+  studentId          BigInt            @map("student_id")
+  kind               MoaProposalKind   @map("kind")
+  agreementReference String?           @map("agreement_reference") @db.VarChar(160)
+  documentId         BigInt?           @map("document_id")
+  terms              String            @map("terms") @db.Text
+  status             MoaProposalStatus @default(submitted) @map("status")
+  reviewedById       BigInt?           @map("reviewed_by_id")
+  reviewReason       String?           @map("review_reason") @db.Text
+  reviewedAt         DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  placement  Placement              @relation("PlacementMoaProposal_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student    User                   @relation("PlacementMoaProposal_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  document   File?                  @relation("PlacementMoaProposal_document_id", fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy User?                  @relation("PlacementMoaProposal_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  coverages  PlacementMoaCoverage[] @relation("PlacementMoaCoverage_proposal_id")
+
+  @@index([placementId], map: "idx_placement_moa_proposals_placement_id")
+  @@index([studentId], map: "idx_placement_moa_proposals_student_id")
+  @@index([documentId], map: "idx_placement_moa_proposals_document_id")
+  @@index([reviewedById], map: "idx_placement_moa_proposals_reviewed_by_id")
+  @@map("placement_moa_proposals")
+}
+
+model PlacementMoaCoverage {
+  id                 BigInt    @id @default(autoincrement()) @map("id")
+  slug               String    @unique @map("slug") @db.VarChar(160)
+  placementId        BigInt    @map("placement_id")
+  companyId          BigInt    @map("company_id")
+  sharedAgreementId  BigInt?   @map("shared_agreement_id")
+  proposalId         BigInt?   @map("proposal_id")
+  agreementReference String?   @map("agreement_reference") @db.VarChar(160)
+  documentId         BigInt?   @map("document_id")
+  coveredProgramId   BigInt?   @map("covered_program_id")
+  coveredWorkplace   String?   @map("covered_workplace") @db.VarChar(200)
+  coveredFrom        DateTime  @map("covered_from") @db.Date
+  coveredUntil       DateTime? @map("covered_until") @db.Date
+  notarized          Boolean   @default(false) @map("notarized")
+  isActive           Boolean   @default(true) @map("is_active")
+  verifiedById       BigInt    @map("verified_by_id")
+  verifiedAt         DateTime  @map("verified_at") @db.Timestamptz(6)
+  notes              String?   @map("notes") @db.Text
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  placement       Placement             @relation("PlacementMoaCoverage_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  company         Company               @relation("PlacementMoaCoverage_company_id", fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  sharedAgreement MoaSharedAgreement?   @relation("PlacementMoaCoverage_shared_agreement_id", fields: [sharedAgreementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  proposal        PlacementMoaProposal? @relation("PlacementMoaCoverage_proposal_id", fields: [proposalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  document        File?                 @relation("PlacementMoaCoverage_document_id", fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  coveredProgram  Program?              @relation("PlacementMoaCoverage_covered_program_id", fields: [coveredProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  verifiedBy      User                  @relation("PlacementMoaCoverage_verified_by_id", fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([placementId, coveredFrom], map: "placement_moa_coverages_placement_id_covered_from_idx")
   @@index([agreementReference], map: "idx_placement_moa_coverages_agreement_reference")
+  @@index([companyId], map: "idx_placement_moa_coverages_company_id")
+  @@index([sharedAgreementId], map: "idx_placement_moa_coverages_shared_agreement_id")
+  @@index([proposalId], map: "idx_placement_moa_coverages_proposal_id")
+  @@index([documentId], map: "idx_placement_moa_coverages_document_id")
+  @@index([coveredProgramId], map: "idx_placement_moa_coverages_covered_program_id")
   @@index([verifiedById], map: "idx_placement_moa_coverages_verified_by_id")
   @@map("placement_moa_coverages")
 }
 
-model PlacementHold {
-  id            BigInt              @id @default(autoincrement()) @map("id")
-  slug          String              @unique @map("slug") @db.VarChar(160)
-  placementId   BigInt              @map("placement_id")
-  startsOn      DateTime            @map("starts_on") @db.Date
-  endsOn        DateTime?           @map("ends_on") @db.Date
-  source        PlacementHoldSource @map("source")
-  reason        String              @map("reason") @db.Text
-  status        PlacementHoldStatus @default(active) @map("status")
-  createdById   BigInt              @map("created_by_id")
-  releasedById  BigInt?             @map("released_by_id")
-  releasedAt    DateTime?           @map("released_at") @db.Timestamptz(6)
-  releaseReason String?             @map("release_reason") @db.Text
-  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+model PlacementLedger {
+  id                BigInt   @id @default(autoincrement()) @map("id")
+  slug              String   @unique @map("slug") @db.VarChar(160)
+  placementId       BigInt   @unique @map("placement_id")
+  privateDetails    Json?    @map("private_details") @db.JsonB
+  departmentPeriods Json     @default("[]") @map("department_periods") @db.JsonB
+  updatedById       BigInt?  @map("updated_by_id")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement Placement @relation("PlacementHold_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  placement Placement @relation("PlacementLedger_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  updatedBy User?     @relation("PlacementLedger_updated_by_id", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([updatedById], map: "idx_placement_ledgers_updated_by_id")
+  @@map("placement_ledgers")
+}
+
+model PlacementHold {
+  id             BigInt              @id @default(autoincrement()) @map("id")
+  slug           String              @unique @map("slug") @db.VarChar(160)
+  placementId    BigInt              @map("placement_id")
+  idempotencyKey String?             @unique @map("idempotency_key") @db.VarChar(120)
+  startsOn       DateTime            @map("starts_on") @db.Date
+  endsOn         DateTime?           @map("ends_on") @db.Date
+  source         PlacementHoldSource @map("source")
+  reason         String              @map("reason") @db.Text
+  status         PlacementHoldStatus @default(active) @map("status")
+  createdById    BigInt              @map("created_by_id")
+  releasedById   BigInt?             @map("released_by_id")
+  releasedAt     DateTime?           @map("released_at") @db.Timestamptz(6)
+  releaseReason  String?             @map("release_reason") @db.Text
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  placement  Placement @relation("PlacementHold_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  createdBy  User      @relation("PlacementHold_created_by_id", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  releasedBy User?     @relation("PlacementHold_released_by_id", fields: [releasedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([placementId, status], map: "placement_holds_placement_id_status_idx")
   @@index([startsOn, endsOn], map: "placement_holds_starts_on_ends_on_idx")
@@ -247,6 +340,7 @@ model OvertimeAuthorization {
   id             BigInt                      @id @default(autoincrement()) @map("id")
   slug           String                      @unique @map("slug") @db.VarChar(160)
   placementId    BigInt                      @map("placement_id")
+  idempotencyKey String?                     @unique @map("idempotency_key") @db.VarChar(120)
   studentId      BigInt                      @map("student_id")
   documentId     BigInt                      @map("document_id")
   coveredFrom    DateTime                    @map("covered_from") @db.Date
@@ -262,6 +356,9 @@ model OvertimeAuthorization {
   updatedAt      DateTime                    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   placement Placement @relation("OvertimeAuthorization_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student   User      @relation("OvertimeAuthorization_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  document  File      @relation("OvertimeAuthorization_document_id", fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  decidedBy User?     @relation("OvertimeAuthorization_decided_by_id", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([placementId, status], map: "overtime_authorizations_placement_id_status_idx")
   @@index([studentId], map: "idx_overtime_authorizations_student_id")

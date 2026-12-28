@@ -5,7 +5,10 @@ import {
   recordAuditEvent,
   recordSensitiveRead,
 } from "@core/modules/audit/audit.public";
-import type { DocumentType } from "@core/modules/documents/domain/file-policy";
+import type {
+  DocumentType,
+  ScanStatus,
+} from "@core/modules/documents/domain/file-policy";
 import {
   canDownloadFile,
   checkUpload,
@@ -61,6 +64,7 @@ export interface RecordUploadInput {
   fileName: string;
   ownerId: string;
   ownerType: string;
+  scanStatus?: ScanStatus;
   sizeBytes: number;
   storageKey: string;
   type: DocumentType;

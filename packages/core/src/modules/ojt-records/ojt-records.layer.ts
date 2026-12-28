@@ -37,8 +37,10 @@ const TimeRecordRepositoryLive = Layer.succeed(
       const source = createPrismaTimeRecordRepository();
 
       const repository: Parameters<typeof TimeRecordRepository.of>[0] = {
+        listPlacementRecords: (input) => source.listPlacementRecords(input),
         listWeek: (input) => source.listWeek(input),
         readContext: (input) => source.readContext(input),
+        reviewRecord: (input) => source.reviewRecord(input),
         saveRecord: (input) => source.saveRecord(input),
         submitRecord: (input) => source.submitRecord(input),
         voidRecord: (input) => source.voidRecord(input),

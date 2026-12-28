@@ -50,6 +50,8 @@ export interface RecordsPlacementHours {
   carryOverMinutes: number;
   excessMinutes: number;
   officialMinutes: number;
+  pefThresholdMinutes: number | null;
+  pefUnlocked: boolean;
   pendingMinutes: number;
   progressPercent: number | null;
   remainingMinutes: number | null;
@@ -653,6 +655,8 @@ export const deriveStudentRecordsPlacementView = (
       carryOverMinutes: facts.carryOverMinutes,
       excessMinutes,
       officialMinutes,
+      pefThresholdMinutes: null,
+      pefUnlocked: false,
       pendingMinutes: facts.pendingMinutes,
       progressPercent,
       remainingMinutes,

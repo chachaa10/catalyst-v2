@@ -32,6 +32,7 @@ import type {
   ClearanceRow as CoreClearanceRow,
   FileRef as CoreFileRef,
   NarrativeQueueRow,
+  OjtTemplateVariant,
   WarWeekView,
 } from "@catalyst-v2/core/placements";
 
@@ -676,6 +677,7 @@ export const publishSectionTemplate = async (input: {
   instructions: string;
   kind: string;
   sectionCourseId: string;
+  variant?: OjtTemplateVariant | null;
 }) => {
   if (!isOjtTemplateKind(input.kind)) {
     return {
@@ -693,6 +695,7 @@ export const publishSectionTemplate = async (input: {
       file: input.file,
       ownerId: input.sectionCourseId,
       ownerType: "section_course",
+      scanStatus: "clean",
       type: "ojt_template",
     })
   );
@@ -701,17 +704,28 @@ export const publishSectionTemplate = async (input: {
     return stored;
   }
 
-  const published = await runOjt(
-    publishOjtTemplateCore({
-      actor: input.actor,
-      documentId: stored.value.documentId,
-      instructions: input.instructions,
-      kind: input.kind,
-      sectionCourseId: input.sectionCourseId,
-    })
-  );
+  const publishInput = {
+    actor: input.actor,
+    documentId: stored.value.documentId,
+    instructions: input.instructions,
+    kind: input.kind,
+    sectionCourseId: input.sectionCourseId,
+    ...(input.variant === null ||
+    input.variant === undefined ||
+    input.variant.trim().length === 0
+      ? undefined
+      : { variant: input.variant.trim() }),
+  };
 
-  return published.ok ? okOf(null) : published;
+  const published = await runOjt(publishOjtTemplateCore(publishInput));
+
+  return published.ok
+    ? okOf({
+        kind: published.value.kind,
+        label: published.value.label,
+        version: published.value.version,
+      })
+    : published;
 };
 
 export const readAdviserFile = async (input: {

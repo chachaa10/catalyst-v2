@@ -68,13 +68,16 @@ export type {
 } from "./journal.contract";
 
 export {
+  listPlacementTimeRecords,
   readTimeWorkspace,
+  reviewTimeRecord,
   saveTimeRecord,
   submitTimeRecord,
   voidTimeRecord,
 } from "./application/time-entries";
 
 export type {
+  ReviewTimeRecordInput,
   TimeDayView,
   TimeSaveUseCaseInput,
   TimeWorkspaceBlocked,
@@ -105,7 +108,6 @@ export {
   maxTimeIntervals,
   minutesOfUtcDate,
   parseClockToMinutes,
-  parseDailyLimitValue,
   parseScheduleTimeRange,
   parseScheduleWeekdays,
   timeRecordLockedMessage,
@@ -305,7 +307,11 @@ export type {
   WarTimeRecordRow,
 } from "./application/ports/war-repository";
 
-export { warDraftFormSchema, warSubmitFormSchema } from "./war.contract";
+export {
+  warDayStatusSchema,
+  warDraftFormSchema,
+  warSubmitFormSchema,
+} from "./war.contract";
 
 export type { WarDraftFormPayload, WarSubmitFormPayload } from "./war.contract";
 
@@ -328,6 +334,7 @@ export {
   createPlacementHold,
   decideOvertimeAuthorization,
   listMoaCoverages,
+  listMoaProposals,
   listOvertimeAuthorizations,
   listPlacementHolds,
   listSharedMoaCoverages,
@@ -338,26 +345,40 @@ export {
   readWorkCreditSummary,
   reconcilePlacementCreditRelease,
   releasePlacementHold,
+  reviewMoaProposal,
+  savePlacementLedger,
+  saveStudentLedger,
+  submitMoaProposal,
   submitOvertimeAuthorization,
 } from "./application/work-records";
 
-export type { WorkCreditSummaryView } from "./application/work-records";
+export type {
+  PlacementCreditSummary,
+  WorkCreditSummaryView,
+} from "./application/work-records";
 
 export { WorkRecordsRepository } from "./application/ports/work-records-repository";
 
 export type {
   CreateHoldInput,
+  CreateHoldResult,
   CreateMoaCoverageInput,
+  CreateMoaProposalInput,
   CreateOvertimeAuthorizationInput,
+  CreateOvertimeAuthorizationResult,
   DecideOvertimeAuthorizationInput,
+  LedgerDepartmentPeriod,
   LedgerPlacementFacts,
   MoaCoverageRow,
+  MoaProposalRow,
   OvertimeAuthorizationRow,
   PlacementCreditFactRow,
   PlacementHoldRow,
   ReleaseHoldInput,
+  ReviewMoaProposalInput,
+  SaveLedgerInput,
   SharedMoaCoverageRow,
-  WorkPlacementContext,
+  StoredPlacementLedger,
   WorkRecordsRepositoryContract,
 } from "./application/ports/work-records-repository";
 
@@ -371,6 +392,7 @@ export {
   moaCoveredAtPlacementStart,
   moaRecordingAllowedOn,
   placementHeldOn,
+  moaProposalKindSchema,
   recordingBlockedMessage,
   recordingBlockedReason,
   requirementSubmissionModeLabels,
@@ -381,10 +403,10 @@ export {
 
 export type {
   MoaCoverageFact,
+  MoaCoverageScope,
   OvertimeAuthorizationFact,
   PlacementCreditTimeFact,
   PlacementCreditFacts,
-  PlacementCreditSummary,
   PlacementHoldFact,
   RecordingBlockedReason,
   RequirementSubmissionMode,
@@ -400,3 +422,40 @@ export {
 } from "./domain/war-report";
 
 export type { WarDayStatusKey, WarDayStatusMap } from "./domain/war-report";
+
+export {
+  configureRequirementModeFormSchema,
+  confirmMoaCoverageFormSchema,
+  createPlacementHoldFormSchema,
+  decideOvertimeFormSchema,
+  decideWarBatchFormSchema,
+  moaProposalRejectReasonFormSchema,
+  overtimeDenyReasonFormSchema,
+  publishAdviserTemplateFormSchema,
+  recordRequirementReceiptFormSchema,
+  releasePlacementHoldFormSchema,
+  reopenWarFormSchema,
+  requirementReturnReasonFormSchema,
+  reviewMoaProposalFormSchema,
+  reviewRequirementFormSchema,
+  reviewTimeRecordFormSchema,
+  timeRecordReturnReasonFormSchema,
+  workPageSchema,
+} from "./work-records.contract";
+
+export type {
+  ConfigureRequirementModeForm,
+  ConfirmMoaCoverageForm,
+  CreatePlacementHoldForm,
+  DecideOvertimeForm,
+  DecideWarBatchForm,
+  PublishAdviserTemplateForm,
+  RecordRequirementReceiptForm,
+  ReleasePlacementHoldForm,
+  ReopenWarForm,
+  ReviewMoaProposalForm,
+  ReviewRequirementForm,
+  ReviewTimeRecordForm,
+} from "./work-records.contract";
+
+export type { WorkPlacementSummary } from "./application/work-records";

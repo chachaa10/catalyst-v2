@@ -55,7 +55,7 @@ Static inspection of main at db587bc8 with local planning edits. See the [first-
 
 ## Phase 6 implementation update
 
-The [deployment and work-records integration suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verifies assigned Adviser review of MOA coverage, the five initial requirement modes, Week 1 deployment, formal holds, overtime authorization and ceilings, summary reconciliation and signed WAR versions. New [placement workspace](../../apps/web/src/routes/(adviser)/adviser/placements), [weekly report queue](../../apps/web/src/routes/(adviser)/adviser/war) and [school forms](../../apps/web/src/routes/(adviser)/adviser/templates) routes expose the actions. The findings above remain background for other rounds.
+The [deployment and work-records integration suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verifies assigned Adviser review of MOA coverage, the five initial requirements under four submission modes, Week 1 deployment, individual time record review, formal holds, overtime authorization and ceilings, summary reconciliation and signed WAR versions. New [placement workspace](../../apps/web/src/routes/(adviser)/adviser/placements), [weekly report queue](../../apps/web/src/routes/(adviser)/adviser/war) and [school forms](../../apps/web/src/routes/(adviser)/adviser/templates) routes expose the actions. The findings above remain background for other rounds.
 
 ## BSIS verification backlog
 

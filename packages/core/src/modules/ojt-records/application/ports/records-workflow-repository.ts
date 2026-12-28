@@ -7,6 +7,7 @@ import type {
   WarDecision,
   WarSubmissionStatus,
 } from "@core/modules/ojt-records/domain/records-workflow";
+import type { StudentRequirementsRepository } from "@core/modules/requirements/requirements.public";
 import type { Actor } from "@core/shared/actor";
 import { Context } from "effect";
 import type { Effect } from "effect";
@@ -15,6 +16,7 @@ import type {
   RecordedAuditEvents,
   RecordedNoticeEvents,
 } from "./recorded-events";
+import type { WorkRecordsRepository } from "./work-records-repository";
 
 export interface JournalRow {
   body: string;
@@ -49,6 +51,7 @@ export interface WarSubmissionRow {
   status: WarSubmissionStatus;
   studentName: string;
   submittedAt: string;
+  weekNumber: number;
   weekStart: string;
 }
 
@@ -99,6 +102,9 @@ export interface WarDraftDeleteOutcome extends RecordedAuditEvents {
 export interface PlacementProgress {
   completionStatus: string | null;
   hours: HoursProgress;
+  officialMinutes: number;
+  pefThresholdMinutes: number | null;
+  pefUnlocked: boolean;
   placementId: string;
   studentName: string;
   weeklyMinutes: number;
@@ -129,7 +135,11 @@ export interface RecordsWorkflowRepositoryContract {
   readonly getProgress: (input: {
     actor: Actor;
     placementId: string;
-  }) => Effect.Effect<PlacementProgress | null, OjtRecordsError>;
+  }) => Effect.Effect<
+    PlacementProgress | null,
+    OjtRecordsError,
+    StudentRequirementsRepository | WorkRecordsRepository
+  >;
   readonly listJournal: (input: {
     actorId: string;
   }) => Effect.Effect<JournalRow[], OjtRecordsError>;

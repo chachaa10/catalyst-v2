@@ -36,7 +36,9 @@ export interface SaveRequirementDraftRecordInput {
 export interface SaveRequirementDraftRecordResult {
   auditEvents: readonly AuditInput[];
   fileName: string;
+  requirementTemplateId: string | null;
   submissionSlug: string;
+  templateVersionNo: number | null;
   versionNo: number;
 }
 
@@ -51,7 +53,9 @@ export interface SubmitRequirementRecordInput {
 export interface SubmitRequirementRecordResult {
   auditEvents: readonly AuditInput[];
   fileName: string;
+  requirementTemplateId: string | null;
   submissionSlug: string;
+  templateVersionNo: number | null;
   versionNo: number;
 }
 
@@ -163,6 +167,15 @@ export interface ReviewRequirementResult {
   submissionSlug: string;
 }
 
+export interface InitialRequirementsClearanceInput {
+  readonly placementId: string;
+  readonly programId: string;
+  readonly sectionId: string | null;
+  readonly studentId: string;
+  readonly termId: string | null;
+  readonly yearLevel: number | null;
+}
+
 export interface AdviserRequirementsContext {
   readonly placement: {
     readonly companyName: string;
@@ -200,6 +213,9 @@ export interface RequirementsRepositoryContract {
     actorId: string;
     placementSlug: string;
   }) => RepositoryEffect<AdviserRequirementsContext | null>;
+  readonly readInitialRequirementsClearance: (
+    input: readonly InitialRequirementsClearanceInput[]
+  ) => RepositoryEffect<readonly boolean[]>;
   readonly readFolderClearanceState: (input: {
     actor: Actor;
   }) => RepositoryEffect<FolderClearanceState | null>;

@@ -3,15 +3,11 @@ import { error } from "@sveltejs/kit";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-export const requireAdviser = async (locals: App.Locals) => {
+export const resolveSessionActor = async (locals: App.Locals) => {
   const { session } = locals;
 
   if (session === null) {
     error(401, "Sign in to continue.");
-  }
-
-  if (!session.user.emailVerified) {
-    error(403, "Verify your email address first.");
   }
 
   const loaded = await runServerEffect(getActor({ userId: session.user.id }));
@@ -20,8 +16,8 @@ export const requireAdviser = async (locals: App.Locals) => {
     error(503, "We could not load your account. Try again.");
   }
 
-  if (loaded.value === null || loaded.value.role !== "adviser") {
-    error(403, "This area belongs to the OJT Adviser account.");
+  if (loaded.value === null) {
+    error(403, "This account is not active.");
   }
 
   return loaded.value;

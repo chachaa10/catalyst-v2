@@ -44,6 +44,7 @@
 		{ label: "Absent", value: "absent" },
 		{ label: "No duty", value: "no_duty" },
 		{ label: "Day off", value: "day_off" },
+		{ label: "Nonworking holiday", value: "holiday" },
 	];
 
 	const initialStatuses = (current: StudentWarWeekReady) =>
@@ -232,17 +233,18 @@
 						Daily attendance markers
 					</legend>
 					<p class="text-xs text-muted-foreground">
-						Each full week needs one Day off or No duty day. Blank and Absent days do not
+						Each full week needs one day off, no-duty day or nonworking holiday. Blank and Absent days do not
 						qualify. Partial first and last weeks skip this rule.
 					</p>
 					<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 						{#each week.days as day (day.date)}
 							{@const selectId = `day-status-${day.date}`}
 							<Field.Field>
-								<Field.FieldLabel for={selectId}>{dayLabel(day.date)}</Field.FieldLabel>
+								<Field.FieldLabel for={selectId}>{dayLabel(day.date)} (optional)</Field.FieldLabel>
 								<NativeSelect.Root
 									id={selectId}
 									name={`status_${day.date}`}
+									aria-invalid={Boolean(form?.fieldErrors?.[`status_${day.date}`])}
 									bind:value={statusValues[day.date]}
 								>
 									{#each statusOptions as option (option.value)}
@@ -251,6 +253,9 @@
 										</NativeSelect.Option>
 									{/each}
 								</NativeSelect.Root>
+                {#if form?.fieldErrors?.[`status_${day.date}`]}
+                  <p class="text-sm text-destructive">{form.fieldErrors[`status_${day.date}`]}</p>
+                {/if}
 							</Field.Field>
 						{/each}
 					</div>

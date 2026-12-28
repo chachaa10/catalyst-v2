@@ -1,13 +1,14 @@
-import { reconcilePlacementCreditRelease } from "@core/modules/ojt-records/ojt-records.public";
-import type { RequirementSubmissionMode } from "@core/modules/requirements/domain/requirements-view";
 import {
   buildRequirementsList,
   requirementDateKey,
 } from "@core/modules/requirements/domain/requirements-view";
+import { requirementSubmissionModeSchema } from "@core/modules/requirements/requirements.contract";
 import type { Actor } from "@core/shared/actor";
-import { DateTime, Effect } from "effect";
+import { DateTime, Effect, Option, Schema } from "effect";
 
 import { authorizeRequirements } from "./authorize";
+import { withPlacementCredit } from "./placement-credit";
+import { PlacementCreditRelease } from "./ports/placement-credit-release";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 import {
   queueRequirementNotices,
@@ -18,13 +19,6 @@ import {
   requirementsValidationError,
 } from "./requirements-errors";
 import { inRequirementsTransaction } from "./transaction";
-
-const validModes: readonly RequirementSubmissionMode[] = [
-  "physical",
-  "digital",
-  "both",
-  "either",
-];
 
 export const configureRequirementSubmissionMode = Effect.fn(
   "requirements.configureRequirementSubmissionMode"
@@ -46,12 +40,17 @@ export const configureRequirementSubmissionMode = Effect.fn(
     return yield* requirementsForbiddenError("action_not_allowed");
   }
 
-  const mode = validModes.find((candidate) => candidate === input.mode);
+  const parsedMode = Schema.decodeUnknownOption(
+    requirementSubmissionModeSchema
+  )(input.mode);
 
-  if (mode === undefined) {
-    return yield* requirementsValidationError("submission_mode_invalid");
+  if (Option.isNone(parsedMode)) {
+    return yield* requirementsValidationError("submission_mode_invalid", {
+      field: "mode",
+    });
   }
 
+  const mode = parsedMode.value;
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
@@ -129,10 +128,12 @@ export const recordRequirementPhysicalReceipt = Effect.fn(
         ],
         "submit_requirement"
       );
-      yield* reconcilePlacementCreditRelease({
+      const creditRelease = yield* PlacementCreditRelease;
+
+      yield* creditRelease.reconcile({
         actor: input.actor,
         placementId: input.placementSlug,
-      }).pipe(Effect.ignore);
+      });
 
       return {
         physicalReceivedAt: outcome.physicalReceivedAt,
@@ -168,7 +169,9 @@ export const reviewRequirementSubmission = Effect.fn(
   const reason = input.reason?.trim() ?? "";
 
   if (input.decision === "return" && reason.length < 5) {
-    return yield* requirementsValidationError("review_reason_too_short");
+    return yield* requirementsValidationError("review_reason_too_short", {
+      field: "reason",
+    });
   }
 
   const repository = yield* StudentRequirementsRepository;
@@ -220,10 +223,12 @@ export const reviewRequirementSubmission = Effect.fn(
         ],
         "submit_requirement"
       );
-      yield* reconcilePlacementCreditRelease({
+      const creditRelease = yield* PlacementCreditRelease;
+
+      yield* creditRelease.reconcile({
         actor: input.actor,
         placementId: input.placementSlug,
-      }).pipe(Effect.ignore);
+      });
 
       return { status: outcome.status, submissionSlug: outcome.submissionSlug };
     })
@@ -260,12 +265,13 @@ export const listAdviserRequirements = Effect.fn(
     return null;
   }
 
+  const facts = yield* withPlacementCredit(input.actor, context.facts);
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
   return {
     placement: context.placement,
     view: buildRequirementsList({
-      facts: context.facts,
+      facts,
       today: requirementDateKey(now),
     }),
   };

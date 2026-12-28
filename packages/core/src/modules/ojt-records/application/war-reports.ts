@@ -6,6 +6,8 @@ import type {
   WarDayStatusKey,
   WarDayStatusMap,
   WarDerivedDay,
+  WarReportStatus,
+  WarRestProblemReason,
 } from "@core/modules/ojt-records/domain/war-report";
 import {
   decodeWarDayStatuses,
@@ -45,9 +47,12 @@ import type {
   WarJournalEntry,
   WarPlacementContext,
   WarReportRecord,
+  WarStructuredSnapshot,
   WarTimeRecordRow,
 } from "./ports/war-repository";
 import { inOjtRecordsTransaction } from "./transaction";
+import { readWorkCreditSummary } from "./work-records";
+import type { WorkCreditSummaryView } from "./work-records";
 
 const warSignedFileMaxBytes = 10 * 1024 * 1024;
 const checksumPattern = /^[0-9a-f]{64}$/u;
@@ -56,7 +61,7 @@ export interface StudentWarOverviewReport {
   readonly reviewFeedback: string | null;
   readonly reviewedAt: string | null;
   readonly slug: string;
-  readonly status: string;
+  readonly status: WarReportStatus;
   readonly submittedAt: string | null;
 }
 
@@ -108,7 +113,7 @@ export interface StudentWarDay {
   readonly authorized: boolean;
   readonly breakMinutes: number;
   readonly date: string;
-  readonly dayStatus: string | null;
+  readonly dayStatus: WarDayStatusKey | null;
   readonly isFuture: boolean;
   readonly netMinutes: number;
   readonly records: readonly WarTimeRecordRow[];
@@ -154,8 +159,8 @@ export interface StudentWarWeekReady {
   readonly lockedReason: string | null;
   readonly placement: WarPlacementContext;
   readonly report: WarReportRecord | null;
-  readonly restProblem: string | null;
-  readonly status: string;
+  readonly restProblem: WarRestProblemReason | null;
+  readonly status: WarReportStatus | "none";
   readonly today: string;
   readonly totalMinutes: number;
   readonly weekEnd: string;
@@ -170,7 +175,7 @@ export interface StudentWarSaveResult {
   readonly changedDates: readonly string[];
   readonly created: boolean;
   readonly filledDayCount: number;
-  readonly status: string;
+  readonly status: WarReportStatus;
   readonly updatedAt: string;
   readonly weekEnd: string;
   readonly weekStart: string;
@@ -187,6 +192,7 @@ export interface StudentWarSubmitResult {
   readonly sizeBytes: number;
   readonly status: "submitted";
   readonly submittedAt: string | null;
+  readonly unchangedContent: boolean;
   readonly weekEnd: string;
   readonly weekStart: string;
 }
@@ -344,6 +350,26 @@ const statusCountsOf = (records: readonly WarTimeRecordRow[]) => {
   return counts;
 };
 
+const weeklyCreditedMinutes = (
+  credit: WorkCreditSummaryView | null,
+  approvedMinutes: number
+) => {
+  if (credit === null || credit.officialMinutes <= 0) {
+    return 0;
+  }
+
+  if (credit.approvedMinutes <= 0) {
+    return 0;
+  }
+
+  return Math.min(
+    credit.officialMinutes,
+    Math.round(
+      (approvedMinutes * credit.officialMinutes) / credit.approvedMinutes
+    )
+  );
+};
+
 const compareText = (left: string, right: string) => {
   if (left < right) {
     return -1;
@@ -469,6 +495,17 @@ export const readStudentWarOverview = Effect.fn(
     repository.listTimeRecords({ placementId: activePlacement.id }),
   ]);
 
+  const hasApprovedReport = reports.some(
+    (report) => report.status === "approved"
+  );
+
+  const credit = hasApprovedReport
+    ? yield* readWorkCreditSummary({
+        actor: input.actor,
+        placementId: activePlacement.id,
+      })
+    : null;
+
   const weeks: StudentWarOverviewWeek[] = authorizedWeeks.map((weekStart) => {
     const weekEnd = warWeekEnd(weekStart);
     const report = reports.find((row) => row.weekStart === weekStart) ?? null;
@@ -488,7 +525,10 @@ export const readStudentWarOverview = Effect.fn(
 
     return {
       approvedMinutes,
-      creditedMinutes: report?.status === "approved" ? approvedMinutes : null,
+      creditedMinutes:
+        report?.status === "approved"
+          ? weeklyCreditedMinutes(credit, approvedMinutes)
+          : null,
       feedbackPreview: report?.reviewFeedback ?? null,
       hasTimeRecords: weekRecords.length > 0,
       report:
@@ -651,13 +691,26 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
 
     const contentHash = warContentHash({
       accomplishments: decoded.accomplishments,
+      dayStatuses,
       days: derivedDays,
       placementId: activePlacement.id,
       studentId: activePlacement.studentId,
       weekStart,
     });
 
-    const creditedMinutes = status === "approved" ? approvedMinutes : null;
+    const credit =
+      status === "approved"
+        ? yield* readWorkCreditSummary({
+            actor: input.actor,
+            placementId: activePlacement.id,
+          })
+        : null;
+
+    const creditedMinutes =
+      status === "approved"
+        ? weeklyCreditedMinutes(credit, approvedMinutes)
+        : null;
+
     const copySlug = input.copyJournalSlug?.trim() ?? "";
 
     const copyJournal =
@@ -665,12 +718,17 @@ export const readStudentWarWeek = Effect.fn("ojt-records.readStudentWarWeek")(
         ? null
         : (journalEntries.find((entry) => entry.id === copySlug) ?? null);
 
+    const workedDates = derivedDays
+      .filter((day) => day.worked)
+      .map((day) => day.date);
+
     const restProblem = warRestProblem({
       officialStartDate,
       statuses: dayStatuses,
       upperDate,
       weekEnd,
       weekStart,
+      workedDates,
     });
 
     const history: StudentWarHistoryEntry[] = rawHistory.map((entry) => ({
@@ -772,12 +830,17 @@ const startDraftStatuses = (oldStatuses: WarDayStatusMap) => {
 const applyDraftStatusInputs = (
   nextStatuses: Record<string, WarDayStatusKey>,
   days: readonly {
-    status?: string | null | undefined;
+    status?: WarDayStatusKey | null | undefined;
     workDate: string;
   }[]
 ) => {
   for (const day of days) {
-    if (day.status === undefined || day.status === null) {
+    if (day.status === null) {
+      Reflect.deleteProperty(nextStatuses, day.workDate);
+      continue;
+    }
+
+    if (day.status === undefined) {
       continue;
     }
 
@@ -791,28 +854,12 @@ const applyDraftStatusInputs = (
   return true;
 };
 
-const finalizeDraftStatuses = (
-  nextStatuses: Record<string, WarDayStatusKey>,
-  workedDates: readonly string[],
-  derivedDays: readonly WarDerivedDay[]
-) => {
-  for (const date of workedDates) {
-    nextStatuses[date] ??= "worked";
-  }
-
-  for (const day of derivedDays) {
-    if (day.worked && nextStatuses[day.date] === "day_off") {
-      nextStatuses[day.date] = "worked";
-    }
-  }
-};
-
 export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
   function* saveStudentWarDraft(input: {
     actor: Actor;
     days: readonly {
       accomplishments: string;
-      status?: string | null | undefined;
+      status?: WarDayStatusKey | null | undefined;
       workDate: string;
     }[];
     weekStart: string;
@@ -896,17 +943,10 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
 
     const allDates = new Set([
       ...workedDates,
+      ...input.days.map((day) => day.workDate),
       ...Object.keys(oldDecoded.accomplishments),
       ...Object.keys(next),
     ]);
-
-    const changedDates = [...allDates]
-      .filter(
-        (date) =>
-          (oldDecoded.accomplishments[date] ?? "").trim() !==
-          (next[date] ?? "").trim()
-      )
-      .toSorted();
 
     const oldStatuses = decodeWarDayStatuses(report?.dayStatuses) ?? {};
     const nextStatuses = startDraftStatuses(oldStatuses);
@@ -915,7 +955,18 @@ export const saveStudentWarDraft = Effect.fn("ojt-records.saveStudentWarDraft")(
       return yield* ojtRecordsValidationError("war_draft_invalid");
     }
 
-    finalizeDraftStatuses(nextStatuses, workedDates, derivedDays);
+    for (const date of workedDates) {
+      nextStatuses[date] = "worked";
+    }
+
+    const changedDates = [...allDates]
+      .filter(
+        (date) =>
+          oldStatuses[date] !== nextStatuses[date] ||
+          (oldDecoded.accomplishments[date] ?? "").trim() !==
+            (next[date] ?? "").trim()
+      )
+      .toSorted();
 
     const weekDays = new Set(warWeekDays(weekStart));
     const outsideWeek = [...allDates].find((date) => !weekDays.has(date));
@@ -1107,6 +1158,7 @@ export const submitStudentWarReport = Effect.fn(
   const { file } = input;
   const fileName = file.fileName.trim();
   const decoded = decodeWarSummary(report?.summary);
+  const dayStatuses = decodeWarDayStatuses(report?.dayStatuses) ?? {};
   const derivedDays = deriveWarDays(weekStart, records);
 
   const issues = submitValidationIssues(
@@ -1122,6 +1174,7 @@ export const submitStudentWarReport = Effect.fn(
 
   const currentHash = warContentHash({
     accomplishments: decoded.accomplishments,
+    dayStatuses,
     days: derivedDays,
     placementId: activePlacement.id,
     studentId: activePlacement.studentId,
@@ -1134,6 +1187,33 @@ export const submitStudentWarReport = Effect.fn(
     });
   }
 
+  const structuredSnapshot = {
+    accomplishments: decoded.accomplishments,
+    contentHash: currentHash,
+    dayStatuses,
+    days: derivedDays.map((day) => ({
+      breakMinutes: day.breakMinutes,
+      date: day.date,
+      netMinutes: day.netMinutes,
+      records: day.records.map((record) => ({
+        breakMinutes: record.breakMinutes,
+        renderedMinutes: record.renderedMinutes,
+        slug: record.slug,
+        status: record.status,
+        timeIn: record.timeIn,
+        timeOut: record.timeOut,
+      })),
+      statuses: day.statuses,
+      timeIn: day.timeIn,
+      timeOut: day.timeOut,
+      worked: day.worked,
+    })),
+    placementId: activePlacement.id,
+    studentId: activePlacement.studentId,
+    weekEnd,
+    weekStart,
+  } satisfies WarStructuredSnapshot;
+
   const saved = yield* inOjtRecordsTransaction(
     "submit_signed_report",
     Effect.gen(function* submitWarReportTransaction() {
@@ -1141,11 +1221,13 @@ export const submitStudentWarReport = Effect.fn(
         actorId: input.actor.userId,
         checksumSha256: file.checksumSha256,
         contentHash: currentHash,
+        dayStatuses,
         fileName,
         mimeType: "application/pdf",
         placementId: activePlacement.id,
         sizeBytes: file.sizeBytes,
         storageKey: file.storageKey.trim(),
+        structuredSnapshot,
         summary: encodeWarSummary(decoded.accomplishments),
         weekEnd,
         weekStart,
@@ -1159,6 +1241,7 @@ export const submitStudentWarReport = Effect.fn(
         previousFile: outcome.previousFile,
         report: outcome.report,
         revision: outcome.revision,
+        unchangedContent: outcome.unchangedContent,
       };
     })
   );
@@ -1177,6 +1260,7 @@ export const submitStudentWarReport = Effect.fn(
     sizeBytes: saved.file.sizeBytes,
     status: "submitted",
     submittedAt: saved.report.submittedAt,
+    unchangedContent: saved.unchangedContent,
     weekEnd,
     weekStart,
   } satisfies StudentWarSubmitResult;

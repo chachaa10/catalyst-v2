@@ -25,6 +25,7 @@ export const loadWorkPlacement = (
   });
 
 export const requireAdviserPlacement = (
+  repository: WorkRecordsRepository["Service"],
   placement: WorkPlacementContext,
   actor: Actor
 ) =>
@@ -34,6 +35,17 @@ export const requireAdviserPlacement = (
     }
 
     if (placement.adviserId !== actor.userId) {
+      return yield* ojtRecordsNotFoundError("placement");
+    }
+
+    const assigned = yield* repository.hasActiveAdviserAssignment({
+      adviserId: actor.userId,
+      programId: placement.programId,
+      sectionId: placement.sectionId,
+      termId: placement.termId,
+    });
+
+    if (!assigned) {
       return yield* ojtRecordsNotFoundError("placement");
     }
 

@@ -1,6 +1,10 @@
-import { requirementSubmissionModeOf } from "@core/modules/ojt-records/ojt-records.public";
+import {
+  modeAllowsDigital,
+  requirementSubmissionModeOf,
+} from "@core/shared/requirement-mode";
+import type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
 
-export type { RequirementSubmissionMode } from "@core/modules/ojt-records/ojt-records.public";
+export type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
 
 export const requirementStages = [
   "pre_deployment",
@@ -47,6 +51,7 @@ export const requirementStatusLabels: Record<RequirementStatusKey, string> = {
 export interface RequirementTemplateFacts {
   documentId: string;
   fileName: string;
+  id?: string | undefined;
   publishedAt: string;
   scanStatus: string;
   sizeBytes: number;
@@ -71,6 +76,8 @@ export interface RequirementSubmissionFacts {
   physicalReceivedAt: string | null;
   physicalReceivedNote: string | null;
   physicalReceivedByName: string | null;
+  requirementTemplateId?: string | null | undefined;
+  requirementTemplateVersionNo?: number | null | undefined;
   reviewFeedback: string | null;
   reviewedAt: string | null;
   reviewerName: string | null;
@@ -98,7 +105,7 @@ export interface RequirementFacts {
   scope: RequirementScopeFacts | null;
   slug: string;
   stage: RequirementStage;
-  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
+  submissionMode: RequirementSubmissionMode;
   submissions: RequirementSubmissionFacts[];
   templates: RequirementTemplateFacts[];
 }
@@ -108,6 +115,8 @@ export interface RequirementPlacementFacts {
   carryOverMinutes: number;
   companyName: string;
   id: string;
+  officialMinutes?: number | undefined;
+  pefThresholdHoursSnapshot?: number | null | undefined;
   requiredHoursSnapshot: number;
   slug: string;
   status: string;
@@ -218,6 +227,8 @@ export interface RequirementHoursView {
   carryOverMinutes: number;
   gateOpen: boolean;
   officialMinutes: number;
+  pefGateOpen: boolean;
+  pefThresholdMinutes: number | null;
   targetMinutes: number | null;
 }
 
@@ -256,7 +267,7 @@ export interface RequirementApprovedVersionView {
 
 export interface RequirementListItemView {
   deadline: string | null;
-  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
+  submissionMode: RequirementSubmissionMode;
   hasTemplate: boolean;
   instructions: string | null;
   isRequired: boolean;
@@ -317,6 +328,9 @@ export interface RequirementsListView {
 
 export interface RequirementDetailView {
   acceptedMimeTypes: string[];
+  assignedTemplate: RequirementTemplateView | null;
+  assignedTemplateId: string | null;
+  assignedTemplateVersion: number | null;
   allowedFormats: string[];
   allowedFormatsLabel: string;
   approvedVersion: RequirementApprovedVersionView | null;
@@ -349,7 +363,7 @@ export interface RequirementDetailView {
   stage: RequirementStage;
   stageLabel: string;
   status: string | null;
-  submissionMode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode;
+  submissionMode: RequirementSubmissionMode;
   statusKey: RequirementStatusKey;
   statusLabel: string;
   submittedAt: string | null;
@@ -526,35 +540,65 @@ const closedPlacementStatuses = [
 const isClosedPlacement = (status: string) =>
   closedPlacementStatuses.some((value) => value === status);
 
+const positiveHoursMinutes = (hours: number | null | undefined) =>
+  hours !== null && hours !== undefined && hours > 0 ? hours * 60 : null;
+
+const hoursBlockedReasonOf = (input: {
+  gateOpen: boolean;
+  officialMinutes: number;
+  placement: RequirementPlacementFacts | null;
+  targetMinutes: number | null;
+}) => {
+  if (input.placement === null) {
+    return requirementReason("hours_no_placement");
+  }
+
+  if (input.targetMinutes === null) {
+    return requirementReason("hours_no_target");
+  }
+
+  if (!input.gateOpen) {
+    return requirementReason("hours_below_target", {
+      officialMinutes: input.officialMinutes,
+      targetMinutes: input.targetMinutes,
+    });
+  }
+
+  return null;
+};
+
 export const deriveRequirementHours = (
   placement: RequirementPlacementFacts | null
 ) => {
-  const approvedMinutes = placement?.approvedMinutes ?? 0;
+  const rawApprovedMinutes = placement?.approvedMinutes ?? 0;
   const carryOverMinutes = placement?.carryOverMinutes ?? 0;
-  const officialMinutes = approvedMinutes + carryOverMinutes;
+
+  const officialMinutes =
+    placement?.officialMinutes ?? rawApprovedMinutes + carryOverMinutes;
+
+  const approvedMinutes = placement?.officialMinutes ?? rawApprovedMinutes;
 
   const targetMinutes =
-    placement !== null && placement.requiredHoursSnapshot > 0
-      ? placement.requiredHoursSnapshot * 60
-      : null;
+    placement === null
+      ? null
+      : positiveHoursMinutes(placement.requiredHoursSnapshot);
 
-  const gateOpen =
-    placement !== null &&
-    targetMinutes !== null &&
-    officialMinutes >= targetMinutes;
+  const pefThresholdMinutes =
+    placement === null
+      ? null
+      : positiveHoursMinutes(placement.pefThresholdHoursSnapshot);
 
-  let blockedReason: RequirementBlockedReason | null = null;
+  const gateOpen = targetMinutes !== null && officialMinutes >= targetMinutes;
 
-  if (placement === null) {
-    blockedReason = requirementReason("hours_no_placement");
-  } else if (targetMinutes === null) {
-    blockedReason = requirementReason("hours_no_target");
-  } else if (!gateOpen) {
-    blockedReason = requirementReason("hours_below_target", {
-      officialMinutes,
-      targetMinutes,
-    });
-  }
+  const pefGateOpen =
+    pefThresholdMinutes !== null && officialMinutes >= pefThresholdMinutes;
+
+  const blockedReason = hoursBlockedReasonOf({
+    gateOpen,
+    officialMinutes,
+    placement,
+    targetMinutes,
+  });
 
   return {
     approvedMinutes,
@@ -562,6 +606,8 @@ export const deriveRequirementHours = (
     carryOverMinutes,
     gateOpen,
     officialMinutes,
+    pefGateOpen,
+    pefThresholdMinutes,
     targetMinutes,
   };
 };
@@ -580,7 +626,7 @@ const pefLockedReason = (
     return requirementReason("pef_no_placement");
   }
 
-  if (hours.targetMinutes === null) {
+  if (hours.pefThresholdMinutes === null) {
     return requirementReason("pef_no_target", {
       officialMinutes: hours.officialMinutes,
     });
@@ -588,9 +634,14 @@ const pefLockedReason = (
 
   return requirementReason("pef_below_target", {
     officialMinutes: hours.officialMinutes,
-    targetMinutes: hours.targetMinutes,
+    targetMinutes: hours.pefThresholdMinutes,
   });
 };
+
+const requirementGateOpen = (
+  requirement: RequirementFacts,
+  hours: RequirementHoursView
+) => (isPefRequirement(requirement) ? hours.pefGateOpen : hours.gateOpen);
 
 interface DerivedRequirementCore {
   approvedVersion: RequirementVersionFacts | null;
@@ -715,7 +766,8 @@ const requirementStatusKeyOf = (input: {
   if (latestSubmission === null) {
     statusKey =
       placement === null ||
-      (requirement.stage === "completion" && !hours.gateOpen)
+      (requirement.stage === "completion" &&
+        !requirementGateOpen(requirement, hours))
         ? "not_yet_available"
         : "missing";
   } else if (latestSubmission.status === "pending_submission") {
@@ -784,11 +836,16 @@ const lockedStateOf = (input: {
     };
   }
 
-  if (input.requirement.stage === "completion" && !input.hours.gateOpen) {
+  if (
+    input.requirement.stage === "completion" &&
+    !requirementGateOpen(input.requirement, input.hours)
+  ) {
     return {
       locked: true,
-      lockedReason:
-        input.hours.blockedReason ?? requirementReason("hours_gate_not_open"),
+      lockedReason: isPefRequirement(input.requirement)
+        ? pefLockedReason(input.placement, input.hours)
+        : (input.hours.blockedReason ??
+          requirementReason("hours_gate_not_open")),
     };
   }
 
@@ -891,7 +948,7 @@ const templateStateOf = (input: {
   const template = templateVersions.find((version) => version.ready) ?? null;
 
   const templateLocked =
-    isPefRequirement(input.requirement) && !input.hours.gateOpen;
+    isPefRequirement(input.requirement) && !input.hours.pefGateOpen;
 
   const templateLockedReason = templateLocked
     ? pefLockedReason(input.placement, input.hours)
@@ -960,16 +1017,15 @@ const deriveRequirementCore = (
 
   const actionable = placement !== null && !placementClosed && !locked;
 
-  const { submissionMode } = requirement;
-
-  const modeAllowsDigital =
-    requirementSubmissionModeOf(submissionMode) !== "physical";
+  const allowsDigital = modeAllowsDigital(
+    requirementSubmissionModeOf(requirement.submissionMode)
+  );
 
   const permissions = requirementPermissionsOf({
     actionable,
     currentVersion,
     latestSubmission,
-    modeAllowsDigital,
+    modeAllowsDigital: allowsDigital,
     replacementReady,
     statusKey,
     versionCount: versions.length,
@@ -1070,21 +1126,46 @@ const toFolderItemView = (slot: FolderSlotState) => ({
 
 const folderSlotReady = (
   core: DerivedRequirementCore,
-  mode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode
-) =>
-  mode === "physical" ||
-  core.statusKey === "approved" ||
-  core.statusKey === "submitted" ||
-  core.statusKey === "under_review" ||
-  core.statusKey === "draft" ||
-  (core.statusKey === "needs_revision" && core.replacementReady) ||
-  (mode === "either" && core.latestSubmission?.physicalReceivedAt !== null);
+  mode: RequirementSubmissionMode
+) => {
+  const submission = core.latestSubmission;
+
+  if (submission === null) {
+    return false;
+  }
+
+  const waived = submission.status === "waived";
+
+  const digitalReady =
+    waived ||
+    core.statusKey === "approved" ||
+    core.statusKey === "submitted" ||
+    core.statusKey === "under_review" ||
+    core.statusKey === "draft" ||
+    (core.statusKey === "needs_revision" && core.replacementReady);
+
+  const physicalReady = waived || submission.physicalReceivedAt !== null;
+
+  if (mode === "physical") {
+    return physicalReady;
+  }
+
+  if (mode === "digital") {
+    return digitalReady;
+  }
+
+  if (mode === "both") {
+    return digitalReady && physicalReady;
+  }
+
+  return digitalReady || physicalReady;
+};
 
 const folderSlotNeedsSubmit = (
   core: DerivedRequirementCore,
-  mode: import("@core/modules/ojt-records/ojt-records.public").RequirementSubmissionMode
+  mode: RequirementSubmissionMode
 ) =>
-  mode !== "physical" &&
+  modeAllowsDigital(mode) &&
   (core.statusKey === "draft" ||
     (core.statusKey === "needs_revision" && core.replacementReady));
 
@@ -1339,10 +1420,26 @@ export const buildRequirementDetail = (input: {
           (version) => version.versionNo === core.currentVersion?.versionNo
         ) ?? null);
 
+  const assignedTemplateVersion =
+    core.latestSubmission?.requirementTemplateVersionNo ?? null;
+
+  const assignedTemplateId =
+    core.latestSubmission?.requirementTemplateId ?? null;
+
+  const assignedTemplate =
+    assignedTemplateVersion === null
+      ? null
+      : (core.templateVersions.find(
+          (template) => template.version === assignedTemplateVersion
+        ) ?? null);
+
   return {
     acceptedMimeTypes: profile.acceptedMimeTypes,
     allowedFormats: profile.allowedFormats,
     allowedFormatsLabel: profile.allowedFormatsLabel,
+    assignedTemplate,
+    assignedTemplateId,
+    assignedTemplateVersion,
     approvedVersion:
       core.approvedVersion === null
         ? null

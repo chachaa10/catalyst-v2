@@ -1,3 +1,4 @@
+import { readWorkCreditSummary } from "@core/modules/ojt-records/ojt-records.public";
 import {
   deriveStudentRecordsPlacementView,
   deriveStudentScheduleView,
@@ -41,10 +42,32 @@ export const readStudentPlacementDetail = Effect.fn(
 
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
-  return deriveStudentRecordsPlacementView(
+  const view = deriveStudentRecordsPlacementView(
     facts,
     now
   ) satisfies StudentRecordsPlacementView;
+
+  const credit = yield* readWorkCreditSummary({
+    actor: input.actor,
+    placementId: view.id,
+  });
+
+  return {
+    ...view,
+    hours: {
+      ...view.hours,
+      approvedMinutes: credit.regularApprovedMinutes,
+      carryOverMinutes: credit.carryOverMinutes,
+      excessMinutes: credit.excessOverTargetMinutes,
+      officialMinutes: credit.officialMinutes,
+      pefThresholdMinutes: credit.pefThresholdMinutes,
+      pefUnlocked: credit.pefUnlocked,
+      pendingMinutes: credit.pendingOvertimeMinutes + view.hours.pendingMinutes,
+      progressPercent: credit.progressPercent,
+      remainingMinutes: credit.remainingMinutes,
+      targetMinutes: credit.targetMinutes,
+    },
+  } satisfies StudentRecordsPlacementView;
 });
 
 export const readStudentSchedule = Effect.fn("placements.readStudentSchedule")(

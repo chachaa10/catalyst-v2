@@ -1,4 +1,9 @@
-import { warDayProblemReasons } from "@core/modules/ojt-records/domain/records-workflow";
+import {
+  endOfWeek,
+  startOfWeek,
+  warDayProblemReasons,
+  weekNumberFor,
+} from "@core/modules/ojt-records/domain/records-workflow";
 import type { WarDayInput } from "@core/modules/ojt-records/domain/records-workflow";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -86,5 +91,38 @@ describe("war day week boundaries", () => {
     );
 
     expect(result).toStrictEqual([{ reason: "war_day_outside_week" }]);
+  });
+
+  it("uses Sunday to Saturday weeks for numbering", () => {
+    const officialStart = new Date("2026-12-06T00:00:00.000Z");
+
+    expect({
+      firstWeek: weekNumberFor(
+        officialStart,
+        new Date("2026-12-06T00:00:00.000Z")
+      ),
+      priorWeek: weekNumberFor(
+        officialStart,
+        new Date("2026-11-29T00:00:00.000Z")
+      ),
+      secondWeek: weekNumberFor(
+        officialStart,
+        new Date("2026-12-13T00:00:00.000Z")
+      ),
+      startOnSunday: startOfWeek(
+        new Date("2026-12-09T15:00:00.000Z")
+      ).toISOString(),
+      startOnSaturday: startOfWeek(
+        new Date("2026-12-12T23:00:00.000Z")
+      ).toISOString(),
+      weekEnd: endOfWeek(new Date("2026-12-06T00:00:00.000Z")).toISOString(),
+    }).toStrictEqual({
+      firstWeek: 1,
+      priorWeek: 1,
+      secondWeek: 2,
+      startOnSaturday: "2026-12-06T00:00:00.000Z",
+      startOnSunday: "2026-12-06T00:00:00.000Z",
+      weekEnd: "2026-12-12T00:00:00.000Z",
+    });
   });
 });

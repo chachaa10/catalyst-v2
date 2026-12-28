@@ -6,6 +6,7 @@ import { weekNumberFor } from "./records-workflow";
 import {
   addDaysToDateOnly,
   dateOnlyToUtc,
+  endOfWeekDateOnly,
   isValidDateOnly,
   startOfWeekDateOnly,
 } from "./time-calendar";
@@ -126,8 +127,7 @@ export const normalizeWarWeek = (value: string) => {
   return isValidDateOnly(trimmed) ? startOfWeekDateOnly(trimmed) : null;
 };
 
-export const warWeekEnd = (weekStart: string) =>
-  addDaysToDateOnly(weekStart, 6);
+export const warWeekEnd = (weekStart: string) => endOfWeekDateOnly(weekStart);
 
 export const warWeekDays = (weekStart: string) => {
   const days: string[] = [];
@@ -267,21 +267,44 @@ export const warCompletionProblems = (
 
 export const warContentHash = (input: {
   accomplishments: Readonly<Record<string, string>>;
+  dayStatuses: WarDayStatusMap | null | undefined;
   days: readonly WarDerivedDay[];
   placementId: string;
   studentId: string;
   weekStart: string;
 }) => {
+  const accomplishments = Object.entries(input.accomplishments)
+    .map(([date, value]) => [date, value.trim()] as const)
+    .filter(([, value]) => value.length > 0)
+    .toSorted(([left], [right]) => compareText(left, right));
+
+  const dayStatuses = Object.entries(input.dayStatuses ?? {})
+    .flatMap(([date, status]) =>
+      status === undefined ? [] : [[date, status] as const]
+    )
+    .toSorted(([left], [right]) => compareText(left, right));
+
+  const statusByDate = new Map(dayStatuses);
+
   const payload = {
-    accomplishments: input.accomplishments,
+    accomplishments: Object.fromEntries(accomplishments),
+    dayStatuses: Object.fromEntries(dayStatuses),
     days: input.days.map((day) => ({
       accomplishments: (input.accomplishments[day.date] ?? "").trim(),
+      breakMinutes: day.breakMinutes,
       date: day.date,
+      dayStatus: statusByDate.get(day.date) ?? null,
+      netMinutes: day.netMinutes,
+      timeIn: day.timeIn,
+      timeOut: day.timeOut,
       timeRecords: day.records
         .toSorted((left, right) => compareText(left.slug, right.slug))
         .map((record) => ({
+          breakMinutes: record.breakMinutes,
           id: record.slug,
           renderedMinutes: record.renderedMinutes,
+          timeIn: record.timeIn,
+          timeOut: record.timeOut,
         })),
     })),
     placementId: input.placementId,
@@ -405,6 +428,7 @@ export const warDayStatusKeys = [
   "absent",
   "no_duty",
   "day_off",
+  "holiday",
 ] as const;
 
 export type WarDayStatusKey = (typeof warDayStatusKeys)[number];
@@ -449,15 +473,18 @@ export const encodeWarDayStatuses = (statuses: WarDayStatusMap) =>
     )
   );
 
+export type WarRestProblemReason = "war_rest_day_required";
+
 export const warQualifiesAsRest = (status: WarDayStatusKey | undefined) =>
-  status === "day_off" || status === "no_duty";
+  status === "day_off" || status === "no_duty" || status === "holiday";
 
 export const warRestProblem = (input: {
   officialStartDate: string;
-  statuses: WarDayStatusMap;
+  statuses: WarDayStatusMap | null | undefined;
   upperDate: string;
   weekEnd: string;
   weekStart: string;
+  workedDates: readonly string[];
 }) => {
   if (
     input.officialStartDate > input.weekStart ||
@@ -466,8 +493,11 @@ export const warRestProblem = (input: {
     return null;
   }
 
-  const hasRest = warWeekDays(input.weekStart).some((date) =>
-    warQualifiesAsRest(input.statuses[date])
+  const statuses = input.statuses ?? {};
+  const worked = new Set(input.workedDates);
+
+  const hasRest = warWeekDays(input.weekStart).some(
+    (date) => !worked.has(date) && warQualifiesAsRest(statuses[date])
   );
 
   return hasRest ? null : ("war_rest_day_required" as const);

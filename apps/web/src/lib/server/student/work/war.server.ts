@@ -12,6 +12,7 @@ import {
   readStudentWarWeek,
   saveStudentWarDraft,
   submitStudentWarReport,
+  warDayStatusSchema,
   warDraftFormSchema,
   warSubmitFormSchema,
 } from "@catalyst-v2/core/ojt-records";
@@ -30,6 +31,7 @@ import { deleteStoredFile } from "#lib/server/storage-cleanup.server.ts";
 import { uploadProblemMessageOf } from "#lib/server/upload-copy.server.ts";
 
 import { failureOf, trimmedTextOf } from "./form.server.ts";
+import { daysFromForm } from "./war-days.ts";
 
 export type WarIndexRead =
   | { readonly kind: "error"; readonly message: string }
@@ -154,64 +156,6 @@ export const readWarDetail = async (input: {
   return result.value satisfies WarDetailRead;
 };
 
-const daysFromForm = (formData: FormData) => {
-  type DraftStatus = "worked" | "absent" | "no_duty" | "day_off";
-
-  interface DraftDay {
-    accomplishments: string;
-    status?: DraftStatus;
-    workDate: string;
-  }
-
-  const statuses: readonly DraftStatus[] = [
-    "worked",
-    "absent",
-    "no_duty",
-    "day_off",
-  ];
-
-  const rows = new Map<string, DraftDay>();
-
-  const entryFor = (workDate: string) => {
-    const existing = rows.get(workDate);
-
-    if (existing !== undefined) {
-      return existing;
-    }
-
-    const created: DraftDay = {
-      accomplishments: "",
-      workDate,
-    };
-
-    rows.set(workDate, created);
-
-    return created;
-  };
-
-  for (const [key, value] of formData.entries()) {
-    if (value instanceof File) {
-      continue;
-    }
-
-    if (key.startsWith("accomplishment_")) {
-      entryFor(key.slice("accomplishment_".length)).accomplishments = value;
-    }
-
-    if (key.startsWith("status_")) {
-      const status = value.trim();
-
-      const parsedStatus = statuses.find((candidate) => candidate === status);
-
-      if (parsedStatus !== undefined) {
-        entryFor(key.slice("status_".length)).status = parsedStatus;
-      }
-    }
-  }
-
-  return [...rows.values()];
-};
-
 const saveConsequenceTitle = (result: StudentWarSaveResult) => {
   if (result.created) {
     return "Draft started";
@@ -276,10 +220,34 @@ export const saveWarDraftFromForm = async (input: {
   };
 
   const decoded = await runServerEffect(
-    Schema.decodeEffect(warDraftFormSchema, { errors: "all" })(raw)
+    Schema.decodeUnknownEffect(warDraftFormSchema, { errors: "all" })(raw)
   );
 
   if (!decoded.ok) {
+    const invalidStatuses = raw.days.filter(
+      (day) =>
+        day.status !== null &&
+        day.status !== undefined &&
+        !Schema.is(warDayStatusSchema)(day.status)
+    );
+
+    if (invalidStatuses.length > 0) {
+      return {
+        ok: false,
+        status: 400,
+        failure: {
+          intent: "save",
+          error: "Check the daily attendance markers.",
+          fieldErrors: Object.fromEntries(
+            invalidStatuses.map((day) => [
+              `status_${day.workDate}`,
+              "Choose one of the listed attendance markers.",
+            ])
+          ),
+        },
+      } satisfies Outcome<WarSaveConsequence>;
+    }
+
     return {
       ...failureOf(decoded.error, "save", saveLabels),
       ok: false,

@@ -30,11 +30,7 @@ export const weekStartOf = (value: string) => {
   return addDays(value, -offset);
 };
 
-export const mondayOf = weekStartOf;
-
 export const nextWeek = (value: string) => addDays(weekStartOf(value), 7);
-
-export const nextMonday = nextWeek;
 
 export const todayIso = (now = new Date()) => isoDate(now);
 

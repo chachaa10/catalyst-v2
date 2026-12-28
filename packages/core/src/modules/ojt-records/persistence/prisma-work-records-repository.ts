@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { Prisma } from "@catalyst-v2/db/generated";
 import type { OjtRecordsDatabaseReason } from "@core/modules/ojt-records/application/errors/database";
 import {
   ojtRecordsConflictError,
@@ -11,24 +11,36 @@ import {
 } from "@core/modules/ojt-records/application/ojt-records-errors";
 import type {
   CreateHoldInput,
+  CreateHoldResult,
   CreateMoaCoverageInput,
+  CreateMoaProposalInput,
   CreateOvertimeAuthorizationInput,
+  CreateOvertimeAuthorizationResult,
   DecideOvertimeAuthorizationInput,
+  LedgerDepartmentPeriod,
   LedgerPlacementFacts,
   MoaCoverageRow,
+  MoaProposalRow,
   OvertimeAuthorizationRow,
+  PlacementCreditFactRow,
   PlacementHoldRow,
-  SharedMoaCoverageRow,
   ReleaseHoldInput,
+  ReviewMoaProposalInput,
+  SaveLedgerInput,
+  SharedMoaCoverageRow,
+  StoredPlacementLedger,
   WorkPlacementContext,
 } from "@core/modules/ojt-records/application/ports/work-records-repository";
+import { manilaDateOnly } from "@core/modules/ojt-records/domain/time-calendar";
 import {
-  requirementSubmissionModeOf,
-  submissionRequirementSatisfied,
+  moaCoveredAtPlacementStart,
+  moaCoverageValidOn,
 } from "@core/modules/ojt-records/domain/work-eligibility";
+import type { MoaCoverageFact } from "@core/modules/ojt-records/domain/work-eligibility";
+import { readInitialRequirementsClearance } from "@core/modules/requirements/requirements.public";
 import { toBigIntId } from "@core/shared/keys";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect } from "effect";
+import { DateTime, Effect, Option, Result, Schema } from "effect";
 
 const run = <A>(reason: OjtRecordsDatabaseReason, tryRun: () => Promise<A>) =>
   Effect.tryPromise({
@@ -48,6 +60,12 @@ const idOf = (value: bigint | null | undefined) =>
   value === null || value === undefined ? null : String(value);
 
 const requiredId = (value: string) => toBigIntId(value);
+
+const normalizeWorkplace = (value: string | null | undefined) =>
+  (value ?? "").trim().toLowerCase().replaceAll(/\s+/gu, " ");
+
+const workplaceScopeOf = (placement: WorkPlacementContext) =>
+  placement.branchName ?? placement.companyName;
 
 const mapPlacementEnrollment = (row: {
   enrollment: {
@@ -93,6 +111,7 @@ const mapPlacement = (row: {
   externalRequestId: bigint | null;
   id: bigint;
   officialStartDate: Date | null;
+  dailyLimitMinutesSnapshot: number;
   pefThresholdHoursSnapshot: number | null;
   positionTitle: string;
   program: { abbreviation: string; id: bigint; name: string };
@@ -129,6 +148,7 @@ const mapPlacement = (row: {
     deployedAt: isoOf(row.deployedAt),
     externalRequestId: idOf(row.externalRequestId),
     officialStartDate: dateKeyOf(row.officialStartDate),
+    dailyLimitMinutesSnapshot: row.dailyLimitMinutesSnapshot,
     pefThresholdHoursSnapshot: row.pefThresholdHoursSnapshot,
     placementId: String(row.id),
     positionTitle: row.positionTitle,
@@ -168,6 +188,7 @@ const placementSelect = {
   externalRequestId: true,
   id: true,
   officialStartDate: true,
+  dailyLimitMinutesSnapshot: true,
   pefThresholdHoursSnapshot: true,
   positionTitle: true,
   program: { select: { abbreviation: true, id: true, name: true } },
@@ -202,101 +223,117 @@ type PlacementRow = Prisma.PlacementGetPayload<{
 
 const mapPlacementRows = (rows: PlacementRow[]) => rows.map(mapPlacement);
 
-const mapMoa = (
-  row: {
-    agreementReference: string | null;
-    coveredFrom: Date;
-    coveredProgramId: bigint | null;
-    coveredUntil: Date | null;
-    coveredWorkplace: string | null;
-    createdAt: Date;
-    documentId: bigint | null;
-    isActive: boolean;
-    notes: string | null;
-    notarized: boolean;
-    placementId: bigint;
-    slug: string;
-    verifiedAt: Date;
-    verifiedById: bigint;
-  },
-  documentSlug: string | null
-) =>
+const moaCoverageSelect = {
+  agreementReference: true,
+  companyId: true,
+  coveredFrom: true,
+  coveredProgramId: true,
+  coveredUntil: true,
+  coveredWorkplace: true,
+  createdAt: true,
+  document: { select: { slug: true } },
+  isActive: true,
+  notes: true,
+  notarized: true,
+  placementId: true,
+  proposalId: true,
+  sharedAgreementId: true,
+  slug: true,
+  verifiedAt: true,
+  verifiedById: true,
+  verifiedBy: { select: { name: true } },
+} as const;
+
+type MoaCoverageSelectRow = Prisma.PlacementMoaCoverageGetPayload<{
+  select: typeof moaCoverageSelect;
+}>;
+
+const mapMoa = (row: MoaCoverageSelectRow) =>
   ({
     agreementReference: row.agreementReference,
+    companyId: String(row.companyId),
     coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
     coveredProgramId: idOf(row.coveredProgramId),
     coveredUntil: dateKeyOf(row.coveredUntil),
     coveredWorkplace: row.coveredWorkplace,
     createdAt: row.createdAt.toISOString(),
-    documentId: documentSlug,
+    documentId: row.document?.slug ?? null,
     isActive: row.isActive,
     notes: row.notes,
     notarized: row.notarized,
     placementId: String(row.placementId),
+    proposalId: idOf(row.proposalId),
+    sharedAgreementId: idOf(row.sharedAgreementId),
     slug: row.slug,
     verifiedAt: row.verifiedAt.toISOString(),
     verifiedById: String(row.verifiedById),
-    verifiedByName: null,
+    verifiedByName: row.verifiedBy?.name ?? null,
   }) satisfies MoaCoverageRow;
 
-const mapSharedMoa = (
-  row: {
-    agreementReference: string | null;
-    coveredFrom: Date;
-    coveredProgramId: bigint | null;
-    coveredUntil: Date | null;
-    coveredWorkplace: string | null;
-    createdAt: Date;
-    documentId: bigint | null;
-    isActive: boolean;
-    notes: string | null;
-    notarized: boolean;
-    placement: { company: { registeredName: string } };
-    slug: string;
-    verifiedAt: Date;
-    verifiedById: bigint;
+const sharedMoaCoverageSelect = {
+  ...moaCoverageSelect,
+  placement: {
+    select: {
+      company: { select: { registeredName: true } },
+    },
   },
-  documentSlug: string | null,
-  verifiedByName: string | null
-) =>
+} as const;
+
+type SharedMoaCoverageSelectRow = Prisma.PlacementMoaCoverageGetPayload<{
+  select: typeof sharedMoaCoverageSelect;
+}>;
+
+const mapSharedMoa = (row: SharedMoaCoverageSelectRow) =>
   ({
     agreementReference: row.agreementReference ?? "",
+    companyId: String(row.companyId),
     companyName: row.placement.company.registeredName,
     coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
     coveredProgramId: idOf(row.coveredProgramId),
     coveredUntil: dateKeyOf(row.coveredUntil),
     coveredWorkplace: row.coveredWorkplace,
     createdAt: row.createdAt.toISOString(),
-    documentId: documentSlug,
+    documentId: row.document?.slug ?? null,
     isActive: row.isActive,
     notes: row.notes,
     notarized: row.notarized,
+    proposalId: idOf(row.proposalId),
+    sharedAgreementId: idOf(row.sharedAgreementId),
     slug: row.slug,
     status: row.isActive ? "active" : "inactive",
     verifiedAt: row.verifiedAt.toISOString(),
     verifiedById: String(row.verifiedById),
-    verifiedByName,
+    verifiedByName: row.verifiedBy?.name ?? null,
   }) satisfies SharedMoaCoverageRow;
 
-const mapHold = (row: {
-  createdAt: Date;
-  createdById: bigint;
-  endsOn: Date | null;
-  placementId: bigint;
-  reason: string;
-  releaseReason: string | null;
-  releasedAt: Date | null;
-  releasedById: bigint | null;
-  slug: string;
-  source: string;
-  startsOn: Date;
-  status: string;
-}) =>
+const holdSelect = {
+  createdAt: true,
+  createdBy: { select: { name: true } },
+  createdById: true,
+  endsOn: true,
+  idempotencyKey: true,
+  placementId: true,
+  reason: true,
+  releaseReason: true,
+  releasedAt: true,
+  releasedById: true,
+  slug: true,
+  source: true,
+  startsOn: true,
+  status: true,
+} as const;
+
+type HoldSelectRow = Prisma.PlacementHoldGetPayload<{
+  select: typeof holdSelect;
+}>;
+
+const mapHold = (row: HoldSelectRow) =>
   ({
     createdAt: row.createdAt.toISOString(),
     createdById: String(row.createdById),
-    createdByName: null,
+    createdByName: row.createdBy?.name ?? null,
     endsOn: dateKeyOf(row.endsOn),
+    idempotencyKey: row.idempotencyKey,
     placementId: String(row.placementId),
     reason: row.reason,
     releaseReason: row.releaseReason,
@@ -314,24 +351,32 @@ const authorizationStatusOf = (status: string) => {
   return statuses.find((candidate) => candidate === status) ?? "pending";
 };
 
-const mapOvertime = (
-  row: {
-    conditions: string | null;
-    coveredFrom: Date;
-    coveredUntil: Date | null;
-    createdAt: Date;
-    decidedAt: Date | null;
-    decidedById: bigint | null;
-    documentId: bigint;
-    maxMinutes: number | null;
-    placementId: bigint;
-    slug: string;
-    status: string;
-    studentId: bigint;
-    submittedAt: Date;
-  },
-  documentId: string
-) =>
+const overtimeSelect = {
+  conditions: true,
+  coveredFrom: true,
+  coveredUntil: true,
+  createdAt: true,
+  decidedAt: true,
+  decidedBy: { select: { name: true } },
+  decidedById: true,
+  decisionReason: true,
+  document: { select: { originalFilename: true, slug: true } },
+  documentId: true,
+  id: true,
+  idempotencyKey: true,
+  maxMinutes: true,
+  placementId: true,
+  slug: true,
+  status: true,
+  studentId: true,
+  submittedAt: true,
+} as const;
+
+type OvertimeSelectRow = Prisma.OvertimeAuthorizationGetPayload<{
+  select: typeof overtimeSelect;
+}>;
+
+const mapOvertime = (row: OvertimeSelectRow) =>
   ({
     conditions: row.conditions,
     coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
@@ -339,11 +384,12 @@ const mapOvertime = (
     createdAt: row.createdAt.toISOString(),
     decidedAt: isoOf(row.decidedAt),
     decidedById: idOf(row.decidedById),
-    decidedByName: null,
-    decisionReason: row.status === "denied" ? null : null,
-    documentFileName: null,
-    documentId,
-    id: String(row.documentId),
+    decidedByName: row.decidedBy?.name ?? null,
+    decisionReason: row.decisionReason,
+    documentFileName: row.document?.originalFilename ?? null,
+    documentId: row.document?.slug ?? "",
+    id: String(row.id),
+    idempotencyKey: row.idempotencyKey,
     maxMinutes: row.maxMinutes,
     placementId: String(row.placementId),
     slug: row.slug,
@@ -352,218 +398,91 @@ const mapOvertime = (
     submittedAt: row.submittedAt.toISOString(),
   }) satisfies OvertimeAuthorizationRow;
 
-const requirementScopeWhere = (input: {
-  programId: bigint;
-  sectionId: bigint | null;
-  termId: bigint | null;
-  yearLevel: number | null;
-}) =>
+const proposalSelect = {
+  agreementReference: true,
+  createdAt: true,
+  document: { select: { slug: true } },
+  id: true,
+  kind: true,
+  placementId: true,
+  reviewReason: true,
+  reviewedAt: true,
+  reviewedBy: { select: { name: true } },
+  reviewedById: true,
+  slug: true,
+  status: true,
+  studentId: true,
+  terms: true,
+} as const;
+
+type ProposalSelectRow = Prisma.PlacementMoaProposalGetPayload<{
+  select: typeof proposalSelect;
+}>;
+
+const proposalKinds = ["revision", "company_terms"] as const;
+const proposalStatuses = ["submitted", "approved", "rejected"] as const;
+
+const proposalKindOf = (kind: string) =>
+  proposalKinds.find((candidate) => candidate === kind) ?? "revision";
+
+const proposalStatusOf = (status: string) =>
+  proposalStatuses.find((candidate) => candidate === status) ?? "submitted";
+
+const mapProposal = (row: ProposalSelectRow) =>
   ({
-    AND: [
-      {
-        isCurrent: true,
-        isRequired: true,
-        stage: "pre_deployment",
-        status: "active",
-      },
-      input.termId === null
-        ? { scopeTermId: null }
-        : { OR: [{ scopeTermId: null }, { scopeTermId: input.termId }] },
-      { OR: [{ scopeProgramId: null }, { scopeProgramId: input.programId }] },
-      input.yearLevel === null
-        ? { scopeYearLevel: null }
-        : {
-            OR: [{ scopeYearLevel: null }, { scopeYearLevel: input.yearLevel }],
-          },
-      input.sectionId === null
-        ? { scopeSectionId: null }
-        : {
-            OR: [{ scopeSectionId: null }, { scopeSectionId: input.sectionId }],
-          },
-    ],
-  }) satisfies Prisma.RequirementWhereInput;
+    agreementReference: row.agreementReference,
+    createdAt: row.createdAt.toISOString(),
+    documentId: row.document?.slug ?? null,
+    id: String(row.id),
+    kind: proposalKindOf(row.kind),
+    placementId: String(row.placementId),
+    reviewReason: row.reviewReason,
+    reviewedAt: isoOf(row.reviewedAt),
+    reviewedById: idOf(row.reviewedById),
+    reviewedByName: row.reviewedBy?.name ?? null,
+    slug: row.slug,
+    status: proposalStatusOf(row.status),
+    studentId: String(row.studentId),
+    terms: row.terms,
+  }) satisfies MoaProposalRow;
 
-const requirementSubmissionSatisfied = (
-  requirement: { submissionMode: string },
-  submission: {
-    approvedVersionId: bigint | null;
-    physicalReceivedAt: Date | null;
-    status: string;
-  }
-) => {
-  if (submission.status === "waived") {
-    return true;
-  }
+const creditCoverageSelect = {
+  agreementReference: true,
+  coveredFrom: true,
+  coveredProgramId: true,
+  coveredUntil: true,
+  coveredWorkplace: true,
+  isActive: true,
+  notarized: true,
+  placementId: true,
+  slug: true,
+} as const;
 
-  return submissionRequirementSatisfied({
-    digitalApproved:
-      submission.status === "approved" && submission.approvedVersionId !== null,
-    mode: requirementSubmissionModeOf(requirement.submissionMode),
-    physicalReceived: submission.physicalReceivedAt !== null,
-  });
-};
+const mapCreditCoverage = (
+  row: Prisma.PlacementMoaCoverageGetPayload<{
+    select: typeof creditCoverageSelect;
+  }>
+) =>
+  ({
+    agreementReference: row.agreementReference,
+    coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
+    coveredProgramId: idOf(row.coveredProgramId),
+    coveredUntil: dateKeyOf(row.coveredUntil),
+    coveredWorkplace: row.coveredWorkplace,
+    isActive: row.isActive,
+    notarized: row.notarized,
+    slug: row.slug,
+  }) satisfies MoaCoverageFact;
 
-const initialRequirementsClearedFor = async (
-  db: Database,
-  placement: WorkPlacementContext
-) => {
-  const programId = toBigIntId(placement.programId);
-  const termId = toBigIntId(placement.termId ?? "");
-
-  const sectionId =
-    placement.sectionId === null ? null : toBigIntId(placement.sectionId);
-
-  const { yearLevel } = placement;
-
-  if (programId === null) {
-    return true;
-  }
-
-  const requirements = await db.requirement.findMany({
-    select: {
-      id: true,
-      isRequired: true,
-      submissionMode: true,
-    },
-    where: requirementScopeWhere({
-      programId,
-      sectionId,
-      termId,
-      yearLevel,
-    }),
-  });
-
-  if (requirements.length === 0) {
-    return true;
-  }
-
-  const placementId = toBigIntId(placement.placementId);
-  const studentId = toBigIntId(placement.studentId);
-
-  if (placementId === null || studentId === null) {
-    return false;
-  }
-
-  const submissions = await db.documentSubmission.findMany({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: {
-      approvedVersionId: true,
-      physicalReceivedAt: true,
-      requirementId: true,
-      status: true,
-    },
-    where: {
-      placementId,
-      requirementId: { in: requirements.map((requirement) => requirement.id) },
-      studentId,
-    },
-  });
-
-  const latestByRequirement = new Map<bigint, (typeof submissions)[number]>();
-
-  for (const submission of submissions) {
-    if (!latestByRequirement.has(submission.requirementId)) {
-      latestByRequirement.set(submission.requirementId, submission);
-    }
-  }
-
-  for (const requirement of requirements) {
-    const submission = latestByRequirement.get(requirement.id);
-
-    if (
-      submission === undefined ||
-      !requirementSubmissionSatisfied(requirement, submission)
-    ) {
-      return false;
-    }
-  }
-
-  return true;
-};
-
-const readCreditFactsImpl = async (
-  db: Database,
-  placement: WorkPlacementContext
-) => {
-  const placementId = requiredId(placement.placementId);
-
-  if (placementId === null) {
-    throw ojtRecordsValidationError("placement_record_missing");
-  }
-
-  const [timeRows, authorizations, initialRequirementsCleared] =
-    await Promise.all([
-      db.timeRecord.findMany({
-        orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-        select: {
-          renderedMinutes: true,
-          status: true,
-          workDate: true,
-        },
-        where: { placementId },
-      }),
-      db.overtimeAuthorization.findMany({
-        orderBy: [{ coveredFrom: "asc" }, { id: "asc" }],
-        select: {
-          coveredFrom: true,
-          coveredUntil: true,
-          id: true,
-          maxMinutes: true,
-          status: true,
-        },
-        where: { placementId },
-      }),
-      initialRequirementsClearedFor(db, placement),
-    ]);
-
-  let approvedMinutesTotal = 0;
-
-  for (const row of timeRows) {
-    if (row.status === "approved") {
-      approvedMinutesTotal += Math.max(0, row.renderedMinutes ?? 0);
-    }
-  }
-
-  return {
-    approvedMinutesTotal,
-    carryOverMinutes: placement.carryOverMinutes,
-    creditCeilingMinutes:
-      placement.creditCeilingHoursSnapshot === null
-        ? null
-        : placement.creditCeilingHoursSnapshot * 60,
-    initialRequirementsCleared,
-    overtimeAuthorizations: authorizations.map((row) => ({
-      coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
-      coveredUntil: dateKeyOf(row.coveredUntil),
-      id: String(row.id),
-      maxMinutes: row.maxMinutes,
-      status: authorizationStatusOf(row.status),
-    })),
-    pefThresholdMinutes:
-      placement.pefThresholdHoursSnapshot === null
-        ? null
-        : placement.pefThresholdHoursSnapshot * 60,
-    targetMinutes:
-      placement.requiredHoursSnapshot > 0
-        ? placement.requiredHoursSnapshot * 60
-        : null,
-    timeRecords: timeRows.map((row) => ({
-      renderedMinutes: Math.max(0, row.renderedMinutes ?? 0),
-      status: row.status,
-      workDate: dateKeyOf(row.workDate) ?? "",
-    })),
-  };
-};
-
-const overtimeFileProblem = (
+const uploadedFileProblem = (
   file: { scanStatus: string; uploadedById: bigint | null } | null,
-  studentId: bigint
+  uploaderId: bigint
 ) => {
   if (file === null) {
     return ojtRecordsValidationError("file_choose_again");
   }
 
-  if (file.uploadedById !== studentId) {
+  if (file.uploadedById !== uploaderId) {
     return ojtRecordsValidationError("file_not_owned");
   }
 
@@ -578,6 +497,631 @@ const overtimeFileProblem = (
   return null;
 };
 
+const adviserScopeWhere = (input: {
+  programId: bigint | null;
+  sectionId: bigint | null;
+  termId: bigint | null;
+}) => {
+  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
+
+  if (input.programId !== null && input.termId !== null) {
+    ors.push({
+      programId: input.programId,
+      sectionId: null,
+      termId: input.termId,
+    });
+  }
+
+  if (input.sectionId !== null) {
+    ors.push({ sectionId: input.sectionId });
+  }
+
+  return ors;
+};
+
+const termPlacementWhere = (termId: bigint) =>
+  ({
+    OR: [{ enrollment: { termId } }, { section: { termId } }],
+  }) satisfies Prisma.PlacementWhereInput;
+
+const assignmentPlacementScopes = (
+  assignments: readonly {
+    programId: bigint | null;
+    sectionId: bigint | null;
+    termId: bigint;
+  }[]
+) => {
+  const scopes: Prisma.PlacementWhereInput[] = [];
+
+  for (const assignment of assignments) {
+    if (assignment.sectionId !== null) {
+      scopes.push({ sectionId: assignment.sectionId });
+      continue;
+    }
+
+    const termWhere = termPlacementWhere(assignment.termId);
+
+    if (assignment.programId === null) {
+      scopes.push(termWhere);
+      continue;
+    }
+
+    scopes.push({ ...termWhere, programId: assignment.programId });
+  }
+
+  return scopes;
+};
+
+const departmentPeriodJsonSchema = Schema.Struct({
+  department: Schema.String,
+  endedOn: Schema.optional(Schema.NullOr(Schema.String)),
+  notes: Schema.optional(Schema.NullOr(Schema.String)),
+  startedOn: Schema.String,
+});
+
+const departmentPeriodsJsonSchema = Schema.Array(departmentPeriodJsonSchema);
+const privateDetailsJsonSchema = Schema.NullOr(Schema.String);
+
+const parseDepartmentPeriods = (value: Prisma.JsonValue) => {
+  const decoded = Schema.decodeUnknownOption(departmentPeriodsJsonSchema)(
+    value
+  );
+
+  return Option.match(decoded, {
+    onNone: () => [],
+    onSome: (rows) =>
+      rows.map(
+        (row) =>
+          ({
+            department: row.department,
+            endedOn: row.endedOn ?? null,
+            notes: row.notes ?? null,
+            startedOn: row.startedOn,
+          }) satisfies LedgerDepartmentPeriod
+      ),
+  });
+};
+
+const parsePrivateDetails = (value: Prisma.JsonValue | null) =>
+  Option.getOrNull(Schema.decodeUnknownOption(privateDetailsJsonSchema)(value));
+
+const holdMatchesInput = (
+  row: HoldSelectRow,
+  input: CreateHoldInput,
+  placementId: bigint,
+  createdById: bigint
+) =>
+  row.placementId === placementId &&
+  row.createdById === createdById &&
+  dateKeyOf(row.startsOn) === input.startsOn &&
+  dateKeyOf(row.endsOn) === input.endsOn &&
+  row.source === input.source &&
+  row.reason === input.reason;
+
+const overtimeMatchesInput = (
+  row: OvertimeSelectRow,
+  input: CreateOvertimeAuthorizationInput,
+  placementId: bigint,
+  studentId: bigint,
+  documentId: bigint
+) =>
+  row.placementId === placementId &&
+  row.studentId === studentId &&
+  row.documentId === documentId &&
+  dateKeyOf(row.coveredFrom) === input.coveredFrom &&
+  dateKeyOf(row.coveredUntil) === input.coveredUntil &&
+  row.maxMinutes === input.maxMinutes &&
+  row.conditions === (input.conditions ?? null);
+
+const idempotencyConflict = (status: string) =>
+  ojtRecordsConflictError("recording_blocked", { status });
+
+const resolveOwnedFileId = (
+  db: Database,
+  input: {
+    documentId: string;
+    reason: OjtRecordsDatabaseReason;
+    uploaderId: bigint;
+  }
+) =>
+  Effect.gen(function* resolveOwnedFileIdEffect() {
+    const file = yield* run(
+      input.reason,
+      async () =>
+        await db.file.findUnique({
+          select: {
+            id: true,
+            scanStatus: true,
+            uploadedById: true,
+          },
+          where: { slug: input.documentId },
+        })
+    );
+
+    const problem = uploadedFileProblem(file, input.uploaderId);
+
+    if (problem !== null) {
+      return yield* problem;
+    }
+
+    if (file === null) {
+      return yield* ojtRecordsValidationError("file_choose_again");
+    }
+
+    return file.id;
+  });
+
+const replayHoldIfPresent = (
+  db: Database,
+  input: CreateHoldInput,
+  placementId: bigint,
+  createdById: bigint
+) =>
+  Effect.gen(function* replayHoldIfPresentEffect() {
+    const { idempotencyKey } = input;
+
+    if (idempotencyKey === null) {
+      return null;
+    }
+
+    const existing = yield* run(
+      "create_hold",
+      async () =>
+        await db.placementHold.findUnique({
+          select: holdSelect,
+          where: { idempotencyKey },
+        })
+    );
+
+    if (existing === null) {
+      return null;
+    }
+
+    if (!holdMatchesInput(existing, input, placementId, createdById)) {
+      return yield* idempotencyConflict("idempotency_key_reused");
+    }
+
+    return {
+      created: false,
+      row: mapHold(existing),
+    } satisfies CreateHoldResult;
+  });
+
+const replayOvertimeIfPresent = (
+  db: Database,
+  input: CreateOvertimeAuthorizationInput,
+  placementId: bigint,
+  studentId: bigint,
+  documentId: bigint
+) =>
+  Effect.gen(function* replayOvertimeIfPresentEffect() {
+    const { idempotencyKey } = input;
+
+    if (idempotencyKey === null) {
+      return null;
+    }
+
+    const existing = yield* run(
+      "create_overtime_authorization",
+      async () =>
+        await db.overtimeAuthorization.findUnique({
+          select: overtimeSelect,
+          where: { idempotencyKey },
+        })
+    );
+
+    if (existing === null) {
+      return null;
+    }
+
+    if (
+      !overtimeMatchesInput(existing, input, placementId, studentId, documentId)
+    ) {
+      return yield* idempotencyConflict("idempotency_key_reused");
+    }
+
+    return {
+      created: false,
+      row: mapOvertime(existing),
+    } satisfies CreateOvertimeAuthorizationResult;
+  });
+
+const createHoldRow = (
+  db: Database,
+  input: CreateHoldInput,
+  placementId: bigint,
+  createdById: bigint
+) =>
+  Effect.gen(function* createHoldRowEffect() {
+    const outcome = yield* Effect.result(
+      run(
+        "create_hold",
+        async () =>
+          await db.placementHold.create({
+            data: {
+              createdById,
+              endsOn:
+                input.endsOn === null
+                  ? null
+                  : new Date(`${input.endsOn}T00:00:00.000Z`),
+              idempotencyKey: input.idempotencyKey,
+              placementId,
+              reason: input.reason,
+              slug: randomUUID(),
+              source: input.source,
+              startsOn: new Date(`${input.startsOn}T00:00:00.000Z`),
+            },
+            select: holdSelect,
+          })
+      )
+    );
+
+    if (Result.isSuccess(outcome)) {
+      return { created: true, row: mapHold(outcome.success) };
+    }
+
+    if (input.idempotencyKey !== null) {
+      const replay = yield* replayHoldIfPresent(
+        db,
+        input,
+        placementId,
+        createdById
+      );
+
+      if (replay !== null) {
+        return replay;
+      }
+    }
+
+    return yield* outcome.failure;
+  });
+
+const createOvertimeRow = (
+  db: Database,
+  input: CreateOvertimeAuthorizationInput,
+  placementId: bigint,
+  studentId: bigint,
+  documentId: bigint
+) =>
+  Effect.gen(function* createOvertimeRowEffect() {
+    const outcome = yield* Effect.result(
+      run(
+        "create_overtime_authorization",
+        async () =>
+          await db.overtimeAuthorization.create({
+            data: {
+              conditions: input.conditions,
+              coveredFrom: new Date(`${input.coveredFrom}T00:00:00.000Z`),
+              coveredUntil:
+                input.coveredUntil === null
+                  ? null
+                  : new Date(`${input.coveredUntil}T00:00:00.000Z`),
+              documentId,
+              idempotencyKey: input.idempotencyKey,
+              maxMinutes: input.maxMinutes,
+              placementId,
+              slug: randomUUID(),
+              status: "pending",
+              studentId,
+            },
+            select: overtimeSelect,
+          })
+      )
+    );
+
+    if (Result.isSuccess(outcome)) {
+      return { created: true, row: mapOvertime(outcome.success) };
+    }
+
+    if (input.idempotencyKey !== null) {
+      const replay = yield* replayOvertimeIfPresent(
+        db,
+        input,
+        placementId,
+        studentId,
+        documentId
+      );
+
+      if (replay !== null) {
+        return replay;
+      }
+    }
+
+    return yield* outcome.failure;
+  });
+
+const sharedAgreementMatches = (input: {
+  agreement: {
+    companyId: bigint;
+    coveredProgramId: bigint | null;
+    coveredWorkplace: string | null;
+    isActive: boolean;
+    notarized: boolean;
+  };
+  companyId: bigint;
+  coveredWorkplace: string | null;
+  programId: bigint;
+}) => {
+  if (
+    input.agreement.companyId !== input.companyId ||
+    !input.agreement.isActive ||
+    !input.agreement.notarized
+  ) {
+    return false;
+  }
+
+  if (
+    input.agreement.coveredProgramId !== null &&
+    input.agreement.coveredProgramId !== input.programId
+  ) {
+    return false;
+  }
+
+  return (
+    input.agreement.coveredWorkplace === null ||
+    normalizeWorkplace(input.agreement.coveredWorkplace) ===
+      normalizeWorkplace(input.coveredWorkplace)
+  );
+};
+
+const resolveSharedAgreementForCoverage = (
+  db: Database,
+  input: {
+    companyId: bigint;
+    coveredWorkplace: string | null;
+    lookup: string;
+    programId: bigint;
+  }
+) =>
+  Effect.gen(function* resolveSharedAgreementForCoverageEffect() {
+    const parsed = toBigIntId(input.lookup);
+
+    const agreement = yield* run(
+      "create_moa_coverage",
+      async () =>
+        await db.moaSharedAgreement.findFirst({
+          select: {
+            agreementReference: true,
+            companyId: true,
+            coveredProgramId: true,
+            coveredWorkplace: true,
+            id: true,
+            isActive: true,
+            notarized: true,
+          },
+          where:
+            parsed === null
+              ? { slug: input.lookup }
+              : { OR: [{ id: parsed }, { slug: input.lookup }] },
+        })
+    );
+
+    if (
+      agreement === null ||
+      !sharedAgreementMatches({
+        agreement,
+        companyId: input.companyId,
+        coveredWorkplace: input.coveredWorkplace,
+        programId: input.programId,
+      })
+    ) {
+      return yield* ojtRecordsConflictError("moa_coverage_invalid", {
+        status: "shared_agreement_invalid",
+      });
+    }
+
+    return {
+      agreementReference: agreement.agreementReference,
+      id: agreement.id,
+    };
+  });
+
+const resolveProposalForCoverage = (
+  db: Database,
+  input: { lookup: string; placementId: bigint }
+) =>
+  Effect.gen(function* resolveProposalForCoverageEffect() {
+    const parsed = toBigIntId(input.lookup);
+
+    const proposal = yield* run(
+      "create_moa_coverage",
+      async () =>
+        await db.placementMoaProposal.findFirst({
+          select: {
+            agreementReference: true,
+            id: true,
+            status: true,
+          },
+          where:
+            parsed === null
+              ? { placementId: input.placementId, slug: input.lookup }
+              : {
+                  OR: [{ id: parsed }, { slug: input.lookup }],
+                  placementId: input.placementId,
+                },
+        })
+    );
+
+    if (proposal === null || proposal.status !== "approved") {
+      return yield* ojtRecordsConflictError("moa_coverage_invalid", {
+        status: "proposal_invalid",
+      });
+    }
+
+    return {
+      agreementReference: proposal.agreementReference,
+      id: proposal.id,
+    };
+  });
+
+const hasCoverageSupport = (input: {
+  documentId: string | null;
+  proposalId: string | null;
+  sharedAgreementId: string | null;
+}) =>
+  input.documentId !== null ||
+  input.sharedAgreementId !== null ||
+  input.proposalId !== null;
+
+const resolveMoaCoverageLinks = (
+  db: Database,
+  input: {
+    companyId: bigint;
+    coveredWorkplace: string | null;
+    documentId: string | null;
+    placementId: bigint;
+    programId: bigint;
+    proposalId: string | null;
+    sharedAgreementId: string | null;
+    verifiedById: bigint;
+  }
+) =>
+  Effect.gen(function* resolveMoaCoverageLinksEffect() {
+    const documentFileId =
+      input.documentId === null
+        ? null
+        : yield* resolveOwnedFileId(db, {
+            documentId: input.documentId,
+            reason: "create_moa_coverage",
+            uploaderId: input.verifiedById,
+          });
+
+    const sharedAgreement =
+      input.sharedAgreementId === null
+        ? null
+        : yield* resolveSharedAgreementForCoverage(db, {
+            companyId: input.companyId,
+            coveredWorkplace: input.coveredWorkplace,
+            lookup: input.sharedAgreementId,
+            programId: input.programId,
+          });
+
+    const proposal =
+      input.proposalId === null
+        ? null
+        : yield* resolveProposalForCoverage(db, {
+            lookup: input.proposalId,
+            placementId: input.placementId,
+          });
+
+    return { documentFileId, proposal, sharedAgreement };
+  });
+
+const placementIdsOf = (placements: readonly WorkPlacementContext[]) => {
+  const ids: bigint[] = [];
+
+  for (const placement of placements) {
+    const placementId = requiredId(placement.placementId);
+
+    if (placementId === null) {
+      return null;
+    }
+
+    ids.push(placementId);
+  }
+
+  return ids;
+};
+
+const groupByPlacement = <T extends { placementId: bigint }>(
+  rows: readonly T[]
+) => {
+  const grouped = new Map<string, T[]>();
+
+  for (const row of rows) {
+    const key = String(row.placementId);
+    const list = grouped.get(key) ?? [];
+    list.push(row);
+    grouped.set(key, list);
+  }
+
+  return grouped;
+};
+
+const coverageFactsByPlacement = (
+  rows: readonly Prisma.PlacementMoaCoverageGetPayload<{
+    select: typeof creditCoverageSelect;
+  }>[]
+) => {
+  const grouped = new Map<string, MoaCoverageFact[]>();
+
+  for (const row of rows) {
+    const key = String(row.placementId);
+    const list = grouped.get(key) ?? [];
+    list.push(mapCreditCoverage(row));
+    grouped.set(key, list);
+  }
+
+  return grouped;
+};
+
+const placementCreditFactOf = (input: {
+  authorizations: readonly {
+    coveredFrom: Date;
+    coveredUntil: Date | null;
+    id: bigint;
+    maxMinutes: number | null;
+    status: string;
+  }[];
+  clearance: boolean;
+  coverages: readonly MoaCoverageFact[];
+  dailyLimitMinutes: number;
+  placement: WorkPlacementContext;
+  timeRows: readonly {
+    renderedMinutes: number | null;
+    status: string;
+    workDate: Date;
+  }[];
+  today: string;
+}) => {
+  const scope = {
+    programId: input.placement.programId,
+    workplace: workplaceScopeOf(input.placement),
+  };
+
+  const { officialStartDate } = input.placement;
+
+  const moaCoverageConfirmed =
+    officialStartDate === null
+      ? input.coverages.some((coverage) =>
+          moaCoverageValidOn(coverage, input.today, scope)
+        )
+      : moaCoveredAtPlacementStart({
+          coverages: input.coverages,
+          officialStartDate,
+          scope,
+        });
+
+  const creditCeilingHours = input.placement.creditCeilingHoursSnapshot;
+  const pefThresholdHours = input.placement.pefThresholdHoursSnapshot;
+  const requiredHours = input.placement.requiredHoursSnapshot;
+
+  return {
+    coverages: input.coverages,
+    carryOverMinutes: input.placement.carryOverMinutes,
+    creditCeilingMinutes:
+      creditCeilingHours === null ? null : creditCeilingHours * 60,
+    dailyLimitMinutes: input.dailyLimitMinutes,
+    initialRequirementsCleared: input.clearance,
+    moaCoverageConfirmed,
+    overtimeAuthorizations: input.authorizations.map((row) => ({
+      coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
+      coveredUntil: dateKeyOf(row.coveredUntil),
+      id: String(row.id),
+      maxMinutes: row.maxMinutes,
+      status: authorizationStatusOf(row.status),
+    })),
+    pefThresholdMinutes:
+      pefThresholdHours === null ? null : pefThresholdHours * 60,
+    targetMinutes: requiredHours > 0 ? requiredHours * 60 : null,
+    timeRecords: input.timeRows.map((row) => ({
+      renderedMinutes: Math.max(0, row.renderedMinutes ?? 0),
+      status: row.status,
+      workDate: dateKeyOf(row.workDate) ?? "",
+    })),
+  } satisfies PlacementCreditFactRow;
+};
+
 const buildPrismaWorkRecordsRepository = (db: Database) => {
   const findPlacement = async (where: Prisma.PlacementWhereInput) => {
     const row = await db.placement.findFirst({
@@ -588,18 +1132,118 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
     return row === null ? null : mapPlacement(row);
   };
 
-  const readFileSlug = async (id: bigint | null) => {
-    if (id === null) {
-      return null;
+  const hasActiveAssignment = async (input: {
+    adviserId: string;
+    programId: string;
+    sectionId: string | null;
+    termId: string | null;
+  }) => {
+    const adviserId = requiredId(input.adviserId);
+    const programId = requiredId(input.programId);
+
+    const sectionId =
+      input.sectionId === null ? null : requiredId(input.sectionId);
+
+    const termId = input.termId === null ? null : requiredId(input.termId);
+
+    if (adviserId === null || programId === null) {
+      return false;
     }
 
-    const file = await db.file.findUnique({
-      select: { slug: true },
-      where: { id },
+    if (input.sectionId !== null && sectionId === null) {
+      return false;
+    }
+
+    if (input.termId !== null && termId === null) {
+      return false;
+    }
+
+    const ors = adviserScopeWhere({ programId, sectionId, termId });
+
+    if (ors.length === 0) {
+      return false;
+    }
+
+    const assignment = await db.adviserAssignment.findFirst({
+      select: { id: true },
+      where: { adviserId, OR: ors, status: "active" },
     });
 
-    return file?.slug ?? null;
+    return assignment !== null;
   };
+
+  const readCreditFactsForPlacements = (
+    placements: readonly WorkPlacementContext[]
+  ) =>
+    Effect.gen(function* readCreditFactsForPlacementsEffect() {
+      if (placements.length === 0) {
+        return [];
+      }
+
+      const placementIds = placementIdsOf(placements);
+
+      if (placementIds === null) {
+        return yield* ojtRecordsValidationError("placement_record_missing");
+      }
+
+      const loaded = yield* run("read_work_records", async () => {
+        const [timeRows, authorizationRows, coverageRows] = await Promise.all([
+          db.timeRecord.findMany({
+            orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
+            select: {
+              placementId: true,
+              renderedMinutes: true,
+              status: true,
+              workDate: true,
+            },
+            where: { placementId: { in: placementIds } },
+          }),
+          db.overtimeAuthorization.findMany({
+            orderBy: [{ coveredFrom: "asc" }, { id: "asc" }],
+            select: {
+              coveredFrom: true,
+              coveredUntil: true,
+              id: true,
+              maxMinutes: true,
+              placementId: true,
+              status: true,
+            },
+            where: { placementId: { in: placementIds } },
+          }),
+          db.placementMoaCoverage.findMany({
+            select: creditCoverageSelect,
+            where: { placementId: { in: placementIds } },
+          }),
+        ]);
+
+        return { authorizationRows, coverageRows, timeRows };
+      });
+
+      const clearances = yield* readInitialRequirementsClearance(
+        placements
+      ).pipe(
+        Effect.mapError((cause) =>
+          ojtRecordsDatabaseError("read_work_records", cause)
+        )
+      );
+
+      const timeByPlacement = groupByPlacement(loaded.timeRows);
+      const overtimeByPlacement = groupByPlacement(loaded.authorizationRows);
+      const coverageByPlacement = coverageFactsByPlacement(loaded.coverageRows);
+      const today = manilaDateOnly(yield* DateTime.nowAsDate);
+
+      return placements.map((placement, index) =>
+        placementCreditFactOf({
+          authorizations: overtimeByPlacement.get(placement.placementId) ?? [],
+          clearance: clearances[index] ?? false,
+          coverages: coverageByPlacement.get(placement.placementId) ?? [],
+          dailyLimitMinutes: placement.dailyLimitMinutesSnapshot,
+          placement,
+          timeRows: timeByPlacement.get(placement.placementId) ?? [],
+          today,
+        })
+      );
+    });
 
   return {
     createHold: (input: CreateHoldInput) =>
@@ -611,76 +1255,81 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           return yield* ojtRecordsValidationError("placement_record_missing");
         }
 
-        const row = yield* run(
-          "create_hold",
-          async () =>
-            await db.placementHold.create({
-              data: {
-                createdById,
-                endsOn:
-                  input.endsOn === null
-                    ? null
-                    : new Date(`${input.endsOn}T00:00:00.000Z`),
-                placementId,
-                reason: input.reason,
-                slug: randomUUID(),
-                source: input.source,
-                startsOn: new Date(`${input.startsOn}T00:00:00.000Z`),
-              },
-              select: {
-                createdAt: true,
-                createdById: true,
-                endsOn: true,
-                placementId: true,
-                reason: true,
-                releaseReason: true,
-                releasedAt: true,
-                releasedById: true,
-                slug: true,
-                source: true,
-                startsOn: true,
-                status: true,
-              },
-            })
+        const replay = yield* replayHoldIfPresent(
+          db,
+          input,
+          placementId,
+          createdById
         );
 
-        return mapHold(row);
+        if (replay !== null) {
+          return replay;
+        }
+
+        return yield* createHoldRow(db, input, placementId, createdById);
       }),
 
     createMoaCoverage: (input: CreateMoaCoverageInput) =>
       Effect.gen(function* createMoaCoverageEffect() {
         const placementId = requiredId(input.placementId);
         const verifiedById = requiredId(input.verifiedById);
+        const companyId = requiredId(input.companyId);
 
-        if (placementId === null || verifiedById === null) {
+        if (
+          placementId === null ||
+          verifiedById === null ||
+          companyId === null
+        ) {
           return yield* ojtRecordsValidationError("placement_record_missing");
         }
 
-        let documentId: bigint | null = null;
-
-        if (input.documentId !== null) {
-          const file = yield* run(
-            "create_moa_coverage",
-            async () =>
-              await db.file.findUnique({
-                select: { id: true },
-                where: { slug: input.documentId ?? "" },
-              })
+        if (!hasCoverageSupport(input)) {
+          return yield* ojtRecordsValidationError(
+            "moa_reference_or_document_required"
           );
-
-          if (file === null) {
-            return yield* ojtRecordsValidationError("file_choose_again");
-          }
-
-          documentId = file.id;
         }
+
+        const placementRow = yield* run(
+          "create_moa_coverage",
+          async () =>
+            await db.placement.findUnique({
+              select: { companyId: true, programId: true },
+              where: { id: placementId },
+            })
+        );
+
+        if (placementRow === null) {
+          return yield* ojtRecordsNotFoundError("placement");
+        }
+
+        if (placementRow.companyId !== companyId) {
+          return yield* ojtRecordsConflictError("moa_coverage_invalid", {
+            status: "coverage_company_mismatch",
+          });
+        }
+
+        const links = yield* resolveMoaCoverageLinks(db, {
+          companyId,
+          coveredWorkplace: input.coveredWorkplace,
+          documentId: input.documentId,
+          placementId,
+          programId: placementRow.programId,
+          proposalId: input.proposalId,
+          sharedAgreementId: input.sharedAgreementId,
+          verifiedById,
+        });
 
         const row = yield* run(
           "create_moa_coverage",
           async () =>
             await db.placementMoaCoverage.create({
               data: {
-                agreementReference: input.agreementReference,
+                agreementReference:
+                  input.agreementReference ??
+                  links.sharedAgreement?.agreementReference ??
+                  links.proposal?.agreementReference ??
+                  null,
+                companyId,
                 coveredFrom: new Date(`${input.coveredFrom}T00:00:00.000Z`),
                 coveredProgramId:
                   input.coveredProgramId === null
@@ -691,34 +1340,76 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
                     ? null
                     : new Date(`${input.coveredUntil}T00:00:00.000Z`),
                 coveredWorkplace: input.coveredWorkplace,
-                documentId,
+                documentId: links.documentFileId,
                 notarized: input.notarized,
                 notes: input.notes,
                 placementId,
+                proposalId: links.proposal?.id ?? null,
+                sharedAgreementId: links.sharedAgreement?.id ?? null,
                 slug: randomUUID(),
                 verifiedAt: new Date(),
                 verifiedById,
               },
-              select: {
-                agreementReference: true,
-                coveredFrom: true,
-                coveredProgramId: true,
-                coveredUntil: true,
-                coveredWorkplace: true,
-                createdAt: true,
-                documentId: true,
-                isActive: true,
-                notes: true,
-                notarized: true,
-                placementId: true,
-                slug: true,
-                verifiedAt: true,
-                verifiedById: true,
-              },
+              select: moaCoverageSelect,
             })
         );
 
-        return mapMoa(row, input.documentId);
+        return mapMoa(row);
+      }),
+
+    createMoaProposal: (input: CreateMoaProposalInput) =>
+      Effect.gen(function* createMoaProposalEffect() {
+        const placementId = requiredId(input.placementId);
+        const studentId = requiredId(input.studentId);
+
+        if (placementId === null || studentId === null) {
+          return yield* ojtRecordsValidationError("placement_record_missing");
+        }
+
+        let documentFileId: bigint | null = null;
+
+        if (input.documentId !== null) {
+          const file = yield* run(
+            "create_moa_coverage",
+            async () =>
+              await db.file.findUnique({
+                select: {
+                  id: true,
+                  scanStatus: true,
+                  uploadedById: true,
+                },
+                where: { slug: input.documentId ?? "" },
+              })
+          );
+
+          const problem = uploadedFileProblem(file, studentId);
+
+          if (problem !== null) {
+            return yield* problem;
+          }
+
+          documentFileId = file?.id ?? null;
+        }
+
+        const row = yield* run(
+          "create_moa_coverage",
+          async () =>
+            await db.placementMoaProposal.create({
+              data: {
+                agreementReference: input.agreementReference,
+                documentId: documentFileId,
+                kind: input.kind,
+                placementId,
+                slug: randomUUID(),
+                status: "submitted",
+                studentId,
+                terms: input.terms,
+              },
+              select: proposalSelect,
+            })
+        );
+
+        return mapProposal(row);
       }),
 
     createOvertimeAuthorization: (input: CreateOvertimeAuthorizationInput) =>
@@ -730,89 +1421,52 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           return yield* ojtRecordsValidationError("placement_record_missing");
         }
 
-        const fileSlug = input.documentId;
+        const documentId = yield* resolveOwnedFileId(db, {
+          documentId: input.documentId,
+          reason: "create_overtime_authorization",
+          uploaderId: studentId,
+        });
 
-        const file = yield* run(
-          "create_overtime_authorization",
-          async () =>
-            await db.file.findUnique({
-              select: {
-                id: true,
-                scanStatus: true,
-                slug: true,
-                uploadedById: true,
-              },
-              where: { slug: fileSlug },
-            })
+        const replay = yield* replayOvertimeIfPresent(
+          db,
+          input,
+          placementId,
+          studentId,
+          documentId
         );
 
-        if (file === null) {
-          return yield* ojtRecordsValidationError("file_choose_again");
+        if (replay !== null) {
+          return replay;
         }
 
-        const fileProblem = overtimeFileProblem(file, studentId);
-
-        if (fileProblem !== null) {
-          return yield* fileProblem;
-        }
-
-        const row = yield* run(
-          "create_overtime_authorization",
-          async () =>
-            await db.overtimeAuthorization.create({
-              data: {
-                conditions: input.conditions,
-                coveredFrom: new Date(`${input.coveredFrom}T00:00:00.000Z`),
-                coveredUntil:
-                  input.coveredUntil === null
-                    ? null
-                    : new Date(`${input.coveredUntil}T00:00:00.000Z`),
-                documentId: file.id,
-                maxMinutes: input.maxMinutes,
-                placementId,
-                slug: randomUUID(),
-                status: "pending",
-                studentId,
-              },
-              select: {
-                conditions: true,
-                coveredFrom: true,
-                coveredUntil: true,
-                createdAt: true,
-                decidedAt: true,
-                decidedById: true,
-                documentId: true,
-                maxMinutes: true,
-                placementId: true,
-                slug: true,
-                status: true,
-                studentId: true,
-                submittedAt: true,
-              },
-            })
+        return yield* createOvertimeRow(
+          db,
+          input,
+          placementId,
+          studentId,
+          documentId
         );
-
-        return mapOvertime(row, file.slug);
       }),
 
     decideOvertimeAuthorization: (input: DecideOvertimeAuthorizationInput) =>
       Effect.gen(function* decideOvertimeEffect() {
         const decidedById = requiredId(input.decidedById);
+        const placementId = requiredId(input.placementId);
 
-        if (decidedById === null) {
+        if (decidedById === null || placementId === null) {
           return yield* ojtRecordsValidationError("placement_record_missing");
         }
 
         const existing = yield* run(
           "decide_overtime_authorization",
           async () =>
-            await db.overtimeAuthorization.findUnique({
+            await db.overtimeAuthorization.findFirst({
               select: {
                 id: true,
                 placement: { select: { adviserId: true } },
                 status: true,
               },
-              where: { slug: input.slug },
+              where: { placementId, slug: input.slug },
             })
         );
 
@@ -836,47 +1490,45 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
                 decisionReason: input.reason,
                 status: input.decision === "approve" ? "approved" : "denied",
               },
-              select: {
-                conditions: true,
-                coveredFrom: true,
-                coveredUntil: true,
-                createdAt: true,
-                decidedAt: true,
-                decidedById: true,
-                documentId: true,
-                maxMinutes: true,
-                placementId: true,
-                slug: true,
-                status: true,
-                studentId: true,
-                submittedAt: true,
-              },
+              select: overtimeSelect,
               where: { id: existing.id },
             })
         );
 
-        const documentId = yield* run(
-          "decide_overtime_authorization",
-          async () => {
-            const file = await db.file.findUnique({
-              select: { slug: true },
-              where: { id: row.documentId },
-            });
-
-            return file?.slug ?? "";
-          }
-        );
-
-        const mapped = mapOvertime(row, documentId);
-
-        return { ...mapped, decisionReason: input.reason };
+        return mapOvertime(row);
       }),
 
-    listForAdviser: (adviserId: string) =>
+    hasActiveAdviserAssignment: (input: {
+      adviserId: string;
+      programId: string;
+      sectionId: string | null;
+      termId: string | null;
+    }) =>
+      run("read_work_records", async () => await hasActiveAssignment(input)),
+
+    listForAdviser: (
+      adviserId: string,
+      page: { limit: number; offset: number }
+    ) =>
       Effect.gen(function* listForAdviserEffect() {
         const parsed = requiredId(adviserId);
 
         if (parsed === null) {
+          return [];
+        }
+
+        const assignments = yield* run(
+          "read_work_records",
+          async () =>
+            await db.adviserAssignment.findMany({
+              select: { programId: true, sectionId: true, termId: true },
+              where: { adviserId: parsed, status: "active" },
+            })
+        );
+
+        const scopes = assignmentPlacementScopes(assignments);
+
+        if (scopes.length === 0) {
           return [];
         }
 
@@ -886,14 +1538,19 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
             await db.placement.findMany({
               orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
               select: placementSelect,
-              where: { adviserId: parsed },
+              skip: page.offset,
+              take: page.limit,
+              where: { adviserId: parsed, OR: scopes },
             })
         );
 
         return mapPlacementRows(rows);
       }),
 
-    listForRepresentative: (userId: string) =>
+    listForRepresentative: (
+      userId: string,
+      page: { limit: number; offset: number }
+    ) =>
       Effect.gen(function* listForRepresentativeEffect() {
         const parsed = requiredId(userId);
 
@@ -907,6 +1564,8 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
             await db.placement.findMany({
               orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
               select: placementSelect,
+              skip: page.offset,
+              take: page.limit,
               where: {
                 company: { archivedAt: null, employerUserId: parsed },
                 externalRequestId: null,
@@ -918,28 +1577,7 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         return mapPlacementRows(rows);
       }),
 
-    listForStudent: (studentId: string) =>
-      Effect.gen(function* listForStudentEffect() {
-        const parsed = requiredId(studentId);
-
-        if (parsed === null) {
-          return [];
-        }
-
-        const rows = yield* run(
-          "read_work_records",
-          async () =>
-            await db.placement.findMany({
-              orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-              select: placementSelect,
-              where: { studentId: parsed },
-            })
-        );
-
-        return mapPlacementRows(rows);
-      }),
-
-    listHolds: (placementId: string) =>
+    listHolds: (placementId: string, activeOn?: string) =>
       Effect.gen(function* listHoldsEffect() {
         const parsed = requiredId(placementId);
 
@@ -952,21 +1590,20 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           async () =>
             await db.placementHold.findMany({
               orderBy: [{ startsOn: "desc" }, { id: "desc" }],
-              select: {
-                createdAt: true,
-                createdById: true,
-                endsOn: true,
-                placementId: true,
-                reason: true,
-                releaseReason: true,
-                releasedAt: true,
-                releasedById: true,
-                slug: true,
-                source: true,
-                startsOn: true,
-                status: true,
-              },
-              where: { placementId: parsed },
+              select: holdSelect,
+              take: activeOn === undefined ? 200 : 1,
+              where:
+                activeOn === undefined
+                  ? { placementId: parsed }
+                  : {
+                      placementId: parsed,
+                      status: "active",
+                      startsOn: { lte: new Date(activeOn) },
+                      OR: [
+                        { endsOn: null },
+                        { endsOn: { gte: new Date(activeOn) } },
+                      ],
+                    },
             })
         );
 
@@ -986,115 +1623,100 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           async () =>
             await db.placementMoaCoverage.findMany({
               orderBy: [{ coveredFrom: "desc" }, { id: "desc" }],
-              select: {
-                agreementReference: true,
-                coveredFrom: true,
-                coveredProgramId: true,
-                coveredUntil: true,
-                coveredWorkplace: true,
-                createdAt: true,
-                documentId: true,
-                isActive: true,
-                notes: true,
-                notarized: true,
-                placementId: true,
-                slug: true,
-                verifiedAt: true,
-                verifiedById: true,
-              },
+              select: moaCoverageSelect,
+              take: 200,
               where: { placementId: parsed },
             })
         );
 
-        return yield* Effect.forEach(
-          rows,
-          (row) =>
-            Effect.gen(function* mapMoaEffect() {
-              const slug = yield* run(
-                "read_work_records",
-                async () => await readFileSlug(row.documentId)
-              );
-
-              return mapMoa(row, slug);
-            }),
-          { concurrency: 1 }
-        );
+        return rows.map(mapMoa);
       }),
 
-    listSharedMoaCoverages: (input: { agreementReference: string | null }) =>
+    listMoaProposals: (placementId: string) =>
+      Effect.gen(function* listMoaProposalsEffect() {
+        const parsed = requiredId(placementId);
+
+        if (parsed === null) {
+          return [];
+        }
+
+        const rows = yield* run(
+          "read_work_records",
+          async () =>
+            await db.placementMoaProposal.findMany({
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: proposalSelect,
+              take: 100,
+              where: { placementId: parsed },
+            })
+        );
+
+        return rows.map(mapProposal);
+      }),
+
+    listSharedMoaCoverages: (input: {
+      adviserId: string | null;
+      agreementReference: string | null;
+      limit: number;
+      offset: number;
+    }) =>
       Effect.gen(function* listSharedMoaCoveragesEffect() {
+        const conditions: Prisma.PlacementMoaCoverageWhereInput[] = [
+          {
+            agreementReference:
+              input.agreementReference === null
+                ? { not: null }
+                : {
+                    contains: input.agreementReference,
+                    mode: "insensitive",
+                  },
+          },
+        ];
+
+        if (input.adviserId !== null) {
+          const adviserId = requiredId(input.adviserId);
+
+          if (adviserId === null) {
+            return [];
+          }
+
+          const assignments = yield* run(
+            "read_work_records",
+            async () =>
+              await db.adviserAssignment.findMany({
+                select: { programId: true, sectionId: true, termId: true },
+                where: { adviserId, status: "active" },
+              })
+          );
+
+          const scopes = assignmentPlacementScopes(assignments);
+
+          if (scopes.length === 0) {
+            return [];
+          }
+
+          conditions.push({
+            OR: scopes.map((scope) => ({ placement: scope })),
+          });
+        }
+
         const rows = yield* run(
           "read_work_records",
           async () =>
             await db.placementMoaCoverage.findMany({
-              orderBy: [{ agreementReference: "asc" }, { coveredFrom: "desc" }],
-              select: {
-                agreementReference: true,
-                coveredFrom: true,
-                coveredProgramId: true,
-                coveredUntil: true,
-                coveredWorkplace: true,
-                createdAt: true,
-                documentId: true,
-                isActive: true,
-                notes: true,
-                notarized: true,
-                placement: {
-                  select: {
-                    company: { select: { registeredName: true } },
-                  },
-                },
-                slug: true,
-                verifiedAt: true,
-                verifiedById: true,
-              },
-              where: {
-                agreementReference:
-                  input.agreementReference === null
-                    ? { not: null }
-                    : {
-                        contains: input.agreementReference,
-                        mode: "insensitive",
-                      },
-              },
+              orderBy: [
+                { agreementReference: "asc" },
+                { coveredFrom: "desc" },
+                { id: "desc" },
+              ],
+              select: sharedMoaCoverageSelect,
+              skip: input.offset,
+              take: input.limit,
+              where: { AND: conditions },
             })
         );
 
-        const reviewerIds = rows.map((row) => row.verifiedById);
-
-        const reviewers =
-          reviewerIds.length === 0
-            ? []
-            : yield* run(
-                "read_work_records",
-                async () =>
-                  await db.user.findMany({
-                    select: { id: true, name: true },
-                    where: { id: { in: reviewerIds } },
-                  })
-              );
-
-        const namesById = new Map(
-          reviewers.map((user) => [String(user.id), user.name])
-        );
-
-        return yield* Effect.forEach(
-          rows,
-          (row) =>
-            Effect.gen(function* mapSharedMoaEffect() {
-              const documentId = yield* run(
-                "read_work_records",
-                async () => await readFileSlug(row.documentId)
-              );
-
-              return mapSharedMoa(
-                row,
-                documentId,
-                namesById.get(String(row.verifiedById)) ?? null
-              );
-            }),
-          { concurrency: 1 }
-        );
+        return rows.map(mapSharedMoa);
       }),
 
     listOvertimeAuthorizations: (placementId: string) =>
@@ -1110,74 +1732,64 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           async () =>
             await db.overtimeAuthorization.findMany({
               orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-              select: {
-                conditions: true,
-                coveredFrom: true,
-                coveredUntil: true,
-                createdAt: true,
-                decidedAt: true,
-                decidedById: true,
-                documentId: true,
-                maxMinutes: true,
-                placementId: true,
-                slug: true,
-                status: true,
-                studentId: true,
-                submittedAt: true,
-              },
+              select: overtimeSelect,
+              take: 200,
               where: { placementId: parsed },
             })
         );
 
-        return yield* Effect.forEach(
-          rows,
-          (row) =>
-            Effect.gen(function* mapOvertimeEffect() {
-              const slug = yield* run("read_work_records", async () => {
-                const file = await db.file.findUnique({
-                  select: { slug: true },
-                  where: { id: row.documentId },
-                });
-
-                return file?.slug ?? "";
-              });
-
-              return mapOvertime(row, slug);
-            }),
-          { concurrency: 1 }
-        );
+        return rows.map(mapOvertime);
       }),
 
     readCreditFacts: (placement: WorkPlacementContext) =>
-      run(
-        "read_work_records",
-        async () => await readCreditFactsImpl(db, placement)
-      ),
+      Effect.gen(function* readCreditFactsEffect() {
+        const [facts] = yield* readCreditFactsForPlacements([placement]);
+
+        if (facts === undefined) {
+          return yield* ojtRecordsDatabaseError("read_work_records");
+        }
+
+        return facts;
+      }),
+
+    readCreditFactsForPlacements: (
+      placements: readonly WorkPlacementContext[]
+    ) => readCreditFactsForPlacements(placements),
 
     readLedgerFacts: (placement: WorkPlacementContext) =>
-      run("read_work_records", async () => {
-        const row = await db.placement.findUnique({
-          select: {
-            adviser: { select: { name: true } },
-            company: { select: { registeredName: true } },
-            officialStartDate: true,
-            positionTitle: true,
-            program: { select: { abbreviation: true, name: true } },
-            schedule: true,
-            section: { select: { generatedName: true } },
-            student: {
+      Effect.gen(function* readLedgerFactsEffect() {
+        const placementId = requiredId(placement.placementId);
+
+        if (placementId === null) {
+          return yield* ojtRecordsValidationError("placement_record_missing");
+        }
+
+        const row = yield* run(
+          "read_work_records",
+          async () =>
+            await db.placement.findUnique({
               select: {
-                name: true,
-                studentProfile: { select: { studentId: true } },
+                adviser: { select: { name: true } },
+                company: { select: { registeredName: true } },
+                officialStartDate: true,
+                positionTitle: true,
+                program: { select: { abbreviation: true, name: true } },
+                schedule: true,
+                section: { select: { generatedName: true } },
+                student: {
+                  select: {
+                    name: true,
+                    studentProfile: { select: { studentId: true } },
+                  },
+                },
+                supervisorName: true,
               },
-            },
-            supervisorName: true,
-          },
-          where: { id: requiredId(placement.placementId) ?? -1n },
-        });
+              where: { id: placementId },
+            })
+        );
 
         if (row === null) {
-          throw ojtRecordsNotFoundError("placement");
+          return yield* ojtRecordsNotFoundError("placement");
         }
 
         return {
@@ -1197,6 +1809,39 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         } satisfies LedgerPlacementFacts;
       }),
 
+    readLedgerState: (placement: WorkPlacementContext) =>
+      Effect.gen(function* readLedgerStateEffect() {
+        const placementId = requiredId(placement.placementId);
+
+        if (placementId === null) {
+          return yield* ojtRecordsValidationError("placement_record_missing");
+        }
+
+        const row = yield* run(
+          "read_work_records",
+          async () =>
+            await db.placementLedger.findUnique({
+              select: {
+                departmentPeriods: true,
+                privateDetails: true,
+              },
+              where: { placementId },
+            })
+        );
+
+        if (row === null) {
+          return { departmentPeriods: [], privateDetails: null };
+        }
+
+        return {
+          departmentPeriods: parseDepartmentPeriods(row.departmentPeriods),
+          privateDetails: parsePrivateDetails(row.privateDetails),
+        } satisfies StoredPlacementLedger;
+      }),
+
+    readPlacementBySlug: (slug: string) =>
+      run("read_work_records", async () => await findPlacement({ slug })),
+
     releaseCreditOnce: (input: { now: Date; placementId: string }) =>
       Effect.gen(function* releaseCreditOnceEffect() {
         const placementId = requiredId(input.placementId);
@@ -1206,7 +1851,7 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         }
 
         const updated = yield* run(
-          "save_report_decision",
+          "release_credit",
           async () =>
             await db.placement.updateMany({
               data: { creditReleasedAt: input.now },
@@ -1215,29 +1860,6 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         );
 
         return updated.count === 1;
-      }),
-
-    readPlacementBySlug: (slug: string) =>
-      run("read_work_records", async () => await findPlacement({ slug })),
-
-    readRepresentativePlacementBySlug: (userId: string, slug: string) =>
-      Effect.gen(function* readRepEffect() {
-        const parsed = requiredId(userId);
-
-        if (parsed === null) {
-          return null;
-        }
-
-        return yield* run(
-          "read_work_records",
-          async () =>
-            await findPlacement({
-              company: { archivedAt: null, employerUserId: parsed },
-              externalRequestId: null,
-              slug,
-              source: "internal",
-            })
-        );
       }),
 
     releaseHold: (input: ReleaseHoldInput) =>
@@ -1266,7 +1888,7 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         }
 
         if (existing.status === "released") {
-          return yield* ojtRecordsConflictError("hold_not_found", {
+          return yield* ojtRecordsConflictError("hold_already_released", {
             status: existing.status,
           });
         }
@@ -1281,25 +1903,117 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
                 releasedById,
                 status: "released",
               },
-              select: {
-                createdAt: true,
-                createdById: true,
-                endsOn: true,
-                placementId: true,
-                reason: true,
-                releaseReason: true,
-                releasedAt: true,
-                releasedById: true,
-                slug: true,
-                source: true,
-                startsOn: true,
-                status: true,
-              },
+              select: holdSelect,
               where: { id: existing.id },
             })
         );
 
         return mapHold(row);
+      }),
+
+    reviewMoaProposal: (input: ReviewMoaProposalInput) =>
+      Effect.gen(function* reviewMoaProposalEffect() {
+        const placementId = requiredId(input.placementId);
+        const reviewedById = requiredId(input.reviewedById);
+
+        if (placementId === null || reviewedById === null) {
+          return yield* ojtRecordsValidationError("placement_record_missing");
+        }
+
+        const parsedProposalId = toBigIntId(input.proposalSlug);
+
+        const existing = yield* run(
+          "review_moa_proposal",
+          async () =>
+            await db.placementMoaProposal.findFirst({
+              select: { id: true, status: true },
+              where: {
+                OR:
+                  parsedProposalId === null
+                    ? [{ slug: input.proposalSlug }]
+                    : [{ id: parsedProposalId }, { slug: input.proposalSlug }],
+                placementId,
+              },
+            })
+        );
+
+        if (existing === null) {
+          return yield* ojtRecordsNotFoundError("submission");
+        }
+
+        if (existing.status !== "submitted") {
+          return yield* ojtRecordsConflictError("moa_coverage_invalid", {
+            status: "proposal_not_submitted",
+          });
+        }
+
+        const row = yield* run(
+          "review_moa_proposal",
+          async () =>
+            await db.placementMoaProposal.update({
+              data: {
+                reviewReason: input.reason,
+                reviewedAt: new Date(),
+                reviewedById,
+                status: input.decision === "approve" ? "approved" : "rejected",
+              },
+              select: proposalSelect,
+              where: { id: existing.id },
+            })
+        );
+
+        return mapProposal(row);
+      }),
+
+    saveLedger: (input: SaveLedgerInput) =>
+      Effect.gen(function* saveLedgerEffect() {
+        const placementId = requiredId(input.placementId);
+        const updatedById = requiredId(input.updatedById);
+
+        if (placementId === null || updatedById === null) {
+          return yield* ojtRecordsValidationError("placement_record_missing");
+        }
+
+        const departmentPeriods = input.departmentPeriods.map((period) => ({
+          department: period.department,
+          endedOn: period.endedOn,
+          notes: period.notes ?? null,
+          startedOn: period.startedOn,
+        })) satisfies Prisma.InputJsonValue;
+
+        const privateDetails: Prisma.InputJsonValue | typeof Prisma.DbNull =
+          input.privateDetails === null
+            ? Prisma.DbNull
+            : (input.privateDetails satisfies Prisma.InputJsonValue);
+
+        const row = yield* run(
+          "save_draft",
+          async () =>
+            await db.placementLedger.upsert({
+              create: {
+                departmentPeriods,
+                placementId,
+                privateDetails,
+                slug: randomUUID(),
+                updatedById,
+              },
+              select: {
+                departmentPeriods: true,
+                privateDetails: true,
+              },
+              update: {
+                departmentPeriods,
+                privateDetails,
+                updatedById,
+              },
+              where: { placementId },
+            })
+        );
+
+        return {
+          departmentPeriods: parseDepartmentPeriods(row.departmentPeriods),
+          privateDetails: parsePrivateDetails(row.privateDetails),
+        } satisfies StoredPlacementLedger;
       }),
   };
 };

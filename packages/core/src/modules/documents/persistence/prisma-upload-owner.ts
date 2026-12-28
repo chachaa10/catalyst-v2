@@ -10,6 +10,7 @@ import { profileUserIdRowSchema, slugRowSchema } from "./documents-row-schemas";
 
 type OwnerClient = Pick<
   Database,
+  | "adviserAssignment"
   | "application"
   | "company"
   | "placement"
@@ -115,6 +116,27 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
     decodeRowResult(slugRowSchema, template),
     (row) => row.slug
   );
+};
+
+const adviserSectionCourseTemplateFile: OwnerLookup = async (db, input) => {
+  const userId = toBigIntId(input.actor.userId);
+
+  const ownerSlug = input.ownerId;
+
+  if (userId === null || !hasText(ownerSlug)) {
+    return Result.succeed(null);
+  }
+
+  const assignment = await db.adviserAssignment.findFirst({
+    select: { slug: true },
+    where: {
+      adviserId: userId,
+      OR: [{ slug: ownerSlug }, { section: { slug: ownerSlug } }],
+      status: "active",
+    },
+  });
+
+  return assignment === null ? Result.succeed(null) : Result.succeed(ownerSlug);
 };
 
 const employerCompanyFile: OwnerLookup = async (db, input) => {
@@ -224,6 +246,11 @@ const uploadLookups = new Map<
   [
     "adviser:requirement_template",
     (type) => (type === "ojt_template" ? adviserTemplateFile : null),
+  ],
+  [
+    "adviser:section_course",
+    (type) =>
+      type === "ojt_template" ? adviserSectionCourseTemplateFile : null,
   ],
   [
     "company_representative:company",

@@ -249,7 +249,7 @@ const makePlacement = async (
     where: { slug: "adviser-records" },
   });
 
-  return await db.placement.create({
+  const placement = await db.placement.create({
     data: {
       adviserId: adviser.id,
       companyId: base.companyId,
@@ -267,6 +267,25 @@ const makePlacement = async (
       studentId: student.id,
     },
   });
+
+  await db.placementMoaCoverage.create({
+    data: {
+      agreementReference: `MOA-${input.slug}`,
+      companyId: base.companyId,
+      coveredFrom: new Date(`${input.officialStartDate}T00:00:00.000Z`),
+      coveredProgramId: base.programId,
+      coveredUntil: null,
+      coveredWorkplace: null,
+      isActive: true,
+      notarized: true,
+      placementId: placement.id,
+      slug: `coverage-${input.slug}`,
+      verifiedAt: new Date(`${input.officialStartDate}T00:00:00.000Z`),
+      verifiedById: adviser.id,
+    },
+  });
+
+  return placement;
 };
 
 const makeCleanFile = async (
@@ -1139,6 +1158,75 @@ describe("OJT records through the ojt-records facade", () => {
     });
   });
 
+  it("blocks draft and signed report writes without notarized coverage", async () => {
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+        const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+
+        const placement = await makePlacement(db, base, student, {
+          officialStartDate: weekStart,
+          slug: "placement-war-blocked",
+        });
+
+        await db.placementMoaCoverage.deleteMany({
+          where: { placementId: placement.id },
+        });
+
+        const bytes = Buffer.from("%PDF-1.4\nblocked report\n%%EOF\n");
+        const storageKey = "test/war-blocked.pdf";
+        storedBytes.set(storageKey, bytes);
+
+        const file = await makeCleanFile(db, {
+          fileName: "signed-blocked.pdf",
+          slug: "war-blocked",
+          storageKey,
+          uploaderId: student.id,
+        });
+
+        const draft = await run(
+          saveWarDraft({
+            actor: student.actor,
+            days: [
+              {
+                accomplishments: "Tested the onboarding flow.",
+                netMinutes: 120,
+                ranges: [{ endMinute: 660, startMinute: 540 }],
+                workDate: weekStart,
+              },
+            ],
+            weekStart,
+          }).pipe(Effect.flip)
+        );
+
+        const signed = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: createHash("sha256").update(bytes).digest("hex"),
+            documentId: file.slug,
+            weekStart,
+          }).pipe(Effect.flip)
+        );
+
+        const blocked = {
+          _tag: "OjtRecordsConflictError",
+          reason: "recording_blocked",
+        };
+
+        expect(draft).toMatchObject(blocked);
+        expect(signed).toMatchObject(blocked);
+        await expect(
+          db.weeklyReport.count({ where: { placementId: placement.id } })
+        ).resolves.toBe(0);
+        await expect(
+          db.timeRecord.count({ where: { placementId: placement.id } })
+        ).resolves.toBe(0);
+      },
+      { fileStorage: testFileStorage }
+    );
+  });
+
   it("runs weekly report draft, submit, return and record decisions with role denials", async () => {
     await withTestDatabase(
       async ({ db, run }) => {
@@ -1147,7 +1235,7 @@ describe("OJT records through the ojt-records facade", () => {
         const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
         const officialStart = addDaysToDateOnly(weekStart, -21);
 
-        await makePlacement(db, base, student, {
+        const placement = await makePlacement(db, base, student, {
           officialStartDate: officialStart,
           slug: "placement-war-lifecycle",
         });
@@ -1198,6 +1286,20 @@ describe("OJT records through the ojt-records facade", () => {
             weekStart,
           })
         );
+
+        await db.weeklyReport.update({
+          data: {
+            dayStatuses: {
+              [addDaysToDateOnly(weekStart, 6)]: "day_off",
+            },
+          },
+          where: {
+            placementId_weekStartDate: {
+              placementId: placement.id,
+              weekStartDate: new Date(weekStart),
+            },
+          },
+        });
 
         const submitted = await run(
           submitSignedWar({
@@ -1295,6 +1397,20 @@ describe("OJT records through the ojt-records facade", () => {
           })
         );
 
+        const staleSignature = await run(
+          submitSignedWar({
+            actor: student.actor,
+            contentSha256: firstHash,
+            documentId: firstFile.slug,
+            weekStart,
+          }).pipe(Effect.flip)
+        );
+
+        expect(staleSignature).toMatchObject({
+          _tag: "OjtRecordsValidationError",
+          reason: "hash_mismatch",
+        });
+
         const resubmitted = await run(
           submitSignedWar({
             actor: student.actor,
@@ -1311,6 +1427,23 @@ describe("OJT records through the ojt-records facade", () => {
             recordedMinutes: 120,
             submissionId: reportId,
           })
+        );
+
+        const versions = await db.weeklyReportVersion.findMany({
+          orderBy: { revision: "asc" },
+          select: { fileId: true, revision: true, summary: true },
+          where: { report: { slug: reportId } },
+        });
+
+        expect(
+          versions.map(({ fileId, revision }) => ({ fileId, revision }))
+        ).toStrictEqual([
+          { fileId: firstFile.id, revision: 1 },
+          { fileId: secondFile.id, revision: 2 },
+        ]);
+        expect(versions[0]?.summary).toContain("Built the onboarding flow.");
+        expect(versions[1]?.summary).toContain(
+          "Built and tested the onboarding flow."
         );
 
         const queueAfterRecord = await run(
@@ -1657,7 +1790,7 @@ describe("OJT records through the ojt-records facade", () => {
         const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
         const officialStart = addDaysToDateOnly(weekStart, -21);
 
-        await makePlacement(db, base, student, {
+        const placement = await makePlacement(db, base, student, {
           officialStartDate: officialStart,
           slug: "placement-war-minutes",
         });
@@ -1693,6 +1826,20 @@ describe("OJT records through the ojt-records facade", () => {
             weekStart,
           })
         );
+
+        await db.weeklyReport.update({
+          data: {
+            dayStatuses: {
+              [addDaysToDateOnly(weekStart, 6)]: "day_off",
+            },
+          },
+          where: {
+            placementId_weekStartDate: {
+              placementId: placement.id,
+              weekStartDate: new Date(weekStart),
+            },
+          },
+        });
 
         const submitted = await run(
           submitSignedWar({

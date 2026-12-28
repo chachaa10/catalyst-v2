@@ -32,6 +32,8 @@ export type OjtRecordsDatabaseReason =
   | "decide_overtime_authorization"
   | "decide_overtime"
   | "read_work_records"
+  | "release_credit"
+  | "review_moa_proposal"
   | "release_hold"
   | "submit_overtime"
   | "submit_signed_report"

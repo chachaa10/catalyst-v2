@@ -12,6 +12,7 @@ import {
   decideWar,
   decideWarBatch,
   listMoaCoverages,
+  listMoaProposals,
   listOvertimeAuthorizations,
   listPlacementHolds,
   listSharedMoaCoverages,
@@ -24,8 +25,11 @@ import {
   saveJournalNote,
   releasePlacementHold,
   reopenWar,
+  reviewMoaProposal,
+  saveStudentLedger,
   saveStudentWarDraft,
   saveTimeRecord,
+  submitMoaProposal,
   submitOvertimeAuthorization,
   submitStudentWarReport,
   submitTimeRecord,
@@ -53,6 +57,7 @@ import {
   withTestDatabase,
 } from "./harness";
 import type { TestSuite } from "./harness";
+import { listStudentRequirementsView } from "./requirements-view-support";
 
 interface BaseSeed {
   readonly adviser: Actor;
@@ -344,6 +349,61 @@ const makeInitialRequirements = async (db: Database, base: BaseSeed) => {
   return { acceptance, com, moa, scr, validIds };
 };
 
+const waiveInitialRequirement = async (
+  db: Database,
+  base: BaseSeed,
+  placement: { readonly id: bigint },
+  student: { readonly id: bigint },
+  slug = "waived-initial-requirement"
+) => {
+  const requirement = await makeRequirement(db, base, {
+    name: `Mandatory Initial Requirement ${slug}`,
+    slug: `${slug}-requirement`,
+  });
+
+  await db.documentSubmission.create({
+    data: {
+      placementId: placement.id,
+      requirementId: requirement.id,
+      slug: `${slug}-submission`,
+      status: "waived",
+      studentId: student.id,
+    },
+  });
+};
+
+const confirmCoverageFor = async (
+  run: TestSuite["run"],
+  db: Database,
+  base: BaseSeed,
+  input: {
+    readonly agreementReference: string;
+    readonly coveredFrom: string;
+    readonly coveredUntil: string | null;
+    readonly fileSlug: string;
+    readonly placementId: string;
+    readonly studentId: bigint;
+  }
+) => {
+  const file = await makeCleanFile(db, {
+    fileName: `${input.fileSlug}.pdf`,
+    slug: input.fileSlug,
+    uploaderId: base.adviserId,
+  });
+
+  return await run(
+    confirmMoaCoverage({
+      actor: base.adviser,
+      agreementReference: input.agreementReference,
+      coveredFrom: input.coveredFrom,
+      coveredUntil: input.coveredUntil,
+      documentId: file.slug,
+      notarized: true,
+      placementId: input.placementId,
+    })
+  );
+};
+
 const signFileFor = (slug: string, bytes: Uint8Array) => {
   const storageKey = `test/${slug}.pdf`;
 
@@ -404,6 +464,95 @@ const saveSimpleWorkDates = async (
   await saveSimpleWorkDates(run, actor, input, index + 1);
 };
 
+const submitTestWeek = async (
+  run: TestSuite["run"],
+  db: Database,
+  input: {
+    readonly actor: Actor;
+    readonly fileSlug: string;
+    readonly placementId: bigint;
+    readonly weekStart: string;
+    readonly workDates: readonly string[];
+  }
+) => {
+  await saveSimpleWorkDates(run, input.actor, {
+    dates: input.workDates,
+    endTime: "11:00",
+  });
+
+  const [firstWorkDate] = input.workDates;
+
+  if (firstWorkDate === undefined) {
+    throw new TypeError("Expected at least one work date.");
+  }
+
+  const firstRecord = await db.timeRecord.findFirstOrThrow({
+    where: {
+      placementId: input.placementId,
+      workDate: new Date(firstWorkDate),
+    },
+  });
+
+  await run(submitTimeRecord({ actor: input.actor, slug: firstRecord.slug }));
+  await run(
+    saveStudentWarDraft({
+      actor: input.actor,
+      days: [
+        ...input.workDates.map((workDate) => ({
+          accomplishments: "Completed the daily work report.",
+          workDate,
+        })),
+        {
+          accomplishments: "",
+          status: "day_off",
+          workDate: input.weekStart,
+        },
+      ],
+      weekStart: input.weekStart,
+    })
+  );
+
+  const week = readyWeek(
+    await run(
+      readStudentWarWeek({
+        actor: input.actor,
+        copyJournalSlug: null,
+        week: input.weekStart,
+      })
+    )
+  );
+
+  const signed = signFileFor(
+    input.fileSlug,
+    new Uint8Array(Buffer.from(`%PDF-1.4\n${input.fileSlug}\n%%EOF\n`))
+  );
+
+  await run(
+    submitStudentWarReport({
+      actor: input.actor,
+      acknowledgment: true,
+      contentHash: week.contentHash,
+      file: {
+        checksumSha256: signed.checksumSha256,
+        fileName: signed.fileName,
+        mimeType: signed.mimeType,
+        sizeBytes: signed.sizeBytes,
+        storageKey: signed.storageKey,
+      },
+      weekStart: input.weekStart,
+    })
+  );
+
+  const report = await db.weeklyReport.findFirstOrThrow({
+    where: {
+      placementId: input.placementId,
+      weekStartDate: new Date(input.weekStart),
+    },
+  });
+
+  return { report, week };
+};
+
 describe("Phase 6 deployment and work records", () => {
   afterAll(async () => {
     await closeTestDatabase();
@@ -436,7 +585,7 @@ describe("Phase 6 deployment and work records", () => {
       const moaFile = await makeCleanFile(db, {
         fileName: "notarized-moa.pdf",
         slug: "shared-moa-file",
-        uploaderId: student.id,
+        uploaderId: base.adviserId,
       });
 
       const firstCoverage = await run(
@@ -483,6 +632,17 @@ describe("Phase 6 deployment and work records", () => {
         scopeType: "institution",
         userId: String(otherAdviser.id),
       };
+
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: otherAdviser.id,
+          assignedById: base.adviserId,
+          programId: base.programId,
+          sectionId: base.sectionId,
+          slug: "assignment-other-moa",
+          termId: base.termId,
+        },
+      });
 
       const sharedDirectory = await run(
         listSharedMoaCoverages({ actor: otherAdviserActor })
@@ -664,9 +824,302 @@ describe("Phase 6 deployment and work records", () => {
           canRecord: false,
         },
         openedTemplate: "endorsement-template.pdf",
-        published: "Endorsement letter",
+        published: "General endorsement letter",
         secondCoverage: "LCC-MOA-2026-001",
         templates: ["endorsement_letter"],
+      });
+    });
+  });
+
+  it("accepts renewal coverage after official start and keeps MOA proposals non-covering until adviser review", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const proposalStudent = await makeStudent(db, base, {
+        email: "student-proposal@test.local",
+        enrollmentSlug: "enrollment-proposal",
+        slug: "student-proposal",
+        studentCode: "20260092",
+      });
+
+      const renewalPlacement = await makePlacement(db, base, student, {
+        confirmedAt: "2026-11-01",
+        officialStartDate: "2026-11-02",
+        slug: "placement-renewal",
+      });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-START",
+        coveredFrom: "2026-11-01",
+        coveredUntil: "2026-11-15",
+        fileSlug: "start-coverage-file",
+        placementId: renewalPlacement.slug,
+        studentId: student.id,
+      });
+
+      const renewal = await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-RENEWAL-AFTER-START",
+        coveredFrom: "2026-12-20",
+        coveredUntil: null,
+        fileSlug: "after-start-coverage-file",
+        placementId: renewalPlacement.slug,
+        studentId: student.id,
+      });
+
+      const proposalPlacement = await makePlacement(db, base, proposalStudent, {
+        confirmedAt: "2026-11-01",
+        officialStartDate: null,
+        slug: "placement-proposal",
+        status: "pending_requirements",
+      });
+
+      const proposalFile = await makeCleanFile(db, {
+        fileName: "proposed-moa.pdf",
+        slug: "proposed-moa-file",
+        uploaderId: proposalStudent.id,
+      });
+
+      const revisionProposal = await run(
+        submitMoaProposal({
+          actor: proposalStudent.actor,
+          agreementReference: "LCC-MOA-PROPOSAL",
+          documentId: proposalFile.slug,
+          kind: "revision",
+          placementId: proposalPlacement.slug,
+          terms:
+            "The company proposes a revised training schedule and supervision clause.",
+        })
+      );
+
+      const companyProposal = await run(
+        submitMoaProposal({
+          actor: proposalStudent.actor,
+          kind: "company_terms",
+          placementId: proposalPlacement.slug,
+          terms:
+            "The company requests its own liability and working-hours terms.",
+        })
+      );
+
+      const proposalsBeforeReview = await run(
+        listMoaProposals({
+          actor: proposalStudent.actor,
+          placementId: proposalPlacement.slug,
+        })
+      );
+
+      const beforeReviewSummary = await run(
+        readPlacementWorkSummary({
+          actor: proposalStudent.actor,
+          placementId: proposalPlacement.slug,
+        })
+      );
+
+      const recordBeforeReview = await run(
+        outcomeOf(
+          saveTimeRecord({
+            actor: proposalStudent.actor,
+            breakMinutes: 0,
+            endTime: "11:00",
+            entryId: null,
+            excessExplanation: null,
+            intervals: [],
+            mode: "simple",
+            offScheduleExplanation: null,
+            startTime: "09:00",
+            workDate: "2026-12-21",
+          })
+        )
+      );
+
+      const agreementOnlyCoverage = await run(
+        outcomeOf(
+          confirmMoaCoverage({
+            actor: base.adviser,
+            agreementReference: "NO-SUPPORTING-FILE",
+            coveredFrom: "2026-12-20",
+            notarized: true,
+            placementId: proposalPlacement.slug,
+          })
+        )
+      );
+
+      const unreviewedCoverage = await run(
+        outcomeOf(
+          confirmMoaCoverage({
+            actor: base.adviser,
+            coveredFrom: "2026-12-20",
+            notarized: true,
+            placementId: proposalPlacement.slug,
+            proposalId: revisionProposal.slug,
+          })
+        )
+      );
+
+      const rejectWithoutReason = await run(
+        outcomeOf(
+          reviewMoaProposal({
+            actor: base.adviser,
+            decision: "reject",
+            placementId: proposalPlacement.slug,
+            proposalId: companyProposal.slug,
+          })
+        )
+      );
+
+      const rejected = await run(
+        reviewMoaProposal({
+          actor: base.adviser,
+          decision: "reject",
+          placementId: proposalPlacement.slug,
+          proposalId: companyProposal.slug,
+          reason: "The terms conflict with the school agreement.",
+        })
+      );
+
+      const rejectedCoverage = await run(
+        outcomeOf(
+          confirmMoaCoverage({
+            actor: base.adviser,
+            coveredFrom: "2026-12-20",
+            notarized: true,
+            placementId: proposalPlacement.slug,
+            proposalId: companyProposal.slug,
+          })
+        )
+      );
+
+      const approved = await run(
+        reviewMoaProposal({
+          actor: base.adviser,
+          decision: "approve",
+          placementId: proposalPlacement.slug,
+          proposalId: revisionProposal.slug,
+        })
+      );
+
+      const proposalsAfterReview = await run(
+        listMoaProposals({
+          actor: proposalStudent.actor,
+          placementId: proposalPlacement.slug,
+        })
+      );
+
+      const proposalCoverage = await run(
+        confirmMoaCoverage({
+          actor: base.adviser,
+          coveredFrom: "2026-12-20",
+          coveredUntil: null,
+          notarized: true,
+          placementId: proposalPlacement.slug,
+          proposalId: revisionProposal.slug,
+        })
+      );
+
+      const afterReviewSummary = await run(
+        readPlacementWorkSummary({
+          actor: proposalStudent.actor,
+          placementId: proposalPlacement.slug,
+        })
+      );
+
+      const recordAfterReview = await run(
+        saveTimeRecord({
+          actor: proposalStudent.actor,
+          breakMinutes: 0,
+          endTime: "11:00",
+          entryId: null,
+          excessExplanation: null,
+          intervals: [],
+          mode: "simple",
+          offScheduleExplanation: null,
+          startTime: "09:00",
+          workDate: "2026-12-21",
+        })
+      );
+
+      const statusById = new Map(
+        proposalsAfterReview.map((row) => [row.slug, row] as const)
+      );
+
+      expect({
+        afterReview: {
+          canRecord: afterReviewSummary.canRecord,
+          reason: afterReviewSummary.blockedReason,
+          records: recordAfterReview.records.length,
+        },
+        agreementOnlyCoverage: agreementOnlyCoverage.code,
+        approved: {
+          reviewedByName: approved.reviewedByName,
+          status: approved.status,
+        },
+        beforeReview: {
+          canRecord: beforeReviewSummary.canRecord,
+          proposals: proposalsBeforeReview.length,
+          reason: beforeReviewSummary.blockedReason,
+          statuses: proposalsBeforeReview.map((row) => row.status),
+        },
+        rejected: {
+          reason: rejected.reviewReason,
+          status: rejected.status,
+        },
+        rejectedCoverage: rejectedCoverage.code,
+        rejectWithoutReason: rejectWithoutReason.code,
+        proposalCoverage: {
+          agreementReference: proposalCoverage.agreementReference,
+          proposalId: proposalCoverage.proposalId !== null,
+        },
+        proposalStatuses: {
+          company: statusById.get(companyProposal.slug)?.status,
+          revision: statusById.get(revisionProposal.slug)?.status,
+        },
+        recordBeforeReview: recordBeforeReview.code,
+        renewal: {
+          agreementReference: renewal.agreementReference,
+          coveredFrom: renewal.coveredFrom,
+          coveredUntil: renewal.coveredUntil,
+        },
+        unreviewedCoverage: unreviewedCoverage.code,
+      }).toStrictEqual({
+        afterReview: {
+          canRecord: true,
+          reason: null,
+          records: 1,
+        },
+        agreementOnlyCoverage: "VALIDATION",
+        approved: {
+          reviewedByName: "Ada Adviser",
+          status: "approved",
+        },
+        beforeReview: {
+          canRecord: false,
+          proposals: 2,
+          reason:
+            "Your adviser must confirm valid notarized MOA coverage for this date before you can record work.",
+          statuses: ["submitted", "submitted"],
+        },
+        rejected: {
+          reason: "The terms conflict with the school agreement.",
+          status: "rejected",
+        },
+        rejectedCoverage: "CONFLICT",
+        rejectWithoutReason: "VALIDATION",
+        proposalCoverage: {
+          agreementReference: "LCC-MOA-PROPOSAL",
+          proposalId: true,
+        },
+        proposalStatuses: {
+          company: "rejected",
+          revision: "approved",
+        },
+        recordBeforeReview: "CONFLICT",
+        renewal: {
+          agreementReference: "LCC-MOA-RENEWAL-AFTER-START",
+          coveredFrom: "2026-12-20",
+          coveredUntil: null,
+        },
+        unreviewedCoverage: "CONFLICT",
       });
     });
   });
@@ -706,16 +1159,14 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      await run(
-        confirmMoaCoverage({
-          actor: base.adviser,
-          agreementReference: "LCC-MOA-2026-001",
-          coveredFrom: "2026-12-20",
-          coveredUntil: null,
-          notarized: true,
-          placementId: placement.slug,
-        })
-      );
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-2026-001",
+        coveredFrom: "2026-12-20",
+        coveredUntil: null,
+        fileSlug: "modes-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
 
       const savedTime = await run(
         saveTimeRecord({
@@ -743,6 +1194,17 @@ describe("Phase 6 deployment and work records", () => {
           placementId: placement.slug,
         })
       );
+
+      const folderState = async () => {
+        const view = await run(
+          listStudentRequirementsView({ actor: student.actor })
+        );
+
+        return {
+          missingLabels: view.initialFolder.missingLabels.toSorted(),
+          readyCount: view.initialFolder.readyCount,
+        };
+      };
 
       const approveDigital = async (requirementSlug: string) => {
         const file = await makeCleanFile(db, {
@@ -775,9 +1237,12 @@ describe("Phase 6 deployment and work records", () => {
         );
       };
 
+      const initialFolder = await folderState();
+
       await approveDigital("company-acceptance-form");
       await approveDigital("moa");
       await approveDigital("scr");
+      const digitalFolder = await folderState();
 
       const scrPhysicalAllowed = await run(
         recordRequirementPhysicalReceipt({
@@ -787,6 +1252,8 @@ describe("Phase 6 deployment and work records", () => {
           requirementSlug: "valid-ids",
         })
       );
+
+      const physicalFolder = await folderState();
 
       const moaAfterDigital = await db.documentSubmission.findFirstOrThrow({
         where: {
@@ -821,7 +1288,10 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      const bothFolder = await folderState();
+
       const comApproval = await approveDigital("com");
+      const completeFolder = await folderState();
 
       const released = await run(
         readPlacementWorkSummary({
@@ -854,10 +1324,15 @@ describe("Phase 6 deployment and work records", () => {
           creditWithheldMinutes: beforeLastItem.credit.creditWithheldMinutes,
           officialMinutes: beforeLastItem.credit.officialMinutes,
         },
+        bothFolder,
         comApproval: comApproval.status,
+        completeFolder,
+        digitalFolder,
         digitalPhysicalRejected: digitalPhysicalRejected.code,
+        initialFolder,
         moaAfterDigital: moaAfterDigital.status,
         moaReceipt: moaReceipt.status,
+        physicalFolder,
         placementReleased: placementAfter.creditReleasedAt !== null,
         releaseAudits,
         releaseNotices,
@@ -877,10 +1352,43 @@ describe("Phase 6 deployment and work records", () => {
           creditWithheldMinutes: 480,
           officialMinutes: 0,
         },
+        bothFolder: {
+          missingLabels: ["Certificate of Matriculation (COM)"],
+          readyCount: 4,
+        },
         comApproval: "approved",
+        completeFolder: {
+          missingLabels: [],
+          readyCount: 5,
+        },
+        digitalFolder: {
+          missingLabels: [
+            "Certificate of Matriculation (COM)",
+            "Memorandum of Agreement (MOA)",
+            "Valid IDs (student and parent or guardian)",
+          ],
+          readyCount: 2,
+        },
         digitalPhysicalRejected: "CONFLICT",
+        initialFolder: {
+          missingLabels: [
+            "Certificate of Matriculation (COM)",
+            "Company Acceptance Form",
+            "Memorandum of Agreement (MOA)",
+            "Statement of Co-Responsibility (SCR)",
+            "Valid IDs (student and parent or guardian)",
+          ],
+          readyCount: 0,
+        },
         moaAfterDigital: "under_review",
         moaReceipt: "approved",
+        physicalFolder: {
+          missingLabels: [
+            "Certificate of Matriculation (COM)",
+            "Memorandum of Agreement (MOA)",
+          ],
+          readyCount: 3,
+        },
         placementReleased: true,
         releaseAudits: 1,
         releaseNotices: 1,
@@ -909,6 +1417,16 @@ describe("Phase 6 deployment and work records", () => {
         officialStartDate: "2026-11-01",
         slug: "placement-work-rules",
       });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-WORK-RULES",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "work-rules-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
+      await waiveInitialRequirement(db, base, placement, student);
 
       await run(
         saveJournalNote({
@@ -1082,6 +1600,29 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      const savedLedger = await run(
+        saveStudentLedger({
+          actor: student.actor,
+          departmentPeriods: [
+            {
+              department: "IT Support",
+              endedOn: "2026-12-11",
+              notes: null,
+              startedOn: "2026-12-07",
+            },
+          ],
+          placementId: placement.slug,
+          privateDetails: "Handled service desk requests.",
+        })
+      );
+
+      const ledgerAfterSave = await run(
+        readStudentLedger({
+          actor: student.actor,
+          placementId: placement.slug,
+        })
+      );
+
       const summaryAfterCorrection = await run(
         readPlacementWorkSummary({
           actor: student.actor,
@@ -1184,7 +1725,130 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      await saveSimpleWorkDates(run, student.actor, {
+        dates: ["2026-12-14"],
+        endTime: "10:00",
+      });
+
+      const missingStatusWeek = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-13",
+          })
+        )
+      );
+
+      await run(
+        saveStudentWarDraft({
+          actor: student.actor,
+          days: [
+            {
+              accomplishments: "Completed the Monday work summary.",
+              status: "no_duty",
+              workDate: "2026-12-14",
+            },
+          ],
+          weekStart: "2026-12-13",
+        })
+      );
+
+      const workedMarkedNoDuty = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-13",
+          })
+        )
+      );
+
+      await run(
+        saveStudentWarDraft({
+          actor: student.actor,
+          days: [
+            {
+              accomplishments: "Completed the Monday work summary.",
+              status: "worked",
+              workDate: "2026-12-14",
+            },
+            {
+              accomplishments: "",
+              status: "day_off",
+              workDate: "2026-12-19",
+            },
+          ],
+          weekStart: "2026-12-13",
+        })
+      );
+
+      const restWeekDayOff = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-13",
+          })
+        )
+      );
+
+      await run(
+        saveStudentWarDraft({
+          actor: student.actor,
+          days: [
+            {
+              accomplishments: "Completed the Monday work summary.",
+              status: "worked",
+              workDate: "2026-12-14",
+            },
+            {
+              accomplishments: "",
+              status: "holiday",
+              workDate: "2026-12-19",
+            },
+          ],
+          weekStart: "2026-12-13",
+        })
+      );
+
+      const restWeekHoliday = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-13",
+          })
+        )
+      );
+
+      await db.timeRecord.updateMany({
+        data: {
+          renderedMinutes: 90,
+          timeOut: new Date("2026-12-14T10:30:00.000Z"),
+        },
+        where: {
+          placementId: placement.id,
+          workDate: new Date("2026-12-14"),
+        },
+      });
+
+      const restWeekTimeChanged = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-13",
+          })
+        )
+      );
+
       expect({
+        contentHashChanges: {
+          dayStatus: restWeekHoliday.contentHash !== restWeekDayOff.contentHash,
+          timeChange:
+            restWeekTimeChanged.contentHash !== restWeekHoliday.contentHash,
+        },
         firstDecision: firstDecision.status,
         firstSubmitted: firstSubmitted.status,
         finalWeek: {
@@ -1196,11 +1860,34 @@ describe("Phase 6 deployment and work records", () => {
         },
         ledger: {
           creditEffectMinutes: ledger.creditEffectMinutes,
+          departmentPeriods: ledger.departmentPeriods,
           hasJournalSecret: ledger.text.includes(
             "Private journal text that must never appear in a report."
           ),
+          hasNoPeriodsLine: ledger.text.includes(
+            "Department periods: none recorded."
+          ),
           hasStudent: ledger.text.includes("Mika Records"),
         },
+        ledgerAfterSave: {
+          creditEffectMinutes: ledgerAfterSave.creditEffectMinutes,
+          departmentPeriods: ledgerAfterSave.departmentPeriods,
+          details: ledgerAfterSave.privateDetails,
+          hasPeriodLine: ledgerAfterSave.text.includes(
+            "- IT Support: 2026-12-07 to 2026-12-11"
+          ),
+          hasPrivateDetails: ledgerAfterSave.text.includes(
+            "Handled service desk requests."
+          ),
+        },
+        restChecks: {
+          missingStatus: missingStatusWeek.restProblem,
+          noDutyOnWorkedDay: workedMarkedNoDuty.restProblem,
+          dayOff: restWeekDayOff.restProblem,
+          holiday: restWeekHoliday.restProblem,
+          timeChangeRest: restWeekTimeChanged.restProblem,
+        },
+        savedLedgerPeriods: savedLedger.departmentPeriods,
         secondSummary: {
           actualMinutes: summaryAfterCorrection.credit.actualMinutes,
           officialMinutes: summaryAfterCorrection.credit.officialMinutes,
@@ -1212,6 +1899,10 @@ describe("Phase 6 deployment and work records", () => {
         },
         versions: versionRows.map((row) => row.revision),
       }).toStrictEqual({
+        contentHashChanges: {
+          dayStatus: true,
+          timeChange: true,
+        },
         firstDecision: "recorded",
         firstSubmitted: "submitted",
         finalWeek: {
@@ -1221,9 +1912,40 @@ describe("Phase 6 deployment and work records", () => {
         },
         ledger: {
           creditEffectMinutes: 0,
+          departmentPeriods: [],
           hasJournalSecret: false,
+          hasNoPeriodsLine: true,
           hasStudent: true,
         },
+        ledgerAfterSave: {
+          creditEffectMinutes: 0,
+          departmentPeriods: [
+            {
+              department: "IT Support",
+              endedOn: "2026-12-11",
+              notes: null,
+              startedOn: "2026-12-07",
+            },
+          ],
+          details: "Handled service desk requests.",
+          hasPeriodLine: true,
+          hasPrivateDetails: true,
+        },
+        restChecks: {
+          missingStatus: "war_rest_day_required",
+          noDutyOnWorkedDay: "war_rest_day_required",
+          dayOff: null,
+          holiday: null,
+          timeChangeRest: null,
+        },
+        savedLedgerPeriods: [
+          {
+            department: "IT Support",
+            endedOn: "2026-12-11",
+            notes: null,
+            startedOn: "2026-12-07",
+          },
+        ],
         secondSummary: {
           actualMinutes: 600,
           officialMinutes: 600,
@@ -1254,16 +1976,14 @@ describe("Phase 6 deployment and work records", () => {
         status: "pending_requirements",
       });
 
-      await run(
-        confirmMoaCoverage({
-          actor: base.adviser,
-          agreementReference: "LCC-MOA-WEEK1",
-          coveredFrom: "2026-12-01",
-          coveredUntil: null,
-          notarized: true,
-          placementId: placement.slug,
-        })
-      );
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-WEEK1",
+        coveredFrom: "2026-12-01",
+        coveredUntil: null,
+        fileSlug: "week-one-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
 
       const savedTime = await run(
         saveTimeRecord({
@@ -1432,6 +2152,7 @@ describe("Phase 6 deployment and work records", () => {
           code: printedTotalMismatch.code,
           message: printedTotalMismatch.message,
         },
+        placementStatus: placementAfterWeekOne.status,
         releases,
         secondReconcile: secondReconcile.released,
       }).toStrictEqual({
@@ -1450,6 +2171,7 @@ describe("Phase 6 deployment and work records", () => {
           message:
             "The printed total does not match the recorded structured minutes. Return the report for correction.",
         },
+        placementStatus: "active",
         releases: 1,
         secondReconcile: false,
       });
@@ -1465,6 +2187,15 @@ describe("Phase 6 deployment and work records", () => {
         confirmedAt: "2026-11-01",
         officialStartDate: "2026-11-01",
         slug: "placement-overtime",
+      });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-OVERTIME",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "overtime-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
       });
 
       const createApproved = async (
@@ -1494,6 +2225,31 @@ describe("Phase 6 deployment and work records", () => {
       await createApproved(placement.id, student.id, "2026-12-08", 600, "ot2");
       await createApproved(placement.id, student.id, "2026-12-09", 500, "ot3");
 
+      const unconfigured = await run(
+        readPlacementWorkSummary({
+          actor: student.actor,
+          placementId: placement.slug,
+        })
+      );
+
+      expect(unconfigured.credit.officialMinutes).toBe(0);
+      expect(unconfigured.credit.creditWithheldMinutes).toBeGreaterThan(0);
+
+      const sharedInitialRequirement = await makeRequirement(db, base, {
+        name: "Mandatory Initial Requirement",
+        slug: "overtime-shared-requirement",
+      });
+
+      await db.documentSubmission.create({
+        data: {
+          placementId: placement.id,
+          requirementId: sharedInitialRequirement.id,
+          slug: "overtime-waived-submission",
+          status: "waived",
+          studentId: student.id,
+        },
+      });
+
       const letterOne = await makeCleanFile(db, {
         fileName: "overtime-letter-one.pdf",
         slug: "overtime-letter-one",
@@ -1506,10 +2262,31 @@ describe("Phase 6 deployment and work records", () => {
           coveredFrom: "2026-12-07",
           coveredUntil: "2026-12-08",
           documentId: letterOne.slug,
+          idempotencyKey: "overtime-letter-one-request",
           maxMinutes: 180,
           placementId: placement.slug,
         })
       );
+
+      const repeatedSubmission = await run(
+        submitOvertimeAuthorization({
+          actor: student.actor,
+          coveredFrom: "2026-12-07",
+          coveredUntil: "2026-12-08",
+          documentId: letterOne.slug,
+          idempotencyKey: "overtime-letter-one-request",
+          maxMinutes: 180,
+          placementId: placement.slug,
+        })
+      );
+
+      const overtimeRowsAfterRepeated = await db.overtimeAuthorization.count({
+        where: { placementId: placement.id },
+      });
+
+      const overtimeAuditsAfterRepeated = await db.auditLog.count({
+        where: { action: "overtime.submit" },
+      });
 
       const beforeDecision = await run(
         readPlacementWorkSummary({
@@ -1586,6 +2363,14 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      const deniedRow = listedAuthorizations.find(
+        (row) => row.status === "denied"
+      );
+
+      const approvedRow = listedAuthorizations.find(
+        (row) => row.status === "approved"
+      );
+
       const cappedStudent = await makeStudent(db, base, {
         email: "student-cap@test.local",
         enrollmentSlug: "enrollment-cap",
@@ -1593,10 +2378,37 @@ describe("Phase 6 deployment and work records", () => {
         studentCode: "20260091",
       });
 
+      await db.systemSetting.upsert({
+        create: {
+          settingKey: "hours.daily_limit",
+          settingValue: { minutes: 540 },
+        },
+        update: { settingValue: { minutes: 540 } },
+        where: { settingKey: "hours.daily_limit" },
+      });
+
       const cappedPlacement = await makePlacement(db, base, cappedStudent, {
         confirmedAt: "2026-11-01",
         officialStartDate: "2026-11-01",
         slug: "placement-ceiling",
+      });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-CEILING",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "ceiling-coverage-file",
+        placementId: cappedPlacement.slug,
+        studentId: cappedStudent.id,
+      });
+      await db.documentSubmission.create({
+        data: {
+          placementId: cappedPlacement.id,
+          requirementId: sharedInitialRequirement.id,
+          slug: "ceiling-waived-submission",
+          status: "waived",
+          studentId: cappedStudent.id,
+        },
       });
 
       const startDate = new Date("2026-11-01T00:00:00.000Z");
@@ -1618,6 +2430,28 @@ describe("Phase 6 deployment and work records", () => {
             workDate: new Date(workDate),
           };
         }),
+      });
+
+      const firstPage = await run(
+        readAdviserWorkSummaries({ actor: base.adviser, limit: 1 })
+      );
+
+      const secondPage = await run(
+        readAdviserWorkSummaries({ actor: base.adviser, offset: 1, limit: 1 })
+      );
+
+      expect({
+        previousLimit: placement.dailyLimitMinutesSnapshot,
+        currentLimit: cappedPlacement.dailyLimitMinutesSnapshot,
+        firstPage: firstPage.map((row) => row.placement.slug),
+        secondPage: secondPage.map((row) => row.placement.slug),
+        regularMinutes: secondPage[0]?.credit.regularMinutes,
+      }).toStrictEqual({
+        previousLimit: 480,
+        currentLimit: 540,
+        firstPage: [cappedPlacement.slug],
+        secondPage: [placement.slug],
+        regularMinutes: afterDenial.credit.regularMinutes,
       });
 
       const cappedSummary = await run(
@@ -1661,7 +2495,21 @@ describe("Phase 6 deployment and work records", () => {
         authorizationStatuses: listedAuthorizations
           .map((row) => row.status)
           .toSorted(),
+        approvedRow: {
+          decidedByName: approvedRow?.decidedByName,
+          documentFileName: approvedRow?.documentFileName,
+          idIsRowId: approvedRow?.id !== approvedRow?.documentId,
+        },
+        deniedRow: {
+          decidedByName: deniedRow?.decidedByName,
+          decisionReason: deniedRow?.decisionReason,
+          documentFileName: deniedRow?.documentFileName,
+        },
         repeatedDecision: repeatedDecision.code,
+        repeatedSubmissionSameSlug:
+          repeatedSubmission.slug === firstAuthorization.slug,
+        overtimeAuditsAfterRepeated,
+        overtimeRowsAfterRepeated,
       }).toStrictEqual({
         afterApproval: {
           actualMinutes: 1700,
@@ -1691,7 +2539,20 @@ describe("Phase 6 deployment and work records", () => {
           remainingMinutes: 0,
         },
         authorizationStatuses: ["approved", "denied"],
+        approvedRow: {
+          decidedByName: "Ada Adviser",
+          documentFileName: "overtime-letter-one.pdf",
+          idIsRowId: true,
+        },
+        deniedRow: {
+          decidedByName: "Ada Adviser",
+          decisionReason: "The letter does not cover the department.",
+          documentFileName: "overtime-letter-two.pdf",
+        },
         repeatedDecision: "CONFLICT",
+        repeatedSubmissionSameSlug: true,
+        overtimeAuditsAfterRepeated: 1,
+        overtimeRowsAfterRepeated: 1,
       });
     });
   });
@@ -1707,16 +2568,22 @@ describe("Phase 6 deployment and work records", () => {
         slug: "placement-summary",
       });
 
-      await run(
-        confirmMoaCoverage({
-          actor: base.adviser,
-          agreementReference: "LCC-MOA-SUMMARY",
-          coveredFrom: "2026-11-01",
-          coveredUntil: "2026-11-15",
-          notarized: true,
-          placementId: placement.slug,
-        })
+      await waiveInitialRequirement(
+        db,
+        base,
+        placement,
+        student,
+        "summary-waived"
       );
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-SUMMARY",
+        coveredFrom: "2026-11-01",
+        coveredUntil: "2026-11-15",
+        fileSlug: "summary-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
       await db.timeRecord.create({
         data: {
           breakMinutes: 0,
@@ -1735,6 +2602,19 @@ describe("Phase 6 deployment and work records", () => {
         createPlacementHold({
           actor: base.adviser,
           endsOn: "2026-12-10",
+          idempotencyKey: "hold-summary-restriction",
+          placementId: placement.slug,
+          reason: "School restriction covers these dates.",
+          source: "school",
+          startsOn: "2026-12-09",
+        })
+      );
+
+      const repeatedHold = await run(
+        createPlacementHold({
+          actor: base.adviser,
+          endsOn: "2026-12-10",
+          idempotencyKey: "hold-summary-restriction",
           placementId: placement.slug,
           reason: "School restriction covers these dates.",
           source: "school",
@@ -1796,6 +2676,11 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
+      const holdNotices = await db.notification.findMany({
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        where: { recipientId: student.id, subjectSlug: placement.slug },
+      });
+
       const representative = await db.user.create({
         data: {
           email: "representative-summary@test.local",
@@ -1854,6 +2739,31 @@ describe("Phase 6 deployment and work records", () => {
           actor: representativeActor,
         })
       );
+
+      const detailedSummary = await run(
+        outcomeOf(
+          readPlacementWorkSummary({
+            actor: representativeActor,
+            placementId: placement.slug,
+          })
+        )
+      );
+
+      expect(detailedSummary.code).toBe("FORBIDDEN");
+      expect(
+        Object.keys(representativeSummary[0] ?? {}).toSorted()
+      ).toStrictEqual([
+        "adviserName",
+        "branchName",
+        "credit",
+        "officialStartDate",
+        "positionTitle",
+        "programName",
+        "semesterEndDate",
+        "slug",
+        "status",
+        "studentName",
+      ]);
 
       const representativeSummaryForExternal = await run(
         outcomeOf(
@@ -1971,13 +2881,19 @@ describe("Phase 6 deployment and work records", () => {
         },
         continuingAdviserSummary: continuingSummary.credit.officialMinutes,
         heldCreditPreserved: heldSummary.credit.officialMinutes,
+        holdNoticeTitles: holdNotices.map((row) => row.title),
+        holdReleaseBody: holdNotices.at(-1)?.body ?? null,
         holds: holds.map((row) => row.status),
+        repeatedHoldSlug: repeatedHold.slug === hold.slug,
         nextTermDenied: nextTermDenied.code,
         representativeCannotUpdate: representativeCannotUpdate.code,
         representativeExternal: representativeSummaryForExternal.code,
         representativeMatchesStudent:
-          JSON.stringify(representativeCredit) ===
-          JSON.stringify(studentCredit),
+          representativeCredit?.officialMinutes ===
+            studentCredit.officialMinutes &&
+          representativeCredit.remainingMinutes ===
+            studentCredit.remainingMinutes &&
+          representativeCredit.targetMinutes === studentCredit.targetMinutes,
         representativeRows: representativeSummary.length,
         summaryOfficial: studentCredit.officialMinutes,
       }).toStrictEqual({
@@ -1989,7 +2905,15 @@ describe("Phase 6 deployment and work records", () => {
         },
         continuingAdviserSummary: 480,
         heldCreditPreserved: 480,
+        holdNoticeTitles: [
+          "Your MOA coverage is confirmed",
+          "Your placement has a formal hold",
+          "Your placement hold was released",
+        ],
+        holdReleaseBody:
+          "The formal placement hold from 2026-12-09 to 2026-12-10 was released. Reason: The school lifted the restriction. Open Catalyst to review your placement record.",
         holds: ["released"],
+        repeatedHoldSlug: true,
         nextTermDenied: "NOT_FOUND",
         representativeCannotUpdate: "FORBIDDEN",
         representativeExternal: "NOT_FOUND",
@@ -2010,6 +2934,16 @@ describe("Phase 6 deployment and work records", () => {
         officialStartDate: "2026-11-01",
         slug: "placement-batch",
       });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-BATCH",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "batch-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
+      await waiveInitialRequirement(db, base, placement, student, "batch");
 
       const makeWeek = async (input: {
         fileSlug: string;
@@ -2237,6 +3171,315 @@ describe("Phase 6 deployment and work records", () => {
         returnReason: "Correct the Tuesday accomplishment details.",
         returnedBatch: ["returned"],
         statusAfterReturn: ["needs_revision", "submitted"],
+        summaryOfficialMinutes: 1200,
+      });
+    });
+  });
+
+  it("deploys from the first approved report in a later week and reopens submitted reports", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        confirmedAt: "2026-11-01",
+        officialStartDate: null,
+        slug: "placement-later-first-week",
+        status: "pending_deployment",
+      });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-LATER-WEEK",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "later-week-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
+      await waiveInitialRequirement(db, base, placement, student, "later-week");
+
+      const laterWeek = await submitTestWeek(run, db, {
+        actor: student.actor,
+        fileSlug: "later-week-report",
+        placementId: placement.id,
+        weekStart: "2026-11-29",
+        workDates: [
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+        ],
+      });
+
+      await run(
+        decideWar({
+          actor: base.adviser,
+          decision: "record",
+          submissionId: laterWeek.report.slug,
+        })
+      );
+
+      const placementAfterDeploy = await db.placement.findUniqueOrThrow({
+        where: { id: placement.id },
+      });
+
+      const secondWeek = await submitTestWeek(run, db, {
+        actor: student.actor,
+        fileSlug: "submitted-reopen-report",
+        placementId: placement.id,
+        weekStart: "2026-12-06",
+        workDates: [
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+        ],
+      });
+
+      const reopened = await run(
+        reopenWar({
+          actor: base.adviser,
+          reason: "Correct the submitted Monday entry.",
+          submissionId: secondWeek.report.slug,
+        })
+      );
+
+      const reportAfterReopen = await db.weeklyReport.findUniqueOrThrow({
+        where: { id: secondWeek.report.id },
+      });
+
+      const editableWeek = await run(
+        readStudentWarWeek({
+          actor: student.actor,
+          copyJournalSlug: null,
+          week: "2026-12-06",
+        })
+      );
+
+      expect({
+        deployedAtPresent: placementAfterDeploy.deployedAt !== null,
+        officialStartDate:
+          placementAfterDeploy.officialStartDate?.toISOString().slice(0, 10) ??
+          null,
+        placementStatus: placementAfterDeploy.status,
+        reopenedStatus: reopened.status,
+        reportStatusAfterReopen: reportAfterReopen.status,
+        reportFeedback: reportAfterReopen.reviewFeedback,
+        studentCanEdit: editableWeek.kind === "ready" && editableWeek.editable,
+      }).toStrictEqual({
+        deployedAtPresent: true,
+        officialStartDate: "2026-11-30",
+        placementStatus: "active",
+        reopenedStatus: "returned",
+        reportStatusAfterReopen: "needs_revision",
+        reportFeedback: "Correct the submitted Monday entry.",
+        studentCanEdit: true,
+      });
+    });
+  });
+
+  it("keeps batch review atomic and returns only the discrepant report", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        confirmedAt: "2026-11-01",
+        officialStartDate: "2026-11-01",
+        slug: "placement-batch-atomic",
+      });
+
+      await confirmCoverageFor(run, db, base, {
+        agreementReference: "LCC-MOA-BATCH-ATOMIC",
+        coveredFrom: "2026-11-01",
+        coveredUntil: null,
+        fileSlug: "batch-atomic-coverage-file",
+        placementId: placement.slug,
+        studentId: student.id,
+      });
+      await waiveInitialRequirement(
+        db,
+        base,
+        placement,
+        student,
+        "batch-atomic"
+      );
+
+      const firstWeek = await submitTestWeek(run, db, {
+        actor: student.actor,
+        fileSlug: "batch-atomic-one",
+        placementId: placement.id,
+        weekStart: "2026-11-29",
+        workDates: [
+          "2026-11-30",
+          "2026-12-01",
+          "2026-12-02",
+          "2026-12-03",
+          "2026-12-04",
+        ],
+      });
+
+      const secondWeek = await submitTestWeek(run, db, {
+        actor: student.actor,
+        fileSlug: "batch-atomic-two",
+        placementId: placement.id,
+        weekStart: "2026-12-06",
+        workDates: [
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+        ],
+      });
+
+      const failedAtomic = await run(
+        outcomeOf(
+          decideWarBatch({
+            actor: base.adviser,
+            decision: "record",
+            recordedMinutes: {
+              [firstWeek.report.slug]: 600,
+            },
+            submissionIds: [firstWeek.report.slug, "missing-week-report"],
+          })
+        )
+      );
+
+      const statusesAfterFailure = await db.weeklyReport.findMany({
+        orderBy: { weekStartDate: "asc" },
+        select: { status: true },
+        where: { placementId: placement.id },
+      });
+
+      const discrepancyBatch = await run(
+        decideWarBatch({
+          actor: base.adviser,
+          decision: "record",
+          recordedMinutes: {
+            [firstWeek.report.slug]: 600,
+            [secondWeek.report.slug]: 999,
+          },
+          submissionIds: [firstWeek.report.slug, secondWeek.report.slug],
+        })
+      );
+
+      const statusesAfterDiscrepancy = await db.weeklyReport.findMany({
+        orderBy: { weekStartDate: "asc" },
+        select: { reviewFeedback: true, status: true },
+        where: { placementId: placement.id },
+      });
+
+      const returnedSecond = await run(
+        readStudentWarWeek({
+          actor: student.actor,
+          copyJournalSlug: null,
+          week: "2026-12-06",
+        })
+      );
+
+      if (returnedSecond.kind !== "ready") {
+        throw new TypeError("Expected the discrepant week to be editable.");
+      }
+
+      await run(
+        saveStudentWarDraft({
+          actor: student.actor,
+          days: [
+            ...[
+              "2026-12-07",
+              "2026-12-08",
+              "2026-12-09",
+              "2026-12-10",
+              "2026-12-11",
+            ].map((workDate) => ({
+              accomplishments: "Corrected the weekly work summary.",
+              workDate,
+            })),
+            {
+              accomplishments: "",
+              status: "day_off",
+              workDate: "2026-12-06",
+            },
+          ],
+          weekStart: "2026-12-06",
+        })
+      );
+
+      const correctedSecond = readyWeek(
+        await run(
+          readStudentWarWeek({
+            actor: student.actor,
+            copyJournalSlug: null,
+            week: "2026-12-06",
+          })
+        )
+      );
+
+      const correctedSigned = signFileFor(
+        "batch-atomic-two-corrected",
+        new Uint8Array(Buffer.from("%PDF-1.4\ncorrected\n%%EOF\n"))
+      );
+
+      await run(
+        submitStudentWarReport({
+          actor: student.actor,
+          acknowledgment: true,
+          contentHash: correctedSecond.contentHash,
+          file: {
+            checksumSha256: correctedSigned.checksumSha256,
+            fileName: correctedSigned.fileName,
+            mimeType: correctedSigned.mimeType,
+            sizeBytes: correctedSigned.sizeBytes,
+            storageKey: correctedSigned.storageKey,
+          },
+          weekStart: "2026-12-06",
+        })
+      );
+
+      const correctedBatch = await run(
+        decideWarBatch({
+          actor: base.adviser,
+          decision: "record",
+          recordedMinutes: {
+            [secondWeek.report.slug]: 600,
+          },
+          submissionIds: [secondWeek.report.slug],
+        })
+      );
+
+      const summary = await run(
+        readPlacementWorkSummary({
+          actor: student.actor,
+          placementId: placement.slug,
+        })
+      );
+
+      expect({
+        discrepancyBatch: discrepancyBatch.map((row) => row.status),
+        failedAtomic: failedAtomic.code,
+        statusesAfterDiscrepancy: statusesAfterDiscrepancy.map((row) => ({
+          feedback: row.reviewFeedback,
+          status: row.status,
+        })),
+        statusesAfterFailure: statusesAfterFailure.map((row) => row.status),
+        correctedBatch: correctedBatch.map((row) => row.status),
+        summaryOfficialMinutes: summary.credit.officialMinutes,
+      }).toStrictEqual({
+        discrepancyBatch: ["recorded", "returned"],
+        failedAtomic: "NOT_FOUND",
+        statusesAfterDiscrepancy: [
+          { feedback: null, status: "approved" },
+          {
+            feedback:
+              "The printed total does not match the recorded structured minutes.",
+            status: "needs_revision",
+          },
+        ],
+        statusesAfterFailure: ["submitted", "submitted"],
+        correctedBatch: ["recorded"],
         summaryOfficialMinutes: 1200,
       });
     });

@@ -8,7 +8,10 @@ import type {
   OjtRecordsValidationIssue,
   OjtRecordsValidationReason,
 } from "@catalyst-v2/core/ojt-records";
-import { minutesLabel } from "@catalyst-v2/core/ojt-records";
+import {
+  minutesLabel,
+  recordingBlockedMessage,
+} from "@catalyst-v2/core/ojt-records";
 import type {
   PlacementConflictReason,
   PlacementDatabaseReason,
@@ -617,25 +620,13 @@ const ojtRecordsConflictCopy: Record<
     context.status === "approved"
       ? "Your adviser already approved this report. Approved reports cannot be changed."
       : "This report is already waiting for adviser review. Your adviser returns it with feedback or approves it.",
-  recording_blocked: (context) => {
-    if (context.status === "placement_closed") {
-      return "This placement is closed. Work records are read-only.";
-    }
-
-    if (context.status === "placement_paused") {
-      return "This placement is paused. Work records are read-only until it resumes.";
-    }
-
-    if (context.status === "formal_hold") {
-      return "A formal hold covers this date. Choose an authorized duty date.";
-    }
-
-    if (context.status === "moa_coverage_missing") {
-      return "Your adviser must confirm valid notarized MOA coverage for this date before you can record work.";
-    }
-
-    return "You do not have permission for this action.";
-  },
+  recording_blocked: ({ status }) =>
+    status === "placement_closed" ||
+    status === "placement_paused" ||
+    status === "formal_hold" ||
+    status === "moa_coverage_missing"
+      ? recordingBlockedMessage(status)
+      : "You do not have permission for this action.",
   moa_coverage_invalid: () =>
     "The MOA coverage dates do not cover this placement start.",
   hold_not_found: () => "This hold was not found.",
@@ -697,6 +688,8 @@ const ojtRecordsDatabaseCopy: Record<OjtRecordsDatabaseReason, string> = {
   save_draft: "Could not save the draft.",
   save_journal_entry: "Could not save the journal entry.",
   save_note: "Could not save the note.",
+  release_credit: "Could not release placement credit.",
+  review_moa_proposal: "Could not save the MOA proposal decision.",
   save_report_decision: "Could not save the report decision.",
   save_report_draft: "Could not save the report draft.",
   save_time_record: "Could not save the time record.",

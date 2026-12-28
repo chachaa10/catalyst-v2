@@ -1,4 +1,9 @@
+import { requirementSubmissionModes } from "@core/shared/requirement-mode";
 import { Effect, Schema } from "effect";
+
+export const requirementSubmissionModeSchema = Schema.Literals(
+  requirementSubmissionModes
+);
 
 export const requirementSlugSchema = Schema.String.pipe(
   Schema.check(

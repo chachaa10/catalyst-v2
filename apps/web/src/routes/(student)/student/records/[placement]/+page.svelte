@@ -20,6 +20,7 @@
 	import OjtSignedFiles from "#lib/features/student/records/ojt-signed-files.svelte";
 	import OjtTimeRecordRow from "#lib/features/student/records/ojt-time-record-row.svelte";
 	import OjtWeeklyBreakdown from "#lib/features/student/records/ojt-weekly-breakdown.svelte";
+	import WorkRecordLinks from "#lib/features/student/records/work-record-links.svelte";
 	import PlacementHours from "#lib/features/student/placement/placement-hours.svelte";
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 
@@ -99,6 +100,7 @@
 
 		<OjtPlacementFacts {view} />
 		<PlacementHours hours={view.hours} />
+		<WorkRecordLinks placementSlug={view.placement.slug} />
 		<CompletionSummary
 			completion={view.completion}
 			statusKey={view.placement.statusKey}

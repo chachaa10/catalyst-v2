@@ -1,46 +1,46 @@
 import {
   decideWar,
   decideWarBatch,
-  listWarQueue,
+  decideWarBatchFormSchema,
+  decideWarSchema,
   reopenWar,
+  reopenWarFormSchema,
 } from "@catalyst-v2/core/ojt-records";
-import { fail } from "@sveltejs/kit";
+import { Schema } from "effect";
 
+import { formatAdviserDate } from "#lib/features/adviser/work-records.ts";
 import { loadRoleHome } from "#lib/features/role-home/role-home.server.ts";
+import { toManilaDateInput } from "#lib/ojt/manila.js";
+import {
+  failureOf,
+  formValuesOf,
+  targetOf,
+  warBatchLabels,
+  warDecideLabels,
+  warReopenLabels,
+} from "#lib/server/adviser/forms.server.ts";
+import { loadAdviserWarQueue } from "#lib/server/adviser/work-records.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { diagnose } from "#lib/server/error-message.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
 
-const textOf = (formData: FormData, name: string) => {
-  const value = formData.get(name);
+const weekLabelOf = (value: string) => {
+  const date = toManilaDateInput(value);
 
-  return value instanceof File || value === null ? "" : value.trim();
-};
+  if (date.length === 0) {
+    return "the reported week";
+  }
 
-const optionalTextOf = (formData: FormData, name: string) => {
-  const value = textOf(formData, name);
-
-  return value.length === 0 ? null : value;
-};
-
-const failureOf = (cause: unknown, action: string) => {
-  const failure = diagnose(cause);
-
-  return fail(failure.status ?? 400, {
-    action,
-    error: failure.message,
-  });
+  return `the week starting ${formatAdviserDate(date)}`;
 };
 
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "adviser");
-  const result = await runServerEffect(listWarQueue({ actor }));
+  const queue = await loadAdviserWarQueue(actor);
 
   return {
     account,
-    error: result.ok ? null : diagnose(result.error).message,
-    rows: result.ok ? result.value : [],
+    ...queue,
   };
 }) satisfies PageServerLoad;
 
@@ -48,89 +48,161 @@ export const actions = {
   decide: async ({ locals, request }) => {
     const { actor } = await loadRoleHome(locals.session, "adviser");
     const formData = await request.formData();
+    const target = targetOf(formData, "submissionId");
 
-    const decision =
-      textOf(formData, "decision") === "return" ? "return" : "record";
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(decideWarSchema, { errors: "all" })(
+        formValuesOf(formData)
+      )
+    );
 
-    const submissionId = textOf(formData, "submissionId");
-    const recordedRaw = textOf(formData, "recordedMinutes");
-
-    const recordedMinutes =
-      recordedRaw.length === 0 ? null : Number(recordedRaw);
+    if (!decoded.ok) {
+      return failureOf(decoded.error, "decide", warDecideLabels, target);
+    }
 
     const result = await runServerEffect(
       decideWar({
         actor,
-        decision,
-        reason: optionalTextOf(formData, "reason"),
-        recordedMinutes: decision === "record" ? recordedMinutes : null,
-        submissionId,
+        decision: decoded.value.decision,
+        ...(decoded.value.reason === undefined
+          ? undefined
+          : { reason: decoded.value.reason }),
+        ...(decoded.value.recordedMinutes === undefined
+          ? undefined
+          : { recordedMinutes: decoded.value.recordedMinutes }),
+        submissionId: decoded.value.submissionId,
       })
     );
 
     if (!result.ok) {
-      return failureOf(result.error, "decide");
+      return failureOf(result.error, "decide", warDecideLabels, target);
     }
 
-    const outcome =
-      decision === "return"
-        ? "returned"
-        : `recorded with ${result.value.recordedMinutes ?? 0} credited minutes`;
+    const report = result.value;
+
+    const message =
+      decoded.value.decision === "return"
+        ? `Returned the weekly report for ${report.studentName}, ${weekLabelOf(report.weekStart)}, for correction.`
+        : `Recorded the weekly report for ${report.studentName}, ${weekLabelOf(report.weekStart)}, with ${report.recordedMinutes ?? 0} credited minutes.`;
 
     return {
       action: "decide",
-      message: `Report ${submissionId} was ${outcome}.`,
+      details: [],
+      message,
+      target: report.id,
     };
   },
   decideBatch: async ({ locals, request }) => {
     const { actor } = await loadRoleHome(locals.session, "adviser");
     const formData = await request.formData();
-
-    const decision =
-      textOf(formData, "decision") === "return" ? "return" : "record";
+    const values = formValuesOf(formData);
 
     const submissionIds = formData
       .getAll("submissionIds")
       .filter((value): value is string => typeof value === "string");
 
+    const recordedMinutes = Object.fromEntries(
+      Object.entries(values)
+        .filter(([key]) => key.startsWith("recordedMinutes_"))
+        .map(([key, value]) => [key.slice("recordedMinutes_".length), value])
+    );
+
+    const raw = {
+      ...Object.fromEntries(
+        Object.entries(values).filter(
+          ([key]) => !key.startsWith("recordedMinutes_")
+        )
+      ),
+      ...(Object.keys(recordedMinutes).length > 0
+        ? { recordedMinutes }
+        : undefined),
+      submissionIds,
+    };
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(decideWarBatchFormSchema, { errors: "all" })(
+        raw
+      )
+    );
+
+    if (!decoded.ok) {
+      return failureOf(decoded.error, "decideBatch", warBatchLabels);
+    }
+
     const result = await runServerEffect(
       decideWarBatch({
         actor,
-        decision,
-        reason: optionalTextOf(formData, "reason"),
-        submissionIds,
+        decision: decoded.value.decision,
+        ...(decoded.value.reason === undefined
+          ? undefined
+          : { reason: decoded.value.reason }),
+        ...(decoded.value.recordedMinutes === undefined
+          ? undefined
+          : { recordedMinutes: decoded.value.recordedMinutes }),
+        submissionIds: decoded.value.submissionIds,
       })
     );
 
     if (!result.ok) {
-      return failureOf(result.error, "decideBatch");
+      return failureOf(result.error, "decideBatch", warBatchLabels);
     }
+
+    const recorded = result.value.filter(
+      (report) => report.status === "recorded"
+    ).length;
+
+    const returned = result.value.filter(
+      (report) => report.status === "returned"
+    ).length;
+
+    const details = result.value
+      .filter((report) => report.status === "returned")
+      .map(
+        (report) =>
+          `${report.studentName}, ${weekLabelOf(report.weekStart)}: returned for correction${report.returnReason === null || report.returnReason.length === 0 ? "" : ` — ${report.returnReason}`}`
+      );
 
     return {
       action: "decideBatch",
-      message: `${result.value.length} report${result.value.length === 1 ? "" : "s"} ${decision === "return" ? "returned" : "recorded"}.`,
+      details,
+      message: `Reviewed ${result.value.length} weekly report${result.value.length === 1 ? "" : "s"}: ${recorded} recorded and ${returned} returned for correction.`,
+      target: "",
     };
   },
   reopen: async ({ locals, request }) => {
     const { actor } = await loadRoleHome(locals.session, "adviser");
     const formData = await request.formData();
-    const submissionId = textOf(formData, "submissionId");
+    const target = targetOf(formData, "submissionId");
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(reopenWarFormSchema, { errors: "all" })(
+        formValuesOf(formData)
+      )
+    );
+
+    if (!decoded.ok) {
+      return failureOf(decoded.error, "reopen", warReopenLabels, target);
+    }
 
     const result = await runServerEffect(
       reopenWar({
         actor,
-        reason: textOf(formData, "reason"),
-        submissionId,
+        reason: decoded.value.reason,
+        submissionId: decoded.value.submissionId,
       })
     );
 
     if (!result.ok) {
-      return failureOf(result.error, "reopen");
+      return failureOf(result.error, "reopen", warReopenLabels, target);
     }
+
+    const report = result.value;
 
     return {
       action: "reopen",
-      message: `Report ${submissionId} was reopened with a new draft revision.`,
+      details: [],
+      message: `Reopened the weekly report for ${report.studentName}, ${weekLabelOf(report.weekStart)}. A new draft revision is open for the student to update and sign again.`,
+      target: report.id,
     };
   },
 } satisfies Actions;

@@ -1,100 +1,90 @@
-import { defaultDailyLimitMinutes } from "./time-record";
+import { Schema } from "effect";
 
-export const requirementSubmissionModes = [
-  "physical",
-  "digital",
-  "both",
-  "either",
-] as const;
+export {
+  modeAllowsDigital,
+  modeAllowsPhysical,
+  modeRequiresDigital,
+  modeRequiresPhysical,
+  requirementSubmissionModeLabels,
+  requirementSubmissionModeOf,
+  requirementSubmissionModes,
+  submissionRequirementSatisfied,
+} from "@core/shared/requirement-mode";
 
-export type RequirementSubmissionMode =
-  (typeof requirementSubmissionModes)[number];
+export type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
 
-export const requirementSubmissionModeLabels: Record<
-  RequirementSubmissionMode,
-  string
-> = {
-  both: "Physical and digital",
-  digital: "Digital only",
-  either: "Physical or digital",
-  physical: "Physical only",
-};
-
-export const requirementSubmissionModeOf = (value: string | null | undefined) =>
-  requirementSubmissionModes.find((mode) => mode === value) ?? "digital";
-
-export const modeRequiresDigital = (mode: RequirementSubmissionMode) =>
-  mode === "digital" || mode === "both" || mode === "either";
-
-export const modeRequiresPhysical = (mode: RequirementSubmissionMode) =>
-  mode === "physical" || mode === "both";
-
-export const modeAllowsDigital = (mode: RequirementSubmissionMode) =>
-  mode !== "physical";
-
-export const modeAllowsPhysical = (mode: RequirementSubmissionMode) =>
-  mode !== "digital";
-
-export const submissionRequirementSatisfied = (input: {
-  digitalApproved: boolean;
-  mode: RequirementSubmissionMode;
-  physicalReceived: boolean;
-}) => {
-  if (input.mode === "physical") {
-    return input.physicalReceived;
-  }
-
-  if (input.mode === "digital") {
-    return input.digitalApproved;
-  }
-
-  if (input.mode === "both") {
-    return input.digitalApproved && input.physicalReceived;
-  }
-
-  return input.digitalApproved || input.physicalReceived;
-};
+export interface MoaCoverageScope {
+  readonly programId?: string | null | undefined;
+  readonly workplace?: string | null | undefined;
+}
 
 export interface MoaCoverageFact {
   readonly agreementReference: string | null;
   readonly coveredFrom: string;
+  readonly coveredProgramId: string | null;
   readonly coveredUntil: string | null;
+  readonly coveredWorkplace: string | null;
   readonly isActive: boolean;
   readonly notarized: boolean;
   readonly slug: string;
 }
 
-export const moaCoverageValidOn = (coverage: MoaCoverageFact, date: string) =>
+const coveredScopeMatches = (
+  coveredValue: string | null | undefined,
+  scopeValue: string | null | undefined
+) =>
+  scopeValue === undefined ||
+  coveredValue === null ||
+  coveredValue === undefined ||
+  coveredValue === scopeValue;
+
+const moaScopeMatches = (
+  coverage: MoaCoverageFact,
+  scope: MoaCoverageScope | undefined
+) =>
+  scope === undefined ||
+  (coveredScopeMatches(coverage.coveredProgramId, scope.programId) &&
+    coveredScopeMatches(coverage.coveredWorkplace, scope.workplace));
+
+export const moaCoverageValidOn = (
+  coverage: MoaCoverageFact,
+  date: string,
+  scope?: MoaCoverageScope
+) =>
   coverage.isActive &&
   coverage.notarized &&
   coverage.coveredFrom <= date &&
-  (coverage.coveredUntil === null || date <= coverage.coveredUntil);
+  (coverage.coveredUntil === null || date <= coverage.coveredUntil) &&
+  moaScopeMatches(coverage, scope);
 
 export const moaCoveredAtPlacementStart = (input: {
   coverages: readonly MoaCoverageFact[];
   officialStartDate: string | null;
+  scope?: MoaCoverageScope | undefined;
 }) =>
   input.officialStartDate !== null &&
   input.coverages.some((coverage) =>
-    moaCoverageValidOn(coverage, input.officialStartDate ?? "")
+    moaCoverageValidOn(coverage, input.officialStartDate ?? "", input.scope)
   );
 
 export const moaRecordingAllowedOn = (input: {
   coverages: readonly MoaCoverageFact[];
   date: string;
   officialStartDate: string | null;
+  scope?: MoaCoverageScope | undefined;
 }) => {
   if (
     moaCoveredAtPlacementStart({
       coverages: input.coverages,
       officialStartDate: input.officialStartDate,
+      scope: input.scope,
     })
   ) {
     return true;
   }
 
   return input.coverages.some((coverage) =>
-    moaCoverageValidOn(coverage, input.date)
+    moaCoverageValidOn(coverage, input.date, input.scope)
   );
 };
 
@@ -116,13 +106,13 @@ export const placementHeldOn = (
   );
 
 export type RecordingBlockedReason =
-  | "no_placement"
   | "placement_closed"
   | "placement_paused"
   | "formal_hold"
   | "moa_coverage_missing";
 
-const blockedReasonOf = (reason: RecordingBlockedReason) => reason;
+export const placementIsClosed = (status: string) =>
+  status === "completed" || status === "cancelled" || status === "terminated";
 
 export const recordingBlockedReason = (input: {
   coverages: readonly MoaCoverageFact[];
@@ -130,35 +120,29 @@ export const recordingBlockedReason = (input: {
   holds: readonly PlacementHoldFact[];
   officialStartDate: string | null;
   placementStatus: string;
+  scope?: MoaCoverageScope | undefined;
 }) => {
-  if (
-    input.placementStatus === "completed" ||
-    input.placementStatus === "cancelled" ||
-    input.placementStatus === "terminated"
-  ) {
-    return blockedReasonOf("placement_closed");
+  if (placementIsClosed(input.placementStatus)) {
+    return "placement_closed" satisfies RecordingBlockedReason;
   }
 
   if (input.placementStatus === "inactive") {
-    return blockedReasonOf("placement_paused");
+    return "placement_paused" satisfies RecordingBlockedReason;
   }
 
   if (placementHeldOn(input.holds, input.date)) {
-    return blockedReasonOf("formal_hold");
+    return "formal_hold" satisfies RecordingBlockedReason;
   }
 
-  const legacyActive =
-    input.placementStatus === "active" && input.coverages.length === 0;
-
   if (
-    !legacyActive &&
     !moaRecordingAllowedOn({
       coverages: input.coverages,
       date: input.date,
       officialStartDate: input.officialStartDate,
+      scope: input.scope,
     })
   ) {
-    return blockedReasonOf("moa_coverage_missing");
+    return "moa_coverage_missing" satisfies RecordingBlockedReason;
   }
 
   return null;
@@ -177,11 +161,7 @@ export const recordingBlockedMessage = (reason: RecordingBlockedReason) => {
     return "A formal hold covers this date. Choose an authorized duty date.";
   }
 
-  if (reason === "moa_coverage_missing") {
-    return "Your adviser must confirm valid notarized MOA coverage for this date before you can record work.";
-  }
-
-  return "You do not have an active placement yet.";
+  return "Your adviser must confirm valid notarized MOA coverage for this date before you can record work.";
 };
 
 export interface PlacementCreditTimeFact {
@@ -199,10 +179,11 @@ export interface OvertimeAuthorizationFact {
 }
 
 export interface PlacementCreditFacts {
-  readonly approvedTotalMinutes?: number;
   readonly carryOverMinutes: number;
   readonly creditCeilingMinutes: number | null;
+  readonly dailyLimitMinutes: number;
   readonly initialRequirementsCleared: boolean;
+  readonly moaCoverageConfirmed: boolean;
   readonly overtimeAuthorizations: readonly OvertimeAuthorizationFact[];
   readonly pefThresholdMinutes: number | null;
   readonly targetMinutes: number | null;
@@ -353,10 +334,6 @@ export const computePlacementCredit = (input: PlacementCreditFacts) => {
     0
   );
 
-  if (input.approvedTotalMinutes !== undefined) {
-    return computeLegacyCredit(input, actualRenderedMinutes);
-  }
-
   const approvedByDate = new Map<string, number>();
 
   for (const record of approved) {
@@ -372,8 +349,8 @@ export const computePlacementCredit = (input: PlacementCreditFacts) => {
   const excessByDate = new Map<string, number>();
 
   for (const [date, minutes] of approvedByDate) {
-    regularApprovedMinutes += Math.min(minutes, defaultDailyLimitMinutes);
-    const excess = Math.max(0, minutes - defaultDailyLimitMinutes);
+    regularApprovedMinutes += Math.min(minutes, input.dailyLimitMinutes);
+    const excess = Math.max(0, minutes - input.dailyLimitMinutes);
 
     if (excess > 0) {
       excessByDate.set(date, excess);
@@ -413,23 +390,6 @@ export const computePlacementCredit = (input: PlacementCreditFacts) => {
   });
 };
 
-const computeLegacyCredit = (
-  input: PlacementCreditFacts,
-  actualRenderedMinutes: number
-) => {
-  const approvedRenderedMinutes = Math.max(0, input.approvedTotalMinutes ?? 0);
-
-  return finishSummary(input, {
-    actualRenderedMinutes,
-    approvedOvertimeMinutes: 0,
-    approvedRenderedMinutes,
-    authorizedOvertimeMinutes: 0,
-    deniedOvertimeMinutes: 0,
-    pendingOvertimeMinutes: 0,
-    regularApprovedMinutes: approvedRenderedMinutes,
-  });
-};
-
 const finishSummary = (
   input: PlacementCreditFacts,
   parts: {
@@ -452,9 +412,10 @@ const finishSummary = (
     input.creditCeilingMinutes ?? Number.POSITIVE_INFINITY
   );
 
-  const officialMinutes = input.initialRequirementsCleared
-    ? Math.max(0, capped)
-    : 0;
+  const creditEligible =
+    input.initialRequirementsCleared && input.moaCoverageConfirmed;
+
+  const officialMinutes = creditEligible ? Math.max(0, capped) : 0;
 
   const remainingMinutes =
     input.targetMinutes === null
@@ -476,9 +437,7 @@ const finishSummary = (
     approvedOvertimeMinutes: parts.approvedOvertimeMinutes,
     approvedRenderedMinutes: parts.approvedRenderedMinutes,
     authorizedOvertimeMinutes: parts.authorizedOvertimeMinutes,
-    creditWithheldMinutes: input.initialRequirementsCleared
-      ? 0
-      : Math.max(0, capped),
+    creditWithheldMinutes: creditEligible ? 0 : Math.max(0, capped),
     deniedOvertimeMinutes: parts.deniedOvertimeMinutes,
     excessOverTargetMinutes,
     officialMinutes,
@@ -494,3 +453,11 @@ const finishSummary = (
 
   return summary;
 };
+
+export const moaProposalKindSchema = Schema.Literals([
+  "revision",
+  "company_terms",
+]);
+
+export const moaProposalDecisionSchema = Schema.Literals(["approve", "reject"]);
+export const overtimeDecisionSchema = Schema.Literals(["approve", "deny"]);

@@ -12,6 +12,7 @@ import type { RecordedEvents } from "@core/modules/ojt-records/application/ports
 import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import type {
   WarRepositoryContract,
+  WarStructuredSnapshot,
   WarSubmitInput,
   WarSubmitResult,
 } from "@core/modules/ojt-records/application/ports/war-repository";
@@ -29,6 +30,7 @@ import {
   decodeWarDayStatusesJson,
   warStatusEditable,
 } from "@core/modules/ojt-records/domain/war-report";
+import type { WarDayStatusMap } from "@core/modules/ojt-records/domain/war-report";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -44,7 +46,9 @@ import {
   warJournalRowSchema,
   warPlacementRecordSchema,
   warReportRecordSchema,
+  warTemplateRowSchema,
   warTimeRecordRowSchema,
+  warVersionLookupRowSchema,
 } from "./ojt-records-row-schemas";
 import { asOjtRecordsError } from "./persistence-errors";
 import { assertRecordingAllowedOnDates } from "./work-record-guards";
@@ -306,6 +310,8 @@ const ownedPlacementFor = async (
       id: true,
       officialCompletionDate: true,
       officialStartDate: true,
+      programId: true,
+      sectionId: true,
       slug: true,
       status: true,
       studentId: true,
@@ -352,7 +358,82 @@ const activePlacementFor = async (
   return placementResult;
 };
 
-const timeRecordRowOf = (rowInput: {
+export const assignedWarTemplateId = async (
+  tx: TransactionClient,
+  placement: { programId: bigint; sectionId: bigint | null }
+) => {
+  const rows = await tx.requirementTemplate.findMany({
+    orderBy: [{ versionNo: "desc" }],
+    select: {
+      id: true,
+      requirement: {
+        select: { scopeProgramId: true, scopeSectionId: true },
+      },
+      versionNo: true,
+    },
+    where: {
+      requirement: {
+        OR: [
+          ...(placement.sectionId === null
+            ? []
+            : [{ scopeSectionId: placement.sectionId }]),
+          {
+            scopeProgramId: placement.programId,
+            scopeSectionId: null,
+          },
+          { scopeProgramId: null, scopeSectionId: null },
+        ],
+        slug: { startsWith: "weekly-accomplishment-report" },
+        status: "active",
+      },
+    },
+  });
+
+  const decoded = Result.all(
+    rows.map((row) => decodeRowResult(warTemplateRowSchema, row))
+  );
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const scopeScore = (row: {
+    requirement: {
+      scopeProgramId: bigint | null;
+      scopeSectionId: bigint | null;
+    };
+  }) => {
+    if (
+      row.requirement.scopeSectionId !== null &&
+      row.requirement.scopeSectionId === placement.sectionId
+    ) {
+      return 3;
+    }
+
+    if (
+      row.requirement.scopeProgramId !== null &&
+      row.requirement.scopeProgramId === placement.programId
+    ) {
+      return 2;
+    }
+
+    return 1;
+  };
+
+  const [best] = decoded.success.toSorted((left, right) => {
+    const score = scopeScore(right) - scopeScore(left);
+
+    if (score !== 0) {
+      return score;
+    }
+
+    return right.versionNo - left.versionNo;
+  });
+
+  return Result.succeed<bigint | null>(best?.id ?? null);
+};
+
+export const timeRecordRowOf = (rowInput: {
   breakMinutes: number;
   renderedMinutes: number | null;
   slug: string;
@@ -450,6 +531,65 @@ const submissionRevisionFor = async (
   return (submitted ? Math.max(1, priorSubmits) : priorSubmits) + 1;
 };
 
+const jsonDayStatuses = (statuses: WarDayStatusMap | null | undefined) => {
+  if (statuses === null || statuses === undefined) {
+    return null;
+  }
+
+  const value: Record<string, string> = {};
+
+  for (const [date, status] of Object.entries(statuses)) {
+    if (status !== undefined && status !== null) {
+      value[date] = status;
+    }
+  }
+
+  return value;
+};
+
+const jsonStructuredSnapshot = (
+  snapshot: WarStructuredSnapshot | null | undefined
+) => {
+  if (snapshot === null || snapshot === undefined) {
+    return null;
+  }
+
+  const accomplishments: Record<string, string> = {};
+
+  for (const [date, text] of Object.entries(snapshot.accomplishments)) {
+    accomplishments[date] = text;
+  }
+
+  const value: Prisma.InputJsonObject = {
+    accomplishments,
+    contentHash: snapshot.contentHash,
+    dayStatuses: jsonDayStatuses(snapshot.dayStatuses) ?? {},
+    days: snapshot.days.map((day) => ({
+      breakMinutes: day.breakMinutes,
+      date: day.date,
+      netMinutes: day.netMinutes,
+      records: day.records.map((record) => ({
+        breakMinutes: record.breakMinutes,
+        renderedMinutes: record.renderedMinutes,
+        slug: record.slug,
+        status: record.status,
+        timeIn: record.timeIn,
+        timeOut: record.timeOut,
+      })),
+      statuses: [...day.statuses],
+      timeIn: day.timeIn,
+      timeOut: day.timeOut,
+      worked: day.worked,
+    })),
+    placementId: snapshot.placementId,
+    studentId: snapshot.studentId,
+    weekEnd: snapshot.weekEnd,
+    weekStart: snapshot.weekStart,
+  };
+
+  return value;
+};
+
 const saveSubmittedReport = async (
   tx: TransactionClient,
   input: WarSubmitInput,
@@ -461,38 +601,249 @@ const saveSubmittedReport = async (
   weekStartDate: Date,
   weekEndDate: Date
 ) => {
+  const dayStatuses = jsonDayStatuses(input.dayStatuses);
+
   const savedRow =
     existingId === null
       ? await tx.weeklyReport.create({
-          data: {
+          data: buildCreatedReport({
+            actorId,
+            createdFileId,
+            dayStatuses,
+            input,
+            now,
             placementId,
-            slug: randomUUID(),
-            status: "submitted",
-            studentId: actorId,
-            submittedAt: now,
-            summary: input.summary,
-            supportingFileId: createdFileId,
             weekEndDate,
             weekStartDate,
-          },
+          }),
           select: reportSelect,
         })
       : await tx.weeklyReport.update({
-          data: {
-            reviewFeedback: null,
-            reviewedAt: null,
-            reviewedById: null,
-            status: "submitted",
-            submittedAt: now,
-            summary: input.summary,
-            supportingFileId: createdFileId,
+          data: buildUpdatedReport({
+            createdFileId,
+            dayStatuses,
+            input,
+            now,
             weekEndDate,
-          },
+          }),
           select: reportSelect,
           where: { id: existingId },
         });
 
   return decodeRowResult(warReportRecordSchema, savedRow);
+};
+
+const buildCreatedReport = (input: {
+  actorId: bigint;
+  createdFileId: bigint;
+  dayStatuses: Prisma.InputJsonObject | Record<string, string> | null;
+  input: WarSubmitInput;
+  now: Date;
+  placementId: bigint;
+  weekEndDate: Date;
+  weekStartDate: Date;
+}) => {
+  const data: Prisma.WeeklyReportUncheckedCreateInput = {
+    placementId: input.placementId,
+    slug: randomUUID(),
+    status: "submitted",
+    studentId: input.actorId,
+    submittedAt: input.now,
+    summary: input.input.summary,
+    supportingFileId: input.createdFileId,
+    weekEndDate: input.weekEndDate,
+    weekStartDate: input.weekStartDate,
+  };
+
+  if (input.dayStatuses !== null) {
+    data.dayStatuses = input.dayStatuses;
+  }
+
+  return data;
+};
+
+const buildUpdatedReport = (input: {
+  createdFileId: bigint;
+  dayStatuses: Prisma.InputJsonObject | Record<string, string> | null;
+  input: WarSubmitInput;
+  now: Date;
+  weekEndDate: Date;
+}) => {
+  const data: Prisma.WeeklyReportUncheckedUpdateInput = {
+    reviewFeedback: null,
+    reviewedAt: null,
+    reviewedById: null,
+    status: "submitted",
+    submittedAt: input.now,
+    summary: input.input.summary,
+    supportingFileId: input.createdFileId,
+    weekEndDate: input.weekEndDate,
+  };
+
+  if (input.dayStatuses !== null) {
+    data.dayStatuses = input.dayStatuses;
+  }
+
+  return data;
+};
+
+export const latestWarVersionFor = async (
+  tx: TransactionClient,
+  reportId: bigint | null
+) => {
+  if (reportId === null) {
+    return Result.succeed(null);
+  }
+
+  const row = await tx.weeklyReportVersion.findFirst({
+    orderBy: { revision: "desc" },
+    select: {
+      contentSha256: true,
+      file: { select: { checksumSha256: true } },
+      id: true,
+      revision: true,
+    },
+    where: { reportId },
+  });
+
+  return row === null
+    ? Result.succeed(null)
+    : decodeRowResult(warVersionLookupRowSchema, row);
+};
+
+const revisionFor = async (
+  tx: TransactionClient,
+  input: {
+    existing: {
+      readonly slug: string;
+      readonly submittedAt: Date | null;
+    } | null;
+    latestVersion: { readonly revision: number } | null;
+    unchangedContent: boolean;
+  }
+) => {
+  if (input.latestVersion === null) {
+    return await submissionRevisionFor(tx, input.existing);
+  }
+
+  return input.unchangedContent
+    ? input.latestVersion.revision
+    : input.latestVersion.revision + 1;
+};
+
+export const freshSignatureRequired = (input: {
+  inputChecksum: string;
+  latestVersion: {
+    readonly file: { readonly checksumSha256: string | null };
+  } | null;
+  unchangedContent: boolean;
+}) =>
+  input.latestVersion !== null &&
+  !input.unchangedContent &&
+  input.latestVersion.file.checksumSha256 !== null &&
+  input.latestVersion.file.checksumSha256 === input.inputChecksum;
+
+export const saveWarVersion = async (
+  tx: TransactionClient,
+  input: {
+    actorId: bigint;
+    createdFileId: bigint;
+    latestVersion: { readonly id: bigint } | null;
+    now: Date;
+    requirementTemplateId: bigint | null;
+    revision: number;
+    savedReportId: bigint;
+    submit: Pick<
+      WarSubmitInput,
+      "contentHash" | "dayStatuses" | "structuredSnapshot" | "summary"
+    >;
+    unchangedContent: boolean;
+  }
+) => {
+  if (input.unchangedContent && input.latestVersion !== null) {
+    await tx.weeklyReportVersion.update({
+      data: {
+        fileId: input.createdFileId,
+        submittedAt: input.now,
+      },
+      where: { id: input.latestVersion.id },
+    });
+
+    return;
+  }
+
+  const data: Prisma.WeeklyReportVersionUncheckedCreateInput = {
+    contentSha256: input.submit.contentHash,
+    fileId: input.createdFileId,
+    reportId: input.savedReportId,
+    requirementTemplateId: input.requirementTemplateId,
+    revision: input.revision,
+    slug: randomUUID(),
+    submittedAt: input.now,
+    submittedById: input.actorId,
+    summary: input.submit.summary,
+  };
+
+  const dayStatuses = jsonDayStatuses(input.submit.dayStatuses);
+
+  if (dayStatuses !== null) {
+    data.dayStatuses = dayStatuses;
+  }
+
+  const snapshot = jsonStructuredSnapshot(input.submit.structuredSnapshot);
+
+  if (snapshot !== null) {
+    data.structuredSnapshot = snapshot;
+  }
+
+  await tx.weeklyReportVersion.create({ data });
+};
+
+const recordWarSubmitAudits = (
+  events: RecordedEvents,
+  input: {
+    actorId: string;
+    checksumSha256: string;
+    contentHash: string;
+    createdFileSlug: string;
+    fileName: string;
+    revision: number;
+    savedSlug: string;
+    sizeBytes: number;
+    unchangedContent: boolean;
+  }
+) => {
+  events.audits.push(
+    {
+      action: "document.upload",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        sizeBytes: input.sizeBytes,
+        type: "weekly_report",
+      },
+      outcome: "done",
+      targetId: input.createdFileSlug,
+      targetType: "file",
+    },
+    {
+      action: "weekly_report.submit",
+      actorId: input.actorId,
+      actorRole: "student",
+      metadata: {
+        checksumSha256: input.checksumSha256,
+        contentHash: input.contentHash,
+        fileName: input.fileName,
+        fileDocumentId: input.createdFileSlug,
+        revision: input.revision,
+        sizeBytes: input.sizeBytes,
+        unchangedContent: input.unchangedContent,
+      },
+      outcome: "done",
+      targetId: input.savedSlug,
+      targetType: "weekly_report",
+    }
+  );
 };
 
 const saveDraftImpl = async (
@@ -644,7 +995,6 @@ const submitReportImpl = async (
   }
 
   const placement = placementResult.success;
-
   const weekStartDate = dateOnlyToUtc(input.weekStart);
   const weekEndDate = dateOnlyToUtc(input.weekEnd);
 
@@ -657,11 +1007,13 @@ const submitReportImpl = async (
     },
   });
 
+  const recordedDates =
+    weekTimeRows.length > 0
+      ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
+      : [input.weekStart];
+
   await assertRecordingAllowedOnDates(tx, {
-    dates:
-      weekTimeRows.length > 0
-        ? weekTimeRows.map((row) => utcToDateOnly(row.workDate))
-        : [input.weekStart],
+    dates: recordedDates,
     placementId: placement.id,
   });
 
@@ -692,32 +1044,46 @@ const submitReportImpl = async (
     });
   }
 
-  const createdFileRow = await tx.file.create({
-    data: {
-      checksumSha256: input.checksumSha256,
-      mimeType: input.mimeType,
-      originalFilename: input.fileName,
-      scanStatus: "pending",
-      sizeBytes: BigInt(input.sizeBytes),
-      slug: randomUUID(),
-      storageKey: input.storageKey,
-      uploadedById: actorId,
-      visibility: "private",
-    },
-    select: fileSelect,
-  });
-
-  const createdFileResult = decodeRowResult(
-    warFileRecordSchema,
-    createdFileRow
+  const latestVersionResult = await latestWarVersionFor(
+    tx,
+    existingRow?.id ?? null
   );
+
+  if (Result.isFailure(latestVersionResult)) {
+    return Result.fail(latestVersionResult.failure);
+  }
+
+  const latestVersion = latestVersionResult.success;
+
+  const unchangedContent =
+    latestVersion !== null && latestVersion.contentSha256 === input.contentHash;
+
+  if (
+    freshSignatureRequired({
+      inputChecksum: input.checksumSha256,
+      latestVersion,
+      unchangedContent,
+    })
+  ) {
+    throw validationError("hash_mismatch");
+  }
+
+  const templateResult = await assignedWarTemplateId(tx, placement);
+
+  if (Result.isFailure(templateResult)) {
+    return Result.fail(templateResult.failure);
+  }
+
+  const createdFileResult = await createSignedFile(tx, {
+    actorId,
+    input,
+  });
 
   if (Result.isFailure(createdFileResult)) {
     return Result.fail(createdFileResult.failure);
   }
 
   const createdFile = createdFileResult.success;
-
   const previousFileResult = fileRefOf(existing?.supportingFile);
 
   if (Result.isFailure(previousFileResult)) {
@@ -725,8 +1091,15 @@ const submitReportImpl = async (
   }
 
   const previousFile = previousFileResult.success;
-  const revision = await submissionRevisionFor(tx, existing);
+
+  const revision = await revisionFor(tx, {
+    existing,
+    latestVersion,
+    unchangedContent,
+  });
+
   const existingId = existing?.id ?? null;
+
   const now = new Date();
 
   const savedResult = await saveSubmittedReport(
@@ -747,67 +1120,73 @@ const submitReportImpl = async (
 
   const saved = savedResult.success;
 
-  await tx.weeklyReportVersion.create({
-    data: {
-      contentSha256: input.contentHash,
-      fileId: createdFile.id,
-      reportId: saved.id,
-      revision,
-      slug: randomUUID(),
-      submittedAt: now,
-      submittedById: actorId,
-      summary: input.summary,
-    },
+  await saveWarVersion(tx, {
+    actorId,
+    createdFileId: createdFile.id,
+    latestVersion,
+    now,
+    requirementTemplateId: templateResult.success,
+    revision,
+    savedReportId: saved.id,
+    submit: input,
+    unchangedContent,
   });
 
-  events.audits.push(
-    {
-      action: "document.upload",
-      actorId: input.actorId,
-      actorRole: "student",
-      metadata: {
-        sizeBytes: input.sizeBytes,
-        type: "weekly_report",
-      },
-      outcome: "done",
-      targetId: createdFile.slug,
-      targetType: "file",
-    },
-    {
-      action: "weekly_report.submit",
-      actorId: input.actorId,
-      actorRole: "student",
-      metadata: {
-        checksumSha256: input.checksumSha256,
-        contentHash: input.contentHash,
-        fileName: input.fileName,
-        fileDocumentId: createdFile.slug,
-        revision,
-        sizeBytes: input.sizeBytes,
-      },
-      outcome: "done",
-      targetId: saved.slug,
-      targetType: "weekly_report",
-    }
-  );
+  recordWarSubmitAudits(events, {
+    actorId: input.actorId,
+    checksumSha256: input.checksumSha256,
+    contentHash: input.contentHash,
+    createdFileSlug: createdFile.slug,
+    fileName: input.fileName,
+    revision,
+    savedSlug: saved.slug,
+    sizeBytes: input.sizeBytes,
+    unchangedContent,
+  });
 
-  return Result.map(
-    reportOf(saved),
-    (report) =>
-      ({
-        auditEvents: events.audits,
-        created: existing === null,
-        file: {
-          checksumSha256: createdFile.checksumSha256,
-          documentId: createdFile.slug,
-          fileName: createdFile.originalFilename,
-          sizeBytes: Number(createdFile.sizeBytes),
-        },
-        previousFile,
-        report,
-        revision,
-      }) satisfies WarSubmitResult
-  );
+  return Result.map(reportOf(saved), (report) => {
+    const outcome: WarSubmitResult = {
+      auditEvents: events.audits,
+      created: existing === null,
+      file: {
+        checksumSha256: createdFile.checksumSha256,
+        documentId: createdFile.slug,
+        fileName: createdFile.originalFilename,
+        sizeBytes: Number(createdFile.sizeBytes),
+      },
+      previousFile,
+      report,
+      revision,
+      unchangedContent,
+    };
+
+    return outcome;
+  });
+};
+
+const createSignedFile = async (
+  tx: TransactionClient,
+  input: {
+    actorId: bigint;
+    input: WarSubmitInput;
+  }
+) => {
+  const row = await tx.file.create({
+    data: {
+      checksumSha256: input.input.checksumSha256,
+      mimeType: input.input.mimeType,
+      originalFilename: input.input.fileName,
+      scanStatus: "pending",
+      sizeBytes: BigInt(input.input.sizeBytes),
+      slug: randomUUID(),
+      storageKey: input.input.storageKey,
+      uploadedById: input.actorId,
+      visibility: "private",
+    },
+    select: fileSelect,
+  });
+
+  return decodeRowResult(warFileRecordSchema, row);
 };
 
 const buildPrismaWarRepository = (db: Database) => {
