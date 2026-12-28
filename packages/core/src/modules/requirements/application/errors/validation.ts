@@ -25,13 +25,16 @@ export type RequirementsValidationReason =
   | "folder_nothing_to_submit"
   | "folder_revision_file_missing"
   | "notes_too_long"
+  | "review_reason_too_short"
   | "revision_file_required"
+  | "submission_mode_invalid"
   | "student_record_missing"
   | "student_record_not_found"
   | "template_version_invalid";
 
 export interface RequirementsValidationFields {
   readonly allowedFormatsLabel?: string | undefined;
+  readonly field?: string | undefined;
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
   readonly reasons?: readonly RequirementBlockedReason[] | undefined;
@@ -41,6 +44,7 @@ export class RequirementsValidationError extends Data.TaggedError(
   "RequirementsValidationError"
 )<{
   readonly allowedFormatsLabel?: string | undefined;
+  readonly field?: string | undefined;
   readonly fileProblem?: RequirementFileProblemKind | undefined;
   readonly label?: string | undefined;
   readonly reason: RequirementsValidationReason;
@@ -54,6 +58,7 @@ export const requirementsValidationError = (
 ) =>
   new RequirementsValidationError({
     allowedFormatsLabel: fields.allowedFormatsLabel,
+    field: fields.field,
     fileProblem: fields.fileProblem,
     label: fields.label,
     reason,

@@ -66,6 +66,10 @@ Use Philippine calendar days and integer minutes. Under the original locked poli
 4. Offer checking when recorded work reaches 25,800 minutes. Only official credit at that threshold unlocks the PEF. Do not delay a valid evaluated scan until 29,160. Require remaining evidence and explicit Adviser completion at or above 29,160.
 5. At 450 rendered and 390 official, show 96 hours remaining for credit and 40 until PEF eligibility. Label pending, withheld and excluded time separately. Do not assume all 60 hours are pending review.
 
+## Phase 6 implementation evidence
+
+The [deployment and work-records integration suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verifies the Phase 6 forms, notarized MOA coverage, requirement modes, Sunday–Saturday attendance, rest rules, signed WAR versions, Week 1 deployment, batch review, formal holds, one-time credit release, overtime authorization, ceilings, reconciled summaries, external isolation and rollover continuity. The findings above remain background for later phases.
+
 ## Policy backlog
 
 Audit D13 preserves unlocked steps, signatures and scores after a correction. Recalculate hours and block premature completion. Revised Week 1 dates and in-progress submission-mode changes remain open. Company ID remains required. Completed records stay closed. These items do not authorize new workflows.

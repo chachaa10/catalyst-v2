@@ -2,6 +2,7 @@ import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { ClearanceEvidenceKind } from "@core/modules/placements/placements.public";
 import type { RequirementsError } from "@core/modules/requirements/application/requirements-errors";
 import type {
+  RequirementSubmissionMode,
   RequirementTemplateFileFact,
   RequirementUploadFileFact,
   StudentRequirementsFacts,
@@ -35,7 +36,9 @@ export interface SaveRequirementDraftRecordInput {
 export interface SaveRequirementDraftRecordResult {
   auditEvents: readonly AuditInput[];
   fileName: string;
+  requirementTemplateId: string | null;
   submissionSlug: string;
+  templateVersionNo: number | null;
   versionNo: number;
 }
 
@@ -50,7 +53,9 @@ export interface SubmitRequirementRecordInput {
 export interface SubmitRequirementRecordResult {
   auditEvents: readonly AuditInput[];
   fileName: string;
+  requirementTemplateId: string | null;
   submissionSlug: string;
+  templateVersionNo: number | null;
   versionNo: number;
 }
 
@@ -108,6 +113,79 @@ export interface FolderDraftRow {
   savedAt: string;
 }
 
+export interface UpdateRequirementModeInput {
+  actorId: string;
+  actorRole: string;
+  mode: RequirementSubmissionMode;
+  now: Date;
+  requirementSlug: string;
+}
+
+export interface UpdateRequirementModeResult {
+  auditEvents: readonly AuditInput[];
+  mode: RequirementSubmissionMode;
+  requirementSlug: string;
+}
+
+export interface RecordPhysicalReceiptInput {
+  actorId: string;
+  actorRole: string;
+  note: string | null;
+  now: Date;
+  placementSlug: string;
+  requirementSlug: string;
+}
+
+export interface RecordPhysicalReceiptResult {
+  auditEvents: readonly AuditInput[];
+  physicalReceivedAt: string;
+  placementSlug: string;
+  requirementName: string;
+  status: string;
+  studentEmail: string;
+  studentId: string;
+  submissionSlug: string;
+}
+
+export interface ReviewRequirementInput {
+  actorId: string;
+  actorRole: string;
+  decision: "approve" | "return";
+  now: Date;
+  placementSlug: string;
+  reason: string;
+  requirementSlug: string;
+}
+
+export interface ReviewRequirementResult {
+  auditEvents: readonly AuditInput[];
+  placementSlug: string;
+  requirementName: string;
+  status: string;
+  studentEmail: string;
+  studentId: string;
+  submissionSlug: string;
+}
+
+export interface InitialRequirementsClearanceInput {
+  readonly placementId: string;
+  readonly programId: string;
+  readonly sectionId: string | null;
+  readonly studentId: string;
+  readonly termId: string | null;
+  readonly yearLevel: number | null;
+}
+
+export interface AdviserRequirementsContext {
+  readonly placement: {
+    readonly companyName: string;
+    readonly placementSlug: string;
+    readonly status: string;
+    readonly studentName: string;
+  };
+  readonly facts: StudentRequirementsFacts;
+}
+
 export interface FolderDraftFiles {
   companyAcceptance: string | null;
   memorandum: string | null;
@@ -131,6 +209,13 @@ export interface RequirementsRepositoryContract {
     requirementSlug: string;
     versionNo: number;
   }) => RepositoryEffect<RequirementTemplateFileFact | null>;
+  readonly readAdviserRequirements: (input: {
+    actorId: string;
+    placementSlug: string;
+  }) => RepositoryEffect<AdviserRequirementsContext | null>;
+  readonly readInitialRequirementsClearance: (
+    input: readonly InitialRequirementsClearanceInput[]
+  ) => RepositoryEffect<readonly boolean[]>;
   readonly readFolderClearanceState: (input: {
     actor: Actor;
   }) => RepositoryEffect<FolderClearanceState | null>;
@@ -159,9 +244,18 @@ export interface RequirementsRepositoryContract {
   readonly submitFolder: (
     input: SubmitRequirementFolderRecordInput
   ) => RepositoryEffect<SubmitRequirementFolderRecordResult>;
+  readonly recordPhysicalReceipt: (
+    input: RecordPhysicalReceiptInput
+  ) => RepositoryEffect<RecordPhysicalReceiptResult>;
+  readonly reviewRequirement: (
+    input: ReviewRequirementInput
+  ) => RepositoryEffect<ReviewRequirementResult>;
   readonly submitRequirement: (
     input: SubmitRequirementRecordInput
   ) => RepositoryEffect<SubmitRequirementRecordResult>;
+  readonly updateRequirementMode: (
+    input: UpdateRequirementModeInput
+  ) => RepositoryEffect<UpdateRequirementModeResult>;
 }
 
 export class StudentRequirementsRepository extends Context.Service<

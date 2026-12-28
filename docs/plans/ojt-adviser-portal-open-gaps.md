@@ -53,9 +53,13 @@ Static inspection of main at db587bc8 with local planning edits. See the [first-
 - Verify MOA ownership, private journals, external placement isolation, confidential evaluations, formal hold restrictions and individual student notifications.
 - Keep school decisions on official targets, evidence, signature policy, confidentiality, retention and outage procedures distinct from implementation defects.
 
+## Phase 6 implementation update
+
+The [deployment and work-records integration suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verifies assigned Adviser review of MOA coverage, the five initial requirements under four submission modes, Week 1 deployment, individual time record review, formal holds, overtime authorization and ceilings, summary reconciliation and signed WAR versions. New [placement workspace](../../apps/web/src/routes/(adviser)/adviser/placements), [weekly report queue](../../apps/web/src/routes/(adviser)/adviser/war) and [school forms](../../apps/web/src/routes/(adviser)/adviser/templates) routes expose the actions. The findings above remain background for other rounds.
+
 ## BSIS verification backlog
 
-Trace overtime authorization by date, weekly rest flags, repeated credit release, PEF signature marking, score edits, audience filters and softbound receipt against the [acceptance checks](ojt-adviser-portal-wbs.md#bsis-acceptance-checks). Keep policy exceptions in the [policy backlog](bsis-ojt-cross-role-draft.md#policy-backlog).
+Trace remaining PEF signature marking, score edits, audience filters and softbound receipt against the [acceptance checks](ojt-adviser-portal-wbs.md#bsis-acceptance-checks). The Phase 6 checks for overtime authorization by date, weekly rest flags, repeated credit release and summaries pass in the [deployment and work-records suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts). Keep policy exceptions in the [policy backlog](bsis-ojt-cross-role-draft.md#policy-backlog).
 
 ## Communication and report checks
 

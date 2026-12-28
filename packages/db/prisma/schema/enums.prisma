@@ -130,8 +130,8 @@ enum JobStatus {
 }
 
 enum JobType {
-  posting_deadline @map("posting_deadline")
-  offer_reminder   @map("offer_reminder")
+  posting_deadline       @map("posting_deadline")
+  offer_reminder         @map("offer_reminder")
   email_notification     @map("email_notification")
   file_scan              @map("file_scan")
   export_generation      @map("export_generation")
@@ -181,13 +181,13 @@ enum OfferExtensionStatus {
 }
 
 enum ParticipantRole {
-  requester       @map("requester")
-  reviewer        @map("reviewer")
-  adviser         @map("adviser")
+  requester              @map("requester")
+  reviewer               @map("reviewer")
+  adviser                @map("adviser")
   company_representative @map("company_representative")
-  student         @map("student")
-  auditor @map("auditor")
-  admin           @map("admin")
+  student                @map("student")
+  auditor                @map("auditor")
+  admin                  @map("admin")
 }
 
 enum PlacementRequestStatus {
@@ -352,11 +352,11 @@ enum TimeRecordStatus {
 }
 
 enum UserRole {
-  admin           @map("admin")
-  auditor @map("auditor")
+  admin                  @map("admin")
+  auditor                @map("auditor")
   company_representative @map("company_representative")
-  student         @map("student")
-  adviser         @map("adviser")
+  student                @map("student")
+  adviser                @map("adviser")
 }
 
 enum UserStatus {
@@ -413,4 +413,38 @@ enum InterviewCancellationKind {
   takedown          @map("takedown")
   vacancy           @map("vacancy")
   representative    @map("representative")
+}
+
+enum RequirementSubmissionMode {
+  physical @map("physical")
+  digital  @map("digital")
+  both     @map("both")
+  either   @map("either")
+}
+
+enum PlacementHoldSource {
+  school  @map("school")
+  company @map("company")
+}
+
+enum PlacementHoldStatus {
+  active   @map("active")
+  released @map("released")
+}
+
+enum OvertimeAuthorizationStatus {
+  pending  @map("pending")
+  approved @map("approved")
+  denied   @map("denied")
+}
+
+enum MoaProposalKind {
+  revision      @map("revision")
+  company_terms @map("company_terms")
+}
+
+enum MoaProposalStatus {
+  submitted @map("submitted")
+  approved  @map("approved")
+  rejected  @map("rejected")
 }

@@ -1,8 +1,10 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   isOjtTemplateKind,
+  isOjtTemplateVariant,
   openOjtTemplate,
 } from "@catalyst-v2/core/placements";
+import type { OjtTemplateVariant } from "@catalyst-v2/core/placements";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { diagnose } from "#lib/server/error-message.server.ts";
@@ -21,7 +23,11 @@ export type TemplateDownloadResult =
       status: 404 | 409 | 503;
     };
 
-export const openTemplateDownload = async (actor: Actor, kind: string) => {
+export const openTemplateDownload = async (
+  actor: Actor,
+  kind: string,
+  rawVariant?: string | null
+) => {
   if (!isOjtTemplateKind(kind)) {
     return {
       message: "Template not found.",
@@ -30,7 +36,28 @@ export const openTemplateDownload = async (actor: Actor, kind: string) => {
     } satisfies TemplateDownloadResult;
   }
 
-  const result = await runServerEffect(openOjtTemplate({ actor, kind }));
+  const rawValue = rawVariant?.trim() ?? "";
+  let variant: OjtTemplateVariant | null = null;
+
+  if (rawValue.length > 0) {
+    if (!isOjtTemplateVariant(rawValue)) {
+      return {
+        message: "Template not found.",
+        ok: false,
+        status: 404,
+      } satisfies TemplateDownloadResult;
+    }
+
+    variant = rawValue;
+  }
+
+  const input = {
+    actor,
+    kind,
+    ...(variant === null ? undefined : { variant }),
+  };
+
+  const result = await runServerEffect(openOjtTemplate(input));
 
   if (result.ok) {
     return {

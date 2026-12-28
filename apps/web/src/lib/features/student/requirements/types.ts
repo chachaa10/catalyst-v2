@@ -61,6 +61,7 @@ export interface RequirementApprovedVersionView {
 
 export interface RequirementListItemView {
   deadline: string | null;
+  submissionMode: "physical" | "digital" | "both" | "either";
   hasTemplate: boolean;
   instructions: string | null;
   isRequired: boolean;
@@ -78,7 +79,9 @@ export interface RequirementListItemView {
 export type InitialFolderKind =
   | "company_acceptance"
   | "memorandum_of_agreement"
-  | "statement_of_co_responsibility";
+  | "statement_of_co_responsibility"
+  | "valid_ids"
+  | "certificate_of_matriculation";
 
 export interface InitialFolderItemView {
   feedback: string | null;
@@ -137,6 +140,9 @@ export interface RequirementDetailView {
   maxSizeLabel: string;
   name: string;
   nextAction: RequirementNextAction | null;
+  physicalReceivedAt: string | null;
+  physicalReceivedByName: string | null;
+  physicalReceivedNote: string | null;
   placement: {
     companyName: string;
     slug: string;
@@ -148,6 +154,7 @@ export interface RequirementDetailView {
   stage: RequirementStage;
   stageLabel: string;
   status: string | null;
+  submissionMode: "physical" | "digital" | "both" | "either";
   statusKey: RequirementStatusKey;
   statusLabel: string;
   submittedAt: string | null;

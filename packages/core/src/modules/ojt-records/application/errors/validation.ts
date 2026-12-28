@@ -2,6 +2,7 @@ import { Data } from "effect";
 
 export type OjtRecordsValidationReason =
   | "file_choose_again"
+  | "file_infected_scan"
   | "file_not_owned"
   | "future_date_invalid"
   | "hash_mismatch"
@@ -71,7 +72,17 @@ export type OjtRecordsValidationReason =
   | "war_week_invalid_submit"
   | "war_week_outside_authorized"
   | "war_week_start_required"
-  | "war_week_total_too_large";
+  | "war_week_total_too_large"
+  | "moa_covered_from_required"
+  | "moa_covered_until_before_from"
+  | "moa_notarized_required"
+  | "moa_reference_or_document_required"
+  | "hold_dates_invalid"
+  | "hold_reason_too_short"
+  | "overtime_dates_invalid"
+  | "overtime_limit_invalid"
+  | "overtime_reason_too_short"
+  | "overtime_document_required";
 
 export interface OjtRecordsValidationIssue {
   readonly field?: string | undefined;

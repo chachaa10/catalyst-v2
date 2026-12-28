@@ -11,6 +11,7 @@ import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect } from "effect";
 
 import { authorizeRequirements } from "./authorize";
+import { withPlacementCredit } from "./placement-credit";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 import {
   requirementsForbiddenError,
@@ -33,9 +34,12 @@ export const listStudentRequirements = Effect.fn(
 
   const repository = yield* StudentRequirementsRepository;
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
@@ -65,9 +69,12 @@ export const readStudentRequirement = Effect.fn(
 
   const repository = yield* StudentRequirementsRepository;
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const now = input.now ?? (yield* DateTime.nowAsDate);
 

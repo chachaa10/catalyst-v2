@@ -1,4 +1,7 @@
-import { hoursGate } from "@core/modules/ojt-records/ojt-records.public";
+import {
+  hoursGate,
+  readWorkCreditSummary,
+} from "@core/modules/ojt-records/ojt-records.public";
 import {
   redactDraftText,
   redactWarWeeks,
@@ -51,7 +54,22 @@ export const readStudentPlacement = Effect.fn(
     return yield* notFoundError("student_no_placement");
   }
 
-  return placement satisfies StudentPlacementView;
+  const credit = yield* readWorkCreditSummary({
+    actor: input.actor,
+    placementId: placement.id,
+  });
+
+  return {
+    ...placement,
+    hours: {
+      ...placement.hours,
+      recordedMinutes: credit.officialMinutes,
+    },
+    pefBlockedReason: credit.pefUnlocked
+      ? null
+      : "The evaluation form opens when official credited hours reach the locked PEF threshold.",
+    pefOpen: credit.pefUnlocked,
+  } satisfies StudentPlacementView;
 });
 
 export const readSectionContexts = Effect.fn("placements.readSectionContexts")(

@@ -81,7 +81,7 @@
 				</div>
 				<Separator />
 				<ul class="divide-y divide-border">
-					{#each view.templates as template (template.kind)}
+					{#each view.templates as template (template.kind + ":" + (template.variant ?? "default"))}
 						<TemplateRow {template} />
 					{/each}
 				</ul>

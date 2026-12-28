@@ -57,7 +57,7 @@ type ReasonCopy = (facts: RequirementBlockedReasonFacts) => string;
 const requirementReasonCopy = new Map<string, ReasonCopy>([
   [
     "folder_all_ready",
-    () => "All three initial documents are already submitted or approved.",
+    () => "All required initial documents are already submitted or approved.",
   ],
   [
     "folder_placement_closed",

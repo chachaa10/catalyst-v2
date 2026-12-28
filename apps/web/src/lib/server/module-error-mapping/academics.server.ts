@@ -263,12 +263,14 @@ const requirementValidationCopy: Record<
   folder_file_choose_again: "Choose the file again.",
   folder_file_not_owned: "Each file must belong to you.",
   folder_nothing_to_submit:
-    "All three initial documents are already submitted or approved.",
+    "All required initial documents are already submitted or approved.",
   notes_too_long: "Keep the submission notes to 1000 characters or fewer.",
+  review_reason_too_short: "Write a review reason with 5 characters or more.",
   revision_file_required:
     "Upload the corrected file before you submit the revision.",
   student_record_missing: "The student record is missing.",
   student_record_not_found: "The student record was not found.",
+  submission_mode_invalid: "Choose a valid requirement submission mode.",
   template_version_invalid: "Choose a valid template version.",
 };
 
@@ -441,6 +443,7 @@ const requirementsDatabaseCopy: Record<RequirementsDatabaseReason, string> = {
   read_template: "Could not read the requirement template.",
   read_upload_file: "Could not read the uploaded file.",
   remove_draft: "Could not remove the draft.",
+  review_requirement: "Could not save the requirement review.",
   save_draft: "Could not save the draft.",
   submit_folder: "Could not submit the folder.",
   submit_requirement: "Could not submit the requirement.",

@@ -1,5 +1,9 @@
 import type { OjtRecordsError } from "@core/modules/ojt-records/application/ojt-records-errors";
-import type { WarTimeRecordFact } from "@core/modules/ojt-records/domain/war-report";
+import type {
+  WarDayStatusMap,
+  WarReportStatus,
+  WarTimeRecordFact,
+} from "@core/modules/ojt-records/domain/war-report";
 import { Context } from "effect";
 import type { Effect } from "effect";
 
@@ -35,12 +39,13 @@ export interface WarFileRef {
 
 export interface WarReportRecord {
   readonly createdAt: string;
+  readonly dayStatuses: WarDayStatusMap | null;
   readonly id: string;
   readonly reviewFeedback: string | null;
   readonly reviewedAt: string | null;
   readonly reviewedByName: string | null;
   readonly slug: string;
-  readonly status: string;
+  readonly status: WarReportStatus;
   readonly submittedAt: string | null;
   readonly summary: string;
   readonly supportingFile: WarFileRef | null;
@@ -77,6 +82,7 @@ export type WarTimeRecordRow = WarTimeRecordFact;
 export interface WarSaveDraftInput {
   readonly actorId: string;
   readonly changedDates: readonly string[];
+  readonly dayStatuses?: string | null;
   readonly placementId: string;
   readonly summary: string;
   readonly weekEnd: string;
@@ -88,15 +94,46 @@ export interface WarSaveDraftResult extends RecordedAuditEvents {
   readonly report: WarReportRecord;
 }
 
+export interface WarStructuredSnapshotDay {
+  readonly breakMinutes: number;
+  readonly date: string;
+  readonly netMinutes: number;
+  readonly records: readonly {
+    readonly breakMinutes: number;
+    readonly renderedMinutes: number;
+    readonly slug: string;
+    readonly status: string;
+    readonly timeIn: string;
+    readonly timeOut: string;
+  }[];
+  readonly statuses: readonly string[];
+  readonly timeIn: string | null;
+  readonly timeOut: string | null;
+  readonly worked: boolean;
+}
+
+export interface WarStructuredSnapshot {
+  readonly accomplishments: Readonly<Record<string, string>>;
+  readonly contentHash: string;
+  readonly dayStatuses: WarDayStatusMap;
+  readonly days: readonly WarStructuredSnapshotDay[];
+  readonly placementId: string;
+  readonly studentId: string;
+  readonly weekEnd: string;
+  readonly weekStart: string;
+}
+
 export interface WarSubmitInput {
   readonly actorId: string;
   readonly checksumSha256: string;
   readonly contentHash: string;
+  readonly dayStatuses?: WarDayStatusMap | null;
   readonly fileName: string;
   readonly mimeType: string;
   readonly placementId: string;
   readonly sizeBytes: number;
   readonly storageKey: string;
+  readonly structuredSnapshot?: WarStructuredSnapshot | null;
   readonly summary: string;
   readonly weekEnd: string;
   readonly weekStart: string;
@@ -108,6 +145,7 @@ export interface WarSubmitResult extends RecordedAuditEvents {
   readonly previousFile: WarFileRef | null;
   readonly report: WarReportRecord;
   readonly revision: number;
+  readonly unchangedContent: boolean;
 }
 
 export interface WarRepositoryContract {

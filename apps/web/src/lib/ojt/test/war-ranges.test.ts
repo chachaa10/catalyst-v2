@@ -39,9 +39,9 @@ const draft = (
   reportId: "",
   supervisorContact: "0917 000 0000",
   supervisorName: "Maria Cruz",
-  weekEnd: "2026-01-18",
+  weekEnd: "2026-01-17",
   weekNumber: 1,
-  weekStart: "2026-01-12",
+  weekStart: "2026-01-11",
   ...overrides,
 });
 

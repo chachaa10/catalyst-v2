@@ -8,7 +8,10 @@ import type {
   OjtRecordsValidationIssue,
   OjtRecordsValidationReason,
 } from "@catalyst-v2/core/ojt-records";
-import { minutesLabel } from "@catalyst-v2/core/ojt-records";
+import {
+  minutesLabel,
+  recordingBlockedMessage,
+} from "@catalyst-v2/core/ojt-records";
 import type {
   PlacementConflictReason,
   PlacementDatabaseReason,
@@ -405,7 +408,25 @@ type OjtRecordsValidationCopy = Record<
 
 const ojtRecordsValidationCopy: OjtRecordsValidationCopy = {
   file_choose_again: () => "Choose the file again.",
+  file_infected_scan: () =>
+    "The file failed the safety scan. Upload another file.",
   file_not_owned: () => "Each file must belong to you.",
+  hold_dates_invalid: () =>
+    "Enter a valid hold start date and an optional end date after it.",
+  hold_reason_too_short: () => "Write a hold reason with 5 characters or more.",
+  moa_covered_from_required: () => "Enter the date the MOA coverage starts.",
+  moa_covered_until_before_from: () =>
+    "The MOA coverage end date must fall on or after the start date.",
+  moa_notarized_required: () => "Notarized MOA coverage requires notarization.",
+  moa_reference_or_document_required: () =>
+    "Link an agreement reference or upload the signed notarized MOA.",
+  overtime_dates_invalid: () =>
+    "Enter a valid overtime start date and an optional end date after it.",
+  overtime_document_required: () => "Upload the signed overtime letter.",
+  overtime_limit_invalid: () =>
+    "Enter a whole-minute overtime limit greater than zero.",
+  overtime_reason_too_short: () =>
+    "Write a reason with 5 characters or more when denying overtime.",
   future_date_invalid: () =>
     "Future dates are not allowed. Use today or an earlier date.",
   hash_mismatch: () => "The file hash does not match the signed report.",
@@ -599,6 +620,23 @@ const ojtRecordsConflictCopy: Record<
     context.status === "approved"
       ? "Your adviser already approved this report. Approved reports cannot be changed."
       : "This report is already waiting for adviser review. Your adviser returns it with feedback or approves it.",
+  recording_blocked: ({ status }) =>
+    status === "placement_closed" ||
+    status === "placement_paused" ||
+    status === "formal_hold" ||
+    status === "moa_coverage_missing"
+      ? recordingBlockedMessage(status)
+      : "You do not have permission for this action.",
+  moa_coverage_invalid: () =>
+    "The MOA coverage dates do not cover this placement start.",
+  hold_not_found: () => "This hold was not found.",
+  hold_already_released: () => "This hold was already released.",
+  overtime_not_pending: () => "This overtime letter already has a decision.",
+  summary_not_allowed: () => "You do not have permission to read this summary.",
+  war_printed_total_mismatch: () =>
+    "The printed total does not match the recorded structured minutes. Return the report for correction.",
+  war_rest_day_required: () =>
+    "A full week needs a day off or no-duty day. Add the rest marker or an Adviser resolution.",
   gated_progress: (context) => {
     const base =
       context.gate === "hours_target_missing"
@@ -650,12 +688,23 @@ const ojtRecordsDatabaseCopy: Record<OjtRecordsDatabaseReason, string> = {
   save_draft: "Could not save the draft.",
   save_journal_entry: "Could not save the journal entry.",
   save_note: "Could not save the note.",
+  release_credit: "Could not release placement credit.",
+  review_moa_proposal: "Could not save the MOA proposal decision.",
   save_report_decision: "Could not save the report decision.",
   save_report_draft: "Could not save the report draft.",
   save_time_record: "Could not save the time record.",
   submit_report: "Could not submit the report.",
   submit_signed_report: "Could not submit the signed report.",
   submit_time_record: "Could not submit the time record.",
+  confirm_moa_coverage: "Could not save the MOA coverage.",
+  create_hold: "Could not record the hold.",
+  create_moa_coverage: "Could not save the MOA coverage.",
+  create_overtime_authorization: "Could not submit the overtime letter.",
+  decide_overtime: "Could not save the overtime decision.",
+  decide_overtime_authorization: "Could not save the overtime decision.",
+  read_work_records: "Could not read the work records.",
+  release_hold: "Could not release the hold.",
+  submit_overtime: "Could not submit the overtime letter.",
 };
 
 interface OjtProblem {

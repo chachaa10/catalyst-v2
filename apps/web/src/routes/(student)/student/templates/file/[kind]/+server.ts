@@ -6,9 +6,14 @@ import { openTemplateDownload } from "#lib/server/student/templates/download.ser
 
 import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   const actor = await requireStudent(locals);
-  const outcome = await openTemplateDownload(actor, params.kind);
+
+  const outcome = await openTemplateDownload(
+    actor,
+    params.kind,
+    url.searchParams.get("variant")
+  );
 
   if (!outcome.ok) {
     error(outcome.status, outcome.message);

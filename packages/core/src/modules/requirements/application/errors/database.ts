@@ -10,6 +10,7 @@ export type RequirementsDatabaseReason =
   | "read_template"
   | "read_upload_file"
   | "remove_draft"
+  | "review_requirement"
   | "save_draft"
   | "submit_folder"
   | "submit_requirement";

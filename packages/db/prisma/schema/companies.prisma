@@ -2,38 +2,38 @@
 // Every model maps to its finalized DBML table; every column maps via @map.
 
 model Company {
-  id                 BigInt        @id @default(autoincrement()) @map("id")
-  slug               String        @unique @map("slug") @db.VarChar(160)
-  institutionId      BigInt        @map("institution_id")
-  registeredName     String        @map("registered_name") @db.VarChar(255)
-  industry           String        @map("industry") @db.VarChar(100)
-  description        String?       @map("description") @db.Text
-  address            String        @map("address") @db.Text
-  contactEmail       String        @map("contact_email") @db.VarChar(254)
-  contactPhone       String        @map("contact_phone") @db.VarChar(30)
-  website            String?       @map("website") @db.VarChar(255)
-  registrationNumber String?       @map("registration_number") @db.VarChar(100)
-  logoFileId         BigInt?       @map("logo_file_id")
-  employerUserId     BigInt?       @map("employer_user_id")
-  mergedIntoId       BigInt?       @map("merged_into_id")
-  source             CompanySource @map("source")
-  submittedById      BigInt?       @map("submitted_by_id")
-  status             CompanyStatus @default(draft) @map("status")
-  statusReason       String?       @map("status_reason") @db.Text
-  verifiedById       BigInt?       @map("verified_by_id")
-  assignedManagerId  BigInt?       @map("assigned_manager_id")
-  verifiedAt         DateTime?     @map("verified_at") @db.Timestamptz(6)
-  suspendedAt        DateTime?     @map("suspended_at") @db.Timestamptz(6)
-  vacantAt           DateTime?     @map("vacant_at") @db.Timestamptz(6)
-  vacancyReason      String?       @map("vacancy_reason") @db.Text
-  archivedAt         DateTime?     @map("archived_at") @db.Timestamptz(6)
-  archivedById       BigInt?       @map("archived_by_id")
-  archiveReason      String?       @map("archive_reason") @db.Text
+  id                 BigInt         @id @default(autoincrement()) @map("id")
+  slug               String         @unique @map("slug") @db.VarChar(160)
+  institutionId      BigInt         @map("institution_id")
+  registeredName     String         @map("registered_name") @db.VarChar(255)
+  industry           String         @map("industry") @db.VarChar(100)
+  description        String?        @map("description") @db.Text
+  address            String         @map("address") @db.Text
+  contactEmail       String         @map("contact_email") @db.VarChar(254)
+  contactPhone       String         @map("contact_phone") @db.VarChar(30)
+  website            String?        @map("website") @db.VarChar(255)
+  registrationNumber String?        @map("registration_number") @db.VarChar(100)
+  logoFileId         BigInt?        @map("logo_file_id")
+  employerUserId     BigInt?        @map("employer_user_id")
+  mergedIntoId       BigInt?        @map("merged_into_id")
+  source             CompanySource  @map("source")
+  submittedById      BigInt?        @map("submitted_by_id")
+  status             CompanyStatus  @default(draft) @map("status")
+  statusReason       String?        @map("status_reason") @db.Text
+  verifiedById       BigInt?        @map("verified_by_id")
+  assignedManagerId  BigInt?        @map("assigned_manager_id")
+  verifiedAt         DateTime?      @map("verified_at") @db.Timestamptz(6)
+  suspendedAt        DateTime?      @map("suspended_at") @db.Timestamptz(6)
+  vacantAt           DateTime?      @map("vacant_at") @db.Timestamptz(6)
+  vacancyReason      String?        @map("vacancy_reason") @db.Text
+  archivedAt         DateTime?      @map("archived_at") @db.Timestamptz(6)
+  archivedById       BigInt?        @map("archived_by_id")
+  archiveReason      String?        @map("archive_reason") @db.Text
   archivedFromStatus CompanyStatus? @map("archived_from_status")
-  restorationPending Boolean       @default(false) @map("restoration_pending")
-  recordVersion      Int           @default(1) @map("record_version")
-  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  restorationPending Boolean        @default(false) @map("restoration_pending")
+  recordVersion      Int            @default(1) @map("record_version")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   institution                Institution                 @relation("Company_institution_id", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   logoFile                   File?                       @relation("Company_logo_file_id", fields: [logoFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -50,8 +50,10 @@ model Company {
   companyChangeRequests      CompanyChangeRequest[]      @relation("CompanyChangeRequest_company_id")
   postings                   Posting[]                   @relation("Posting_company_id")
   externalPlacementRequests  ExternalPlacementRequest[]  @relation("ExternalPlacementRequest_company_id")
-  evidenceObligations         EvidenceObligation[]         @relation("EvidenceObligation_company_id")
+  evidenceObligations        EvidenceObligation[]        @relation("EvidenceObligation_company_id")
   placements                 Placement[]                 @relation("Placement_company_id")
+  placementMoaCoverages      PlacementMoaCoverage[]      @relation("PlacementMoaCoverage_company_id")
+  moaSharedAgreements        MoaSharedAgreement[]        @relation("MoaSharedAgreement_company_id")
   companyComplaints          CompanyComplaint[]          @relation("CompanyComplaint_company_id")
   mergedCompanies            Company[]                   @relation("Company_merged_into_id")
 

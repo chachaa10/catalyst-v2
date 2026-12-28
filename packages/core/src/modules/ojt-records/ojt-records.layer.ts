@@ -5,11 +5,13 @@ import { OjtRecordsRepository } from "./application/ports/ojt-records-repository
 import { RecordsWorkflowRepository } from "./application/ports/records-workflow-repository";
 import { TimeRecordRepository } from "./application/ports/time-record-repository";
 import { WarRepository } from "./application/ports/war-repository";
+import { WorkRecordsRepository } from "./application/ports/work-records-repository";
 import { createPrismaJournalRepository } from "./persistence/prisma-journal-repository";
 import { createPrismaOjtRecordsRepository } from "./persistence/prisma-ojt-records-repository";
 import { createPrismaRecordsWorkflowRepository } from "./persistence/prisma-records-workflow-repository";
 import { createPrismaTimeRecordRepository } from "./persistence/prisma-time-record-repository";
 import { createPrismaWarRepository } from "./persistence/prisma-war-repository";
+import { createPrismaWorkRecordsRepository } from "./persistence/prisma-work-records-repository";
 
 const JournalRepositoryLive = Layer.succeed(
   JournalRepository,
@@ -35,8 +37,10 @@ const TimeRecordRepositoryLive = Layer.succeed(
       const source = createPrismaTimeRecordRepository();
 
       const repository: Parameters<typeof TimeRecordRepository.of>[0] = {
+        listPlacementRecords: (input) => source.listPlacementRecords(input),
         listWeek: (input) => source.listWeek(input),
         readContext: (input) => source.readContext(input),
+        reviewRecord: (input) => source.reviewRecord(input),
         saveRecord: (input) => source.saveRecord(input),
         submitRecord: (input) => source.submitRecord(input),
         voidRecord: (input) => source.voidRecord(input),
@@ -103,6 +107,7 @@ const RecordsWorkflowRepositoryLive = Layer.succeed(
         listNarratives: (input) => source.listNarratives(input),
         listWarQueue: (input) => source.listWarQueue(input),
         listWarReports: (input) => source.listWarReports(input),
+        reopenWar: (input) => source.reopenWar(input),
         saveJournalEntry: (input) => source.saveJournalEntry(input),
         saveWarDraft: (input) => source.saveWarDraft(input),
         submitNarrative: (input) => source.submitNarrative(input),
@@ -114,10 +119,16 @@ const RecordsWorkflowRepositoryLive = Layer.succeed(
   )
 );
 
+const WorkRecordsRepositoryLive = Layer.succeed(
+  WorkRecordsRepository,
+  WorkRecordsRepository.of(createPrismaWorkRecordsRepository())
+);
+
 export const OjtRecordsLayer = Layer.mergeAll(
   JournalRepositoryLive,
   TimeRecordRepositoryLive,
   WarRepositoryLive,
   OjtRecordsRepositoryLive,
-  RecordsWorkflowRepositoryLive
+  RecordsWorkflowRepositoryLive,
+  WorkRecordsRepositoryLive
 );

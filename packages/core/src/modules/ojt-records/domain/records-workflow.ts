@@ -1,3 +1,7 @@
+import { startOfWeek } from "./time-calendar";
+
+export { endOfWeek, startOfWeek } from "./time-calendar";
+
 export interface WarDayInput {
   accomplishments: string;
   netMinutes: number;
@@ -19,19 +23,6 @@ export const weekNumberFor = (startsAt: Date, weekStart: Date) =>
         (7 * 86_400_000)
     ) + 1
   );
-
-export const startOfWeek = (date: Date) => {
-  const day = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
-  );
-
-  const weekday = (day.getUTCDay() + 6) % 7;
-
-  return new Date(day.getTime() - weekday * 86_400_000);
-};
-
-export const endOfWeek = (weekStart: Date) =>
-  new Date(weekStart.getTime() + 6 * 86_400_000);
 
 const warDecision = ["record", "return"] as const;
 

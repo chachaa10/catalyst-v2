@@ -17,6 +17,7 @@ import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Option, Schema } from "effect";
 
 import { authorizeRequirements } from "./authorize";
+import { withPlacementCredit } from "./placement-credit";
 import { StudentRequirementsRepository } from "./ports/requirements-repository";
 import { recordRequirementAudits } from "./requirement-events";
 import type {
@@ -71,13 +72,17 @@ const lockedError = (
   }
 
   if (detail.statusKey === "not_yet_available") {
-    if (hours.targetMinutes === null) {
+    const targetMinutes =
+      detail.lockedReason?.facts.targetMinutes ?? hours.targetMinutes;
+
+    if (targetMinutes === null) {
       return requirementsConflictError("hours_target_missing");
     }
 
     return requirementsConflictError("hours_gate_locked", {
-      approvedMinutes: hours.officialMinutes,
-      targetMinutes: hours.targetMinutes,
+      approvedMinutes:
+        detail.lockedReason?.facts.officialMinutes ?? hours.officialMinutes,
+      targetMinutes,
     });
   }
 
@@ -226,15 +231,20 @@ export const saveRequirementDraft = Effect.fn(
   const notes = (input.notes ?? "").trim();
 
   if (notes.length > 1000) {
-    return yield* requirementsValidationError("notes_too_long");
+    return yield* requirementsValidationError("notes_too_long", {
+      field: "notes",
+    });
   }
 
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const detail = buildRequirementDetail({
     facts,
@@ -308,12 +318,22 @@ export const saveRequirementDraft = Effect.fn(
   const statusKey: RequirementStatusKey =
     detail.statusKey === "needs_revision" ? "needs_revision" : "draft";
 
-  return {
+  const savedResult = {
     fileName: saved.fileName,
     slug: detail.slug,
     statusKey,
     statusLabel: requirementStatusLabels[statusKey],
     versionNo: saved.versionNo,
+  };
+
+  if (saved.requirementTemplateId === null) {
+    return savedResult;
+  }
+
+  return {
+    ...savedResult,
+    requirementTemplateId: saved.requirementTemplateId,
+    templateVersionNo: saved.templateVersionNo,
   };
 });
 
@@ -393,13 +413,23 @@ export const submitRequirement = Effect.fn("requirements.submitRequirement")(
       })
     );
 
-    return {
+    const submittedResult = {
       fileName: submitted.fileName,
       isRevision: detail.statusKey === "needs_revision",
       slug: detail.slug,
       statusLabel: requirementStatusLabels.submitted,
       submittedAt: now.toISOString(),
       versionNo: submitted.versionNo,
+    };
+
+    if (submitted.requirementTemplateId === null) {
+      return submittedResult;
+    }
+
+    return {
+      ...submittedResult,
+      requirementTemplateId: submitted.requirementTemplateId,
+      templateVersionNo: submitted.templateVersionNo,
     };
   }
 );
@@ -418,9 +448,12 @@ export const submitRequirementFolder = Effect.fn(
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const view = buildRequirementsList({
     facts,
@@ -578,9 +611,12 @@ export const removeRequirementDraft = Effect.fn(
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const detail = buildRequirementDetail({
     facts,
@@ -655,7 +691,9 @@ export const openRequirementTemplate = Effect.fn(
   yield* studentOnly(input.actor);
 
   if (!Number.isInteger(input.versionNo) || input.versionNo < 1) {
-    return yield* requirementsValidationError("template_version_invalid");
+    return yield* requirementsValidationError("template_version_invalid", {
+      field: "version",
+    });
   }
 
   const requirementSlug = input.requirementSlug.trim();
@@ -667,9 +705,12 @@ export const openRequirementTemplate = Effect.fn(
   const repository = yield* StudentRequirementsRepository;
   const now = input.now ?? (yield* DateTime.nowAsDate);
 
-  const facts = yield* repository.readStudentRequirements({
-    userId: input.actor.userId,
-  });
+  const facts = yield* withPlacementCredit(
+    input.actor,
+    yield* repository.readStudentRequirements({
+      userId: input.actor.userId,
+    })
+  );
 
   const detail = buildRequirementDetail({
     facts,

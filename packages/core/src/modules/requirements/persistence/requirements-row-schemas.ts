@@ -1,3 +1,4 @@
+import { requirementSubmissionModes } from "@core/shared/requirement-mode";
 import { Schema } from "effect";
 
 const array = <S extends Schema.Constraint>(schema: S) =>
@@ -33,6 +34,10 @@ const requirementStageSchema = Schema.Literals([
 
 const scanStatusSchema = Schema.Literals(["pending", "clean", "infected"]);
 
+const requirementSubmissionModeSchema = Schema.Literals(
+  requirementSubmissionModes
+);
+
 export const idRowSchema = Schema.Struct({ id: Schema.BigInt });
 
 export const idSlugRowSchema = Schema.Struct({
@@ -60,6 +65,7 @@ export const placementRecordSchema = Schema.Struct({
   company: Schema.Struct({ registeredName: Schema.String }),
   enrollment: Schema.NullOr(enrollmentRecordSchema),
   id: Schema.BigInt,
+  pefThresholdHoursSnapshot: Schema.NullOr(Schema.Finite),
   requiredHoursSnapshot: Schema.Finite,
   slug: Schema.String,
   status: placementStatusSchema,
@@ -91,6 +97,13 @@ export const requirementRecordSchema = Schema.Struct({
         })
       ),
       id: Schema.BigInt,
+      physicalReceivedAt: Schema.NullOr(Schema.Date),
+      physicalReceivedNote: Schema.NullOr(Schema.String),
+      physicalReceivedBy: Schema.NullOr(Schema.Struct({ name: Schema.String })),
+      requirementTemplate: Schema.NullOr(
+        Schema.Struct({ versionNo: Schema.Finite })
+      ),
+      requirementTemplateId: Schema.NullOr(Schema.BigInt),
       reviewFeedback: Schema.NullOr(Schema.String),
       reviewedAt: Schema.NullOr(Schema.Date),
       reviewedBy: Schema.NullOr(Schema.Struct({ name: Schema.String })),
@@ -112,6 +125,8 @@ export const requirementRecordSchema = Schema.Struct({
         sizeBytes: Schema.BigInt,
         slug: Schema.String,
       }),
+      id: Schema.BigInt,
+      variant: Schema.NullOr(Schema.String),
       versionNo: Schema.Finite,
     })
   ),
@@ -134,6 +149,7 @@ export const requirementRecordSchema = Schema.Struct({
   scopeYearLevel: Schema.NullOr(Schema.Finite),
   slug: Schema.String,
   stage: requirementStageSchema,
+  submissionMode: requirementSubmissionModeSchema,
 });
 
 export const placementLookupRowSchema = Schema.Struct({
@@ -150,6 +166,13 @@ export const requirementLookupRowSchema = Schema.Struct({
 
 export const submissionDetailRowSchema = Schema.Struct({
   approvedVersionId: Schema.NullOr(Schema.BigInt),
+  physicalReceivedAt: Schema.NullOr(Schema.Date),
+  physicalReceivedById: Schema.NullOr(Schema.BigInt),
+  physicalReceivedNote: Schema.NullOr(Schema.String),
+  requirementTemplate: Schema.NullOr(
+    Schema.Struct({ id: Schema.BigInt, versionNo: Schema.Finite })
+  ),
+  requirementTemplateId: Schema.NullOr(Schema.BigInt),
   documentSubmissionVersions: array(
     Schema.Struct({
       createdAt: Schema.Date,
@@ -204,6 +227,23 @@ export const templateFileRowSchema = Schema.Struct({
     storageKey: Schema.String,
   }),
   versionNo: Schema.Finite,
+});
+
+export const templateVersionRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  versionNo: Schema.Finite,
+});
+
+export const clearanceRequirementRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  submissionMode: requirementSubmissionModeSchema,
+});
+
+export const clearanceSubmissionRowSchema = Schema.Struct({
+  approvedVersionId: Schema.NullOr(Schema.BigInt),
+  physicalReceivedAt: Schema.NullOr(Schema.Date),
+  requirementId: Schema.BigInt,
+  status: documentSubmissionStatusSchema,
 });
 
 export const folderFileRowSchema = Schema.Struct({

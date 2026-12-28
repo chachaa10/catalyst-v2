@@ -18,29 +18,30 @@
 //     app-side in the same transaction that appends a new version.
 
 model Requirement {
-  id                 BigInt               @id @default(autoincrement()) @map("id")
-  slug               String               @unique @map("slug") @db.VarChar(160)
-  name               String               @map("name") @db.VarChar(150)
-  instructions       String?              @map("instructions") @db.Text
-  scopeTermId        BigInt?              @map("scope_term_id")
-  scopeProgramId     BigInt?              @map("scope_program_id")
-  scopeYearLevel     Int?                 @map("scope_year_level")
-  scopeSectionId     BigInt?              @map("scope_section_id")
-  stage              RequirementStage     @map("stage")
-  isRequired         Boolean              @default(true) @map("is_required")
-  deadline           DateTime?            @map("deadline") @db.Date
-  frequency          RequirementFrequency @default(once) @map("frequency")
-  allowedFileFormats String?              @map("allowed_file_formats") @db.Text
-  versionNo          Int                  @default(1) @map("version_no")
-  isCurrent          Boolean              @default(true) @map("is_current")
-  status             RequirementStatus    @default(active) @map("status")
-  createdById        BigInt               @map("created_by_id")
-  updatedById        BigInt?              @map("updated_by_id")
-  archivedAt         DateTime?            @map("archived_at") @db.Timestamptz(6)
-  archivedById       BigInt?              @map("archived_by_id")
-  archiveReason      String?              @map("archive_reason") @db.Text
-  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 BigInt                    @id @default(autoincrement()) @map("id")
+  slug               String                    @unique @map("slug") @db.VarChar(160)
+  name               String                    @map("name") @db.VarChar(150)
+  instructions       String?                   @map("instructions") @db.Text
+  scopeTermId        BigInt?                   @map("scope_term_id")
+  scopeProgramId     BigInt?                   @map("scope_program_id")
+  scopeYearLevel     Int?                      @map("scope_year_level")
+  scopeSectionId     BigInt?                   @map("scope_section_id")
+  stage              RequirementStage          @map("stage")
+  submissionMode     RequirementSubmissionMode @default(digital) @map("submission_mode")
+  isRequired         Boolean                   @default(true) @map("is_required")
+  deadline           DateTime?                 @map("deadline") @db.Date
+  frequency          RequirementFrequency      @default(once) @map("frequency")
+  allowedFileFormats String?                   @map("allowed_file_formats") @db.Text
+  versionNo          Int                       @default(1) @map("version_no")
+  isCurrent          Boolean                   @default(true) @map("is_current")
+  status             RequirementStatus         @default(active) @map("status")
+  createdById        BigInt                    @map("created_by_id")
+  updatedById        BigInt?                   @map("updated_by_id")
+  archivedAt         DateTime?                 @map("archived_at") @db.Timestamptz(6)
+  archivedById       BigInt?                   @map("archived_by_id")
+  archiveReason      String?                   @map("archive_reason") @db.Text
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   scopeTerm            AcademicTerm?         @relation("Requirement_scope_term_id", fields: [scopeTermId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   scopeProgram         Program?              @relation("Requirement_scope_program_id", fields: [scopeProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
@@ -66,13 +67,16 @@ model RequirementTemplate {
   slug          String   @unique @map("slug") @db.VarChar(160)
   requirementId BigInt   @map("requirement_id")
   fileId        BigInt   @map("file_id")
+  variant       String?  @map("variant") @db.VarChar(40)
   versionNo     Int      @map("version_no")
   uploadedById  BigInt   @map("uploaded_by_id")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  requirement Requirement @relation("RequirementTemplate_requirement_id", fields: [requirementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  file        File        @relation("RequirementTemplate_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  uploadedBy  User        @relation("RequirementTemplate_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirement          Requirement           @relation("RequirementTemplate_requirement_id", fields: [requirementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file                 File                  @relation("RequirementTemplate_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  uploadedBy           User                  @relation("RequirementTemplate_uploaded_by_id", fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  documentSubmissions  DocumentSubmission[]  @relation("DocumentSubmission_requirement_template_id")
+  weeklyReportVersions WeeklyReportVersion[] @relation("WeeklyReportVersion_requirement_template_id")
 
   @@unique([requirementId, versionNo], map: "uq_requirement_template_version")
   @@index([fileId], map: "idx_requirement_templates_file_id")
@@ -81,34 +85,42 @@ model RequirementTemplate {
 }
 
 model DocumentSubmission {
-  id                BigInt                   @id @default(autoincrement()) @map("id")
-  slug              String                   @unique @map("slug") @db.VarChar(160)
-  placementId       BigInt                   @map("placement_id")
-  requirementId     BigInt                   @map("requirement_id")
-  approvedVersionId BigInt?                  @map("approved_version_id")
-  dueDate           DateTime?                @map("due_date") @db.Date
-  studentId         BigInt                   @map("student_id")
-  status            DocumentSubmissionStatus @default(pending_submission) @map("status")
-  reviewedById      BigInt?                  @map("reviewed_by_id")
-  reviewFeedback    String?                  @map("review_feedback") @db.Text
-  submittedAt       DateTime?                @map("submitted_at") @db.Timestamptz(6)
-  reviewedAt        DateTime?                @map("reviewed_at") @db.Timestamptz(6)
-  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                    BigInt                   @id @default(autoincrement()) @map("id")
+  slug                  String                   @unique @map("slug") @db.VarChar(160)
+  placementId           BigInt                   @map("placement_id")
+  requirementId         BigInt                   @map("requirement_id")
+  requirementTemplateId BigInt?                  @map("requirement_template_id")
+  approvedVersionId     BigInt?                  @map("approved_version_id")
+  dueDate               DateTime?                @map("due_date") @db.Date
+  studentId             BigInt                   @map("student_id")
+  status                DocumentSubmissionStatus @default(pending_submission) @map("status")
+  reviewedById          BigInt?                  @map("reviewed_by_id")
+  reviewFeedback        String?                  @map("review_feedback") @db.Text
+  physicalReceivedAt    DateTime?                @map("physical_received_at") @db.Timestamptz(6)
+  physicalReceivedById  BigInt?                  @map("physical_received_by_id")
+  physicalReceivedNote  String?                  @map("physical_received_note") @db.Text
+  submittedAt           DateTime?                @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt            DateTime?                @map("reviewed_at") @db.Timestamptz(6)
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   placement                  Placement                   @relation("DocumentSubmission_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   requirement                Requirement                 @relation("DocumentSubmission_requirement_id", fields: [requirementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirementTemplate        RequirementTemplate?        @relation("DocumentSubmission_requirement_template_id", fields: [requirementTemplateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   approvedVersion            DocumentSubmissionVersion?  @relation("DocumentSubmission_approved_version_id", fields: [approvedVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   student                    User                        @relation("DocumentSubmission_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   reviewedBy                 User?                       @relation("DocumentSubmission_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  physicalReceivedBy         User?                       @relation("DocumentSubmission_physical_received_by_id", fields: [physicalReceivedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
   documentSubmissionVersions DocumentSubmissionVersion[] @relation("DocumentSubmissionVersion_submission_id")
 
   @@index([placementId, status], map: "document_submissions_placement_id_status_idx")
   @@index([studentId, status], map: "document_submissions_student_id_status_idx")
   @@index([requirementId], map: "idx_document_submissions_requirement_id")
+  @@index([requirementTemplateId], map: "idx_document_submissions_requirement_template_id")
   @@index([reviewedById], map: "idx_document_submissions_reviewed_by_id")
   @@index([approvedVersionId], map: "idx_document_submissions_approved_version_id")
   @@index([dueDate], map: "idx_document_submissions_due_date")
+  @@index([physicalReceivedById], map: "idx_document_submissions_physical_received_by_id")
   @@map("document_submissions")
 }
 
@@ -211,19 +223,47 @@ model WeeklyReport {
   status           WeeklyReportStatus @default(draft) @map("status")
   reviewedById     BigInt?            @map("reviewed_by_id")
   reviewFeedback   String?            @map("review_feedback") @db.Text
+  dayStatuses      Json?              @map("day_statuses") @db.JsonB
   submittedAt      DateTime?          @map("submitted_at") @db.Timestamptz(6)
   reviewedAt       DateTime?          @map("reviewed_at") @db.Timestamptz(6)
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  placement      Placement @relation("WeeklyReport_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  student        User      @relation("WeeklyReport_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  supportingFile File?     @relation("WeeklyReport_supporting_file_id", fields: [supportingFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  reviewedBy     User?     @relation("WeeklyReport_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  placement      Placement             @relation("WeeklyReport_placement_id", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  student        User                  @relation("WeeklyReport_student_id", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  supportingFile File?                 @relation("WeeklyReport_supporting_file_id", fields: [supportingFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  reviewedBy     User?                 @relation("WeeklyReport_reviewed_by_id", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  versions       WeeklyReportVersion[] @relation("WeeklyReportVersion_report_id")
 
   @@unique([placementId, weekStartDate], map: "uq_one_weekly_report_per_week")
   @@index([reviewedById], map: "idx_weekly_reports_reviewed_by_id")
   @@index([studentId], map: "idx_weekly_reports_student_id")
   @@index([supportingFileId], map: "idx_weekly_reports_supporting_file_id")
   @@map("weekly_reports")
+}
+
+model WeeklyReportVersion {
+  id                    BigInt   @id @default(autoincrement()) @map("id")
+  slug                  String   @unique @map("slug") @db.VarChar(160)
+  reportId              BigInt   @map("report_id")
+  revision              Int      @map("revision")
+  fileId                BigInt   @map("file_id")
+  requirementTemplateId BigInt?  @map("requirement_template_id")
+  contentSha256         String   @map("content_sha256") @db.VarChar(64)
+  summary               String   @map("summary") @db.Text
+  dayStatuses           Json?    @map("day_statuses") @db.JsonB
+  structuredSnapshot    Json?    @map("structured_snapshot") @db.JsonB
+  submittedById         BigInt   @map("submitted_by_id")
+  submittedAt           DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  report              WeeklyReport         @relation("WeeklyReportVersion_report_id", fields: [reportId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  file                File                 @relation("WeeklyReportVersion_file_id", fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requirementTemplate RequirementTemplate? @relation("WeeklyReportVersion_requirement_template_id", fields: [requirementTemplateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  submittedBy         User                 @relation("WeeklyReportVersion_submitted_by_id", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([reportId, revision], map: "uq_weekly_report_version_revision")
+  @@index([fileId], map: "idx_weekly_report_versions_file_id")
+  @@index([requirementTemplateId], map: "idx_weekly_report_versions_requirement_template_id")
+  @@index([submittedById], map: "idx_weekly_report_versions_submitted_by_id")
+  @@map("weekly_report_versions")
 }

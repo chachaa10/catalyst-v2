@@ -22,7 +22,7 @@ See the [final decisions](cross-portal-workflows.md#final-decision-round) and [s
 
 ## BSIS verification backlog
 
-Compare existing forms, fixtures and server checks against [BSIS acceptance](student-portal-wbs.md#bsis-work-and-acceptance). Check for supervisor profile dependencies, premature full-folder restrictions, fixed week starts, unbounded credit, late PEF access and duplicate evidence. These are verification tasks, not confirmed defects.
+The [deployment and work-records integration suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verifies the five initial requirement modes, MOA coverage, credit withholding, Sunday–Saturday attendance, rest rules, signed WAR versions, overtime authorization and credit ceilings. Check remaining supervisor profile, premature completion, late PEF access and duplicate evidence items separately.
 
 ## Round 9 scope
 

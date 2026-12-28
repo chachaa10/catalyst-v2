@@ -219,8 +219,8 @@ const makePlacement = async (
       | "terminated";
     student: SeededStudent;
   }
-) =>
-  await db.placement.create({
+) => {
+  const placement = await db.placement.create({
     data: {
       adviserId: base.adviserId,
       carryOverMinutes: input.carryOverMinutes ?? 0,
@@ -228,6 +228,7 @@ const makePlacement = async (
       confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
       enrollmentId: input.student.enrollmentId,
       officialStartDate: new Date("2026-08-17"),
+      pefThresholdHoursSnapshot: 300,
       positionTitle: "OJT Intern",
       programId: base.programId,
       requiredHoursSnapshot: 300,
@@ -238,6 +239,26 @@ const makePlacement = async (
       studentId: input.student.id,
     },
   });
+
+  await db.placementMoaCoverage.create({
+    data: {
+      agreementReference: `MOA-${input.slug}`,
+      companyId: base.companyId,
+      coveredFrom: new Date("2026-08-17T00:00:00.000Z"),
+      coveredProgramId: base.programId,
+      coveredUntil: null,
+      coveredWorkplace: null,
+      isActive: true,
+      notarized: true,
+      placementId: placement.id,
+      slug: `coverage-${input.slug}`,
+      verifiedAt: new Date("2026-08-17T00:00:00.000Z"),
+      verifiedById: base.adviserId,
+    },
+  });
+
+  return placement;
+};
 
 const makeRequirement = async (
   db: Database,
@@ -513,7 +534,7 @@ describe("requirements through the requirements facade", () => {
         stage: "during",
       });
 
-      await makeRequirement(db, base, {
+      const missingRequirement = await makeRequirement(db, base, {
         deadline: "2026-09-01",
         name: "Missing Report",
         slug: "missing-req",
@@ -773,6 +794,8 @@ describe("requirements through the requirements facade", () => {
           carryOverMinutes: 0,
           gateOpen: false,
           officialMinutes: 0,
+          pefGateOpen: false,
+          pefThresholdMinutes: 18_000,
           targetMinutes: 18_000,
         },
         initialFolder: {
@@ -780,16 +803,20 @@ describe("requirements through the requirements facade", () => {
             "Company Acceptance Form is missing. Upload a draft first.",
             "Memorandum of Agreement (MOA) is missing. Upload a draft first.",
             "Statement of Co-Responsibility (SCR) is missing. Upload a draft first.",
+            "Valid IDs (student and parent or guardian) is missing. Upload a draft first.",
+            "Certificate of Matriculation (COM) is missing. Upload a draft first.",
           ],
           canSubmitFolder: false,
-          folderSummary: "0 of 3 initial documents are ready.",
+          folderSummary: "0 of 5 initial documents are ready.",
           missingLabels: [
             "Company Acceptance Form",
             "Memorandum of Agreement (MOA)",
             "Statement of Co-Responsibility (SCR)",
+            "Valid IDs (student and parent or guardian)",
+            "Certificate of Matriculation (COM)",
           ],
           readyCount: 0,
-          total: 3,
+          total: 5,
         },
         internalDetail: {
           code: "NOT_FOUND",
@@ -817,7 +844,7 @@ describe("requirements through the requirements facade", () => {
         ],
         lockedBySlug: {
           "performance-evaluation-form":
-            "Official approved hours are 0 min of 300 h. Final requirements open when official hours reach 300 h.",
+            "The evaluation form opens after approved hours reach the target. Official approved hours are 0 min of 300 h.",
           "superseded-req": "This requirement was superseded.",
           "waived-req": "This requirement was waived.",
         },
@@ -884,7 +911,7 @@ describe("requirements through the requirements facade", () => {
         performanceDetail: {
           locked: true,
           lockedReason:
-            "Official approved hours are 0 min of 300 h. Final requirements open when official hours reach 300 h.",
+            "The evaluation form opens after approved hours reach the target. Official approved hours are 0 min of 300 h.",
           nextAction: {
             href: "/student/records",
             label: "Wait for approved hours",
@@ -932,8 +959,18 @@ describe("requirements through the requirements facade", () => {
           slug: "superseded-req",
           statusKey: "superseded",
           statusLabel: "Superseded",
+          submissionMode: "digital",
           templateVersion: null,
         },
+      });
+
+      await makeSubmissionFixture(db, {
+        fileSlug: "missing-req-file",
+        placementId: placement.id,
+        requirementId: missingRequirement.id,
+        slug: "missing-req-submission",
+        status: "waived",
+        studentId: student.id,
       });
 
       await db.placement.update({
@@ -1279,6 +1316,8 @@ describe("requirements through the requirements facade", () => {
             carryOverMinutes: 0,
             gateOpen: false,
             officialMinutes: 0,
+            pefGateOpen: false,
+            pefThresholdMinutes: null,
             targetMinutes: null,
           },
           initialFolder: {
@@ -1286,7 +1325,7 @@ describe("requirements through the requirements facade", () => {
               "Confirm your placement before submitting the initial folder.",
             ],
             canSubmitFolder: false,
-            folderSummary: "0 of 3 initial documents are ready.",
+            folderSummary: "0 of 5 initial documents are ready.",
           },
           item: {
             locked: true,
@@ -2408,6 +2447,18 @@ describe("requirements through the requirements facade", () => {
         stage: "pre_deployment",
       });
 
+      const validIds = await makeRequirement(db, base, {
+        name: "Valid IDs (student and parent or guardian)",
+        slug: "valid-ids",
+        stage: "pre_deployment",
+      });
+
+      const com = await makeRequirement(db, base, {
+        name: "Certificate of Matriculation (COM)",
+        slug: "com",
+        stage: "pre_deployment",
+      });
+
       const acceptanceFile = await makeFile(db, {
         fileName: "acceptance.pdf",
         slug: "folder-acceptance",
@@ -2429,6 +2480,18 @@ describe("requirements through the requirements facade", () => {
       const correctedMemorandumFile = await makeFile(db, {
         fileName: "moa-corrected.pdf",
         slug: "folder-moa-corrected",
+        uploaderId: student.id,
+      });
+
+      const validIdsFile = await makeFile(db, {
+        fileName: "valid-ids.pdf",
+        slug: "folder-valid-ids",
+        uploaderId: student.id,
+      });
+
+      const comFile = await makeFile(db, {
+        fileName: "com.pdf",
+        slug: "folder-com",
         uploaderId: student.id,
       });
 
@@ -2464,6 +2527,22 @@ describe("requirements through the requirements facade", () => {
           documentId: statementFile.slug,
           now: t1,
           requirementSlug: statement.slug,
+        })
+      );
+      await run(
+        saveRequirementDraft({
+          actor: student.actor,
+          documentId: validIdsFile.slug,
+          now: t1,
+          requirementSlug: validIds.slug,
+        })
+      );
+      await run(
+        saveRequirementDraft({
+          actor: student.actor,
+          documentId: comFile.slug,
+          now: t1,
+          requirementSlug: com.slug,
         })
       );
 
@@ -2617,10 +2696,10 @@ describe("requirements through the requirements facade", () => {
       }).toStrictEqual({
         afterFolder: {
           blockedReasons: [
-            "All three initial documents are already submitted or approved.",
+            "All required initial documents are already submitted or approved.",
           ],
           canSubmitFolder: false,
-          folderSummary: "3 of 3 initial documents are ready.",
+          folderSummary: "5 of 5 initial documents are ready.",
           items: [
             {
               feedback: null,
@@ -2643,13 +2722,27 @@ describe("requirements through the requirements facade", () => {
               statusKey: "submitted",
               statusLabel: "Submitted",
             },
+            {
+              feedback: null,
+              label: "Valid IDs (student and parent or guardian)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
+            {
+              feedback: null,
+              label: "Certificate of Matriculation (COM)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
           ],
         },
         corrected: {
           blockedReasons: [],
           canSubmitFolder: true,
           folderSummary:
-            "3 of 3 initial documents are ready. Submit the folder to send drafts and corrections for review.",
+            "5 of 5 initial documents are ready. Submit the folder to send drafts and corrections for review.",
           items: [
             {
               feedback: "Accepted.",
@@ -2672,6 +2765,20 @@ describe("requirements through the requirements facade", () => {
               statusKey: "under_review",
               statusLabel: "Under review",
             },
+            {
+              feedback: null,
+              label: "Valid IDs (student and parent or guardian)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
+            {
+              feedback: null,
+              label: "Certificate of Matriculation (COM)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
           ],
         },
         duplicateFolderSubmit: {
@@ -2682,14 +2789,14 @@ describe("requirements through the requirements facade", () => {
         emptyFolderSubmit: {
           code: "VALIDATION",
           message:
-            "Company Acceptance Form is missing. Upload a draft first. Memorandum of Agreement (MOA) is missing. Upload a draft first. Statement of Co-Responsibility (SCR) is missing. Upload a draft first.",
+            "Company Acceptance Form is missing. Upload a draft first. Memorandum of Agreement (MOA) is missing. Upload a draft first. Statement of Co-Responsibility (SCR) is missing. Upload a draft first. Valid IDs (student and parent or guardian) is missing. Upload a draft first. Certificate of Matriculation (COM) is missing. Upload a draft first.",
         },
         final: {
           blockedReasons: [
-            "All three initial documents are already submitted or approved.",
+            "All required initial documents are already submitted or approved.",
           ],
           canSubmitFolder: false,
-          folderSummary: "3 of 3 initial documents are ready.",
+          folderSummary: "5 of 5 initial documents are ready.",
           items: [
             {
               feedback: "Accepted.",
@@ -2712,6 +2819,20 @@ describe("requirements through the requirements facade", () => {
               statusKey: "under_review",
               statusLabel: "Under review",
             },
+            {
+              feedback: null,
+              label: "Valid IDs (student and parent or guardian)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
+            {
+              feedback: null,
+              label: "Certificate of Matriculation (COM)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
           ],
         },
         folderSubmitted: {
@@ -2725,6 +2846,14 @@ describe("requirements through the requirements facade", () => {
             {
               label: "Statement of Co-Responsibility (SCR)",
               slug: "scr",
+            },
+            {
+              label: "Valid IDs (student and parent or guardian)",
+              slug: "valid-ids",
+            },
+            {
+              label: "Certificate of Matriculation (COM)",
+              slug: "com",
             },
           ],
         },
@@ -2744,7 +2873,7 @@ describe("requirements through the requirements facade", () => {
             "Memorandum of Agreement (MOA) needs a corrected file after the adviser's feedback.",
           ],
           canSubmitFolder: false,
-          folderSummary: "2 of 3 initial documents are ready.",
+          folderSummary: "4 of 5 initial documents are ready.",
           items: [
             {
               feedback: "Accepted.",
@@ -2767,15 +2896,29 @@ describe("requirements through the requirements facade", () => {
               statusKey: "under_review",
               statusLabel: "Under review",
             },
+            {
+              feedback: null,
+              label: "Valid IDs (student and parent or guardian)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
+            {
+              feedback: null,
+              label: "Certificate of Matriculation (COM)",
+              replacementReady: false,
+              statusKey: "submitted",
+              statusLabel: "Submitted",
+            },
           ],
           missingLabels: ["Memorandum of Agreement (MOA)"],
-          readyCount: 2,
+          readyCount: 4,
         },
         ready: {
           blockedReasons: [],
           canSubmitFolder: true,
           folderSummary:
-            "3 of 3 initial documents are ready. Submit the folder to send drafts and corrections for review.",
+            "5 of 5 initial documents are ready. Submit the folder to send drafts and corrections for review.",
           items: [
             {
               feedback: null,
@@ -2798,14 +2941,30 @@ describe("requirements through the requirements facade", () => {
               statusKey: "draft",
               statusLabel: "Draft",
             },
+            {
+              feedback: null,
+              label: "Valid IDs (student and parent or guardian)",
+              replacementReady: false,
+              statusKey: "draft",
+              statusLabel: "Draft",
+            },
+            {
+              feedback: null,
+              label: "Certificate of Matriculation (COM)",
+              replacementReady: false,
+              statusKey: "draft",
+              statusLabel: "Draft",
+            },
           ],
           missingLabels: [],
-          readyCount: 3,
+          readyCount: 5,
         },
         revisionFolderSubmit: {
           retainedApproved: [
             "Company Acceptance Form",
             "Statement of Co-Responsibility (SCR)",
+            "Valid IDs (student and parent or guardian)",
+            "Certificate of Matriculation (COM)",
           ],
           submitted: [{ label: "Memorandum of Agreement (MOA)", slug: "moa" }],
         },
@@ -3062,6 +3221,34 @@ describe("requirements through the requirements facade", () => {
       await db.placement.update({
         data: { carryOverMinutes: 18_000 },
         where: { id: placement.id },
+      });
+
+      const noInitialRequirements = await run(
+        outcomeOf(
+          openRequirementTemplate({
+            actor: student.actor,
+            now: readNow,
+            requirementSlug: performance.slug,
+            versionNo: 1,
+          })
+        )
+      );
+
+      expect(noInitialRequirements).toStrictEqual(pefLocked);
+
+      const initial = await makeRequirement(db, base, {
+        name: "Initial clearance",
+        slug: "initial-clearance",
+        stage: "pre_deployment",
+      });
+
+      await makeSubmissionFixture(db, {
+        fileSlug: "initial-clearance-file",
+        placementId: placement.id,
+        requirementId: initial.id,
+        slug: "initial-clearance-submission",
+        status: "waived",
+        studentId: student.id,
       });
 
       const pefOpened = await run(
@@ -3448,7 +3635,7 @@ describe("requirements through the requirements facade", () => {
           otherSubmitFolder: {
             code: "VALIDATION",
             message:
-              "Company Acceptance Form is missing. Upload a draft first. Memorandum of Agreement (MOA) is missing. Upload a draft first. Statement of Co-Responsibility (SCR) is missing. Upload a draft first.",
+              "Company Acceptance Form is missing. Upload a draft first. Memorandum of Agreement (MOA) is missing. Upload a draft first. Statement of Co-Responsibility (SCR) is missing. Upload a draft first. Valid IDs (student and parent or guardian) is missing. Upload a draft first. Certificate of Matriculation (COM) is missing. Upload a draft first.",
           },
           outOfScopeOpenTemplate: {
             code: "NOT_FOUND",

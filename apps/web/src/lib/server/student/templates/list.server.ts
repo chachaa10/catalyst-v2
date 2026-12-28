@@ -5,7 +5,10 @@ import {
   readStudentPlacementDetail,
 } from "@catalyst-v2/core/placements";
 
-import { formatStudentMinutes } from "#lib/features/student/format.ts";
+import {
+  formatStudentMinutes,
+  studentStatusLabel,
+} from "#lib/features/student/format.ts";
 import type {
   TemplateItemView,
   TemplatesListView,
@@ -18,16 +21,48 @@ const kindOrder = new Map<string, number>(
   ojtTemplateKinds.map((kind, index) => [kind, index])
 );
 
+const variantOf = (row: { readonly variant?: string | null }) =>
+  row.variant ?? null;
+
+const variantLabel = (variant: string) => {
+  if (variant === "general") {
+    return "General";
+  }
+
+  if (variant === "named") {
+    return "Named";
+  }
+
+  return studentStatusLabel(variant);
+};
+
+const templateLabel = (label: string, variant: string | null) => {
+  if (variant === null) {
+    return label;
+  }
+
+  const suffix = variantLabel(variant);
+
+  return label.toLowerCase().includes(suffix.toLowerCase())
+    ? label
+    : `${label} (${suffix})`;
+};
+
+const templateHref = (kind: string, variant: string | null) =>
+  variant === null
+    ? `/student/templates/file/${kind}`
+    : `/student/templates/file/${kind}?variant=${encodeURIComponent(variant)}`;
+
 const pefLockedReason = (placement: TemplatesListView["placement"]) => {
   if (placement === null) {
-    return "The evaluation form opens after your placement is cleared and approved hours reach the target.";
+    return "The evaluation form opens when your official credit reaches the evaluation threshold.";
   }
 
-  if (placement.targetMinutes === null) {
-    return `The evaluation form opens after your school confirms the hours target. Official approved hours are ${formatStudentMinutes(placement.officialMinutes)}.`;
+  if (placement.pefThresholdMinutes === null) {
+    return `The evaluation form opens after your school confirms the evaluation threshold. Official credited hours are ${formatStudentMinutes(placement.officialMinutes)}.`;
   }
 
-  return `The evaluation form opens after approved hours reach the target. Official approved hours are ${formatStudentMinutes(placement.officialMinutes)} of ${formatStudentMinutes(placement.targetMinutes)}.`;
+  return `The evaluation form opens when your official credit reaches the evaluation threshold. Official credited hours are ${formatStudentMinutes(placement.officialMinutes)} of ${formatStudentMinutes(placement.pefThresholdMinutes)}.`;
 };
 
 export const loadTemplatesList = async (actor: Actor) => {
@@ -44,14 +79,10 @@ export const loadTemplatesList = async (actor: Actor) => {
       : {
           companyName: placementView.companyName,
           officialMinutes: placementView.hours.officialMinutes,
-          targetMinutes: placementView.hours.targetMinutes,
+          pefThresholdMinutes: placementView.hours.pefThresholdMinutes,
         };
 
-  const gateOpen =
-    placement !== null &&
-    placement.targetMinutes !== null &&
-    placement.targetMinutes > 0 &&
-    placement.officialMinutes >= placement.targetMinutes;
+  const gateOpen = placementView?.hours.pefUnlocked ?? false;
 
   if (!templatesResult.ok) {
     const failure = diagnose(templatesResult.error);
@@ -72,24 +103,32 @@ export const loadTemplatesList = async (actor: Actor) => {
   const templates: TemplateItemView[] = templatesResult.value
     .map((row) => {
       const locked = row.kind === "performance_evaluation_form" && !gateOpen;
+      const variant = variantOf(row);
 
       return {
         fileName: row.document.fileName,
-        href: `/student/templates/file/${row.kind}`,
+        href: templateHref(row.kind, variant),
         instructions: row.instructions,
         kind: row.kind,
-        label: row.label,
+        label: templateLabel(row.label, variant),
         locked,
         lockedReason: locked ? pefLockedReason(placement) : null,
         publishedAt: row.publishedAt,
         sizeBytes: row.document.sizeBytes,
+        variant,
         version: row.version,
-      };
+      } satisfies TemplateItemView;
     })
-    .toSorted(
-      (left, right) =>
-        (kindOrder.get(left.kind) ?? 0) - (kindOrder.get(right.kind) ?? 0)
-    );
+    .toSorted((left, right) => {
+      const kindDiff =
+        (kindOrder.get(left.kind) ?? 0) - (kindOrder.get(right.kind) ?? 0);
+
+      if (kindDiff !== 0) {
+        return kindDiff;
+      }
+
+      return (left.variant ?? "").localeCompare(right.variant ?? "");
+    });
 
   return {
     kind: "ready",

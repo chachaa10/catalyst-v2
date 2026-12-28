@@ -1,3 +1,5 @@
+import { startOfWeekDateOnly } from "./time-calendar";
+
 export type OjtPlacementStatusKey =
   | "pending_requirements"
   | "pending_deployment"
@@ -546,15 +548,6 @@ const shiftDateKey = (key: string, days: number) => {
   return dateKeyOfDate(date);
 };
 
-const weekStartKeyOf = (key: string) => {
-  const date = dateFromKey(key);
-  const weekday = (date.getUTCDay() + 6) % 7;
-
-  date.setUTCDate(date.getUTCDate() - weekday);
-
-  return dateKeyOfDate(date);
-};
-
 const deriveHours = (input: {
   approvedMinutes: number;
   carryOverMinutes: number;
@@ -985,7 +978,7 @@ const deriveWeeks = (input: {
   >();
 
   for (const record of input.timeRecords) {
-    const weekStart = weekStartKeyOf(record.workDate);
+    const weekStart = startOfWeekDateOnly(record.workDate);
 
     const current = weekFacts.get(weekStart) ?? {
       approvedCount: 0,
@@ -1020,7 +1013,7 @@ const deriveWeeks = (input: {
   const anchorStart =
     input.officialStartDate === null
       ? (weekStarts[0] ?? null)
-      : weekStartKeyOf(input.officialStartDate);
+      : startOfWeekDateOnly(input.officialStartDate);
 
   const anchorTime =
     anchorStart === null ? 0 : dateFromKey(anchorStart).getTime();

@@ -45,6 +45,7 @@ export interface DocumentUploadInput extends DocumentOwnerQuery {
   fileName: string;
   ownerId: string;
   ownerType: string;
+  scanStatus?: ScanStatus;
   sizeBytes: number;
   storageKey: string;
   type: DocumentType;

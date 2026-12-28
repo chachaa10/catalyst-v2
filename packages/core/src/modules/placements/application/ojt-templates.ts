@@ -1,10 +1,12 @@
 import { signedLinkSeconds } from "@core/modules/documents/documents.public";
-import { hoursGate } from "@core/modules/ojt-records/ojt-records.public";
+import { readWorkCreditSummary } from "@core/modules/ojt-records/ojt-records.public";
 import type { OjtTemplateKind } from "@core/modules/placements/domain/ojt-template";
 import {
-  ojtTemplateLabels,
+  normalizedTemplateVariant,
+  ojtTemplateLabel,
   requiresHoursTarget,
   templateInstructionsProblemReason,
+  templateVariantAllowed,
 } from "@core/modules/placements/domain/ojt-template";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
@@ -33,6 +35,10 @@ const sectionCourseIdsFor = Effect.fn("placements.sectionCourseIdsFor")(
       userId: actor.userId,
     });
 
+    if (actor.role === "student") {
+      return ids;
+    }
+
     if (ids.length === 0) {
       return yield* placementNotFoundError("no_section_course");
     }
@@ -55,13 +61,18 @@ export const listOjtTemplates = Effect.fn("placements.listOjtTemplates")(
 
     return rows.map((row) => ({
       ...row,
-      label: ojtTemplateLabels[row.kind],
+      label: ojtTemplateLabel(row.kind, row.variant),
+      variant: normalizedTemplateVariant(row.kind, row.variant),
     }));
   }
 );
 
 export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
-  function* openOjtTemplate(input: { actor: Actor; kind: OjtTemplateKind }) {
+  function* openOjtTemplate(input: {
+    actor: Actor;
+    kind: OjtTemplateKind;
+    variant?: string | null | undefined;
+  }) {
     yield* authorize({
       action: "download",
       actor: input.actor,
@@ -71,9 +82,18 @@ export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
     const sectionCourseIds = yield* sectionCourseIdsFor(input.actor);
     const repository = yield* OjtTemplateRepository;
 
+    if (!templateVariantAllowed(input.kind, input.variant)) {
+      return yield* placementValidationError("template_kind_unknown", {
+        field: "variant",
+      });
+    }
+
+    const variant = normalizedTemplateVariant(input.kind, input.variant);
+
     const template = yield* repository.findCurrentTemplate({
       kind: input.kind,
       sectionCourseIds,
+      variant,
     });
 
     if (!template) {
@@ -95,21 +115,28 @@ export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
         return yield* placementConflictError("pef_unavailable");
       }
 
-      const gate = hoursGate(placement.hours);
+      const credit = yield* readWorkCreditSummary({
+        actor: input.actor,
+        placementId: placement.id,
+      });
 
-      if (!gate.open) {
+      if (!credit.pefUnlocked) {
         const gateReason =
-          placement.hours.targetMinutes === null ||
-          placement.hours.targetMinutes <= 0
+          credit.pefThresholdMinutes === null || credit.pefThresholdMinutes <= 0
             ? "hours_target_missing"
             : "hours_short";
 
         return yield* placementConflictError("pef_hours_gate", {
           gate: gateReason,
-          recordedMinutes: placement.hours.recordedMinutes,
+          recordedMinutes: credit.officialMinutes,
         });
       }
     }
+
+    const resolvedVariant = normalizedTemplateVariant(
+      template.kind,
+      template.variant ?? variant
+    );
 
     return {
       declaredType: template.declaredType,
@@ -118,10 +145,11 @@ export const openOjtTemplate = Effect.fn("placements.openOjtTemplate")(
       fileName: template.document.fileName,
       instructions: template.instructions,
       kind: template.kind,
-      label: ojtTemplateLabels[template.kind],
+      label: ojtTemplateLabel(template.kind, resolvedVariant),
       publishedAt: template.publishedAt,
       sizeBytes: template.document.sizeBytes,
       storageKey: template.storageKey,
+      variant: resolvedVariant,
       version: template.version,
     };
   }
@@ -134,6 +162,7 @@ export const publishOjtTemplate = Effect.fn("placements.publishOjtTemplate")(
     instructions: string;
     kind: OjtTemplateKind;
     sectionCourseId: string;
+    variant?: string | null | undefined;
   }) {
     yield* authorize({
       action: "upload",
@@ -161,6 +190,13 @@ export const publishOjtTemplate = Effect.fn("placements.publishOjtTemplate")(
       });
     }
 
+    if (!templateVariantAllowed(input.kind, input.variant)) {
+      return yield* placementValidationError("template_kind_unknown", {
+        field: "variant",
+      });
+    }
+
+    const variant = normalizedTemplateVariant(input.kind, input.variant);
     const repository = yield* OjtTemplateRepository;
 
     const row = yield* commitPlacementWrite(
@@ -172,9 +208,14 @@ export const publishOjtTemplate = Effect.fn("placements.publishOjtTemplate")(
         instructions: input.instructions.trim(),
         kind: input.kind,
         sectionCourseId: input.sectionCourseId,
+        variant,
       })
     );
 
-    return { ...row, label: ojtTemplateLabels[row.kind] };
+    return {
+      ...row,
+      label: ojtTemplateLabel(row.kind, row.variant ?? variant),
+      variant: normalizedTemplateVariant(row.kind, row.variant ?? variant),
+    };
   }
 );

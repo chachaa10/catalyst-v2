@@ -25,7 +25,10 @@ const newFileKey = () => {
 
 export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
   function* storePrivateUpload(
-    input: DocumentOwnerQuery & { file: UploadedFile }
+    input: DocumentOwnerQuery & {
+      file: UploadedFile;
+      scanStatus?: "clean" | "pending";
+    }
   ) {
     const { actor, file, ownerType, type } = input;
     const declaredType = file.contentType.toLowerCase();
@@ -69,6 +72,9 @@ export const storePrivateUpload = Effect.fn("web.storePrivateUpload")(
         fileName: file.fileName,
         ownerId,
         ownerType,
+        ...(input.scanStatus === undefined
+          ? undefined
+          : { scanStatus: input.scanStatus }),
         sizeBytes: file.sizeBytes,
         storageKey,
         type,

@@ -1,3 +1,11 @@
+import {
+  modeAllowsDigital,
+  requirementSubmissionModeOf,
+} from "@core/shared/requirement-mode";
+import type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
+
+export type { RequirementSubmissionMode } from "@core/shared/requirement-mode";
+
 export const requirementStages = [
   "pre_deployment",
   "during",
@@ -43,6 +51,7 @@ export const requirementStatusLabels: Record<RequirementStatusKey, string> = {
 export interface RequirementTemplateFacts {
   documentId: string;
   fileName: string;
+  id?: string | undefined;
   publishedAt: string;
   scanStatus: string;
   sizeBytes: number;
@@ -64,6 +73,11 @@ export interface RequirementSubmissionFacts {
   approvedVersionId: string | null;
   createdAt: string;
   id: string;
+  physicalReceivedAt: string | null;
+  physicalReceivedNote: string | null;
+  physicalReceivedByName: string | null;
+  requirementTemplateId?: string | null | undefined;
+  requirementTemplateVersionNo?: number | null | undefined;
   reviewFeedback: string | null;
   reviewedAt: string | null;
   reviewerName: string | null;
@@ -91,6 +105,7 @@ export interface RequirementFacts {
   scope: RequirementScopeFacts | null;
   slug: string;
   stage: RequirementStage;
+  submissionMode: RequirementSubmissionMode;
   submissions: RequirementSubmissionFacts[];
   templates: RequirementTemplateFacts[];
 }
@@ -100,6 +115,8 @@ export interface RequirementPlacementFacts {
   carryOverMinutes: number;
   companyName: string;
   id: string;
+  officialMinutes?: number | undefined;
+  pefThresholdHoursSnapshot?: number | null | undefined;
   requiredHoursSnapshot: number;
   slug: string;
   status: string;
@@ -210,6 +227,8 @@ export interface RequirementHoursView {
   carryOverMinutes: number;
   gateOpen: boolean;
   officialMinutes: number;
+  pefGateOpen: boolean;
+  pefThresholdMinutes: number | null;
   targetMinutes: number | null;
 }
 
@@ -248,6 +267,7 @@ export interface RequirementApprovedVersionView {
 
 export interface RequirementListItemView {
   deadline: string | null;
+  submissionMode: RequirementSubmissionMode;
   hasTemplate: boolean;
   instructions: string | null;
   isRequired: boolean;
@@ -265,7 +285,9 @@ export interface RequirementListItemView {
 export type InitialFolderKind =
   | "company_acceptance"
   | "memorandum_of_agreement"
-  | "statement_of_co_responsibility";
+  | "statement_of_co_responsibility"
+  | "valid_ids"
+  | "certificate_of_matriculation";
 
 export interface InitialFolderItemView {
   feedback: string | null;
@@ -306,6 +328,9 @@ export interface RequirementsListView {
 
 export interface RequirementDetailView {
   acceptedMimeTypes: string[];
+  assignedTemplate: RequirementTemplateView | null;
+  assignedTemplateId: string | null;
+  assignedTemplateVersion: number | null;
   allowedFormats: string[];
   allowedFormatsLabel: string;
   approvedVersion: RequirementApprovedVersionView | null;
@@ -324,6 +349,9 @@ export interface RequirementDetailView {
   maxSizeLabel: string;
   name: string;
   nextAction: RequirementNextAction | null;
+  physicalReceivedAt: string | null;
+  physicalReceivedNote: string | null;
+  physicalReceivedByName: string | null;
   placement: {
     companyName: string;
     slug: string;
@@ -335,6 +363,7 @@ export interface RequirementDetailView {
   stage: RequirementStage;
   stageLabel: string;
   status: string | null;
+  submissionMode: RequirementSubmissionMode;
   statusKey: RequirementStatusKey;
   statusLabel: string;
   submittedAt: string | null;
@@ -511,35 +540,65 @@ const closedPlacementStatuses = [
 const isClosedPlacement = (status: string) =>
   closedPlacementStatuses.some((value) => value === status);
 
+const positiveHoursMinutes = (hours: number | null | undefined) =>
+  hours !== null && hours !== undefined && hours > 0 ? hours * 60 : null;
+
+const hoursBlockedReasonOf = (input: {
+  gateOpen: boolean;
+  officialMinutes: number;
+  placement: RequirementPlacementFacts | null;
+  targetMinutes: number | null;
+}) => {
+  if (input.placement === null) {
+    return requirementReason("hours_no_placement");
+  }
+
+  if (input.targetMinutes === null) {
+    return requirementReason("hours_no_target");
+  }
+
+  if (!input.gateOpen) {
+    return requirementReason("hours_below_target", {
+      officialMinutes: input.officialMinutes,
+      targetMinutes: input.targetMinutes,
+    });
+  }
+
+  return null;
+};
+
 export const deriveRequirementHours = (
   placement: RequirementPlacementFacts | null
 ) => {
-  const approvedMinutes = placement?.approvedMinutes ?? 0;
+  const rawApprovedMinutes = placement?.approvedMinutes ?? 0;
   const carryOverMinutes = placement?.carryOverMinutes ?? 0;
-  const officialMinutes = approvedMinutes + carryOverMinutes;
+
+  const officialMinutes =
+    placement?.officialMinutes ?? rawApprovedMinutes + carryOverMinutes;
+
+  const approvedMinutes = placement?.officialMinutes ?? rawApprovedMinutes;
 
   const targetMinutes =
-    placement !== null && placement.requiredHoursSnapshot > 0
-      ? placement.requiredHoursSnapshot * 60
-      : null;
+    placement === null
+      ? null
+      : positiveHoursMinutes(placement.requiredHoursSnapshot);
 
-  const gateOpen =
-    placement !== null &&
-    targetMinutes !== null &&
-    officialMinutes >= targetMinutes;
+  const pefThresholdMinutes =
+    placement === null
+      ? null
+      : positiveHoursMinutes(placement.pefThresholdHoursSnapshot);
 
-  let blockedReason: RequirementBlockedReason | null = null;
+  const gateOpen = targetMinutes !== null && officialMinutes >= targetMinutes;
 
-  if (placement === null) {
-    blockedReason = requirementReason("hours_no_placement");
-  } else if (targetMinutes === null) {
-    blockedReason = requirementReason("hours_no_target");
-  } else if (!gateOpen) {
-    blockedReason = requirementReason("hours_below_target", {
-      officialMinutes,
-      targetMinutes,
-    });
-  }
+  const pefGateOpen =
+    pefThresholdMinutes !== null && officialMinutes >= pefThresholdMinutes;
+
+  const blockedReason = hoursBlockedReasonOf({
+    gateOpen,
+    officialMinutes,
+    placement,
+    targetMinutes,
+  });
 
   return {
     approvedMinutes,
@@ -547,6 +606,8 @@ export const deriveRequirementHours = (
     carryOverMinutes,
     gateOpen,
     officialMinutes,
+    pefGateOpen,
+    pefThresholdMinutes,
     targetMinutes,
   };
 };
@@ -565,7 +626,7 @@ const pefLockedReason = (
     return requirementReason("pef_no_placement");
   }
 
-  if (hours.targetMinutes === null) {
+  if (hours.pefThresholdMinutes === null) {
     return requirementReason("pef_no_target", {
       officialMinutes: hours.officialMinutes,
     });
@@ -573,9 +634,14 @@ const pefLockedReason = (
 
   return requirementReason("pef_below_target", {
     officialMinutes: hours.officialMinutes,
-    targetMinutes: hours.targetMinutes,
+    targetMinutes: hours.pefThresholdMinutes,
   });
 };
+
+const requirementGateOpen = (
+  requirement: RequirementFacts,
+  hours: RequirementHoursView
+) => (isPefRequirement(requirement) ? hours.pefGateOpen : hours.gateOpen);
 
 interface DerivedRequirementCore {
   approvedVersion: RequirementVersionFacts | null;
@@ -700,7 +766,8 @@ const requirementStatusKeyOf = (input: {
   if (latestSubmission === null) {
     statusKey =
       placement === null ||
-      (requirement.stage === "completion" && !hours.gateOpen)
+      (requirement.stage === "completion" &&
+        !requirementGateOpen(requirement, hours))
         ? "not_yet_available"
         : "missing";
   } else if (latestSubmission.status === "pending_submission") {
@@ -769,11 +836,16 @@ const lockedStateOf = (input: {
     };
   }
 
-  if (input.requirement.stage === "completion" && !input.hours.gateOpen) {
+  if (
+    input.requirement.stage === "completion" &&
+    !requirementGateOpen(input.requirement, input.hours)
+  ) {
     return {
       locked: true,
-      lockedReason:
-        input.hours.blockedReason ?? requirementReason("hours_gate_not_open"),
+      lockedReason: isPefRequirement(input.requirement)
+        ? pefLockedReason(input.placement, input.hours)
+        : (input.hours.blockedReason ??
+          requirementReason("hours_gate_not_open")),
     };
   }
 
@@ -798,12 +870,14 @@ const requirementPermissionsOf = (input: {
   actionable: boolean;
   currentVersion: RequirementVersionFacts | null;
   latestSubmission: RequirementSubmissionFacts | null;
+  modeAllowsDigital: boolean;
   replacementReady: boolean;
   statusKey: RequirementStatusKey;
   versionCount: number;
 }) => {
   const canUpload =
     input.actionable &&
+    input.modeAllowsDigital &&
     (input.statusKey === "missing" ||
       input.statusKey === "draft" ||
       input.statusKey === "needs_revision");
@@ -812,12 +886,14 @@ const requirementPermissionsOf = (input: {
 
   const canRemove =
     input.actionable &&
+    input.modeAllowsDigital &&
     ((input.statusKey === "draft" &&
       isPendingSubmission(input.latestSubmission)) ||
       (input.statusKey === "needs_revision" && input.replacementReady));
 
   const canSubmit =
     input.actionable &&
+    input.modeAllowsDigital &&
     ((input.statusKey === "draft" && input.currentVersion !== null) ||
       (input.statusKey === "needs_revision" && input.replacementReady));
 
@@ -872,7 +948,7 @@ const templateStateOf = (input: {
   const template = templateVersions.find((version) => version.ready) ?? null;
 
   const templateLocked =
-    isPefRequirement(input.requirement) && !input.hours.gateOpen;
+    isPefRequirement(input.requirement) && !input.hours.pefGateOpen;
 
   const templateLockedReason = templateLocked
     ? pefLockedReason(input.placement, input.hours)
@@ -941,10 +1017,15 @@ const deriveRequirementCore = (
 
   const actionable = placement !== null && !placementClosed && !locked;
 
+  const allowsDigital = modeAllowsDigital(
+    requirementSubmissionModeOf(requirement.submissionMode)
+  );
+
   const permissions = requirementPermissionsOf({
     actionable,
     currentVersion,
     latestSubmission,
+    modeAllowsDigital: allowsDigital,
     replacementReady,
     statusKey,
     versionCount: versions.length,
@@ -1009,6 +1090,18 @@ const folderSlots = [
     pattern: /(?:co[- ]responsibility|\bscr\b)/iu,
     slug: "scr",
   },
+  {
+    kind: "valid_ids",
+    label: "Valid IDs (student and parent or guardian)",
+    pattern: /(?:valid ids?|\bids?\b)/iu,
+    slug: "valid-ids",
+  },
+  {
+    kind: "certificate_of_matriculation",
+    label: "Certificate of Matriculation (COM)",
+    pattern: /(?:certificate of matriculation|\bcom\b)/iu,
+    slug: "com",
+  },
 ] as const satisfies readonly {
   kind: InitialFolderKind;
   label: string;
@@ -1031,16 +1124,50 @@ const toFolderItemView = (slot: FolderSlotState) => ({
   statusLabel: slot.statusLabel,
 });
 
-const folderSlotReady = (core: DerivedRequirementCore) =>
-  core.statusKey === "approved" ||
-  core.statusKey === "submitted" ||
-  core.statusKey === "under_review" ||
-  core.statusKey === "draft" ||
-  (core.statusKey === "needs_revision" && core.replacementReady);
+const folderSlotReady = (
+  core: DerivedRequirementCore,
+  mode: RequirementSubmissionMode
+) => {
+  const submission = core.latestSubmission;
 
-const folderSlotNeedsSubmit = (core: DerivedRequirementCore) =>
-  core.statusKey === "draft" ||
-  (core.statusKey === "needs_revision" && core.replacementReady);
+  if (submission === null) {
+    return false;
+  }
+
+  const waived = submission.status === "waived";
+
+  const digitalReady =
+    waived ||
+    core.statusKey === "approved" ||
+    core.statusKey === "submitted" ||
+    core.statusKey === "under_review" ||
+    core.statusKey === "draft" ||
+    (core.statusKey === "needs_revision" && core.replacementReady);
+
+  const physicalReady = waived || submission.physicalReceivedAt !== null;
+
+  if (mode === "physical") {
+    return physicalReady;
+  }
+
+  if (mode === "digital") {
+    return digitalReady;
+  }
+
+  if (mode === "both") {
+    return digitalReady && physicalReady;
+  }
+
+  return digitalReady || physicalReady;
+};
+
+const folderSlotNeedsSubmit = (
+  core: DerivedRequirementCore,
+  mode: RequirementSubmissionMode
+) =>
+  modeAllowsDigital(mode) &&
+  (core.statusKey === "draft" ||
+    (core.statusKey === "needs_revision" && core.replacementReady));
 
 const folderSlotStateOf = (
   slot: (typeof folderSlots)[number],
@@ -1080,14 +1207,18 @@ const folderSlotStateOf = (
 
   used.add(match.requirement.slug);
 
-  const { core } = match;
+  const { core, requirement } = match;
+
+  const requirementMode = requirementSubmissionModeOf(
+    requirement.submissionMode
+  );
 
   const state: FolderSlotState = {
     feedback: core.feedback?.text ?? null,
     kind: slot.kind,
     label: slot.label,
-    needsSubmit: folderSlotNeedsSubmit(core),
-    ready: folderSlotReady(core),
+    needsSubmit: folderSlotNeedsSubmit(core, requirementMode),
+    ready: folderSlotReady(core, requirementMode),
     replacementReady: core.replacementReady,
     requirementSlug: match.requirement.slug,
     statusKey: core.statusKey,
@@ -1219,6 +1350,7 @@ export const buildRequirementsList = (input: {
   for (const { core, requirement } of derived) {
     const item: RequirementListItemView = {
       deadline: requirement.deadline,
+      submissionMode: requirement.submissionMode,
       hasTemplate: core.template !== null,
       instructions: requirement.instructions,
       isRequired: requirement.isRequired,
@@ -1288,10 +1420,26 @@ export const buildRequirementDetail = (input: {
           (version) => version.versionNo === core.currentVersion?.versionNo
         ) ?? null);
 
+  const assignedTemplateVersion =
+    core.latestSubmission?.requirementTemplateVersionNo ?? null;
+
+  const assignedTemplateId =
+    core.latestSubmission?.requirementTemplateId ?? null;
+
+  const assignedTemplate =
+    assignedTemplateVersion === null
+      ? null
+      : (core.templateVersions.find(
+          (template) => template.version === assignedTemplateVersion
+        ) ?? null);
+
   return {
     acceptedMimeTypes: profile.acceptedMimeTypes,
     allowedFormats: profile.allowedFormats,
     allowedFormatsLabel: profile.allowedFormatsLabel,
+    assignedTemplate,
+    assignedTemplateId,
+    assignedTemplateVersion,
     approvedVersion:
       core.approvedVersion === null
         ? null
@@ -1316,6 +1464,10 @@ export const buildRequirementDetail = (input: {
     maxSizeLabel: "10 MB",
     name: requirement.name,
     nextAction: core.nextAction,
+    physicalReceivedAt: core.latestSubmission?.physicalReceivedAt ?? null,
+    physicalReceivedByName:
+      core.latestSubmission?.physicalReceivedByName ?? null,
+    physicalReceivedNote: core.latestSubmission?.physicalReceivedNote ?? null,
     placement:
       facts.placement === null
         ? null
@@ -1332,6 +1484,7 @@ export const buildRequirementDetail = (input: {
     status: core.rawStatus,
     statusKey: core.statusKey,
     statusLabel: core.statusLabel,
+    submissionMode: requirement.submissionMode,
     submittedAt: core.latestSubmission?.submittedAt ?? null,
     template: core.template,
     templateLocked: core.templateLocked,

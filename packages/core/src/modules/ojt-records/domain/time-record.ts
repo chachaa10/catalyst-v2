@@ -715,31 +715,3 @@ export const validateTimeEntry = (input: TimeValidationInput) => {
 
   return { days, problems } satisfies TimeValidationResult;
 };
-
-export type DailyLimitSetting =
-  | { readonly kind: "missing" }
-  | { readonly kind: "number"; readonly minutes: number }
-  | { readonly kind: "object"; readonly minutes: number }
-  | { readonly kind: "text"; readonly text: string };
-
-export const parseDailyLimitValue = (value: DailyLimitSetting) => {
-  if (value.kind === "number") {
-    return Number.isInteger(value.minutes) && value.minutes > 0
-      ? value.minutes
-      : defaultDailyLimitMinutes;
-  }
-
-  if (value.kind === "object") {
-    return Number.isInteger(value.minutes) && value.minutes > 0
-      ? value.minutes
-      : defaultDailyLimitMinutes;
-  }
-
-  if (value.kind === "text" && /^\d+$/u.test(value.text)) {
-    const parsed = Number(value.text);
-
-    return parsed > 0 ? parsed : defaultDailyLimitMinutes;
-  }
-
-  return defaultDailyLimitMinutes;
-};

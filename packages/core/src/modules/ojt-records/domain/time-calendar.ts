@@ -60,13 +60,19 @@ export const weekdayOfDateOnly = (value: string) =>
   dateOnlyToUtc(value).getUTCDay();
 
 export const startOfWeekDateOnly = (value: string) => {
-  const weekday = (weekdayOfDateOnly(value) + 6) % 7;
+  const weekday = weekdayOfDateOnly(value);
 
   return addDaysToDateOnly(value, -weekday);
 };
 
 export const endOfWeekDateOnly = (weekStart: string) =>
   addDaysToDateOnly(weekStart, 6);
+
+export const startOfWeek = (date: Date) =>
+  dateOnlyToUtc(startOfWeekDateOnly(utcToDateOnly(date)));
+
+export const endOfWeek = (weekStart: Date) =>
+  dateOnlyToUtc(endOfWeekDateOnly(utcToDateOnly(weekStart)));
 
 export const manilaDateOnly = (now: Date) => {
   const record = partsToRecord(manilaDateFormat.formatToParts(now));

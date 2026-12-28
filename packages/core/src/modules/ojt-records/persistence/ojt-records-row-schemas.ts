@@ -1,3 +1,8 @@
+import { timeRecordStatuses } from "@core/modules/ojt-records/domain/time-record";
+import {
+  warDayStatusMapSchema,
+  warReportStatuses,
+} from "@core/modules/ojt-records/domain/war-report";
 import { jsonObjectRowSchema } from "@core/shared/persistence-row";
 import { Schema } from "effect";
 
@@ -19,22 +24,9 @@ const placementStatusSchema = Schema.Literals([
 
 const placementSourceSchema = Schema.Literals(["internal", "external"]);
 
-const timeRecordStatusSchema = Schema.Literals([
-  "draft",
-  "submitted",
-  "needs_revision",
-  "approved",
-  "rejected",
-  "voided",
-]);
+const timeRecordStatusSchema = Schema.Literals(timeRecordStatuses);
 
-const weeklyReportStatusSchema = Schema.Literals([
-  "draft",
-  "submitted",
-  "needs_revision",
-  "approved",
-  "rejected",
-]);
+const weeklyReportStatusSchema = Schema.Literals(warReportStatuses);
 
 const documentSubmissionStatusSchema = Schema.Literals([
   "pending_submission",
@@ -189,6 +181,7 @@ export const warFileRecordSchema = Schema.Struct({
 
 export const warReportRecordSchema = Schema.Struct({
   createdAt: Schema.Date,
+  dayStatuses: Schema.NullOr(warDayStatusMapSchema),
   id: Schema.BigInt,
   reviewFeedback: Schema.NullOr(Schema.String),
   reviewedAt: Schema.NullOr(Schema.Date),
@@ -234,6 +227,8 @@ export const ownedPlacementRowSchema = Schema.Struct({
   id: Schema.BigInt,
   officialCompletionDate: Schema.NullOr(Schema.Date),
   officialStartDate: Schema.NullOr(Schema.Date),
+  programId: Schema.BigInt,
+  sectionId: Schema.NullOr(Schema.BigInt),
   slug: Schema.String,
   status: placementStatusSchema,
   studentId: Schema.BigInt,
@@ -364,12 +359,21 @@ export const workflowSubmissionRecordSchema = Schema.Struct({
 });
 
 export const workflowWeeklyRecordSchema = Schema.Struct({
+  versions: Schema.Array(Schema.Struct({ revision: Schema.Finite })),
+  dayStatuses: Schema.NullOr(warDayStatusMapSchema),
   id: Schema.BigInt,
   placement: Schema.Struct({
     adviserId: Schema.NullOr(Schema.BigInt),
     confirmedAt: Schema.Date,
+    enrollment: Schema.NullOr(
+      Schema.Struct({
+        termId: Schema.BigInt,
+      })
+    ),
     id: Schema.BigInt,
     officialStartDate: Schema.NullOr(Schema.Date),
+    programId: Schema.BigInt,
+    sectionId: Schema.NullOr(Schema.BigInt),
     slug: Schema.String,
     student: Schema.Struct({
       email: Schema.String,
@@ -585,7 +589,9 @@ export const weeklyOwnedRowSchema = Schema.Struct({
   status: weeklyReportStatusSchema,
 });
 
-export const existingPlacementRowSchema = Schema.Struct({
+export const existingWarRowSchema = Schema.Struct({
+  dayStatuses: Schema.NullOr(warDayStatusMapSchema),
+  summary: Schema.String,
   id: Schema.BigInt,
   status: weeklyReportStatusSchema,
 });
@@ -619,4 +625,20 @@ export const warRowRecordSchema = Schema.Struct({
   submittedAt: Schema.NullOr(Schema.Date),
   supportingFile: Schema.NullOr(workflowFileRowSchema),
   weekStartDate: Schema.Date,
+});
+
+export const warVersionLookupRowSchema = Schema.Struct({
+  contentSha256: Schema.String,
+  file: Schema.Struct({ checksumSha256: Schema.NullOr(Schema.String) }),
+  id: Schema.BigInt,
+  revision: Schema.Finite,
+});
+
+export const warTemplateRowSchema = Schema.Struct({
+  id: Schema.BigInt,
+  requirement: Schema.Struct({
+    scopeProgramId: Schema.NullOr(Schema.BigInt),
+    scopeSectionId: Schema.NullOr(Schema.BigInt),
+  }),
+  versionNo: Schema.Finite,
 });
