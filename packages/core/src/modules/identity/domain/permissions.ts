@@ -121,7 +121,7 @@ const matrix: Record<
     announcement: ["read", "create", "update"],
     document: ["read", "download"],
     report: ["read", "export"],
-    audit: ["read"],
+    audit: ["read", "export"],
     archive: ["read", "restore"],
     data_request: ["read", "decide"],
   },

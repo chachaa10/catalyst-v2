@@ -289,6 +289,35 @@ test.describe("admin governance", () => {
     await expect(page.getByRole("link", { name: "GOVSEC10" })).toHaveCount(0);
   });
 
+  test("requires a reason before downloading the filtered audit CSV", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/audit?action=term.restored");
+
+    const endpoint = new URL(
+      "/admin/audit/export?action=term.restored",
+      page.url()
+    );
+
+    const denied = await page.request.post(endpoint.href, {
+      headers: { Origin: endpoint.origin },
+      form: { reason: " " },
+    });
+
+    expect(denied.status()).toBe(400);
+    await page.getByLabel("Reason for export").fill("Review term restoration");
+    const ready = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export filtered CSV" }).click();
+    const download = await ready;
+    expect(download.suggestedFilename()).toBe("audit.csv");
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Downloaded the filtered audit trail" })
+    ).toBeVisible();
+  });
+
   test("audit filters narrow to the restored-term row and clearing restores it", async ({
     page,
   }) => {

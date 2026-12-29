@@ -1,6 +1,8 @@
 import { Data } from "effect";
 
-export type AuditForbiddenReason = "action_not_allowed";
+export type AuditForbiddenReason =
+  | "action_not_allowed"
+  | "export_reason_required";
 
 export class AuditForbiddenError extends Data.TaggedError(
   "AuditForbiddenError"

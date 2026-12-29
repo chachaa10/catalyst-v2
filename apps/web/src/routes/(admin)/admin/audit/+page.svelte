@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { page } from "$app/state";
+	import { settle } from "#lib/settle.ts";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import { Label } from "#lib/components/ui/label/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
@@ -31,6 +35,39 @@
 	}
 
 	let { data }: Props = $props();
+
+	let busy = $state(false);
+	let problem = $state("");
+	let exported = $state(false);
+
+	const download = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
+		event.preventDefault();
+		const form = event.currentTarget;
+		busy = true;
+		problem = "";
+		exported = false;
+
+		const result = await settle(async () => {
+			const response = await fetch(form.action, { method: "POST", body: new FormData(form) });
+
+			if (!response.ok || !response.headers.get("content-type")?.startsWith("text/csv")) {
+				return response.status === 400 ? "Enter an export reason of up to 500 characters." : "Could not export the audit trail. Refresh and try again.";
+			}
+
+			const blob = await response.blob();
+			const link = document.createElement("a");
+			link.href = URL.createObjectURL(blob);
+			link.download = "audit.csv";
+			link.click();
+			URL.revokeObjectURL(link.href);
+
+			return "";
+		});
+
+		problem = result.ok ? result.value : "Could not download the audit trail.";
+		exported = problem === "";
+		busy = false;
+	};
 
 	const view = $derived(auditListView(data));
 
@@ -90,6 +127,15 @@
 		<FilterInput name="from" label="From" icon={Calendar01Icon} type="date" value={data.from} />
 		<FilterInput name="to" label="To" icon={Calendar01Icon} type="date" value={data.to} />
 	</FilterBar>
+
+	<form method="POST" action={"/admin/audit/export" + page.url.search} onsubmit={download} class="flex flex-wrap items-end gap-3">
+		<div class="grid flex-1 gap-2">
+			<Label for="export-reason">Reason for export</Label>
+			<Input id="export-reason" name="reason" maxlength={500} required />
+		</div>
+		<Button type="submit" disabled={busy} aria-busy={busy}>{busy ? "Exporting…" : "Export filtered CSV"}</Button>
+	</form>
+	{#if problem}<p role="alert">{problem}</p>{:else if exported}<p role="status">Downloaded the filtered audit trail as audit.csv.</p>{/if}
 
 	{#if data.audit.ok}
 		{#if view.rows.length === 0}
