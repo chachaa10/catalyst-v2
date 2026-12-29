@@ -276,6 +276,7 @@ export {
 } from "./domain/notification";
 
 export {
+  readActiveAlerts,
   observeSystemHealth,
   readSystemHealth,
 } from "./application/system-health";

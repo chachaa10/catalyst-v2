@@ -1,4 +1,8 @@
 export const queueRoles = [
+  "programs",
+  "activations",
+  "corrections",
+  "alerts",
   "pending-companies",
   "verification-cases",
   "failed-notices",
@@ -36,7 +40,39 @@ export interface AdminHomeCard {
 
 export const placementNearEndDays = 14;
 
-export const adminHomeCards = (counts: AdminQueueCounts) => [
+export const adminHomeCards = (
+  counts: AdminQueueCounts,
+  work: {
+    programs: number;
+    activations: number;
+    corrections: number;
+    alerts: number;
+  }
+) => [
+  {
+    href: "/admin?queue=programs#work-items",
+    key: "programs",
+    label: "Programs without Advisers",
+    value: work.programs,
+  },
+  {
+    href: "/admin/corrections",
+    key: "corrections",
+    label: "Pending account corrections",
+    value: work.corrections,
+  },
+  {
+    href: "/admin?queue=activations#work-items",
+    key: "activations",
+    label: "Failed activation emails",
+    value: work.activations,
+  },
+  {
+    href: "/admin/system-health",
+    key: "alerts",
+    label: "Unresolved system alerts",
+    value: work.alerts,
+  },
   {
     href: "/admin/companies?status=pending",
     key: "pending-companies",

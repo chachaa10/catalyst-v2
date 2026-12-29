@@ -36,7 +36,7 @@ export const readSystemHealth = Effect.fn("notifications.readSystemHealth")(
     const now = yield* DateTime.nowAsDate;
     const { health } = repo;
 
-    const open = yield* reading(health.open);
+    const alerts = yield* Effect.option(readActiveAlerts(actor));
 
     const metrics = yield* Effect.all({
       database: reading(health.database),
@@ -52,12 +52,7 @@ export const readSystemHealth = Effect.fn("notifications.readSystemHealth")(
 
     return {
       ...metrics,
-      alerts:
-        open === null
-          ? null
-          : incidents.flatMap(([code, title]) =>
-              open.includes(code) ? [title] : []
-            ),
+      alerts: Option.getOrNull(alerts),
       backup: backupTime(metrics.backup, now),
       checkedAt: now.toISOString(),
     };
@@ -137,3 +132,18 @@ export const observeSystemHealth = Effect.fn(
     })
   );
 });
+
+export const readActiveAlerts = Effect.fn("notifications.readActiveAlerts")(
+  function* readActiveAlerts(actor: Actor) {
+    if (actor.role !== "admin") {
+      return yield* notificationForbiddenError("action_not_allowed");
+    }
+
+    const repo = yield* EmailQueueRepository;
+    const open = yield* repo.health.open;
+
+    return incidents.flatMap(([code, title]) =>
+      open.includes(code) ? [title] : []
+    );
+  }
+);

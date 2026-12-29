@@ -1474,6 +1474,66 @@ const readCohort = async (db: Db, termId: bigint) => {
   };
 };
 
+const failedActivationEmails = async (db: Db) => {
+  const latest = await db.job.findMany({
+    where: { jobType: "email_notification", subjectType: "activation" },
+    distinct: ["subjectId"],
+    orderBy: { id: "desc" },
+    select: { subjectId: true, status: true },
+  });
+
+  const ids = latest.flatMap((job) =>
+    job.status === "failed" ? [job.subjectId] : []
+  );
+
+  if (ids.length === 0) {
+    return [];
+  }
+
+  const users = await db.user.findMany({
+    where: {
+      id: { in: ids },
+      archivedAt: null,
+      banned: false,
+      status: "pending_activation",
+      role: { in: ["student", "adviser", "auditor"] },
+      accounts: { none: {} },
+    },
+    select: { email: true },
+    orderBy: { email: "asc" },
+  });
+
+  return users.map((user) => user.email);
+};
+
+const programsWithoutAdvisers = async (db: Db, termId: bigint) => {
+  const programs = await db.program.findMany({
+    where: {
+      archivedAt: null,
+      status: "active",
+      adviserAssignments: {
+        none: {
+          termId,
+          status: "active",
+          revokedAt: null,
+          sectionId: null,
+          yearLevel: null,
+          adviser: {
+            role: "adviser",
+            archivedAt: null,
+            banned: false,
+            status: "active",
+          },
+        },
+      },
+    },
+    orderBy: { name: "asc" },
+    select: { name: true, abbreviation: true },
+  });
+
+  return programs.map((program) => `${program.abbreviation} · ${program.name}`);
+};
+
 const readAdminQueueData = async (db: Db, input: { now: Date }) => {
   const termRow = await db.academicTerm.findFirst({
     select: {
@@ -1496,6 +1556,8 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     : null;
 
   const [
+    programs,
+    activations,
     cohort,
     pendingCompanies,
     dataRequests,
@@ -1503,6 +1565,8 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     openOverrides,
     failedNotices,
   ] = await Promise.all([
+    termRow ? programsWithoutAdvisers(db, termRow.id) : [],
+    failedActivationEmails(db),
     termRow ? readCohort(db, termRow.id) : null,
     db.company.count({ where: { status: "pending_verification" } }),
     db.privacyRequest.count({
@@ -1529,8 +1593,16 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
 
   const result: Result.Result<AdminQueueSnapshot, RowDecodeError> =
     termRow === null
-      ? Result.succeed({ cohort: null, counts, term: null })
+      ? Result.succeed({
+          programs,
+          activations,
+          cohort: null,
+          counts,
+          term: null,
+        })
       : Result.map(toAdminTerm(termRow), (adminTerm) => ({
+          programs,
+          activations,
           counts,
           cohort,
           term: adminTerm,

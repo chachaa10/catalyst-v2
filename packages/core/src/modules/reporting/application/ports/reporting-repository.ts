@@ -94,6 +94,8 @@ export interface ReportPage<Row> {
 }
 
 export interface AdminQueueSnapshot {
+  programs: string[];
+  activations: string[];
   cohort: {
     enrolled: number;
     withPlacement: number;

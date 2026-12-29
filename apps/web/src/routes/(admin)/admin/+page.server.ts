@@ -41,11 +41,17 @@ const termFactOf = (term: TermDetail | null) => {
   return fact;
 };
 
-export const load = (async ({ parent }) => {
+export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
   const [homeResult, termResult] = await Promise.all([
-    runServerEffect(readAdminHome({ actor, now: new Date() })),
+    runServerEffect(
+      readAdminHome({
+        actor,
+        now: new Date(),
+        queue: url.searchParams.get("queue"),
+      })
+    ),
     runServerEffect(getActiveTerm({ actor })),
   ]);
 

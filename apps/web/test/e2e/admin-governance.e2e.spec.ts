@@ -53,6 +53,46 @@ test.describe("admin governance", () => {
     governanceAdminId = seeded.adminId;
   });
 
+  test("work queues refresh after resolution and reject direct anonymous reads", async ({
+    page,
+    request,
+  }) => {
+    await signInAsAdmin(page);
+    await withHealthAlert(e2eDatabaseUrl(), async () => {
+      await gotoSettled(page, "/admin");
+      await expect(
+        page.getByRole("link", { name: "Unresolved system alerts: 1" })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: /Pending account corrections:/u })
+      ).toHaveAttribute("href", "/admin/corrections");
+      await expect(
+        page.getByRole("link", { name: /Programs without Advisers:/u })
+      ).toHaveAttribute("href", "/admin?queue=programs#work-items");
+    });
+    await page
+      .getByRole("link", { name: "Unresolved system alerts: 1" })
+      .click();
+    await expect(page).toHaveURL(/admin\/system-health$/u);
+    await expect(page.getByText("Latest backup failed")).toHaveCount(0);
+    await gotoSettled(page, "/admin");
+    await expect(
+      page.getByRole("link", { name: "Unresolved system alerts: 0" })
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: /Failed activation emails:/u })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Failed activation emails" })
+    ).toBeVisible();
+
+    const denied = await request.get("/admin?queue=activations", {
+      maxRedirects: 0,
+    });
+
+    expect(denied.ok()).toBeFalsy();
+  });
+
   test("System Health shows readings and rejects direct configuration changes", async ({
     page,
     request,
