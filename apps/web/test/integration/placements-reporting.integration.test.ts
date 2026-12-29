@@ -27,6 +27,7 @@ import {
   listOwnDataRequests,
   listReportSummaries,
   readArchiveRecord,
+  readAdminHome,
   readOjtAggregate,
   submitDataRequest,
 } from "@catalyst-v2/core/reporting";
@@ -1289,6 +1290,91 @@ describe("home jobs through the applications and notifications facades", () => {
 describe("reports through the reporting facade", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("counts original cohort students once across placement paths and denies students", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "A Student",
+        n: 91,
+        studentCode: "C91",
+      });
+
+      const second = await makeStudent(db, base, {
+        name: "B Student",
+        n: 92,
+        studentCode: "C92",
+      });
+
+      await makeStudent(db, base, {
+        name: "C Student",
+        n: 93,
+        studentCode: "C93",
+      });
+
+      const first = await makePlacement(db, base, {
+        student,
+        slug: "first",
+        status: "active",
+      });
+
+      const moved = await db.section.create({
+        data: {
+          generatedName: "BSIT 3-B",
+          programId: base.programId,
+          sectionIdentifier: "B",
+          slug: "bsit-3b",
+          termId: base.termId,
+          yearLevel: 3,
+        },
+      });
+
+      await db.enrollment.update({
+        where: { id: student.enrollmentId },
+        data: { sectionId: moved.id },
+      });
+
+      await makePlacement(db, base, {
+        student,
+        slug: "previous",
+        status: "terminated",
+      });
+
+      const external = await makePlacement(db, base, {
+        student: second,
+        slug: "second",
+        status: "active",
+      });
+
+      await db.placement.update({
+        where: { id: external.id },
+        data: { source: "external", officialStartDate: null },
+      });
+      const now = new Date();
+      const home = (actor: Actor) => readAdminHome({ actor, now });
+      const before = await run(home(base.actor));
+      expect(before.cohort).toStrictEqual({
+        enrolled: 3,
+        withPlacement: 2,
+        deployed: 1,
+        completed: 0,
+      });
+      await db.placement.update({
+        where: { id: first.id },
+        data: { status: "completed", completedAt: new Date() },
+      });
+      const after = await run(home(base.actor));
+      expect(after.cohort).toStrictEqual({
+        enrolled: 3,
+        withPlacement: 2,
+        deployed: 1,
+        completed: 1,
+      });
+      const denied = await run(outcomeOf(home(student.actor)));
+      expect(denied.code).not.toBe("ok");
+    });
   });
 
   it("returns the empty OJT aggregate shape and the seeded totals by status", async () => {

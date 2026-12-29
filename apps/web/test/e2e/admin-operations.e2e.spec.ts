@@ -63,6 +63,27 @@ const applyCompanyStatus = async (
 test.describe("admin operations", () => {
   test.describe.configure({ mode: "serial" });
 
+  test("original cohort totals have no individual progress links", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin");
+    const cohort = page.getByRole("region", { name: "Active term OJT cohort" });
+    await expect(cohort.getByRole("term")).toHaveText([
+      "Enrolled",
+      "With Placement",
+      "Deployed",
+      "Completed",
+    ]);
+    await expect(cohort.getByRole("definition")).toHaveText([
+      /^\d+$/u,
+      /^\d+$/u,
+      /^\d+$/u,
+      /^\d+$/u,
+    ]);
+    await expect(cohort.getByRole("link")).toHaveCount(0);
+  });
+
   test("invited staff account deactivates and reactivates from its row", async ({
     page,
   }) => {

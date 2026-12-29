@@ -239,6 +239,21 @@
 			</aside>
 		</div>
 
+		{#if data.home.value.cohort}
+			{@const cohort = data.home.value.cohort}
+			<section aria-labelledby="cohort-title">
+				<h2 id="cohort-title" class="text-lg font-semibold">Active term OJT cohort</h2>
+				<dl class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
+					{#each [["Enrolled", cohort.enrolled], ["With Placement", cohort.withPlacement], ["Deployed", cohort.deployed], ["Completed", cohort.completed]] as [label, count] (label)}
+						<div class="bg-card p-4">
+							<dt class="text-sm text-muted-foreground">{label}</dt>
+							<dd class="text-xl font-semibold tabular-nums">{count}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+
 		<section aria-labelledby="queues-title">
 			<h2 id="queues-title" class="flex items-center gap-2 text-lg leading-6 font-semibold">
 				<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">

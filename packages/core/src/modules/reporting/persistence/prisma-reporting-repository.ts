@@ -1438,9 +1438,50 @@ const toAdminTerm = (termInput: {
     state: term.status,
   }));
 
+const readCohort = async (db: Db, termId: bigint) => {
+  const rows = await db.enrollment.findMany({
+    where: { termId },
+    select: {
+      studentId: true,
+      placements: {
+        select: { officialStartDate: true, completedAt: true, status: true },
+      },
+    },
+  });
+
+  const enrolled = new Set<bigint>();
+  const placed = new Set<bigint>();
+  const deployed = new Set<bigint>();
+  const completed = new Set<bigint>();
+
+  for (const { studentId, placements } of rows) {
+    enrolled.add(studentId);
+
+    for (const placement of placements) {
+      placed.add(studentId);
+
+      if (placement.officialStartDate !== null) {
+        deployed.add(studentId);
+      }
+
+      if (placement.status === "completed" && placement.completedAt !== null) {
+        completed.add(studentId);
+      }
+    }
+  }
+
+  return {
+    enrolled: enrolled.size,
+    withPlacement: placed.size,
+    deployed: deployed.size,
+    completed: completed.size,
+  };
+};
+
 const readAdminQueueData = async (db: Db, input: { now: Date }) => {
   const termRow = await db.academicTerm.findFirst({
     select: {
+      id: true,
       academicYear: true,
       endDate: true,
       semester: true,
@@ -1459,12 +1500,14 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     : null;
 
   const [
+    cohort,
     pendingCompanies,
     dataRequests,
     placementsNearEnd,
     openOverrides,
     failedNotices,
   ] = await Promise.all([
+    termRow ? readCohort(db, termRow.id) : null,
     db.company.count({ where: { status: "pending_verification" } }),
     db.privacyRequest.count({
       where: { status: { in: ["pending", "under_review"] } },
@@ -1490,9 +1533,10 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
 
   const result: Result.Result<AdminQueueSnapshot, RowDecodeError> =
     termRow === null
-      ? Result.succeed({ counts, term: null })
+      ? Result.succeed({ cohort: null, counts, term: null })
       : Result.map(toAdminTerm(termRow), (adminTerm) => ({
           counts,
+          cohort,
           term: adminTerm,
         }));
 

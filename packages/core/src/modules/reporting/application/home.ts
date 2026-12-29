@@ -7,7 +7,10 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
-import { reportingDatabaseError } from "./reporting-errors";
+import {
+  reportingDatabaseError,
+  reportingForbiddenError,
+} from "./reporting-errors";
 import { authorizeReporting } from "./transaction";
 
 export const readAdminHome = Effect.fn("reporting.readAdminHome")(
@@ -18,6 +21,11 @@ export const readAdminHome = Effect.fn("reporting.readAdminHome")(
       resource: "report",
       targetType: "report",
     });
+
+    if (input.actor.role !== "admin") {
+      return yield* reportingForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* ReportingRepository;
 
     const [snapshot, noticeCounts, failedNotices] = yield* Effect.all(
@@ -44,6 +52,7 @@ export const readAdminHome = Effect.fn("reporting.readAdminHome")(
 
     return {
       cards: adminHomeCards(counts),
+      cohort: snapshot.cohort,
       counts,
       failedNotices,
       term: snapshot.term,

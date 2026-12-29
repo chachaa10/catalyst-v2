@@ -93,6 +93,12 @@ export interface ReportPage<Row> {
 }
 
 export interface AdminQueueSnapshot {
+  cohort: {
+    enrolled: number;
+    withPlacement: number;
+    deployed: number;
+    completed: number;
+  } | null;
   counts: AdminQueueCounts;
   term: AdminTerm | null;
 }
