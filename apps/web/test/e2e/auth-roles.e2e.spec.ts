@@ -1,7 +1,8 @@
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { signInWithMfa } from "./admin.fixture";
+import { gotoSettled, signInWithMfa } from "./admin.fixture";
 import {
   AUTH_ROLE_ADMIN,
   AUTH_ROLE_USERS,
@@ -44,6 +45,14 @@ for (const user of allUsers) {
     await signInAs(page, user);
 
     expect(new URL(page.url()).pathname).toBe(user.home);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await expect
+      .poll(
+        async () =>
+          await page.evaluate(() => document.documentElement.scrollWidth)
+      )
+      .toBe(320);
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     if (user.role === "admin") {
       await expect(
@@ -318,4 +327,49 @@ test("reset password without a link asks for a new link", async ({ page }) => {
       exact: true,
     })
   ).toBeVisible();
+});
+
+test("login keeps labelled keyboard controls visible at 320px and 200% CSS zoom", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await gotoSettled(page, "/login");
+  const email = page.getByLabel("Email", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(email).toBeVisible();
+  const recovery = page.getByRole("link", { name: "Forgot password?" });
+  await email.focus();
+  await page.keyboard.press("Tab");
+  await expect(recovery).toBeFocused();
+  await expect(recovery).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(password).toBeFocused();
+  await expect(password).toBeInViewport();
+  await page.keyboard.press("Shift+Tab");
+  await expect(recovery).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(email).toBeFocused();
+  await expect
+    .poll(
+      async () =>
+        await page.evaluate(() => document.documentElement.scrollWidth)
+    )
+    .toBe(320);
+
+  const scan = await new AxeBuilder({ page })
+    .withRules(["color-contrast", "label", "button-name", "link-name"])
+    .analyze();
+
+  expect(
+    scan.violations.flatMap((rule) =>
+      rule.nodes.map((node) => [rule.id, node.target, node.failureSummary])
+    )
+  ).toStrictEqual([]);
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.addStyleTag({ content: "html { zoom: 200% }" });
+  await expect(email).toBeInViewport();
+  await expect(password).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth)
+  ).toBeLessThanOrEqual(640);
 });

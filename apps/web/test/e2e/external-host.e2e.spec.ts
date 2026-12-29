@@ -9,8 +9,14 @@ import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
 const url = guardE2eDatabase(e2eDatabaseUrl());
 
+const hostUsers = AUTH_ROLE_USERS.flatMap((user) =>
+  user.role === "student" || user.role === "auditor"
+    ? [{ ...user, slug: `host-${user.slug}`, email: `host-${user.email}` }]
+    : []
+);
+
 test.beforeAll(async () => {
-  await seedAuthRolesFixture(url);
+  await seedAuthRolesFixture(url, hostUsers);
 });
 
 test("Student proposes an external host and Auditor verifies the business only", async ({
@@ -22,8 +28,8 @@ test("Student proposes an external host and Auditor verifies the business only",
   page.setDefaultTimeout(60_000);
 
   const db = createPrismaClient({ DATABASE_URL: url });
-  const student = AUTH_ROLE_USERS.find((u) => u.role === "student");
-  const auditor = AUTH_ROLE_USERS.find((u) => u.role === "auditor");
+  const student = hostUsers.find((u) => u.role === "student");
+  const auditor = hostUsers.find((u) => u.role === "auditor");
 
   if (!student || !auditor) {
     throw new Error("Missing users");
