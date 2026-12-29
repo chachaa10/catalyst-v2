@@ -2793,6 +2793,70 @@ const createAcademicsRepositoryFor = (db: DatabaseClient) =>
         Result.succeed(await readAdviserScope(db, adviserId))
       ),
 
+    operationalRows: (term, kind) =>
+      dbResultCall(
+        kind === "enrollments" ? "list_enrollments" : "list_program_advisers",
+        async () => {
+          const scope = { slug: term, archivedAt: null };
+
+          if (kind === "enrollments") {
+            const rows = await db.enrollment.findMany({
+              where: {
+                term: scope,
+                status: "enrolled",
+                student: { role: "student", archivedAt: null },
+              },
+              select: {
+                student: {
+                  select: {
+                    name: true,
+                    studentProfile: { select: { studentId: true } },
+                  },
+                },
+                program: { select: { name: true } },
+                section: { select: { generatedName: true } },
+                yearLevel: true,
+              },
+              orderBy: [{ student: { name: "asc" } }, { id: "asc" }],
+            });
+
+            return Result.succeed(
+              rows.map((row) => [
+                row.student.studentProfile?.studentId ?? "",
+                row.student.name,
+                row.program.name,
+                String(row.yearLevel),
+                row.section?.generatedName ?? "",
+              ])
+            );
+          }
+
+          const rows = await db.adviserAssignment.findMany({
+            where: {
+              term: scope,
+              status: "active",
+              revokedAt: null,
+              programId: { not: null },
+              sectionId: null,
+              yearLevel: null,
+              adviser: { role: "adviser", archivedAt: null },
+            },
+            select: {
+              adviser: { select: { name: true } },
+              program: { select: { name: true, abbreviation: true } },
+            },
+            orderBy: [{ program: { name: "asc" } }, { id: "asc" }],
+          });
+
+          return Result.succeed(
+            rows.map((row) => [
+              row.program?.abbreviation ?? "",
+              row.program?.name ?? "",
+              row.adviser.name,
+            ])
+          );
+        }
+      ),
     listProgramAdvisers: dbResultCall("list_program_advisers", async () => {
       const rows = await readProgramAdviserList(db);
 
@@ -3310,6 +3374,8 @@ export const createPrismaAcademicsRepository = () => {
     getTerm: (id) => runOnRepository((repo) => repo.getTerm(id)),
     listAdvisers: runOnRepository((repo) => repo.listAdvisers),
     listCourses: runOnRepository((repo) => repo.listCourses),
+    operationalRows: (term, kind) =>
+      runOnRepository((repo) => repo.operationalRows(term, kind)),
     listProgramAdvisers: runOnRepository((repo) => repo.listProgramAdvisers),
     listPrograms: runOnRepository((repo) => repo.listPrograms),
     listSectionCourses: (filter) =>

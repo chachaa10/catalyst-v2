@@ -160,6 +160,7 @@ const academicsDatabaseCopy: Record<AcademicsDatabaseReason, string> = {
   list_section_courses: "Could not list the section courses.",
   list_sections: "Could not list the sections.",
   list_term_ranges: "Could not list term dates.",
+  list_enrollments: "Could not list enrollments.",
   list_terms: "Could not list the terms.",
   read_adviser_scope: "Could not read adviser scope.",
   read_audit: "Could not read the audit trail.",

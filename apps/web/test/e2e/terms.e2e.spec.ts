@@ -35,6 +35,49 @@ const chooseOption = async (
 };
 
 test.describe("terms", () => {
+  for (const title of ["Enrollments", "Adviser assignments"]) {
+    test(`downloads filtered operational lists for ${title} and denies direct access`, async ({
+      page,
+      request,
+    }) => {
+      const path = `/admin/terms/${E2E_TERM_CODE}`;
+      await signInAsAdmin(page);
+
+      await gotoSettled(page, path);
+      await page.getByRole("link", { name: title, exact: true }).click();
+      await page
+        .getByLabel("Search (optional)", { exact: true })
+        .fill("missing student");
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("search") === "missing student"
+      );
+      await expect(page.getByText("No matching records.")).toBeVisible();
+
+      const checkDownload = async (format: string) => {
+        const link = page.getByRole("link", { name: `Download ${format}` });
+        await expect(link).toHaveAttribute("href", /search=missing\+student/u);
+
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          link.click(),
+        ]);
+
+        expect(download.suggestedFilename()).toMatch(
+          new RegExp(`\\.${format.toLowerCase()}$`, "u")
+        );
+      };
+
+      await checkDownload("CSV");
+      await checkDownload("XLSX");
+      const endpoint = `${new URL(page.url()).pathname}/export?format=csv`;
+      const invalid = await page.request.get(`${endpoint}&columns=hours`);
+      expect(invalid.status()).toBe(400);
+      const denied = await request.get(endpoint, { maxRedirects: 0 });
+      expect(denied.ok()).toBeFalsy();
+    });
+  }
+
   test("creates a term with a generated name and code", async ({
     page,
   }, testInfo) => {
