@@ -229,11 +229,15 @@ const noticeRecordExistsByType = {
         slug: subjectSlug,
       },
     })) !== null,
-  announcement: async ({ db, subjectSlug }) =>
+  announcement: async ({ actorId, db, subjectSlug }) =>
     (await db.announcement.findFirst({
       select: { id: true },
       where: {
         slug: subjectSlug,
+        OR: [
+          { audienceResolved: false },
+          { announcementReceipts: { some: { userId: actorId } } },
+        ],
         status: { in: ["published", "archived"] },
       },
     })) !== null,

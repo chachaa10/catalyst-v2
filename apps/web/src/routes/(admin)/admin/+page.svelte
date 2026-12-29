@@ -76,6 +76,7 @@
 			</Button>
 		</form>
 	</PageHeader>
+<Button href="/admin/announcements" variant="outline">Announcements</Button>
 
 	{#if form?.error}
 		<p

@@ -63,6 +63,36 @@ const applyCompanyStatus = async (
 test.describe("admin operations", () => {
   test.describe.configure({ mode: "serial" });
 
+  test("publishes and edits an important school announcement", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/announcements");
+    await page.getByLabel("Title", { exact: true }).fill("School calendar");
+    await page
+      .getByLabel("Message", { exact: true })
+      .fill("Classes resume next week.");
+    await page.getByRole("checkbox", { name: /Important/u }).check();
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "School calendar · Important",
+        exact: true,
+      })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit", exact: true })
+      .first()
+      .click();
+    await page.getByLabel("Title", { exact: true }).fill("Updated calendar");
+    await page.getByRole("button", { name: "Update announcement" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Updated calendar · Important · Edited",
+      })
+    ).toBeVisible();
+  });
+
   test("original cohort totals have no individual progress links", async ({
     page,
   }) => {

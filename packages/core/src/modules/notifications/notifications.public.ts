@@ -43,6 +43,7 @@ export type { NoticeSendResult } from "./application/deliver-notices";
 
 export {
   queueRepresentativeNotice,
+  deliverBroadcast,
   queueStudentNotice,
   queueTransactionalEmail,
 } from "./application/notice-outbox";

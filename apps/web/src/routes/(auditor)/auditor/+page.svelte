@@ -1,4 +1,6 @@
 <script lang="ts">
+import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
+import EmailOptions from "#lib/features/broadcast-email.svelte"
  import { resolve } from '$app/paths';
  import { Button } from '#lib/components/ui/button/index.js';
 	import ClipboardListIcon from "@hugeicons/core-free-icons/ClipboardListIcon";
@@ -18,13 +20,13 @@
 		statusLabel,
 	} from "#lib/features/role-home/role-home.ts";
 
-	import type { PageData } from "./$types";
+	import type { ActionData,PageData } from "./$types";
 
 	interface Props {
-		data: PageData;
+		data: PageData;form:ActionData;
 	}
 
-	let { data }: Props = $props();
+	let { data,form }: Props = $props();
 
 	const kindLabel = (kind: string) => {
 		switch (kind) {
@@ -48,6 +50,7 @@
 </svelte:head>
 
 <RoleHomeShell account={data.account} icon={ShieldCheckIcon}>
+<StaffBroadcasts posts={data.notices}/><EmailOptions/>{#if form?.message}<p role="status">{form.message}</p>{:else if form?.problem}<p role="alert">{form.problem}</p>{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button href={resolve('auditor/queue')}>Verification queue</Button>
 		<Button href={resolve('auditor/evidence')}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import EmailOptions from "#lib/features/broadcast-email.svelte";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
 	import CheckmarkCircle02Icon from "@hugeicons/core-free-icons/CheckmarkCircle02Icon";
@@ -14,13 +15,13 @@
 	import PageHeader from "#lib/features/student/components/page-header.svelte";
 	import { cn } from "#lib/utils.js";
 
-	import type { PageData } from "./$types";
+	import type { PageData,ActionData } from "./$types";
 
 	interface Props {
-		data: PageData;
+		data: PageData;form:ActionData;
 	}
 
-	let { data }: Props = $props();
+	let { data,form }: Props = $props();
 
 	const audienceOptions = [
 		{ label: "All", value: "all" },
@@ -70,6 +71,8 @@
 			Ask a question
 		</a>
 	</PageHeader>
+<EmailOptions/>
+{#if form?.message}<p role="status">{form.message}</p>{:else if form?.problem}<p role="alert">{form.problem}</p>{/if}
 
 	{#if data.result.kind === "error"}
 		<FeedbackState

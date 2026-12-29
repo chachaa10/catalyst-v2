@@ -1,4 +1,5 @@
 import {
+  staffBroadcasts,
   createExternalRegistrationService,
   readAdviserQueue,
 } from "@catalyst-v2/core/placements";
@@ -44,7 +45,14 @@ export const load = (async ({ locals }) => {
 
   const reviews = await runServerEffect(registration.reviews(actor));
 
-  return { account, summary, reviews: reviews.ok ? reviews.value : null };
+  const notices = await runServerEffect(staffBroadcasts(actor));
+
+  return {
+    notices: notices.ok ? notices.value : null,
+    account,
+    summary,
+    reviews: reviews.ok ? reviews.value : null,
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {

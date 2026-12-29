@@ -131,7 +131,9 @@ const createNotificationRow = (
         })
     );
 
-    yield* createJobFor(client, notification, input);
+    if (input.sendEmail !== false) {
+      yield* createJobFor(client, notification, input);
+    }
 
     return { ...notification, recipient: { email: input.recipientEmail } };
   });

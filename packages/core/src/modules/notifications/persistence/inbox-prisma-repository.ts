@@ -950,7 +950,13 @@ const resolveInboxSubjectByType = {
         title: true,
         yearLevel: true,
       },
-      where: identity,
+      where: {
+        ...identity,
+        OR: [
+          { audienceResolved: false },
+          { announcementReceipts: { some: { userId: actorId } } },
+        ],
+      },
     });
 
     if (announcement === null) {

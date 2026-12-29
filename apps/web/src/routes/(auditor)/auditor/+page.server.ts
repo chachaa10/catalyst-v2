@@ -1,12 +1,14 @@
+import { staffBroadcasts } from "@catalyst-v2/core/placements";
 import { listReviewRequests } from "@catalyst-v2/core/verification";
 
 import {
   loadRoleHome,
   summaryOf,
 } from "#lib/features/role-home/role-home.server.ts";
+import { changeBroadcastEmail } from "#lib/server/broadcasts.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ locals }) => {
   const { account, actor } = await loadRoleHome(locals.session, "auditor");
@@ -32,5 +34,15 @@ export const load = (async ({ locals }) => {
     (rows) => rows.length === 0
   );
 
-  return { account, summary };
+  const notices = await runServerEffect(staffBroadcasts(actor));
+
+  return { notices: notices.ok ? notices.value : null, account, summary };
 }) satisfies PageServerLoad;
+
+export const actions = {
+  email: async ({ locals, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "auditor");
+
+    return await changeBroadcastEmail(actor, request);
+  },
+} satisfies Actions;

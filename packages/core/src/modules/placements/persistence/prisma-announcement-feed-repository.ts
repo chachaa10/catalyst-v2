@@ -29,6 +29,8 @@ import {
 } from "./placements-row-schemas";
 
 const announcementSelect = {
+  edited: true,
+  important: true,
   announcementFiles: {
     orderBy: { createdAt: "asc" as const },
     select: {
@@ -216,7 +218,13 @@ const feedRecordOf: (
               status: record.status,
               termCode: record.term?.code ?? null,
               termName: record.term?.name ?? null,
-              title: record.title,
+              title: [
+                record.important ? "Important" : "",
+                record.edited ? "Edited" : "",
+                record.title,
+              ]
+                .filter(Boolean)
+                .join(" · "),
               yearLevel: record.yearLevel,
             }) satisfies AnnouncementFeedRecord
         )
@@ -326,7 +334,11 @@ const assignedAdviserIdFor: (
   );
 };
 
-const visibleAnnouncementWhere = (now: Date) => ({
+const visibleAnnouncementWhere = (now: Date, studentId: bigint) => ({
+  OR: [
+    { audienceResolved: false },
+    { announcementReceipts: { some: { userId: studentId } } },
+  ],
   publishAt: { lte: now },
   status: { in: [...visibleStatuses] },
 });
@@ -389,7 +401,7 @@ const visibleStudentRecord: (
   const recordRow = await db.announcement.findFirst({
     select: announcementSelect,
     where: {
-      ...visibleAnnouncementWhere(input.now),
+      ...visibleAnnouncementWhere(input.now, studentId),
       slug: input.slug,
     },
   });
@@ -523,7 +535,7 @@ const openAttachmentAccess: (
       },
     },
     where: {
-      ...visibleAnnouncementWhere(input.now),
+      ...visibleAnnouncementWhere(input.now, studentId),
       slug: input.announcementSlug,
     },
   });
@@ -599,7 +611,7 @@ const listStudentAnnouncementFeedFor: (
   const recordRows = await db.announcement.findMany({
     orderBy: { publishAt: "desc" },
     select: announcementSelect,
-    where: visibleAnnouncementWhere(input.now),
+    where: visibleAnnouncementWhere(input.now, studentId),
   });
 
   const decodedResult = Result.all(

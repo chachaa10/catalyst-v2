@@ -214,6 +214,10 @@ const AnnouncementRepositoryLive = Layer.succeed(
       const source = createPrismaAnnouncementRepository();
 
       const repository: Parameters<typeof AnnouncementRepository.of>[0] = {
+        staffBroadcasts: source.staffBroadcasts,
+        publishBroadcast: source.publishBroadcast,
+        broadcastOptions: source.broadcastOptions,
+        setBroadcastEmail: source.setBroadcastEmail,
         adviserSectionCourseIds: (input) =>
           source.adviserSectionCourseIds(input),
         listAdviserAnnouncements: (input) =>

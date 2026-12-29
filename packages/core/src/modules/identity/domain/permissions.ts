@@ -118,7 +118,7 @@ const matrix: Record<
     weekly_report: ["read"],
     evaluation: readOnly,
     completion: readOnly,
-    announcement: ["read"],
+    announcement: ["read", "create", "update"],
     document: ["read", "download"],
     report: ["read", "export"],
     audit: ["read"],

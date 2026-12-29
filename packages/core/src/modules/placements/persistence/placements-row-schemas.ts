@@ -328,6 +328,8 @@ export const assignmentSectionLookupSchema = Schema.Struct({
 });
 
 export const announcementFeedRecordSchema = Schema.Struct({
+  edited: Schema.Boolean,
+  important: Schema.Boolean,
   announcementFiles: array(
     Schema.Struct({
       file: Schema.Struct({
