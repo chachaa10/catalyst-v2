@@ -267,6 +267,9 @@ export interface PefEntry {
 }
 
 export interface WorkRecordsRepositoryContract {
+  readonly unplacedStudents: (
+    adviserId: string
+  ) => Effect.Effect<readonly string[][], OjtRecordsError>;
   readonly evaluationRows: (
     adviserId: string,
     slugs: readonly string[]
@@ -274,6 +277,9 @@ export interface WorkRecordsRepositoryContract {
     readonly {
       slug: string;
       section: string;
+      weeks: string[][];
+      agreements: string[][];
+      term: string;
       kind: string | null;
       score: number | null;
     }[],

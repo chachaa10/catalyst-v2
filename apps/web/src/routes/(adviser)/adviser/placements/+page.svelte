@@ -1,5 +1,8 @@
 <script lang="ts">
- import WorkPages from "#lib/features/adviser/work-pages.svelte";
+	import * as Select from "#lib/components/ui/select/index.js";
+	import { Input } from "#lib/components/ui/input/index.js";
+	import { Field, FieldLabel } from "#lib/components/ui/field/index.js";
+	import WorkPages from "#lib/features/adviser/work-pages.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
@@ -12,6 +15,22 @@
 	import type { PageData } from "./$types";
 
 	let { data }: { data: PageData } = $props();
+
+	const views = [
+		{ value: "masterlist", label: "Student masterlist" },
+		{ value: "placements", label: "Placements" },
+		{ value: "requirements", label: "Requirements" },
+		{ value: "hours", label: "Hours" },
+		{ value: "war", label: "Weekly accomplishment reports" },
+		{ value: "overtime", label: "Overtime" },
+		{ value: "pef", label: "PEF" },
+		{ value: "completion", label: "Completion" },
+		{ value: "companies", label: "Company distribution" },
+		{ value: "moa", label: "MOA" },
+	];
+
+	let view = $state("masterlist");
+	let search = $state("");
 </script>
 
 <svelte:head>
@@ -29,6 +48,32 @@
 		<Button href="/adviser/war">Open weekly report queue</Button>
 	</div>
 
+	<Card.Root>
+		<Card.Header><Card.Title>Assigned student reports</Card.Title></Card.Header>
+		<Card.Content class="flex flex-wrap items-end gap-3">
+			<Field class="max-w-xs">
+				<FieldLabel for="view">Report</FieldLabel>
+				<Select.Root type="single" items={views} bind:value={view}>
+					<Select.Trigger id="view" class="w-full">{views.find(item => item.value === view)?.label}</Select.Trigger>
+					<Select.Content>
+						{#each views as item (item.value)}
+							<Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			</Field>
+			<Field class="max-w-xs">
+				<FieldLabel for="filter">Search report (optional)</FieldLabel>
+				<Input id="filter" bind:value={search} placeholder="Student, program, term or status" />
+			</Field>
+			{#each ["xlsx", "pdf", "csv"] as format (format)}
+				<Button variant="outline" download href={"/adviser/placements/export/" + view + "?" + new URLSearchParams({ format, search })}>
+					Download {format === "xlsx" ? "Excel" : format.toUpperCase()}
+				</Button>
+			{/each}
+		</Card.Content>
+	</Card.Root>
+
 	{#if data.error}
 		<div
 			role="alert"
@@ -44,10 +89,7 @@
 			</Card.Content>
 		</Card.Root>
 	{:else}
-		<div class="flex flex-wrap gap-2">
-			<Button variant="outline" href="/adviser/placements/export/pef" data-sveltekit-reload>Download PEF report (Excel)</Button>
-			<Button variant="outline" href="/adviser/placements/export/masterlist" data-sveltekit-reload>Download student masterlist (Excel)</Button>
-		</div>
+
 		<Card.Root>
 			<Card.Content class="p-0">
 				<Table.Root>

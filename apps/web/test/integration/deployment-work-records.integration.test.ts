@@ -1282,6 +1282,113 @@ describe("Phase 6 deployment and work records", () => {
     }
   );
 
+  it("exports assigned students without placements and rejects stale term access", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      await makeStudent(db, base);
+
+      const input = {
+        actor: base.adviser,
+        kind: "placements",
+        format: "csv",
+        search: "without placement",
+      };
+
+      const report = await run(exportEvaluationReport(input));
+      expect(Buffer.from(report.bytes).toString()).toContain("Mika Records");
+      await db.adviserAssignment.updateMany({
+        where: { adviserId: base.adviserId },
+        data: { revokedAt: new Date() },
+      });
+      const denied = await run(outcomeOf(exportEvaluationReport(input)));
+      expect(denied.code).toBe("FORBIDDEN");
+    });
+  });
+
+  it.each([
+    "masterlist",
+    "placements",
+    "requirements",
+    "hours",
+    "war",
+    "overtime",
+    "pef",
+    "completion",
+    "companies",
+    "moa",
+  ])("exports assigned %s in all manual formats", async (kind) => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        slug: "assigned",
+      });
+
+      await db.pefEvent.createMany({
+        data: [
+          {
+            placementId: placement.id,
+            kind: "return",
+            feedback: "Private evidence",
+          },
+          { placementId: placement.id, kind: "score", score: 92 },
+        ],
+      });
+      const input = { actor: base.adviser, kind };
+
+      const csv = await run(
+        exportEvaluationReport({ ...input, format: "csv" })
+      );
+
+      const content = Buffer.from(csv.bytes).toString();
+      expect(content).toContain("Mika Records");
+      expect(content.includes('"92"')).toBe(
+        ["pef", "masterlist"].includes(kind)
+      );
+      expect(content).not.toContain("Private evidence");
+
+      const pdf = await run(
+        exportEvaluationReport({ ...input, format: "pdf" })
+      );
+
+      expect(Buffer.from(pdf.bytes).subarray(0, 5).toString()).toBe("%PDF-");
+      const excel = await run(exportEvaluationReport(input));
+      const bytes = Buffer.from(excel.bytes);
+      const sheet = "xl/worksheets/sheet1.xml";
+
+      const xml = inflateRawSync(
+        bytes.subarray(bytes.indexOf(sheet) + sheet.length)
+      ).toString();
+
+      await db.adviserAssignment.deleteMany({
+        where: { adviserId: base.adviserId },
+      });
+
+      const stale = await run(
+        outcomeOf(exportEvaluationReport({ ...input, format: "pdf" }))
+      );
+
+      const audit = await db.auditLog.count({
+        where: { actorId: base.adviserId, action: "report_export.read" },
+      });
+
+      expect({
+        name: excel.filename,
+        score: xml.includes(">92<"),
+        privateEvidence: xml.includes("Private evidence"),
+        stale: stale.code,
+        audit,
+      }).toStrictEqual({
+        name: `${kind}.xlsx`,
+        score: ["masterlist", "pef"].includes(kind),
+        privateEvidence: false,
+        stale: "FORBIDDEN",
+        audit: 3,
+      });
+    });
+  });
+
   it.each(["pef", "masterlist"])(
     "exports only the current score to the assigned Adviser in %s",
     async (kind) => {
@@ -1323,8 +1430,9 @@ describe("Phase 6 deployment and work records", () => {
         expect(xml).toContain("Mika Records");
         expect(xml).toContain(">92<");
         expect(xml).not.toMatch(/>82<|Confidential feedback/u);
-        await db.adviserAssignment.deleteMany({
+        await db.adviserAssignment.updateMany({
           where: { adviserId: base.adviserId },
+          data: { programId: null },
         });
 
         const revoked = await run(

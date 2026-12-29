@@ -28,70 +28,186 @@ const stages = new Map([
   ["score", "Scored"],
 ]);
 
-const kinds = Schema.Literals(["pef", "masterlist"]);
-
-const reportRow = (
-  kind: string,
-  placement: WorkPlacementSummary,
-  credit: WorkCreditSummaryView,
-  result: { score: number | null; section: string; kind: string | null }
-) => {
-  const student = [
-    placement.studentName,
-    result.section,
-    placement.companyName,
-  ];
-
-  const score = result.score === null ? "" : String(result.score);
-
-  return kind === "pef"
-    ? [
-        ...student,
-        credit.pefUnlocked ? "Eligible" : "Locked",
-        stages.get(result.kind ?? "") ?? "Not started",
-        score,
-      ]
-    : [
-        ...student,
-        hours(credit.targetMinutes),
-        hours(credit.officialMinutes),
-        hours(credit.remainingMinutes),
-        score,
-        placement.status.replaceAll("_", " "),
-      ];
+const labels = {
+  masterlist: [
+    "Target (h:mm)",
+    "Credited (h:mm)",
+    "Remaining (h:mm)",
+    "PEF score",
+    "Placement status",
+  ],
+  pef: ["Eligibility", "Evaluation", "Score out of 100"],
+  placements: ["Placement status"],
+  requirements: ["Requirements"],
+  hours: [
+    "Rendered (h:mm)",
+    "Verified (h:mm)",
+    "Pending overtime (h:mm)",
+    "Credited (h:mm)",
+    "Remaining (h:mm)",
+  ],
+  war: ["Week starting", "WAR status"],
+  overtime: ["Pending (h:mm)", "Authorized (h:mm)"],
+  completion: ["Completion"],
+  companies: ["Host total"],
+  moa: ["Agreement", "From", "Until", "Coverage at start"],
 };
 
-export const exportEvaluationReport = Effect.fn(
-  "ojt-records.exportEvaluationReport"
-)(function* exportEvaluationReport(input: { actor: Actor; kind: string }) {
-  const { actor, kind } = input;
+type View = keyof typeof labels;
 
-  if (actor.role !== "adviser" || !Schema.is(kinds)(kind)) {
-    return yield* ojtRecordsForbiddenError("action_not_allowed");
+const kinds = Schema.Literals([
+  "masterlist",
+  "pef",
+  "placements",
+  "requirements",
+  "hours",
+  "war",
+  "overtime",
+  "completion",
+  "companies",
+  "moa",
+]);
+
+interface Facts {
+  weeks: string[][];
+  agreements: string[][];
+  score: number | null;
+  kind: string | null;
+}
+
+const completionStatuses = new Map([
+  ["completed", "Completed"],
+  ["active", "Ongoing"],
+]);
+
+const details = (
+  kind: View,
+  placement: WorkPlacementSummary & { requirementsComplete: boolean },
+  credit: WorkCreditSummaryView,
+  result: Facts
+) => {
+  const score = result.score === null ? "" : String(result.score);
+  const status = placement.status.replaceAll("_", " ");
+
+  switch (kind) {
+    case "masterlist": {
+      return [
+        [
+          hours(credit.targetMinutes),
+          hours(credit.officialMinutes),
+          hours(credit.remainingMinutes),
+          score,
+          status,
+        ],
+      ];
+    }
+
+    case "pef": {
+      return [
+        [
+          credit.pefUnlocked ? "Eligible" : "Locked",
+          stages.get(result.kind ?? "") ?? "Not started",
+          score,
+        ],
+      ];
+    }
+
+    case "placements": {
+      return [[status]];
+    }
+
+    case "requirements": {
+      return [[placement.requirementsComplete ? "Complete" : "Missing"]];
+    }
+
+    case "hours": {
+      return [
+        [
+          hours(credit.approvedRenderedMinutes),
+          hours(credit.verifiedMinutes),
+          hours(credit.pendingOvertimeMinutes),
+          hours(credit.officialMinutes),
+          hours(credit.remainingMinutes),
+        ],
+      ];
+    }
+
+    case "war": {
+      return result.weeks.length ? result.weeks : [["", "No recorded weeks"]];
+    }
+
+    case "overtime": {
+      return [
+        [
+          hours(credit.pendingOvertimeMinutes),
+          hours(credit.authorizedOvertimeMinutes),
+        ],
+      ];
+    }
+
+    case "completion": {
+      return [[completionStatuses.get(status) ?? status]];
+    }
+
+    case "companies": {
+      return [[""]];
+    }
+
+    case "moa": {
+      return result.agreements.length
+        ? result.agreements
+        : [["", "", "", "No agreement"]];
+    }
+
+    default: {
+      return [];
+    }
+  }
+};
+
+const csvCell = (value: string) => {
+  const safe = /^\s*[=+@-]/u.test(value) ? `'${value}` : value;
+
+  return `"${safe.replaceAll('"', '""')}"`;
+};
+
+const render = async (rows: string[][], format: string) => {
+  if (format === "xlsx") {
+    return buildWorkbook(rows);
   }
 
+  if (format === "csv") {
+    return new TextEncoder().encode(
+      rows.map((row) => row.map(csvCell).join(",")).join("\r\n")
+    );
+  }
+
+  const { reportPdf } = await import("./report-pdf");
+
+  return await reportPdf(rows);
+};
+
+const summarizeCompanies = (filtered: string[][]) => {
+  const totals = new Map<string, number>();
+
+  for (const row of filtered) {
+    const host = row[2] ?? "";
+    totals.set(host, (totals.get(host) ?? 0) + 1);
+  }
+
+  filtered.sort((left, right) => (left[2] ?? "").localeCompare(right[2] ?? ""));
+
+  for (const row of filtered) {
+    row[5] = String(totals.get(row[2] ?? ""));
+  }
+};
+
+const collectRows = Effect.fn("ojt-records.collectRows")(function* collectRows(
+  actor: Actor,
+  kind: View
+) {
   const repository = yield* WorkRecordsRepository;
-  yield* authorize({
-    actor,
-    resource: "report",
-    action: "export",
-    targetType: "evaluation_report",
-  });
-  const identity = ["Student", "Section", "Company"];
-
-  const rows = [
-    kind === "pef"
-      ? [...identity, "Eligibility", "Evaluation", "Score out of 100"]
-      : [
-          ...identity,
-          "Target (h:mm)",
-          "Credited (h:mm)",
-          "Remaining (h:mm)",
-          "PEF score",
-          "Placement status",
-        ],
-  ];
-
+  const rows: string[][] = [];
   const limit = 100;
 
   for (let offset = 0; ; offset += limit) {
@@ -115,7 +231,17 @@ export const exportEvaluationReport = Effect.fn(
         return yield* ojtRecordsForbiddenError("action_not_allowed");
       }
 
-      rows.push(reportRow(kind, placement, credit, result));
+      const identity = [
+        placement.studentName,
+        result.section,
+        placement.companyName,
+        placement.programName,
+        result.term,
+      ];
+
+      for (const values of details(kind, placement, credit, result)) {
+        rows.push([...identity, ...values]);
+      }
     }
 
     if (page.length < limit) {
@@ -123,9 +249,80 @@ export const exportEvaluationReport = Effect.fn(
     }
   }
 
-  if (rows.length === 1) {
+  if (kind === "placements") {
+    rows.push(...(yield* repository.unplacedStudents(actor.userId)));
+  }
+
+  if (rows.length > 1000) {
+    return yield* ojtRecordsValidationError("export_too_large");
+  }
+
+  return rows;
+});
+
+const mime = (format: string) => {
+  if (format === "pdf") {
+    return "application/pdf";
+  }
+
+  return format === "csv"
+    ? "text/csv; charset=utf-8"
+    : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+};
+
+export const exportEvaluationReport = Effect.fn(
+  "ojt-records.exportEvaluationReport"
+)(function* exportEvaluationReport(input: {
+  actor: Actor;
+  kind: string;
+  format?: string;
+  search?: string;
+}) {
+  const { actor, kind, format = "xlsx" } = input;
+
+  if (
+    actor.role !== "adviser" ||
+    !Schema.is(kinds)(kind) ||
+    !["xlsx", "csv", "pdf"].includes(format)
+  ) {
     return yield* ojtRecordsForbiddenError("action_not_allowed");
   }
+
+  yield* authorize({
+    actor,
+    resource: "report",
+    action: "export",
+    targetType: "evaluation_report",
+  });
+
+  const header = [
+    "Student",
+    "Section",
+    "Company",
+    "Program",
+    "Term",
+    ...labels[kind],
+  ];
+
+  const rows = yield* collectRows(actor, kind);
+  const search = input.search?.trim().toLowerCase() ?? "";
+
+  const filtered = rows.filter((row) =>
+    row.some((cell) => cell.toLowerCase().includes(search))
+  );
+
+  if (!rows.length) {
+    return yield* ojtRecordsForbiddenError("action_not_allowed");
+  }
+
+  if (kind === "companies") {
+    summarizeCompanies(filtered);
+  }
+
+  const bytes = yield* Effect.tryPromise({
+    try: async () => await render([header, ...filtered], format),
+    catch: (cause) => ojtRecordsDatabaseError("read_work_records", cause),
+  });
 
   yield* recordSensitiveRead({
     actor,
@@ -134,10 +331,9 @@ export const exportEvaluationReport = Effect.fn(
     targetId: kind,
   });
 
-  const bytes = yield* Effect.try({
-    try: () => buildWorkbook(rows),
-    catch: (cause) => ojtRecordsDatabaseError("read_work_records", cause),
-  });
-
-  return { bytes, filename: `${kind}.xlsx` };
+  return {
+    bytes,
+    filename: `${kind}.${format}`,
+    contentType: mime(format),
+  };
 });

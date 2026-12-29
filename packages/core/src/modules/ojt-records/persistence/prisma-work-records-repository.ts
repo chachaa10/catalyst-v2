@@ -1127,7 +1127,83 @@ const placementCreditFactOf = (input: {
   } satisfies PlacementCreditFactRow;
 };
 
+const coverageAtStart = (
+  date: Date | null,
+  m: { notarized: boolean; coveredFrom: Date; coveredUntil: Date | null }
+) => {
+  if (!date) {
+    return "No start date";
+  }
+
+  return m.notarized &&
+    m.coveredFrom <= date &&
+    (!m.coveredUntil || date <= m.coveredUntil)
+    ? "Covered"
+    : "Not covered";
+};
+
+const sectionRestriction = (sectionId: bigint | null) =>
+  sectionId === null ? {} : { sectionId };
+
+const yearRestriction = (yearLevel: number | null) =>
+  yearLevel === null ? {} : { yearLevel };
+
+const weekStatuses = new Map([
+  ["approved", "Verified"],
+  ["draft", "Missing"],
+]);
+
+const reportWeeks = (
+  reports: readonly {
+    status: string;
+    weekStartDate: Date;
+    weekEndDate: Date;
+  }[],
+  records: readonly { workDate: Date }[]
+) => {
+  const weeks = new Map<string, string>();
+
+  for (const report of reports) {
+    weeks.set(
+      report.weekStartDate.toISOString().slice(0, 10),
+      weekStatuses.get(report.status) ?? report.status.replaceAll("_", " ")
+    );
+  }
+
+  for (const { workDate } of records) {
+    if (
+      !reports.some(
+        (r) => r.weekStartDate <= workDate && workDate <= r.weekEndDate
+      )
+    ) {
+      const monday = new Date(workDate);
+      monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+      weeks.set(monday.toISOString().slice(0, 10), "Missing");
+    }
+  }
+
+  return [...weeks.entries()];
+};
+
 const buildPrismaWorkRecordsRepository = (db: Database) => {
+  const reportAssignments = async (parsed: bigint) =>
+    await db.adviserAssignment.findMany({
+      where: {
+        adviserId: parsed,
+        status: "active",
+        revokedAt: null,
+        programId: { not: null },
+        term: { archivedAt: null },
+        adviser: { status: "active", role: "adviser", archivedAt: null },
+      },
+      select: {
+        yearLevel: true,
+        programId: true,
+        termId: true,
+        sectionId: true,
+      },
+    });
+
   const findPlacement = async (where: Prisma.PlacementWhereInput) => {
     const row = await db.placement.findFirst({
       select: placementSelect,
@@ -1251,6 +1327,56 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
     });
 
   return {
+    unplacedStudents: (adviserId: string) =>
+      run("read_work_records", async () => {
+        const parsed = requiredId(adviserId);
+
+        if (parsed === null) {
+          return [];
+        }
+
+        const assignments = await reportAssignments(parsed);
+
+        const scopes = assignments.flatMap(
+          ({ programId, termId, sectionId, yearLevel }) =>
+            programId === null
+              ? []
+              : [
+                  {
+                    programId,
+                    termId,
+                    ...sectionRestriction(sectionId),
+                    ...yearRestriction(yearLevel),
+                  },
+                ]
+        );
+
+        const rows = await db.enrollment.findMany({
+          where: {
+            OR: scopes,
+            status: "enrolled",
+            student: { role: "student", archivedAt: null },
+            placements: { none: {} },
+          },
+          select: {
+            student: { select: { name: true } },
+            section: { select: { generatedName: true } },
+            term: { select: { name: true } },
+            program: { select: { name: true } },
+          },
+          take: 1001,
+          orderBy: { id: "asc" },
+        });
+
+        return rows.map((r) => [
+          r.student.name,
+          r.section?.generatedName ?? "",
+          "",
+          r.program.name,
+          r.term.name,
+          "Without placement",
+        ]);
+      }),
     evaluationRows: (adviserId: string, slugs: readonly string[]) =>
       run("read_work_records", async () => {
         const parsed = requiredId(adviserId);
@@ -1259,11 +1385,28 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           return [];
         }
 
-        const scopes = assignmentPlacementScopes(
-          await db.adviserAssignment.findMany({
-            select: { programId: true, sectionId: true, termId: true },
-            where: { adviserId: parsed, status: "active" },
-          })
+        const assignments = await reportAssignments(parsed);
+
+        const scopes = assignments.flatMap(
+          ({ programId, termId, sectionId, yearLevel }) => {
+            const year = yearRestriction(yearLevel);
+
+            return programId === null
+              ? []
+              : [
+                  {
+                    programId,
+                    ...sectionRestriction(sectionId),
+                    OR: [
+                      { enrollment: { termId, programId, ...year } },
+                      {
+                        enrollmentId: null,
+                        section: { termId, programId, ...year },
+                      },
+                    ],
+                  },
+                ];
+          }
         );
 
         if (!scopes.length) {
@@ -1274,7 +1417,27 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           where: { adviserId: parsed, OR: scopes, slug: { in: [...slugs] } },
           select: {
             slug: true,
-            section: { select: { generatedName: true } },
+            section: {
+              select: { generatedName: true, term: { select: { name: true } } },
+            },
+            enrollment: { select: { term: { select: { name: true } } } },
+            officialStartDate: true,
+            weeklyReports: {
+              select: { status: true, weekStartDate: true, weekEndDate: true },
+            },
+            timeRecords: {
+              where: { status: { notIn: ["voided", "rejected"] } },
+              select: { workDate: true },
+            },
+            moaCoverages: {
+              where: { isActive: true },
+              select: {
+                agreementReference: true,
+                coveredFrom: true,
+                coveredUntil: true,
+                notarized: true,
+              },
+            },
             pefEvents: {
               orderBy: { id: "desc" },
               take: 1,
@@ -1286,6 +1449,14 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         return rows.map((row) => ({
           slug: row.slug,
           section: row.section?.generatedName ?? "",
+          term: row.enrollment?.term.name ?? row.section?.term.name ?? "",
+          weeks: reportWeeks(row.weeklyReports, row.timeRecords),
+          agreements: row.moaCoverages.map((m) => [
+            m.agreementReference ?? "",
+            m.coveredFrom.toISOString().slice(0, 10),
+            m.coveredUntil?.toISOString().slice(0, 10) ?? "",
+            coverageAtStart(row.officialStartDate, m),
+          ]),
           kind: row.pefEvents[0]?.kind ?? null,
           score: row.pefEvents[0]?.score ?? null,
         }));
