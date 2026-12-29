@@ -408,14 +408,6 @@ export const placementAdviserScopeRowSchema = Schema.Struct({
   adviserId: Schema.NullOr(Schema.BigInt),
 });
 
-export const assignmentScopeRowSchema = Schema.Struct({
-  adviserId: Schema.BigInt,
-  programId: Schema.NullOr(Schema.BigInt),
-  sectionId: Schema.NullOr(Schema.BigInt),
-  termId: Schema.BigInt,
-  yearLevel: Schema.NullOr(Schema.Finite),
-});
-
 export const assignmentIdRowSchema = Schema.Struct({
   adviserId: Schema.BigInt,
   sectionId: Schema.NullOr(Schema.BigInt),
@@ -1034,10 +1026,6 @@ export const announcementFeedScopeRecordSchema = Schema.Struct({
   sectionId: Schema.NullOr(Schema.BigInt),
   termId: Schema.NullOr(Schema.BigInt),
   yearLevel: Schema.NullOr(Schema.Finite),
-});
-
-export const placementAdviserIdRowSchema = Schema.Struct({
-  adviserId: Schema.NullOr(Schema.BigInt),
 });
 
 export const resolvedSectionSchema = Schema.Struct({

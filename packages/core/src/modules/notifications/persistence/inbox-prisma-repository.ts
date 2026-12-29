@@ -36,6 +36,7 @@ import type {
   InboxSubjectResolution,
   InboxThreadCandidateRecord,
 } from "@core/modules/notifications/domain/inbox-types";
+import { assignedAdviserIdFor } from "@core/shared/announcement-adviser";
 import {
   applicationConversationAccessFor,
   applicationConversationSummaryOnlyStatuses,
@@ -348,26 +349,6 @@ const enrollmentFactsFor = async (db: DatabaseClient, studentId: bigint) =>
     },
     where: { status: "enrolled", studentId },
   });
-
-const announcementVisibleToStudent = async (
-  db: DatabaseClient,
-  input: {
-    actorId: bigint;
-    announcement: {
-      programId: bigint | null;
-      scopeType: string;
-      sectionId: bigint | null;
-      termId: bigint | null;
-      yearLevel: number | null;
-    };
-  }
-) => {
-  const enrollments = await enrollmentFactsFor(db, input.actorId);
-
-  return enrollments.some((enrollment) =>
-    announcementMatchesEnrollment(input.announcement, enrollment)
-  );
-};
 
 const unauthorized = () =>
   ({ authorized: false }) satisfies InboxSubjectResolution;
@@ -959,7 +940,12 @@ const resolveInboxSubjectByType = {
       },
     });
 
-    if (announcement === null) {
+    if (
+      announcement === null ||
+      announcement.author.role !== "adviser" ||
+      announcement.programId === null ||
+      announcement.termId === null
+    ) {
       return Result.succeed(unauthorized());
     }
 
@@ -972,12 +958,42 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    const visible = await announcementVisibleToStudent(db, {
-      actorId,
-      announcement,
+    const assignment = await db.adviserAssignment.findFirst({
+      where: {
+        adviserId: announcement.author.id,
+        adviser: {
+          status: "active",
+          archivedAt: null,
+          banned: false,
+          role: "adviser",
+        },
+        programId: announcement.programId,
+        termId: announcement.termId,
+        status: "active",
+        revokedAt: null,
+        sectionId: null,
+        yearLevel: null,
+      },
+      select: { id: true },
     });
 
-    if (!visible) {
+    if (assignment === null) {
+      return Result.succeed(unauthorized());
+    }
+
+    const enrollments = await enrollmentFactsFor(db, actorId);
+    const current = await assignedAdviserIdFor(db, actorId, enrollments);
+
+    if (Result.isFailure(current)) {
+      return Result.fail(current.failure);
+    }
+
+    if (
+      current.success !== String(announcement.author.id) ||
+      !enrollments.some((enrollment) =>
+        announcementMatchesEnrollment(announcement, enrollment)
+      )
+    ) {
       return Result.succeed(unauthorized());
     }
 

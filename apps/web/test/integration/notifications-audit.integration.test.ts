@@ -401,6 +401,33 @@ describe("notification audit writes replayed by use cases", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
 
+      const mentor = await db.user.create({
+        data: {
+          email: "mentor@example.test",
+          role: "adviser",
+          slug: "mentor",
+          givenName: "M",
+          surname: "Teacher",
+          name: "M Teacher",
+          institutionId: BigInt(admin.scopeId ?? 0),
+          status: "active",
+        },
+      });
+
+      const { termId, programId } = await db.enrollment.findFirstOrThrow();
+      await db.adviserAssignment.create({
+        data: {
+          slug: "mentor-assignment",
+          adviserId: mentor.id,
+          assignedById: BigInt(admin.userId),
+          termId,
+          programId,
+        },
+      });
+      await db.announcement.updateMany({
+        data: { authorId: mentor.id, scopeType: "program", termId, programId },
+      });
+
       const started = await run(
         startOrResumeInboxThread({
           actor: studentActor,
@@ -491,7 +518,7 @@ describe("notification audit writes replayed by use cases", () => {
           entitySlug: firstInquirySlug,
           entityType: "communication_thread",
           values: {
-            audienceId: admin.userId,
+            audienceId: String(mentor.id),
             subjectSlug: "audit-announcement",
             subjectType: "announcement",
             outcome: "done",

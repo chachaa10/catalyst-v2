@@ -43,6 +43,7 @@ import StaffBroadcasts from "#lib/features/staff-broadcasts.svelte"
 
 <RoleHomeShell account={data.account} icon={InboxIcon}>
 <StaffBroadcasts posts={data.notices}/>
+<Button href="/adviser/questions" variant="outline">Student questions</Button>
 <Button href="/adviser/announcements" variant="outline">Announcements</Button>
 	{#if form?.message}
 		<p role="alert">{form.message}</p>
