@@ -1,7 +1,8 @@
 import { recordAuditEvent } from "@core/modules/audit/audit.public";
+import { getActor } from "@core/modules/identity/identity.public";
 import { deliverBroadcast } from "@core/modules/notifications/notifications.public";
 import type { Actor } from "@core/shared/actor";
-import { Effect, Schema } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 
 import { authorizePlacement } from "./placement-authorize";
 import {
@@ -9,6 +10,7 @@ import {
   placementDatabaseError,
   placementValidationError,
 } from "./placement-errors";
+import type { DueBroadcast } from "./ports/announcement-repository";
 import { AnnouncementRepository } from "./ports/announcement-repository";
 import { inPlacementTransaction } from "./transaction";
 
@@ -17,6 +19,7 @@ export const broadcastSchema = Schema.Struct({
   body: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(10_000)),
   audience: Schema.String.check(Schema.isMinLength(1)),
   important: Schema.Boolean,
+  publishAt: Schema.optional(Schema.Date),
   slug: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
 });
 
@@ -55,9 +58,10 @@ export const setBroadcastEmail = Effect.fn("placements.setBroadcastEmail")(
   }
 );
 
-export const publishBroadcast = Effect.fn("placements.publishBroadcast")(
+const saveBroadcast = Effect.fn("placements.publishBroadcast")(
   function* publishBroadcast(
-    input: { actor: Actor } & typeof broadcastSchema.Type
+    input: { actor: Actor } & typeof broadcastSchema.Type,
+    scheduledSlug?: string
   ) {
     const scope = yield* publisher(
       input.actor,
@@ -68,12 +72,25 @@ export const publishBroadcast = Effect.fn("placements.publishBroadcast")(
       Effect.mapError(() => placementValidationError("announcement_no_changes"))
     );
 
+    if (
+      data.publishAt !== undefined &&
+      (data.slug !== undefined || data.publishAt <= (yield* DateTime.nowAsDate))
+    ) {
+      return yield* placementValidationError(
+        "announcement_ends_at_not_after_now"
+      );
+    }
+
     const repo = yield* AnnouncementRepository;
 
     return yield* inPlacementTransaction(
       "post_notice",
       Effect.gen(function* commitBroadcast() {
-        const result = yield* repo.publishBroadcast({ ...scope, ...data });
+        const result = yield* repo.publishBroadcast({
+          ...scope,
+          ...data,
+          scheduledSlug,
+        });
 
         if (!result) {
           return yield* placementForbiddenError("section_course_other_adviser");
@@ -96,13 +113,16 @@ export const publishBroadcast = Effect.fn("placements.publishBroadcast")(
             placementDatabaseError("post_notice", cause)
           )
         );
+
+        const action =
+          data.publishAt === undefined
+            ? "announcement.post"
+            : "announcement.schedule";
+
         yield* recordAuditEvent({
           actorId: scope.actorId,
           actorRole: scope.role,
-          action:
-            data.slug === undefined
-              ? "announcement.post"
-              : "announcement.update",
+          action: data.slug === undefined ? action : "announcement.update",
           targetType: "announcement",
           targetId: result.slug,
           outcome: "done",
@@ -128,5 +148,59 @@ export const staffBroadcasts = Effect.fn("placements.staffBroadcasts")(
     const repo = yield* AnnouncementRepository;
 
     return yield* repo.staffBroadcasts({ actorId: actor.userId });
+  }
+);
+
+export const publishBroadcast = (
+  input: { actor: Actor } & typeof broadcastSchema.Type
+) => saveBroadcast(input);
+
+const dispatchOne = (row: DueBroadcast) =>
+  inPlacementTransaction(
+    "post_notice",
+    Effect.gen(function* dispatchOneBroadcast() {
+      const repo = yield* AnnouncementRepository;
+
+      if (
+        row.scheduledAudience === null ||
+        !(yield* repo.claimBroadcast(row))
+      ) {
+        return false;
+      }
+
+      const actor = yield* getActor({ userId: String(row.authorId) }).pipe(
+        Effect.mapError((cause) => placementDatabaseError("post_notice", cause))
+      );
+
+      if (actor === null) {
+        return false;
+      }
+
+      return yield* saveBroadcast(
+        {
+          actor,
+          title: row.title,
+          body: row.body,
+          important: row.important,
+          audience: row.scheduledAudience,
+        },
+        row.slug
+      ).pipe(
+        Effect.as(true),
+        Effect.catchTag("PlacementForbiddenError", () => Effect.succeed(false))
+      );
+    })
+  );
+
+export const dispatchBroadcasts = Effect.fn("placements.dispatchBroadcasts")(
+  function* dispatchBroadcasts(now?: Date) {
+    const repo = yield* AnnouncementRepository;
+    const rows = yield* repo.dueBroadcasts(now ?? (yield* DateTime.nowAsDate));
+
+    const results = yield* Effect.forEach(rows, dispatchOne, {
+      concurrency: 1,
+    });
+
+    return results.filter(Boolean).length;
   }
 );

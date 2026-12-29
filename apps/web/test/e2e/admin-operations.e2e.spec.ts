@@ -93,6 +93,25 @@ test.describe("admin operations", () => {
     ).toBeVisible();
   });
 
+  test("schedules a school announcement without publishing early", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/announcements");
+    await page.getByLabel("Title", { exact: true }).fill("Future notice");
+    await page
+      .getByLabel("Message", { exact: true })
+      .fill("Future notice for the school.");
+    await page.getByLabel(/Publish at/u).fill("2099-01-02T10:00");
+    await page.getByRole("button", { name: "Schedule announcement" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Scheduled “Future notice”" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Future notice" })
+    ).toHaveCount(0);
+  });
+
   test("original cohort totals have no individual progress links", async ({
     page,
   }) => {

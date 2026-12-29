@@ -4,7 +4,19 @@ import type { AnnouncementRow } from "@core/modules/placements/domain/announceme
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+export interface DueBroadcast {
+  slug: string;
+  title: string;
+  body: string;
+  important: boolean;
+  authorId: bigint;
+  scheduledAudience: string | null;
+  publishAt: Date;
+}
+
 export interface BroadcastInput {
+  publishAt?: Date | undefined;
+  scheduledSlug?: string | undefined;
   actorId: string;
   role: "admin" | "adviser";
   title: string;
@@ -15,6 +27,12 @@ export interface BroadcastInput {
 }
 
 export interface AnnouncementRepositoryContract {
+  readonly dueBroadcasts: (
+    now: Date
+  ) => Effect.Effect<DueBroadcast[], PlacementError>;
+  readonly claimBroadcast: (
+    row: DueBroadcast
+  ) => Effect.Effect<boolean, PlacementError>;
   readonly staffBroadcasts: (input: { actorId: string }) => Effect.Effect<
     {
       slug: string;

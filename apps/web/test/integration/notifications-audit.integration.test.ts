@@ -6,6 +6,7 @@ import {
   startOrResumeInboxThread,
 } from "@catalyst-v2/core/notifications";
 import {
+  dispatchBroadcasts,
   readStudentAnnouncement,
   publishBroadcast,
   setBroadcastEmail,
@@ -248,8 +249,8 @@ describe("notification audit writes replayed by use cases", () => {
         outcomeOf(publishBroadcast({ ...input, audience: "school" }))
       );
 
-      expect(denied.code).not.toBe("ok");
       await run(publishBroadcast({ ...input, important: false }));
+      expect(denied.code).not.toBe("ok");
       await expect(db.job.count()).resolves.toBe(0);
       const post = await run(publishBroadcast(input));
       await run(
@@ -259,6 +260,13 @@ describe("notification audit writes replayed by use cases", () => {
           title: "Updated schedule",
         })
       );
+      const publishAt = new Date(Date.now() + 60_000);
+      await run(publishBroadcast({ ...input, publishAt }));
+      await db.adviserAssignment.updateMany({
+        data: { revokedAt: new Date() },
+      });
+      await run(dispatchBroadcasts(publishAt));
+      await db.adviserAssignment.updateMany({ data: { revokedAt: null } });
       const options = await run(broadcastOptions(actor));
       expect(options.posts).toContainEqual(
         expect.objectContaining({ edited: true, title: "Updated schedule" })
@@ -305,6 +313,87 @@ describe("notification audit writes replayed by use cases", () => {
       );
 
       expect(detail.title).toBe("Important · Edited · Corrected dates");
+    });
+  });
+
+  it("claims scheduled broadcasts once and resolves membership at dispatch", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const publishAt = new Date(Date.now() + 60_000);
+      await db.enrollment.updateMany({ data: { status: "inactive" } });
+
+      const scheduled = await run(
+        publishBroadcast({
+          actor: admin,
+          title: "Upcoming term",
+          body: "Term opens on Monday.",
+          audience: "school",
+          important: true,
+          publishAt,
+        })
+      );
+
+      await db.enrollment.updateMany({ data: { status: "enrolled" } });
+      await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
+
+      const hidden = await run(
+        outcomeOf(
+          readStudentAnnouncement({ actor: studentActor, slug: scheduled.slug })
+        )
+      );
+
+      expect(hidden.code).not.toBe("ok");
+      await expect(db.notification.count()).resolves.toBe(0);
+      await Promise.all([
+        run(dispatchBroadcasts(publishAt)),
+        run(dispatchBroadcasts(publishAt)),
+      ]);
+      await run(dispatchBroadcasts(publishAt));
+      await expect(db.notification.count()).resolves.toBe(1);
+      await expect(db.job.count()).resolves.toBe(1);
+
+      const visible = await run(
+        readStudentAnnouncement({
+          actor: studentActor,
+          slug: scheduled.slug,
+          now: publishAt,
+        })
+      );
+
+      expect(visible.title).toContain("Upcoming term");
+    });
+  });
+
+  it("retries a failed audience write without duplicate deliveries", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const publishAt = new Date(Date.now() + 60_000);
+
+      const scheduled = await run(
+        publishBroadcast({
+          actor: admin,
+          title: "New schedule",
+          body: "Review the timetable.",
+          important: true,
+          audience: "school",
+          publishAt,
+        })
+      );
+
+      const row = await db.announcement.findUniqueOrThrow({
+        where: { slug: scheduled.slug },
+      });
+
+      const conflict = await db.announcementReceipt.create({
+        data: { announcementId: row.id, userId: BigInt(studentActor.userId) },
+      });
+
+      const failed = await run(outcomeOf(dispatchBroadcasts(publishAt)));
+      expect(failed.code).not.toBe("ok");
+      await expect(db.notification.count()).resolves.toBe(0);
+      await db.announcementReceipt.delete({ where: { id: conflict.id } });
+      await expect(run(dispatchBroadcasts(publishAt))).resolves.toBe(1);
+      await expect(db.job.count()).resolves.toBe(1);
     });
   });
 

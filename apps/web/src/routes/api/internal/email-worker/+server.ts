@@ -6,6 +6,7 @@ import {
   runPostingDeadlineJobs,
   runScheduledPostingPublications,
 } from "@catalyst-v2/core/internships";
+import { dispatchBroadcasts } from "@catalyst-v2/core/placements";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import { runEmailWorker } from "#lib/server/email-worker.server.ts";
@@ -40,6 +41,12 @@ export const POST = async ({ request }: { request: Request }) => {
       { error: "Graduate deactivation failed." },
       { status: 500 }
     );
+  }
+
+  const broadcasts = await runServerEffect(dispatchBroadcasts());
+
+  if (!broadcasts.ok) {
+    console.error("Scheduled announcement delivery failed", broadcasts.error);
   }
 
   const result = await runEmailWorker();
@@ -92,6 +99,7 @@ export const POST = async ({ request }: { request: Request }) => {
 
   return Response.json({
     ...result.value,
+    broadcasts: broadcasts.ok ? broadcasts.value : null,
     graduates: graduates.value,
     deadlines: deadlines.value,
     offers: offers.value,

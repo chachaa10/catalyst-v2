@@ -11,6 +11,7 @@ interface Post {title:string;body:string;important:boolean;edited:boolean;slug:s
 
 let {audiences,posts,form}:{audiences:{id:string;label:string}[];posts:Post[];form:null|{message?:string;problem?:string}}=$props()
 let pending=$state("")
+let times=$state<Record<string,string>>({})
 let selected=$state<Post|null>(null)
 </script>
 <div class="mx-auto grid max-w-3xl gap-6 p-5">
@@ -31,9 +32,11 @@ let selected=$state<Post|null>(null)
 {#if selected}
 {#if selected.important}<Input type="hidden" name="important" value="on"/>{/if}
 {:else}
+<Label for={"when-"+audience.id}>Publish at (optional) · Manila time</Label>
+<Input id={"when-"+audience.id} type="datetime-local" name="publishAt" bind:value={times[audience.id]}/>
 <Label for={"important-"+audience.id}><Checkbox id={"important-"+audience.id} name="important" value="on"/> Important (optional) · Email everyone in this audience</Label>
 {/if}
-<div class="flex gap-2"><Button type="submit" disabled={pending!==""} aria-busy={pending===audience.id}>{pending===audience.id?(selected?"Updating…":"Publishing…"):(selected?"Update announcement":"Publish now")}</Button>
+<div class="flex gap-2"><Button type="submit" disabled={pending!==""} aria-busy={pending===audience.id}>{pending===audience.id?(selected?"Updating…":times[audience.id]?"Scheduling…":"Publishing…"):(selected?"Update announcement":times[audience.id]?"Schedule announcement":"Publish now")}</Button>
 {#if selected}<Button type="button" variant="outline" onclick={()=>selected=null}>Done editing</Button>{/if}</div>
 </form>
 {/key}

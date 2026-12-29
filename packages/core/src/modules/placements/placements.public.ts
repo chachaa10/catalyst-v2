@@ -365,6 +365,7 @@ export { confirmedPlacementCountForBranch } from "./persistence/internal-confirm
 
 export {
   staffBroadcasts,
+  dispatchBroadcasts,
   broadcastOptions,
   broadcastSchema,
   publishBroadcast,

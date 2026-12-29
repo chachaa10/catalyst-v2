@@ -51,8 +51,32 @@ export const changeBroadcastEmail = async (actor: Actor, request: Request) => {
 export const submitBroadcast = async (actor: Actor, request: Request) => {
   const form = await request.formData();
 
+  const time = form.get("publishAt");
+  form.delete("publishAt");
+
+  if (
+    time !== null &&
+    time !== "" &&
+    !Schema.is(
+      Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u))
+    )(time)
+  ) {
+    return fail(400, { problem: "Enter a valid date and time in Manila." });
+  }
+
+  const publishAt =
+    time !== null && time !== "" ? new Date(`${time}:00+08:00`) : undefined;
+
+  if (
+    publishAt !== undefined &&
+    (!Number.isFinite(publishAt.getTime()) || publishAt.getTime() <= Date.now())
+  ) {
+    return fail(400, { problem: "Choose a future date and time in Manila." });
+  }
+
   const decoded = Schema.decodeUnknownResult(broadcastSchema)({
     ...Object.fromEntries(form),
+    publishAt,
     important: form.get("important") === "on",
   });
 
@@ -71,6 +95,16 @@ export const submitBroadcast = async (actor: Actor, request: Request) => {
     const issue = diagnose(result.error);
 
     return fail(issue.status ?? 500, { problem: issue.message });
+  }
+
+  if (publishAt !== undefined) {
+    return {
+      message: `Scheduled “${
+        result.value.title
+      }” for ${publishAt.toLocaleString("en-PH", {
+        timeZone: "Asia/Manila",
+      })} Manila time.`,
+    };
   }
 
   return {

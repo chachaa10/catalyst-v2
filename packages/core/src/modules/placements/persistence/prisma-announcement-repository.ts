@@ -478,65 +478,141 @@ const writeBroadcast = (db: Database, input: BroadcastInput) =>
       return Result.succeed(null);
     }
 
-    const { termId, programId, label } = scope;
-    const content = { title: input.title, body: input.body };
-
-    if (input.slug !== undefined) {
-      const changed = await db.announcement.updateMany({
-        where: {
-          slug: input.slug,
-          authorId,
-          termId,
-          programId,
-          status: "published",
-          audienceResolved: true,
-          important: input.important,
-        },
-        data: { ...content, edited: true },
-      });
-
-      return Result.succeed(
-        changed.count === 1 ? { slug: input.slug, label, recipients: [] } : null
-      );
-    }
-
-    const recipients = await broadcastRecipients(
+    return await storeBroadcast(
       db,
-      author.institutionId,
+      input,
+      scope,
       authorId,
-      termId,
-      programId
+      author.institutionId
     );
+  });
 
-    const slug: string = randomUUID();
+const storeBroadcast = async (
+  db: Database,
+  input: BroadcastInput,
+  scope: { termId: bigint | null; programId: bigint | null; label: string },
+  authorId: bigint,
+  institutionId: bigint
+) => {
+  const { termId, programId, label } = scope;
+  const content = { title: input.title, body: input.body };
 
-    const post = await db.announcement.create({
+  if (input.slug !== undefined) {
+    const changed = await db.announcement.updateMany({
+      where: {
+        slug: input.slug,
+        authorId,
+        termId,
+        programId,
+        status: "published",
+        audienceResolved: true,
+        important: input.important,
+      },
+      data: { ...content, edited: true },
+    });
+
+    return Result.succeed(
+      changed.count === 1 ? { slug: input.slug, label, recipients: [] } : null
+    );
+  }
+
+  if (input.publishAt !== undefined) {
+    const draft = await db.announcement.create({
       data: {
         ...content,
         authorId,
-        slug,
+        slug: randomUUID(),
         termId,
         programId,
         scopeType: programId === null ? "system_wide" : "program",
         important: input.important,
-        status: "published",
-        audienceResolved: true,
+        publishAt: input.publishAt,
+        scheduledAudience: input.audience,
+        status: "draft",
       },
-      select: { id: true },
+      select: { slug: true },
     });
 
-    await db.announcementReceipt.createMany({
-      data: recipients.map((r) => ({
-        userId: r.id,
-        announcementId: post.id,
-      })),
-    });
+    return Result.succeed({ slug: draft.slug, label, recipients: [] });
+  }
 
-    return Result.succeed({ slug, label, recipients });
+  const recipients = await broadcastRecipients(
+    db,
+    institutionId,
+    authorId,
+    termId,
+    programId
+  );
+
+  const slug: string = input.scheduledSlug ?? randomUUID();
+
+  const post =
+    input.scheduledSlug === undefined
+      ? await db.announcement.create({
+          data: {
+            ...content,
+            authorId,
+            slug,
+            termId,
+            programId,
+            scopeType: programId === null ? "system_wide" : "program",
+            important: input.important,
+            status: "published",
+            audienceResolved: true,
+          },
+          select: { id: true },
+        })
+      : await db.announcement.update({
+          where: { slug, authorId, programId, termId, status: "draft" },
+          data: { status: "published", audienceResolved: true },
+          select: { id: true },
+        });
+
+  await db.announcementReceipt.createMany({
+    data: recipients.map((r) => ({
+      userId: r.id,
+      announcementId: post.id,
+    })),
   });
+
+  return Result.succeed({ slug, label, recipients });
+};
 
 const buildPrismaAnnouncementRepository = (db: Database) =>
   ({
+    dueBroadcasts: (now) =>
+      dbResultCall("read_notices", async () =>
+        Result.succeed(
+          await db.announcement.findMany({
+            where: {
+              status: "draft",
+              scheduledAudience: { not: null },
+              publishAt: { lte: now },
+              archivedAt: null,
+            },
+            orderBy: [{ publishAt: "asc" }, { id: "asc" }],
+            take: 25,
+            select: {
+              slug: true,
+              title: true,
+              body: true,
+              important: true,
+              authorId: true,
+              scheduledAudience: true,
+              publishAt: true,
+            },
+          })
+        )
+      ),
+    claimBroadcast: (row) =>
+      dbResultCall("post_notice", async () => {
+        const claimed = await db.announcement.updateMany({
+          where: { ...row, status: "draft", archivedAt: null },
+          data: { scheduledAudience: null },
+        });
+
+        return Result.succeed(claimed.count === 1);
+      }),
     staffBroadcasts: (input) =>
       dbResultCall("read_notices", async () => {
         const userId = toBigIntId(input.actorId);
