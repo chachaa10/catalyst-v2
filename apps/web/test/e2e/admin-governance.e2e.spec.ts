@@ -52,6 +52,34 @@ test.describe("admin governance", () => {
     governanceAdminId = seeded.adminId;
   });
 
+  test("System Health shows readings and rejects direct configuration changes", async ({
+    page,
+    request,
+  }) => {
+    await signInAsAdmin(page);
+    const path = "/admin/system-health";
+    await gotoSettled(page, path);
+    await expect(
+      page.getByRole("heading", { name: "System Health", exact: true })
+    ).toBeVisible();
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Last successful backup", { exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByText("Unknown", { exact: true }).first()
+    ).toBeVisible();
+    const denied = await request.get(path, { maxRedirects: 0 });
+    expect(denied.ok()).toBeFalsy();
+
+    const change = await page.request.post(path, {
+      form: { dailyLimit: "99999" },
+      headers: { origin: new URL(page.url()).origin },
+    });
+
+    expect(change.status()).toBe(405);
+  });
+
   test("archive type and date filters narrow the list and open the archived term", async ({
     page,
   }) => {

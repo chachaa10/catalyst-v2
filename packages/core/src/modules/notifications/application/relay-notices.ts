@@ -8,7 +8,7 @@ import {
 import { Effect } from "effect";
 
 import { emailQueueRetryDecision } from "./email-queue";
-import { NoticeMailer } from "./ports/notice-mailer";
+import { NoticeMailer, deliveryFailureText } from "./ports/notice-mailer";
 import { NoticeRelayRepository } from "./ports/notice-relay-repository";
 import type {
   NoticeDeliveryJob,
@@ -118,7 +118,7 @@ export const relayDueNotices = Effect.fn("notifications.relayDueNotices")(
         .pipe(
           Effect.match({
             onFailure: (error) => {
-              const errorText = error.detail ?? error.reason;
+              const errorText = deliveryFailureText(error);
 
               return {
                 error: errorText.slice(0, reasonMaxLength),

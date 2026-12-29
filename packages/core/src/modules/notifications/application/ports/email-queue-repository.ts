@@ -53,6 +53,16 @@ export interface EmailQueueReleaseInput {
 }
 
 export interface EmailQueueRepositoryContract {
+  readonly health: {
+    readonly database: RepositoryEffect<string>;
+    readonly storageBytes: RepositoryEffect<string>;
+    readonly backup: RepositoryEffect<string | null>;
+    readonly queued: RepositoryEffect<number>;
+    readonly failed: RepositoryEffect<number>;
+    readonly processing: (now: Date) => RepositoryEffect<string>;
+    readonly email: (now: Date) => RepositoryEffect<string | null>;
+    readonly used: (now: Date) => RepositoryEffect<number | null>;
+  };
   readonly prepareInterviewReminder: (
     job: EmailQueueJobRecord,
     now: Date

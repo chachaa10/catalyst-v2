@@ -274,3 +274,5 @@ export {
   renderNoticeSubject,
   selectNoticePage,
 } from "./domain/notification";
+
+export { readSystemHealth } from "./application/system-health";

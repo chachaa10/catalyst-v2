@@ -113,7 +113,7 @@ Audit access excludes individual internship files and company evidence.
 | Q57 revised by Audit D11 and D17 | Normal announcements default to in-app with optional email. Important notices require an email attempt. Admin announcements are one-way. |
 | Q58 C | No dedicated Reports page. Export filtered enrollment and Adviser assignment lists from their respective pages. Show aggregate recruitment, deployment and completion counts on the dashboard without individual drill-downs. |
 | Q59 A | Offer CSV and XLSX for operational exports. Keep audit exports CSV only. |
-| Q60 | Read-only System Health shows email service, daily bulk usage against the configured limit, queued and failed emails, background processing, database connectivity, file storage usage and last successful backup. Display Unknown for unavailable metrics. |
+| Q60 | Read-only System Health shows email service, daily bulk usage against the configured limit, queued and failed emails, background processing, database connectivity, file storage usage and last successful backup. Display Unknown for unavailable metrics. Email status uses the latest delivery attempt and active quota pauses. Storage counts registered file bytes. Read the last successful backup from the optional `backup.last_success_at` system setting as an ISO 8601 timestamp. Only the backup process supplies this value. |
 | Q61 A | In-app alerts only for email outages, exhausted limits, repeated delivery failures, stopped processing, low storage and failed backups. Alert once per unresolved issue. |
 
 ## Round 8 decisions
