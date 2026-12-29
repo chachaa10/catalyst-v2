@@ -6,6 +6,7 @@ import {
   runPostingDeadlineJobs,
   runScheduledPostingPublications,
 } from "@catalyst-v2/core/internships";
+import { observeSystemHealth } from "@catalyst-v2/core/notifications";
 import { dispatchBroadcasts } from "@catalyst-v2/core/placements";
 
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
@@ -50,6 +51,11 @@ export const POST = async ({ request }: { request: Request }) => {
   }
 
   const result = await runEmailWorker();
+  const observation = await runServerEffect(observeSystemHealth());
+
+  if (!observation.ok) {
+    console.error("System Health observation failed", observation.error);
+  }
 
   if (!result.ok) {
     console.error("Email worker failed", result.error);

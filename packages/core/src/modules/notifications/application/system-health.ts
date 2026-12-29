@@ -4,6 +4,7 @@ import { DateTime, Effect, Option } from "effect";
 import { notificationForbiddenError } from "./notification-errors";
 import { EmailQueueRepository } from "./ports/email-queue-repository";
 import type { RepositoryEffect } from "./ports/repository-effect";
+import { inNotificationTransaction } from "./transaction";
 
 const reading = <A>(source: RepositoryEffect<A>) =>
   Effect.option(source).pipe(Effect.map(Option.getOrNull));
@@ -35,6 +36,8 @@ export const readSystemHealth = Effect.fn("notifications.readSystemHealth")(
     const now = yield* DateTime.nowAsDate;
     const { health } = repo;
 
+    const open = yield* reading(health.open);
+
     const metrics = yield* Effect.all({
       database: reading(health.database),
       email: reading(health.email(now)),
@@ -49,8 +52,88 @@ export const readSystemHealth = Effect.fn("notifications.readSystemHealth")(
 
     return {
       ...metrics,
+      alerts:
+        open === null
+          ? null
+          : incidents.flatMap(([code, title]) =>
+              open.includes(code) ? [title] : []
+            ),
       backup: backupTime(metrics.backup, now),
       checkedAt: now.toISOString(),
     };
   }
 );
+
+const incidents = [
+  ["outage", "Email service unavailable"],
+  ["quota", "Daily email limit reached"],
+  ["delivery", "Three consecutive email deliveries failed"],
+  ["processing", "Background processing lease expired"],
+  ["storage", "File storage is at least 90% full"],
+  ["backup", "Latest backup failed"],
+] as const;
+
+const outageStatus = (email: string | null) => {
+  if (email === "Authentication failed" || email === "Mailer unavailable") {
+    return true;
+  }
+
+  return email === "Provider accepted last email" ? false : null;
+};
+
+const backupStatus = (failure: string | null, success: string | null) => {
+  if (failure === null) {
+    return success === null ? null : false;
+  }
+
+  return success === null || failure > success;
+};
+
+export const observeSystemHealth = Effect.fn(
+  "notifications.observeSystemHealth"
+)(function* observeSystemHealth() {
+  return yield* inNotificationTransaction(
+    "create_notice",
+    Effect.gen(function* reconcileIncidents() {
+      const repo = yield* EmailQueueRepository;
+      const { health } = repo;
+      yield* health.lock;
+      const now = yield* DateTime.nowAsDate;
+      const previous = yield* health.open;
+      const email = yield* health.email(now);
+      const used = yield* health.used(now);
+      const limit = yield* repo.resolveDailyLimit();
+      const failure = backupTime(yield* health.backupFailure, now);
+      const success = backupTime(yield* health.backup, now);
+
+      const active = {
+        outage: outageStatus(email),
+        quota:
+          email === "Quota paused" || (used === null ? null : used >= limit),
+        delivery: yield* health.repeated,
+        processing: (yield* health.processing(now)) === "Expired lease",
+        storage:
+          BigInt(yield* health.storageBytes) * 10n >= 9n * 8n * 1024n ** 3n,
+        backup: backupStatus(failure, success),
+      };
+
+      const open = new Set(previous);
+      const alerts: { code: string; title: string }[] = [];
+
+      for (const [code, title] of incidents) {
+        if (active[code] === false) {
+          open.delete(code);
+        }
+
+        if (active[code] === true && !open.has(code)) {
+          open.add(code);
+          alerts.push({ code, title });
+        }
+      }
+
+      if (alerts.length || previous.length !== open.size) {
+        yield* health.save([...open], alerts);
+      }
+    })
+  );
+});

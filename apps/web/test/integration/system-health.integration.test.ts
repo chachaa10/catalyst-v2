@@ -1,16 +1,90 @@
-import { readSystemHealth } from "@catalyst-v2/core/notifications";
+import { createAppLayer } from "@catalyst-v2/core/layers";
+import {
+  observeSystemHealth,
+  readSystemHealth,
+} from "@catalyst-v2/core/notifications";
+import { createPrismaClient } from "@db/index";
+import { Effect, ManagedRuntime } from "effect";
 import { afterAll, describe, it, expect } from "vite-plus/test";
 
+import { testDatabaseUrl } from "./env";
 import {
   seedAdmin,
   closeTestDatabase,
   withTestDatabase,
   outcomeOf,
 } from "./harness";
+import { truncateTestDatabase } from "./truncate";
 
 describe("Admin system health", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("races worker observations, keeps open episodes across unknown readings and alerts again only after recovery", async () => {
+    const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
+    const runtime = ManagedRuntime.make(createAppLayer(db));
+
+    try {
+      await truncateTestDatabase(db);
+      const { actor } = await seedAdmin(db);
+
+      const observe = async () => {
+        await runtime.runPromise(observeSystemHealth());
+      };
+
+      const fail = async () =>
+        await db.systemSetting.upsert({
+          where: { settingKey: "backup.last_failure_at" },
+          create: {
+            settingKey: "backup.last_failure_at",
+            settingValue: "2026-01-02T00:00:00Z",
+          },
+          update: { settingValue: "2026-01-02T00:00:00Z" },
+        });
+
+      await fail();
+      await runtime.runPromise(
+        Effect.all([observeSystemHealth(), observeSystemHealth()], {
+          concurrency: 2,
+        })
+      );
+      await observe();
+      await db.systemSetting.delete({
+        where: { settingKey: "backup.last_failure_at" },
+      });
+      await observe();
+      await fail();
+      await observe();
+
+      const count = async () =>
+        await db.notification.count({
+          where: {
+            recipientId: BigInt(actor.userId),
+            subjectType: "system_health",
+          },
+        });
+
+      await expect(count()).resolves.toBe(1);
+      await db.systemSetting.create({
+        data: {
+          settingKey: "backup.last_success_at",
+          settingValue: "2026-01-03T00:00:00Z",
+        },
+      });
+      await observe();
+      await db.systemSetting.update({
+        where: { settingKey: "backup.last_failure_at" },
+        data: { settingValue: "2026-01-04T00:00:00Z" },
+      });
+      await observe();
+      await expect(count()).resolves.toBe(2);
+      await expect(db.job.count()).resolves.toBe(0);
+    } finally {
+      await truncateTestDatabase(db);
+      await runtime.dispose();
+      await db.$disconnect();
+    }
   });
 
   it("keeps real zeros when the backup source is disconnected and denies other roles", async () => {
@@ -110,6 +184,35 @@ describe("Admin system health", () => {
         backup: now.toISOString(),
       });
       await expect(db.job.count()).resolves.toBe(5);
+      await db.file.update({
+        where: { slug: "sample" },
+        data: { sizeBytes: 8_589_934_592n },
+      });
+      await db.systemSetting.update({
+        where: { settingKey: "email.daily_limit" },
+        data: { settingValue: 1 },
+      });
+      await db.job.create({
+        data: { ...mail, status: "failed", lastError: "mail_auth_failed" },
+      });
+      await run(observeSystemHealth());
+      await run(observeSystemHealth());
+      const observed = await run(readSystemHealth(actor));
+
+      const rows = await db.notification.findMany({
+        where: { recipientId: BigInt(actor.userId) },
+        orderBy: { subjectSlug: "asc" },
+      });
+
+      expect(observed.alerts).toHaveLength(5);
+      expect(rows.map((row) => row.subjectSlug)).toStrictEqual([
+        "delivery",
+        "outage",
+        "processing",
+        "quota",
+        "storage",
+      ]);
+      await expect(db.job.count()).resolves.toBe(6);
     });
   });
 });

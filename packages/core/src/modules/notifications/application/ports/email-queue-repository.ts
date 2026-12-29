@@ -54,6 +54,14 @@ export interface EmailQueueReleaseInput {
 
 export interface EmailQueueRepositoryContract {
   readonly health: {
+    readonly lock: RepositoryEffect<void>;
+    readonly open: RepositoryEffect<readonly string[]>;
+    readonly save: (
+      open: readonly string[],
+      alerts: readonly { code: string; title: string }[]
+    ) => RepositoryEffect<void>;
+    readonly backupFailure: RepositoryEffect<string | null>;
+    readonly repeated: RepositoryEffect<boolean | null>;
     readonly database: RepositoryEffect<string>;
     readonly storageBytes: RepositoryEffect<string>;
     readonly backup: RepositoryEffect<string | null>;

@@ -116,6 +116,8 @@ Audit access excludes individual internship files and company evidence.
 | Q60 | Read-only System Health shows email service, daily bulk usage against the configured limit, queued and failed emails, background processing, database connectivity, file storage usage and last successful backup. Display Unknown for unavailable metrics. Email status uses the latest delivery attempt and active quota pauses. Storage counts registered file bytes. Read the last successful backup from the optional `backup.last_success_at` system setting as an ISO 8601 timestamp. Only the backup process supplies this value. |
 | Q61 A | In-app alerts only for email outages, exhausted limits, repeated delivery failures, stopped processing, low storage and failed backups. Alert once per unresolved issue. |
 
+The scheduled worker checks email authentication and configuration, quota, the last three non-quota delivery results, expired processing leases and 90% usage of the 8 GiB file budget. The backup process supplies ISO timestamps in `backup.last_failure_at` and `backup.last_success_at`. A later failure opens an incident. Recovery lets a new episode alert active Admins again. The page shows open incidents without running the worker.
+
 ## Round 8 decisions
 
 | ID | Confirmed behavior |

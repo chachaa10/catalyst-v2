@@ -31,6 +31,12 @@
 
 <div class="grid gap-6">
 	<PageHeader title="System Health" description={"Checked " + timestamp.format(new Date(health.checkedAt)) + " · Manila time"} />
+	{#if health.alerts?.length}
+<Card.Root>
+<Card.Header><Card.Title>Active alerts</Card.Title></Card.Header>
+<Card.Content><ul class="list-disc pl-5">{#each health.alerts as alert (alert)}<li>{alert}</li>{/each}</ul></Card.Content>
+</Card.Root>
+{/if}
 	<div class="grid items-start gap-4 lg:grid-cols-2">
 		{#each sections as section (section.title)}
 			<Card.Root>

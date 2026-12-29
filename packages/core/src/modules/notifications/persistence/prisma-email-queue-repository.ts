@@ -543,6 +543,10 @@ const mailStatus = async (db: DatabaseClient, now: Date) => {
     return "Provider accepted last email";
   }
 
+  if (latest.lastError === "mailer_not_configured") {
+    return "Mailer unavailable";
+  }
+
   if (latest.lastError === "mail_auth_failed") {
     return "Authentication failed";
   }
@@ -568,7 +572,80 @@ const processingStatus = async (db: DatabaseClient, now: Date) => {
   return "Running";
 };
 
-const health = {
+const incidentKey = "health.open_incidents";
+
+const backupSetting = (settingKey: string) =>
+  metric(async (db) => {
+    const row = await db.systemSetting.findUnique({ where: { settingKey } });
+
+    return Schema.is(Schema.String)(row?.settingValue)
+      ? row.settingValue
+      : null;
+  });
+
+const health: EmailQueueRepositoryContract["health"] = {
+  lock: metric(async (db) => {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-system-health'))`;
+  }),
+  open: metric(async (db) => {
+    const row = await db.systemSetting.findUnique({
+      where: { settingKey: incidentKey },
+    });
+
+    return Schema.is(Schema.Array(Schema.String))(row?.settingValue)
+      ? row.settingValue
+      : [];
+  }),
+  save: (open, alerts) =>
+    metric(async (db) => {
+      await db.systemSetting.upsert({
+        where: { settingKey: incidentKey },
+        create: { settingKey: incidentKey, settingValue: [...open] },
+        update: { settingValue: [...open] },
+      });
+
+      if (!alerts.length) {
+        return;
+      }
+
+      const admins = await db.user.findMany({
+        where: { role: "admin", status: "active", archivedAt: null },
+        select: { id: true },
+      });
+
+      await db.notification.createMany({
+        data: admins.flatMap((admin) =>
+          alerts.map((alert) => ({
+            recipientId: admin.id,
+            slug: crypto.randomUUID(),
+            notificationType: "announcement" as const,
+            subjectType: "system_health",
+            subjectSlug: alert.code,
+            title: alert.title,
+            body: "Review System Health in the Admin portal.",
+          }))
+        ),
+      });
+    }),
+  backupFailure: backupSetting("backup.last_failure_at"),
+  repeated: metric(async (db) => {
+    const jobs = await db.job.findMany({
+      where: {
+        jobType: "email_notification",
+        status: { in: ["completed", "failed", "retry"] },
+        OR: [{ lastError: null }, { lastError: { not: "quota" } }],
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 3,
+      select: { status: true },
+    });
+
+    if (!jobs.length) {
+      return null;
+    }
+
+    return jobs.length === 3 && jobs.every((job) => job.status !== "completed");
+  }),
   database: metric(async (db) => {
     await db.$queryRaw`SELECT 1`;
 
@@ -579,16 +656,7 @@ const health = {
 
     return String(sizes._sum.sizeBytes ?? 0n);
   }),
-  backup: metric(async (db) => {
-    const row = await db.systemSetting.findUnique({
-      where: { settingKey: "backup.last_success_at" },
-      select: { settingValue: true },
-    });
-
-    return Schema.is(Schema.String)(row?.settingValue)
-      ? row.settingValue
-      : null;
-  }),
+  backup: backupSetting("backup.last_success_at"),
   queued: metric(
     async (db) =>
       await db.job.count({

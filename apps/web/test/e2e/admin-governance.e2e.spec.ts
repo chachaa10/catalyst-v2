@@ -8,6 +8,7 @@ import {
   GOV_TERM_SLUG,
   GOV_TERM_TITLE,
   seedAdminGovernanceFixture,
+  withHealthAlert,
 } from "./admin-governance.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
@@ -58,6 +59,12 @@ test.describe("admin governance", () => {
   }) => {
     await signInAsAdmin(page);
     const path = "/admin/system-health";
+    await withHealthAlert(e2eDatabaseUrl(), async () => {
+      await gotoSettled(page, path);
+      await expect(
+        page.getByText("Latest backup failed", { exact: true })
+      ).toBeVisible();
+    });
     await gotoSettled(page, path);
     await expect(
       page.getByRole("heading", { name: "System Health", exact: true })

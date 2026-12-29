@@ -275,4 +275,7 @@ export {
   selectNoticePage,
 } from "./domain/notification";
 
-export { readSystemHealth } from "./application/system-health";
+export {
+  observeSystemHealth,
+  readSystemHealth,
+} from "./application/system-health";

@@ -465,11 +465,21 @@ describe("durable email worker", () => {
         template: "admin_data_request",
       });
 
+      await db.systemSetting.create({
+        data: {
+          settingKey: "backup.last_failure_at",
+          settingValue: "2025-01-01T00:00:00Z",
+        },
+      });
+
       const unauthorized = await workerRoute.POST({
         request: new Request("http://localhost/api/internal/email-worker", {
           method: "POST",
         }),
       });
+
+      const alerts = { subjectType: "system_health", subjectSlug: "backup" };
+      await expect(db.notification.count({ where: alerts })).resolves.toBe(0);
 
       const authorized = await workerRoute.POST({
         request: new Request("http://localhost/api/internal/email-worker", {
@@ -481,10 +491,12 @@ describe("durable email worker", () => {
       });
 
       expect({
+        alerts: await db.notification.count({ where: alerts }),
         events: harness.events.length,
         unauthorizedStatus: unauthorized.status,
         authorizedStatus: authorized.status,
       }).toStrictEqual({
+        alerts: 1,
         events: 1,
         unauthorizedStatus: 401,
         authorizedStatus: 200,
