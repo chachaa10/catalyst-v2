@@ -473,6 +473,8 @@ export const mapInternshipFailure = (error: InternshipError) => {
 const documentValidationCopy: Record<DocumentValidationReason, string> = {
   bytes_mismatch: "The file bytes do not match the declared type or size.",
   file_empty: "The file is empty.",
+  upload_quota:
+    "You have reached your upload allowance. Contact your administrator.",
   file_too_large: "The file is larger than 10 MB.",
   file_type_pdf: "Upload a PDF file.",
   file_type_scan: "Upload a PDF, JPG, or PNG file.",

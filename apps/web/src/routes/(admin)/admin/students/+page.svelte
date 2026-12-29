@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+	import * as NativeSelect from "#lib/components/ui/native-select/index.js";
 	import { enhance } from "$app/forms";
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
@@ -35,6 +37,7 @@
 
 	let { data, form }: Props = $props();
 
+	let verifying = $state(false);
 	let busy = $state(false);
 
 	const view = $derived(rosterListView(data));
@@ -58,6 +61,42 @@
 			New student
 		</Button>
 	</PageHeader>
+	{#if data.missing === null}
+		<p role="alert">The list of graduates missing official dates could not load.</p>
+	{:else if data.missing.length}
+		<form
+			method="POST"
+			action="?/verifyDate"
+			class="grid gap-3 rounded-xl border p-4"
+			use:enhance={() => {
+				verifying = true;
+				return async ({ update }) => {
+					verifying = false;
+					await update();
+				};
+			}}
+		>
+			<h2 class="font-semibold">Graduates missing official dates</h2>
+			<p>
+				Check the official record. Access ends six months after graduation. This list shows up to 100
+				enrollments at a time.
+			</p>
+			<FieldLabel for="enrollment">Graduate and term</FieldLabel>
+			<NativeSelect.Root id="enrollment" name="enrollment" required>
+				{#each data.missing as row (row.slug)}<NativeSelect.Option value={row.slug}>
+						{row.student.name} · {row.student.email} · {row.term.name}
+					</NativeSelect.Option>{/each}
+			</NativeSelect.Root>
+			<FieldLabel for="official-date">Official graduation date</FieldLabel>
+			<Input type="date" id="official-date" name="date" required />
+			<FieldLabel>
+				<Checkbox name="verified" value="yes" required />I verified the date against the official record.
+			</FieldLabel>
+			<Button type="submit" disabled={verifying} aria-busy={verifying}>
+				{verifying ? "Recording…" : "Record verified date"}
+			</Button>
+		</form>
+	{/if}
 
 	{#if form?.error}
 		<p
@@ -77,11 +116,7 @@
 
 	{#if view.ok}
 		{#if view.total === 0}
-			<FeedbackState
-				kind="empty"
-				title="No students found"
-				description={view.emptyDescription}
-			/>
+			<FeedbackState kind="empty" title="No students found" description={view.emptyDescription} />
 		{:else}
 			{#snippet cell(student: StudentRow, columnId: string)}
 				{@const entry = studentRosterCell(student, columnId)}
@@ -121,7 +156,22 @@
 				{/if}
 			{/snippet}
 
-			<form novalidate method="POST" action="?/createAccounts" use:enhance={() => { busy = true; return async ({ update }) => { const outcome = await settle(() => update()); busy = false; if (!outcome.ok) { throw outcome.error; } }; }} class="flex flex-col gap-4">
+			<form
+				novalidate
+				method="POST"
+				action="?/createAccounts"
+				use:enhance={() => {
+					busy = true;
+					return async ({ update }) => {
+						const outcome = await settle(() => update());
+						busy = false;
+						if (!outcome.ok) {
+							throw outcome.error;
+						}
+					};
+				}}
+				class="flex flex-col gap-4"
+			>
 				<FlexibleTable
 					rows={view.rows}
 					columns={view.columns}
@@ -138,20 +188,36 @@
 				<Field class="max-w-sm">
 					<FieldLabel for="releaseAt">Release after, Philippine time (optional)</FieldLabel>
 					<Input id="releaseAt" name="releaseAt" type="datetime-local" />
-					<p class="text-sm text-muted-foreground">Leave blank to send now. Run daily jobs after the selected time to release queued mail.</p>
+					<p class="text-sm text-muted-foreground">
+						Leave blank to send now. Run daily jobs after the selected time to release queued mail.
+					</p>
 				</Field>
 				<div class="flex flex-wrap items-center gap-3">
 					<Button type="submit" class="min-h-11 w-full sm:w-auto" disabled={busy} aria-busy={busy}>
 						<HugeiconsIcon icon={UserAdd01Icon} data-icon="inline-start" aria-hidden="true" />
 						{busy ? "Creating accounts for selected…" : "Create accounts for selected"}
 					</Button>
-					<p class="text-sm text-muted-foreground">Accounts are created for students who do not have one yet.</p>
+					<p class="text-sm text-muted-foreground">
+						Accounts are created for students who do not have one yet.
+					</p>
 				</div>
 			</form>
 
-			<Pager basePath="/admin/students" search={view.search} page={view.page} pageCount={view.pageCount} size={view.size} />
+			<Pager
+				basePath="/admin/students"
+				search={view.search}
+				page={view.page}
+				pageCount={view.pageCount}
+				size={view.size}
+			/>
 		{/if}
 	{:else}
-		<FeedbackState kind="error" title="Students did not load" description={view.errorMessage} href="/admin/students" actionLabel="Retry" />
+		<FeedbackState
+			kind="error"
+			title="Students did not load"
+			description={view.errorMessage}
+			href="/admin/students"
+			actionLabel="Retry"
+		/>
 	{/if}
 </div>

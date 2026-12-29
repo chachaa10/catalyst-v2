@@ -44,6 +44,10 @@
 			</Card.Content>
 		</Card.Root>
 	{:else}
+		<div class="flex flex-wrap gap-2">
+			<Button variant="outline" href="/adviser/placements/export/pef" data-sveltekit-reload>Download PEF report (Excel)</Button>
+			<Button variant="outline" href="/adviser/placements/export/masterlist" data-sveltekit-reload>Download student masterlist (Excel)</Button>
+		</div>
 		<Card.Root>
 			<Card.Content class="p-0">
 				<Table.Root>
@@ -66,6 +70,7 @@
 									<p class="font-medium">{row.studentName}</p>
 									<div class="mt-1">
 										<StatusBadge label={row.statusLabel} />
+{#if row.pendingCompletion}<Button size="sm" href={`/adviser/placements/${row.slug}/completion`}>Review completion</Button>{/if}
 									</div>
 								</Table.Cell>
 								<Table.Cell>{row.companyName}</Table.Cell>

@@ -6,7 +6,7 @@ import type {
 import { grantKey } from "@core/modules/identity/domain/permissions";
 import type { Actor } from "@core/shared/actor";
 import type { ScopeType } from "@core/shared/roles";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { identityForbiddenError } from "./identity-errors";
 import { DenialAuditWriter } from "./ports/denial-audit-writer";
@@ -27,6 +27,15 @@ export interface AuthorizeInput {
   targetId?: string | null;
   targetType: string;
 }
+
+export const graduateGrant = ({
+  resource,
+  action,
+}: Pick<AuthorizeInput, "resource" | "action">) =>
+  (action === "read" && resource !== "posting" && resource !== "company") ||
+  (resource === "document" && action === "download") ||
+  (resource === "account" && action === "update") ||
+  (resource === "data_request" && action === "create");
 
 export const authorize = Effect.fn("identity.authorize")(function* authorize(
   input: AuthorizeInput
@@ -62,6 +71,20 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
     return yield* deny("no permission");
   }
 
+  if (input.actor.role === "student") {
+    const access = yield* repository.graduateAccess(
+      input.actor.userId,
+      yield* DateTime.nowAsDate
+    );
+
+    if (
+      access === "expired" ||
+      (access === "limited" && !graduateGrant(input))
+    ) {
+      return yield* deny("graduate access restricted");
+    }
+  }
+
   const grants = yield* repository.grantsForRole(input.actor.role);
 
   const allowed = grants.some(
@@ -90,7 +113,23 @@ export const getActorGrants = Effect.fn("identity.getActorGrants")(
   function* getActorGrants(input: { actor: Actor }) {
     const repository = yield* IdentityRepository;
 
-    return yield* repository.grantsForRole(input.actor.role);
+    const rows = yield* repository.grantsForRole(input.actor.role);
+
+    if (input.actor.role !== "student") {
+      return rows;
+    }
+
+    const access = yield* repository.graduateAccess(
+      input.actor.userId,
+      yield* DateTime.nowAsDate
+    );
+
+    return rows.map((row) => ({
+      ...row,
+      allowed:
+        row.allowed &&
+        (access === "regular" || (access === "limited" && graduateGrant(row))),
+    }));
   }
 );
 

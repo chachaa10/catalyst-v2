@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 
+import {
+  expiredGraduation,
+  graduationCutoff,
+} from "@catalyst-v2/auth/graduate-access";
 import { parseFullName } from "@catalyst-v2/db";
 import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
-import type { UserRole } from "@catalyst-v2/db/generated";
+import type { Prisma, UserRole } from "@catalyst-v2/db/generated";
 import { trimReason } from "@core/modules/audit/audit.public";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
@@ -581,6 +585,67 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
         async () => await assignRoleInRepository(db, input)
       ),
 
+    graduateAccess: (userId, now) =>
+      dbResultCall<"limited" | "expired" | "regular">(
+        "could_not_read_the_account",
+        async () => {
+          const row = await db.enrollment.findFirst({
+            where: { student: userWhere(userId), status: "graduated" },
+            orderBy: { graduationDate: "asc" },
+            select: { graduationDate: true },
+          });
+
+          if (!row) {
+            return Result.succeed("regular");
+          }
+
+          return Result.succeed(
+            row.graduationDate !== null &&
+              row.graduationDate <= graduationCutoff(now)
+              ? "expired"
+              : "limited"
+          );
+        }
+      ),
+    deactivateGraduates: (now) =>
+      dbResultCall("could_not_change_the_account", async () => {
+        const where: Prisma.UserWhereInput = {
+          role: "student",
+          status: { in: ["active", "pending_activation"] },
+          enrollments: { some: expiredGraduation(now) },
+        };
+
+        const batch = await db.user.findMany({
+          where,
+          orderBy: { id: "asc" },
+          take: 100,
+          select: { id: true },
+        });
+
+        const users = await db.user.updateManyAndReturn({
+          where: { ...where, id: { in: batch.map((row) => row.id) } },
+          data: { status: "deactivated" },
+          select: { id: true, slug: true, status: true },
+        });
+
+        if (users.length > 0) {
+          await db.session.deleteMany({
+            where: { userId: { in: users.map((user) => user.id) } },
+          });
+          await db.auditLog.createMany({
+            data: users.map((user) => ({
+              action: "student.graduate_deactivated",
+              entityType: "user",
+              entityId: user.id,
+              entitySlug: user.slug,
+              reason: "Six calendar months after official graduation",
+              newValues: { status: user.status },
+            })),
+          });
+        }
+
+        return Result.succeed(users.length);
+      }),
     findActiveByUser: (userId) =>
       dbResultCall("could_not_read_the_role_assignment", async () => {
         const userResult = await findUser(db, userId);
@@ -1550,6 +1615,10 @@ const createActiveIdentityRepository = () => {
   const repository: IdentityRepository["Service"] = {
     createAssignment: (input) =>
       runOnRepository((repo) => repo.createAssignment(input)),
+    graduateAccess: (id, now) =>
+      runOnRepository((repo) => repo.graduateAccess(id, now)),
+    deactivateGraduates: (now) =>
+      runOnRepository((repo) => repo.deactivateGraduates(now)),
     findActiveByUser: (userId) =>
       runOnRepository((repo) => repo.findActiveByUser(userId)),
     findActiveGrant: (key) =>

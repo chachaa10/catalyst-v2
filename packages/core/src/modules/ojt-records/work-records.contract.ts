@@ -268,6 +268,17 @@ export type PublishAdviserTemplateForm = Schema.Schema.Type<
   typeof publishAdviserTemplateFormSchema
 >;
 
+export const certificateReceiptFormSchema = Schema.Struct({
+  certifiedHours: Schema.NumberFromString.pipe(
+    Schema.check(
+      Schema.isInt(),
+      Schema.isGreaterThan(0),
+      Schema.isLessThanOrEqualTo(2_147_483_647)
+    )
+  ),
+  physicalReceipt: Schema.Literal("yes"),
+});
+
 export const workPageSchema = Schema.NumberFromString.pipe(
   Schema.check(
     Schema.isInt(),
@@ -275,3 +286,33 @@ export const workPageSchema = Schema.NumberFromString.pipe(
     Schema.isLessThanOrEqualTo(1_000_000)
   )
 );
+
+export const pefActionSchema = Schema.Struct({
+  version: Schema.String,
+  kind: Schema.Literals(["sign", "upload", "return", "score"]),
+});
+
+export const pefRatingSchema = Schema.Struct({
+  score: Schema.NumberFromString.check(
+    Schema.isInt(),
+    Schema.isGreaterThanOrEqualTo(0),
+    Schema.isLessThanOrEqualTo(100)
+  ),
+  signed: Schema.Literal("yes"),
+});
+
+export const pefStepSchema = Schema.Literals([
+  "pending",
+  "sign",
+  "upload",
+  "return",
+  "score",
+]);
+
+export type PefStep = typeof pefStepSchema.Type;
+
+export const completionDecisionSchema = Schema.Literals(["ledger", "complete"]);
+
+export const narrativeSelectionSchema = Schema.Array(
+  Schema.NonEmptyString
+).check(Schema.isMinLength(1), Schema.isMaxLength(100));

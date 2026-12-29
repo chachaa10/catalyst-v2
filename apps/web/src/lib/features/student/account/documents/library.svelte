@@ -22,11 +22,12 @@
 	import type { DocumentActionData } from "./types.ts";
 
 	interface Props {
+		readOnly?: boolean;
 		form: DocumentActionData | undefined;
 		library: LibraryWorkspaceView;
 	}
 
-	let { form, library }: Props = $props();
+	let { form, library, readOnly = false }: Props = $props();
 
 	let resumeBusy = $state(false);
 	let supportingBusy = $state(false);
@@ -119,6 +120,7 @@
 				</Empty.Root>
 			{/if}
 
+			{#if !readOnly}
 			<form
 				novalidate
 				method="POST"
@@ -165,6 +167,7 @@
 					</Button>
 				</div>
 			</form>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 
@@ -223,6 +226,7 @@
 				</ul>
 			{/if}
 
+			{#if !readOnly}
 			<form
 				novalidate
 				method="POST"
@@ -275,6 +279,7 @@
 					</Button>
 				</div>
 			</form>
+			{/if}
 		</Card.Content>
 	</Card.Root>
 

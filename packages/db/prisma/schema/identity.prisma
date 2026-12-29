@@ -2,6 +2,8 @@
 // Every model maps to its finalized DBML table; every column maps via @map.
 
 model User {
+  narrativeReviews NarrativeReview[]
+  certificateReceipts CertificateReceipt[]
   id                       BigInt     @id @default(autoincrement()) @map("id")
   slug                     String     @unique @map("slug") @db.VarChar(160)
   name                     String     @map("name") @db.VarChar(255)
@@ -266,6 +268,8 @@ model RateLimit {
 }
 
 model File {
+  pefEvent PefEvent?
+  narrativeDraft NarrativeDraft?
   id                 BigInt         @id @default(autoincrement()) @map("id")
   slug               String         @unique @map("slug") @db.VarChar(160)
   storageKey         String         @unique @map("storage_key") @db.Text

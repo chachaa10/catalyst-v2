@@ -90,6 +90,8 @@ const emptyVariants: { label: string; value: string }[] = [];
 const mapCredit = (credit: PlacementCreditSummary) => {
   const result: AdviserCreditSummaryView = {
     actualMinutes: credit.actualRenderedMinutes,
+    excessMinutes: credit.excessMinutes,
+    progressPercent: credit.progressPercent,
     authorizedOvertimeMinutes: credit.authorizedOvertimeMinutes,
     creditWithheldMinutes: credit.creditWithheldMinutes,
     officialMinutes: credit.officialMinutes,
@@ -123,6 +125,7 @@ const mapPlacementListRow = (
   const status = placementStatusOf(placement.status);
 
   const result: AdviserPlacementListRow = {
+    pendingCompletion: placement.status === "pending_completion_review",
     companyName: placement.companyName,
     officialMinutes: credit.officialMinutes,
     officialStartDate: placement.officialStartDate,
@@ -376,6 +379,7 @@ export const loadAdviserPlacements = async (actor: Actor, url: URL) => {
 };
 
 const workspaceFailure = (cause: unknown) => ({
+  certificate: null,
   coverages: emptyCoverages,
   error: diagnose(cause).message,
   holds: emptyHolds,
@@ -486,6 +490,7 @@ export const loadAdviserWorkspace = async (input: {
         );
 
   return {
+    certificate: summaryResult.value.certificate,
     coverages: coveragesResult.value.map(mapCoverage),
     error: null,
     holds: holdsResult.value.map(mapHold),

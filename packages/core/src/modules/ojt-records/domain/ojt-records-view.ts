@@ -148,6 +148,7 @@ export interface OjtPlacementChangeFacts {
 }
 
 export interface OjtPlacementOverviewFacts {
+  credit?: { officialMinutes: number; progressPercent: number | null };
   adviserName: string;
   approvedMinutes: number;
   carryOverMinutes: number;
@@ -191,6 +192,7 @@ interface OjtDocumentSubmissionFacts {
 }
 
 export interface OjtRecordsDetailFacts extends OjtPlacementOverviewFacts {
+  certificateReceipt: { certifiedHours: number; receivedAt: string } | null;
   changeRequests: OjtPlacementChangeFacts[];
   documentSubmissions: OjtDocumentSubmissionFacts[];
   priorPlacements: OjtPlacementOverviewFacts[];
@@ -417,6 +419,11 @@ export interface OjtPlacementChangeView {
 export interface OjtRecordsDetailView {
   carryOvers: OjtCarryOverView[];
   certificate: OjtCertificateView | null;
+  certificateReceipt: {
+    certifiedHours: number;
+    receivedAt: string;
+    satisfied: boolean;
+  } | null;
   changes: OjtPlacementChangeView[];
   completedAt: string | null;
   completion: OjtCompletionSummary;
@@ -549,6 +556,7 @@ const shiftDateKey = (key: string, days: number) => {
 };
 
 const deriveHours = (input: {
+  credit?: OjtPlacementOverviewFacts["credit"];
   approvedMinutes: number;
   carryOverMinutes: number;
   pendingMinutes: number;
@@ -557,7 +565,9 @@ const deriveHours = (input: {
   const targetMinutes =
     input.requiredHoursSnapshot > 0 ? input.requiredHoursSnapshot * 60 : null;
 
-  const officialMinutes = input.approvedMinutes + input.carryOverMinutes;
+  const officialMinutes =
+    input.credit?.officialMinutes ??
+    input.approvedMinutes + input.carryOverMinutes;
 
   const remainingMinutes =
     targetMinutes === null
@@ -578,7 +588,7 @@ const deriveHours = (input: {
     excessMinutes,
     officialMinutes,
     pendingMinutes: input.pendingMinutes,
-    progressPercent,
+    progressPercent: input.credit?.progressPercent ?? progressPercent,
     remainingMinutes,
     targetMinutes,
   } satisfies OjtHoursSummary;
@@ -1354,6 +1364,15 @@ export const deriveOjtRecordsDetailView = (facts: OjtRecordsDetailFacts) => {
   return {
     carryOvers,
     certificate,
+    certificateReceipt: facts.certificateReceipt
+      ? {
+          ...facts.certificateReceipt,
+          satisfied:
+            facts.requiredHoursSnapshot > 0 &&
+            facts.certificateReceipt.certifiedHours >=
+              facts.requiredHoursSnapshot,
+        }
+      : null,
     changes,
     completedAt: facts.completedAt,
     completion,

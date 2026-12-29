@@ -1,0 +1,16 @@
+model PefEvent {
+  id          BigInt    @id @default(autoincrement())
+  fileSlug    String?   @unique @map("file_slug") @db.VarChar(160)
+  file        File?     @relation(fields: [fileSlug], references: [slug], onDelete: Restrict, onUpdate: NoAction)
+  slug        String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  placementId BigInt    @map("placement_id")
+  placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  kind        String
+  storageKey  String?   @unique @map("storage_key")
+  feedback    String?
+  score       Int?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([placementId, id])
+  @@map("pef_events")
+}

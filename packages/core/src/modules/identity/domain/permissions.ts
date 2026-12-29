@@ -146,7 +146,7 @@ const matrix: Record<
     time_entry: ["read", "decide"],
     weekly_report: ["read", "decide"],
     evaluation: ["read", "create"],
-    completion: readOnly,
+    completion: ["read", "decide"],
     announcement: ["read", "create", "update", "delete"],
     report: ["read", "export"],
   },

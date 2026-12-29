@@ -24,6 +24,7 @@ import type {
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
+import { graduationProblem } from "./graduation";
 import { StudentsRepository } from "./ports/students-repository";
 import type { ActiveStudentRef, TermRef } from "./ports/students-repository";
 import { studentValidationError } from "./student-errors";
@@ -163,15 +164,6 @@ const identityErrors = (input: {
   return errors;
 };
 
-const graduationError = (repository: Repository, profileId: string) =>
-  Effect.gen(function* graduationErrorEffect() {
-    const completed = yield* repository.hasCompletedOjt(profileId);
-
-    return completed
-      ? null
-      : "Complete the required OJT before marking the student graduated.";
-  });
-
 const resolveRow = (input: {
   record: RecordRow;
   repository: Repository;
@@ -187,7 +179,8 @@ const resolveRow = (input: {
 
     if (
       record.cells.length !== columnCount &&
-      record.cells.length !== columnCount + 1
+      record.cells.length !== columnCount + 1 &&
+      record.cells.length !== columnCount + 2
     ) {
       return rowOutcome(record, studentId, "invalid", [
         `The row holds ${record.cells.length} columns. The template holds ${columnCount}.`,
@@ -293,6 +286,7 @@ const emailOwnerErrors = (
     : [];
 
 const collectErrors = (input: {
+  term: TermRef;
   email: string;
   record: RecordRow;
   repository: Repository;
@@ -302,11 +296,13 @@ const collectErrors = (input: {
   Effect.gen(function* collectErrorsEffect() {
     const found = yield* lookupRow(input);
 
-    if (input.status === "graduated") {
-      const message = yield* graduationError(
-        input.repository,
-        found.existing?.id ?? `new:${input.studentId}`
-      );
+    if (input.status === "graduated" && found.program !== null) {
+      const message = yield* graduationProblem({
+        profileId: found.existing?.id ?? null,
+        programId: found.program.id,
+        termId: input.term.slug,
+        date: cell(input.record, 10),
+      });
 
       if (message !== null) {
         found.errors.push(message);
@@ -360,6 +356,7 @@ const commitOutcome = (input: {
       : null;
 
   const commit: ImportCommitRow = {
+    graduationDate: cell(record, 10),
     email,
     existingProfileId: existing?.id ?? null,
     extensionName: cell(record, 4),
@@ -443,7 +440,7 @@ const validateRow = (input: {
         termSlug: term.slug,
       });
 
-      if (duplicateEnrollment !== null) {
+      if (duplicateEnrollment !== null && status !== "graduated") {
         return rowOutcome(record, studentId, "duplicate", [
           "The student is already enrolled in this term.",
         ]);

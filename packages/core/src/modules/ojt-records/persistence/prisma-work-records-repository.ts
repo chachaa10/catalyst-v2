@@ -22,6 +22,7 @@ import type {
   MoaCoverageRow,
   MoaProposalRow,
   OvertimeAuthorizationRow,
+  PefEntry,
   PlacementCreditFactRow,
   PlacementHoldRow,
   ReleaseHoldInput,
@@ -112,6 +113,7 @@ const mapPlacement = (row: {
   id: bigint;
   officialStartDate: Date | null;
   dailyLimitMinutesSnapshot: number;
+  pefUnlockedAt: Date | null;
   pefThresholdHoursSnapshot: number | null;
   positionTitle: string;
   program: { abbreviation: string; id: bigint; name: string };
@@ -149,6 +151,7 @@ const mapPlacement = (row: {
     externalRequestId: idOf(row.externalRequestId),
     officialStartDate: dateKeyOf(row.officialStartDate),
     dailyLimitMinutesSnapshot: row.dailyLimitMinutesSnapshot,
+    pefAttained: row.pefUnlockedAt !== null,
     pefThresholdHoursSnapshot: row.pefThresholdHoursSnapshot,
     placementId: String(row.id),
     positionTitle: row.positionTitle,
@@ -189,6 +192,7 @@ const placementSelect = {
   id: true,
   officialStartDate: true,
   dailyLimitMinutesSnapshot: true,
+  pefUnlockedAt: true,
   pefThresholdHoursSnapshot: true,
   positionTitle: true,
   program: { select: { abbreviation: true, id: true, name: true } },
@@ -1111,6 +1115,7 @@ const placementCreditFactOf = (input: {
       maxMinutes: row.maxMinutes,
       status: authorizationStatusOf(row.status),
     })),
+    pefAttained: input.placement.pefAttained === true,
     pefThresholdMinutes:
       pefThresholdHours === null ? null : pefThresholdHours * 60,
     targetMinutes: requiredHours > 0 ? requiredHours * 60 : null,
@@ -1246,6 +1251,234 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
     });
 
   return {
+    evaluationRows: (adviserId: string, slugs: readonly string[]) =>
+      run("read_work_records", async () => {
+        const parsed = requiredId(adviserId);
+
+        if (parsed === null) {
+          return [];
+        }
+
+        const scopes = assignmentPlacementScopes(
+          await db.adviserAssignment.findMany({
+            select: { programId: true, sectionId: true, termId: true },
+            where: { adviserId: parsed, status: "active" },
+          })
+        );
+
+        if (!scopes.length) {
+          return [];
+        }
+
+        const rows = await db.placement.findMany({
+          where: { adviserId: parsed, OR: scopes, slug: { in: [...slugs] } },
+          select: {
+            slug: true,
+            section: { select: { generatedName: true } },
+            pefEvents: {
+              orderBy: { id: "desc" },
+              take: 1,
+              select: { kind: true, score: true },
+            },
+          },
+        });
+
+        return rows.map((row) => ({
+          slug: row.slug,
+          section: row.section?.generatedName ?? "",
+          kind: row.pefEvents[0]?.kind ?? null,
+          score: row.pefEvents[0]?.score ?? null,
+        }));
+      }),
+    pefAdviserEmail: (adviserId: string) =>
+      run("read_work_records", async () => {
+        const account = await db.user.findUnique({
+          where: { id: BigInt(adviserId), status: "active" },
+          select: { email: true },
+        });
+
+        return account?.email ?? null;
+      }),
+
+    completionFacts: (slugs: readonly string[], today: string) =>
+      run("read_work_records", async () => {
+        const date = new Date(today);
+
+        const rows = await db.placement.findMany({
+          where: { slug: { in: [...slugs] } },
+          select: {
+            slug: true,
+            certificateReceipts: {
+              orderBy: { id: "desc" },
+              take: 1,
+              select: { certifiedHours: true },
+            },
+            ledgerApprovedAt: true,
+            narrativeRecordedAt: true,
+            narrativeApprovedAt: true,
+            completedAt: true,
+            pefEvents: {
+              orderBy: { id: "desc" },
+              take: 1,
+              select: { score: true },
+            },
+            weeklyReports: {
+              select: { status: true, weekStartDate: true, weekEndDate: true },
+            },
+            timeRecords: {
+              where: { status: { notIn: ["voided", "rejected"] } },
+              select: { status: true, workDate: true },
+            },
+            _count: {
+              select: {
+                holds: {
+                  where: {
+                    status: "active",
+                    OR: [{ endsOn: null }, { endsOn: { gte: date } }],
+                  },
+                },
+                overtimeAuthorizations: { where: { status: "pending" } },
+                placementChangeRequestsPlacement: {
+                  where: { status: "pending" },
+                },
+              },
+            },
+          },
+        });
+
+        return rows.map((row) => ({
+          slug: row.slug,
+          hours: row.certificateReceipts[0]?.certifiedHours ?? null,
+          ledger: row.ledgerApprovedAt !== null,
+          recorded: row.narrativeRecordedAt,
+          approved: row.narrativeApprovedAt !== null,
+          completed: row.completedAt,
+          score: row.pefEvents[0]?.score ?? null,
+          unresolved: Object.values(row._count).some((count) => count > 0),
+          wars:
+            row.weeklyReports.every((w) => w.status === "approved") &&
+            row.timeRecords.every(
+              (t) =>
+                t.status === "approved" &&
+                row.weeklyReports.some(
+                  (w) =>
+                    w.weekStartDate <= t.workDate && w.weekEndDate >= t.workDate
+                )
+            ),
+        }));
+      }),
+    finalize: (
+      slug: string,
+      adviserId: string,
+      now: Date,
+      date: string | null
+    ) =>
+      run("confirm_completion", async () => {
+        const result = await db.placement.updateMany({
+          where: {
+            slug,
+            adviserId: BigInt(adviserId),
+            status: { in: ["active", "pending_completion_review"] },
+            completedAt: null,
+            ...(date === null
+              ? { ledgerApprovedAt: null }
+              : { ledgerApprovedAt: { not: null } }),
+          },
+          data:
+            date === null
+              ? { ledgerApprovedAt: now }
+              : {
+                  status: "completed",
+                  completedAt: now,
+                  officialCompletionDate: new Date(date),
+                },
+        });
+
+        return result.count === 1;
+      }),
+    lockCompletion: (slug: string, adviserId: string) =>
+      run("confirm_completion", async () => {
+        await db.$queryRaw(
+          Prisma.sql`SELECT id FROM placements WHERE slug = ${slug} FOR UPDATE`
+        );
+        await db.$queryRaw(
+          Prisma.sql`SELECT id FROM adviser_assignments WHERE adviser_id = ${BigInt(adviserId)} FOR SHARE`
+        );
+        await db.$executeRaw(Prisma.sql`LOCK TABLE requirements IN SHARE MODE`);
+      }),
+    lockPef: (slug: string) =>
+      run("record_pef", async () => {
+        await db.$queryRaw(
+          Prisma.sql`SELECT id FROM placements WHERE slug = ${slug} FOR UPDATE`
+        );
+      }),
+    pefHistory: (placementId: string, scanId?: string, scanOffset?: number) =>
+      run("read_work_records", async () => {
+        const where: Prisma.PefEventWhereInput = {
+          placementId: BigInt(placementId),
+        };
+
+        if (scanId !== undefined) {
+          where.slug = scanId;
+        }
+
+        if (scanOffset !== undefined) {
+          where.kind = "upload";
+        }
+
+        const events = await db.pefEvent.findMany({
+          include: { file: { select: { scanStatus: true } } },
+          take: scanOffset === undefined ? 1 : 26,
+          skip: scanOffset ?? 0,
+          where,
+          orderBy: { id: "desc" },
+        });
+
+        return events.map(
+          ({ slug, kind, createdAt, feedback, score, storageKey, file }) => ({
+            id: slug,
+            kind,
+            feedback,
+            score,
+            storageKey:
+              file === null || file.scanStatus === "clean" ? storageKey : null,
+            createdAt: createdAt.toISOString(),
+          })
+        );
+      }),
+    appendPef: (placementId: string, entry: PefEntry) =>
+      run("record_pef", async () => {
+        const saved = await db.pefEvent.create({
+          data: { ...entry, placementId: BigInt(placementId) },
+          select: { slug: true },
+        });
+
+        return saved.slug;
+      }),
+    latestCertificateHours: (placementId: string) =>
+      run("read_work_records", async () => {
+        const receipt = await db.certificateReceipt.findFirst({
+          where: { placementId: BigInt(placementId) },
+          orderBy: { id: "desc" },
+          select: { certifiedHours: true },
+        });
+
+        return receipt?.certifiedHours ?? null;
+      }),
+    recordCertificate: (input: {
+      placementId: string;
+      adviserId: string;
+      certifiedHours: number;
+    }) =>
+      run("record_certificate", async () => {
+        await db.certificateReceipt.create({
+          data: {
+            placementId: BigInt(input.placementId),
+            adviserId: BigInt(input.adviserId),
+            certifiedHours: input.certifiedHours,
+          },
+        });
+      }),
     createHold: (input: CreateHoldInput) =>
       Effect.gen(function* createHoldEffect() {
         const placementId = requiredId(input.placementId);
@@ -1842,7 +2075,50 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
     readPlacementBySlug: (slug: string) =>
       run("read_work_records", async () => await findPlacement({ slug })),
 
-    releaseCreditOnce: (input: { now: Date; placementId: string }) =>
+    milestoneRepresentative: (placementId: string) =>
+      Effect.gen(function* milestoneRepresentativeEffect() {
+        const id = requiredId(placementId);
+
+        if (id === null) {
+          return null;
+        }
+
+        const placement = yield* run(
+          "read_work_records",
+          async () =>
+            await db.placement.findFirst({
+              where: {
+                id,
+                source: "internal",
+                externalRequestId: null,
+                company: {
+                  archivedAt: null,
+                  employerUser: {
+                    role: "company_representative",
+                    status: "active",
+                    banned: false,
+                  },
+                },
+              },
+              select: {
+                company: {
+                  select: {
+                    employerUser: { select: { id: true, email: true } },
+                  },
+                },
+              },
+            })
+        );
+
+        const user = placement?.company.employerUser;
+
+        return user ? { email: user.email, userId: String(user.id) } : null;
+      }),
+    releaseCreditOnce: (input: {
+      milestone: "creditReleasedAt" | "pefUnlockedAt" | "creditTargetReachedAt";
+      now: Date;
+      placementId: string;
+    }) =>
       Effect.gen(function* releaseCreditOnceEffect() {
         const placementId = requiredId(input.placementId);
 
@@ -1854,8 +2130,8 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           "release_credit",
           async () =>
             await db.placement.updateMany({
-              data: { creditReleasedAt: input.now },
-              where: { creditReleasedAt: null, id: placementId },
+              data: { [input.milestone]: input.now },
+              where: { [input.milestone]: null, id: placementId },
             })
         );
 

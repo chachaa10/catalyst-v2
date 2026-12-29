@@ -441,6 +441,8 @@ export const templateDisplayLabel = (label: string, variant: string | null) => {
 };
 
 export interface AdviserCreditSummaryView {
+  excessMinutes: number;
+  progressPercent: number | null;
   actualMinutes: number;
   authorizedOvertimeMinutes: number;
   creditWithheldMinutes: number;
@@ -467,6 +469,7 @@ export interface AdviserPlacementSummaryView {
 }
 
 export interface AdviserPlacementListRow {
+  pendingCompletion: boolean;
   companyName: string;
   officialMinutes: number;
   officialStartDate: string | null;

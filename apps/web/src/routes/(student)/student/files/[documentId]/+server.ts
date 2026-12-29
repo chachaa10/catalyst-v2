@@ -7,7 +7,7 @@ import { requireStudent } from "#lib/server/student/session.server.ts";
 
 import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   const actor = await requireStudent(locals);
 
   const result = await runServerEffect(
@@ -19,6 +19,10 @@ export const GET: RequestHandler = async ({ locals, params }) => {
   }
 
   return privateDownload({
+    contentType: result.value.declaredType,
+    inline:
+      result.value.declaredType === "application/pdf" &&
+      url.searchParams.has("preview"),
     fileName: result.value.fileName,
     role: actor.role,
     storageKey: result.value.storageKey,

@@ -1,3 +1,4 @@
+import { queueRepresentativeNotice } from "@core/modules/notifications/notifications.public";
 import { manilaDateOnly } from "@core/modules/ojt-records/domain/time-calendar";
 import {
   computePlacementCredit,
@@ -9,6 +10,7 @@ import {
   recordingBlockedReason,
 } from "@core/modules/ojt-records/domain/work-eligibility";
 import type { PlacementCreditSummary as PlacementCreditCalculation } from "@core/modules/ojt-records/domain/work-eligibility";
+import { readInitialRequirementsClearance } from "@core/modules/requirements/requirements.public";
 import type { Actor } from "@core/shared/actor";
 import { DateTime, Effect, Schema } from "effect";
 
@@ -205,6 +207,7 @@ const creditFactsInput = (facts: PlacementCreditFactRow) => ({
   initialRequirementsCleared: facts.initialRequirementsCleared,
   moaCoverageConfirmed: facts.moaCoverageConfirmed,
   overtimeAuthorizations: facts.overtimeAuthorizations,
+  pefAttained: facts.pefAttained === true,
   pefThresholdMinutes: facts.pefThresholdMinutes,
   targetMinutes: facts.targetMinutes,
   timeRecords: facts.timeRecords,
@@ -377,6 +380,11 @@ export const confirmMoaCoverage = Effect.fn("ojt-records.confirmMoaCoverage")(
           ],
           "confirm_moa_coverage"
         );
+
+        yield* reconcilePlacementCreditRelease({
+          actor: input.actor,
+          placementId: placement.slug,
+        });
 
         return row;
       })
@@ -1050,6 +1058,13 @@ export const decideOvertimeAuthorization = Effect.fn(
         "decide_overtime"
       );
 
+      if (decision === "approve") {
+        yield* reconcilePlacementCreditRelease({
+          actor: input.actor,
+          placementId: placement.slug,
+        });
+      }
+
       return row;
     })
   );
@@ -1127,6 +1142,112 @@ const summaryPlacement = (placement: WorkPlacementContext) => ({
 
 export type WorkPlacementSummary = ReturnType<typeof summaryPlacement>;
 
+const certificateStatus = (
+  placement: WorkPlacementContext,
+  credit: WorkCreditSummaryView,
+  certifiedHours: number | null
+) => ({
+  canReceive:
+    !placementIsClosed(placement.status) &&
+    credit.targetMinutes !== null &&
+    credit.officialMinutes >= credit.targetMinutes,
+  certifiedHours,
+  requiredHours: placement.requiredHoursSnapshot,
+  satisfied:
+    certifiedHours !== null &&
+    credit.targetMinutes !== null &&
+    certifiedHours * 60 >= credit.targetMinutes,
+});
+
+export const recordCertificateReceipt = Effect.fn(
+  "ojt-records.recordCertificateReceipt"
+)(function* recordCertificateReceipt(input: {
+  actor: Actor;
+  placementId: string;
+  certifiedHours: number;
+  physicalReceipt: boolean;
+}) {
+  yield* authorize({
+    action: "decide",
+    actor: input.actor,
+    resource: "clearance_folder",
+    targetId: input.placementId,
+    targetType: "placement",
+  });
+
+  if (
+    !input.physicalReceipt ||
+    !Number.isInteger(input.certifiedHours) ||
+    input.certifiedHours <= 0 ||
+    input.certifiedHours > 2_147_483_647
+  ) {
+    return yield* ojtRecordsValidationError("certificate_invalid");
+  }
+
+  return yield* inOjtRecordsTransaction(
+    "record_certificate",
+    Effect.gen(function* receiveCertificate() {
+      const repository = yield* WorkRecordsRepository;
+      const placement = yield* loadWorkPlacement(repository, input.placementId);
+      yield* requireAdviserPlacement(repository, placement, input.actor);
+      yield* requireOpenPlacement(placement);
+
+      const credit = creditSummaryOf(
+        placement,
+        yield* repository.readCreditFacts(placement)
+      );
+
+      const certificate = certificateStatus(
+        placement,
+        credit,
+        input.certifiedHours
+      );
+
+      if (!certificate.canReceive) {
+        return yield* ojtRecordsConflictError("gated_progress", {
+          gate:
+            credit.targetMinutes === null
+              ? "hours_target_missing"
+              : "hours_short",
+          recordedMinutes: credit.officialMinutes,
+        });
+      }
+
+      const previousHours = yield* repository.latestCertificateHours(
+        placement.placementId
+      );
+
+      if (previousHours !== input.certifiedHours) {
+        yield* repository.recordCertificate({
+          placementId: placement.placementId,
+          adviserId: input.actor.userId,
+          certifiedHours: input.certifiedHours,
+        });
+        yield* recordOjtAudits(
+          [
+            {
+              action: "placement.certificate_received",
+              actorId: input.actor.userId,
+              actorRole: input.actor.role,
+              metadata: {
+                certifiedHours: input.certifiedHours,
+                previousHours,
+                satisfied: certificate.satisfied,
+              },
+              outcome: "done",
+              targetId: placement.slug,
+              targetType: "placement",
+            },
+          ],
+          "record_certificate"
+        );
+      }
+
+      return { ...certificate, previousHours };
+    })
+  );
+});
+
 export const readPlacementWorkSummary = Effect.fn(
   "ojt-records.readPlacementWorkSummary"
 )(function* readPlacementWorkSummary(input: {
@@ -1137,9 +1258,10 @@ export const readPlacementWorkSummary = Effect.fn(
 
   const today = manilaDateOnly(yield* DateTime.nowAsDate);
 
-  const [facts, holds] = yield* Effect.all([
+  const [facts, holds, certifiedHours] = yield* Effect.all([
     repository.readCreditFacts(placement),
     repository.listHolds(placement.placementId, today),
+    repository.latestCertificateHours(placement.placementId),
   ]);
 
   const credit = creditSummaryOf(placement, facts);
@@ -1159,6 +1281,7 @@ export const readPlacementWorkSummary = Effect.fn(
   return {
     blockedReason: blocked === null ? null : recordingBlockedMessage(blocked),
     canRecord: blocked === null,
+    certificate: certificateStatus(placement, credit, certifiedHours),
     credit,
     placement: summaryPlacement(placement),
   };
@@ -1187,6 +1310,23 @@ export const readAdviserWorkSummaries = Effect.fn(
 
   const factsList = yield* repository.readCreditFactsForPlacements(placements);
 
+  const today = manilaDateOnly(yield* DateTime.nowAsDate);
+
+  const states = yield* repository.completionFacts(
+    placements.map((row) => row.slug),
+    today
+  );
+
+  const bySlug = new Map(states.map((row) => [row.slug, row]));
+
+  const clearances = yield* readInitialRequirementsClearance(
+    placements.map((row) => ({ ...row, includeFinal: true }))
+  ).pipe(
+    Effect.mapError((cause) =>
+      ojtRecordsDatabaseError("read_work_records", cause)
+    )
+  );
+
   return yield* effectForEach(placements, (placement, index) => {
     const facts = factsList[index];
 
@@ -1194,9 +1334,30 @@ export const readAdviserWorkSummaries = Effect.fn(
       return Effect.fail(ojtRecordsDatabaseError("read_work_records"));
     }
 
+    const credit = creditSummaryOf(placement, facts);
+    const summary = summaryPlacement(placement);
+
+    if (credit.remainingMinutes !== 0 || placementIsClosed(placement.status)) {
+      return Effect.succeed({ credit, placement: summary });
+    }
+
+    const state = bySlug.get(placement.slug);
+
+    const ready =
+      state !== undefined &&
+      completionBlockers(
+        placement.status,
+        placement.requiredHoursSnapshot,
+        credit.remainingMinutes,
+        clearances[index],
+        state
+      ).length === 0;
+
     return Effect.succeed({
-      credit: creditSummaryOf(placement, facts),
-      placement: summaryPlacement(placement),
+      credit,
+      placement: ready
+        ? { ...summary, status: "pending_completion_review" as const }
+        : summary,
     });
   });
 });
@@ -1424,6 +1585,91 @@ export const readWorkCreditSummary = Effect.fn(
   );
 });
 
+const recordCreditMilestones = Effect.fn("ojt-records.recordCreditMilestones")(
+  function* recordCreditMilestones(
+    placement: WorkPlacementContext,
+    officialMinutes: number,
+    now: Date
+  ) {
+    const repository = yield* WorkRecordsRepository;
+
+    const milestones = [
+      {
+        field: "pefUnlockedAt",
+        hours: placement.pefThresholdHoursSnapshot,
+        instructions: "Prepare for the student’s paper evaluation.",
+      },
+      {
+        field: "creditTargetReachedAt",
+        hours: placement.requiredHoursSnapshot,
+        instructions: "Prepare the physical Certificate of Completion.",
+      },
+    ] as const;
+
+    for (const milestone of milestones) {
+      if (
+        milestone.hours === null ||
+        milestone.hours <= 0 ||
+        officialMinutes < milestone.hours * 60
+      ) {
+        continue;
+      }
+
+      const first = yield* repository.releaseCreditOnce({
+        now,
+        placementId: placement.placementId,
+        milestone: milestone.field,
+      });
+
+      if (!first) {
+        continue;
+      }
+
+      const related = { relatedId: placement.slug, relatedType: "placement" };
+
+      if (milestone.field === "pefUnlockedAt") {
+        yield* queueOjtStudentNotices(
+          [
+            {
+              ...related,
+              dedupeKey: `pef-unlocked:${placement.slug}`,
+              recipient: {
+                userId: placement.studentId,
+                email: placement.studentEmail,
+              },
+              template: "student_pef_unlocked",
+              variables: {},
+            },
+          ],
+          "release_credit"
+        );
+      }
+
+      const recipient = yield* repository.milestoneRepresentative(
+        placement.placementId
+      );
+
+      if (recipient) {
+        yield* queueRepresentativeNotice({
+          ...related,
+          recipient,
+          dedupeKey: `credit-milestone:${milestone.field}:${placement.slug}`,
+          template: "representative_credit_milestone",
+          variables: {
+            student: placement.studentName,
+            hours: String(milestone.hours),
+            instructions: milestone.instructions,
+          },
+        }).pipe(
+          Effect.mapError((cause) =>
+            ojtRecordsDatabaseError("release_credit", cause)
+          )
+        );
+      }
+    }
+  }
+);
+
 export const reconcilePlacementCreditRelease = Effect.fn(
   "ojt-records.reconcilePlacementCreditRelease"
 )(function* reconcilePlacementCreditRelease(input: {
@@ -1458,7 +1704,10 @@ export const reconcilePlacementCreditRelease = Effect.fn(
   return yield* inOjtRecordsTransaction(
     "release_credit",
     Effect.gen(function* releaseCreditEffect() {
+      yield* recordCreditMilestones(placement, credit.officialMinutes, now);
+
       const released = yield* repository.releaseCreditOnce({
+        milestone: "creditReleasedAt",
         now,
         placementId: placement.placementId,
       });
@@ -1508,3 +1757,210 @@ export const reconcilePlacementCreditRelease = Effect.fn(
     })
   );
 });
+
+const completionBlockers = (
+  status: string,
+  target: number,
+  remainingMinutes: number | null,
+  requirements: boolean | undefined,
+  state: {
+    hours: number | null;
+    wars: boolean;
+    unresolved: boolean;
+    ledger: boolean;
+    score: number | null;
+    approved: boolean;
+    recorded: Date | null;
+  }
+) => {
+  const { hours } = state;
+  const blockers: string[] = [];
+
+  if (!["active", "pending_completion_review"].includes(status)) {
+    blockers.push("Placement must be active.");
+  }
+
+  if (remainingMinutes !== 0) {
+    blockers.push("Reach the official hours target.");
+  }
+
+  if (requirements !== true) {
+    blockers.push("Clear all required documents and physical receipts.");
+  }
+
+  if (!state.wars) {
+    blockers.push(
+      "Resolve outstanding time entries and approve all applicable weekly reports."
+    );
+  }
+
+  if (state.unresolved) {
+    blockers.push("Resolve holds, overtime and placement changes.");
+  }
+
+  if (!state.ledger) {
+    blockers.push("Approve the Apprentice Ledger.");
+  }
+
+  if (state.score === null) {
+    blockers.push("Record the evaluation score.");
+  }
+
+  if (hours === null || hours < target) {
+    blockers.push("Receive a certificate covering the required hours.");
+  }
+
+  if (!state.approved || state.recorded === null) {
+    blockers.push("Receive and approve the final softbound Narrative.");
+  }
+
+  return blockers;
+};
+
+interface CompletionScope {
+  actor: Actor;
+  placementId: string;
+}
+
+export const readCompletion = Effect.fn("ojt-records.readCompletion")(
+  function* readCompletion(input: CompletionScope) {
+    const { placement, repository } = yield* loadSummaryPlacement(input);
+    const today = manilaDateOnly(yield* DateTime.nowAsDate);
+    const [state] = yield* repository.completionFacts([placement.slug], today);
+
+    if (!state) {
+      return yield* ojtRecordsDatabaseError("read_work_records");
+    }
+
+    const credit = creditSummaryOf(
+      placement,
+      yield* repository.readCreditFacts(placement)
+    );
+
+    const [requirements] = yield* readInitialRequirementsClearance([
+      { ...placement, includeFinal: true },
+    ]).pipe(
+      Effect.mapError((cause) =>
+        ojtRecordsDatabaseError("read_work_records", cause)
+      )
+    );
+
+    const date =
+      state.recorded === null ? null : manilaDateOnly(state.recorded);
+
+    const blockers = completionBlockers(
+      placement.status,
+      placement.requiredHoursSnapshot,
+      credit.remainingMinutes,
+      requirements,
+      state
+    );
+
+    return {
+      student: placement.studentName,
+      ledger: state.ledger,
+      completed: state.completed?.toISOString() ?? null,
+      date,
+      blockers,
+      ready: blockers.length === 0,
+      credit,
+    };
+  }
+);
+
+export const reviewCompletion = Effect.fn("ojt-records.reviewCompletion")(
+  function* reviewCompletion(
+    input: CompletionScope & { decision: "ledger" | "complete" }
+  ) {
+    yield* authorize({
+      actor: input.actor,
+      action: "decide",
+      resource: "completion",
+      targetType: "placement",
+      targetId: input.placementId,
+    });
+
+    return yield* inOjtRecordsTransaction(
+      "confirm_completion",
+      Effect.gen(function* confirmPlacementTransaction() {
+        const repository = yield* WorkRecordsRepository;
+        yield* repository.lockCompletion(
+          input.placementId.trim(),
+          input.actor.userId
+        );
+
+        const placement = yield* loadWorkPlacement(
+          repository,
+          input.placementId
+        );
+
+        yield* requireAdviserPlacement(repository, placement, input.actor);
+
+        const review = yield* readCompletion(input);
+        const complete = input.decision === "complete";
+
+        if (complete && review.completed !== null) {
+          return review;
+        }
+
+        if (complete && (!review.ready || review.date === null)) {
+          return yield* ojtRecordsConflictError("gated_progress");
+        }
+
+        const now = yield* DateTime.nowAsDate;
+
+        const saved = yield* repository.finalize(
+          placement.slug,
+          input.actor.userId,
+          now,
+          complete ? review.date : null
+        );
+
+        if (!saved) {
+          return yield* ojtRecordsConflictError("recording_blocked");
+        }
+
+        yield* recordOjtAudits(
+          [
+            {
+              action: complete
+                ? "placement.completed"
+                : "placement.ledger_approved",
+              actorId: input.actor.userId,
+              actorRole: input.actor.role,
+              outcome: "done",
+              targetType: "placement",
+              targetId: placement.slug,
+              metadata: {
+                officialMinutes: review.credit.officialMinutes,
+                officialDate: review.date,
+              },
+            },
+          ],
+          "confirm_completion"
+        );
+
+        if (complete) {
+          yield* queueOjtStudentNotices(
+            [
+              {
+                recipient: {
+                  email: placement.studentEmail,
+                  userId: placement.studentId,
+                },
+                relatedId: placement.slug,
+                relatedType: "placement",
+                template: "student_ojt_completed",
+                dedupeKey: `completed:${placement.slug}`,
+                variables: {},
+              },
+            ],
+            "confirm_completion"
+          );
+        }
+
+        return yield* readCompletion(input);
+      })
+    );
+  }
+);

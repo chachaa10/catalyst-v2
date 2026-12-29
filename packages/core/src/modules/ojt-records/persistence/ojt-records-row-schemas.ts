@@ -557,6 +557,12 @@ export const detailPlacementRecordSchema = Schema.Struct({
   completedAt: Schema.NullOr(Schema.Date),
   confirmedAt: Schema.Date,
   deployedAt: Schema.NullOr(Schema.Date),
+  certificateReceipts: array(
+    Schema.Struct({
+      certifiedHours: Schema.Int,
+      receivedAt: Schema.Date,
+    })
+  ),
   documentSubmissions: array(detailSubmissionSchema),
   endReason: Schema.NullOr(Schema.String),
   endedAt: Schema.NullOr(Schema.Date),

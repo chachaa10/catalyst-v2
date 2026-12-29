@@ -12,8 +12,8 @@ import type { StudentDatabaseReason, StudentError } from "./student-errors";
 export const authorizeStudent = (input: AuthorizeInput) =>
   authorize(input).pipe(Effect.mapError(studentErrorFromIdentity));
 
-export const inStudentTransaction = <A, R>(
+export const inStudentTransaction = <A, R, E = never>(
   reason: StudentDatabaseReason,
-  effect: Effect.Effect<A, StudentError, R>
+  effect: Effect.Effect<A, StudentError | E, R>
 ) =>
   mapTransactionFailure(effect, (cause) => studentDatabaseError(reason, cause));

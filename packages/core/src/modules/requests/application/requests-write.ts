@@ -59,6 +59,11 @@ export const createPlacementRequest = Effect.fn(
   draft: PlacementRequestDraftInput;
 }) {
   yield* ensureStudent(input.actor);
+
+  if (input.actor.graduated === true) {
+    return yield* requestForbiddenError("action_not_allowed");
+  }
+
   const repository = yield* RequestsRepository;
 
   const context = yield* repository.readPlacementContext({

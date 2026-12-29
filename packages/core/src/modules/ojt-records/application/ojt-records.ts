@@ -16,6 +16,25 @@ import {
   ojtRecordsValidationError,
 } from "./ojt-records-errors";
 import { OjtRecordsRepository } from "./ports/ojt-records-repository";
+import { readCompletion } from "./work-records";
+
+const effectForEach = Effect.forEach;
+
+const withCredit = <T extends { slug: string; status: string }>(
+  actor: Actor,
+  row: T
+) =>
+  Effect.map(
+    readCompletion({ actor, placementId: row.slug }),
+    ({ credit, ready }) => ({
+      ...row,
+      status: ready ? "pending_completion_review" : row.status,
+      credit: {
+        officialMinutes: credit.officialMinutes,
+        progressPercent: credit.progressPercent,
+      },
+    })
+  );
 
 const placementSlugSchema = Schema.String.pipe(
   Schema.check(Schema.isMinLength(1), Schema.isMaxLength(160))
@@ -43,7 +62,14 @@ export const readStudentOjtRecords = Effect.fn(
     userId: input.actor.userId,
   });
 
-  return deriveOjtRecordsListView(facts) satisfies OjtRecordsListView;
+  const placements = yield* effectForEach(facts.placements, (row) =>
+    withCredit(input.actor, row)
+  );
+
+  return deriveOjtRecordsListView({
+    ...facts,
+    placements,
+  }) satisfies OjtRecordsListView;
 });
 
 export const readStudentOjtRecordDetail = Effect.fn(
@@ -83,5 +109,14 @@ export const readStudentOjtRecordDetail = Effect.fn(
     return yield* ojtRecordsNotFoundError("placement_record");
   }
 
-  return deriveOjtRecordsDetailView(facts) satisfies OjtRecordsDetailView;
+  const detail = yield* withCredit(input.actor, facts);
+
+  const priorPlacements = yield* effectForEach(facts.priorPlacements, (row) =>
+    withCredit(input.actor, row)
+  );
+
+  return deriveOjtRecordsDetailView({
+    ...detail,
+    priorPlacements,
+  }) satisfies OjtRecordsDetailView;
 });

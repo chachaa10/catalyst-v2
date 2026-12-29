@@ -356,7 +356,7 @@ const approvedMinutesFor = async (
   placement: PlacementRecord
 ) => {
   const rawRows = await client.timeRecord.findMany({
-    select: { renderedMinutes: true },
+    select: { renderedMinutes: true, status: true },
     where: { placementId: placement.id, status: "approved" },
   });
 
@@ -910,6 +910,30 @@ const decideNarrativeTx = async (
   const { placement } = record;
   const now = new Date();
 
+  const review = await tx.placement.findUniqueOrThrow({
+    where: { id: placement.id },
+    select: { narrativePrecheck: true, narrativeRecordedAt: true },
+  });
+
+  if (
+    placement.status !== "active" ||
+    review.narrativeRecordedAt !== null ||
+    (review.narrativePrecheck === "disabled" && input.decision === "accept")
+  ) {
+    throw conflictError("report_holds_decision");
+  }
+
+  await tx.narrativeReview.create({
+    data: {
+      placementId: placement.id,
+      adviserId: actorId,
+      action: input.decision,
+      revision: latestRevisionOf(record),
+      feedback: input.reason || null,
+      reviewedAt: now,
+    },
+  });
+
   if (input.decision === "return") {
     await tx.documentSubmission.update({
       data: {
@@ -978,7 +1002,7 @@ const decideNarrativeTx = async (
     where: { id: record.id },
   });
   await tx.placement.update({
-    data: { completedAt: now, status: "completed" },
+    data: { narrativePrecheckedAt: now },
     where: { id: placement.id },
   });
   events.audits.push({
@@ -994,7 +1018,7 @@ const decideNarrativeTx = async (
     relatedId: record.slug,
     relatedType: "document_submission",
     student: placement.student,
-    template: studentNoticeTemplates.narrativeAccepted,
+    template: studentNoticeTemplates.narrativeChecked,
     variables: { status: "accepted" },
   });
 
@@ -2090,6 +2114,39 @@ const submitNewNarrative = async (
   return toNarrativeRow(updatedResult.success, 0);
 };
 
+const prepareNarrativeNotice = async (
+  tx: TransactionClient,
+  placement: PlacementRecord,
+  events: RecordedEvents,
+  fileId: bigint
+) => {
+  const recipient = await tx.placement.findUniqueOrThrow({
+    where: { id: placement.id },
+    select: {
+      narrativeRecordedAt: true,
+      adviser: { select: { id: true, email: true } },
+    },
+  });
+
+  if (recipient.narrativeRecordedAt !== null || !recipient.adviser) {
+    return false;
+  }
+
+  events.notices.push({
+    recipient: {
+      userId: String(recipient.adviser.id),
+      email: recipient.adviser.email,
+    },
+    relatedId: placement.slug,
+    relatedType: "placement",
+    template: studentNoticeTemplates.narrativeSubmitted,
+    dedupeKey: `narrative-submit-${String(fileId)}`,
+    variables: {},
+  });
+
+  return true;
+};
+
 const submitNarrativeTx = async (
   tx: TransactionClient,
   input: WorkflowInput<"submitNarrative">,
@@ -2109,13 +2166,7 @@ const submitNarrativeTx = async (
     throw notFoundError("placement");
   }
 
-  const recordedMinutesResult = await approvedMinutesFor(tx, placement);
-
-  if (Result.isFailure(recordedMinutesResult)) {
-    return Result.fail(recordedMinutesResult.failure);
-  }
-
-  const recordedMinutes = recordedMinutesResult.success;
+  const recordedMinutes = input.officialMinutes;
   const targetMinutes = targetMinutesOf(placement);
   const gate = hoursGate({ recordedMinutes, targetMinutes });
 
@@ -2134,13 +2185,44 @@ const submitNarrativeTx = async (
 
   const file = fileResult.success;
 
+  if (!(await prepareNarrativeNotice(tx, placement, events, file.id))) {
+    return Result.succeed(null);
+  }
+
+  const consumed = await tx.narrativeDraft.deleteMany({
+    where: { placementId: placement.id, fileId: file.id },
+  });
+
+  if (consumed.count !== 1) {
+    return Result.succeed(null);
+  }
+
+  const termId = placement.enrollment?.termId ?? null;
+
+  const prior = await tx.requirement.findFirst({
+    select: { slug: true },
+    where: {
+      name: "Narrative report",
+      slug: { startsWith: "narrative-report-" },
+      scopeTermId: termId,
+      scopeSectionId: placement.sectionId,
+      scopeProgramId: placement.programId,
+      stage: "completion",
+      status: "active",
+      isCurrent: true,
+    },
+  });
+
+  const requirementSlug =
+    prior?.slug ?? narrativeRequirementSlug(placement.slug);
+
   const requirementResult = await ensureRequirement(tx, {
     createdById: studentId,
     name: "Narrative report",
     placement,
-    slug: narrativeRequirementSlug(placement.slug),
+    slug: requirementSlug,
     stage: "completion",
-    termId: placement.enrollment?.termId ?? null,
+    termId,
   });
 
   if (Result.isFailure(requirementResult)) {
@@ -2151,7 +2233,7 @@ const submitNarrativeTx = async (
 
   const existingResult = await findSubmissionFor(tx, {
     placementId: placement.id,
-    requirementSlug: narrativeRequirementSlug(placement.slug),
+    requirementSlug,
   });
 
   if (Result.isFailure(existingResult)) {
@@ -2162,9 +2244,7 @@ const submitNarrativeTx = async (
 
   if (
     existing !== null &&
-    (existing.status === "submitted" ||
-      existing.status === "under_review" ||
-      existing.status === "approved")
+    (existing.status === "submitted" || existing.status === "under_review")
   ) {
     throw conflictError("report_on_file_awaits_review");
   }
@@ -2869,6 +2949,134 @@ const saveJournalEntryImpl = async (
   );
 };
 
+const reviewPage = async (
+  db: Database,
+  input: Parameters<RecordsWorkflowRepositoryContract["readNarrativeReview"]>[0]
+) => {
+  const historyPage = Math.max(1, Math.min(input.historyPage ?? 1, 100_000));
+
+  const skip = (historyPage - 1) * 25;
+
+  if (input.lock) {
+    await db.$queryRaw`SELECT id FROM placements WHERE slug = ${input.placementId} FOR UPDATE`;
+  }
+
+  const placement = await db.placement.findUnique({
+    where: { slug: input.placementId },
+    select: {
+      ...placementCoreSelect,
+      narrativePrecheck: true,
+      narrativePrecheckedAt: true,
+      narrativeRecordedAt: true,
+      narrativeApprovedAt: true,
+      _count: {
+        select: {
+          narrativeReviews: {
+            where: { action: { in: ["record", "approve", "revise"] } },
+          },
+        },
+      },
+      narrativeReviews: { skip, take: 26, orderBy: { id: "desc" } },
+      documentSubmissions: {
+        where: {
+          requirement: { slug: { startsWith: "narrative-report-" } },
+        },
+        orderBy: { id: "desc" },
+        take: 1,
+        select: {
+          id: true,
+          slug: true,
+          status: true,
+          documentSubmissionVersions: {
+            orderBy: { versionNo: "desc" },
+            take: 26,
+            skip,
+            where:
+              input.documentId === undefined
+                ? {}
+                : { file: { slug: input.documentId } },
+            select: {
+              versionNo: true,
+              createdAt: true,
+              file: { select: { slug: true, originalFilename: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return { placement, historyPage, skip };
+};
+
+const latestRevision = async (
+  db: Database,
+  skip: number,
+  submissionId: bigint | undefined,
+  first: { versionNo: number } | undefined
+) => {
+  if (skip === 0 || submissionId === undefined) {
+    return first;
+  }
+
+  return await db.documentSubmissionVersion.findFirst({
+    where: { submissionId },
+    orderBy: { versionNo: "desc" },
+    select: { versionNo: true },
+  });
+};
+
+const reviewTimestamp = (value: Date | null) => value?.toISOString() ?? null;
+
+const receiptData = (action: string, recordedAt: Date | null, now: Date) => ({
+  narrativeRecordedAt: action === "revise" ? null : (recordedAt ?? now),
+  narrativeApprovedAt: action === "approve" ? now : null,
+});
+
+const approveDigitalCopy = async (
+  db: Database,
+  placementId: bigint,
+  adviserId: bigint,
+  now: Date
+) => {
+  const pending = await db.documentSubmission.findFirst({
+    where: {
+      placementId,
+      requirement: { slug: { startsWith: "narrative-report-" } },
+      status: { in: ["submitted", "under_review"] },
+    },
+    orderBy: { id: "desc" },
+    select: {
+      id: true,
+      documentSubmissionVersions: {
+        orderBy: { versionNo: "desc" },
+        take: 1,
+        select: { id: true },
+      },
+    },
+  });
+
+  if (!pending) {
+    return;
+  }
+
+  await db.documentSubmission.update({
+    where: { id: pending.id },
+    data: {
+      status: "approved",
+      approvedVersionId: pending.documentSubmissionVersions[0]?.id ?? null,
+      reviewedAt: now,
+      reviewedById: adviserId,
+    },
+  });
+};
+
+const physicalNotice = {
+  approve: studentNoticeTemplates.narrativeAccepted,
+  record: studentNoticeTemplates.narrativeRecorded,
+  revise: studentNoticeTemplates.narrativeReturned,
+} as const;
+
 const buildPrismaRecordsWorkflowRepository = (db: Database) =>
   ({
     decideNarrative: (input) =>
@@ -2902,6 +3110,15 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
             report,
           })
         );
+      }),
+    warPlacementSlug: (slug) =>
+      dbResultCall("save_report_decision", async () => {
+        const row = await db.weeklyReport.findUnique({
+          where: { slug },
+          select: { placement: { select: { slug: true } } },
+        });
+
+        return Result.succeed(row?.placement.slug ?? null);
       }),
     reopenWar: (input) =>
       dbResultCall("save_report_decision", async () => {
@@ -3067,6 +3284,220 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
           )
         );
       }),
+    readNarrativeReview: (input) =>
+      dbResultCall("read_reports", async () => {
+        const { placement, historyPage, skip } = await reviewPage(db, input);
+
+        if (!placement) {
+          return Result.succeed(null);
+        }
+
+        if (input.actor.role === "adviser") {
+          await assertAssignedAdviser(db, input.actor, placement, "report");
+        } else if (
+          input.actor.role !== "student" ||
+          actorBigInt(input.actor) !== placement.studentId
+        ) {
+          return Result.succeed(null);
+        }
+
+        const [submission] = placement.documentSubmissions;
+        const versions = submission?.documentSubmissionVersions ?? [];
+
+        const latest = await latestRevision(
+          db,
+          skip,
+          submission?.id,
+          versions[0]
+        );
+
+        return Result.succeed({
+          student: placement.student.name,
+          active: placement.status === "active",
+          mode: placement.narrativePrecheck,
+          recordedAt: reviewTimestamp(placement.narrativeRecordedAt),
+          approvedAt: reviewTimestamp(placement.narrativeApprovedAt),
+          precheckedAt: reviewTimestamp(placement.narrativePrecheckedAt),
+          pending:
+            submission?.status === "submitted" ||
+            submission?.status === "under_review",
+          physicalRevision: placement._count.narrativeReviews,
+          needsRedelivery:
+            placement._count.narrativeReviews > 0 &&
+            placement.narrativeRecordedAt === null,
+          returned: submission?.status === "needs_revision",
+          submissionId: submission?.slug ?? null,
+          historyPage,
+          hasOlder:
+            versions.length > 25 || placement.narrativeReviews.length > 25,
+          revision: latest?.versionNo ?? 0,
+          files: versions.slice(0, 25).map((row) => ({
+            documentId: row.file.slug,
+            fileName: row.file.originalFilename,
+            revision: row.versionNo,
+            submittedAt: row.createdAt.toISOString(),
+          })),
+          history: placement.narrativeReviews.slice(0, 25).map((row) => ({
+            action: row.action,
+            feedback: row.feedback,
+            reviewedAt: row.reviewedAt.toISOString(),
+            revision: row.revision,
+          })),
+        });
+      }),
+    updateNarrativeReview: (input) =>
+      dbResultCall("save_report_decision", async () => {
+        const { action, now } = input;
+
+        const adviserId = requireBigInt(
+          input.actor.userId,
+          "placement_record_missing"
+        );
+
+        const mode =
+          action === "disabled" ||
+          action === "optional" ||
+          action === "required";
+
+        const placement = await db.placement.findUniqueOrThrow({
+          where: { slug: input.placementId },
+          select: {
+            id: true,
+            narrativeRecordedAt: true,
+            student: { select: { id: true, email: true } },
+          },
+        });
+
+        const review = await db.narrativeReview.create({
+          data: {
+            placementId: placement.id,
+            adviserId,
+            action,
+            revision: input.revision || null,
+            feedback: input.feedback || null,
+            reviewedAt: now,
+          },
+        });
+
+        await db.placement.update({
+          where: {
+            id: placement.id,
+            adviserId,
+            status: "active",
+            narrativeApprovedAt: null,
+          },
+          data: mode
+            ? { narrativePrecheck: action }
+            : receiptData(action, placement.narrativeRecordedAt, now),
+        });
+
+        if (action === "approve") {
+          await approveDigitalCopy(db, placement.id, adviserId, now);
+        }
+
+        const events = createRecordedEvents();
+
+        if (!mode) {
+          events.notices.push({
+            dedupeKey: `narrative-review-${String(review.id)}`,
+            relatedId: input.placementId,
+            relatedType: "placement",
+            recipient: {
+              userId: String(placement.student.id),
+              email: placement.student.email,
+            },
+            template: physicalNotice[action],
+            variables: { reason: input.feedback, status: action },
+          });
+        }
+
+        return Result.succeed({ noticeEvents: events.notices });
+      }),
+    readNarrativeFiles: (input) =>
+      dbResultCall("read_reports", async () => {
+        const placement = await db.placement.findFirst({
+          where: {
+            slug: input.placementId,
+            studentId: requireBigInt(input.actorId, "student_record_missing"),
+          },
+          select: {
+            status: true,
+            narrativeDraft: {
+              select: {
+                file: { select: { slug: true, originalFilename: true } },
+              },
+            },
+            documentSubmissions: {
+              take: 1,
+              orderBy: { id: "desc" },
+              where: {
+                requirement: { slug: { startsWith: "narrative-report-" } },
+              },
+              select: { status: true },
+            },
+          },
+        });
+
+        if (!placement) {
+          return Result.succeed(null);
+        }
+
+        const draft = placement.narrativeDraft?.file;
+
+        return Result.succeed({
+          draft: draft
+            ? { documentId: draft.slug, fileName: draft.originalFilename }
+            : null,
+          editable:
+            placement.status === "active" &&
+            placement.documentSubmissions.every(
+              (row) =>
+                row.status === "approved" ||
+                row.status === "needs_revision" ||
+                row.status === "rejected"
+            ),
+        });
+      }),
+    saveNarrativeDraft: (input) =>
+      dbResultCall("submit_report", async () => {
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
+
+        const placement = await db.placement.findFirst({
+          where: {
+            slug: input.placementId,
+            studentId,
+            status: "active",
+            narrativeRecordedAt: null,
+            documentSubmissions: {
+              none: {
+                requirement: { slug: { startsWith: "narrative-report-" } },
+                status: { notIn: ["approved", "needs_revision", "rejected"] },
+              },
+            },
+          },
+          select: { id: true },
+        });
+
+        if (!placement) {
+          return Result.succeed(null);
+        }
+
+        const file = await db.file.findUniqueOrThrow({
+          where: { slug: input.fileSlug, uploadedById: studentId },
+          select: { id: true, slug: true },
+        });
+
+        await db.narrativeDraft.upsert({
+          where: { placementId: placement.id },
+          create: { placementId: placement.id, fileId: file.id },
+          update: { fileId: file.id },
+        });
+
+        return Result.succeed(file.slug);
+      }),
     submitNarrative: (input) =>
       dbResultCall("submit_report", async () => {
         const events = createRecordedEvents();
@@ -3076,9 +3507,19 @@ const buildPrismaRecordsWorkflowRepository = (db: Database) =>
             db,
             async (tx) => await submitNarrativeTx(tx, input, events)
           ),
-          (narrative) => ({ auditEvents: events.audits, narrative })
+          (narrative) => ({
+            auditEvents: events.audits,
+            narrative,
+            noticeEvents: events.notices,
+          })
         );
-      }),
+      }).pipe(
+        Effect.flatMap(({ narrative, auditEvents, noticeEvents }) =>
+          narrative === null
+            ? Effect.fail(validationError("file_choose_again"))
+            : Effect.succeed({ narrative, auditEvents, noticeEvents })
+        )
+      ),
     getProgress: (input) =>
       Effect.gen(function* getProgressEffect() {
         const progress = yield* dbResultCall(

@@ -417,6 +417,12 @@ const ojtRecordsValidationCopy: OjtRecordsValidationCopy = {
   moa_covered_from_required: () => "Enter the date the MOA coverage starts.",
   moa_covered_until_before_from: () =>
     "The MOA coverage end date must fall on or after the start date.",
+  export_too_large: () =>
+    "This workbook exceeds the 1,000-placement export limit.",
+  pef_invalid: () =>
+    "Check the evaluation details and refresh the record before trying again.",
+  certificate_invalid: () =>
+    "Confirm physical delivery and enter the certified hours as a positive whole number.",
   moa_notarized_required: () => "Notarized MOA coverage requires notarization.",
   moa_reference_or_document_required: () =>
     "Link an agreement reference or upload the signed notarized MOA.",
@@ -702,6 +708,10 @@ const ojtRecordsDatabaseCopy: Record<OjtRecordsDatabaseReason, string> = {
   create_overtime_authorization: "Could not submit the overtime letter.",
   decide_overtime: "Could not save the overtime decision.",
   decide_overtime_authorization: "Could not save the overtime decision.",
+  confirm_completion:
+    "Could not save the completion review. Refresh and try again.",
+  record_pef: "Could not record this evaluation. Try again.",
+  record_certificate: "Could not record the physical certificate. Try again.",
   read_work_records: "Could not read the work records.",
   release_hold: "Could not release the hold.",
   submit_overtime: "Could not submit the overtime letter.",

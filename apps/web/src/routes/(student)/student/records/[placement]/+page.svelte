@@ -105,7 +105,7 @@
 			completion={view.completion}
 			statusKey={view.placement.statusKey}
 		/>
-		<OjtCertificate certificate={view.certificate} />
+		<OjtCertificate certificate={view.certificate} receipt={view.certificateReceipt} />
 		<OjtFinalEvidence finalEvidence={view.finalEvidence} />
 		<OjtSignedFiles signedFiles={view.signedFiles} />
 		<OjtWeeklyBreakdown weeks={view.weeks} />

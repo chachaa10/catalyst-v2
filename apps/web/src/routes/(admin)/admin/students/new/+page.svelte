@@ -41,7 +41,7 @@
 					sectionCourses={view.form.sectionCourses}
 					values={view.form.values}
 					submitLabel="Save student"
-					error={form?.error}
+					fieldErrors={form?.fieldErrors} error={form?.error}
 				/>
 			</div>
 		{:else}

@@ -269,6 +269,11 @@ const detailPlacementSelect = {
   completedAt: true,
   confirmedAt: true,
   deployedAt: true,
+  certificateReceipts: {
+    orderBy: { id: "desc" },
+    take: 1,
+    select: { certifiedHours: true, receivedAt: true },
+  },
   documentSubmissions: {
     orderBy: { id: "asc" as const },
     select: {
@@ -482,6 +487,13 @@ const detailFactOf = (input: {
         adviserName: record.adviser?.name ?? "",
         approvedMinutes: hours.approvedMinutes,
         carryOverMinutes: record.carryOverMinutes,
+        certificateReceipt: record.certificateReceipts[0]
+          ? {
+              certifiedHours: record.certificateReceipts[0].certifiedHours,
+              receivedAt:
+                record.certificateReceipts[0].receivedAt.toISOString(),
+            }
+          : null,
         changeRequests,
         companyName: record.company.registeredName,
         completedAt: isoOf(record.completedAt),

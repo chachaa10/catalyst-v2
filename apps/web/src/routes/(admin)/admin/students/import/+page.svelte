@@ -110,7 +110,7 @@
 		</div>
 
 		<p class="mt-4 rounded-lg bg-muted/60 px-3 py-2.5 text-sm break-all text-muted-foreground">
-			The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email. An optional status column accepts Enrolled, Inactive, Graduated or Withdrawn.
+			The header must be: studentId, firstName, middleName, surname, extensionName, yearLevel, program, sectionCourse, email. An optional status column accepts Enrolled, Inactive, Graduated or Withdrawn. For Graduated rows, add graduationDate after status and enter the official date as YYYY-MM-DD.
 		</p>
 
 		<div class="mt-3 flex flex-wrap gap-2">

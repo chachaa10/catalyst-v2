@@ -830,6 +830,7 @@ describe("3.2 atomic enrollment imports", () => {
             id: created.id,
             sectionCourseId: sectionCourseA.id,
             status: "graduated",
+            graduationDate: "2026-06-30",
           })
         )
       );
@@ -859,16 +860,131 @@ describe("3.2 atomic enrollment imports", () => {
       await suite.db.placement.create({
         data: {
           company: { connect: { id: company.id } },
-          completedAt: new Date(),
+          carryOverMinutes: 486 * 60,
           program: { connect: { id: programRow.id } },
           positionTitle: "OJT",
           requiredHoursSnapshot: 486,
           slug: "test-completed-placement",
           source: "internal",
-          status: "completed",
+          status: "pending_completion_review",
           student: { connect: { id: studentRow.id } },
         },
       });
+
+      const decision = {
+        ...fields,
+        id: created.id,
+        sectionCourseId: sectionCourseA.id,
+        status: "graduated" as const,
+      };
+
+      const pending = await suite.run(
+        Effect.flip(saveStudent({ ...decision, graduationDate: "2026-06-30" }))
+      );
+
+      await suite.db.placement.update({
+        where: { slug: "test-completed-placement" },
+        data: {
+          status: "completed",
+          officialCompletionDate: new Date("2026-04-01"),
+          completedAt: new Date("2026-04-12"),
+        },
+      });
+
+      const invalidDates = await suite.run(
+        Effect.forEach(["", "2026-02-30", "2999-01-01"], (graduationDate) =>
+          Effect.flip(saveStudent({ ...decision, graduationDate }))
+        )
+      );
+
+      const unauthorized = {
+        ...actor,
+        role: "student" as const,
+        userId: String(studentRow.id),
+      };
+
+      const denied = await suite.run(
+        Effect.flip(
+          saveStudent({
+            ...decision,
+            actor: unauthorized,
+            graduationDate: "2026-06-30",
+          })
+        )
+      );
+
+      const batch = {
+        actor,
+        format: "csv" as const,
+        termCode: term.code,
+        content: [
+          `${header},status,graduationDate`,
+          `${row(fields)},graduated,2026-06-15`,
+        ].join("\n"),
+      };
+
+      const second = `${row({
+        ...fields,
+        studentId: "20270041",
+        email: "second@test.local",
+      })},graduated,2026-06-15`;
+
+      const mixed = { ...batch, content: `${batch.content}\n${second}` };
+      const preview = await suite.run(previewStudentImport(mixed));
+
+      const rejected = await suite.run(
+        importStudents({
+          ...mixed,
+          previewDigest: preview.digest,
+          confirmSections: true,
+        })
+      );
+
+      const current = async () =>
+        await suite.db.enrollment.findFirstOrThrow({
+          where: { studentId: studentRow.id },
+        });
+
+      const unchanged = await current();
+      expect({
+        committed: rejected.committed,
+        errors: rejected.rows.map((entry) => entry.errors),
+        status: unchanged.status,
+      }).toStrictEqual({
+        committed: false,
+        errors: [
+          [],
+          ["Complete the required OJT before marking the student graduated."],
+        ],
+        status: "enrolled",
+      });
+
+      const valid = await suite.run(previewStudentImport(batch));
+
+      const deniedImport = await suite.run(
+        Effect.flip(
+          importStudents({
+            ...batch,
+            actor: unauthorized,
+            previewDigest: valid.digest,
+            confirmSections: true,
+          })
+        )
+      );
+
+      expect(
+        [denied, deniedImport].map((error) => failureSummary(error).code)
+      ).toStrictEqual(["FORBIDDEN", "FORBIDDEN"]);
+
+      const committed = await suite.run(
+        importStudents({
+          ...batch,
+          previewDigest: valid.digest,
+          confirmSections: true,
+        })
+      );
+
+      const imported = await current();
 
       const graduated = await suite.run(
         saveStudent({
@@ -876,8 +992,13 @@ describe("3.2 atomic enrollment imports", () => {
           id: created.id,
           sectionCourseId: sectionCourseA.id,
           status: "graduated",
+          graduationDate: "2026-06-30",
         })
       );
+
+      const enrollment = await suite.db.enrollment.findFirstOrThrow({
+        where: { studentId: studentRow.id },
+      });
 
       const corrected = await suite.run(
         saveStudent({
@@ -892,17 +1013,55 @@ describe("3.2 atomic enrollment imports", () => {
         where: { action: "student.section_correction" },
       });
 
-      expect(failureSummary(premature)).toStrictEqual({
-        code: "VALIDATION",
-        message:
-          "Complete the required OJT before marking the student graduated.",
+      await suite.db.program.update({
+        where: { id: programRow.id },
+        data: { requiredHoursDefault: 0 },
       });
+
+      const exempt = await suite.run(
+        saveStudent({
+          ...decision,
+          id: null,
+          email: "exempt@test.local",
+          studentId: "20270042",
+          graduationDate: "2026-06-30",
+        })
+      );
+
+      expect(
+        invalidDates.map((error) => failureSummary(error).message)
+      ).toStrictEqual(
+        Array.from(
+          { length: 3 },
+          () =>
+            "Enter a valid official graduation date in YYYY-MM-DD format, no later than today."
+        )
+      );
+      expect(
+        [premature, pending].map((error) => failureSummary(error))
+      ).toStrictEqual(
+        Array.from({ length: 2 }, () => ({
+          code: "VALIDATION",
+          message:
+            "Complete the required OJT before marking the student graduated.",
+        }))
+      );
       expect({
+        exempt: exempt.id.length > 0,
+        committed: committed.committed,
+        bulkStatus: imported.status,
+        bulkDate: imported.graduationDate,
+        individualDate: enrollment.graduationDate,
         auditAction: audit?.action,
         auditValues: audit?.newValues,
         correctionId: corrected.id,
         graduatedId: graduated.id,
       }).toStrictEqual({
+        exempt: true,
+        committed: true,
+        bulkStatus: "graduated",
+        bulkDate: new Date("2026-06-15"),
+        individualDate: new Date("2026-06-30"),
         auditAction: "student.section_correction",
         auditValues: {
           outcome: "done",

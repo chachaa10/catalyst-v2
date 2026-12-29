@@ -3,6 +3,7 @@ import { Data } from "effect";
 export type DocumentValidationReason =
   | "file_type_pdf"
   | "file_type_scan"
+  | "upload_quota"
   | "file_empty"
   | "file_too_large"
   | "upload_key_invalid"

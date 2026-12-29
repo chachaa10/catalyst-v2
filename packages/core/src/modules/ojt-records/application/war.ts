@@ -333,6 +333,17 @@ export const reopenWar = Effect.fn("ojt-records.reopenWar")(
     return yield* inOjtRecordsTransaction(
       "save_report_decision",
       Effect.gen(function* reopenWarTransaction() {
+        const placementId = yield* repository.warPlacementSlug(
+          input.submissionId
+        );
+
+        if (placementId !== null) {
+          yield* reconcilePlacementCreditRelease({
+            actor: input.actor,
+            placementId,
+          });
+        }
+
         const outcome = yield* repository.reopenWar({
           actor: input.actor,
           reason: input.reason.trim(),

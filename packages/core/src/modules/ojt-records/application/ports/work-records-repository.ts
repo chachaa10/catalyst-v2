@@ -23,6 +23,7 @@ export interface WorkPlacementContext {
   readonly externalRequestId: string | null;
   readonly officialStartDate: string | null;
   readonly dailyLimitMinutesSnapshot: number;
+  readonly pefAttained?: boolean;
   readonly pefThresholdHoursSnapshot: number | null;
   readonly placementId: string;
   readonly positionTitle: string;
@@ -120,6 +121,7 @@ export interface PlacementCreditFactRow {
   readonly initialRequirementsCleared: boolean;
   readonly moaCoverageConfirmed: boolean;
   readonly overtimeAuthorizations: readonly OvertimeAuthorizationFact[];
+  readonly pefAttained?: boolean;
   readonly pefThresholdMinutes: number | null;
   readonly targetMinutes: number | null;
   readonly timeRecords: readonly PlacementCreditTimeFact[];
@@ -256,7 +258,78 @@ export interface SaveLedgerInput {
   readonly updatedById: string;
 }
 
+export interface PefEntry {
+  fileSlug?: string | null;
+  kind: string;
+  score: number | null;
+  feedback: string | null;
+  storageKey: string | null;
+}
+
 export interface WorkRecordsRepositoryContract {
+  readonly evaluationRows: (
+    adviserId: string,
+    slugs: readonly string[]
+  ) => Effect.Effect<
+    readonly {
+      slug: string;
+      section: string;
+      kind: string | null;
+      score: number | null;
+    }[],
+    OjtRecordsError
+  >;
+  readonly pefAdviserEmail: (
+    adviserId: string
+  ) => Effect.Effect<string | null, OjtRecordsError>;
+  readonly completionFacts: (
+    slugs: readonly string[],
+    today: string
+  ) => Effect.Effect<
+    {
+      slug: string;
+      hours: number | null;
+      ledger: boolean;
+      recorded: Date | null;
+      approved: boolean;
+      completed: Date | null;
+      unresolved: boolean;
+      wars: boolean;
+      score: number | null;
+    }[],
+    OjtRecordsError
+  >;
+  readonly finalize: (
+    slug: string,
+    adviserId: string,
+    now: Date,
+    date: string | null
+  ) => Effect.Effect<boolean, OjtRecordsError>;
+  readonly lockCompletion: (
+    slug: string,
+    adviserId: string
+  ) => Effect.Effect<void, OjtRecordsError>;
+  readonly lockPef: (slug: string) => Effect.Effect<void, OjtRecordsError>;
+  readonly pefHistory: (
+    placementId: string,
+    scanId?: string,
+    scanOffset?: number
+  ) => Effect.Effect<
+    (PefEntry & { id: string; createdAt: string })[],
+    OjtRecordsError
+  >;
+  readonly appendPef: (
+    placementId: string,
+    entry: PefEntry
+  ) => Effect.Effect<string, OjtRecordsError>;
+  readonly latestCertificateHours: (
+    placementId: string
+  ) => Effect.Effect<number | null, OjtRecordsError>;
+  readonly recordCertificate: (input: {
+    placementId: string;
+    adviserId: string;
+    certifiedHours: number;
+  }) => Effect.Effect<void, OjtRecordsError>;
   readonly createHold: (
     input: CreateHoldInput
   ) => Effect.Effect<CreateHoldResult, OjtRecordsError>;
@@ -328,7 +401,11 @@ export interface WorkRecordsRepositoryContract {
   readonly readPlacementBySlug: (
     slug: string
   ) => Effect.Effect<WorkPlacementContext | null, OjtRecordsError>;
+  readonly milestoneRepresentative: (
+    placementId: string
+  ) => Effect.Effect<{ email: string; userId: string } | null, OjtRecordsError>;
   readonly releaseCreditOnce: (input: {
+    milestone: "creditReleasedAt" | "pefUnlockedAt" | "creditTargetReachedAt";
     now: Date;
     placementId: string;
   }) => Effect.Effect<boolean, OjtRecordsError>;

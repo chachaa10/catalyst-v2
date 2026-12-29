@@ -44,6 +44,7 @@ import type {
   NarrativeStatus,
 } from "#lib/ojt/views.js";
 import { weekDays } from "#lib/ojt/week.js";
+import { storeNarrativePdf } from "#lib/server/student/work/narrative.server.ts";
 
 import { runOjt } from "./result.server.js";
 import type { ActorInput, OjtResult, UploadedFile } from "./result.server.js";
@@ -940,12 +941,12 @@ export const submitNarrativeReport = async (input: {
   }
 
   const stored = await runOjt(
-    storePrivateUpload({
-      actor: input.actor,
-      file: input.file,
-      ownerType: "placement",
-      type: "narrative_report",
-    })
+    storeNarrativePdf(
+      input.actor,
+      placement.value.id,
+      input.file.fileName,
+      input.file.bytes
+    )
   );
 
   if (!stored.ok) {

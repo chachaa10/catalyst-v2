@@ -207,3 +207,8 @@ export type {
   PreviewRow,
   StudentFormPayload,
 } from "./students.contract";
+
+export {
+  missingGraduationDates,
+  verifyGraduationDate,
+} from "./application/graduation";

@@ -22,9 +22,9 @@
 	import { Toaster } from "#lib/components/ui/sonner/index.js";
 	import { actionToast } from "#lib/feedback/action-toast.ts";
 	import {
-		studentAccountLinks,
+		studentNavigation,
 		studentBreadcrumbs,
-		studentNav,
+
 		activeStudentNav,
 	} from "#lib/features/student/navigation.ts";
 
@@ -37,7 +37,8 @@
 
 	let { data, children }: Props = $props();
 
-	const pathname = $derived(page.url.pathname);
+	const {navigation,accountLinks}=$derived(studentNavigation(Boolean(data.actor.graduated)));
+ const pathname = $derived(page.url.pathname);
 	const onboarding = $derived(pathname.startsWith("/student/onboarding"));
 	const crumbs = $derived(studentBreadcrumbs(pathname));
 	const activeItem = $derived(activeStudentNav(pathname));
@@ -116,7 +117,7 @@
 {/snippet}
 
 {#snippet navLinks()}
-	{#each studentNav as group, groupIndex (group.label ?? "home")}
+	{#each navigation as group, groupIndex (group.label ?? "home")}
 		<div class={groupIndex === 0 ? "" : "mt-3"}>
 			{#if group.label}
 				<p
@@ -194,7 +195,7 @@
 		<DropdownMenu.Content side="top" align="start" class="w-64">
 			<DropdownMenu.Label>{displayName}</DropdownMenu.Label>
 			<DropdownMenu.Separator />
-			{#each studentAccountLinks as link (link.href)}
+			{#each accountLinks as link (link.href)}
 				<DropdownMenu.Item onSelect={() => goto(resolve(toAppPath(link.href)))}>
 					{link.label}
 				</DropdownMenu.Item>
@@ -404,6 +405,12 @@
 			{/if}
 
 			<main id="student-content" class="mx-auto w-full min-w-0 max-w-[1184px] px-4 py-6 sm:px-8">
+				{#if data.actor.graduated}
+					<Alert.Root class="mb-4">
+						<Alert.Title>Graduate access</Alert.Title>
+						<Alert.Description>Your records are read-only. You can download authorized documents, manage account security and request corrections until six months after graduation.</Alert.Description>
+					</Alert.Root>
+				{/if}
 				{@render children()}
 			</main>
 		</div>

@@ -37,6 +37,7 @@ export const actions = {
 
     const formData = await request.formData();
 
+    const graduationDate = textOf(formData, "graduationDate");
     const rawStatus = textOf(formData, "status") || "enrolled";
     const status = importStatuses.find((item) => item === rawStatus);
 
@@ -75,6 +76,11 @@ export const actions = {
           field("Year level", before.yearLevel, after.yearLevel),
           field("Enrollment status", before.enrollmentStatus, status),
           field(
+            "Official graduation date",
+            before.graduationDate ?? "",
+            graduationDate
+          ),
+          field(
             "Section course",
             before.sectionCourseId,
             after.sectionCourseId
@@ -96,6 +102,7 @@ export const actions = {
             middleName: decoded.value.middleName ?? "",
             programId: decoded.value.programId,
             sectionCourseId: decoded.value.sectionCourseId,
+            graduationDate,
             status,
             studentId: decoded.value.studentId,
             surname: decoded.value.surname,

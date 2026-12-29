@@ -228,6 +228,12 @@ test("adviser validates and reviews the weekly report queue and publishes a name
   ).toBeVisible();
   await expect(firstRow).toHaveCount(0);
 
+  await gotoSettled(
+    page,
+    `/adviser/placements/${encodeURIComponent(fixture.placementSlug)}`
+  );
+  await expect(page.getByText(/^Credit above target:/u)).toBeVisible();
+  await expect(page.getByText(/^Progress: 0%/u)).toBeVisible();
   await gotoSettled(page, "/adviser/templates");
   await expect(
     page.getByRole("heading", { name: "School forms" })

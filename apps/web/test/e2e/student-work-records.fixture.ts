@@ -42,16 +42,27 @@ const OVERTIME_FILE_SLUG = "e2e-student-workrecords-overtime-file";
 const COMPANY_SLUG = "e2e-student-workrecords-company";
 const ENROLLMENT_SLUG = "e2e-student-workrecords-enrollment";
 
-export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
+export const seedStudentWorkRecordsFixture = async (
+  databaseUrl: string,
+  graduate = false
+) => {
   const url = guardE2eDatabase(databaseUrl);
 
-  const { users } = await seedAuthRolesFixture(url, [
-    STUDENT_WORK_RECORDS_USER,
-  ]);
+  const account = graduate
+    ? {
+        ...STUDENT_WORK_RECORDS_USER,
+        email: "graduate@catalyst.seed",
+        slug: "graduate-journey",
+      }
+    : STUDENT_WORK_RECORDS_USER;
 
-  const student = users.find(
-    (user) => user.slug === STUDENT_WORK_RECORDS_USER.slug
-  );
+  const placementSlug = graduate
+    ? "graduate-journey-placement"
+    : STUDENT_WORK_RECORDS_PLACEMENT;
+
+  const { users } = await seedAuthRolesFixture(url, [account]);
+
+  const student = users.find((user) => user.slug === account.slug);
 
   if (student === undefined) {
     throw new Error("Missing student for the work records fixture.");
@@ -81,38 +92,51 @@ export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
     });
 
     const existingPlacement = await db.placement.findUnique({
-      where: { slug: STUDENT_WORK_RECORDS_PLACEMENT },
+      where: { slug: placementSlug },
       select: { id: true },
     });
 
-    if (existingPlacement !== null) {
-      await db.documentSubmission.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.placementLedger.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.placementMoaProposal.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.placementMoaCoverage.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.placementHold.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.overtimeAuthorization.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.timeRecord.deleteMany({
-        where: { placementId: existingPlacement.id },
-      });
-      await db.placement.delete({ where: { id: existingPlacement.id } });
-    }
+    if (!graduate) {
+      if (existingPlacement !== null) {
+        await db.documentSubmission.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.placementLedger.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.placementMoaProposal.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.placementMoaCoverage.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.placementHold.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.overtimeAuthorization.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.timeRecord.deleteMany({
+          where: { placementId: existingPlacement.id },
+        });
+        await db.placement.delete({ where: { id: existingPlacement.id } });
+      }
 
-    await db.requirementTemplate.deleteMany({
-      where: {
-        requirement: {
+      await db.requirementTemplate.deleteMany({
+        where: {
+          requirement: {
+            slug: {
+              in: [
+                MOA_REQUIREMENT_SLUG,
+                ENDORSEMENT_REQUIREMENT_SLUG,
+                FALLBACK_REQUIREMENT_SLUG,
+              ],
+            },
+          },
+        },
+      });
+      await db.requirement.deleteMany({
+        where: {
           slug: {
             in: [
               MOA_REQUIREMENT_SLUG,
@@ -121,24 +145,16 @@ export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
             ],
           },
         },
-      },
-    });
-    await db.requirement.deleteMany({
-      where: {
-        slug: {
-          in: [
-            MOA_REQUIREMENT_SLUG,
-            ENDORSEMENT_REQUIREMENT_SLUG,
-            FALLBACK_REQUIREMENT_SLUG,
-          ],
-        },
-      },
-    });
+      });
+    }
 
     await db.studentProfile.upsert({
       where: { userId: student.id },
-      create: { studentId: "20269991", userId: student.id },
-      update: { studentId: "20269991" },
+      create: {
+        studentId: graduate ? "20269992" : "20269991",
+        userId: student.id,
+      },
+      update: { studentId: graduate ? "20269992" : "20269991" },
     });
 
     await db.enrollment.deleteMany({ where: { studentId: student.id } });
@@ -147,7 +163,7 @@ export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
       data: {
         programId: program.id,
         sectionId: section.id,
-        slug: ENROLLMENT_SLUG,
+        slug: graduate ? "graduate-enrollment" : ENROLLMENT_SLUG,
         status: "enrolled",
         studentId: student.id,
         termId: term.id,
@@ -193,7 +209,7 @@ export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
         requiredHoursSnapshot: 20,
         schedule: "Monday to Friday 8:00 AM to 5:00 PM",
         sectionId: section.id,
-        slug: STUDENT_WORK_RECORDS_PLACEMENT,
+        slug: placementSlug,
         source: "internal",
         status: "active",
         studentId: student.id,
@@ -201,6 +217,10 @@ export const seedStudentWorkRecordsFixture = async (databaseUrl: string) => {
         supervisorName: "Rosa Supervisor",
       },
     });
+
+    if (graduate) {
+      return { student, placementSlug };
+    }
 
     await db.placementMoaCoverage.create({
       data: {

@@ -66,6 +66,15 @@ model ExternalPlacementRequest {
 }
 
 model Placement {
+  narrativeReviews NarrativeReview[]
+  narrativePrecheck String @default("optional") @map("narrative_precheck")
+  narrativeRecordedAt DateTime? @map("narrative_recorded_at") @db.Timestamptz(6)
+  ledgerApprovedAt DateTime? @map("ledger_approved_at") @db.Timestamptz(6)
+  narrativeApprovedAt DateTime? @map("narrative_approved_at") @db.Timestamptz(6)
+  narrativePrecheckedAt DateTime? @map("narrative_prechecked_at") @db.Timestamptz(6)
+  narrativeDraft NarrativeDraft?
+  certificateReceipts CertificateReceipt[]
+  pefEvents PefEvent[]
   id                         BigInt           @id @default(autoincrement()) @map("id")
   slug                       String           @unique @map("slug") @db.VarChar(160)
   studentId                  BigInt           @map("student_id")
@@ -95,6 +104,8 @@ model Placement {
   officialStartDate          DateTime?        @map("official_start_date") @db.Date
   officialCompletionDate     DateTime?        @map("official_completion_date") @db.Date
   deployedAt                 DateTime?        @map("deployed_at") @db.Timestamptz(6)
+  pefUnlockedAt              DateTime?        @map("pef_unlocked_at") @db.Timestamptz(6)
+  creditTargetReachedAt      DateTime?        @map("credit_target_reached_at") @db.Timestamptz(6)
   creditReleasedAt           DateTime?        @map("credit_released_at") @db.Timestamptz(6)
   completedAt                DateTime?        @map("completed_at") @db.Timestamptz(6)
   endedAt                    DateTime?        @map("ended_at") @db.Timestamptz(6)

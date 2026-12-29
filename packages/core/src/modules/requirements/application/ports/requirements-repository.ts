@@ -168,6 +168,7 @@ export interface ReviewRequirementResult {
 }
 
 export interface InitialRequirementsClearanceInput {
+  readonly includeFinal?: boolean;
   readonly placementId: string;
   readonly programId: string;
   readonly sectionId: string | null;

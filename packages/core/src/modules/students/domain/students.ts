@@ -177,6 +177,7 @@ export interface StudentRow {
 }
 
 export interface StudentDetail extends StudentRow {
+  graduationDate: string | null;
   enrollmentStatus: EnrollmentStatus;
   extensionName: string;
   firstName: string;
@@ -217,6 +218,7 @@ export interface SaveStudentRecord {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  graduationDate?: string | undefined;
   status: EnrollmentStatus;
   studentId: string;
   surname: string;
@@ -233,6 +235,7 @@ export interface ImportSaveRow {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  graduationDate?: string | undefined;
   status: EnrollmentStatus;
   studentId: string;
   surname: string;
@@ -256,6 +259,7 @@ export interface ImportCommitRow {
   } | null;
   programId: string;
   sectionId: string;
+  graduationDate?: string | undefined;
   status: EnrollmentStatus;
   studentId: string;
   surname: string;
