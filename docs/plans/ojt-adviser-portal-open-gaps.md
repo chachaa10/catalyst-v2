@@ -59,7 +59,7 @@ The [deployment and work-records integration suite](../../apps/web/test/integrat
 
 ## BSIS verification backlog
 
-Trace remaining PEF signature marking, score edits, audience filters and softbound receipt against the [acceptance checks](ojt-adviser-portal-wbs.md#bsis-acceptance-checks). The Phase 6 checks for overtime authorization by date, weekly rest flags, repeated credit release and summaries pass in the [deployment and work-records suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts). Keep policy exceptions in the [policy backlog](bsis-ojt-cross-role-draft.md#policy-backlog).
+The Phase 6 checks for overtime authorization by date, weekly rest flags, repeated credit release and summaries pass in the [deployment and work-records suite](../../apps/web/test/integration/deployment-work-records.integration.test.ts). Keep policy exceptions in the [policy backlog](bsis-ojt-cross-role-draft.md#policy-backlog).
 
 ## Communication and report checks
 
@@ -69,6 +69,12 @@ Trace eligibility events, publication-time audience selection, historic acknowle
 
 - Verify the Adviser authentication flow against [SEC-03](../requirements/Catalyst-Non-Functional-Requirements-v2.md). Schema or plugin references alone do not demonstrate first-login email OTP enforcement, sensitive-change reauthentication or session revocation.
 - Compare existing route coverage against the [final release checks](ojt-adviser-portal-wbs.md#round-10-release-checks). Test field permissions, cross-term access, combined weekly work, scoped history and irreversible completion. These checks remain unexecuted.
+
+## Phase 7 verification
+
+The [WAR correction tests](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verify both placement paths at 435 → 425 → 435 and 490 → 480 → 490 hours. Student and Adviser totals agree. A shortfall blocks clearance while preserving signed evidence and receipts. The [Adviser journey](../../apps/web/test/e2e/phase-6-adviser-work-records.e2e.spec.ts) checks progress after reopening a week.
+
+The [placement tests](../../apps/web/test/integration/deployment-work-records.integration.test.ts) cover PEF eligibility, signatures, private scans, score corrections, export access and physical certificate receipt on both placement paths. The [Narrative tests](../../apps/web/test/integration/ojt-records.integration.test.ts) cover pre-check settings, revisions and final receipt. The [browser journey](../../apps/web/test/e2e/student-work-records.e2e.spec.ts) covers physical Ledger approval, pending completion, a conflicting WAR correction and explicit Adviser confirmation. The placement tests verify the Manila date of final Narrative receipt, the separate confirmation timestamp, one notification and email job on retry, and read-only WAR and PEF history on both paths.
 
 ## Cross-role verification backlog
 

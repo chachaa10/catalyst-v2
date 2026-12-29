@@ -79,6 +79,13 @@ export interface InvitationActivationTarget {
 }
 
 export interface IdentityRepositoryContract {
+  readonly graduateAccess: (
+    userId: string,
+    now: Date
+  ) => Effect.Effect<"limited" | "expired" | "regular", IdentityError>;
+  readonly deactivateGraduates: (
+    now: Date
+  ) => Effect.Effect<number, IdentityError>;
   readonly findActiveByUser: (
     userId: string
   ) => Effect.Effect<RoleAssignment | null, IdentityError>;

@@ -93,3 +93,18 @@ bunx wrangler r2 bucket info catalyst-v2-files
 ```
 
 Wrangler does not show all account usage totals. Read request count, CPU errors, log ingestion, R2 storage and R2 operation usage from Billing and the dashboard pages named above.
+
+## Phase 7 private documents
+
+Set these values in the server environment. Limits use units of 1,048,576 bytes.
+
+| Setting | Default | Scope |
+| --- | ---: | --- |
+| `PEF_MAX_MB` | 10 | One evaluated PEF scan |
+| `NARRATIVE_MAX_MB` | 25 | One Narrative PDF |
+| `STUDENT_UPLOAD_QUOTA_MB` | 200 | All files attributed to the uploader when adding either PDF |
+| `NARRATIVE_ARCHIVE_MAX_MB` | 25 | Combined source bytes for one ZIP, clamped to 1–40 MB and at most 100 files |
+
+The synthetic deployment defaults to `SYNTHETIC_FILE_VALIDATION=true`. It checks PDF format and size only. A clean status in this mode does not certify a malware scan. Set the flag to false to block these uploads until a scanning provider is integrated and tested. Do this before any real student data is used.
+
+The migration links earlier PEF events to matching file metadata when available. Reconcile any older scans with missing metadata against private storage before relying on storage totals. Preserve the original objects and use verified byte counts.

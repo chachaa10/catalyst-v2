@@ -14,7 +14,6 @@ The existing portal has 33 page routes. A route count does not establish that pe
 | Technical controls | Historical scope covers settings, monitoring and optional feature flags. | Q6 B confirms read-only System Health. Verify Q60 indicators and Q61 alert deduplication. Keep required security controls enforced either way. |
 | Remaining workflow coverage | Compare [Admin routes](../../apps/web/src/routes/(admin)/admin) with student corrections, privacy, announcements and semester setup. | Validate each workflow against the eight confirmed rounds. |
 | Activation | Existing staff invitations use 48 hours. | Align student and staff invitations to three days. Use permanent password setup and required email OTP. Exclude temporary passwords from activation. |
-| Graduation | Student policy permits limited post-graduation access. | Verify the official graduation date is available to schedule deactivation six calendar months later. |
 | Academic setup | Check term scheduling, Mid Year labels and configuration copying against Q17–24. | Verify manual overrides preserve locks and that Admin cannot edit Adviser-owned settings through copy. |
 | Import formats | [Student import](../../apps/web/src/routes/(admin)/admin/students/import/+page.server.ts) currently processes CSV. | Add XLSX parity and verify atomic import including confirmed new sections. |
 | Mail delivery | [SMTP transport](../../apps/web/src/lib/mail.server.ts) distinguishes transient errors. | Verify persistent queues, sender-wide quota handling, delayed issuance and failure visibility across restarts. |
@@ -30,3 +29,9 @@ See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audi
 ## Identity and delivery verification
 
 Follow [the cutover inventory](legacy-identity-inventory.md) before production migration. Reconcile disputed ownership and stored links. Exercise direct requests to retired pages, exports and files after revocation. Verify authenticator enrollment, recovery codes, reauthentication and school-authorized recovery. Check dispatch priority across message types and reconciliation after a worker stops during a provider request.
+
+## Historical graduation dates
+
+After migration, open **Admin → Students → Graduates missing official dates**. Match the student and term to the official record. Enter and confirm the verified date. The list shows up to 100 enrollments and refreshes after each change. Leave unverifiable dates blank for follow-up. Term closure and OJT completion cannot establish a graduation date.
+
+The [graduation service](../../packages/core/src/modules/students/application/graduation.ts) only fills missing dates on graduated enrollments and audits the change. The [graduate access test](../../apps/web/test/integration/graduate-access.integration.test.ts) covers verification, expiry and session revocation. The scheduled job processes up to 100 eligible accounts per run.

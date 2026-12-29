@@ -90,6 +90,7 @@ export const studentRecordSchema = Schema.Struct({
           slug: Schema.String,
         })
       ),
+      graduationDate: Schema.NullOr(Schema.Date),
       status: enrollmentStatusSchema,
       yearLevel: Schema.Finite,
     })

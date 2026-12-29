@@ -4,6 +4,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { studentEnrollmentRuleError } from "./errors/enrollment-rule";
+import { graduationProblem } from "./graduation";
 import { StudentsRepository } from "./ports/students-repository";
 import {
   studentConflictError,
@@ -112,30 +113,12 @@ export interface SaveStudentInput {
   middleName: string;
   programId: string;
   sectionCourseId: string;
+  graduationDate?: string | undefined;
   status?: EnrollmentStatus | undefined;
   studentId: string;
   surname: string;
   yearLevel: number;
 }
-
-const isGraduationAllowed = (input: {
-  id: string | null | undefined;
-  repository: typeof StudentsRepository.Service;
-  status: EnrollmentStatus;
-}) =>
-  Effect.gen(function* isGraduationAllowedEffect() {
-    if (input.status !== "graduated") {
-      return true;
-    }
-
-    const { id } = input;
-
-    if (id === null || id === undefined || id.length === 0) {
-      return false;
-    }
-
-    return yield* input.repository.hasCompletedOjt(id);
-  });
 
 export const saveStudent = Effect.fn("students.saveStudent")(
   function* saveStudent(input: SaveStudentInput) {
@@ -159,18 +142,6 @@ export const saveStudent = Effect.fn("students.saveStudent")(
 
     const repository = yield* StudentsRepository;
     const status = input.status ?? "enrolled";
-
-    const graduationAllowed = yield* isGraduationAllowed({
-      id: input.id,
-      repository,
-      status,
-    });
-
-    if (!graduationAllowed) {
-      return yield* studentEnrollmentRuleError(
-        "Complete the required OJT before marking the student graduated."
-      );
-    }
 
     const options = yield* repository.listOptions;
     const program = options.programs.find((row) => row.id === input.programId);
@@ -220,7 +191,21 @@ export const saveStudent = Effect.fn("students.saveStudent")(
     return yield* inStudentTransaction(
       "could_not_save_the_student",
       Effect.gen(function* saveStudentTransaction() {
+        if (status === "graduated") {
+          const graduationError = yield* graduationProblem({
+            profileId: input.id ?? null,
+            programId: program.id,
+            termId: sectionCourse.termId,
+            date: input.graduationDate ?? "",
+          });
+
+          if (graduationError !== null) {
+            return yield* studentEnrollmentRuleError(graduationError);
+          }
+        }
+
         const outcome = yield* repository.saveStudent({
+          graduationDate: input.graduationDate,
           actorId: input.actor.userId,
           actorRole: input.actor.role,
           email,

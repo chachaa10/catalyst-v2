@@ -1,3 +1,5 @@
+export { deactivateExpiredGraduates } from "./application/graduate-access";
+
 export {
   IdentityConflictError,
   IdentityDatabaseError,

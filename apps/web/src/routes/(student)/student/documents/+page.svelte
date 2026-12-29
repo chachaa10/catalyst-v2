@@ -38,6 +38,6 @@
 			actionLabel="Try again"
 		/>
 	{:else if library !== null}
-		<Library {library} form={actionForm} />
+		<Library readOnly={data.actor.graduated === true} {library} form={actionForm} />
 	{/if}
 </div>

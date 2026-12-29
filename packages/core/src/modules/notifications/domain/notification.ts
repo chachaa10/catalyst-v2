@@ -35,6 +35,10 @@ export const studentNoticeTemplates = {
   placementHold: "student_placement_hold",
   placementHoldReleased: "student_placement_hold_released",
   overtimeDecision: "student_overtime_decision",
+  pefSubmitted: "adviser_pef_submitted",
+  pefUpdated: "student_pef_updated",
+  completed: "student_ojt_completed",
+  pefUnlocked: "student_pef_unlocked",
   creditReleased: "student_credit_released",
   interviewCancelled: "student_interview_cancelled",
   interviewChanged: "student_interview_changed",
@@ -44,6 +48,9 @@ export const studentNoticeTemplates = {
   interviewRescheduleApproved: "student_interview_reschedule_approved",
   interviewRescheduleDeclined: "student_interview_reschedule_declined",
   messageReceived: "student_message_received",
+  narrativeSubmitted: "adviser_narrative_submitted",
+  narrativeChecked: "student_narrative_checked",
+  narrativeRecorded: "student_narrative_recorded",
   narrativeAccepted: "student_narrative_accepted",
   narrativeReturned: "student_narrative_returned",
   offerExpired: "student_offer_expired",
@@ -77,6 +84,7 @@ export const representativeNoticeTemplates = {
   interviewRescheduleRequested: "representative_interview_reschedule_requested",
   interviewScheduled: "representative_interview_scheduled",
   messageReceived: "representative_message_received",
+  creditMilestone: "representative_credit_milestone",
   placementConfirmed: "representative_placement_confirmed",
   unavailable: "representative_student_unavailable",
   offerOutcome: "representative_offer_outcome",
@@ -132,6 +140,11 @@ const notificationTypes = {
   student_requirement_reviewed: "document_review",
   student_requirement_returned: "document_review",
   student_requirement_receipt_recorded: "document_review",
+  adviser_pef_submitted: "document_review",
+  student_pef_updated: "completion",
+  student_ojt_completed: "completion",
+  student_pef_unlocked: "completion",
+  representative_credit_milestone: "completion",
   student_credit_released: "completion",
   student_external_host_notice: "external_placement",
   student_moa_coverage_confirmed: "deployment",
@@ -147,6 +160,9 @@ const notificationTypes = {
   student_interview_reschedule_approved: "application",
   student_interview_reschedule_declined: "application",
   student_message_received: "new_message",
+  adviser_narrative_submitted: "document_review",
+  student_narrative_checked: "document_review",
+  student_narrative_recorded: "document_review",
   student_narrative_accepted: "document_review",
   student_narrative_returned: "document_review",
   student_offer_expired: "offer",
@@ -237,6 +253,12 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Your placement hold was released",
   [studentNoticeTemplates.overtimeDecision]:
     "Your overtime letter was <decision>",
+  [studentNoticeTemplates.pefSubmitted]: "PEF scan ready for review",
+  [studentNoticeTemplates.pefUpdated]:
+    "Your Performance Evaluation Form was updated",
+  [studentNoticeTemplates.completed]: "Your Adviser confirmed OJT completion",
+  [studentNoticeTemplates.pefUnlocked]:
+    "Your Performance Evaluation Form is available",
   [studentNoticeTemplates.creditReleased]:
     "Your verified hours were released for credit",
   [studentNoticeTemplates.interviewCancelled]: "An interview was cancelled",
@@ -253,6 +275,9 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
   [studentNoticeTemplates.interviewRescheduleDeclined]:
     "Interview reschedule declined: <role> at <company>",
   [studentNoticeTemplates.messageReceived]: "New message in Catalyst",
+  [studentNoticeTemplates.narrativeSubmitted]: "Narrative ready for review",
+  [studentNoticeTemplates.narrativeChecked]: "Narrative pre-check approved",
+  [studentNoticeTemplates.narrativeRecorded]: "Softbound Narrative received",
   [studentNoticeTemplates.narrativeAccepted]:
     "Your Narrative Report was accepted",
   [studentNoticeTemplates.narrativeReturned]:
@@ -308,6 +333,14 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "The formal placement hold from <startsOn> to <endsOn> was released. Reason: <reason> Open Catalyst to review your placement record.",
   [studentNoticeTemplates.overtimeDecision]:
     "Your overtime letter for <coveredFrom> to <coveredUntil> was <decision>. Reason: <reason>. Open Catalyst to review your work summary.",
+  [studentNoticeTemplates.pefSubmitted]:
+    "Open the placement in Catalyst to review the submitted evaluation.",
+  [studentNoticeTemplates.pefUpdated]:
+    "Open your evaluation in Catalyst to see the latest status and next steps.",
+  [studentNoticeTemplates.completed]:
+    "Your internship is complete. Open your OJT records in Catalyst for the official date and read-only history.",
+  [studentNoticeTemplates.pefUnlocked]:
+    "Open Templates in Catalyst. Print the form and ask your OJT Adviser to sign it before taking it to your company.",
   [studentNoticeTemplates.creditReleased]:
     "Your mandatory initial requirements are complete. Eligible verified time is now counted once toward official credit. Open Catalyst to read the record.",
   [studentNoticeTemplates.interviewCancelled]:
@@ -326,8 +359,14 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your interview reschedule request for <role> at <company> was declined. Open Catalyst to review the reason. The original time remains.",
   [studentNoticeTemplates.messageReceived]:
     "You have a new message in an authorized conversation. Open Catalyst to read it.",
+  [studentNoticeTemplates.narrativeSubmitted]:
+    "A student submitted a Narrative PDF. Open the assigned placement to review it.",
+  [studentNoticeTemplates.narrativeChecked]:
+    "Your digital pre-check passed. Deliver the final softbound Narrative to your Adviser.",
+  [studentNoticeTemplates.narrativeRecorded]:
+    "Your Adviser recorded delivery of your softbound Narrative. Approval is pending.",
   [studentNoticeTemplates.narrativeAccepted]:
-    "Your Narrative Report is accepted. The OJT office holds the last record. Open Catalyst to read the record.",
+    "Your Adviser approved your final softbound Narrative. Placement completion is separate.",
   [studentNoticeTemplates.narrativeReturned]:
     "Your Narrative Report needs a correction. Open Catalyst, read the reason, and submit the corrected report.",
   [studentNoticeTemplates.offerExpired]:
@@ -380,6 +419,8 @@ const representativeNoticeSubjects: Record<
   [representativeNoticeTemplates.interviewScheduled]:
     "Interview scheduled: <role> at <company>",
   [representativeNoticeTemplates.messageReceived]: "New message in Catalyst",
+  [representativeNoticeTemplates.creditMilestone]:
+    "Internship milestone reached",
   [representativeNoticeTemplates.placementConfirmed]: "Offer accepted",
   [representativeNoticeTemplates.unavailable]: "Application closed",
   [representativeNoticeTemplates.offerOutcome]:
@@ -417,6 +458,8 @@ const representativeNoticeBodies: Record<RepresentativeNoticeTemplate, string> =
       "An interview for <role> at <company> is scheduled for <scheduledAt>. Open Catalyst to review the application.",
     [representativeNoticeTemplates.messageReceived]:
       "You have a new message in an authorized conversation. Open Catalyst to read it.",
+    [representativeNoticeTemplates.creditMilestone]:
+      "<student> reached <hours> official hours. <instructions>",
     [representativeNoticeTemplates.placementConfirmed]:
       "<student> accepted the offer for <role> at <location>. School clearance is pending.",
     [representativeNoticeTemplates.unavailable]:

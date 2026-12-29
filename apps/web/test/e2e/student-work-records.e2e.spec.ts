@@ -2,8 +2,8 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { gotoSettled, signInWithMfa } from "./admin.fixture";
-import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
+import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
+import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import {
   STUDENT_WORK_RECORDS_COMPANY,
   STUDENT_WORK_RECORDS_EMAIL,
@@ -343,4 +343,346 @@ test("student saves Ledger details and proposes non-covering MOA terms", async (
         "Company grants eight weeks of supervised OJT with standard hours.",
     })
   ).toBeVisible();
+});
+
+test("adviser records physical delivery and student prepares final evidence at the locked target", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+
+  const { placementSlug } =
+    await seedStudentWorkRecordsFixture(e2eDatabaseUrl());
+
+  const db = createPrismaClient({
+    DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
+  });
+
+  await db.placement.update({
+    where: { slug: placementSlug },
+    data: { officialCompletionDate: null, requiredHoursSnapshot: 16 },
+  });
+  await db.$disconnect();
+  await signInAsAdviser(page);
+  await gotoSettled(page, `/adviser/placements/${placementSlug}`);
+  await expect(page.getByLabel("Certified hours")).toBeVisible();
+  await page.getByLabel("Certified hours").fill("486");
+  await page
+    .getByRole("checkbox", { name: /I received the physical certificate/u })
+    .click();
+  await page.getByRole("button", { name: "Record receipt" }).click();
+  await expect(page.getByText(/486 certified hours/u).first()).toBeVisible();
+  const adviser = page;
+  const evaluations = `/adviser/placements/${placementSlug}/pef`;
+  const studentPef = `/student/records/${placementSlug}/pef`;
+  await gotoSettled(adviser, evaluations);
+  await adviser.getByRole("button", { name: "Mark as signed" }).click();
+  await expect(
+    adviser.getByText(/The Adviser signed the paper form/u)
+  ).toBeVisible();
+  const student = await browser.newPage({ baseURL });
+
+  await signInStudent(student);
+  await gotoSettled(student, `/student/records/${placementSlug}`);
+  await expect(student.getByText(/486 certified hours/u).first()).toBeVisible();
+  await expect(
+    student.getByText("Requirement satisfied").first()
+  ).toBeVisible();
+  await gotoSettled(student, `/student/records/${placementSlug}/credit`);
+  await expect(
+    student.getByRole("link", { name: "View printable PEF" })
+  ).toBeVisible();
+  await gotoSettled(student, studentPef);
+  await student.getByLabel("Evaluated PEF scan").setInputFiles({
+    name: "evaluated.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfBytes,
+  });
+  await student.getByRole("button", { name: "Submit scan" }).click();
+  await expect(student.getByText(/awaiting Adviser review/u)).toBeVisible();
+  await gotoSettled(adviser, evaluations);
+  const scan = adviser.waitForEvent("download");
+  await adviser.getByRole("link", { name: /Download scan 1/u }).click();
+  const evaluation = await scan;
+  expect(evaluation.suggestedFilename()).toBe("evaluation.pdf");
+
+  const denied = await student.request.get("/adviser/placements/export/pef", {
+    maxRedirects: 0,
+  });
+
+  expect(denied.ok()).toBeFalsy();
+  await adviser
+    .getByRole("checkbox", { name: "The company signed the rating" })
+    .click();
+  await adviser.getByLabel("Score out of 100").fill("92");
+  await adviser.getByRole("button", { name: "Record score" }).click();
+  await expect(adviser.getByText(/92 out of 100/u).first()).toBeVisible();
+  await gotoSettled(student, studentPef);
+  await expect(student.getByText(/92 out of 100/u).first()).toBeVisible();
+  await gotoSettled(adviser, "/adviser/placements");
+  const report = adviser.waitForEvent("download");
+  await adviser
+    .getByRole("link", { name: "Download PEF report (Excel)" })
+    .click();
+  const savedReport = await report;
+  expect(savedReport.suggestedFilename()).toBe("pef.xlsx");
+  await gotoSettled(student, "/student/narrative");
+  await expect(
+    student.getByRole("heading", { name: "Supporting documents" })
+  ).toBeVisible();
+
+  const download = student.getByRole("button", {
+    name: /Download selected files/u,
+  });
+
+  await expect(download).toBeDisabled();
+  await student
+    .getByRole("checkbox", { name: /initial-clearance.pdf/u })
+    .first()
+    .click();
+  await expect(download).toBeEnabled();
+  const upload = student.getByLabel("Narrative PDF");
+  await upload.setInputFiles({
+    name: "draft.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfBytes,
+  });
+  await student.getByRole("button", { name: "Save draft" }).click();
+  await expect(
+    student.getByRole("link", { name: "Preview PDF" })
+  ).toBeVisible();
+  await upload.setInputFiles({
+    name: "revised.pdf",
+    mimeType: "application/pdf",
+    buffer: pdfBytes,
+  });
+  await student.getByRole("button", { name: "Replace draft" }).click();
+  await expect(
+    student.getByText("revised.pdf", { exact: false }).first()
+  ).toBeVisible();
+  await student.getByRole("button", { name: "Submit Narrative" }).click();
+  await expect(
+    student.getByRole("button", { name: "Replace draft" })
+  ).toHaveCount(0);
+  await expect(student.getByText(/revised.pdf/u).first()).toBeVisible();
+
+  await gotoSettled(adviser, `/adviser/placements/${placementSlug}/narrative`);
+  await adviser.getByRole("button", { name: "Approve pre-check" }).click();
+  await adviser.getByRole("button", { name: "Receive and approve" }).click();
+  await expect(
+    adviser.getByRole("heading", { name: "Softbound received and approved" })
+  ).toBeVisible();
+  await gotoSettled(student, "/student/narrative");
+  await expect(
+    student.getByRole("heading", { name: "Softbound received and approved" })
+  ).toBeVisible();
+  const completionPath = `/adviser/placements/${placementSlug}/completion`;
+  await gotoSettled(adviser, completionPath);
+  await adviser.getByRole("checkbox").click();
+  await adviser.getByRole("button", { name: "Approve Ledger" }).click();
+  await expect(
+    adviser.getByText("Physical Apprentice Ledger approved.")
+  ).toBeVisible();
+
+  const current = await db.placement.findUniqueOrThrow({
+    where: { slug: placementSlug },
+  });
+
+  const placementId = current.id;
+  await db.timeRecord.deleteMany({ where: { placementId, status: "draft" } });
+  await db.placementHold.deleteMany({ where: { placementId } });
+  await db.overtimeAuthorization.updateMany({
+    where: { placementId },
+    data: { status: "denied" },
+  });
+
+  const moa = await db.requirement.findUniqueOrThrow({
+    where: { slug: "moa-e2e-student-workrecords" },
+  });
+
+  await db.documentSubmission.create({
+    data: {
+      placementId,
+      studentId: current.studentId,
+      slug: "completion-moa",
+      requirementId: moa.id,
+      status: "waived",
+    },
+  });
+
+  const war = await db.weeklyReport.create({
+    data: {
+      placementId,
+      studentId: current.studentId,
+      slug: "complete-war",
+      weekStartDate: new Date("2026-11-01"),
+      weekEndDate: new Date("2026-11-07"),
+      summary: "Verified work",
+      status: "approved",
+    },
+  });
+
+  await gotoSettled(adviser, "/adviser/placements");
+  await adviser
+    .getByRole("link", { name: "Review completion" })
+    .first()
+    .click();
+  await expect(
+    adviser.getByRole("heading", { name: "Pending completion review" })
+  ).toBeVisible();
+
+  await gotoSettled(student, `/student/records/${placementSlug}`);
+  await expect(
+    student.getByText("Pending completion review").first()
+  ).toBeVisible();
+
+  const response = await db.$transaction(async (tx) => {
+    await tx.weeklyReport.update({
+      where: { id: war.id },
+      data: { status: "needs_revision" },
+    });
+
+    const attempt = adviser.request.post(`${completionPath}?/review`, {
+      headers: { origin: baseURL },
+      form: { decision: "complete", confirm: "yes" },
+    });
+
+    return { attempt };
+  });
+
+  const rejected = await response.attempt;
+  expect(rejected.status()).toBe(409);
+  await db.weeklyReport.update({
+    where: { id: war.id },
+    data: { status: "approved" },
+  });
+  await adviser.getByRole("checkbox").click();
+  await adviser.getByRole("button", { name: "Mark as Completed" }).click();
+  await expect(
+    adviser.getByRole("heading", { name: "Completed · Read-only" })
+  ).toBeVisible();
+  await gotoSettled(student, `/student/records/${placementSlug}`);
+  await expect(
+    student.getByText(/Official completion date:/u).first()
+  ).toBeVisible();
+  await db.$disconnect();
+  await student.close();
+});
+
+test("graduate retains read-only records until account expiry", async ({
+  page,
+}) => {
+  const { placementSlug } = await seedStudentWorkRecordsFixture(
+    e2eDatabaseUrl(),
+    true
+  );
+
+  const db = createPrismaClient({
+    DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
+  });
+
+  const placement = await db.placement.update({
+    where: { slug: placementSlug },
+    data: { status: "completed", completedAt: new Date() },
+  });
+
+  const where = { studentId: placement.studentId };
+  await db.enrollment.updateMany({
+    where,
+    data: { status: "graduated", graduationDate: new Date() },
+  });
+
+  await signInWithMfa(page, {
+    email: "graduate@catalyst.seed",
+    password: STUDENT_WORK_RECORDS_PASSWORD,
+    home: "/student/records",
+    role: "student",
+  });
+  await expect(
+    page.getByText("Graduate access", { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Explore internships" })
+  ).toHaveCount(0);
+  await gotoSettled(page, `/student/records/${placementSlug}`);
+  await page.getByRole("link", { name: "Work credit summary" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Work credit summary", exact: true })
+  ).toBeVisible();
+  const blocked = await page.request.get("/student/postings");
+  expect(blocked.status()).toBe(403);
+
+  const mutation = await page.request.post(
+    "/student/requests/new?/createPlacement",
+    { headers: { origin: baseURL }, form: {} }
+  );
+
+  expect(mutation.status()).toBe(403);
+
+  const resume = await db.file.upsert({
+    where: { slug: "graduate-resume" },
+    create: {
+      slug: "graduate-resume",
+      mimeType: "application/pdf",
+      originalFilename: "Resume.pdf",
+      scanStatus: "clean",
+      sizeBytes: 4096n,
+      storageKey: "e2e/graduate-resume.pdf",
+      uploadedById: placement.studentId,
+    },
+    update: { uploadedById: placement.studentId },
+  });
+
+  await db.studentProfile.update({
+    where: { userId: placement.studentId },
+    data: { resumeFileId: resume.id },
+  });
+
+  const own = await page.request.get("/student/files/graduate-resume", {
+    maxRedirects: 0,
+  });
+
+  expect(own.status()).toBe(303);
+  expect(own.headers()["location"]).toMatch(/^\/files\//u);
+
+  const missing = await page.request.get(
+    "/student/files/e2e-student-workrecords-moa-template-file",
+    { maxRedirects: 0 }
+  );
+
+  expect(missing.status()).toBe(404);
+  await gotoSettled(page, "/student/documents");
+  await expect(page.locator("main form")).toHaveCount(0);
+  await gotoSettled(page, "/student/requests/new?type=correction");
+  await expect(
+    page.getByRole("button", { name: "Submit correction request" })
+  ).toBeVisible();
+  await gotoSettled(page, "/student/security");
+  await expect(
+    page.getByText("Graduate access", { exact: true })
+  ).toBeVisible();
+  await db.enrollment.updateMany({
+    where,
+    data: { graduationDate: new Date("2020-08-31") },
+  });
+  await page.goto("/student/records");
+  await expect(page).toHaveURL(/\/login/u);
+
+  const login = await page.request.post("/api/auth/sign-in/email", {
+    headers: { origin: baseURL },
+    data: {
+      email: "graduate@catalyst.seed",
+      password: STUDENT_WORK_RECORDS_PASSWORD,
+    },
+  });
+
+  expect(login.status()).toBe(401);
+
+  const expiredFile = await page.request.get(
+    own.headers()["location"] ?? "/files/missing",
+    { maxRedirects: 0 }
+  );
+
+  expect(expiredFile.status()).toBe(404);
+  await db.$disconnect();
 });

@@ -6,8 +6,18 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import { Cause, Data, Effect, Option, Predicate, Result, Schema } from "effect";
+import {
+  DateTime,
+  Cause,
+  Data,
+  Effect,
+  Option,
+  Predicate,
+  Result,
+  Schema,
+} from "effect";
 
+import { expiredGraduation } from "./graduate-access";
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy.js";
 
 export type AuthEmailKind =
@@ -189,6 +199,28 @@ const sessionTokenOf: (ctx: HookContext) => Promise<string | null> = async (
 export const createAuth = (env: AuthConfig, database: Database) => {
   const { renderEmail, sendEmail } = env;
 
+  const blockedStudent = async (id: bigint) =>
+    (await Effect.runPromise(
+      DateTime.nowAsDate.pipe(
+        Effect.flatMap((now) =>
+          Effect.tryPromise(
+            async () =>
+              await database.user.findFirst({
+                where: {
+                  id,
+                  role: "student",
+                  OR: [
+                    { status: { in: ["deactivated", "archived"] } },
+                    { enrollments: { some: expiredGraduation(now) } },
+                  ],
+                },
+                select: { id: true },
+              })
+          )
+        )
+      )
+    )) !== null;
+
   const sessionUserOf: (ctx: HookContext) => Promise<HookUser | null> = async (
     ctx
   ) => {
@@ -282,6 +314,19 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       async (ctx) => {
         const user = await sessionUserOf(ctx);
 
+        if (user?.role === "student" && (await blockedStudent(user.id))) {
+          await Effect.runPromise(
+            Effect.tryPromise(
+              async () =>
+                await database.session.deleteMany({
+                  where: { userId: user.id },
+                })
+            )
+          );
+
+          return;
+        }
+
         if (user?.role !== "admin") {
           return;
         }
@@ -332,6 +377,12 @@ export const createAuth = (env: AuthConfig, database: Database) => {
 
         if (user === null) {
           return;
+        }
+
+        if (user.role === "student" && (await blockedStudent(user.id))) {
+          throw new APIError("UNAUTHORIZED", {
+            message: "Invalid email or password.",
+          });
         }
 
         if (user.role === "admin") {
@@ -430,6 +481,17 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       provider: "postgresql",
     }),
     databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            if (await blockedStudent(BigInt(session.userId))) {
+              return false;
+            }
+
+            return { data: session };
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => {

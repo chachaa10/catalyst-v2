@@ -28,9 +28,15 @@ The [deployment and work-records integration suite](../../apps/web/test/integrat
 
 Omit announcement acknowledgment and publisher tracking from the release. Verify personal unread state, Edited labels and automatic PEF availability notices.
 
+## Phase 7 verification
+
+The [WAR correction tests](../../apps/web/test/integration/deployment-work-records.integration.test.ts) verify both placement paths at 435 → 425 → 435 and 490 → 480 → 490 hours. Student and Adviser totals agree. A shortfall blocks clearance while preserving signed evidence and receipts. The [Adviser journey](../../apps/web/test/e2e/phase-6-adviser-work-records.e2e.spec.ts) checks progress after reopening a week.
+
+The [placement tests](../../apps/web/test/integration/deployment-work-records.integration.test.ts) cover PEF eligibility, signatures, private scans, score corrections, export access and physical certificate receipt on both placement paths. The [Narrative tests](../../apps/web/test/integration/ojt-records.integration.test.ts) cover pre-check settings, revisions and final receipt. The [browser journey](../../apps/web/test/e2e/student-work-records.e2e.spec.ts) covers physical Ledger approval, pending completion, a conflicting WAR correction and explicit Adviser confirmation. The placement tests verify the Manila date of final Narrative receipt, the separate confirmation timestamp, one notification and email job on retry, and read-only WAR and PEF history on both paths.
+
 ## Cross-role verification backlog
 
-Check first-login OTP, one-time birthday and gender entry, corrected WAR history and external deployment counts. Remove remaining dedicated privacy request links and actions. Verify important notices attempt email even when routine email is disabled.
+Check first-login OTP, one-time birthday and gender entry and external deployment counts. Remove remaining dedicated privacy request links and actions. Verify important notices attempt email even when routine email is disabled.
 
 ## Account verification
 

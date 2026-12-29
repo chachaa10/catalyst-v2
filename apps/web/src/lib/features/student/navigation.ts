@@ -454,3 +454,34 @@ export const studentBreadcrumbs = (pathname: string) => {
     return true;
   });
 };
+
+export const studentNavigation = (graduated: boolean) => ({
+  navigation: graduated
+    ? studentNav
+        .values()
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((entry) =>
+            [
+              "applications",
+              "placement",
+              "records",
+              "journal",
+              "time-records",
+              "war",
+              "requirements",
+              "requests",
+            ].includes(entry.id)
+          ),
+        }))
+        .filter((group) => group.items.length > 0)
+        .toArray()
+    : studentNav,
+  accountLinks: graduated
+    ? studentAccountLinks.filter(
+        (link) =>
+          link.href !== "/student/profile" &&
+          link.href !== "/student/notification-preferences"
+      )
+    : studentAccountLinks,
+});

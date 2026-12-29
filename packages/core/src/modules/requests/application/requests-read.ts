@@ -121,7 +121,10 @@ export const readNewRequestOptions = Effect.fn(
     actorId: input.actor.userId,
   });
 
-  return options satisfies NewRequestOptions;
+  return {
+    ...options,
+    placement: input.actor.graduated === true ? null : options.placement,
+  } satisfies NewRequestOptions;
 });
 
 export const listAssignedCorrections = Effect.fn(

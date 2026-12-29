@@ -1,3 +1,5 @@
+export { reviewCompletion, readCompletion } from "./application/work-records";
+
 export {
   OjtRecordsConflictError,
   OjtRecordsDatabaseError,
@@ -151,9 +153,16 @@ export type {
 
 export {
   decideNarrativeReport,
+  readNarrativeReview,
+  reviewNarrative,
+  openNarrativeVersion,
   listNarrativeQueue,
   openPefForm,
   readPlacementProgress,
+  readNarrativeWorkspace,
+  authorizeNarrativeDraft,
+  saveNarrativeDraft,
+  narrativeLimitMb,
   submitNarrativeReport,
 } from "./application/narrative";
 
@@ -331,6 +340,7 @@ export {
 
 export {
   confirmMoaCoverage,
+  recordCertificateReceipt,
   createPlacementHold,
   decideOvertimeAuthorization,
   listMoaCoverages,
@@ -440,6 +450,7 @@ export {
   reviewRequirementFormSchema,
   reviewTimeRecordFormSchema,
   timeRecordReturnReasonFormSchema,
+  certificateReceiptFormSchema,
   workPageSchema,
 } from "./work-records.contract";
 
@@ -459,3 +470,22 @@ export type {
 } from "./work-records.contract";
 
 export type { WorkPlacementSummary } from "./application/work-records";
+
+export {
+  listNarrativeDocuments,
+  downloadNarrativeDocuments,
+} from "./application/narrative-documents";
+
+export { readPef, recordPef, openPefScan } from "./application/pef";
+
+export { exportEvaluationReport } from "./application/evaluation-export";
+
+export { narrativeReviewSchema } from "./narrative-review.contract";
+
+export {
+  type PefStep,
+  pefActionSchema,
+  pefRatingSchema,
+  completionDecisionSchema,
+  narrativeSelectionSchema,
+} from "./work-records.contract";

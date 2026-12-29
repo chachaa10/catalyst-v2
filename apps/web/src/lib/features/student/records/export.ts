@@ -113,14 +113,31 @@ const summaryCsvRows = (view: OjtRecordsDetailView) => [
 ];
 
 const certificateCsvRows = (view: OjtRecordsDetailView) => {
-  const { certificate } = view;
+  const { certificate, certificateReceipt } = view;
+
+  const receiptRows = certificateReceipt
+    ? [
+        csvRow([
+          "Physical receipt",
+          csvDateTimeOrEmpty(certificateReceipt.receivedAt),
+        ]),
+        csvRow(["Certified hours", String(certificateReceipt.certifiedHours)]),
+        csvRow([
+          "Status",
+          certificateReceipt.satisfied
+            ? "Requirement satisfied"
+            : "Below required hours",
+        ]),
+      ]
+    : [csvRow(["Physical receipt", "Not recorded"])];
 
   if (certificate === null) {
-    return [csvRow(["Status", "No certificate of completion is on file yet."])];
+    return receiptRows;
   }
 
   const rows = [
-    csvRow(["Status", certificate.statusLabel]),
+    ...receiptRows,
+    csvRow(["Scan review", certificate.statusLabel]),
     csvRow(["File", certificate.fileName]),
     csvRow(["Reviewed", csvDateTimeOrEmpty(certificate.reviewedAt)]),
   ];
@@ -342,12 +359,16 @@ const minutesValue = (minutes: number | null) =>
 
 export const renderOjtRecordsHtml = (view: OjtRecordsDetailView) => {
   const { placement } = view;
-  const { certificate } = view;
+  const { certificate, certificateReceipt } = view;
+
+  const physicalHtml = certificateReceipt
+    ? `<div class="table-wrap"><table><tbody>${rowHtml("Physical receipt", formatStudentDateTime(certificateReceipt.receivedAt))}${rowHtml("Certified hours", String(certificateReceipt.certifiedHours))}${rowHtml("Status", certificateReceipt.satisfied ? "Requirement satisfied" : "Below required hours")}</tbody></table></div>`
+    : '<p class="empty">No physical receipt recorded.</p>';
 
   const certificateHtml =
     certificate === null
-      ? `<p class="empty">No certificate of completion is on file yet.</p>`
-      : `<div class="table-wrap"><table><tbody>${rowHtml("Status", certificate.statusLabel)}${rowHtml("File", certificate.fileName)}${rowHtml("Reviewed", certificate.reviewedAt === null ? "Not recorded" : formatStudentDateTime(certificate.reviewedAt))}${hasExportText(certificate.feedback) ? rowHtml("Feedback", sanitizeExportText(certificate.feedback)) : ""}</tbody></table></div>`;
+      ? ""
+      : `<div class="table-wrap"><table><tbody>${rowHtml("Scan review", certificate.statusLabel)}${rowHtml("File", certificate.fileName)}${rowHtml("Reviewed", certificate.reviewedAt === null ? "Not recorded" : formatStudentDateTime(certificate.reviewedAt))}${hasExportText(certificate.feedback) ? rowHtml("Feedback", sanitizeExportText(certificate.feedback)) : ""}</tbody></table></div>`;
 
   const finalEvidenceRows = view.finalEvidence
     .map(
@@ -469,6 +490,7 @@ ${rowHtml("Completion detail", view.completion.detail)}
 <section>
 <h2>Company-issued Certificate of Completion</h2>
 <p class="meta">This company-issued certificate is separate from the school record summary.</p>
+${physicalHtml}
 ${certificateHtml}
 </section>
 <section>

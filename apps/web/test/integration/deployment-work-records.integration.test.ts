@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 
 import type { Actor } from "@catalyst-v2/core/identity";
 import type {
@@ -6,6 +7,17 @@ import type {
   StudentWarWeekView,
 } from "@catalyst-v2/core/ojt-records";
 import {
+  reviewCompletion,
+  exportEvaluationReport,
+  readPef,
+  readNarrativeReview,
+  reviewNarrative,
+  saveNarrativeDraft,
+  submitNarrativeReport,
+  recordPef,
+  openPefScan,
+  recordCertificateReceipt,
+  readStudentOjtRecordDetail,
   confirmMoaCoverage,
   createPlacementHold,
   decideOvertimeAuthorization,
@@ -470,30 +482,34 @@ const submitTestWeek = async (
   input: {
     readonly actor: Actor;
     readonly fileSlug: string;
+    readonly correction?: boolean;
     readonly placementId: bigint;
     readonly weekStart: string;
     readonly workDates: readonly string[];
   }
 ) => {
-  await saveSimpleWorkDates(run, input.actor, {
-    dates: input.workDates,
-    endTime: "11:00",
-  });
+  if (input.correction !== true) {
+    await saveSimpleWorkDates(run, input.actor, {
+      dates: input.workDates,
+      endTime: "11:00",
+    });
 
-  const [firstWorkDate] = input.workDates;
+    const [firstWorkDate] = input.workDates;
 
-  if (firstWorkDate === undefined) {
-    throw new TypeError("Expected at least one work date.");
+    if (firstWorkDate === undefined) {
+      throw new TypeError("Expected at least one work date.");
+    }
+
+    const firstRecord = await db.timeRecord.findFirstOrThrow({
+      where: {
+        placementId: input.placementId,
+        workDate: new Date(firstWorkDate),
+      },
+    });
+
+    await run(submitTimeRecord({ actor: input.actor, slug: firstRecord.slug }));
   }
 
-  const firstRecord = await db.timeRecord.findFirstOrThrow({
-    where: {
-      placementId: input.placementId,
-      workDate: new Date(firstWorkDate),
-    },
-  });
-
-  await run(submitTimeRecord({ actor: input.actor, slug: firstRecord.slug }));
   await run(
     saveStudentWarDraft({
       actor: input.actor,
@@ -557,6 +573,940 @@ describe("Phase 6 deployment and work records", () => {
   afterAll(async () => {
     await closeTestDatabase();
   });
+
+  it.each(["internal", "external"] as const)(
+    "confirms completion once and protects the %s history",
+    async (source) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          source,
+          slug: "completion",
+        });
+
+        const placementId = placement.slug;
+        const scope = { actor: base.adviser, placementId };
+
+        const confirm = () =>
+          reviewCompletion({ ...scope, decision: "complete" });
+
+        const denied = await run(
+          outcomeOf(
+            reviewCompletion({
+              actor: student.actor,
+              placementId,
+              decision: "complete",
+            })
+          )
+        );
+
+        const early = await run(outcomeOf(confirm()));
+        expect([denied.code, early.code]).toStrictEqual([
+          "FORBIDDEN",
+          "CONFLICT",
+        ]);
+        await waiveInitialRequirement(db, base, placement, student);
+        await confirmCoverageFor(run, db, base, {
+          agreementReference: "COMPLETION",
+          coveredFrom: "2026-11-01",
+          coveredUntil: null,
+          fileSlug: "complete-coverage",
+          placementId,
+          studentId: student.id,
+        });
+        await db.placement.update({
+          where: { id: placement.id },
+          data: {
+            carryOverMinutes: 476 * 60,
+            narrativeRecordedAt: new Date("2026-12-18T17:00:00Z"),
+            narrativeApprovedAt: new Date("2026-12-21"),
+            pefUnlockedAt: new Date(),
+          },
+        });
+
+        const { report } = await submitTestWeek(run, db, {
+          actor: student.actor,
+          placementId: placement.id,
+          fileSlug: "accepted-war",
+          weekStart: "2026-12-06",
+          workDates: [
+            "2026-12-07",
+            "2026-12-08",
+            "2026-12-09",
+            "2026-12-10",
+            "2026-12-11",
+          ],
+        });
+
+        await run(
+          decideWar({
+            ...scope,
+            decision: "record",
+            recordedMinutes: 600,
+            submissionId: report.slug,
+          })
+        );
+        await db.pefEvent.createMany({
+          data: ["sign", "upload", "score"].map((kind) => ({
+            placementId: placement.id,
+            kind,
+            score: kind === "score" ? 90 : null,
+            storageKey: kind === "upload" ? "scan.pdf" : null,
+          })),
+        });
+        await run(
+          recordCertificateReceipt({
+            ...scope,
+            physicalReceipt: true,
+            certifiedHours: 486,
+          })
+        );
+
+        const pending = await run(
+          reviewCompletion({ ...scope, decision: "ledger" })
+        );
+
+        expect(pending.blockers).toStrictEqual([]);
+        const accepted = await run(confirm());
+        const retry = await run(confirm());
+
+        const detail = await run(
+          readStudentOjtRecordDetail({
+            actor: student.actor,
+            placementSlug: placementId,
+          })
+        );
+
+        expect([
+          detail.completion.completed,
+          detail.completion.officialCompletionDate,
+          detail.completedAt,
+          retry.completed,
+        ]).toStrictEqual([
+          true,
+          "2026-12-19",
+          accepted.completed,
+          accepted.completed,
+        ]);
+
+        const reopened = await run(
+          outcomeOf(
+            reopenWar({
+              actor: base.adviser,
+              submissionId: report.slug,
+              reason: "Change recorded hours.",
+            })
+          )
+        );
+
+        const pef = await run(readPef(scope));
+
+        const score = await run(
+          outcomeOf(
+            recordPef({
+              ...scope,
+              version: pef.version,
+              command: { kind: "score", signed: true, score: 94 },
+            })
+          )
+        );
+
+        const notice = await db.notification.findFirstOrThrow({
+          where: {
+            recipientId: student.id,
+            title: "Your Adviser confirmed OJT completion",
+          },
+        });
+
+        const deliveries = await db.job.count({
+          where: {
+            subjectId: notice.id,
+            subjectType: "notification",
+            jobType: "email_notification",
+          },
+        });
+
+        const notices = await db.notification.count({
+          where: { recipientId: student.id, title: notice.title },
+        });
+
+        expect([reopened.code, score.code, notices, deliveries]).toStrictEqual([
+          "CONFLICT",
+          "CONFLICT",
+          1,
+          1,
+        ]);
+      });
+    }
+  );
+
+  it.each([
+    ["internal", 425],
+    ["external", 425],
+    ["internal", 480],
+    ["external", 480],
+    ["internal", 0],
+    ["external", 0],
+  ] as const)(
+    "recalculates corrected WAR milestones on the %s path with %i prior hours",
+    async (source, baseline) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          source,
+          slug: "correction",
+          confirmedAt: "2026-09-01",
+          officialStartDate: "2026-09-01",
+        });
+
+        const placementId = placement.slug;
+        const adviser = { actor: base.adviser, placementId };
+        const owner = { actor: student.actor, placementId };
+        await waiveInitialRequirement(db, base, placement, student);
+        await confirmCoverageFor(run, db, base, {
+          agreementReference: "WAR-166",
+          coveredFrom: "2026-09-01",
+          coveredUntil: null,
+          fileSlug: "correct-coverage",
+          placementId,
+          studentId: student.id,
+        });
+
+        const prior = async (hours: number) =>
+          await db.placement.update({
+            where: { id: placement.id },
+            data: { carryOverMinutes: hours * 60 },
+          });
+
+        const record = async (fileSlug: string) => {
+          const { report } = await submitTestWeek(run, db, {
+            actor: student.actor,
+            correction: fileSlug !== "initial-week",
+            placementId: placement.id,
+            fileSlug,
+            weekStart: "2026-12-06",
+            workDates: [
+              "2026-12-07",
+              "2026-12-08",
+              "2026-12-09",
+              "2026-12-10",
+              "2026-12-11",
+            ],
+          });
+
+          await run(
+            decideWar({
+              ...adviser,
+              decision: "record",
+              submissionId: report.slug,
+              recordedMinutes: 600,
+            })
+          );
+
+          return report.slug;
+        };
+
+        const reopen = async (submissionId: string) =>
+          await run(
+            reopenWar({
+              actor: base.adviser,
+              submissionId,
+              reason: "Correct the signed report.",
+            })
+          );
+
+        const check = async (hours: number) => {
+          const { credit } = await run(readPlacementWorkSummary(adviser));
+
+          const detail = await run(
+            readStudentOjtRecordDetail({
+              actor: student.actor,
+              placementSlug: placementId,
+            })
+          );
+
+          expect([
+            credit.officialMinutes,
+            detail.hours.officialMinutes,
+            detail.completion.targetReached,
+            credit.pefUnlocked,
+          ]).toStrictEqual([hours * 60, hours * 60, hours >= 486, true]);
+        };
+
+        await prior(baseline);
+        const first = await record("initial-week");
+
+        const verifyPef = async () => {
+          await db.placement.update({
+            where: { id: placement.id },
+            data: { pefUnlockedAt: null },
+          });
+          await check(435);
+          await run(
+            recordPef({ ...adviser, version: "", command: { kind: "sign" } })
+          );
+          const signed = await run(readPef(owner));
+          await run(
+            recordPef({
+              ...owner,
+              version: signed.version,
+              command: {
+                kind: "upload",
+                sizeBytes: 32,
+                storageKey: "pef/correct",
+              },
+            })
+          );
+          const scan = await run(readPef(adviser));
+          await run(
+            recordPef({
+              ...adviser,
+              version: scan.version,
+              command: { kind: "score", signed: true, score: 91 },
+            })
+          );
+          const scored = await run(readPef(owner));
+          await reopen(first);
+          await check(425);
+          await expect(run(readPef(owner))).resolves.toStrictEqual(scored);
+          await record("second-week");
+          await check(435);
+
+          const alerts = await db.notification.count({
+            where: {
+              subjectSlug: placementId,
+              recipientId: student.id,
+              title: "Your Performance Evaluation Form is available",
+            },
+          });
+
+          expect(alerts).toBe(1);
+        };
+
+        const verifyReceipt = async () => {
+          await run(reconcilePlacementCreditRelease(adviser));
+          await check(490);
+          await run(
+            recordCertificateReceipt({
+              ...adviser,
+              physicalReceipt: true,
+              certifiedHours: 490,
+            })
+          );
+
+          const draft = await run(
+            saveNarrativeDraft({
+              ...owner,
+              fileName: "final.pdf",
+              sizeBytes: 500,
+              storageKey: "test/final.pdf",
+            })
+          );
+
+          await run(
+            submitNarrativeReport({ ...owner, documentId: draft.documentId })
+          );
+
+          const review = async (action: "accept" | "record") =>
+            await run(
+              reviewNarrative({
+                physicalRevision: 0,
+                ...adviser,
+                action,
+                revision: 1,
+                section: "",
+                feedback: "",
+                comments: "",
+              })
+            );
+
+          await review("accept");
+          await review("record");
+          const receipt = await run(readNarrativeReview(adviser));
+          await reopen(first);
+          await check(480);
+          const held = await run(readNarrativeReview(adviser));
+          const summary = await run(readPlacementWorkSummary(adviser));
+          expect([
+            held.canReceive,
+            held.recordedAt,
+            held.history,
+            summary.certificate.certifiedHours,
+          ]).toStrictEqual([false, receipt.recordedAt, receipt.history, 490]);
+          await record("third-week");
+          await check(490);
+          await expect(
+            run(readNarrativeReview(adviser))
+          ).resolves.toStrictEqual(receipt);
+        };
+
+        const verifyCeiling = async () => {
+          await db.timeRecord.createMany({
+            data: Array.from(Array.from({ length: 63 }).keys(), (index) => {
+              const timeIn = new Date(Date.UTC(2026, 8, 1 + index, 1));
+
+              return {
+                placementId: placement.id,
+                studentId: student.id,
+                slug: `history-${String(index)}`,
+                status: "approved" as const,
+                breakMinutes: 0,
+                renderedMinutes: 480,
+                timeIn,
+                timeOut: new Date(timeIn.getTime() + 28_800_000),
+                workDate: timeIn,
+              };
+            }),
+          });
+          await check(500);
+          const { credit } = await run(readPlacementWorkSummary(adviser));
+          expect([
+            credit.actualMinutes,
+            credit.excessMinutes,
+            credit.progressPercent,
+          ]).toStrictEqual([514 * 60, 14 * 60, 100]);
+        };
+
+        const scenarios = {
+          425: verifyPef,
+          480: verifyReceipt,
+          0: verifyCeiling,
+        };
+
+        await scenarios[baseline]();
+      });
+    }
+  );
+
+  it.each(["internal", "external"] as const)(
+    "preserves evaluated PEF scans and limits decisions and downloads on the %s path",
+    async (source) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          source,
+          slug: "evaluation",
+        });
+
+        const placementId = placement.slug;
+        const adviser = { actor: base.adviser, placementId };
+        const owner = { actor: student.actor, placementId };
+
+        const sign = () =>
+          recordPef({ ...adviser, version: "", command: { kind: "sign" } });
+
+        const upload = (version: string, key: string) =>
+          recordPef({
+            ...owner,
+            version,
+            command: { kind: "upload", sizeBytes: 32, storageKey: key },
+          });
+
+        const score = (version: string, value: number, signed = true) =>
+          recordPef({
+            ...adviser,
+            version,
+            command: { kind: "score", score: value, signed },
+          });
+
+        const early = await run(outcomeOf(sign()));
+        await db.placement.update({
+          where: { id: placement.id },
+          data: { pefUnlockedAt: new Date() },
+        });
+        const unsigned = await run(outcomeOf(upload("", "pef/early")));
+        await run(sign());
+        const signed = await run(readPef(owner));
+        const noScan = await run(outcomeOf(score(signed.version, 93)));
+        expect([early.code, unsigned.code, noScan.code]).toStrictEqual([
+          "CONFLICT",
+          "VALIDATION",
+          "VALIDATION",
+        ]);
+        await run(upload(signed.version, "pef/first"));
+        const uploaded = await run(readPef(adviser));
+
+        const missingRating = await run(
+          outcomeOf(score(uploaded.version, 90, false))
+        );
+
+        const invalidScore = await run(outcomeOf(score(uploaded.version, 101)));
+
+        const studentEdit = await run(
+          outcomeOf(
+            recordPef({
+              ...owner,
+              version: uploaded.version,
+              command: { kind: "score", score: 95, signed: true },
+            })
+          )
+        );
+
+        const denyScan = (actor: Actor) =>
+          outcomeOf(
+            openPefScan({ actor, placementId, scanId: uploaded.version })
+          );
+
+        const wrongStudent = await run(
+          denyScan({ ...student.actor, userId: base.adviser.userId })
+        );
+
+        const wrongAdviser = await run(
+          denyScan({ ...base.adviser, userId: student.actor.userId })
+        );
+
+        expect([
+          missingRating.code,
+          invalidScore.code,
+          studentEdit.code,
+          wrongStudent.code,
+          wrongAdviser.code,
+        ]).toStrictEqual([
+          "VALIDATION",
+          "VALIDATION",
+          "FORBIDDEN",
+          "NOT_FOUND",
+          "NOT_FOUND",
+        ]);
+        await run(
+          recordPef({
+            ...adviser,
+            version: uploaded.version,
+            command: {
+              kind: "return",
+              feedback: "Please include the signed page.",
+            },
+          })
+        );
+        const returned = await run(readPef(owner));
+        expect(returned.feedback).toBe("Please include the signed page.");
+        await run(upload(returned.version, "pef/second"));
+        const revised = await run(readPef(adviser));
+        const stale = await run(outcomeOf(score(uploaded.version, 95)));
+        await run(score(revised.version, 92));
+        const rated = await run(readPef(adviser));
+        await run(score(rated.version, 93));
+        const corrected = await run(readPef(owner));
+
+        const first = await run(
+          openPefScan({ ...owner, scanId: uploaded.version })
+        );
+
+        const second = await run(
+          openPefScan({ ...adviser, scanId: revised.version })
+        );
+
+        const stored = await db.file.aggregate({
+          where: { uploadedById: student.id, pefEvent: { isNot: null } },
+          _sum: { sizeBytes: true },
+        });
+
+        expect([
+          stored._sum.sizeBytes,
+          uploaded.version === uploaded.scans[0]?.id,
+          stale.code,
+          first,
+          second,
+          corrected.scans.length,
+          corrected.score,
+        ]).toStrictEqual([
+          64n,
+          true,
+          "VALIDATION",
+          "pef/first",
+          "pef/second",
+          2,
+          93,
+        ]);
+        await db.placement.update({
+          where: { id: placement.id },
+          data: { status: "completed", completedAt: new Date() },
+        });
+        const closed = await run(outcomeOf(score(corrected.version, 94)));
+        await db.adviserAssignment.deleteMany({
+          where: { adviserId: base.adviserId },
+        });
+        const revoked = await run(denyScan(base.adviser));
+        expect([closed.code, revoked.code]).toStrictEqual([
+          "CONFLICT",
+          "NOT_FOUND",
+        ]);
+      });
+    }
+  );
+
+  it.each(["internal", "external"] as const)(
+    "opens the PEF once on the %s path and restricts company milestones",
+    async (source) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const representative = await db.user.create({
+          data: {
+            email: "milestone@test.local",
+            givenName: "Rina",
+            name: "Rina Representative",
+            role: "company_representative",
+            slug: "milestone-representative",
+            status: "active",
+            surname: "Representative",
+          },
+        });
+
+        await db.company.update({
+          where: { id: base.companyId },
+          data: { employerUserId: representative.id },
+        });
+
+        const placement = await makePlacement(db, base, student, {
+          source,
+          slug: "placement-milestone",
+        });
+
+        const file = await makeCleanFile(db, {
+          fileName: "printable-pef.pdf",
+          slug: "printable-pef",
+          uploaderId: base.adviserId,
+        });
+
+        const kind = "performance_evaluation_form";
+        await run(
+          publishOjtTemplate({
+            actor: base.adviser,
+            documentId: file.slug,
+            instructions: "Print and obtain an Adviser signature.",
+            kind,
+            sectionCourseId: "assignment-records",
+          })
+        );
+        const open = () => openOjtTemplate({ actor: student.actor, kind });
+
+        const reconcile = async () =>
+          await run(
+            reconcilePlacementCreditRelease({
+              actor: base.adviser,
+              placementId: placement.slug,
+            })
+          );
+
+        const credit = async (carryOverMinutes: number) =>
+          await db.placement.update({
+            where: { id: placement.id },
+            data: { carryOverMinutes },
+          });
+
+        await credit(430 * 60);
+        const withheld = await run(outcomeOf(open()));
+        await credit(430 * 60 - 1);
+        await waiveInitialRequirement(
+          db,
+          base,
+          placement,
+          student,
+          "milestone-waived"
+        );
+        await confirmCoverageFor(run, db, base, {
+          agreementReference: "LCC-MOA-PEF",
+          coveredFrom: "2026-11-01",
+          coveredUntil: null,
+          fileSlug: "milestone-coverage",
+          placementId: placement.slug,
+          studentId: student.id,
+        });
+        await db.timeRecord.create({
+          data: {
+            breakMinutes: 0,
+            placementId: placement.id,
+            renderedMinutes: 480,
+            slug: "pending-pef-time",
+            status: "submitted",
+            studentId: student.id,
+            timeIn: new Date("2026-11-02T00:00:00Z"),
+            timeOut: new Date("2026-11-02T08:00:00Z"),
+            workDate: new Date("2026-11-02"),
+          },
+        });
+        const below = await reconcile();
+        const pending = await run(outcomeOf(open()));
+        expect([
+          withheld.code,
+          pending.code,
+          below.officialMinutes,
+        ]).toStrictEqual(["CONFLICT", "CONFLICT", 429 * 60 + 59]);
+        await credit(430 * 60);
+        await reconcile();
+        const opened = await run(open());
+        await credit(425 * 60);
+        const retained = await run(open());
+        expect([opened.fileName, retained.fileName]).toStrictEqual([
+          "printable-pef.pdf",
+          "printable-pef.pdf",
+        ]);
+        await credit(486 * 60);
+        await reconcile();
+        await reconcile();
+
+        const notices = await db.notification.findMany({
+          where: {
+            subjectSlug: placement.slug,
+            notificationType: "completion",
+          },
+          orderBy: { id: "asc" },
+        });
+
+        expect(
+          notices.filter(
+            (row) =>
+              row.recipientId === student.id &&
+              row.title.includes("Performance Evaluation Form")
+          )
+        ).toHaveLength(1);
+
+        const milestones = notices
+          .filter((row) => row.recipientId === representative.id)
+          .map((row) => row.body?.match(/\d+ official hours/u)?.[0]);
+
+        expect(milestones).toStrictEqual(
+          source === "internal"
+            ? ["430 official hours", "486 official hours"]
+            : []
+        );
+      });
+    }
+  );
+
+  it.each(["pef", "masterlist"])(
+    "exports only the current score to the assigned Adviser in %s",
+    async (kind) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          slug: "scored-student",
+        });
+
+        await db.pefEvent.createMany({
+          data: [
+            {
+              placementId: placement.id,
+              kind: "return",
+              feedback: "Confidential feedback",
+            },
+            { placementId: placement.id, kind: "score", score: 82 },
+            { placementId: placement.id, kind: "score", score: 92 },
+          ],
+        });
+
+        const denied = await run(
+          outcomeOf(exportEvaluationReport({ actor: student.actor, kind }))
+        );
+
+        const result = await run(
+          exportEvaluationReport({ actor: base.adviser, kind })
+        );
+
+        const bytes = Buffer.from(result.bytes);
+        const sheet = "xl/worksheets/sheet1.xml";
+
+        const xml = inflateRawSync(
+          bytes.subarray(bytes.indexOf(sheet) + sheet.length)
+        ).toString();
+
+        expect(xml).toContain("Mika Records");
+        expect(xml).toContain(">92<");
+        expect(xml).not.toMatch(/>82<|Confidential feedback/u);
+        await db.adviserAssignment.deleteMany({
+          where: { adviserId: base.adviserId },
+        });
+
+        const revoked = await run(
+          outcomeOf(exportEvaluationReport({ actor: base.adviser, kind }))
+        );
+
+        expect([denied.code, revoked.code]).toStrictEqual([
+          "FORBIDDEN",
+          "FORBIDDEN",
+        ]);
+      });
+    }
+  );
+
+  it.each(["internal", "external"] as const)(
+    "verifies the physical certificate independently of official credit on the %s path",
+    async (source) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          source,
+          slug: "certificate-placement",
+        });
+
+        const receipt = (
+          certifiedHours: number,
+          actor: Actor = base.adviser,
+          physicalReceipt = true
+        ) =>
+          recordCertificateReceipt({
+            actor,
+            placementId: placement.slug,
+            physicalReceipt,
+            certifiedHours,
+          });
+
+        const setCredit = async (carryOverMinutes: number) =>
+          await db.placement.update({
+            where: { id: placement.id },
+            data: { carryOverMinutes },
+          });
+
+        await waiveInitialRequirement(
+          db,
+          base,
+          placement,
+          student,
+          "certificate-waived"
+        );
+        await confirmCoverageFor(run, db, base, {
+          agreementReference: "LCC-MOA-CERTIFICATE",
+          coveredFrom: "2026-11-01",
+          coveredUntil: null,
+          fileSlug: "certificate-coverage",
+          placementId: placement.slug,
+          studentId: student.id,
+        });
+        await setCredit(486 * 60 - 1);
+        const early = await run(outcomeOf(receipt(486)));
+        await setCredit(486 * 60);
+
+        const studentAttempt = await run(
+          outcomeOf(receipt(486, student.actor))
+        );
+
+        const noPaper = await run(outcomeOf(receipt(486, base.adviser, false)));
+
+        const otherAdviser = await db.user.create({
+          data: {
+            email: "other-certificate-adviser@test.local",
+            givenName: "Jules",
+            institutionId: base.institutionId,
+            name: "Jules Adviser",
+            role: "adviser",
+            slug: "other-certificate-adviser",
+            status: "active",
+            surname: "Adviser",
+          },
+        });
+
+        const wrongAdviser = await run(
+          outcomeOf(
+            receipt(486, {
+              ...base.adviser,
+              assignmentId: otherAdviser.slug,
+              userId: String(otherAdviser.id),
+            })
+          )
+        );
+
+        const summary = async () =>
+          await run(
+            readPlacementWorkSummary({
+              actor: base.adviser,
+              placementId: placement.slug,
+            })
+          );
+
+        const before = await summary();
+
+        expect({
+          early: early.code,
+          student: studentAttempt.code,
+          noPaper: noPaper.code,
+          otherAdviser: wrongAdviser.code,
+          hours: before.certificate.certifiedHours,
+        }).toStrictEqual({
+          early: "CONFLICT",
+          student: "FORBIDDEN",
+          noPaper: "VALIDATION",
+          otherAdviser: "NOT_FOUND",
+          hours: null,
+        });
+
+        const recordAndRead = async (certifiedHours: number) => {
+          const result = await run(receipt(certifiedHours));
+
+          const detail = await run(
+            readStudentOjtRecordDetail({
+              actor: student.actor,
+              placementSlug: placement.slug,
+            })
+          );
+
+          return {
+            certifiedHours: detail.certificateReceipt?.certifiedHours,
+            satisfied: detail.certificateReceipt?.satisfied,
+            adviserSatisfied: result.satisfied,
+            completed: detail.completion.officialCompletionDate,
+          };
+        };
+
+        expect([
+          await recordAndRead(485),
+          await recordAndRead(486),
+          await recordAndRead(487),
+        ]).toStrictEqual([
+          {
+            certifiedHours: 485,
+            satisfied: false,
+            adviserSatisfied: false,
+            completed: null,
+          },
+          {
+            certifiedHours: 486,
+            satisfied: true,
+            adviserSatisfied: true,
+            completed: null,
+          },
+          {
+            certifiedHours: 487,
+            satisfied: true,
+            adviserSatisfied: true,
+            completed: null,
+          },
+        ]);
+
+        await run(receipt(487));
+
+        const after = await summary();
+
+        expect(after).toMatchObject({
+          credit: { officialMinutes: 486 * 60 },
+          placement: { status: "active" },
+          certificate: { certifiedHours: 487, satisfied: true },
+        });
+        await expect(
+          db.certificateReceipt.count({ where: { placementId: placement.id } })
+        ).resolves.toBe(3);
+        await db.placement.update({
+          where: { id: placement.id },
+          data: { status: "completed" },
+        });
+
+        const closed = await run(outcomeOf(receipt(485)));
+
+        expect(closed.code).toBe("CONFLICT");
+      });
+    }
+  );
 
   it("delivers forms and confirms linked notarized MOA coverage across starts and expiry", async () => {
     await withTestDatabase(async ({ db, run }) => {

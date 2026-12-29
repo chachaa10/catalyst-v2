@@ -87,7 +87,8 @@ export interface WarSubmitOutcome extends RecordedAuditEvents {
   readonly report: WarSubmissionRow;
 }
 
-export interface NarrativeSubmitOutcome extends RecordedAuditEvents {
+export interface NarrativeSubmitOutcome
+  extends RecordedAuditEvents, RecordedNoticeEvents {
   readonly narrative: NarrativeRow;
 }
 
@@ -110,7 +111,59 @@ export interface PlacementProgress {
   weeklyMinutes: number;
 }
 
+export interface NarrativeReview {
+  historyPage: number;
+  hasOlder: boolean;
+  mode: string;
+  active: boolean;
+  student: string;
+  physicalRevision: number;
+  needsRedelivery: boolean;
+  recordedAt: string | null;
+  approvedAt: string | null;
+  precheckedAt: string | null;
+  pending: boolean;
+  returned: boolean;
+  submissionId: string | null;
+  revision: number;
+  files: {
+    documentId: string;
+    fileName: string;
+    revision: number;
+    submittedAt: string;
+  }[];
+  history: {
+    action: string;
+    feedback: string | null;
+    revision: number | null;
+    reviewedAt: string;
+  }[];
+}
+
+export type NarrativeReviewAction =
+  | "disabled"
+  | "optional"
+  | "required"
+  | "record"
+  | "approve"
+  | "revise";
+
 export interface RecordsWorkflowRepositoryContract {
+  readonly readNarrativeReview: (input: {
+    historyPage?: number;
+    documentId?: string;
+    actor: Actor;
+    placementId: string;
+    lock: boolean;
+  }) => Effect.Effect<NarrativeReview | null, OjtRecordsError>;
+  readonly updateNarrativeReview: (input: {
+    actor: Actor;
+    placementId: string;
+    action: NarrativeReviewAction;
+    feedback: string;
+    now: Date;
+    revision: number;
+  }) => Effect.Effect<RecordedNoticeEvents, OjtRecordsError>;
   readonly decideNarrative: (input: {
     actor: Actor;
     decision: NarrativeDecision;
@@ -152,6 +205,9 @@ export interface RecordsWorkflowRepositoryContract {
   readonly listWarReports: (input: {
     actorId: string;
   }) => Effect.Effect<WarReportRow[], OjtRecordsError>;
+  readonly warPlacementSlug: (
+    slug: string
+  ) => Effect.Effect<string | null, OjtRecordsError>;
   readonly reopenWar: (input: {
     actor: Actor;
     reason: string;
@@ -171,7 +227,24 @@ export interface RecordsWorkflowRepositoryContract {
     supervisorName: string | null;
     weekStart: string;
   }) => Effect.Effect<WarDraftOutcome, OjtRecordsError>;
+  readonly readNarrativeFiles: (input: {
+    actorId: string;
+    placementId: string;
+  }) => Effect.Effect<
+    {
+      draft: { documentId: string; fileName: string } | null;
+
+      editable: boolean;
+    } | null,
+    OjtRecordsError
+  >;
+  readonly saveNarrativeDraft: (input: {
+    fileSlug: string;
+    actorId: string;
+    placementId: string;
+  }) => Effect.Effect<string | null, OjtRecordsError>;
   readonly submitNarrative: (input: {
+    officialMinutes: number;
     actorId: string;
     documentId: string;
     placementId: string;

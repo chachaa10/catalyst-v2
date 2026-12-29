@@ -38,15 +38,26 @@
 	}
 
 	interface Props {
+		fieldErrors?: Record<string, string> | undefined;
 		error?: string | undefined;
 		programs: ProgramOptionItem[];
 		sectionCourses: SectionCourseOptionItem[];
+		graduationDate?: string | null | undefined;
 		status?: string | undefined;
 		submitLabel: string;
 		values: StudentValues;
 	}
 
-	let { error, programs, sectionCourses, status = "enrolled", submitLabel, values }: Props = $props();
+	let {
+		fieldErrors,
+		graduationDate,
+		error,
+		programs,
+		sectionCourses,
+		status = "enrolled",
+		submitLabel,
+		values,
+	}: Props = $props();
 
 	let busy = $state(false);
 	let selectedProgramId = $state(untrack(() => values.programId));
@@ -93,10 +104,7 @@
 
 		const section = sectionCourses.find((item) => item.value === selectedSectionCourseId);
 
-		if (
-			section &&
-			(section.programId !== selectedProgramId || String(section.yearLevel) !== yearLevel)
-		) {
+		if (section && (section.programId !== selectedProgramId || String(section.yearLevel) !== yearLevel)) {
 			selectedSectionCourseId = "";
 		}
 	};
@@ -142,31 +150,52 @@
 		<div class="mt-4 grid gap-4 sm:grid-cols-2">
 			<Field>
 				<FieldLabel for="studentId">Student ID</FieldLabel>
-				<Input id="studentId" name="studentId" value={values.studentId} required placeholder="00000000" autocomplete="off" />
+				{#if fieldErrors?.["studentId"]}<p class="text-sm text-destructive">{fieldErrors["studentId"]}</p>{/if}
+				<Input
+					id="studentId"
+					name="studentId"
+					value={values.studentId}
+					required
+					placeholder="00000000"
+					autocomplete="off"
+				/>
 			</Field>
 
 			<Field>
 				<FieldLabel for="firstName">First name</FieldLabel>
+				{#if fieldErrors?.["firstName"]}<p class="text-sm text-destructive">{fieldErrors["firstName"]}</p>{/if}
 				<Input id="firstName" name="firstName" value={values.firstName} required autocomplete="off" />
 			</Field>
 
 			<Field>
 				<FieldLabel for="middleName">Middle name (optional)</FieldLabel>
+				{#if fieldErrors?.["middleName"]}<p class="text-sm text-destructive">{fieldErrors["middleName"]}</p>{/if}
 				<Input id="middleName" name="middleName" value={values.middleName} autocomplete="off" />
 			</Field>
 
 			<Field>
 				<FieldLabel for="surname">Surname</FieldLabel>
+				{#if fieldErrors?.["surname"]}<p class="text-sm text-destructive">{fieldErrors["surname"]}</p>{/if}
 				<Input id="surname" name="surname" value={values.surname} required autocomplete="off" />
 			</Field>
 
 			<Field>
 				<FieldLabel for="extensionName">Extension name (optional)</FieldLabel>
-				<Input id="extensionName" name="extensionName" value={values.extensionName} placeholder="Jr., Sr., III" autocomplete="off" />
+				{#if fieldErrors?.["extensionName"]}<p class="text-sm text-destructive">
+						{fieldErrors["extensionName"]}
+					</p>{/if}
+				<Input
+					id="extensionName"
+					name="extensionName"
+					value={values.extensionName}
+					placeholder="Jr., Sr., III"
+					autocomplete="off"
+				/>
 			</Field>
 
 			<Field>
 				<FieldLabel for="email">Email</FieldLabel>
+				{#if fieldErrors?.["email"]}<p class="text-sm text-destructive">{fieldErrors["email"]}</p>{/if}
 				<Input id="email" name="email" type="email" value={values.email} required autocomplete="off" />
 			</Field>
 		</div>
@@ -179,6 +208,7 @@
 		<div class="mt-4 grid gap-4 sm:grid-cols-2">
 			<Field>
 				<FieldLabel for="yearLevel">Year level</FieldLabel>
+				{#if fieldErrors?.["yearLevel"]}<p class="text-sm text-destructive">{fieldErrors["yearLevel"]}</p>{/if}
 				<Select.Root
 					type="single"
 					name="yearLevel"
@@ -199,6 +229,7 @@
 
 			<Field>
 				<FieldLabel for="programId">Program</FieldLabel>
+				{#if fieldErrors?.["programId"]}<p class="text-sm text-destructive">{fieldErrors["programId"]}</p>{/if}
 				<Select.Root
 					type="single"
 					name="programId"
@@ -229,6 +260,9 @@
 
 			<Field class="sm:col-span-2">
 				<FieldLabel for="sectionCourseId">Section course</FieldLabel>
+				{#if fieldErrors?.["sectionCourseId"]}<p class="text-sm text-destructive">
+						{fieldErrors["sectionCourseId"]}
+					</p>{/if}
 				<Select.Root
 					type="single"
 					name="sectionCourseId"
@@ -242,9 +276,7 @@
 						aria-describedby={selectedProgramId ? undefined : "sectionCourseId-hint"}
 					>
 						<Select.Value
-							placeholder={selectedProgramId
-								? "Choose a section course"
-								: "Choose a program first"}
+							placeholder={selectedProgramId ? "Choose a section course" : "Choose a program first"}
 						/>
 					</Select.Trigger>
 					<Select.Content>
@@ -260,12 +292,8 @@
 
 			<Field class="sm:col-span-2">
 				<FieldLabel for="status">Enrollment status</FieldLabel>
-				<Select.Root
-					type="single"
-					name="status"
-					bind:value={selectedStatus}
-					items={statusItems}
-				>
+				{#if fieldErrors?.["status"]}<p class="text-sm text-destructive">{fieldErrors["status"]}</p>{/if}
+				<Select.Root type="single" name="status" bind:value={selectedStatus} items={statusItems}>
 					<Select.Trigger id="status" aria-label="Enrollment status">
 						<Select.Value placeholder="Choose an enrollment status" />
 					</Select.Trigger>
@@ -276,6 +304,22 @@
 					</Select.Content>
 				</Select.Root>
 			</Field>
+			{#if selectedStatus === "graduated"}
+				<Field class="sm:col-span-2">
+					<FieldLabel for="graduationDate">Official graduation date</FieldLabel>
+					{#if fieldErrors?.["graduationDate"]}<p class="text-sm text-destructive">
+							{fieldErrors["graduationDate"]}
+						</p>{/if}
+					<Input
+						id="graduationDate"
+						name="graduationDate"
+						type="date"
+						required
+						value={graduationDate ?? ""}
+					/>
+					<FieldDescription>Use the date on the official graduation record.</FieldDescription>
+				</Field>
+			{/if}
 		</div>
 	</fieldset>
 

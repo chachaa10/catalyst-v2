@@ -10,8 +10,16 @@ import {
   deleteJournalEntry,
   deleteJournalNote,
   deleteWarDraft,
+  downloadNarrativeDocuments,
+  listNarrativeDocuments,
   listJournal,
   listNarrativeQueue,
+  readNarrativeWorkspace,
+  readNarrativeReview,
+  openNarrativeVersion,
+  reviewNarrative,
+  saveNarrativeDraft,
+  submitNarrativeReport,
   listWarQueue,
   listWarReports,
   manilaDateOnly,
@@ -490,6 +498,290 @@ describe("OJT records through the ojt-records facade", () => {
           entries: ["Reviewed the onboarding checklist with the supervisor."],
           kind: "ready",
         },
+      });
+    });
+  });
+
+  it.each([
+    ["internal", "required"],
+    ["external", "required"],
+    ["internal", "disabled"],
+    ["external", "disabled"],
+  ] as const)(
+    "records physical Narrative on the %s path with pre-check %s",
+    async (source, mode) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await seedBase(db);
+        const student = await makeStudent(db, base);
+
+        const placement = await makePlacement(db, base, student, {
+          officialStartDate: currentWeekStart(),
+          slug: "narrative-check",
+        });
+
+        const placementId = placement.slug;
+        const scope = { actor: base.adviser, placementId };
+        const studentScope = { actor: student.actor, placementId };
+
+        const wrong = {
+          ...scope,
+          actor: { ...base.adviser, userId: String(student.id) },
+        };
+
+        const command = (
+          action: Parameters<typeof reviewNarrative>[0]["action"],
+          revision = 0,
+          physicalRevision = 0
+        ) =>
+          reviewNarrative({
+            physicalRevision,
+            ...scope,
+            action,
+            revision,
+            section: "Monthly DTR",
+            feedback: "Add signatures",
+            comments: "Check each page",
+          });
+
+        const submit = async (name: string) => {
+          const file = await run(
+            saveNarrativeDraft({
+              ...studentScope,
+              fileName: `${name}.pdf`,
+              sizeBytes: 500,
+              storageKey: `test/${name}.pdf`,
+            })
+          );
+
+          return await run(
+            submitNarrativeReport({
+              ...studentScope,
+              documentId: file.documentId,
+            })
+          );
+        };
+
+        await db.placement.update({
+          where: { id: placement.id },
+          data: { source, carryOverMinutes: 300 * 60 },
+        });
+
+        const requirement = await db.requirement.create({
+          data: {
+            slug: "initial",
+            name: "Initial requirements",
+            scopeProgramId: base.programId,
+            scopeTermId: base.termId,
+            stage: "pre_deployment",
+            createdById: BigInt(base.adviser.userId),
+          },
+        });
+
+        await db.documentSubmission.create({
+          data: {
+            slug: "initial-waived",
+            placementId: placement.id,
+            studentId: student.id,
+            requirementId: requirement.id,
+            status: "waived",
+          },
+        });
+        const initial = await run(readNarrativeReview(scope));
+        await run(command("disabled"));
+        const disabled = await run(readNarrativeReview(scope));
+
+        const verifyFinalCopy = async () => {
+          const final = await run(readNarrativeReview(scope));
+          expect([
+            final.pending,
+            final.approvedAt !== null,
+            final.recordedAt !== null,
+          ]).toStrictEqual([false, true, true]);
+        };
+
+        if (mode === "disabled") {
+          await submit("final");
+          await run(command("approve", 1));
+          await verifyFinalCopy();
+
+          return;
+        }
+
+        await run(command("required"));
+        const blocked = await run(outcomeOf(command("approve")));
+        const first = await submit("first");
+
+        const denied = await run(
+          outcomeOf(
+            openNarrativeVersion({ ...wrong, documentId: first.documentId })
+          )
+        );
+
+        const permitted = await run(
+          openNarrativeVersion({ ...scope, documentId: first.documentId })
+        );
+
+        await run(command("return", 1));
+        const returned = await run(readNarrativeWorkspace(studentScope));
+        expect({
+          mode: initial.mode,
+          disabled: disabled.canReceive,
+          blocked: blocked.code,
+          denied: denied.code,
+          file: permitted.fileName,
+          returned: returned.review.returned,
+          date: returned.review.recordedAt,
+        }).toStrictEqual({
+          mode: "optional",
+          disabled: true,
+          blocked: "CONFLICT",
+          denied: "NOT_FOUND",
+          file: "first.pdf",
+          returned: true,
+          date: null,
+        });
+        await submit("corrected");
+        const stale = await run(outcomeOf(command("accept", 1)));
+        await run(command("accept", 2));
+        const checked = await run(readNarrativeReview(scope));
+        expect({
+          stale: stale.code,
+          receipt: checked.recordedAt,
+          files: checked.files.map((file) => file.revision),
+          prior: checked.history[1]?.feedback,
+        }).toStrictEqual({
+          stale: "CONFLICT",
+          receipt: null,
+          files: [2, 1],
+          prior: "Monthly DTR · Add signatures · Check each page",
+        });
+        await run(command("record", 2));
+        await run(command("revise", 2, 1));
+        const revised = await run(readNarrativeReview(scope));
+        const outdated = await run(outcomeOf(command("approve", 2, 1)));
+        expect([revised.recordedAt, outdated.code]).toStrictEqual([
+          null,
+          "CONFLICT",
+        ]);
+        await submit("final");
+        await run(command("record", 3, 2));
+        const received = await run(readNarrativeReview(scope));
+        await run(command("approve", 3, 3));
+        const final = await run(readNarrativeReview(scope));
+
+        const stored = await db.placement.findUniqueOrThrow({
+          where: { id: placement.id },
+        });
+
+        expect({
+          date: final.recordedAt,
+          approved: final.approvedAt !== null,
+          status: stored.status,
+          completed: stored.completedAt,
+        }).toStrictEqual({
+          date: received.recordedAt,
+          approved: true,
+          status: "active",
+          completed: null,
+        });
+      });
+    }
+  );
+
+  it("replaces a private Narrative draft and sends only the current PDF at the official target", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+
+      const placement = await makePlacement(db, base, student, {
+        officialStartDate: currentWeekStart(),
+        slug: "placement-narrative",
+      });
+
+      const input = { actor: student.actor, placementId: placement.slug };
+
+      const save = (name: string, sizeBytes = 2048) =>
+        saveNarrativeDraft({
+          ...input,
+          fileName: `${name}.pdf`,
+          sizeBytes,
+          storageKey: `test/${name}.pdf`,
+        });
+
+      const submit = (documentId: string) =>
+        submitNarrativeReport({ ...input, documentId });
+
+      const first = await run(save("first"));
+      const current = await run(save("current", 25 * 1024 * 1024));
+
+      const oversize = await run(
+        outcomeOf(save("oversize", 25 * 1024 * 1024 + 1))
+      );
+
+      const workspace = await run(readNarrativeWorkspace(input));
+      const premature = await run(outcomeOf(submit(current.documentId)));
+      const pending = await run(listNarrativeQueue({ actor: base.adviser }));
+      expect({
+        draft: workspace.draft,
+        oversize: oversize.code,
+        premature: premature.code,
+        pending,
+      }).toStrictEqual({
+        draft: current,
+        oversize: "VALIDATION",
+        premature: "CONFLICT",
+        pending: [],
+      });
+      await db.placement.update({
+        where: { id: placement.id },
+        data: { carryOverMinutes: 300 * 60 },
+      });
+
+      const requirement = await db.requirement.create({
+        data: {
+          slug: "initial",
+          name: "Initial requirements",
+          scopeProgramId: base.programId,
+          scopeTermId: base.termId,
+          stage: "pre_deployment",
+          createdById: BigInt(base.adviser.userId),
+        },
+      });
+
+      await db.documentSubmission.create({
+        data: {
+          slug: "initial-waiver",
+          placementId: placement.id,
+          studentId: student.id,
+          requirementId: requirement.id,
+          status: "waived",
+        },
+      });
+      const stale = await run(outcomeOf(submit(first.documentId)));
+      const report = await run(submit(current.documentId));
+      const replace = await run(outcomeOf(save("after")));
+      const replay = await run(outcomeOf(submit(current.documentId)));
+      expect({
+        stale: stale.code,
+        replace: replace.code,
+        replay: replay.code,
+      }).toStrictEqual({
+        stale: "VALIDATION",
+        replace: "CONFLICT",
+        replay: "VALIDATION",
+      });
+      expect(report).toMatchObject({
+        documentId: current.documentId,
+        revision: 1,
+        status: "in_review",
+      });
+      await expect(
+        run(listNarrativeQueue({ actor: base.adviser }))
+      ).resolves.toStrictEqual([report]);
+      await expect(run(readNarrativeWorkspace(input))).resolves.toMatchObject({
+        draft: null,
+        editable: false,
+        submitted: [{ ...current, revision: 1 }],
       });
     });
   });
@@ -1446,6 +1738,34 @@ describe("OJT records through the ojt-records facade", () => {
           "Built and tested the onboarding flow."
         );
 
+        const selection = {
+          actor: student.actor,
+          placementSlug: placement.slug,
+        };
+
+        const documents = await run(listNarrativeDocuments(selection));
+
+        const read = (key: string) =>
+          Effect.succeed(storedBytes.get(key) ?? null);
+
+        const archive = await run(
+          downloadNarrativeDocuments({
+            ...selection,
+            read,
+            documentIds: [secondFile.slug],
+          })
+        );
+
+        const stale = await run(
+          Effect.flip(
+            downloadNarrativeDocuments({
+              ...selection,
+              read,
+              documentIds: [secondFile.slug, firstFile.slug],
+            })
+          )
+        );
+
         const queueAfterRecord = await run(
           listWarQueue({ actor: base.adviser })
         );
@@ -1459,6 +1779,12 @@ describe("OJT records through the ojt-records facade", () => {
         );
 
         expect({
+          bundle: {
+            ids: documents.map((file) => file.documentId),
+            current: Buffer.from(archive).includes(secondBytes),
+            old: Buffer.from(archive).includes(firstBytes),
+            stale: stale._tag,
+          },
           draft: {
             days: draft.days.length,
             weekStart: draft.weekStart,
@@ -1518,6 +1844,12 @@ describe("OJT records through the ojt-records facade", () => {
                 }
               : { kind: weekAfterReturn.kind },
         }).toStrictEqual({
+          bundle: {
+            ids: [secondFile.slug],
+            current: true,
+            old: false,
+            stale: "OjtRecordsNotFoundError",
+          },
           draft: {
             days: 1,
             weekStart: new Date(weekStart).toISOString(),

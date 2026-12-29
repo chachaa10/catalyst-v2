@@ -168,6 +168,18 @@ export interface ProfilePhotoGrant {
 }
 
 export interface StudentsRepositoryPort {
+  readonly missingDates: Effect.Effect<
+    {
+      slug: string;
+      student: { name: string; email: string };
+      term: { name: string };
+    }[],
+    StudentError
+  >;
+  readonly verifyDate: (
+    slug: string,
+    date: Date
+  ) => Effect.Effect<string | null, StudentError>;
   readonly listStudents: (
     viewer: StudentViewer
   ) => Effect.Effect<StudentRow[], StudentError>;
@@ -191,9 +203,11 @@ export interface StudentsRepositoryPort {
     termSlug: string;
     yearLevel: number;
   }) => Effect.Effect<SectionForTerm | null, StudentError>;
-  readonly hasCompletedOjt: (
-    profileId: string
-  ) => Effect.Effect<boolean, StudentError>;
+  readonly canGraduate: (input: {
+    profileId: string | null;
+    programId: string;
+    termId: string;
+  }) => Effect.Effect<boolean, StudentError>;
   readonly findEnrollmentInTerm: (input: {
     profileId: string;
     termSlug: string;

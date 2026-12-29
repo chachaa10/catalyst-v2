@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import { runOfferDeadlineJobs } from "@catalyst-v2/core/applications";
+import { deactivateExpiredGraduates } from "@catalyst-v2/core/identity";
 import {
   runPostingDeadlineJobs,
   runScheduledPostingPublications,
@@ -28,6 +29,17 @@ const authorized = (request: Request) => {
 export const POST = async ({ request }: { request: Request }) => {
   if (!authorized(request)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const graduates = await runServerEffect(deactivateExpiredGraduates());
+
+  if (!graduates.ok) {
+    console.error("Graduate deactivation failed", graduates.error);
+
+    return Response.json(
+      { error: "Graduate deactivation failed." },
+      { status: 500 }
+    );
   }
 
   const result = await runEmailWorker();
@@ -80,6 +92,7 @@ export const POST = async ({ request }: { request: Request }) => {
 
   return Response.json({
     ...result.value,
+    graduates: graduates.value,
     deadlines: deadlines.value,
     offers: offers.value,
     transitions,

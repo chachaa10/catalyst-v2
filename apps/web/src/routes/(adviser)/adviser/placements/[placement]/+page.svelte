@@ -117,6 +117,8 @@
 				</div>
 			{/if}
 		</div>
+		<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/narrative`} variant="outline">Review Narrative</Button>
+<Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/completion`}>Review completion</Button>
 		<Button href="/adviser/placements" variant="outline">Back to placements</Button>
 	</div>
 
@@ -135,6 +137,7 @@
 			</Button>
 		</div>
 	{:else if credit !== null && placement !== null}
+        <Button href={`/adviser/placements/${encodeURIComponent(data.placementSlug)}/pef`} variant="outline">Performance evaluation</Button>
 		<Card.Root>
 			<Card.Header>
 				<Card.Title class="text-lg">Credit summary</Card.Title>
@@ -159,6 +162,10 @@
 						)}</strong>
 				</p>
 				<p>Remaining: <strong>{formatAdviserMinutes(credit.remainingMinutes)}</strong></p>
+				{#if credit.progressPercent !== null}
+					<p>Progress: <strong>{credit.progressPercent}%</strong></p>
+					<p>Credit above target: <strong>{formatAdviserMinutes(credit.excessMinutes)}</strong></p>
+				{/if}
 				{#if credit.creditWithheldMinutes > 0}
 					<p>
 						Credit withheld: <strong>{formatAdviserMinutes(
@@ -174,9 +181,55 @@
 			</Card.Content>
 		</Card.Root>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title class="text-lg">MOA proposals</Card.Title>
+    {#if data.certificate}
+      {@const receipt = data.certificate}
+      <Card.Root>
+        <Card.Header>
+          <Card.Title class="text-lg">Certificate of Completion</Card.Title>
+          <Card.Description>Record the company-issued paper certificate delivered by the student. Certified hours do not change official credit.</Card.Description>
+        </Card.Header>
+        <Card.Content class="grid gap-4 text-sm">
+          {#if receipt.certifiedHours !== null}
+            <p><strong>{receipt.certifiedHours} certified hours</strong> · {receipt.satisfied ? "Requirement satisfied" : "Below the required hours. Request a corrected certificate."}</p>
+          {/if}
+          {#if receipt.canReceive}
+            <form method="POST" action="?/recordCertificate" novalidate class="grid gap-4" use:enhance={() => {
+              startForm("recordCertificate");
+              return async ({update}) => {
+                try { await update(); } finally { stopForm(); }
+              };
+            }}>
+              <Field.Field class="max-w-xs" data-invalid={Boolean(fieldError("recordCertificate", undefined, "certifiedHours"))}>
+                <Field.FieldLabel for="certified-hours">Certified hours</Field.FieldLabel>
+                <Input type="number" id="certified-hours" name="certifiedHours" min="1" step="1" required aria-invalid={Boolean(fieldError("recordCertificate", undefined, "certifiedHours"))}/>
+                <Field.FieldDescription>At least {receipt.requiredHours} hours are required.</Field.FieldDescription>
+                {#if fieldError("recordCertificate", undefined, "certifiedHours")}
+                  <Field.FieldError>{fieldError("recordCertificate", undefined, "certifiedHours")}</Field.FieldError>
+                {/if}
+              </Field.Field>
+              <Field.Field data-invalid={Boolean(fieldError("recordCertificate", undefined, "physicalReceipt"))}>
+                <div class="flex items-center gap-2">
+                  <Checkbox id="physical-receipt" name="physicalReceipt" value="yes" required />
+                  <Field.FieldLabel for="physical-receipt">I received the physical certificate from the student</Field.FieldLabel>
+                </div>
+                {#if fieldError("recordCertificate", undefined, "physicalReceipt")}
+                  <Field.FieldError>{fieldError("recordCertificate", undefined, "physicalReceipt")}</Field.FieldError>
+                {/if}
+              </Field.Field>
+              <Button type="submit" class="justify-self-start" disabled={busyKey !== ""} aria-busy={busyKey === "recordCertificate"}>{busyKey === "recordCertificate" ? "Recording receipt…" : "Record receipt"}</Button>
+            </form>
+          {:else if receipt.certifiedHours === null}
+            <p>Receipt requires an open placement with {receipt.requiredHours} official hours.</p>
+          {/if}
+          {#if actionError("recordCertificate")}<p role="alert" class="text-destructive">{actionError("recordCertificate")}</p>{/if}
+          {#if actionMessage("recordCertificate")}<p role="status">{actionMessage("recordCertificate")}</p>{/if}
+        </Card.Content>
+      </Card.Root>
+    {/if}
+
+    <Card.Root>
+      <Card.Header>
+        <Card.Title class="text-lg">MOA proposals</Card.Title>
 				<Card.Description>
 					Review proposed revisions or company-authored MOA terms. A proposal stays
 					non-covering until you confirm coverage dates.

@@ -1,4 +1,5 @@
 import {
+  importStatuses,
   listStudentOptions,
   saveStudent,
   studentFormSchema,
@@ -6,10 +7,10 @@ import {
 import { fail, redirect } from "@sveltejs/kit";
 import { Schema } from "effect";
 
-import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
+import { readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { humanizeError } from "#lib/server/error-message.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { setFlash } from "#lib/server/flash.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -28,6 +29,18 @@ export const actions = {
 
     const formData = await request.formData();
 
+    const rawStatus = textOf(formData, "status") || "enrolled";
+    const status = importStatuses.find((item) => item === rawStatus);
+
+    if (status === undefined) {
+      return fail(400, {
+        fieldErrors: { status: "Choose a valid enrollment status." },
+        error: "Choose Enrolled, Inactive, Graduated or Withdrawn.",
+      });
+    }
+
+    const graduationDate = textOf(formData, "graduationDate");
+
     const decoded = await runServerEffect(
       Schema.decodeEffect(studentFormSchema, { errors: "all" })({
         email: textOf(formData, "email"),
@@ -43,12 +56,19 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return fail(400, { error: humanizeError(decoded.error) });
+      const detail = diagnose(decoded.error);
+
+      return fail(400, {
+        error: detail.message,
+        fieldErrors: detail.fieldErrors,
+      });
     }
 
     const result = await runServerEffect(
       saveStudent({
         actor,
+        status,
+        graduationDate,
         email: decoded.value.email,
         extensionName: decoded.value.extensionName ?? "",
         firstName: decoded.value.firstName,
@@ -62,7 +82,12 @@ export const actions = {
     );
 
     if (!result.ok) {
-      return failWith(result.error);
+      const detail = diagnose(result.error);
+
+      return fail(detail.status ?? 500, {
+        error: detail.message,
+        fieldErrors: detail.fieldErrors,
+      });
     }
 
     setFlash(
@@ -71,6 +96,7 @@ export const actions = {
       {
         changes: [
           `Student ID: ${decoded.value.studentId}`,
+          ...(status === "graduated" ? [`Graduated on ${graduationDate}`] : []),
           `Year level: ${decoded.value.yearLevel}`,
         ],
         title: "Student created",

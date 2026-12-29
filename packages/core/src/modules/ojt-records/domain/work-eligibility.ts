@@ -185,6 +185,7 @@ export interface PlacementCreditFacts {
   readonly initialRequirementsCleared: boolean;
   readonly moaCoverageConfirmed: boolean;
   readonly overtimeAuthorizations: readonly OvertimeAuthorizationFact[];
+  readonly pefAttained?: boolean;
   readonly pefThresholdMinutes: number | null;
   readonly targetMinutes: number | null;
   readonly timeRecords: readonly PlacementCreditTimeFact[];
@@ -443,8 +444,10 @@ const finishSummary = (
     officialMinutes,
     pendingOvertimeMinutes: parts.pendingOvertimeMinutes,
     pefUnlocked:
-      input.pefThresholdMinutes !== null &&
-      officialMinutes >= input.pefThresholdMinutes,
+      input.pefAttained === true ||
+      (input.pefThresholdMinutes !== null &&
+        input.pefThresholdMinutes > 0 &&
+        officialMinutes >= input.pefThresholdMinutes),
     progressPercent,
     regularApprovedMinutes: parts.regularApprovedMinutes,
     remainingMinutes,

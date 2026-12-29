@@ -112,6 +112,10 @@ export interface DocumentsRepositoryContract {
   readonly createLibraryFile: (
     input: CreateLibraryFileInput
   ) => Effect.Effect<CreateLibraryFileResult, DocumentError>;
+  readonly userBytes: (
+    userId: string,
+    lock: boolean
+  ) => Effect.Effect<number, DocumentError>;
   readonly sumStoredBytes: Effect.Effect<number, DocumentError>;
   readonly listExpiredUnreferencedFiles: (input: {
     limit: number;

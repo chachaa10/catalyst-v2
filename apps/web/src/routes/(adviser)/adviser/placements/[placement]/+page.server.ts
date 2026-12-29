@@ -1,4 +1,6 @@
 import {
+  certificateReceiptFormSchema,
+  recordCertificateReceipt,
   confirmMoaCoverage,
   confirmMoaCoverageFormSchema,
   configureRequirementModeFormSchema,
@@ -76,6 +78,48 @@ export const load = (async ({ locals, params }) => {
 }) satisfies PageServerLoad;
 
 export const actions = {
+  recordCertificate: async ({ locals, params, request }) => {
+    const { actor } = await loadRoleHome(locals.session, "adviser");
+
+    const decoded = await runServerEffect(
+      Schema.decodeUnknownEffect(certificateReceiptFormSchema, {
+        errors: "all",
+      })(formValuesOf(await request.formData()))
+    );
+
+    if (!decoded.ok) {
+      return failureOf(decoded.error, "recordCertificate", {
+        certifiedHours: "Enter the certified hours as a positive whole number.",
+        physicalReceipt:
+          "Confirm that you received the physical certificate from the student.",
+      });
+    }
+
+    const result = await runServerEffect(
+      recordCertificateReceipt({
+        actor,
+        placementId: params.placement,
+        certifiedHours: decoded.value.certifiedHours,
+        physicalReceipt: decoded.value.physicalReceipt === "yes",
+      })
+    );
+
+    if (!result.ok) {
+      return failureOf(result.error, "recordCertificate");
+    }
+
+    const { previousHours, certifiedHours, satisfied } = result.value;
+
+    const summary =
+      previousHours === null || previousHours === certifiedHours
+        ? `Physical certificate received with ${certifiedHours} certified hours.`
+        : `Physical certificate received. Certified hours changed from ${previousHours} to ${certifiedHours}.`;
+
+    return {
+      action: "recordCertificate",
+      message: `${summary} ${satisfied ? "Requirement satisfied." : "A corrected certificate is required."} Official credit is unchanged.`,
+    };
+  },
   confirmCoverage: async ({ locals, params, request }) => {
     const { actor } = await loadRoleHome(locals.session, "adviser");
     const formData = await request.formData();

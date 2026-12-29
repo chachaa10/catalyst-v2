@@ -49,5 +49,6 @@
 		/>
 	{:else if view}
 		<CreditSummary {view} placementSlug={data.placementSlug} />
+        <Button href={backHref + "/pef"} variant="outline">Performance evaluation</Button>
 	{/if}
 </div>

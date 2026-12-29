@@ -874,6 +874,8 @@ const librarySupportingFiles = async (
     companyChangeRequests: { none: {} },
     companyDocuments: { none: {} },
     documentSubmissionVersions: { none: {} },
+    pefEvent: null,
+    narrativeDraft: null,
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
     offerCompanyPdfs: { none: {} },
@@ -910,6 +912,7 @@ const expiredUnreferencedWhere = (now: Date) => {
     companyChangeRequests: { none: {} },
     companyDocuments: { none: {} },
     documentSubmissionVersions: { none: {} },
+    narrativeDraft: null,
     employerClaims: { none: {} },
     externalPlacementRequests: { none: {} },
     offerCompanyPdfs: { none: {} },
@@ -1352,7 +1355,7 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
             },
           ],
           id: created.slug,
-          scanStatus: "pending" as const,
+          scanStatus: created.scanStatus,
         });
       }),
 
@@ -1436,6 +1439,21 @@ const createDocumentsRepositoryFor = (db: DatabaseClient) =>
         async () => await createLibraryFileInRepository(db, input)
       ),
 
+    userBytes: (userId, lock) =>
+      dbResultCall("load_documents", async () => {
+        const id = toBigIntId(userId) ?? -1n;
+
+        if (lock) {
+          await db.$queryRaw`SELECT id FROM users WHERE id = ${id} FOR UPDATE`;
+        }
+
+        const row = await db.file.aggregate({
+          where: { uploadedById: id },
+          _sum: { sizeBytes: true },
+        });
+
+        return Result.succeed(Number(row._sum.sizeBytes ?? 0n));
+      }),
     sumStoredBytes: dbResultCall("load_documents", async () => {
       const row = await db.file.aggregate({
         _sum: { sizeBytes: true },
@@ -1505,6 +1523,8 @@ export const createPrismaDocumentsRepository = () => {
       runOnRepository((repo) => repo.createLibraryFile(input)),
     createCompanyLogoFile: (input) =>
       runOnRepository((repo) => repo.createCompanyLogoFile(input)),
+    userBytes: (id, lock) =>
+      runOnRepository((repo) => repo.userBytes(id, lock)),
     sumStoredBytes: runOnRepository((repo) => repo.sumStoredBytes),
     listExpiredUnreferencedFiles: (input) =>
       runOnRepository((repo) => repo.listExpiredUnreferencedFiles(input)),

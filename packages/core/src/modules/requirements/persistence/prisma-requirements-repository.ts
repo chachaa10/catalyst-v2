@@ -555,6 +555,7 @@ const readStudentRequirements = async (
 };
 
 const initialRequirementsWhereFor = (input: {
+  includeFinal: boolean;
   programId: bigint;
   sectionId: bigint | null;
   termId: bigint | null;
@@ -565,7 +566,9 @@ const initialRequirementsWhereFor = (input: {
       {
         isCurrent: true,
         isRequired: true,
-        stage: "pre_deployment",
+        stage: input.includeFinal
+          ? { in: ["pre_deployment", "during", "completion"] }
+          : "pre_deployment",
         status: "active",
       },
       {
@@ -638,6 +641,7 @@ const clearanceScope = (input: InitialRequirementsClearanceInput) => {
     sectionId,
     termId,
     yearLevel: input.yearLevel,
+    includeFinal: input.includeFinal === true,
   };
 };
 
@@ -655,6 +659,7 @@ const readInitialRequirementsClearanceFor = async (
   const requirements = await db.requirement.findMany({
     select: {
       id: true,
+      stage: true,
       submissionMode: true,
       scopeProgramId: true,
       scopeSectionId: true,
@@ -704,6 +709,7 @@ const readInitialRequirementsClearanceFor = async (
 
     const applicable = requirements.filter(
       (row) =>
+        (scope.includeFinal || row.stage === "pre_deployment") &&
         (row.scopeProgramId === null ||
           row.scopeProgramId === scope.programId) &&
         (row.scopeSectionId === null ||

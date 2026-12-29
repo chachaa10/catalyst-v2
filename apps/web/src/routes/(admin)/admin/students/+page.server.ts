@@ -1,4 +1,8 @@
-import { listStudents } from "@catalyst-v2/core/students";
+import {
+  missingGraduationDates,
+  verifyGraduationDate,
+  listStudents,
+} from "@catalyst-v2/core/students";
 import type { StudentRow } from "@catalyst-v2/core/students";
 import { fail, redirect } from "@sveltejs/kit";
 
@@ -64,10 +68,42 @@ export const load = (async ({ parent, url }) => {
     ? { ok: true, value: { ...sliced, search } }
     : result;
 
-  return { search, students: readOf(mapped) };
+  const dates = await runServerEffect(missingGraduationDates(actor));
+
+  return {
+    missing: dates.ok ? dates.value : null,
+    search,
+    students: readOf(mapped),
+  };
 }) satisfies PageServerLoad;
 
 export const actions = {
+  verifyDate: async ({ cookies, request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const form = await request.formData();
+    const date = textOf(form, "date");
+
+    const result = await runServerEffect(
+      verifyGraduationDate({
+        actor,
+        date,
+        slug: textOf(form, "enrollment"),
+        verified: form.get("verified") === "yes",
+      })
+    );
+
+    if (!result.ok) {
+      return failWith(result.error);
+    }
+
+    setFlash(
+      cookies,
+      `${result.value} · Official graduation date changed from missing to ${date}.`,
+      { title: "Graduation date verified" }
+    );
+
+    return redirect(303, "/admin/students");
+  },
   createAccounts: async ({ cookies, request }) => {
     const { actor } = await requireAdmin(request.headers);
 

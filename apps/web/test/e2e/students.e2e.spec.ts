@@ -211,6 +211,7 @@ test("admin cannot graduate a student with incomplete OJT", async ({
 
   await page.getByLabel("Enrollment status", { exact: true }).click();
   await page.getByRole("option", { name: "Graduated", exact: true }).click();
+  await page.getByLabel("Official graduation date").fill("2026-05-30");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await page.waitForLoadState("networkidle");
 

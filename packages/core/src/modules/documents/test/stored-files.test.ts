@@ -37,6 +37,7 @@ const unusedRepository = {
   resolveAccessByStorageKey: () =>
     Effect.die("unexpected storage key access check"),
   resolveUploadOwner: () => Effect.die("unexpected upload owner check"),
+  userBytes: () => Effect.succeed(0),
   sumStoredBytes: Effect.die("unexpected stored bytes sum"),
 } satisfies DocumentsRepositoryContract;
 

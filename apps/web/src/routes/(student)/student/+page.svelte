@@ -460,7 +460,7 @@
 				<dl class="grid gap-4 sm:grid-cols-2">
 					<div>
 						<dt class="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-							Narrative report
+							<a class="underline underline-offset-4" href={resolve(toAppPath("/student/narrative"))}>Narrative report</a>
 						</dt>
 						<dd class="mt-1 text-sm font-medium">
 							{studentStatusLabel(placement.narrativeStatus)}

@@ -170,6 +170,7 @@ const studentSelect = {
       section: {
         select: { generatedName: true, sectionIdentifier: true, slug: true },
       },
+      graduationDate: true,
       status: true,
       yearLevel: true,
     },
@@ -221,6 +222,8 @@ const toDetail = (rowInput: StudentRecord) =>
 
       return {
         ...student,
+        graduationDate:
+          enrollment?.graduationDate?.toISOString().slice(0, 10) ?? null,
         enrollmentStatus: enrollment?.status ?? "enrolled",
         extensionName: row.extensionName ?? "",
         firstName: row.givenName,
@@ -408,6 +411,7 @@ const upsertEnrollment = async (
   refs: EnrollmentRefs,
   yearLevel: number,
   status: EnrollmentStatus,
+  date: string | undefined,
   withdrawOtherTerms = true
 ) => {
   if (withdrawOtherTerms) {
@@ -421,8 +425,12 @@ const upsertEnrollment = async (
     });
   }
 
+  const graduationDate =
+    status === "graduated" && date !== undefined ? new Date(date) : null;
+
   await tx.enrollment.upsert({
     create: {
+      graduationDate,
       endedAt: status === "withdrawn" ? new Date() : null,
       programId: refs.programId,
       sectionId: refs.sectionId,
@@ -433,6 +441,7 @@ const upsertEnrollment = async (
       yearLevel,
     },
     update: {
+      graduationDate,
       endedAt: status === "withdrawn" ? new Date() : null,
       programId: refs.programId,
       sectionId: refs.sectionId,
@@ -446,6 +455,7 @@ const upsertEnrollment = async (
 };
 
 interface StudentSaveFields {
+  graduationDate?: string | undefined;
   email: string;
   extensionName: string;
   firstName: string;
@@ -557,7 +567,14 @@ const updateStudentRecord = async (
     update: { studentId: fields.studentId },
     where: { userId },
   });
-  await upsertEnrollment(tx, userId, refs, fields.yearLevel, fields.status);
+  await upsertEnrollment(
+    tx,
+    userId,
+    refs,
+    fields.yearLevel,
+    fields.status,
+    fields.graduationDate
+  );
 
   const correction =
     previousEnrollment === null
@@ -666,7 +683,8 @@ const saveStudentRecord = async (
       createdUserId,
       refs,
       fields.yearLevel,
-      fields.status
+      fields.status,
+      fields.graduationDate
     );
   }
 
@@ -1876,6 +1894,49 @@ const profilePhotoGrantFor = async (
 
 const createStudentsRepositoryFor = (db: DatabaseClient) =>
   ({
+    missingDates: Effect.tryPromise({
+      catch: (cause) =>
+        studentDatabaseError("could_not_read_the_students", cause),
+      try: async () =>
+        await db.enrollment.findMany({
+          where: { status: "graduated", graduationDate: null },
+          take: 100,
+          orderBy: { id: "asc" },
+          select: {
+            slug: true,
+            student: { select: { name: true, email: true } },
+            term: { select: { name: true } },
+          },
+        }),
+    }),
+    verifyDate: (slug, date) =>
+      Effect.tryPromise({
+        catch: (cause) =>
+          studentDatabaseError("could_not_save_the_student", cause),
+        try: async () => {
+          const where = {
+            slug,
+            status: "graduated" as const,
+            graduationDate: null,
+          };
+
+          const row = await db.enrollment.findFirst({
+            where,
+            select: { student: { select: { name: true } } },
+          });
+
+          if (!row) {
+            return null;
+          }
+
+          const updated = await db.enrollment.updateMany({
+            where,
+            data: { graduationDate: date },
+          });
+
+          return updated.count === 1 ? row.student.name : null;
+        },
+      }),
     listStudents: (viewer) =>
       Effect.gen(function* listStudentsEffect() {
         const rows = yield* Effect.tryPromise({
@@ -2139,37 +2200,70 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         );
       }),
 
-    hasCompletedOjt: (profileId) =>
-      Effect.gen(function* hasCompletedOjtEffect() {
-        const userIdResult = yield* Effect.tryPromise({
-          catch: () => studentDatabaseError("could_not_read_the_placements"),
-          try: async () => await resolveStudentUserId(db, profileId),
-        });
-
-        const userId = yield* decode(
-          "could_not_read_the_placements",
-          userIdResult
-        );
-
-        if (userId === null) {
-          return false;
-        }
-
-        const count = yield* Effect.tryPromise({
-          catch: () => studentDatabaseError("could_not_read_the_placements"),
-          try: async () =>
-            await db.placement.count({
-              where: {
-                completedAt: { not: null },
-                status: "completed",
-                studentId: userId,
+    canGraduate: (input) =>
+      Effect.tryPromise({
+        catch: () => studentDatabaseError("could_not_read_the_placements"),
+        try: async () => {
+          const program = await db.program.findUnique({
+            where: { slug: input.programId },
+            select: {
+              id: true,
+              requiredHoursDefault: true,
+              cohortSettings: {
+                where: { term: { slug: input.termId } },
+                select: { requiredHours: true },
               },
-            }),
-        });
+            },
+          });
 
-        return count > 0;
+          if (program === null) {
+            return false;
+          }
+
+          const required =
+            (program.cohortSettings[0]?.requiredHours ??
+              program.requiredHoursDefault) !== 0;
+
+          if (input.profileId === null) {
+            return !required;
+          }
+
+          const student = await db.user.findFirst({
+            where: { slug: input.profileId, role: "student", archivedAt: null },
+            select: {
+              placementsStudent: {
+                where: {
+                  requiredHoursSnapshot: { gt: 0 },
+                  status: { notIn: ["cancelled", "terminated"] },
+                },
+                select: {
+                  status: true,
+                  completedAt: true,
+                  officialCompletionDate: true,
+                  programId: true,
+                },
+              },
+            },
+          });
+
+          if (student === null) {
+            return false;
+          }
+
+          const placements = student.placementsStudent;
+
+          return (
+            placements.every(
+              (row) =>
+                row.status === "completed" &&
+                row.completedAt !== null &&
+                row.officialCompletionDate !== null
+            ) &&
+            (!required ||
+              placements.some((row) => row.programId === program.id))
+          );
+        },
       }),
-
     findEnrollmentInTerm: (input) =>
       Effect.gen(function* findEnrollmentInTermEffect() {
         const userIdResult = yield* Effect.tryPromise({
@@ -2812,6 +2906,9 @@ const runOnRepository = <A, E>(
 
 export const createPrismaStudentsRepository = () => {
   const repository: StudentsRepositoryContract = {
+    missingDates: runOnRepository((repo) => repo.missingDates),
+    verifyDate: (slug, date) =>
+      runOnRepository((repo) => repo.verifyDate(slug, date)),
     listStudents: (viewer) =>
       runOnRepository((repo) => repo.listStudents(viewer)),
     getStudent: (id, viewer) =>
@@ -2823,8 +2920,7 @@ export const createPrismaStudentsRepository = () => {
     findTerm: (code) => runOnRepository((repo) => repo.findTerm(code)),
     findSectionForTerm: (input) =>
       runOnRepository((repo) => repo.findSectionForTerm(input)),
-    hasCompletedOjt: (profileId) =>
-      runOnRepository((repo) => repo.hasCompletedOjt(profileId)),
+    canGraduate: (input) => runOnRepository((repo) => repo.canGraduate(input)),
     findEnrollmentInTerm: (input) =>
       runOnRepository((repo) => repo.findEnrollmentInTerm(input)),
     findActiveStudent: (studentId) =>
@@ -3064,7 +3160,15 @@ const commitImportRowTx = async (
     profileSlug = decoded.success.slug;
   }
 
-  await upsertEnrollment(tx, userId, refs, row.yearLevel, row.status, false);
+  await upsertEnrollment(
+    tx,
+    userId,
+    refs,
+    row.yearLevel,
+    row.status,
+    row.graduationDate,
+    false
+  );
   auditEvents.push({
     action: creating ? "student.import_create" : "student.import_update",
     actorId: input.actorId,

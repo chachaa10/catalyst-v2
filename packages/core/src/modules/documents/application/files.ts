@@ -18,7 +18,7 @@ import {
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
-import { DateTime, Effect } from "effect";
+import { Config, DateTime, Effect } from "effect";
 
 import {
   documentConflictError,
@@ -382,5 +382,81 @@ export const storeCompanyLogo = Effect.fn("documents.storeCompanyLogo")(
         storageKey,
       })
       .pipe(Effect.tapError(() => Effect.ignore(storage.delete(storageKey))));
+  }
+);
+
+interface Evidence {
+  actor: Actor;
+  placementId: string;
+  type: "other" | "narrative_report";
+  sizeBytes: number;
+}
+
+export const evidenceLimit = (type: Evidence["type"]) =>
+  type === "other"
+    ? Config.Int("PEF_MAX_MB").pipe(Config.withDefault(10))
+    : Config.Int("NARRATIVE_MAX_MB").pipe(Config.withDefault(25));
+
+export const checkEvidence = Effect.fn("documents.checkEvidence")(
+  function* checkEvidence(input: Evidence, lock?: boolean) {
+    const ownerId = yield* authorizePrivateUpload({
+      ...input,
+      ownerType: "placement",
+      ownerId: input.placementId,
+    });
+
+    const repository = yield* DocumentsRepository;
+
+    const quota = yield* Config.Int("STUDENT_UPLOAD_QUOTA_MB").pipe(
+      Config.withDefault(200)
+    );
+
+    const synthetic = yield* Config.Boolean("SYNTHETIC_FILE_VALIDATION").pipe(
+      Config.withDefault(true)
+    );
+
+    if (!synthetic) {
+      return yield* documentConflictError("file_not_ready");
+    }
+
+    const limit = yield* evidenceLimit(input.type);
+    const used = yield* repository.userBytes(input.actor.userId, lock === true);
+
+    if (
+      !Number.isSafeInteger(input.sizeBytes) ||
+      input.sizeBytes < 5 ||
+      input.sizeBytes > limit * 1_048_576 ||
+      input.sizeBytes > quota * 1_048_576
+    ) {
+      return yield* documentValidationError("file_too_large");
+    }
+
+    if (used + input.sizeBytes > quota * 1_048_576) {
+      return yield* documentValidationError("upload_quota");
+    }
+
+    return ownerId;
+  }
+);
+
+export const registerEvidence = Effect.fn("documents.registerEvidence")(
+  function* registerEvidence(
+    input: Evidence & { fileName: string; storageKey: string }
+  ) {
+    const ownerId = yield* checkEvidence(input, true);
+    const repository = yield* DocumentsRepository;
+
+    const outcome = yield* repository.createDocument({
+      ...input,
+      ownerId,
+      ownerType: "placement",
+      declaredType: "application/pdf",
+      detectedType: "application/pdf",
+      scanStatus: "clean",
+    });
+
+    yield* recordDocumentAudits(outcome.auditEvents, "record_file");
+
+    return outcome.id;
   }
 );

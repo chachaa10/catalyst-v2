@@ -78,6 +78,8 @@ const unusedIdentity = {
   deactivateAdminForDeployment: () => Effect.die("unexpected deployment"),
   deleteMfaEnrollmentSetup: () => Effect.die("unexpected mfa delete"),
   enqueueRecoveryEmail: () => Effect.die("unexpected recovery email"),
+  graduateAccess: () => Effect.succeed("regular" as const),
+  deactivateGraduates: () => Effect.die("unexpected deactivation"),
   findActiveByUser: () => Effect.die("unexpected user lookup"),
   findActiveGrant: () => Effect.die("unexpected grant lookup"),
   findAdminsForDeployment: Effect.die("unexpected deployment lookup"),

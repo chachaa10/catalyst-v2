@@ -224,9 +224,15 @@
 			</p>
 			{#if view.pefThresholdMinutes !== null}
 				<p class="mt-1 text-xs break-words text-muted-foreground">
-					PEF access uses official credited minutes, not rendered or target
-					hours.
+					Only official credit counts. Print the Performance Evaluation Form
+					(PEF), ask your OJT Adviser to sign it and take it to your company
+					for evaluation.
 				</p>
+				{#if view.pefUnlocked}
+					<Button class="mt-3" variant="outline" href="/student/templates">
+						View printable PEF
+					</Button>
+				{/if}
 			{/if}
 		</div>
 	</section>
