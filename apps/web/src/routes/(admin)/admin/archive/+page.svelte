@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { enhance } from "$app/forms";
+	import { Input } from "#lib/components/ui/input/index.js";
 	import { resolve } from "$app/paths";
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { Button } from "#lib/components/ui/button/index.js";
@@ -21,13 +23,15 @@
 	import FolderArchiveIcon from "@hugeicons/core-free-icons/FolderArchiveIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import { untrack } from "svelte";
-	import type { PageData } from "./$types";
+	import type { ActionData, PageData } from "./$types";
 
 	interface Props {
 		data: PageData;
+		form: ActionData;
 	}
 
-	let { data }: Props = $props();
+	let { data, form }: Props = $props();
+	let busy = $state(false);
 
 	const view = $derived(archiveListView(data));
 
@@ -48,10 +52,11 @@
 <div class="flex flex-col gap-4">
 	<PageHeader
 		title="Archive"
-		description="Archived terms, sections, placements, and audit records. Open a record to read its stored fields."
+		description="Find archived accounts, academic records and announcements."
 	/>
 
 	<FilterBar hasActiveFilters={view.hasActiveFilters}>
+		<FilterInput name="search" label="Search" icon={FolderArchiveIcon} value={data.search} />
 		<FilterSelect
 			name="type"
 			label="Type"
@@ -65,7 +70,9 @@
 		<FilterInput name="to" label="To" icon={Calendar01Icon} type="date" value={data.to} />
 	</FilterBar>
 
-	{#if view.recordView}
+	{#if form?.problem}<p role="alert">{form.problem}</p>{/if}
+	{#if form?.restored}<p role="status">Restored {form.restored} from the Archive.</p>
+	{:else if view.recordView}
 		<section
 			class="flex flex-col gap-5 rounded-xl border border-border bg-card p-5 shadow-sm sm:p-6"
 			aria-label="Archived record"
@@ -100,6 +107,23 @@
 						</span>
 					{/each}
 				</div>
+			{/if}
+			{#if data.record.ok && data.record.value}
+				{@const record = data.record.value}
+				<form method="POST" action="?/restore" use:enhance={() => {
+					busy = true;
+					return async ({ update }) => {
+						await update();
+						busy = false;
+					};
+				}}>
+					<Input type="hidden" name="id" value={record.id} />
+					<Input type="hidden" name="type" value={record.type} />
+					<Input type="hidden" name="archivedAt" value={record.archivedAt ?? ""} />
+					<Button type="submit" aria-busy={busy} disabled={busy}>
+						{busy ? "Restoring…" : "Restore record"}
+					</Button>
+				</form>
 			{/if}
 		</section>
 	{:else if view.recordErrorMessage}

@@ -122,7 +122,7 @@ const matrix: Record<
     document: ["read", "download"],
     report: ["read", "export"],
     audit: ["read"],
-    archive: ["read"],
+    archive: ["read", "restore"],
     data_request: ["read", "decide"],
   },
   adviser: {

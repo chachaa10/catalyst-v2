@@ -22,7 +22,11 @@ export type {
   ReportingValidationReason,
 } from "./application/reporting-errors";
 
-export { listArchive, readArchiveRecord } from "./application/archive";
+export {
+  listArchive,
+  readArchiveRecord,
+  restoreArchive,
+} from "./application/archive";
 
 export {
   dataRequestSchoolDayLimit,

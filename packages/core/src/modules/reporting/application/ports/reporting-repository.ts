@@ -3,6 +3,7 @@ import type { AdminNoticeInput } from "@core/modules/notifications/notifications
 import type { ReportingError } from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
+  ArchiveRestore,
   ArchivePage,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
@@ -164,6 +165,9 @@ export interface ReportingRepositoryContract {
   readonly listAdviserWorkload: (
     filter: ReportFilter
   ) => Effect.Effect<ReportPage<AdviserWorkloadRow>, ReportingError>;
+  readonly restoreArchive: (
+    input: ArchiveRestore
+  ) => Effect.Effect<AuditInput | null, ReportingError>;
   readonly listArchive: (
     filter: ArchiveFilter
   ) => Effect.Effect<ArchivePage, ReportingError>;

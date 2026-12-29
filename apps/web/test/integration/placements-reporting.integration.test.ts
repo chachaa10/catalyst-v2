@@ -273,7 +273,7 @@ describe("placements through the placements facade", () => {
       );
 
       expect({
-        listed: archive.rows.some((row) => row.type === "placement"),
+        listed: archive.rows.some((row) => row.id === placement.slug),
         code: direct.code,
       }).toStrictEqual({ listed: false, code: "NOT_FOUND" });
     });
@@ -1053,7 +1053,7 @@ describe("audit and archive reads through the facades", () => {
         page: [{ id: created.id, type: "term" }],
         record: {
           id: created.id,
-          labels: ["Code", "Name", "Period", "State"],
+          labels: ["Code", "Name", "Period", "State", "Archived by", "Reason"],
           type: "term",
         },
         sectionIds: [],

@@ -270,6 +270,25 @@ test.describe("admin governance", () => {
     ).toHaveCount(0);
   });
 
+  test("searches the Archive and restores an eligible section", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/archive?type=section&search=GOVSEC10");
+    await expect(page.getByRole("link", { name: "GOVSEC02" })).toHaveCount(0);
+    await page.getByRole("link", { name: "GOVSEC10" }).click();
+    const record = page.getByRole("region", { name: "Archived record" });
+    await expect(
+      record.getByText("Seeded e2e governance archive fixture.")
+    ).toBeVisible();
+    await record.getByRole("button", { name: "Restore record" }).click();
+    await expect(
+      page.getByText(/Restored gov-archived-section-10/u)
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("link", { name: "GOVSEC10" })).toHaveCount(0);
+  });
+
   test("audit filters narrow to the restored-term row and clearing restores it", async ({
     page,
   }) => {

@@ -22,7 +22,7 @@ The existing portal has 33 page routes. A route count does not establish that pe
 
 ## Cross-role verification backlog
 
-Reconcile one-Admin provisioning, Account email, invitation timing and inherited program coverage. Test archive and dashboard access without exposing placement rows. Verify legacy placement, privacy intake and dedicated Reports actions are unreachable.
+Reconcile one-Admin provisioning, Account email, invitation timing and inherited program coverage. The [Archive integration tests](../../apps/web/test/integration/admin-archive.integration.test.ts) cover restoration and stale assignments. [Reporting tests](../../apps/web/test/integration/placements-reporting.integration.test.ts) exclude placements from Archive search and direct reads. Check dashboard access without exposing placement rows. Verify legacy placement, privacy intake and dedicated Reports actions are unreachable.
 
 See the [delivery roadmap](../specification/IMPLEMENTATION_ROADMAP.md) and [audit decisions](../specification/DECISION_REGISTER.md).
 
