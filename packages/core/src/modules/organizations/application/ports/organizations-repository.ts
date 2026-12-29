@@ -223,6 +223,34 @@ export interface OrganizationsRepositoryPort {
     today: Date;
   }) => RepositoryEffect<CompanyLifecycleDetail | null>;
 
+  readonly companyReportFacts: (input: {
+    institution: string;
+    actorId: string;
+    search: string;
+    industry: string;
+    location: string;
+    today: Date;
+  }) => RepositoryEffect<
+    | {
+        name: string;
+        industry: string;
+        location: string;
+        source: string;
+        status: string;
+        representatives: number;
+        reviews: number;
+        approved: number;
+        published: number;
+        postings: number;
+        applications: number;
+        accepted: number;
+        documents: number;
+        compliant: number;
+        agreements: number;
+        current: number;
+      }[]
+    | null
+  >;
   readonly listCompanyLifecycle: (input: {
     institutionId: string | null;
     search: string;

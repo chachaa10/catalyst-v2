@@ -2287,6 +2287,133 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         try: async () => await readCompanyLifecycle(db, input),
       }),
 
+    companyReportFacts: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asOrganizationsError(cause, "read_company_lifecycle"),
+        try: async () => {
+          const id = toBigIntId(input.actorId);
+
+          if (id === null) {
+            return null;
+          }
+
+          const institutionId = toBigIntId(input.institution);
+
+          const auditor = await db.user.findFirst({
+            where: {
+              id,
+              role: "auditor",
+              status: "active",
+              archivedAt: null,
+              institution:
+                institutionId === null
+                  ? { slug: input.institution }
+                  : { id: institutionId },
+            },
+            select: { institutionId: true },
+          });
+
+          if (auditor === null || auditor.institutionId === null) {
+            return null;
+          }
+
+          const { today } = input;
+
+          const coverageDate = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Manila",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          }).format(today);
+
+          const rows = await db.company.findMany({
+            where: {
+              institutionId: auditor.institutionId,
+              status: { not: "draft" },
+              mergedIntoId: null,
+              registeredName: { contains: input.search, mode: "insensitive" },
+              industry: { contains: input.industry, mode: "insensitive" },
+              address: { contains: input.location, mode: "insensitive" },
+            },
+            orderBy: [{ registeredName: "asc" }, { id: "asc" }],
+            select: {
+              registeredName: true,
+              industry: true,
+              address: true,
+              source: true,
+              status: true,
+              _count: {
+                select: {
+                  companyRepresentatives: {
+                    where: {
+                      status: "active",
+                      validFrom: { lte: today },
+                      OR: [{ validTo: null }, { validTo: { gte: today } }],
+                    },
+                  },
+                },
+              },
+              companyVerificationReviews: { select: { decision: true } },
+              companyDocuments: {
+                where: { status: { not: "superseded" } },
+                select: { status: true },
+              },
+              postings: {
+                where: { status: { not: "draft" } },
+                select: {
+                  status: true,
+                  applications: { select: { status: true } },
+                },
+              },
+              moaSharedAgreements: {
+                select: {
+                  isActive: true,
+                  coveredFrom: true,
+                  coveredUntil: true,
+                  notarized: true,
+                },
+              },
+            },
+          });
+
+          return rows.map((row) => {
+            const applications = row.postings.flatMap((p) => p.applications);
+
+            return {
+              name: row.registeredName,
+              industry: row.industry,
+              location: row.address,
+              source: row.source,
+              status: row.status,
+              representatives: row._count.companyRepresentatives,
+              reviews: row.companyVerificationReviews.length,
+              approved: row.companyVerificationReviews.filter(
+                (r) => r.decision === "approved"
+              ).length,
+              postings: row.postings.length,
+              published: row.postings.filter((p) => p.status === "published")
+                .length,
+              applications: applications.length,
+              accepted: applications.filter(
+                (r) => r.status === "offer_accepted"
+              ).length,
+              documents: row.companyDocuments.length,
+              compliant: row.companyDocuments.filter(
+                (d) => d.status === "accepted"
+              ).length,
+              agreements: row.moaSharedAgreements.length,
+              current: row.moaSharedAgreements.filter(
+                (m) =>
+                  m.isActive &&
+                  m.notarized &&
+                  m.coveredFrom.toISOString().slice(0, 10) <= coverageDate &&
+                  (!m.coveredUntil ||
+                    m.coveredUntil.toISOString().slice(0, 10) >= coverageDate)
+              ).length,
+            };
+          });
+        },
+      }),
     listCompanyLifecycle: (input) =>
       Effect.tryPromise({
         catch: (cause) => asOrganizationsError(cause, "read_company_lifecycle"),
@@ -2779,6 +2906,8 @@ export const createPrismaOrganizationsRepository = () => {
       runOnRepository((repo) => repo.updateCompanyProfile(input)),
     getCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.getCompanyLifecycle(input)),
+    companyReportFacts: (input) =>
+      runOnRepository((repo) => repo.companyReportFacts(input)),
     listCompanyLifecycle: (input) =>
       runOnRepository((repo) => repo.listCompanyLifecycle(input)),
     restoreCompany: (input) =>

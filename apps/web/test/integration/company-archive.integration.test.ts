@@ -10,6 +10,8 @@ import {
 } from "@catalyst-v2/core/internships";
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import {
+  exportCompanyReport,
+  previewCompanyReport,
   archiveCompany,
   deleteCompany,
   findMatchingCompany,
@@ -29,7 +31,7 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Array as EffectArray, Effect, Layer, ManagedRuntime } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
 import { testDatabaseUrl } from "./env";
@@ -323,6 +325,189 @@ describe("company archive and restoration", () => {
   afterAll(async () => {
     await closeTestDatabase();
   });
+
+  it("rejects protected company report fields and audits only allowed downloads", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedWorld(db, "reports");
+
+      const input = {
+        actor: world.auditorActor,
+        view: "registry",
+        search: "reports",
+      };
+
+      const notes = await run(
+        outcomeOf(exportCompanyReport({ ...input, columns: "internalNotes" }))
+      );
+
+      const attachments = await run(
+        outcomeOf(
+          exportCompanyReport({ ...input, columns: "verificationAttachments" })
+        )
+      );
+
+      assert.deepEqual(
+        [notes.code, attachments.code],
+        ["FORBIDDEN", "FORBIDDEN"]
+      );
+
+      const denied = await run(
+        outcomeOf(exportCompanyReport({ ...input, actor: world.studentActor }))
+      );
+
+      assert.equal(denied.code, "FORBIDDEN");
+
+      const stale = await run(
+        outcomeOf(
+          exportCompanyReport({
+            ...input,
+            actor: { ...input.actor, scopeId: "different-school" },
+          })
+        )
+      );
+
+      assert.equal(stale.code, "FORBIDDEN");
+      assert.equal(
+        await db.auditLog.count({ where: { action: "report_export.read" } }),
+        0
+      );
+    });
+  });
+
+  it.each([
+    "registry",
+    "verification",
+    "participation",
+    "postings",
+    "recruitment",
+    "compliance",
+    "moa",
+  ])(
+    "reconciles filtered %s preview pages with the audited CSV",
+    async (view) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const world = await seedWorld(db, "reports");
+        const companyId = world.company.id;
+
+        const posting = await createPosting(db, {
+          companyId,
+          createdById: world.rep.id,
+          slug: "sample-post",
+          status: "published",
+        });
+
+        await db.application.create({
+          data: {
+            studentId: world.student.id,
+            postingId: posting.id,
+            status: "submitted",
+            slug: "sample-application",
+            coverNote: "Private note",
+          },
+        });
+        await db.companyVerificationReview.create({
+          data: {
+            companyId,
+            reviewerId: world.auditor.id,
+            slug: "sample-review",
+            decision: "approved",
+            reason: "Private note",
+            newStatus: "verified",
+          },
+        });
+        await db.moaSharedAgreement.create({
+          data: {
+            companyId,
+            slug: "sample-agreement",
+            notarized: true,
+            isActive: true,
+            notes: "Private note",
+            coveredFrom: addDays(world.now, -1),
+            coveredUntil: addDays(world.now, 3),
+          },
+        });
+
+        const attachment = await db.file.create({
+          data: {
+            mimeType: "image/jpeg",
+            originalFilename: "attachment.jpg",
+            scanStatus: "clean",
+            sizeBytes: 10,
+            slug: "attachment",
+            storageKey: "private/attachment",
+            uploadedById: world.rep.id,
+            visibility: "private",
+          },
+        });
+
+        await db.companyDocument.create({
+          data: {
+            companyId,
+            documentType: "business_permit",
+            fileId: attachment.id,
+            slug: "sample-document",
+            status: "accepted",
+            reviewFeedback: "Private note",
+          },
+        });
+        await db.company.createMany({
+          data: EffectArray.range(0, 11).map((index) => ({
+            registeredName: index === 11 ? "Other" : `Reports ${index}`,
+            slug: `extra-${index}`,
+            institutionId: world.institution,
+            industry: "Technology",
+            address: "Manila",
+            contactEmail: "hidden@example.test",
+            contactPhone: "12345",
+            statusReason: "Internal notes",
+            source: "employer_registered" as const,
+            status: "verified" as const,
+          })),
+        });
+        const input = { actor: world.auditorActor, view, search: "reports" };
+        const first = await run(previewCompanyReport({ ...input, page: 1 }));
+        const last = await run(previewCompanyReport({ ...input, page: 2 }));
+        const file = await run(exportCompanyReport({ ...input, page: 2 }));
+        const csv = new TextDecoder().decode(file.bytes);
+
+        const represented = await run(
+          previewCompanyReport({
+            ...input,
+            actor: { ...input.actor, scopeId: "main" },
+            presence: "with",
+          })
+        );
+
+        const metrics = new Map([
+          ["registry", ["Technology", "Manila", "employer registered"]],
+          ["participation", ["1", "With representative"]],
+          ["recruitment", ["1", "0"]],
+        ]);
+
+        assert.deepEqual(represented.rows, [
+          ["reports Company", "verified", ...(metrics.get(view) ?? ["1", "1"])],
+        ]);
+        assert.equal(first.total, 12);
+        assert.equal(last.rows.length, 2);
+        assert.deepEqual(
+          csv.split("\r\n"),
+          [first.columns, ...first.rows, ...last.rows].map((row) =>
+            row.map((value) => `"${value}"`).join(",")
+          )
+        );
+        assert.doesNotMatch(
+          csv,
+          /hidden@|Internal notes|Other|attachment|Private note|student-reports/iu
+        );
+        assert.equal(
+          await db.auditLog.count({
+            where: { actorId: world.auditor.id, action: "report_export.read" },
+          }),
+          1
+        );
+      });
+    }
+  );
 
   it("lists the five company states with last recruitment activity", async () => {
     await withTestDatabase(async ({ db, run }) => {

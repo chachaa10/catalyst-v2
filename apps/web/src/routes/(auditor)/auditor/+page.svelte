@@ -59,6 +59,7 @@ import EmailOptions from "#lib/features/broadcast-email.svelte"
 		<Button href={resolve('auditor/postings')} variant="outline">
 			Posting takedowns
 		</Button>
+		<Button href="/auditor/reports" variant="outline">Company reports</Button>
 		<Button href={resolve('auditor/companies')} variant="outline">
 			Company directory
 		</Button>

@@ -190,6 +190,26 @@ test("Auditor archives and restores a company from the company directory", async
   try {
     await signIn(page, db, auditor.id);
     await page.goto("/auditor");
+    await page.getByRole("link", { name: "Company reports" }).click();
+    await page.getByLabel("Company name (optional)").fill("E2E Archive");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Company registry · 2 companies" })
+    ).toBeVisible();
+
+    const denied = await page.request.get(
+      "/auditor/reports/export?columns=internalNotes,verificationAttachments"
+    );
+
+    expect(denied.status()).toBe(403);
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Download CSV" }).click(),
+    ]);
+
+    expect(download.suggestedFilename()).toBe("registry.csv");
+    await page.goto("/auditor");
     await page.waitForLoadState("networkidle");
     await page
       .getByRole("link", { name: "Company directory", exact: true })
