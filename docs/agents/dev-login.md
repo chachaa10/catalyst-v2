@@ -16,6 +16,22 @@ The system adviser (`adviser@catalyst.seed`) has no credential. Do not try to si
 
 In development, `/login` shows a Development quick sign-in panel. Pick a role and a seeded account, then press Sign in as selected account. The panel is hidden outside development. The server completes the seeded account MFA challenge automatically in development.
 
+### Agent quick login
+
+In development, agents can sign in with one GET request at `/login/agent`. The endpoint creates a seeded account session directly and redirects to the role home or an optional safe `next` path. It is disabled unless the Vite dev server is running with `APP_ENV=development`.
+
+- `/login/agent?role=admin`
+- `/login/agent?role=adviser&next=/adviser`
+- `/login/agent?role=auditor&next=/auditor`
+- `/login/agent?role=company-representative&next=/company-representative`
+- `/login/agent?role=student&next=/student/postings`
+
+Use `account` to choose a specific seeded account. It accepts the seed slug, email, email local part, or `admin`. The optional `next` value must be a local path and cannot start with `/login` or `//`.
+
+- `/login/agent?account=student2@example.com&next=/student`
+- `/login/agent?account=employer1&next=/company-representative`
+- `/login/agent?account=admin&next=/admin`
+
 ## Browser check
 
 Sign in at `/login` with a seed account from the list above. Company Representative registration currently lives at `/sign-up/company-representative`. Password recovery lives at `/forgot-password` and `/reset-password`.

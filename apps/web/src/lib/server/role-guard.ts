@@ -56,6 +56,7 @@ const publicRoutes = new Set([
   "/files/[token]",
   "/forgot-password",
   "/login",
+  "/login/agent",
   "/login/mfa",
   "/logout",
   "/privacy",

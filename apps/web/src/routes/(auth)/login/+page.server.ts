@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 
+import { dev } from "$app/env";
 import { MFA_ENROLLMENT_HEADER, mfaEnrollmentToken } from "@catalyst-v2/auth";
 import { getActor } from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
@@ -9,6 +10,12 @@ import { Option, Schema } from "effect";
 
 import { forgotPasswordSchema } from "#lib/auth/forms.ts";
 import { textOf } from "#lib/server/admin-load.server.ts";
+import {
+  DEV_ACCOUNT_ORDER,
+  DEV_ROLE_LABELS,
+  DEV_ROLE_ORDER,
+  devLoginAvailable
+} from "#lib/server/dev-login.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import {
   authErrorCode,
@@ -57,46 +64,6 @@ interface EnrollmentView {
   otpAuthUri: string;
 }
 
-type DevRole =
-  | "admin"
-  | "adviser"
-  | "auditor"
-  | "company_representative"
-  | "student";
-
-const DEV_ROLE_LABELS: Record<DevRole, string> = {
-  admin: "Admin",
-  adviser: "Adviser",
-  auditor: "Auditor",
-  company_representative: "Company representative",
-  student: "Student",
-};
-
-const DEV_ROLE_ORDER: readonly DevRole[] = [
-  "admin",
-  "adviser",
-  "auditor",
-  "company_representative",
-  "student",
-];
-
-const DEV_ACCOUNT_ORDER: readonly { role: DevRole; slug: string }[] = [
-  { role: "admin", slug: "seed-admin" },
-  { role: "adviser", slug: "scenario-adviser" },
-  { role: "auditor", slug: "scenario-auditor" },
-  { role: "company_representative", slug: "scenario-employer" },
-  { role: "company_representative", slug: "scenario-employer-2" },
-  { role: "company_representative", slug: "scenario-employer-3" },
-  { role: "company_representative", slug: "scenario-employer-4" },
-  { role: "company_representative", slug: "scenario-employer-5" },
-  { role: "student", slug: "scenario-student" },
-  { role: "student", slug: "scenario-student-2" },
-  { role: "student", slug: "scenario-student-3" },
-  { role: "student", slug: "scenario-student-4" },
-  { role: "student", slug: "scenario-student-5" },
-  { role: "student", slug: "scenario-student-6" },
-];
-
 const DEV_SEED_PASSWORD = "Qwert1234";
 const DEV_ADMIN_TOTP_SECRET = "catalyst-dev-admin-totp-secret-01";
 
@@ -130,7 +97,7 @@ const generateTotp = (secret: string, now = Date.now()) => {
 };
 
 const devLoginData = async () => {
-  if (ENV.APP_ENV !== "development") {
+  if (!devLoginAvailable(dev, ENV.APP_ENV)) {
     return null;
   }
 
@@ -724,7 +691,7 @@ export const actions = {
     );
   },
   devSignIn: async ({ cookies, request }) => {
-    if (ENV.APP_ENV !== "development") {
+    if (!devLoginAvailable(dev, ENV.APP_ENV)) {
       return fail(
         404,
         loginFailure({
