@@ -3,9 +3,7 @@ import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
 import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 import CalendarRangeIcon from "@hugeicons/core-free-icons/CalendarRangeIcon";
 import GraduationCapIcon from "@hugeicons/core-free-icons/GraduationCapIcon";
-import HandshakeIcon from "@hugeicons/core-free-icons/HandshakeIcon";
 import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
-import KeyRoundIcon from "@hugeicons/core-free-icons/KeyRoundIcon";
 import Layers01Icon from "@hugeicons/core-free-icons/Layers01Icon";
 import LayoutDashboardIcon from "@hugeicons/core-free-icons/LayoutDashboardIcon";
 import LockKeyholeIcon from "@hugeicons/core-free-icons/LockKeyholeIcon";
@@ -26,9 +24,7 @@ const pageIcons: readonly { href: string; icon: IconSvgElement }[] = [
   { href: "/admin/terms", icon: CalendarRangeIcon },
   { href: "/admin/courses", icon: BookOpen01Icon },
   { href: "/admin/students", icon: UsersRoundIcon },
-  { href: "/admin/permissions", icon: KeyRoundIcon },
   { href: "/admin/companies", icon: Building02Icon },
-  { href: "/admin/memberships", icon: HandshakeIcon },
   { href: "/admin/verification", icon: ShieldCheckIcon },
   { href: "/admin/system-health", icon: ShieldCheckIcon },
   { href: "/admin/audit", icon: HistoryIcon },

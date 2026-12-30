@@ -89,8 +89,6 @@ export {
   placementReasonMaxLength,
   placementReasonMinLength,
   previewText,
-  privacyRequestTypeLabelOf,
-  privacyRequestTypeLabels,
   replacementReadinessLabelOf,
   replacementReadinessLabels,
   replacementReadinessValues,

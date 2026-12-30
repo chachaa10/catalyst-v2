@@ -8,7 +8,6 @@ import {
   scheduleInterview,
   sendOffer,
 } from "@catalyst-v2/core/applications";
-import { deactivateAccount } from "@catalyst-v2/core/identity";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   createPosting,
@@ -24,8 +23,10 @@ import {
   decideAuthority,
   requestAuthority,
   updateVerification,
+  vacateRepresentative,
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
+import { Effect } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
 import {
@@ -59,7 +60,7 @@ const seedVacancyWorld = async (db: Database) => {
 
   const makeUser = async (
     slug: string,
-    role: "auditor" | "company_representative" | "student"
+    role: "adviser" | "auditor" | "company_representative" | "student"
   ) => {
     const user = await db.user.create({
       data: {
@@ -90,6 +91,7 @@ const seedVacancyWorld = async (db: Database) => {
 
   const incoming = await makeUser("vacancy-incoming", "company_representative");
   const auditor = await makeUser("vacancy-auditor", "auditor");
+  const adviser = await makeUser("vacancy-adviser", "adviser");
   const student = await makeUser("vacancy-student", "student");
   const offerStudent = await makeUser("vacancy-offer-student", "student");
 
@@ -289,6 +291,8 @@ const seedVacancyWorld = async (db: Database) => {
 
   return {
     adminActor,
+    adviser,
+    adviserActor: actorOf(adviser, "adviser", institutionId, "institution"),
     application,
     auditor,
     auditorActor: actorOf(auditor, "auditor", institutionId, "institution"),
@@ -341,22 +345,97 @@ describe("representative vacancy", () => {
     await closeTestDatabase();
   });
 
+  it("denies Admin, Adviser, Student and Representative vacancy attempts without changing state", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const world = await seedVacancyWorld(db);
+
+      const target = {
+        companyId: world.company.slug,
+        reason: "Representative left the company.",
+        userId: String(world.representative.id),
+      };
+
+      const outcomes = await run(
+        Effect.forEach(
+          [
+            world.adminActor,
+            world.adviserActor,
+            world.studentActor,
+            world.representativeActor,
+          ],
+          (actor) => outcomeOf(vacateRepresentative(actor, target))
+        )
+      );
+
+      assert.deepEqual(outcomes, [
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      ]);
+
+      const company = await db.company.findUniqueOrThrow({
+        where: { id: world.company.id },
+      });
+
+      const representative = await db.user.findUniqueOrThrow({
+        where: { id: world.representative.id },
+      });
+
+      assert.equal(company.employerUserId, world.representative.id);
+      assert.equal(company.vacantAt, null);
+      assert.equal(representative.status, "active");
+      assert.equal(representative.banned, false);
+      assert.equal(
+        await db.session.count({
+          where: { userId: world.representative.id },
+        }),
+        1
+      );
+      assert.equal(
+        await db.auditLog.count({
+          where: {
+            action: {
+              in: ["account.deactivated", "company.representative_vacancy"],
+            },
+          },
+        }),
+        0
+      );
+
+      const vacated = await run(
+        vacateRepresentative(world.auditorActor, target)
+      );
+
+      assert.equal(vacated.vacated, true);
+    });
+  });
+
   it("preserves verification, placements and history when deactivation leaves no successor", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedVacancyWorld(db);
 
-      const deactivated = await run(
-        deactivateAccount({
-          actor: world.adminActor,
+      const vacated = await run(
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
       );
 
-      assert.deepEqual(deactivated, {
-        active: false,
-        userId: String(world.representative.id),
-      });
+      assert.equal(vacated.vacated, true);
 
       const company = await db.company.findUniqueOrThrow({
         where: { id: world.company.id },
@@ -375,6 +454,12 @@ describe("representative vacancy", () => {
       assert.equal(representativeRow.status, "replaced");
       assert.equal(representativeRow.isAuthorizedRepresentative, false);
       assert.notEqual(representativeRow.validTo, null);
+
+      const oldAccount = await db.user.findUniqueOrThrow({
+        where: { id: world.representative.id },
+      });
+
+      assert.equal(oldAccount.status, "deactivated");
 
       assert.equal(
         await db.session.count({
@@ -402,8 +487,8 @@ describe("representative vacancy", () => {
 
       const duplicate = await run(
         outcomeOf(
-          deactivateAccount({
-            actor: world.adminActor,
+          vacateRepresentative(world.auditorActor, {
+            companyId: world.company.slug,
             reason: "Representative left the company.",
             userId: String(world.representative.id),
           })
@@ -468,8 +553,8 @@ describe("representative vacancy", () => {
       );
 
       await run(
-        deactivateAccount({
-          actor: world.adminActor,
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
@@ -477,8 +562,8 @@ describe("representative vacancy", () => {
 
       await run(
         outcomeOf(
-          deactivateAccount({
-            actor: world.adminActor,
+          vacateRepresentative(world.auditorActor, {
+            companyId: world.company.slug,
             reason: "Representative left the company.",
             userId: String(world.representative.id),
           })
@@ -707,8 +792,8 @@ describe("representative vacancy", () => {
       );
 
       await run(
-        deactivateAccount({
-          actor: world.adminActor,
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
@@ -922,17 +1007,17 @@ describe("representative vacancy", () => {
         })
       );
 
-      const deactivation = await run(
+      const vacancy = await run(
         outcomeOf(
-          deactivateAccount({
-            actor: world.adminActor,
+          vacateRepresentative(world.auditorActor, {
+            companyId: world.company.slug,
             reason: "Representative left the company.",
             userId: String(world.representative.id),
           })
         )
       );
 
-      assert.equal(deactivation.code, "ok");
+      assert.equal(vacancy.code, "ok");
 
       const decision = await run(
         decideAuthority(
@@ -1041,15 +1126,21 @@ describe("representative vacancy", () => {
 
       assert.equal(approved, true);
 
-      const deactivated = await run(
-        deactivateAccount({
-          actor: world.adminActor,
+      const revoked = await run(
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
       );
 
-      assert.equal(deactivated.active, false);
+      assert.equal(revoked.vacated, false);
+
+      const oldAccount = await db.user.findUniqueOrThrow({
+        where: { id: world.representative.id },
+      });
+
+      assert.equal(oldAccount.status, "deactivated");
 
       const company = await db.company.findUniqueOrThrow({
         where: { id: world.company.id },
@@ -1127,8 +1218,8 @@ describe("representative vacancy", () => {
       });
 
       await run(
-        deactivateAccount({
-          actor: world.adminActor,
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
@@ -1201,8 +1292,8 @@ describe("representative vacancy", () => {
       const world = await seedVacancyWorld(db);
 
       await run(
-        deactivateAccount({
-          actor: world.adminActor,
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
@@ -1308,8 +1399,8 @@ describe("representative vacancy", () => {
       );
 
       await run(
-        deactivateAccount({
-          actor: world.adminActor,
+        vacateRepresentative(world.auditorActor, {
+          companyId: world.company.slug,
           reason: "Representative left the company.",
           userId: String(world.representative.id),
         })
@@ -1366,6 +1457,8 @@ describe("representative vacancy", () => {
       const previousText = JSON.stringify(vacancyAudit.previousValues);
       const nextText = JSON.stringify(vacancyAudit.newValues);
 
+      assert.equal(vacancyAudit.actorRole, "auditor");
+      assert.equal(vacancyAudit.actorId, world.auditor.id);
       assert.match(
         previousText,
         new RegExp(`"employerUserId":"${String(world.representative.id)}"`, "u")

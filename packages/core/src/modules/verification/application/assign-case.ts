@@ -9,6 +9,7 @@ import {
 } from "./transaction";
 import {
   verificationErrorFromIdentity,
+  verificationForbiddenError,
   verificationValidationError,
 } from "./verification-errors";
 
@@ -25,6 +26,12 @@ export const assignCase = Effect.fn("verification.assignCase")(
       targetId: input.caseId,
       targetType: "case",
     });
+
+    if (input.actor.role !== "admin") {
+      return yield* verificationForbiddenError(
+        "only_an_admin_can_assign_a_request"
+      );
+    }
 
     const auditor = yield* getActor({
       userId: input.company_managerId,

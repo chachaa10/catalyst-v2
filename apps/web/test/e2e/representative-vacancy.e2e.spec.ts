@@ -5,7 +5,7 @@ import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
 
-import { signInAsAdmin, signInWithMfa } from "./admin.fixture";
+import { signInWithMfa } from "./admin.fixture";
 import { AUTH_ROLE_USERS, seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
@@ -81,7 +81,7 @@ const createRepresentative = async (
 
 const createPrisma = (url: string) => createPrismaClient({ DATABASE_URL: url });
 
-test("admin deactivation creates a vacancy that a successor can claim and restore", async ({
+test("auditor vacancy creates a vacancy that a successor can claim and restore", async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -129,30 +129,34 @@ test("admin deactivation creates a vacancy that a successor can claim and restor
   });
   await db.$disconnect();
 
-  const adminPage = await browser.newPage();
-  adminPage.setDefaultTimeout(30_000);
-  await signInAsAdmin(adminPage);
-  await adminPage.goto(`/admin/companies/${companySlug}`, {
+  const auditorPage = await browser.newPage();
+  auditorPage.setDefaultTimeout(30_000);
+  await signInWithMfa(auditorPage, { ...auditor, role: "auditor" });
+  await auditorPage.goto(`/auditor/companies/${companySlug}`, {
     waitUntil: "networkidle",
   });
   await expect(
-    adminPage.getByRole("heading", { name: hostName })
+    auditorPage.getByRole("heading", { name: hostName })
   ).toBeVisible();
-  await adminPage
-    .getByRole("button", { name: "Deactivate representative" })
+  await expect(auditorPage.getByText(outgoing.user.name)).toBeVisible();
+  await auditorPage
+    .getByRole("button", { name: "Vacate representative" })
     .click();
-  const dialog = adminPage.getByRole("dialog");
-  await dialog.getByLabel("Reason").fill("Representative left the company.");
+  const dialog = auditorPage.getByRole("dialog");
   await dialog
-    .getByRole("button", { name: "Deactivate representative" })
-    .click();
+    .getByLabel("Vacancy reason")
+    .fill("Representative left the company.");
+  await dialog.getByRole("button", { name: "Vacate representative" }).click();
   await expect(
-    adminPage.getByText("Representative vacancy").first()
+    auditorPage.getByText("Representative vacancy").first()
   ).toBeVisible();
   await expect(
-    adminPage.getByText(
-      "Recruitment is paused until an eligible successor is approved."
-    )
+    auditorPage
+      .getByText(
+        "Recruitment is paused until an eligible successor is approved.",
+        { exact: false }
+      )
+      .first()
   ).toBeVisible();
 
   const repPage = await browser.newPage();
@@ -215,5 +219,6 @@ test("admin deactivation creates a vacancy that a successor can claim and restor
   expect(company.suspendedAt).toBeNull();
   expect(activeRep.userId).toBe(incoming.user.id);
   expect(oldAccount.status).toBe("deactivated");
+  expect(oldAccount.banned).toBeTruthy();
   await verifyDb.$disconnect();
 });

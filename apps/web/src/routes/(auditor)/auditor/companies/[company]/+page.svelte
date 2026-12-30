@@ -25,6 +25,7 @@
 
 	const company = $derived(data.company);
 	const archived = $derived(company.status === "archived");
+	const representative = $derived(data.representative);
 
 	$effect(() => {
 		if (
@@ -35,7 +36,20 @@
 			toasted !== form.message
 		) {
 			toasted = form.message;
-			toast.success(archived ? "Company archived" : "Company restored", {
+
+			let toastTitle = "Company restored";
+
+			if ("title" in form) {
+				const { title } = form;
+
+				if (title) {
+					toastTitle = title;
+				}
+			} else if (archived) {
+				toastTitle = "Company archived";
+			}
+
+			toast.success(toastTitle, {
 				description: form.message,
 			});
 		}
@@ -136,6 +150,63 @@
 				</dl>
 			</CardContent>
 		</Card>
+
+		{#if representative}
+			<Card>
+				<CardHeader>
+					<div class="flex flex-wrap items-start justify-between gap-3">
+						<h2 class="text-lg leading-6 font-semibold">Representative access</h2>
+						{#if representative.vacantAt}
+							<StatusBadge label="Representative vacancy" tone="warning" />
+						{/if}
+					</div>
+				</CardHeader>
+				<CardContent class="grid gap-4">
+					{#if representative.vacantAt}
+						<div class="grid gap-2">
+							<p class="text-sm text-muted-foreground">
+								Recruitment is paused until an eligible successor is approved.
+								Company verification, placements and history stay intact.
+							</p>
+							{#if representative.vacancyReason}
+								<p class="text-sm">Reason: {representative.vacancyReason}</p>
+							{/if}
+						</div>
+					{:else if representative.userId}
+						<div class="grid gap-2">
+							<p class="text-sm font-medium">
+								{representative.name ?? "Representative"} · {representative.email ??
+									"No email"}
+							</p>
+							<p class="text-sm text-muted-foreground">
+								Revoking access deactivates the representative account and sessions,
+								pauses recruitment, cancels upcoming interviews and notifies affected
+								students. Company verification, placements and history stay intact.
+							</p>
+						</div>
+						{#if !archived}
+							<div>
+								<ConfirmAction
+									action="?/vacateRepresentative"
+									label="Vacate representative"
+									title="Vacate this representative?"
+									description="The representative loses access and recruitment pauses. Company verification, placements, applications and history stay intact."
+									submitLabel="Vacate representative"
+									fields={{ userId: representative.userId }}
+									reasonLabel="Vacancy reason"
+									reasonRequired
+									variant="destructive"
+								/>
+							</div>
+						{/if}
+					{:else}
+						<p class="text-sm text-muted-foreground">
+							No active representative is recorded.
+						</p>
+					{/if}
+				</CardContent>
+			</Card>
+		{/if}
 
 		{#if archived}
 			<Card>

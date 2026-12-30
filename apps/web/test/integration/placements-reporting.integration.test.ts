@@ -20,16 +20,14 @@ import {
   listPlacements,
 } from "@catalyst-v2/core/placements";
 import {
-  decideDataRequest,
   exportReport,
   listArchive,
-  listDataRequests,
-  listOwnDataRequests,
   listReportSummaries,
+  queueRoles,
   readArchiveRecord,
   readAdminHome,
   readOjtAggregate,
-  submitDataRequest,
+  readReport,
 } from "@catalyst-v2/core/reporting";
 import {
   createAccountCorrection,
@@ -293,6 +291,17 @@ describe("placements through the placements facade", () => {
 
       const actor = actorFor(base, adviser, "adviser");
 
+      await db.adviserAssignment.create({
+        data: {
+          adviserId: adviser.id,
+          assignedById: BigInt(base.actor.userId),
+          programId: base.programId,
+          slug: "assigned-adviser-assignment",
+          status: "active",
+          termId: base.termId,
+        },
+      });
+
       const farCompany = await db.company.create({
         data: {
           address: "Makati",
@@ -542,7 +551,7 @@ describe("placements through the placements facade", () => {
         claimedList: [],
         activePlacements: 0,
         companyPlacements: [],
-        listed: [{ activePlacements: 0, id: "acme" }],
+        listed: [],
       });
       await expect(
         run(
@@ -731,171 +740,22 @@ describe("account correction review", () => {
   });
 });
 
-describe("data requests through the reporting facade", () => {
-  afterAll(async () => {
-    await closeTestDatabase();
-  });
+describe("retired data request services", () => {
+  it("does not export dedicated privacy request services from the facades", async () => {
+    const reporting = await import("@catalyst-v2/core/reporting");
+    const students = await import("@catalyst-v2/core/students");
 
-  it("submits requests as a student, approves one, rejects one, and reads each back", async () => {
-    await withTestDatabase(async ({ db, run }) => {
-      const base = await seedBase(db);
-      const now = new Date("2026-06-01T12:00:00.000Z");
-
-      const student = await makeStudent(db, base, {
-        name: "Dana Datarequest",
-        n: 31,
-        studentCode: "20260031",
-      });
-
-      const badType = await run(
-        outcomeOf(
-          submitDataRequest({
-            actor: student.actor,
-            details: "Please share a copy of my OJT record.",
-            now,
-            type: "bogus",
-          })
-        )
-      );
-
-      const shortDetails = await run(
-        outcomeOf(
-          submitDataRequest({
-            actor: student.actor,
-            details: "short",
-            now,
-            type: "access",
-          })
-        )
-      );
-
-      const approvedRequest = await run(
-        submitDataRequest({
-          actor: student.actor,
-          details: "Please share a copy of my OJT record.",
-          now,
-          type: "access",
-        })
-      );
-
-      const rejectedRequest = await run(
-        submitDataRequest({
-          actor: student.actor,
-          details: "Please erase my proof of acceptance file.",
-          now,
-          type: "deletion",
-        })
-      );
-
-      const shortReason = await run(
-        outcomeOf(
-          decideDataRequest({
-            actionTaken: "Record copy sent",
-            actor: base.actor,
-            decision: "approved",
-            id: approvedRequest.id,
-            now,
-            reason: "short",
-          })
-        )
-      );
-
-      const approved = await run(
-        decideDataRequest({
-          actionTaken: "Record copy sent",
-          actor: base.actor,
-          decision: "approved",
-          id: approvedRequest.id,
-          now,
-          reason: "Request verified with the student",
-        })
-      );
-
-      const rejected = await run(
-        decideDataRequest({
-          actionTaken: "Request declined",
-          actor: base.actor,
-          decision: "rejected",
-          id: rejectedRequest.id,
-          now,
-          reason: "Retention rules require keeping the file",
-        })
-      );
-
-      const decidedAgain = await run(
-        outcomeOf(
-          decideDataRequest({
-            actionTaken: "Record copy sent again",
-            actor: base.actor,
-            decision: "approved",
-            id: approvedRequest.id,
-            now,
-            reason: "Request verified with the student",
-          })
-        )
-      );
-
-      const approvedList = await run(
-        listDataRequests({ actor: base.actor, now, status: "approved" })
-      );
-
-      const rejectedList = await run(
-        listDataRequests({ actor: base.actor, now, status: "rejected" })
-      );
-
-      const own = await run(listOwnDataRequests({ actor: student.actor, now }));
-
-      expect({
-        approved: {
-          actionTaken: approved.actionTaken,
-          id: approved.id,
-          status: approved.status,
-        },
-        approvedList: approvedList.map((row) => row.id),
-        badType,
-        decidedAgain,
-        own: own.map((row) => row.id).toSorted(),
-        rejected: {
-          actionTaken: rejected.actionTaken,
-          id: rejected.id,
-          status: rejected.status,
-        },
-        rejectedDecision: rejectedList[0]?.decision,
-        rejectedList: rejectedList.map((row) => row.id),
-        shortDetails,
-        shortReason,
-        submitted: [approvedRequest.status, rejectedRequest.status],
-      }).toStrictEqual({
-        approved: {
-          actionTaken: "Record copy sent",
-          id: approvedRequest.id,
-          status: "approved",
-        },
-        approvedList: [approvedRequest.id],
-        badType: { code: "VALIDATION", message: "Choose a request type." },
-        decidedAgain: {
-          code: "CONFLICT",
-          message: "The request already has a decision.",
-        },
-        own: [approvedRequest.id, rejectedRequest.id].toSorted(),
-        rejected: {
-          actionTaken: "Request declined",
-          id: rejectedRequest.id,
-          status: "rejected",
-        },
-        rejectedDecision: "Retention rules require keeping the file",
-        rejectedList: [rejectedRequest.id],
-        shortDetails: {
-          code: "VALIDATION",
-          message: "Add at least 10 characters of detail.",
-        },
-        shortReason: {
-          code: "VALIDATION",
-          message: "Add at least 10 characters of reason.",
-        },
-        submitted: ["submitted", "submitted"],
-      });
-    });
+    expect({
+      reporting: [
+        "decideDataRequest",
+        "listDataRequests",
+        "listOwnDataRequests",
+        "submitDataRequest",
+      ].filter((name) => name in reporting),
+      students: ["listDataRequests", "requestDataSubject"].filter(
+        (name) => name in students
+      ),
+    }).toStrictEqual({ reporting: [], students: [] });
   });
 });
 
@@ -1292,6 +1152,44 @@ describe("reports through the reporting facade", () => {
     await closeTestDatabase();
   });
 
+  it("omits dedicated privacy requests from Admin home queues and cards", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Privacy Student",
+        n: 88,
+        studentCode: "20260088",
+      });
+
+      await db.privacyRequest.create({
+        data: {
+          description: "Legacy privacy intake",
+          requestType: "access",
+          requesterId: student.id,
+          slug: "legacy-privacy-home",
+          status: "pending",
+        },
+      });
+
+      const home = await run(
+        readAdminHome({ actor: base.actor, now: new Date() })
+      );
+
+      expect(queueRoles.map(String)).not.toContain("data-requests");
+      expect({
+        countsHaveDataRequests: Object.hasOwn(home.counts, "dataRequests"),
+        dataRequestCards: home.cards.filter(
+          (card) =>
+            card.key === "data-requests" || card.href.includes("data-request")
+        ),
+      }).toStrictEqual({
+        countsHaveDataRequests: false,
+        dataRequestCards: [],
+      });
+    });
+  });
+
   it("refreshes Admin work queues after resolution and excludes superseded activation failures", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
@@ -1550,6 +1448,123 @@ describe("reports through the reporting facade", () => {
     });
   });
 
+  it("limits Admin generic reports to aggregate data", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const forbidden = {
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      };
+
+      const global = await run(
+        readReport({
+          actor: base.actor,
+          filter: {},
+          slug: "admin-global",
+        })
+      );
+
+      const progress = await run(
+        outcomeOf(
+          readReport({
+            actor: base.actor,
+            filter: {},
+            slug: "student-progress",
+          })
+        )
+      );
+
+      const exported = await run(
+        outcomeOf(
+          exportReport({
+            actor: base.actor,
+            filter: {},
+            now: new Date(),
+            slug: "student-progress",
+          })
+        )
+      );
+
+      const globalExport = await run(
+        outcomeOf(
+          exportReport({
+            actor: base.actor,
+            filter: {},
+            now: new Date(),
+            slug: "admin-global",
+          })
+        )
+      );
+
+      const summaries = await run(
+        listReportSummaries({ actor: base.actor, filter: {} })
+      );
+
+      expect({
+        global: global.kind,
+        globalExport,
+        progress,
+        exported,
+        slugs: summaries.map((row) => row.slug),
+      }).toStrictEqual({
+        global: "summary",
+        globalExport: forbidden,
+        progress: forbidden,
+        exported: forbidden,
+        slugs: ["admin-global"],
+      });
+    });
+  });
+
+  it("denies students access to operational reports", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+
+      const student = await makeStudent(db, base, {
+        name: "Report Denied Student",
+        n: 94,
+        studentCode: "20260094",
+      });
+
+      const forbidden = {
+        code: "FORBIDDEN",
+        message: "You do not have permission for this action.",
+      };
+
+      const progress = await run(
+        outcomeOf(
+          readReport({
+            actor: student.actor,
+            filter: {},
+            slug: "student-progress",
+          })
+        )
+      );
+
+      const summaries = await run(
+        outcomeOf(listReportSummaries({ actor: student.actor, filter: {} }))
+      );
+
+      const exported = await run(
+        outcomeOf(
+          exportReport({
+            actor: student.actor,
+            filter: {},
+            now: new Date(),
+            slug: "student-progress",
+          })
+        )
+      );
+
+      expect([progress, summaries, exported]).toStrictEqual([
+        forbidden,
+        forbidden,
+        forbidden,
+      ]);
+    });
+  });
+
   it("lists report summaries with a shaped row count per report", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const base = await seedBase(db);
@@ -1573,20 +1588,10 @@ describe("reports through the reporting facade", () => {
       expect({
         globalRowCount: summaries.find((row) => row.slug === "admin-global")
           ?.rowCount,
-        progressRowCount: summaries.find(
-          (row) => row.slug === "student-progress"
-        )?.rowCount,
         slugs: summaries.map((row) => row.slug),
       }).toStrictEqual({
         globalRowCount: 1,
-        progressRowCount: 1,
-        slugs: [
-          "student-progress",
-          "company-engagement",
-          "adviser-workload",
-          "accreditation-compliance",
-          "admin-global",
-        ],
+        slugs: ["admin-global"],
       });
     });
   });

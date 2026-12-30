@@ -15,6 +15,7 @@ import { Data, Effect } from "effect";
 import { authorize } from "./authorize";
 import {
   identityConflictError,
+  identityForbiddenError,
   identityNotFoundError,
   identityValidationError,
 } from "./identity-errors";
@@ -22,7 +23,6 @@ import { recordIdentityAudits } from "./identity-event-recording";
 import { AdviserDeactivationGuard } from "./ports/adviser-deactivation-guard";
 import { AuditorDeactivationContinuity } from "./ports/auditor-deactivation-continuity";
 import { IdentityRepository } from "./ports/identity-repository";
-import { RepresentativeDeactivationContinuity } from "./ports/representative-deactivation-continuity";
 import { inIdentityAdminLimitTransaction } from "./transaction";
 
 class AdviserDeactivationBlockedError extends Data.TaggedError(
@@ -170,6 +170,11 @@ export const listStaffAccounts = Effect.fn("identity.listStaffAccounts")(
       resource: "account",
       targetType: "account",
     });
+
+    if (input.actor.role !== "admin") {
+      return yield* identityForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* IdentityRepository;
 
     return yield* repository.listStaff(input.role ?? null);
@@ -218,6 +223,10 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
       return yield* identityNotFoundError("account_not_found");
     }
 
+    if (account.roles.includes("company_representative")) {
+      return yield* identityForbiddenError("action_not_allowed");
+    }
+
     if (account.deactivatedAt) {
       return yield* identityConflictError(
         "this_account_is_already_deactivated"
@@ -261,15 +270,6 @@ export const deactivateAccount = Effect.fn("identity.deactivateAccount")(
 
         yield* ensureStaffDeactivationAllowed(current);
 
-        if (current.roles.includes("company_representative")) {
-          const continuity = yield* RepresentativeDeactivationContinuity;
-          yield* continuity.vacateFor({
-            actorId: input.actor.userId,
-            reason,
-            userId: input.userId,
-          });
-        }
-
         const outcome = yield* repository.setAccountActive({
           active: false,
           actorId: input.actor.userId,
@@ -312,6 +312,10 @@ export const reactivateAccount = Effect.fn("identity.reactivateAccount")(
 
     if (!account) {
       return yield* identityNotFoundError("account_not_found");
+    }
+
+    if (account.roles.includes("company_representative")) {
+      return yield* identityForbiddenError("action_not_allowed");
     }
 
     if (!account.deactivatedAt) {

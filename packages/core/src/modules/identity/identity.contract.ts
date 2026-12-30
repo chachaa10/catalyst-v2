@@ -2,10 +2,6 @@ import { roles, scopeTypes } from "@core/shared/roles";
 import { Schema } from "effect";
 
 import {
-  permissionActions,
-  permissionResources,
-} from "./domain/permissions.js";
-import {
   invitationRoles,
   reasonMaxLength,
   reasonMinLength,
@@ -36,23 +32,6 @@ export const actorSchema = Schema.Struct({
 });
 
 export type AssignRolePayload = Schema.Schema.Type<typeof assignRoleSchema>;
-
-export const permissionGrantSchema = Schema.Struct({
-  action: Schema.Literals(permissionActions),
-  allowed: Schema.Boolean,
-  resource: Schema.Literals(permissionResources),
-  role: Schema.Literals(roles),
-});
-
-export const savePermissionMatrixSchema = Schema.Struct({
-  rows: Schema.Array(permissionGrantSchema).pipe(
-    Schema.check(Schema.isMinLength(1))
-  ),
-});
-
-export type SavePermissionMatrixPayload = Schema.Schema.Type<
-  typeof savePermissionMatrixSchema
->;
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 

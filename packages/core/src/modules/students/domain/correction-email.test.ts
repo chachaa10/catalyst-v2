@@ -8,6 +8,9 @@ import {
   correctionEmailTokenTtlMs,
   createCorrectionEmailVerification,
   isCorrectionEmailToken,
+  parseStudentEmailChangeVerification,
+  studentEmailChangeVerificationPrefix,
+  studentEmailChangeVerificationValue,
 } from "./correction-email";
 
 describe("correction email verification tokens", () => {
@@ -46,6 +49,29 @@ describe("correction email verification tokens", () => {
       tokenPattern: true,
       ttl: 86_400_000,
       value: "42",
+    });
+  });
+
+  it("round-trips a direct student email change marker", () => {
+    const value = studentEmailChangeVerificationValue({
+      email: "owner+tag@test.local",
+      userId: "42",
+    });
+
+    expect({
+      parsed: parseStudentEmailChangeVerification(value),
+      prefix: studentEmailChangeVerificationPrefix,
+      rejectsNumeric: parseStudentEmailChangeVerification("42"),
+      rejectsOther: parseStudentEmailChangeVerification(
+        "student-email-change:not-numeric:a@test.local"
+      ),
+      startsWithPrefix: value.startsWith(`student-email-change:42:`),
+    }).toStrictEqual({
+      parsed: { email: "owner+tag@test.local", userId: "42" },
+      prefix: "student-email-change:",
+      rejectsNumeric: null,
+      rejectsOther: null,
+      startsWithPrefix: true,
     });
   });
 

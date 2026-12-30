@@ -6,7 +6,10 @@ import {
   authorizeVerification,
   inVerificationTransaction,
 } from "./transaction";
-import { verificationValidationError } from "./verification-errors";
+import {
+  verificationForbiddenError,
+  verificationValidationError,
+} from "./verification-errors";
 
 export const reopenCase = Effect.fn("verification.reopenCase")(
   function* reopenCase(input: {
@@ -21,6 +24,11 @@ export const reopenCase = Effect.fn("verification.reopenCase")(
       targetId: input.caseId,
       targetType: "case",
     });
+
+    if (input.actor.role !== "auditor") {
+      return yield* verificationForbiddenError("action_not_allowed");
+    }
+
     const reason = input.reason.trim();
 
     if (reason.length === 0) {

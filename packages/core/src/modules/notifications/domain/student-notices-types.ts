@@ -236,10 +236,6 @@ export const studentNoticeRecordPath = (
       return "/student/requirements";
     }
 
-    case "privacy_request": {
-      return "/student/data-requests";
-    }
-
     case "placement_request": {
       return "/student/requests";
     }

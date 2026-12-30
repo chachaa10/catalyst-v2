@@ -55,7 +55,7 @@ Planning only. Follow the [confirmed scope](admin-portal.md#round-8-decisions). 
 
 - Compare navigation against Q64–66, including the centralized Archive. Verify archive searches cannot reveal restricted evidence or individual internship progress.
 - Count a student with multiple applications once per selected term. Keep action links separate from aggregate counts.
-- Test protected profile fields, read-only permissions, TOTP, replacement recovery codes, session revocation and sensitive-action reauthentication. Check Q69 exclusions through direct requests as well as navigation.
+- Test protected profile fields, system-managed role permissions, TOTP, replacement recovery codes, session revocation and sensitive-action reauthentication. Check Q69 exclusions through direct requests as well as navigation.
 
 ## Cross-role acceptance checks
 

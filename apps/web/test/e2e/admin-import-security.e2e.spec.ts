@@ -119,17 +119,7 @@ const sidebarLinks = [
     href: "/admin/staff",
     label: "Staff accounts",
   },
-  {
-    heading: "Permission matrix",
-    href: "/admin/permissions",
-    label: "Permission matrix",
-  },
   { heading: "Companies", href: "/admin/companies", label: "Companies" },
-  {
-    heading: "Memberships",
-    href: "/admin/memberships",
-    label: "Memberships",
-  },
   {
     heading: "Verification assignments",
     href: "/admin/verification",

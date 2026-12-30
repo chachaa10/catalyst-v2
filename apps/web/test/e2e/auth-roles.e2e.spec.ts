@@ -132,7 +132,11 @@ test("non-admin student is denied nested admin GET and POST", async ({
   await signInAs(page, student);
 
   await Promise.all(
-    ["/admin/students", "/admin/students/new"].map(async (path) => {
+    [
+      "/admin/students",
+      "/admin/students/new",
+      "/admin/students/any-student",
+    ].map(async (path) => {
       const response = await context.request.get(path, { maxRedirects: 0 });
 
       expect(response.status(), `student GET ${path}`).toBe(403);
@@ -148,6 +152,24 @@ test("non-admin student is denied nested admin GET and POST", async ({
 
   expect(nestedPost.status(), "student POST /admin/students/new").toBe(403);
   expect(await nestedPost.text()).toBe("Forbidden");
+
+  const studentEditPost = await context.request.post(
+    "/admin/students/any-student",
+    {
+      form: {
+        source: "Self-supplied source",
+        reason: "Attempt direct protected update",
+        surname: "Changed",
+      },
+      headers: { origin: baseURL },
+      maxRedirects: 0,
+    }
+  );
+
+  expect(studentEditPost.status(), "student POST /admin/students/[id]").toBe(
+    403
+  );
+  expect(await studentEditPost.text()).toBe("Forbidden");
 
   await context.close();
 });

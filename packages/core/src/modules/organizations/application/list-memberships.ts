@@ -3,6 +3,7 @@ import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
+import { organizationsForbiddenError } from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 
 export const listMemberships = Effect.fn("organizations.listMemberships")(
@@ -26,6 +27,13 @@ export const listMemberships = Effect.fn("organizations.listMemberships")(
           : null,
       targetType: "membership",
     });
+
+    if (
+      input.actor.role !== "auditor" &&
+      input.actor.role !== "company_representative"
+    ) {
+      return yield* organizationsForbiddenError("action_not_allowed");
+    }
 
     if (
       input.actor.role === "company_representative" &&

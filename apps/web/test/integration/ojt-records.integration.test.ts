@@ -6,6 +6,7 @@ import {
   OjtRecordsConflictError,
   OjtRecordsValidationError,
   addDaysToDateOnly,
+  decideNarrativeReport,
   decideWar,
   deleteJournalEntry,
   deleteJournalNote,
@@ -23,6 +24,7 @@ import {
   listWarQueue,
   listWarReports,
   manilaDateOnly,
+  openPefForm,
   readJournalWorkspace,
   readPlacementProgress,
   readStudentOjtRecordDetail,
@@ -2271,6 +2273,314 @@ describe("OJT records through the ojt-records facade", () => {
       expect(rolled).toStrictEqual({
         code: "VALIDATION",
         message: "Enter the week start date.",
+      });
+    });
+  });
+
+  it("denies Admin progress and queues and limits queues and progress to active Adviser assignment scope", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const base = await seedBase(db);
+      const student = await makeStudent(db, base);
+      const weekStart = addDaysToDateOnly(currentWeekStart(), -7);
+      const weekEnd = addDaysToDateOnly(weekStart, 6);
+      const officialStart = addDaysToDateOnly(weekStart, -14);
+
+      const placement = await makePlacement(db, base, student, {
+        officialStartDate: officialStart,
+        slug: "placement-adviser-scope",
+      });
+
+      const otherProgram = await db.program.create({
+        data: {
+          abbreviation: "BSCS",
+          institutionId: base.institutionId,
+          name: "BS Computer Science",
+          ojtStartYear: 4,
+          requiredHoursDefault: 300,
+          slug: "bscs-scope",
+          totalYearLevels: 4,
+        },
+      });
+
+      const otherSection = await db.section.create({
+        data: {
+          generatedName: "BSCS 4-A",
+          programId: otherProgram.id,
+          sectionIdentifier: "A",
+          slug: "bscs-4a-scope",
+          termId: base.termId,
+          yearLevel: 4,
+        },
+      });
+
+      const otherStudent = await makeStudent(db, base, {
+        email: "student-records-scope@test.local",
+        enrollmentSlug: "enrollment-records-scope",
+        slug: "student-records-scope",
+        studentCode: "20260091",
+      });
+
+      await db.enrollment.update({
+        data: { programId: otherProgram.id, sectionId: otherSection.id },
+        where: { id: otherStudent.enrollmentId },
+      });
+
+      const adviser = await db.user.findUniqueOrThrow({
+        where: { slug: "adviser-records" },
+      });
+
+      const otherPlacement = await db.placement.create({
+        data: {
+          adviserId: adviser.id,
+          companyId: base.companyId,
+          confirmedAt: new Date(`${officialStart}T00:00:00.000Z`),
+          enrollmentId: otherStudent.enrollmentId,
+          officialStartDate: new Date(`${officialStart}T00:00:00.000Z`),
+          positionTitle: "OJT Intern",
+          programId: otherProgram.id,
+          requiredHoursSnapshot: 300,
+          schedule: "Monday to Friday 8:00 AM to 5:00 PM",
+          sectionId: otherSection.id,
+          slug: "placement-other-adviser-scope",
+          source: "internal",
+          status: "active",
+          studentId: otherStudent.id,
+        },
+      });
+
+      const requirement = await db.requirement.create({
+        data: {
+          createdById: BigInt(base.adviser.userId),
+          name: "Narrative report",
+          slug: "narrative-report-scope",
+          stage: "completion",
+          submissionMode: "digital",
+        },
+      });
+
+      await db.documentSubmission.createMany({
+        data: [
+          {
+            placementId: placement.id,
+            requirementId: requirement.id,
+            slug: "narrative-scope-a",
+            status: "submitted",
+            studentId: student.id,
+            submittedAt: new Date(),
+          },
+          {
+            placementId: otherPlacement.id,
+            requirementId: requirement.id,
+            slug: "narrative-scope-b",
+            status: "submitted",
+            studentId: otherStudent.id,
+            submittedAt: new Date(),
+          },
+        ],
+      });
+
+      await db.weeklyReport.createMany({
+        data: [
+          {
+            placementId: placement.id,
+            slug: "war-scope-a",
+            status: "submitted",
+            studentId: student.id,
+            submittedAt: new Date(),
+            summary: "",
+            weekEndDate: new Date(weekEnd),
+            weekStartDate: new Date(weekStart),
+          },
+          {
+            placementId: otherPlacement.id,
+            slug: "war-scope-b",
+            status: "submitted",
+            studentId: otherStudent.id,
+            submittedAt: new Date(),
+            summary: "",
+            weekEndDate: new Date(weekEnd),
+            weekStartDate: new Date(weekStart),
+          },
+        ],
+      });
+
+      const adminUser = await db.user.findUniqueOrThrow({
+        where: { slug: "test-admin" },
+      });
+
+      const admin: Actor = {
+        assignmentId: adminUser.slug,
+        role: "admin",
+        scopeId: base.institutionSlugId,
+        scopeType: "institution",
+        userId: String(adminUser.id),
+      };
+
+      const adviserNarratives = await run(
+        listNarrativeQueue({ actor: base.adviser })
+      );
+
+      const adviserWar = await run(listWarQueue({ actor: base.adviser }));
+
+      const ownProgress = await run(
+        readPlacementProgress({
+          actor: base.adviser,
+          placementId: placement.slug,
+        })
+      );
+
+      const wrongScopeProgress = await run(
+        outcomeOf(
+          readPlacementProgress({
+            actor: base.adviser,
+            placementId: otherPlacement.slug,
+          })
+        )
+      );
+
+      const adminDenials = {
+        narrativeQueue: await run(
+          outcomeOf(listNarrativeQueue({ actor: admin }))
+        ),
+        pefForm: await run(
+          outcomeOf(openPefForm({ actor: admin, placementId: placement.slug }))
+        ),
+        progress: await run(
+          outcomeOf(
+            readPlacementProgress({
+              actor: admin,
+              placementId: placement.slug,
+            })
+          )
+        ),
+        warQueue: await run(outcomeOf(listWarQueue({ actor: admin }))),
+      };
+
+      await db.adviserAssignment.update({
+        data: { revokedAt: new Date() },
+        where: { slug: "assignment-records" },
+      });
+
+      const revoked = {
+        decideNarrative: await run(
+          outcomeOf(
+            decideNarrativeReport({
+              actor: base.adviser,
+              decision: "return",
+              reason: "Please revise this narrative report.",
+              submissionId: "narrative-scope-a",
+            })
+          )
+        ),
+        decideWar: await run(
+          outcomeOf(
+            decideWar({
+              actor: base.adviser,
+              decision: "return",
+              reason: "Please revise this weekly report.",
+              submissionId: "war-scope-a",
+            })
+          )
+        ),
+        narrativeQueue: await run(listNarrativeQueue({ actor: base.adviser })),
+        progress: await run(
+          outcomeOf(
+            readPlacementProgress({
+              actor: base.adviser,
+              placementId: placement.slug,
+            })
+          )
+        ),
+        review: await run(
+          outcomeOf(
+            readNarrativeReview({
+              actor: base.adviser,
+              placementId: placement.slug,
+            })
+          )
+        ),
+        warQueue: await run(listWarQueue({ actor: base.adviser })),
+      };
+
+      const nextTerm = await db.academicTerm.create({
+        data: {
+          academicYear: "2027-2028",
+          code: "2027-1",
+          endDate: new Date("2027-12-18"),
+          institutionId: base.institutionId,
+          name: "2027-2028 First Semester",
+          semester: "first",
+          slug: "2027-1-scope",
+          startDate: new Date("2027-08-16"),
+          status: "upcoming",
+        },
+      });
+
+      await db.adviserAssignment.update({
+        data: { revokedAt: null, termId: nextTerm.id },
+        where: { slug: "assignment-records" },
+      });
+
+      const staleTerm = {
+        narrativeQueue: await run(listNarrativeQueue({ actor: base.adviser })),
+        progress: await run(
+          outcomeOf(
+            readPlacementProgress({
+              actor: base.adviser,
+              placementId: placement.slug,
+            })
+          )
+        ),
+        warQueue: await run(listWarQueue({ actor: base.adviser })),
+      };
+
+      expect({
+        adminDenials,
+        adviser: {
+          narratives: adviserNarratives.map((row) => row.id).toSorted(),
+          ownProgress: ownProgress.placementId,
+          war: adviserWar.map((row) => row.placementId).toSorted(),
+          wrongScopeProgress: wrongScopeProgress.code,
+        },
+        revoked: {
+          decideNarrative: revoked.decideNarrative.code,
+          decideWar: revoked.decideWar.code,
+          narrativeQueue: revoked.narrativeQueue,
+          progress: revoked.progress.code,
+          review: revoked.review.code,
+          warQueue: revoked.warQueue,
+        },
+        staleTerm: {
+          narrativeQueue: staleTerm.narrativeQueue,
+          progress: staleTerm.progress.code,
+          warQueue: staleTerm.warQueue,
+        },
+      }).toStrictEqual({
+        adminDenials: {
+          narrativeQueue: forbidden,
+          pefForm: forbidden,
+          progress: forbidden,
+          warQueue: forbidden,
+        },
+        adviser: {
+          narratives: ["narrative-scope-a"],
+          ownProgress: "placement-adviser-scope",
+          war: ["placement-adviser-scope"],
+          wrongScopeProgress: "NOT_FOUND",
+        },
+        revoked: {
+          decideNarrative: "NOT_FOUND",
+          decideWar: "NOT_FOUND",
+          narrativeQueue: [],
+          progress: "NOT_FOUND",
+          review: "NOT_FOUND",
+          warQueue: [],
+        },
+        staleTerm: {
+          narrativeQueue: [],
+          progress: "NOT_FOUND",
+          warQueue: [],
+        },
       });
     });
   });

@@ -10,6 +10,7 @@ import {
   runScheduledTransitions,
   scheduleTermTransitions,
   setAdviserCohortSettings,
+  setProgramHoursTarget,
   setRequiredHours,
   setTermState,
   snapshotPlacementCohort,
@@ -1163,6 +1164,446 @@ describe("cohort settings, term copying and scheduled transitions", () => {
       }).toStrictEqual({
         blockedCopyCode: "CONFLICT",
         implicitCount: 0,
+      });
+    });
+  });
+
+  it("restricts cohort settings and term copy previews to Admin and actively assigned program-terms", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviser, adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId,
+        "BSIS"
+      );
+
+      const other = await seedProgramAndAdviser(db, institutionId, "BSCE");
+
+      const makeRoleActor = async (
+        role: "auditor" | "company_representative" | "student"
+      ) => {
+        const user = await db.user.create({
+          data: {
+            email: `${role}-cohort@test.local`,
+            givenName: "Rae",
+            institutionId: BigInt(institutionId),
+            name: `Rae ${role}`,
+            role,
+            slug: `${role}-cohort`,
+            status: "active",
+            surname: "Role",
+          },
+        });
+
+        return {
+          assignmentId: user.slug,
+          role,
+          scopeId: institutionId,
+          scopeType: "institution",
+          userId: String(user.id),
+        } satisfies Actor;
+      };
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const nextTerm = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2029-05-31",
+          semester: "second",
+          startsAt: "2029-01-16",
+          state: "planned",
+        })
+      );
+
+      const termRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: termRow.id,
+      });
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: term.id,
+        })
+      );
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: other.program.slug,
+          requiredHours: 450,
+          termId: term.id,
+        })
+      );
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: nextTerm.id,
+        })
+      );
+
+      const studentActor = await makeRoleActor("student");
+      const representativeActor = await makeRoleActor("company_representative");
+      const auditorActor = await makeRoleActor("auditor");
+
+      const ownGet = await run(
+        execute,
+        getCohortSettings({
+          actor: adviserActor,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      const ownList = await run(
+        execute,
+        listCohortSettings({ actor: adviserActor, termId: term.id })
+      );
+
+      const adminList = await run(
+        execute,
+        listCohortSettings({ actor, termId: term.id })
+      );
+
+      const otherProgramGet = await run(
+        execute,
+        outcomeOf(
+          getCohortSettings({
+            actor: adviserActor,
+            programId: other.program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const otherTermGet = await run(
+        execute,
+        outcomeOf(
+          getCohortSettings({
+            actor: adviserActor,
+            programId: program.slug,
+            termId: nextTerm.id,
+          })
+        )
+      );
+
+      const studentGet = await run(
+        execute,
+        outcomeOf(
+          getCohortSettings({
+            actor: studentActor,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const studentList = await run(
+        execute,
+        outcomeOf(listCohortSettings({ actor: studentActor, termId: term.id }))
+      );
+
+      const representativeList = await run(
+        execute,
+        outcomeOf(
+          listCohortSettings({
+            actor: representativeActor,
+            termId: term.id,
+          })
+        )
+      );
+
+      const auditorGet = await run(
+        execute,
+        outcomeOf(
+          getCohortSettings({
+            actor: auditorActor,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const adminPreview = await run(
+        execute,
+        outcomeOf(
+          previewTermCopy({
+            actor,
+            sourceTermId: term.id,
+            targetTermId: nextTerm.id,
+          })
+        )
+      );
+
+      const adviserPreview = await run(
+        execute,
+        outcomeOf(
+          previewTermCopy({
+            actor: adviserActor,
+            sourceTermId: term.id,
+            targetTermId: nextTerm.id,
+          })
+        )
+      );
+
+      const studentPreview = await run(
+        execute,
+        outcomeOf(
+          previewTermCopy({
+            actor: studentActor,
+            sourceTermId: term.id,
+            targetTermId: nextTerm.id,
+          })
+        )
+      );
+
+      await db.adviserAssignment.updateMany({
+        data: { revokedAt: new Date() },
+        where: { adviserId: adviser.id },
+      });
+
+      const revokedGet = await run(
+        execute,
+        outcomeOf(
+          getCohortSettings({
+            actor: adviserActor,
+            programId: program.slug,
+            termId: term.id,
+          })
+        )
+      );
+
+      const revokedList = await run(
+        execute,
+        listCohortSettings({ actor: adviserActor, termId: term.id })
+      );
+
+      expect({
+        adminListPrograms: adminList
+          .map((setting) => setting.programId)
+          .toSorted(),
+        adminPreview,
+        adviserPreview,
+        auditorGet,
+        otherProgramGet,
+        otherTermGet,
+        ownGetProgram: ownGet?.programId,
+        ownListPrograms: ownList.map((setting) => setting.programId),
+        representativeList,
+        revokedGet,
+        revokedList,
+        studentGet,
+        studentList,
+        studentPreview,
+      }).toStrictEqual({
+        adminListPrograms: [program.slug, other.program.slug].toSorted(),
+        adminPreview: { code: "ok", message: "" },
+        adviserPreview: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        auditorGet: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        otherProgramGet: {
+          code: "FORBIDDEN",
+          message:
+            "Your adviser access covers only your assigned program and term.",
+        },
+        otherTermGet: {
+          code: "FORBIDDEN",
+          message:
+            "Your adviser access covers only your assigned program and term.",
+        },
+        ownGetProgram: program.slug,
+        ownListPrograms: [program.slug],
+        representativeList: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        revokedGet: {
+          code: "FORBIDDEN",
+          message:
+            "Your adviser access covers only your assigned program and term.",
+        },
+        revokedList: [],
+        studentGet: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        studentList: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        studentPreview: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+      });
+    });
+  });
+
+  it("keeps the global program hours target admin-owned and preserves locked cohort targets", async () => {
+    await withTestDatabase(async ({ db, run: execute }) => {
+      const { actor, institutionId } = await seedAdmin(db);
+
+      const { adviser, adviserActor, program } = await seedProgramAndAdviser(
+        db,
+        institutionId
+      );
+
+      const term = await run(
+        execute,
+        createTerm({
+          actor,
+          endsAt: "2027-12-18",
+          semester: "first",
+          startsAt: "2027-08-16",
+          state: "planned",
+        })
+      );
+
+      const termRow = await db.academicTerm.findUniqueOrThrow({
+        where: { slug: term.id },
+      });
+
+      await assignProgramAdviser(db, {
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        programId: program.id,
+        termId: termRow.id,
+      });
+
+      const adminGlobal = await run(
+        execute,
+        setProgramHoursTarget({
+          actor,
+          id: program.slug,
+          minutes: 300 * 60,
+        })
+      );
+
+      const adviserGlobal = await run(
+        execute,
+        outcomeOf(
+          setProgramHoursTarget({
+            actor: adviserActor,
+            id: program.slug,
+            minutes: 250 * 60,
+          })
+        )
+      );
+
+      await run(
+        execute,
+        setRequiredHours({
+          actor,
+          programId: program.slug,
+          requiredHours: 486,
+          termId: term.id,
+        })
+      );
+      await run(
+        execute,
+        setAdviserCohortSettings({
+          actor: adviserActor,
+          creditCeilingHours: 500,
+          overrideJustification: "BSIS IS 181 approved ceiling",
+          pefThresholdHours: 430,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+      await run(execute, lockCohortSettings({ actor, termId: term.id }));
+
+      const adviserPostLock = await run(
+        execute,
+        outcomeOf(
+          setProgramHoursTarget({
+            actor: adviserActor,
+            id: program.slug,
+            minutes: 200 * 60,
+          })
+        )
+      );
+
+      const adminPostLock = await run(
+        execute,
+        setProgramHoursTarget({
+          actor,
+          id: program.slug,
+          minutes: 360 * 60,
+        })
+      );
+
+      const setting = await run(
+        execute,
+        getCohortSettings({
+          actor,
+          programId: program.slug,
+          termId: term.id,
+        })
+      );
+
+      const programRow = await db.program.findUniqueOrThrow({
+        where: { id: program.id },
+      });
+
+      expect({
+        adminGlobalTargetMinutes: adminGlobal.ojtTargetMinutes,
+        adminPostLockTargetMinutes: adminPostLock.ojtTargetMinutes,
+        adviserGlobal,
+        adviserPostLock,
+        lockedSetting: {
+          creditCeilingHours: setting?.creditCeilingHours,
+          locked: setting?.lockedAt instanceof Date,
+          pefThresholdHours: setting?.pefThresholdHours,
+          requiredHours: setting?.requiredHours,
+        },
+        storedDefaultHours: programRow.requiredHoursDefault,
+      }).toStrictEqual({
+        adminGlobalTargetMinutes: 300 * 60,
+        adminPostLockTargetMinutes: 360 * 60,
+        adviserGlobal: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        adviserPostLock: {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        lockedSetting: {
+          creditCeilingHours: 500,
+          locked: true,
+          pefThresholdHours: 430,
+          requiredHours: 486,
+        },
+        storedDefaultHours: 360,
       });
     });
   });

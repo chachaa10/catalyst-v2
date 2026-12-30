@@ -276,13 +276,6 @@ export const readRequestDetailPage = async (input: {
 
   const resolution = result.value;
 
-  if (resolution.kind === "privacy") {
-    return {
-      kind: "redirect",
-      href: "/student/data-requests",
-    } satisfies RequestDetailReadResult;
-  }
-
   if (resolution.kind === "concern") {
     return {
       href: `/student/concerns/${encodeURIComponent(resolution.slug)}`,

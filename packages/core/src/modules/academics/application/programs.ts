@@ -2,7 +2,10 @@ import type { ProgramRow } from "@core/modules/academics/domain/academics";
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { academicsValidationError } from "./academics-errors";
+import {
+  academicsForbiddenError,
+  academicsValidationError,
+} from "./academics-errors";
 import { authorizeAcademics } from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
@@ -33,10 +36,14 @@ export const setProgramHoursTarget = Effect.fn(
   yield* authorizeAcademics({
     action: "update",
     actor: input.actor,
-    resource: "program_hours_target",
+    resource: "course",
     targetId: input.id,
     targetType: "program",
   });
+
+  if (input.actor.role !== "admin") {
+    return yield* academicsForbiddenError("action_not_allowed");
+  }
 
   if (!Number.isInteger(input.minutes) || input.minutes <= 0) {
     return yield* academicsValidationError("minutes_invalid");

@@ -78,7 +78,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
         page("/admin/students", "Students"),
         page("/admin/staff", "Staff accounts"),
         page("/admin/corrections", "Account corrections"),
-        page("/admin/permissions", "Permission matrix"),
       ],
     },
     {
@@ -88,7 +87,6 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       label: "Companies",
       pages: [
         page("/admin/companies", "Companies"),
-        page("/admin/memberships", "Memberships"),
         page("/admin/verification", "Verification assignments"),
       ],
     },
@@ -282,7 +280,6 @@ const utilitiesForRole: Record<RoleKey, readonly WorkPage[]> = {
   student: [
     page("/privacy", "Privacy statement"),
     page("/terms-and-conditions", "Terms and conditions"),
-    page("/student/data-requests", "Data requests"),
   ],
 };
 

@@ -1,6 +1,8 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import type {
+  MoaCoverageListRow,
   MoaCoverageRow,
+  MoaProposalListRow,
   MoaProposalRow,
   OvertimeAuthorizationRow,
   PlacementCreditSummary,
@@ -154,6 +156,12 @@ const mapCoverage = (row: MoaCoverageRow) => {
 
   return result;
 };
+
+const fullCoverageRows = (rows: readonly MoaCoverageListRow[]) =>
+  rows.filter((row): row is MoaCoverageRow => "notes" in row);
+
+const fullProposalRows = (rows: readonly MoaProposalListRow[]) =>
+  rows.filter((row): row is MoaProposalRow => "terms" in row);
 
 const mapHold = (row: PlacementHoldRow) => {
   const result: AdviserHoldView = {
@@ -491,10 +499,10 @@ export const loadAdviserWorkspace = async (input: {
 
   return {
     certificate: summaryResult.value.certificate,
-    coverages: coveragesResult.value.map(mapCoverage),
+    coverages: fullCoverageRows(coveragesResult.value).map(mapCoverage),
     error: null,
     holds: holdsResult.value.map(mapHold),
-    moaProposals: proposalsResult.value.map(mapMoaProposal),
+    moaProposals: fullProposalRows(proposalsResult.value).map(mapMoaProposal),
     overtime: overtimeResult.value.map(mapOvertime),
     requirements,
     summary,

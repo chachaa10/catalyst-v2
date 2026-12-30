@@ -5,7 +5,6 @@ import {
   declareReviewConflict,
   listReviewRequests,
   readCompanyManagerReviewDetail,
-  readCompanyManagerReviewEvidence,
   recruitmentReviewKindLabels,
 } from "@catalyst-v2/core/verification";
 import type {
@@ -144,13 +143,4 @@ export const decideReviewRequest = async (
 export const declareConflict = async ({ actor, caseId }: ReviewInput) =>
   await runOjt(
     declareReviewConflict({ actor, requestId: caseId }).pipe(Effect.as(null))
-  );
-
-export const readEvidenceFile = async ({
-  actor,
-  caseId,
-  documentId,
-}: ReviewInput & { documentId: string }) =>
-  await runOjt(
-    readCompanyManagerReviewEvidence({ actor, documentId, requestId: caseId })
   );

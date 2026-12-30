@@ -144,30 +144,73 @@ const hasActiveAdviserAssignment = async (
     termId: bigint | null;
   }
 ) => {
-  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
-    { OR: [{ programId: input.programId }, { programId: null }] },
-  ];
-
-  if (input.termId !== null) {
-    conditions.push({ termId: input.termId });
-  }
-
-  if (input.sectionId !== null) {
-    conditions.push({
-      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
-    });
+  if (input.termId === null) {
+    return false;
   }
 
   const row = await tx.adviserAssignment.findFirst({
     select: { id: true },
     where: {
+      adviser: { archivedAt: null, role: "adviser", status: "active" },
       adviserId: input.adviserId,
-      AND: conditions,
+      programId: input.programId,
+      revokedAt: null,
       status: "active",
+      term: { archivedAt: null },
+      termId: input.termId,
+      ...(input.sectionId === null
+        ? { sectionId: null }
+        : { OR: [{ sectionId: input.sectionId }, { sectionId: null }] }),
     },
   });
 
   return row !== null;
+};
+
+const activeAdviserPlacementWhere = async (
+  tx: TransactionClient,
+  adviserId: bigint
+) => {
+  const assignments = await tx.adviserAssignment.findMany({
+    select: { programId: true, sectionId: true, termId: true },
+    where: {
+      adviser: { archivedAt: null, role: "adviser", status: "active" },
+      adviserId,
+      programId: { not: null },
+      revokedAt: null,
+      status: "active",
+      term: { archivedAt: null },
+    },
+  });
+
+  const scopes = assignments.flatMap((assignment) => {
+    if (assignment.programId === null) {
+      return [];
+    }
+
+    const scope: Prisma.PlacementWhereInput = {
+      OR: [
+        { enrollment: { termId: assignment.termId } },
+        { section: { termId: assignment.termId } },
+      ],
+      programId: assignment.programId,
+    };
+
+    if (assignment.sectionId !== null) {
+      scope.sectionId = assignment.sectionId;
+    }
+
+    return [scope];
+  });
+
+  if (scopes.length === 0) {
+    return null;
+  }
+
+  return {
+    adviserId,
+    AND: [{ OR: scopes }],
+  };
 };
 
 const placementWeekNumber = (input: {
@@ -194,6 +237,7 @@ const assertAssignedAdviser = async (
   const actorId = actorBigInt(actor);
 
   if (
+    actor.role !== "adviser" ||
     actorId === null ||
     placement.adviserId === null ||
     placement.adviserId !== actorId
@@ -2336,12 +2380,30 @@ const getProgressFor = async (
 
   const actorId = actorBigInt(input.actor);
 
-  const scoped =
-    input.actor.role === "admin" ||
-    (actorId !== null && placement.adviserId === actorId) ||
-    placement.studentId === actorId;
+  if (actorId === null) {
+    return Result.succeed(null);
+  }
 
-  if (!scoped) {
+  if (input.actor.role === "student") {
+    if (placement.studentId !== actorId) {
+      return Result.succeed(null);
+    }
+  } else if (input.actor.role === "adviser") {
+    if (placement.adviserId !== actorId) {
+      return Result.succeed(null);
+    }
+
+    const assigned = await hasActiveAdviserAssignment(client, {
+      adviserId: actorId,
+      programId: placement.programId,
+      sectionId: placement.sectionId,
+      termId: placement.enrollment?.termId ?? null,
+    });
+
+    if (!assigned) {
+      return Result.succeed(null);
+    }
+  } else {
     return Result.succeed(null);
   }
 
@@ -2405,13 +2467,26 @@ const listNarrativesFor = async (
   ];
 
   if (input.actor.role === "adviser") {
-    if (actorId !== null) {
-      placementWhere.adviserId = actorId;
+    if (actorId === null) {
+      return Result.succeed([]);
     }
 
+    const scoped = await activeAdviserPlacementWhere(client, actorId);
+
+    if (scoped === null) {
+      return Result.succeed([]);
+    }
+
+    placementWhere.AND = [scoped];
     statuses.splice(0, statuses.length, "submitted", "under_review");
-  } else if (input.actor.role === "student" && actorId !== null) {
+  } else if (input.actor.role === "student") {
+    if (actorId === null) {
+      return Result.succeed([]);
+    }
+
     placementWhere.studentId = actorId;
+  } else {
+    return Result.succeed([]);
   }
 
   const rawRecords = await client.documentSubmission.findMany({
@@ -2628,10 +2703,26 @@ const listWarQueueFor = async (
   const actorId = actorBigInt(input.actor);
   const placementWhere: Prisma.PlacementWhereInput = {};
 
-  if (input.actor.role === "adviser" && actorId !== null) {
-    placementWhere.adviserId = actorId;
-  } else if (input.actor.role === "student" && actorId !== null) {
+  if (input.actor.role === "adviser") {
+    if (actorId === null) {
+      return Result.succeed([]);
+    }
+
+    const scoped = await activeAdviserPlacementWhere(client, actorId);
+
+    if (scoped === null) {
+      return Result.succeed([]);
+    }
+
+    placementWhere.AND = [scoped];
+  } else if (input.actor.role === "student") {
+    if (actorId === null) {
+      return Result.succeed([]);
+    }
+
     placementWhere.studentId = actorId;
+  } else {
+    return Result.succeed([]);
   }
 
   const rawRecords = await client.weeklyReport.findMany({

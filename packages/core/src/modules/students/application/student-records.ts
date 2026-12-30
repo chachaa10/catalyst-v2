@@ -1,7 +1,26 @@
 import { recordSensitiveRead } from "@core/modules/audit/audit.public";
-import type { EnrollmentStatus } from "@core/modules/students/domain/students";
+import {
+  queueStudentNotice,
+  queueTransactionalEmail,
+  studentNoticeTemplates,
+} from "@core/modules/notifications/notifications.public";
+import {
+  createCorrectionEmailVerification,
+  studentEmailChangeVerificationValue,
+} from "@core/modules/students/domain/correction-email";
+import { ProfileValidationError } from "@core/modules/students/domain/profile";
+import type { ProfileFieldErrorReason } from "@core/modules/students/domain/profile";
+import {
+  studentIdentityCorrectionFields,
+  studentIdentityCorrectionLabels,
+} from "@core/modules/students/domain/students";
+import type {
+  EnrollmentStatus,
+  StudentDetail,
+  StudentIdentityChange,
+} from "@core/modules/students/domain/students";
 import type { Actor } from "@core/shared/actor";
-import { Effect } from "effect";
+import { DateTime, Effect } from "effect";
 
 import { studentEnrollmentRuleError } from "./errors/enrollment-rule";
 import { graduationProblem } from "./graduation";
@@ -106,6 +125,9 @@ const sectionProblem = (
 
 export interface SaveStudentInput {
   actor: Actor;
+  baseUrl?: string | undefined;
+  correctionReason?: string | undefined;
+  correctionSource?: string | undefined;
   email: string;
   extensionName: string;
   firstName: string;
@@ -120,31 +142,97 @@ export interface SaveStudentInput {
   yearLevel: number;
 }
 
-export const saveStudent = Effect.fn("students.saveStudent")(
-  function* saveStudent(input: SaveStudentInput) {
-    const creating =
-      input.id === null || input.id === undefined || input.id.length === 0;
+const identityChangesFor = (
+  existing: StudentDetail,
+  input: SaveStudentInput
+) => {
+  const inputEmail = input.email.trim().toLowerCase();
 
-    yield* authorizeStudent({
-      action: creating ? "create" : "update",
-      actor: input.actor,
-      resource: "student",
-      targetId: input.id ?? null,
-      targetType: "student",
-    });
+  const next = {
+    email:
+      inputEmail.length === 0
+        ? existing.email.trim().toLowerCase()
+        : inputEmail,
+    extensionName: input.extensionName.trim(),
+    givenName: input.firstName.trim(),
+    middleName: input.middleName.trim(),
+    studentId: input.studentId.trim(),
+    surname: input.surname.trim(),
+  };
 
-    const fieldErrors = validateStudentFieldReasons(input);
-    const [firstError] = fieldErrors;
+  const previous = {
+    email: existing.email.trim().toLowerCase(),
+    extensionName: existing.extensionName.trim(),
+    givenName: existing.firstName.trim(),
+    middleName: existing.middleName.trim(),
+    studentId: existing.studentId.trim(),
+    surname: existing.surname.trim(),
+  };
 
-    if (firstError !== undefined) {
-      return yield* studentValidationError(firstError);
+  return studentIdentityCorrectionFields.flatMap((field) =>
+    previous[field] === next[field]
+      ? []
+      : [
+          {
+            field,
+            from: previous[field],
+            label: studentIdentityCorrectionLabels[field],
+            to: next[field],
+          },
+        ]
+  );
+};
+
+const correctionMetadataErrors = (input: SaveStudentInput) => {
+  const fieldErrors: Record<string, ProfileFieldErrorReason> = {};
+  const source = (input.correctionSource ?? "").trim();
+  const reason = (input.correctionReason ?? "").trim();
+
+  if (source.length === 0) {
+    fieldErrors["source"] = "enter_the_source";
+  } else if (source.length > 200) {
+    fieldErrors["source"] = "keep_source_to_200_characters_or_fewer";
+  }
+
+  if (reason.length === 0) {
+    fieldErrors["reason"] = "enter_the_reason";
+  } else if (reason.length > 1000) {
+    fieldErrors["reason"] = "keep_reason_to_1000_characters_or_fewer";
+  }
+
+  return fieldErrors;
+};
+
+const isCreatingStudent = (id: SaveStudentInput["id"]) =>
+  id === null || id === undefined || id.length === 0;
+
+const existingStudentFor = Effect.fn("students.existingStudentFor")(
+  function* existingStudentFor(input: SaveStudentInput) {
+    if (isCreatingStudent(input.id)) {
+      return null;
     }
 
     const repository = yield* StudentsRepository;
-    const status = input.status ?? "enrolled";
 
+    const existing = yield* repository.getStudent(
+      input.id ?? "",
+      viewerOf(input.actor)
+    );
+
+    if (existing === null || existing.userId === null) {
+      return yield* studentNotFoundError("student_not_found");
+    }
+
+    return { student: existing, userId: existing.userId };
+  }
+);
+
+const resolveStudentTargets = Effect.fn("students.resolveStudentTargets")(
+  function* resolveStudentTargets(input: SaveStudentInput) {
+    const repository = yield* StudentsRepository;
+    const status = input.status ?? "enrolled";
     const options = yield* repository.listOptions;
-    const program = options.programs.find((row) => row.id === input.programId);
+    const program = options.programs.find((p) => p.id === input.programId);
 
     if (!program) {
       return yield* studentValidationError(
@@ -188,37 +276,187 @@ export const saveStudent = Effect.fn("students.saveStudent")(
       }
     }
 
+    return { email, program, sectionCourse, status };
+  }
+);
+
+const prepareStudentCorrection = Effect.fn("students.prepareStudentCorrection")(
+  function* prepareStudentCorrection(input: {
+    email: string;
+    existingUserId: string | null;
+    identityChanges: readonly StudentIdentityChange[];
+    reason: string;
+    source: string;
+  }) {
+    if (input.identityChanges.length === 0) {
+      return { correction: undefined, issued: null };
+    }
+
+    const emailChanged = input.identityChanges.some(
+      (change) => change.field === "email"
+    );
+
+    const now = yield* DateTime.nowAsDate;
+
+    const issued =
+      emailChanged && input.existingUserId !== null
+        ? createCorrectionEmailVerification({
+            email: input.email,
+            now,
+            requestId: studentEmailChangeVerificationValue({
+              email: input.email,
+              userId: input.existingUserId,
+            }),
+          })
+        : null;
+
+    return {
+      correction: {
+        changes: input.identityChanges,
+        emailVerification: issued?.record,
+        reason: input.reason,
+        source: input.source,
+      },
+      issued,
+    };
+  }
+);
+
+const queueStudentCorrectionNotice = (input: {
+  correction: { reason: string; source: string };
+  email: string;
+  existingEmail: string;
+  existingId: string;
+  identityChanges: readonly StudentIdentityChange[];
+  userId: string;
+}) =>
+  queueStudentNotice({
+    recipient: {
+      email: input.email.length > 0 ? input.email : input.existingEmail,
+      userId: input.userId,
+    },
+    relatedId: input.existingId,
+    relatedType: "user",
+    template: studentNoticeTemplates.schoolRecordCorrection,
+    variables: {
+      fields: input.identityChanges.map((change) => change.label).join(", "),
+      reason: input.correction.reason,
+      source: input.correction.source,
+    },
+  }).pipe(
+    Effect.mapError((cause) =>
+      studentDatabaseError("could_not_save_the_student", cause)
+    )
+  );
+
+const queueStudentEmailVerification = (input: {
+  baseUrl: string | undefined;
+  email: string;
+  token: string;
+  userId: string;
+}) => {
+  const origin = (input.baseUrl ?? "").trim().replace(/\/+$/u, "");
+  const link = `${origin}/verify-email?token=${encodeURIComponent(input.token)}`;
+
+  return queueTransactionalEmail({
+    subject: "Verify your new email address",
+    subjectType: "authentication",
+    text: [
+      "The school corrected your Catalyst account email address.",
+      `Open this link to prove you own ${input.email}:`,
+      link,
+      "This link opens once and expires after 24 hours.",
+    ].join("\n\n"),
+    to: input.email,
+    userId: input.userId,
+  }).pipe(
+    Effect.mapError((cause) =>
+      studentDatabaseError("could_not_save_the_student", cause)
+    )
+  );
+};
+
+export const saveStudent = Effect.fn("students.saveStudent")(
+  function* saveStudent(input: SaveStudentInput) {
+    const creating = isCreatingStudent(input.id);
+
+    yield* authorizeStudent({
+      action: creating ? "create" : "update",
+      actor: input.actor,
+      resource: "student",
+      targetId: input.id ?? null,
+      targetType: "student",
+    });
+
+    const [firstError] = validateStudentFieldReasons(input);
+
+    if (firstError !== undefined) {
+      return yield* studentValidationError(firstError);
+    }
+
+    const existingState = yield* existingStudentFor(input);
+    const existingStudent = existingState?.student ?? null;
+    const existingUserId = existingState?.userId ?? null;
+
+    const identityChanges =
+      existingStudent === null
+        ? []
+        : identityChangesFor(existingStudent, input);
+
+    if (identityChanges.length > 0) {
+      const correctionErrors = correctionMetadataErrors(input);
+
+      if (Object.keys(correctionErrors).length > 0) {
+        return yield* new ProfileValidationError({
+          fieldErrors: correctionErrors,
+          transient: false,
+        });
+      }
+    }
+
+    const targets = yield* resolveStudentTargets(input);
+    const repository = yield* StudentsRepository;
+
     return yield* inStudentTransaction(
       "could_not_save_the_student",
       Effect.gen(function* saveStudentTransaction() {
-        if (status === "graduated") {
-          const graduationError = yield* graduationProblem({
+        if (targets.status === "graduated") {
+          const graduation = yield* graduationProblem({
             profileId: input.id ?? null,
-            programId: program.id,
-            termId: sectionCourse.termId,
+            programId: targets.program.id,
+            termId: targets.sectionCourse.termId,
             date: input.graduationDate ?? "",
           });
 
-          if (graduationError !== null) {
-            return yield* studentEnrollmentRuleError(graduationError);
+          if (graduation !== null) {
+            return yield* studentEnrollmentRuleError(graduation);
           }
         }
+
+        const prepared = yield* prepareStudentCorrection({
+          email: targets.email,
+          existingUserId,
+          identityChanges,
+          reason: (input.correctionReason ?? "").trim(),
+          source: (input.correctionSource ?? "").trim(),
+        });
 
         const outcome = yield* repository.saveStudent({
           graduationDate: input.graduationDate,
           actorId: input.actor.userId,
           actorRole: input.actor.role,
-          email,
+          email: targets.email,
           extensionName: input.extensionName,
           firstName: input.firstName,
           id: input.id ?? null,
+          identityCorrection: prepared.correction,
           middleName: input.middleName,
-          programId: program.id,
-          sectionCourseId: sectionCourse.id,
-          status,
+          programId: targets.program.id,
+          sectionCourseId: targets.sectionCourse.id,
+          status: targets.status,
           studentId: input.studentId.trim(),
           surname: input.surname,
-          termId: sectionCourse.termId,
+          termId: targets.sectionCourse.termId,
           yearLevel: input.yearLevel,
         });
 
@@ -226,6 +464,30 @@ export const saveStudent = Effect.fn("students.saveStudent")(
           outcome.auditEvents,
           "could_not_save_the_student"
         );
+
+        if (
+          prepared.correction !== undefined &&
+          existingStudent !== null &&
+          existingUserId !== null
+        ) {
+          yield* queueStudentCorrectionNotice({
+            correction: prepared.correction,
+            email: targets.email,
+            existingEmail: existingStudent.email,
+            existingId: existingStudent.id,
+            identityChanges,
+            userId: existingUserId,
+          });
+        }
+
+        if (prepared.issued !== null && existingUserId !== null) {
+          yield* queueStudentEmailVerification({
+            baseUrl: input.baseUrl,
+            email: targets.email,
+            token: prepared.issued.verification.token,
+            userId: existingUserId,
+          });
+        }
 
         return { id: outcome.id };
       })

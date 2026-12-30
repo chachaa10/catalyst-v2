@@ -42,7 +42,7 @@ The [placement tests](../../apps/web/test/integration/deployment-work-records.in
 
 ## Cross-role verification backlog
 
-Check first-login OTP, one-time birthday and gender entry and external deployment counts. Remove remaining dedicated privacy request links and actions. Verify important notices attempt email even when routine email is disabled.
+Check first-login OTP, one-time birthday and gender entry and external deployment counts. Dedicated privacy request routes, links and actions are retired and must stay absent. Verify important notices attempt email even when routine email is disabled.
 
 ## Account verification
 

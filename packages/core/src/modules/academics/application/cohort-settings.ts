@@ -4,6 +4,7 @@ import type { Actor } from "@core/shared/actor";
 import { mapTransactionFailure } from "@core/shared/transaction";
 import { Context, Effect, Result } from "effect";
 
+import { academicsForbiddenError } from "./academics-errors";
 import { authorizeAcademics } from "./authorize";
 import {
   cohortDatabaseError,
@@ -11,6 +12,7 @@ import {
   validateCohortHours,
 } from "./errors/cohort-errors";
 import type { CohortError } from "./errors/cohort-errors";
+import { AcademicsRepository } from "./ports/academics-repository";
 import type { AuditOutcome } from "./ports/academics-repository";
 
 export interface CohortSettingRecord {
@@ -286,6 +288,16 @@ export const validateCohortSchedule: (input: {
     : Result.fail(cohortValidationError(issues));
 };
 
+const forbidNonCohortRole = Effect.fn("academics.forbidNonCohortRole")(
+  function* forbidNonCohortRole(actor: Actor) {
+    if (actor.role !== "admin" && actor.role !== "adviser") {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    return true;
+  }
+);
+
 export const getCohortSettings = Effect.fn("academics.getCohortSettings")(
   function* getCohortSettings(input: {
     actor: Actor;
@@ -299,12 +311,36 @@ export const getCohortSettings = Effect.fn("academics.getCohortSettings")(
       targetId: input.termId,
       targetType: "academic_term",
     });
+    yield* forbidNonCohortRole(input.actor);
     const repository = yield* CohortSettingsRepository;
 
-    return yield* repository.getCohortSettings({
+    const setting = yield* repository.getCohortSettings({
       programId: input.programId,
       termId: input.termId,
     });
+
+    if (input.actor.role === "admin") {
+      return setting;
+    }
+
+    const academicsRepository = yield* AcademicsRepository;
+
+    const scope = yield* academicsRepository.adviserScopeFor(
+      input.actor.userId
+    );
+
+    const programCode = setting === null ? input.programId : setting.programId;
+    const termCode = setting === null ? input.termId : setting.termId;
+
+    const allowed = scope.some(
+      (key) => key.programCode === programCode && key.termCode === termCode
+    );
+
+    if (!allowed) {
+      return yield* academicsForbiddenError("adviser_scope_denied");
+    }
+
+    return setting;
   }
 );
 
@@ -317,9 +353,30 @@ export const listCohortSettings = Effect.fn("academics.listCohortSettings")(
       targetId: input.termId,
       targetType: "academic_term",
     });
+    yield* forbidNonCohortRole(input.actor);
     const repository = yield* CohortSettingsRepository;
 
-    return yield* repository.listCohortSettings({ termId: input.termId });
+    const settings = yield* repository.listCohortSettings({
+      termId: input.termId,
+    });
+
+    if (input.actor.role === "admin") {
+      return settings;
+    }
+
+    const academicsRepository = yield* AcademicsRepository;
+
+    const scope = yield* academicsRepository.adviserScopeFor(
+      input.actor.userId
+    );
+
+    const allowed = new Set(
+      scope.map((key) => `${key.programCode}::${key.termCode}`)
+    );
+
+    return settings.filter((setting) =>
+      allowed.has(`${setting.programId}::${setting.termId}`)
+    );
   }
 );
 

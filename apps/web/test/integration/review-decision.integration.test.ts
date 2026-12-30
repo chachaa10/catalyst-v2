@@ -5,7 +5,6 @@ import {
   decideReviewRequestSchema,
   missingRevisionMessage,
   readCompanyManagerReviewDetail,
-  readCompanyManagerReviewEvidence,
   submitVerification,
   updateVerification,
   recruitmentDecisionSchema,
@@ -190,7 +189,7 @@ describe("decideReviewRequest through the verification facade", () => {
     await closeTestDatabase();
   });
 
-  it("requires a live assignment for detail and clean evidence", async () => {
+  it("requires a live assignment for review detail", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const admin = await seedAdmin(db);
 
@@ -199,11 +198,6 @@ describe("decideReviewRequest through the verification facade", () => {
         admin
       );
 
-      const documentId = "review-registration-file";
-      await db.file.update({
-        where: { slug: documentId },
-        data: { scanStatus: "clean" },
-      });
       await run(
         submitVerification({
           reference: requestId,
@@ -222,25 +216,13 @@ describe("decideReviewRequest through the verification facade", () => {
       );
       const detail = readCompanyManagerReviewDetail({ actor, requestId });
 
-      const evidence = readCompanyManagerReviewEvidence({
-        actor,
-        requestId,
-        documentId,
-      });
-
       await expect(run(outcomeOf(detail))).resolves.toMatchObject({
-        code: "NOT_FOUND",
-      });
-      await expect(run(outcomeOf(evidence))).resolves.toMatchObject({
         code: "NOT_FOUND",
       });
       await run(
         updateVerification(actor, { reference: requestId, action: "claim" })
       );
       await expect(run(outcomeOf(detail))).resolves.toMatchObject({
-        code: "ok",
-      });
-      await expect(run(outcomeOf(evidence))).resolves.toMatchObject({
         code: "ok",
       });
     });

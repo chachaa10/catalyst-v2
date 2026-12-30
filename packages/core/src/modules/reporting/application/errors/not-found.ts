@@ -2,7 +2,6 @@ import { Data } from "effect";
 
 export type ReportingNotFoundReason =
   | "archived_record_not_found"
-  | "data_request_not_found"
   | "report_not_found"
   | "student_record_not_found";
 

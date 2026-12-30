@@ -59,45 +59,66 @@ export type ReportResult =
       updatedAt: string | null;
     };
 
-const companyReportSlugs = new Set<string>([
-  "company-engagement",
-  "student-progress",
-]);
+const reportSlugsByRole: Record<Actor["role"], readonly string[]> = {
+  admin: ["admin-global"],
+  adviser: ["student-progress", "adviser-workload"],
+  auditor: [],
+  company_representative: ["company-engagement"],
+  student: [],
+};
+
+const allowedSlugsFor = (actor: Actor) => reportSlugsByRole[actor.role];
 
 const scopedReportFilter = (
   actor: Actor,
   filter: ReportFilter,
   slug: string
 ) => {
-  if (actor.role !== "company_representative") {
-    return filter;
-  }
-
-  if (
-    actor.scopeType !== "company" ||
-    actor.scopeId === null ||
-    actor.scopeId === ""
-  ) {
+  if (!allowedSlugsFor(actor).includes(slug)) {
     return null;
   }
 
-  if (!companyReportSlugs.has(slug)) {
-    return null;
+  if (actor.role === "company_representative") {
+    if (
+      actor.scopeType !== "company" ||
+      actor.scopeId === null ||
+      actor.scopeId === ""
+    ) {
+      return null;
+    }
+
+    return {
+      ...filter,
+      companyId: actor.scopeId,
+      internalOnly: true,
+    } satisfies ReportFilter;
   }
 
-  return {
-    ...filter,
-    companyId: actor.scopeId,
-    internalOnly: true,
-  } satisfies ReportFilter;
+  if (actor.role === "adviser") {
+    return {
+      ...filter,
+      adviserId: actor.userId,
+    } satisfies ReportFilter;
+  }
+
+  return filter;
 };
 
 const guardRead = (input: {
   action: "export" | "read";
   actor: Actor;
   slug: string;
-}) =>
-  input.actor.role === "company_representative" && input.action === "export"
+}) => {
+  const allowed =
+    input.slug === "hub"
+      ? allowedSlugsFor(input.actor).length > 0
+      : allowedSlugsFor(input.actor).includes(input.slug);
+
+  if (!allowed) {
+    return Effect.fail(reportingForbiddenError("action_not_allowed"));
+  }
+
+  return input.action === "export" && input.actor.role !== "adviser"
     ? Effect.fail(reportingForbiddenError("action_not_allowed"))
     : authorizeReporting({
         action: input.action,
@@ -106,6 +127,7 @@ const guardRead = (input: {
         targetId: input.slug,
         targetType: "report",
       });
+};
 
 export const readReport = Effect.fn("reporting.readReport")(
   function* readReport(input: {
@@ -207,12 +229,11 @@ export const listReportSummaries = Effect.fn("reporting.listReportSummaries")(
     });
     const summaries: ReportSummary[] = [];
 
-    const definitions =
-      input.actor.role === "company_representative"
-        ? reportDefinitions.filter((definition) =>
-            companyReportSlugs.has(definition.slug)
-          )
-        : reportDefinitions;
+    const allowedSlugs = allowedSlugsFor(input.actor);
+
+    const definitions = reportDefinitions.filter((definition) =>
+      allowedSlugs.includes(definition.slug)
+    );
 
     for (const definition of definitions) {
       const result = yield* readReport({

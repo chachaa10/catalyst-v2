@@ -76,7 +76,7 @@ Counts cover each role group in [SvelteKit routes](apps/web/src/routes). Pages c
 
 - **Present:** The [home loader](apps/web/src/routes/(company-manager)/company-manager/+page.server.ts) summarizes open requests. The [server bridge](apps/web/src/lib/server/ojt/company-manager.server.ts) and [verification module](packages/core/src/modules/verification) expose queue, claim, assignment, evidence and decision operations.
 - **Missing:** Review workspace, durable assignment and automatic release, combined registration decisions, company directory, evidence configuration, renewals, takedowns, suspension, reinstatement, analytics, messages and activity history.
-- **Permission mismatch:** [Role defaults](packages/core/src/modules/identity/domain/permissions.ts) grant document downloads and MOA decisions. The [evidence reader](packages/core/src/modules/verification/application/auditor-review-reads.ts) checks download permission. The approved plan allows previews only and assigns MOA decisions to the OJT Adviser. Verify enforcement at file delivery and decision endpoints.
+- **Permissions:** Role defaults are system-managed. Auditor permissions are preview-only for evidence and read-only for MOA status: no document download or MOA decision grants. Shared MOA directory reads are denied, and [file access tests](apps/web/test/integration/file-access.integration.test.ts) and [MOA status tests](apps/web/test/integration/deployment-work-records.integration.test.ts) enforce the boundary.
 
 ### OJT Adviser
 
@@ -90,8 +90,8 @@ Counts cover each role group in [SvelteKit routes](apps/web/src/routes). Pages c
 
 [Plan](docs/plans/admin-portal.md) · [WBS](docs/plans/admin-portal-wbs.md) · [Gaps](docs/plans/admin-portal-open-gaps.md) · [Routes](apps/web/src/routes/(admin)/admin)
 
-- **Present:** Student records and import, staff invitations and access, terms, courses, sections, companies, memberships, verification assignments, placements, permissions, reports, audit history, archive, data requests and account settings. Seven browser specs have an `admin` filename prefix.
-- **Authority mismatch:** The [placement action](apps/web/src/routes/(admin)/admin/placements/[id]/+page.server.ts) calls `endPlacement`. Exclude this action from release one. Verify [staff deactivation](apps/web/src/routes/(admin)/admin/staff/+page.server.ts) protects the last active Auditor and releases unfinished assignments. Check [verification assignment](apps/web/src/routes/(admin)/admin/verification/[id]/+page.server.ts) against shared queue rules.
+- **Present:** Student records and import, staff invitations and access, terms, courses, sections, companies, announcements, account corrections, verification reassignment, audit history, archive, System Health and account settings. Role permissions are system-managed with no permission management screen. Admin membership decisions, privacy request routes, dedicated Admin reports and individual placement actions are absent. Seven browser specs have an `admin` filename prefix.
+- **Authority checks:** [Staff deactivation](apps/web/src/routes/(admin)/admin/staff/+page.server.ts) protects the last active Auditor and releases unfinished assignments. Admin representative deactivation and reactivation are denied; [vacancy tests](apps/web/test/integration/representative-vacancy.integration.test.ts) exercise the Auditor-owned transfer path. [Verification reassignment](apps/web/src/routes/(admin)/admin/verification/+page.server.ts) shows only company name, assigned Auditor and review status.
 
 ## Cross-portal priorities
 

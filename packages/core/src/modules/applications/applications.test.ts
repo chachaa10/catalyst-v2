@@ -14,10 +14,7 @@ import {
   DenialAuditWriter,
   IdentityRepository,
 } from "@core/modules/identity/identity.public";
-import type {
-  IdentityRepositoryContract,
-  PermissionGrantRow,
-} from "@core/modules/identity/identity.public";
+import type { IdentityRepositoryContract } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { DatabaseService } from "@core/shared/database";
 import { TransactionService } from "@core/shared/transaction";
@@ -38,8 +35,8 @@ const activeTransaction = TransactionService.of({
 const databaseService = DatabaseService.of({ db: fakeDatabase });
 
 const actor: Actor = {
-  assignmentId: "admin-1",
-  role: "admin",
+  assignmentId: "student-1",
+  role: "student",
   scopeId: "institution-1",
   scopeType: "institution",
   userId: "7",
@@ -92,34 +89,20 @@ const unusedIdentity = {
   getStaffAccount: () => Effect.die("unexpected staff account"),
   hasPendingInvitation: () => Effect.die("unexpected invitation lookup"),
   hasUserWithEmail: () => Effect.die("unexpected email lookup"),
-  listGrants: Effect.die("unexpected grant list"),
   listStaff: () => Effect.die("unexpected staff list"),
-  publishGrants: () => Effect.die("unexpected grant publish"),
   readMfaEnrollmentSetup: () => Effect.die("unexpected mfa read"),
   recordDeploymentAudit: () => Effect.die("unexpected deployment audit"),
   replaceRecoveryCredential: () => Effect.die("unexpected recovery replace"),
   revokeAccountSession: () => Effect.die("unexpected session revoke"),
   revokeOtherAccountSessions: () => Effect.die("unexpected sessions revoke"),
-  saveGrants: () => Effect.die("unexpected grant save"),
   setAccountActive: () => Effect.die("unexpected account state"),
   storeMfaEnrollmentSetup: () => Effect.die("unexpected mfa store"),
   storeRecoveryChallenge: () => Effect.die("unexpected recovery store"),
   updateDisplayName: () => Effect.die("unexpected display name"),
   userExists: () => Effect.die("unexpected user existence"),
-} satisfies Omit<IdentityRepositoryContract, "grantsForRole">;
-
-const identityRepository = {
-  ...unusedIdentity,
-  grantsForRole: (role: Actor["role"]) =>
-    Effect.succeed([
-      {
-        action: "read",
-        allowed: true,
-        resource: "application",
-        role,
-      } satisfies PermissionGrantRow,
-    ]),
 } satisfies IdentityRepositoryContract;
+
+const identityRepository = unusedIdentity;
 
 const unusedReviewPort = {
   addInterview: () => Effect.die("unexpected interview"),

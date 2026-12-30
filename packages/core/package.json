@@ -26,7 +26,6 @@
     "./ojt-records/contract": "./src/modules/ojt-records/ojt-records.contract.ts",
     "./reporting": "./src/modules/reporting/reporting.public.ts",
     "./requests": "./src/modules/requests/requests.public.ts",
-    "./reporting/contract": "./src/modules/reporting/reporting.contract.ts",
     "./students": "./src/modules/students/students.public.ts",
     "./students/contract": "./src/modules/students/students.contract.ts",
     "./verification": "./src/modules/verification/verification.public.ts",

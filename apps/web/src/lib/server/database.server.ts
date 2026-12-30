@@ -76,7 +76,6 @@ const databaseKeys = [
   "offer",
   "overtimeAuthorization",
   "offerExtensionRequest",
-  "permissionGrant",
   "placement",
   "placementChangeRequest",
   "placementHold",

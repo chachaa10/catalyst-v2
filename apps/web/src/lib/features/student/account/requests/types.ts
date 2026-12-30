@@ -1,4 +1,4 @@
-export type NewRequestType = "concern" | "correction" | "placement" | "privacy";
+export type NewRequestType = "concern" | "correction" | "placement";
 
 export type RequestActionIntent =
   | "announcement_inquiry"

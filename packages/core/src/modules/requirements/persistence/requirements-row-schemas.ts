@@ -288,3 +288,11 @@ export const discardFileRowSchema = Schema.Struct({
   id: Schema.BigInt,
   uploadedById: Schema.BigInt,
 });
+
+export const requirementAdviserScopeSchema = Schema.Struct({
+  programId: Schema.NullOr(Schema.BigInt),
+  section: Schema.NullOr(Schema.Struct({ programId: Schema.BigInt })),
+  sectionId: Schema.NullOr(Schema.BigInt),
+  termId: Schema.BigInt,
+  yearLevel: Schema.NullOr(Schema.Finite),
+});

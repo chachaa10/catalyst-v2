@@ -201,10 +201,98 @@ export const checkStoredFileAccess = Effect.fn(
   const repository = yield* DocumentsRepository;
   const access = yield* repository.resolveAccessByStorageKey(input);
 
-  return access === null ? null : access.allowed;
+  return (
+    access !== null &&
+    access.allowed &&
+    access.file !== null &&
+    canDownloadFile(access.file.scanStatus)
+  );
 });
 
 export type StoredFileDownloadAccess = "allow" | "not_found" | "unavailable";
+
+const verificationEvidenceOf = (storageKey: string) =>
+  Effect.gen(function* verificationEvidenceOfEffect() {
+    const repository = yield* DocumentsRepository;
+
+    return yield* repository.isVerificationEvidence(storageKey).pipe(
+      Effect.match({
+        onFailure: () => null,
+        onSuccess: (isEvidence) => isEvidence,
+      })
+    );
+  });
+
+const publicLogoOf = (storageKey: string) =>
+  Effect.gen(function* publicLogoOfEffect() {
+    const repository = yield* DocumentsRepository;
+
+    return yield* repository.isPublicCompanyLogo(storageKey).pipe(
+      Effect.match({
+        onFailure: () => null,
+        onSuccess: (isLogo) => isLogo,
+      })
+    );
+  });
+
+const authorizeUnboundDownload = (storageKey: string) =>
+  Effect.gen(function* authorizeUnboundDownloadEffect() {
+    const publicLogo = yield* publicLogoOf(storageKey);
+
+    if (publicLogo === null) {
+      return "unavailable" satisfies StoredFileDownloadAccess;
+    }
+
+    if (!publicLogo) {
+      return "not_found" satisfies StoredFileDownloadAccess;
+    }
+
+    const evidence = yield* verificationEvidenceOf(storageKey);
+
+    if (evidence === null) {
+      return "unavailable" satisfies StoredFileDownloadAccess;
+    }
+
+    return evidence
+      ? ("not_found" satisfies StoredFileDownloadAccess)
+      : ("allow" satisfies StoredFileDownloadAccess);
+  });
+
+const authorizeBoundDownload = (input: {
+  actor: Actor;
+  grantRole: string;
+  storageKey: string;
+}) =>
+  Effect.gen(function* authorizeBoundDownloadEffect() {
+    const access = yield* checkStoredFileAccess({
+      actor: input.actor,
+      storageKey: input.storageKey,
+    }).pipe(
+      Effect.match({
+        onFailure: () => "unavailable" as const,
+        onSuccess: (allowed) =>
+          allowed ? ("allow" as const) : ("not_found" as const),
+      })
+    );
+
+    if (access !== "allow") {
+      return access;
+    }
+
+    if (input.grantRole !== "auditor") {
+      return "allow" satisfies StoredFileDownloadAccess;
+    }
+
+    const evidence = yield* verificationEvidenceOf(input.storageKey);
+
+    if (evidence === null) {
+      return "unavailable" satisfies StoredFileDownloadAccess;
+    }
+
+    return evidence
+      ? ("not_found" satisfies StoredFileDownloadAccess)
+      : ("allow" satisfies StoredFileDownloadAccess);
+  });
 
 export const authorizeStoredFileDownload = Effect.fn(
   "documents.authorizeStoredFileDownload"
@@ -214,49 +302,24 @@ export const authorizeStoredFileDownload = Effect.fn(
   grantUserId: string | undefined;
   storageKey: string;
 }) {
-  if (input.grantUserId !== undefined) {
-    if (input.actor === null) {
-      return "not_found" satisfies StoredFileDownloadAccess;
-    }
-
-    const access = yield* checkStoredFileAccess({
-      actor: input.actor,
-      storageKey: input.storageKey,
-    }).pipe(
-      Effect.match({
-        onFailure: () => "unavailable" as const,
-        onSuccess: (allowed) =>
-          allowed === false ? ("not_found" as const) : ("allow" as const),
-      })
-    );
-
-    if (access !== "allow") {
-      return access;
-    }
+  if (input.grantUserId === undefined) {
+    return yield* authorizeUnboundDownload(input.storageKey);
   }
 
-  if (input.grantRole === "auditor" || input.grantUserId === undefined) {
-    const repository = yield* DocumentsRepository;
-
-    const evidence = yield* repository
-      .isVerificationEvidence(input.storageKey)
-      .pipe(
-        Effect.match({
-          onFailure: () => null,
-          onSuccess: (isEvidence) => isEvidence,
-        })
-      );
-
-    if (evidence === null) {
-      return "unavailable" satisfies StoredFileDownloadAccess;
-    }
-
-    if (evidence) {
-      return "not_found" satisfies StoredFileDownloadAccess;
-    }
+  if (
+    input.actor === null ||
+    input.grantRole === undefined ||
+    input.grantRole.length === 0 ||
+    input.actor.role !== input.grantRole
+  ) {
+    return "not_found" satisfies StoredFileDownloadAccess;
   }
 
-  return "allow" satisfies StoredFileDownloadAccess;
+  return yield* authorizeBoundDownload({
+    actor: input.actor,
+    grantRole: input.grantRole,
+    storageKey: input.storageKey,
+  });
 });
 
 export const openPrivateFile = Effect.fn("documents.openPrivateFile")(
@@ -338,6 +401,21 @@ export const storeCompanyLogo = Effect.fn("documents.storeCompanyLogo")(
       targetType: "document",
     });
 
+    if (input.actor.role !== "company_representative") {
+      return yield* documentForbiddenError("upload_scope");
+    }
+
+    const repository = yield* DocumentsRepository;
+
+    const allowed = yield* repository.canUploadCompanyLogo({
+      actor: input.actor,
+      companyId: input.companyId,
+    });
+
+    if (!allowed) {
+      return yield* documentForbiddenError("upload_scope");
+    }
+
     const detected = detectFileType(input.bytes);
 
     if (
@@ -371,11 +449,10 @@ export const storeCompanyLogo = Effect.fn("documents.storeCompanyLogo")(
       key: storageKey,
     });
 
-    const repository = yield* DocumentsRepository;
-
     return yield* repository
       .createCompanyLogoFile({
         actorId: input.actor.userId,
+        companyId: input.companyId,
         fileName,
         mimeType: input.mimeType,
         sizeBytes: input.sizeBytes,

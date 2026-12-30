@@ -30,13 +30,9 @@ export type { Role, ScopeType } from "@core/shared/roles";
 
 export { roles, scopeTypes } from "@core/shared/roles";
 
-export type { AuthorizeInput, Can, RecordScope } from "./application/authorize";
+export type { AuthorizeInput, RecordScope } from "./application/authorize";
 
-export {
-  authorize,
-  getActorGrants,
-  grantsForActor,
-} from "./application/authorize";
+export { authorize } from "./application/authorize";
 
 export type { AssignRoleInput } from "./application/assign-role";
 
@@ -70,28 +66,17 @@ export {
   wordsIn,
 } from "./domain/terms-policy";
 
-export {
-  listPermissionMatrix,
-  savePermissionGroup,
-  savePermissionMatrix,
-} from "./application/permission-matrix";
-
 export type {
   PermissionAction,
   PermissionGrant,
-  PermissionGrantRow,
   PermissionResource,
 } from "./domain/permissions";
 
 export {
-  allGrantKeys,
-  blocksAdminLockout,
   defaultGrantsFor,
   grantKey,
-  grantKeysForResource,
   isPermissionAction,
   isPermissionResource,
-  lockoutCriticalGrants,
   permissionActions,
   permissionResources,
 } from "./domain/permissions";
@@ -140,9 +125,7 @@ export {
   assignRoleSchema,
   deactivateAccountSchema,
   inviteStaffSchema,
-  permissionGrantSchema,
   roleSchema,
-  savePermissionMatrixSchema,
   scopeTypeSchema,
   staffRoleSchema,
   termsAcknowledgementSchema,
@@ -153,7 +136,6 @@ export type {
   AssignRolePayload,
   DeactivateAccountPayload,
   InviteStaffPayload,
-  SavePermissionMatrixPayload,
   TermsAcknowledgementPayload,
 } from "./identity.contract";
 
@@ -173,13 +155,6 @@ export {
 } from "./application/security-account";
 
 export { AdviserDeactivationGuard } from "./application/ports/adviser-deactivation-guard";
-
-export { RepresentativeDeactivationContinuity } from "./application/ports/representative-deactivation-continuity";
-
-export type {
-  RepresentativeDeactivationContinuityContract,
-  RepresentativeVacancyOutcome,
-} from "./application/ports/representative-deactivation-continuity";
 
 export type { AdviserDeactivationGuardContract } from "./application/ports/adviser-deactivation-guard";
 

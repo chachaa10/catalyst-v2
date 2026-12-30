@@ -1,6 +1,5 @@
 import { isDatabaseIdentityFailure } from "@core/shared/errors";
 
-import { ReportingConflictError } from "./errors/conflict";
 import {
   ReportingDatabaseError,
   reportingDatabaseError,
@@ -34,13 +33,6 @@ export {
 export type { ReportingNotFoundReason } from "./errors/not-found";
 
 export {
-  ReportingConflictError,
-  reportingConflictError,
-} from "./errors/conflict";
-
-export type { ReportingConflictReason } from "./errors/conflict";
-
-export {
   ReportingDatabaseError,
   reportingDatabaseError,
 } from "./errors/database";
@@ -51,14 +43,12 @@ export type ReportingError =
   | ReportingValidationError
   | ReportingForbiddenError
   | ReportingNotFoundError
-  | ReportingConflictError
   | ReportingDatabaseError;
 
 export const isReportingError = (value: unknown): value is ReportingError =>
   value instanceof ReportingValidationError ||
   value instanceof ReportingForbiddenError ||
   value instanceof ReportingNotFoundError ||
-  value instanceof ReportingConflictError ||
   value instanceof ReportingDatabaseError;
 
 export const reportingErrorFromIdentity = (cause: unknown) =>

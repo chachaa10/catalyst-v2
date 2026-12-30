@@ -4,6 +4,7 @@ import { Effect } from "effect";
 
 import { VerificationRepository } from "./ports/verification-repository";
 import { authorizeVerification } from "./transaction";
+import { verificationForbiddenError } from "./verification-errors";
 
 export const listCases = Effect.fn("verification.listCases")(
   function* listCases(input: {
@@ -17,6 +18,14 @@ export const listCases = Effect.fn("verification.listCases")(
       resource: "case",
       targetType: "case",
     });
+
+    if (
+      input.actor.role !== "auditor" &&
+      input.actor.role !== "company_representative"
+    ) {
+      return yield* verificationForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* VerificationRepository;
 
     const company_managerId =

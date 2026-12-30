@@ -73,8 +73,13 @@ export interface ExpiredFileCandidate {
 }
 
 export interface DocumentsRepositoryContract {
+  readonly canUploadCompanyLogo: (input: {
+    actor: Actor;
+    companyId: string;
+  }) => Effect.Effect<boolean, DocumentError>;
   readonly createCompanyLogoFile: (input: {
     actorId: string;
+    companyId: string;
     fileName: string;
     mimeType: string;
     sizeBytes: number;
@@ -103,6 +108,9 @@ export interface DocumentsRepositoryContract {
     actor: Actor;
     storageKey: string;
   }) => Effect.Effect<FileAccess | null, DocumentError>;
+  readonly isPublicCompanyLogo: (
+    storageKey: string
+  ) => Effect.Effect<boolean, DocumentError>;
   readonly isVerificationEvidence: (
     storageKey: string
   ) => Effect.Effect<boolean, DocumentError>;

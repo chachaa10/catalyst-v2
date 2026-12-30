@@ -1,5 +1,8 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  listFailedNotices,
+  listNoticesByStatus,
+  readNoticeCounts,
   retryNotice,
   sendInboxMessage,
   startAnnouncementInquiry,
@@ -189,17 +192,66 @@ describe("notification audit writes replayed by use cases", () => {
         },
       });
       const denied = await run(outcomeOf(publish(studentActor, true)));
-      expect(denied.code).not.toBe("ok");
+
       await run(publish(admin, false));
-      await expect(
-        db.notification.count({ where: { recipientId: studentId } })
-      ).resolves.toBe(1);
-      await expect(db.job.count()).resolves.toBe(0);
+
+      const notifications = await db.notification.count({
+        where: { recipientId: studentId },
+      });
+
+      const jobsBeforeEmail = await db.job.count();
+
       await run(publish(admin, true));
-      await expect(db.job.count()).resolves.toBe(1);
+
+      const jobsAfterEnabled = await db.job.count();
+
       await run(setBroadcastEmail(studentActor, true));
+
+      const representative = await db.user.create({
+        data: {
+          email: "broadcast-rep@test.local",
+          givenName: "Rina",
+          institutionId: BigInt(admin.scopeId ?? 0),
+          name: "Rina Representative",
+          role: "company_representative",
+          slug: "broadcast-rep",
+          status: "active",
+          surname: "Representative",
+        },
+      });
+
+      const representativeOutcome = await run(
+        outcomeOf(
+          setBroadcastEmail(
+            {
+              assignmentId: representative.slug,
+              role: "company_representative",
+              scopeId: "broadcast-company",
+              scopeType: "company",
+              userId: String(representative.id),
+            },
+            true
+          )
+        )
+      );
+
       await run(publish(admin, false));
-      await expect(db.job.count()).resolves.toBe(2);
+
+      expect({
+        deniedOk: denied.code === "ok",
+        jobsAfterEnabled,
+        jobsBeforeEmail,
+        jobsFinal: await db.job.count(),
+        notifications,
+        representativeCode: representativeOutcome.code,
+      }).toStrictEqual({
+        deniedOk: false,
+        jobsAfterEnabled: 1,
+        jobsBeforeEmail: 0,
+        jobsFinal: 2,
+        notifications: 1,
+        representativeCode: "FORBIDDEN",
+      });
     });
   });
 
@@ -544,6 +596,62 @@ describe("notification audit writes replayed by use cases", () => {
           entitySlug: "msg-audit-reply-1",
           entityType: "thread_message",
           values: { attachmentCount: 0, outcome: "done" },
+        },
+      ]);
+    });
+  });
+
+  it("limits global failed notice counts to the Admin role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+
+      await seedFailedNotice(db, admin.userId);
+
+      const adminCounts = await run(readNoticeCounts({ actor: admin }));
+
+      const studentCounts = await run(
+        readNoticeCounts({ actor: studentActor })
+      );
+
+      expect({
+        adminFailed: adminCounts.failed,
+        studentFailed: studentCounts.failed,
+      }).toStrictEqual({
+        adminFailed: 1,
+        studentFailed: 0,
+      });
+    });
+  });
+
+  it("restricts global notice lists and retries to the Admin role", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const source = await seedFailedNotice(db, admin.userId);
+
+      const failed = await run(
+        outcomeOf(listFailedNotices({ actor: studentActor }))
+      );
+
+      const listed = await run(
+        outcomeOf(listNoticesByStatus({ actor: studentActor, status: null }))
+      );
+
+      const retried = await run(
+        outcomeOf(retryNotice({ actor: studentActor, id: source.slug, now }))
+      );
+
+      expect([failed, listed, retried]).toStrictEqual([
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
+        },
+        {
+          code: "FORBIDDEN",
+          message: "You do not have permission for this action.",
         },
       ]);
     });

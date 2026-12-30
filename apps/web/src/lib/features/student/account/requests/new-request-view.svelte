@@ -6,14 +6,12 @@
 	import CheckmarkCircle01Icon from "@hugeicons/core-free-icons/CheckmarkCircle01Icon";
 	import Flag01Icon from "@hugeicons/core-free-icons/Flag01Icon";
 	import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
-	import LockIcon from "@hugeicons/core-free-icons/LockIcon";
 	import UserCogIcon from "@hugeicons/core-free-icons/UserCogIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
 	import type { NewRequestOptions } from "@catalyst-v2/core/requests";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import * as Alert from "#lib/components/ui/alert/index.js";
-	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Card from "#lib/components/ui/card/index.js";
 	import { cn } from "#lib/utils.js";
 
@@ -192,35 +190,6 @@
 				</div>
 			{/if}
 
-			<a
-				href={resolve(toAppPath("/student/data-requests"))}
-				class={cardClass(false)}
-			>
-				<div class="flex items-start gap-3">
-					<span
-						class="grid size-10 shrink-0 place-items-center rounded-lg bg-state-info-soft text-state-info-ink"
-						aria-hidden="true"
-					>
-						<HugeiconsIcon icon={LockIcon} class="size-5" />
-					</span>
-					<div class="min-w-0 flex-1">
-						<p class="font-semibold text-foreground">Data privacy request</p>
-						<p class="mt-0.5 text-sm text-muted-foreground">
-							Ask for access, correction, objection, erasure or blocking, portability or
-							consent withdrawal in the restricted privacy queue.
-						</p>
-					</div>
-					<HugeiconsIcon
-						icon={ArrowRight01Icon}
-						class="mt-1 size-4 shrink-0 text-muted-foreground"
-						aria-hidden="true"
-					/>
-				</div>
-				<p class="text-xs text-muted-foreground">
-					Opened and tracked on the Data privacy requests page.
-				</p>
-			</a>
-
 			{#if concernAvailable}
 				<a
 					href={resolve(toAppPath("/student/requests/new?type=concern"))}
@@ -376,26 +345,6 @@
 				</Alert.Description>
 			</Alert.Root>
 		{/if}
-	{:else if selectedType === "privacy"}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title class="text-base">Data privacy requests</Card.Title>
-				<Card.Description>
-					Privacy and data requests use the restricted privacy queue on their own page.
-					Your privacy requests also appear in your request list.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content>
-				<Button href="/student/data-requests" class="min-h-11">
-					Open data privacy requests
-					<HugeiconsIcon
-						icon={ArrowRight01Icon}
-						data-icon="inline-end"
-						aria-hidden="true"
-					/>
-				</Button>
-			</Card.Content>
-		</Card.Root>
 	{:else}
 		<p class="text-sm text-muted-foreground">
 			Choose a request type above to see the matching form.

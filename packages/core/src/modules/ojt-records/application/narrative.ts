@@ -33,6 +33,11 @@ export const readPlacementProgress = Effect.fn(
     targetId: input.placementId,
     targetType: "placement",
   });
+
+  if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+    return yield* ojtRecordsForbiddenError("action_not_allowed");
+  }
+
   const repository = yield* RecordsWorkflowRepository;
 
   const progress = yield* repository.getProgress({
@@ -75,6 +80,11 @@ export const openPefForm = Effect.fn("ojt-records.openPefForm")(
       targetId: input.placementId,
       targetType: "placement",
     });
+
+    if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* RecordsWorkflowRepository;
 
     const progress = yield* repository.getProgress({
@@ -328,6 +338,11 @@ export const listNarrativeQueue = Effect.fn("ojt-records.listNarrativeQueue")(
       resource: "narrative_report",
       targetType: "narrative_report",
     });
+
+    if (input.actor.role !== "adviser" && input.actor.role !== "student") {
+      return yield* ojtRecordsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* RecordsWorkflowRepository;
 
     return yield* repository.listNarratives({ actor: input.actor });

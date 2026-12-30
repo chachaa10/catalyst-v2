@@ -275,60 +275,52 @@ describe("decideClearance through the placements facade", () => {
         })
       );
 
-      const trail = await run(
-        auditForTarget({
-          actor: fixture.adminActor,
-          targetId: fixture.clearanceId,
-          targetType: "document_submission",
-        })
+      const adminAudit = await run(
+        outcomeOf(
+          auditForTarget({
+            actor: fixture.adminActor,
+            targetId: fixture.clearanceId,
+            targetType: "document_submission",
+          })
+        )
       );
 
       const stored = await db.documentSubmission.findUniqueOrThrow({
         where: { slug: fixture.clearanceId },
       });
 
+      const row = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "clearance.clear",
+          entitySlug: fixture.clearanceId,
+          entityType: "document_submission",
+        },
+      });
+
       expect({
-        audit: trail.map((row) => ({
+        adminAudit: adminAudit.code,
+        audit: {
           action: row.action,
-          actorId: row.actorId,
+          actorId: row.actorId === null ? null : String(row.actorId),
           actorRole: row.actorRole,
-          outcome: row.outcome,
-          targetId: row.targetId,
-          targetType: row.targetType,
-        })),
+          entitySlug: row.entitySlug,
+          entityType: row.entityType,
+          reason: row.reason,
+        },
         decision: cleared.latestDecision,
         status: stored.status,
       }).toStrictEqual({
-        audit: [
-          {
-            action: "clearance.clear",
-            actorId: fixture.adviserActor.userId,
-            actorRole: "adviser",
-            outcome: "done",
-            targetId: fixture.clearanceId,
-            targetType: "document_submission",
-          },
-        ],
+        adminAudit: "FORBIDDEN",
+        audit: {
+          action: "clearance.clear",
+          actorId: fixture.adviserActor.userId,
+          actorRole: "adviser",
+          entitySlug: fixture.clearanceId,
+          entityType: "document_submission",
+          reason: null,
+        },
         decision: "cleared",
         status: "approved",
-      });
-
-      const row = await db.auditLog.findUniqueOrThrow({
-        where: { id: BigInt(trail[0]?.id ?? -1) },
-      });
-
-      expect({
-        action: row.action,
-        actorRole: row.actorRole,
-        entitySlug: row.entitySlug,
-        entityType: row.entityType,
-        reason: row.reason,
-      }).toStrictEqual({
-        action: "clearance.clear",
-        actorRole: "adviser",
-        entitySlug: fixture.clearanceId,
-        entityType: "document_submission",
-        reason: null,
       });
     });
   });
@@ -361,37 +353,47 @@ describe("decideClearance through the placements facade", () => {
         decide(fixture.adviserActor, { reason: "abcde" })
       );
 
-      const trail = await run(
-        auditForTarget({
-          actor: fixture.adminActor,
-          targetId: fixture.clearanceId,
-          targetType: "document_submission",
-        })
+      const adminAudit = await run(
+        outcomeOf(
+          auditForTarget({
+            actor: fixture.adminActor,
+            targetId: fixture.clearanceId,
+            targetType: "document_submission",
+          })
+        )
       );
 
       const stored = await db.documentSubmission.findUniqueOrThrow({
         where: { slug: fixture.clearanceId },
       });
 
+      const row = await db.auditLog.findFirstOrThrow({
+        where: {
+          action: "clearance.return",
+          entitySlug: fixture.clearanceId,
+          entityType: "document_submission",
+        },
+      });
+
       expect({
-        audit: trail.map((row) => ({
+        adminAudit: adminAudit.code,
+        audit: {
           action: row.action,
+          entitySlug: row.entitySlug,
+          entityType: row.entityType,
           reason: row.reason,
-          targetId: row.targetId,
-          targetType: row.targetType,
-        })),
+        },
         decision: returned.latestDecision,
         reason: returned.returnReason,
         status: stored.status,
       }).toStrictEqual({
-        audit: [
-          {
-            action: "clearance.return",
-            reason: "abcde",
-            targetId: fixture.clearanceId,
-            targetType: "document_submission",
-          },
-        ],
+        adminAudit: "FORBIDDEN",
+        audit: {
+          action: "clearance.return",
+          entitySlug: fixture.clearanceId,
+          entityType: "document_submission",
+          reason: "abcde",
+        },
         decision: "returned",
         reason: "abcde",
         status: "needs_revision",

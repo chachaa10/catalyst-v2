@@ -3,7 +3,10 @@ import type { NotificationStatus } from "@core/modules/notifications/domain/noti
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { notificationErrorFromIdentity } from "./notification-errors";
+import {
+  notificationErrorFromIdentity,
+  notificationForbiddenError,
+} from "./notification-errors";
 import { recordNotificationAudits } from "./notification-event-recording";
 import { NoticeOutboxRepository } from "./ports/notice-outbox-repository";
 import { NoticeReadsRepository } from "./ports/notice-reads-repository";
@@ -51,6 +54,11 @@ export const listOwnNotices = Effect.fn("notifications.listOwnNotices")(
   }
 );
 
+const requireAdmin = (actor: Actor) =>
+  actor.role === "admin"
+    ? Effect.void
+    : Effect.fail(notificationForbiddenError("action_not_allowed"));
+
 export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
   function* listFailedNotices(input: { actor: Actor; limit?: number }) {
     yield* guard({
@@ -58,6 +66,7 @@ export const listFailedNotices = Effect.fn("notifications.listFailedNotices")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
+    yield* requireAdmin(input.actor);
     const repository = yield* NoticeReadsRepository;
 
     const query: Parameters<typeof repository.listNotifications>[0] = {
@@ -84,6 +93,7 @@ export const listNoticesByStatus = Effect.fn(
     actor: input.actor,
     targetId: input.actor.userId,
   });
+  yield* requireAdmin(input.actor);
   const repository = yield* NoticeReadsRepository;
 
   return yield* repository.listNotifications(input);
@@ -100,7 +110,9 @@ export const readNoticeCounts = Effect.fn("notifications.readNoticeCounts")(
 
     const [failed, unread] = yield* Effect.all(
       [
-        repository.failedCount,
+        input.actor.role === "admin"
+          ? repository.failedCount
+          : Effect.succeed(0),
         repository.unreadCount({ userId: input.actor.userId }),
       ],
       { concurrency: "unbounded" }
@@ -133,6 +145,7 @@ export const retryNotice = Effect.fn("notifications.retryNotice")(
       actor: input.actor,
       targetId: input.actor.userId,
     });
+    yield* requireAdmin(input.actor);
     const repository = yield* NoticeOutboxRepository;
 
     return yield* inNotificationTransaction(

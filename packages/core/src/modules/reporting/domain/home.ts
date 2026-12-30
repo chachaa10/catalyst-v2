@@ -6,7 +6,6 @@ export const queueRoles = [
   "pending-companies",
   "verification-cases",
   "failed-notices",
-  "data-requests",
   "placements-near-end",
   "open-overrides",
 ] as const;
@@ -23,7 +22,6 @@ export interface AdminTerm {
 }
 
 export interface AdminQueueCounts {
-  dataRequests: number;
   failedNotices: number;
   openOverrides: number;
   pendingCompanies: number;

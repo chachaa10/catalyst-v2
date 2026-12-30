@@ -243,6 +243,56 @@ const updateAccountNameImpl = async (
   });
 };
 
+const deactivateRepresentativeAccountImpl = async (
+  db: DatabaseClient,
+  input: { userId: string }
+) => {
+  const userId = toBigIntId(input.userId);
+
+  if (userId === null) {
+    return false;
+  }
+
+  const user = await db.user.findFirst({
+    select: { banned: true, id: true, role: true, status: true },
+    where: { id: userId },
+  });
+
+  if (
+    user === null ||
+    user.role !== "company_representative" ||
+    user.status === "deactivated" ||
+    user.banned
+  ) {
+    return false;
+  }
+
+  await db.user.update({
+    data: {
+      banned: true,
+      invitationTokenExpiresAt: null,
+      invitationTokenHash: null,
+      status: "deactivated",
+    },
+    where: { id: user.id },
+  });
+  await db.session.deleteMany({
+    where: { OR: [{ impersonatedById: user.id }, { userId: user.id }] },
+  });
+  await db.verification.deleteMany({
+    where: { value: String(user.id) },
+  });
+  await db.job.deleteMany({
+    where: {
+      status: { in: ["pending", "retry"] },
+      subjectId: user.id,
+      subjectType: { in: ["activation", "assisted_recovery"] },
+    },
+  });
+
+  return true;
+};
+
 const revokeAccountSessionsImpl = async (
   db: DatabaseClient,
   input: { userId: string }
@@ -266,6 +316,11 @@ export const createPrismaAuthorityAccountWorkflow = () =>
       onDatabase(
         "could_not_change_the_account",
         async (db) => await consumeAuthorityEmailProofImpl(db, input)
+      ),
+    deactivateRepresentativeAccount: (input) =>
+      onDatabase(
+        "could_not_change_the_account",
+        async (db) => await deactivateRepresentativeAccountImpl(db, input)
       ),
     findAccountContact: (input) =>
       onDatabase(

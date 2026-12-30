@@ -12,11 +12,12 @@ import {
 import { fail, redirect } from "@sveltejs/kit";
 import { Effect, Schema } from "effect";
 
-import { failWith, readOf, textOf } from "#lib/server/admin-load.server.ts";
+import { readOf, textOf } from "#lib/server/admin-load.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
-import { humanizeError } from "#lib/server/error-message.server.ts";
+import { diagnose } from "#lib/server/error-message.server.ts";
 import { decide, field } from "#lib/server/flash.server.ts";
+import { ENV } from "@/env.server";
 
 import type { Actions, PageServerLoad } from "./$types";
 
@@ -37,6 +38,8 @@ export const actions = {
 
     const formData = await request.formData();
 
+    const reason = textOf(formData, "reason");
+    const source = textOf(formData, "source");
     const graduationDate = textOf(formData, "graduationDate");
     const rawStatus = textOf(formData, "status") || "enrolled";
     const status = importStatuses.find((item) => item === rawStatus);
@@ -44,6 +47,9 @@ export const actions = {
     if (status === undefined) {
       return fail(400, {
         error: "Choose Enrolled, Inactive, Graduated or Withdrawn.",
+        fieldErrors: { status: "Choose a valid enrollment status." },
+        reason,
+        source,
       });
     }
 
@@ -62,7 +68,14 @@ export const actions = {
     );
 
     if (!decoded.ok) {
-      return fail(400, { error: humanizeError(decoded.error) });
+      const failure = diagnose(decoded.error);
+
+      return fail(failure.status ?? 400, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
+        reason,
+        source,
+      });
     }
 
     const outcome = await runServerEffect(
@@ -70,7 +83,9 @@ export const actions = {
         before: Effect.asSome(getStudent({ actor, id: params.id })),
         changes: (before: StudentDetail, after: StudentFormPayload) => [
           field("First name", before.firstName, after.firstName),
+          field("Middle name", before.middleName, after.middleName),
           field("Surname", before.surname, after.surname),
+          field("Extension name", before.extensionName, after.extensionName),
           field("Student ID", before.studentId, after.studentId),
           field("Email", before.email, after.email),
           field("Year level", before.yearLevel, after.yearLevel),
@@ -95,6 +110,9 @@ export const actions = {
         write: Effect.map(
           saveStudent({
             actor,
+            baseUrl: ENV.BETTER_AUTH_URL,
+            correctionReason: reason,
+            correctionSource: source,
             email: decoded.value.email,
             extensionName: decoded.value.extensionName ?? "",
             firstName: decoded.value.firstName,
@@ -114,7 +132,14 @@ export const actions = {
     );
 
     if (!outcome.ok) {
-      return failWith(outcome.error);
+      const failure = diagnose(outcome.error);
+
+      return fail(failure.status ?? 500, {
+        error: failure.message,
+        fieldErrors: failure.fieldErrors ?? {},
+        reason,
+        source,
+      });
     }
 
     return redirect(307, "/admin/students");

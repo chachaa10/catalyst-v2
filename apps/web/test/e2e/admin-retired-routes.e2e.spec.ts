@@ -33,6 +33,7 @@ test("Admin cannot open retired routes or submit placement decisions", async ({
   const placementPath = `/admin/placements/${placement.slug}`;
 
   const paths = [
+    "/admin/permissions",
     "/admin/placements",
     placementPath,
     "/admin/reports",

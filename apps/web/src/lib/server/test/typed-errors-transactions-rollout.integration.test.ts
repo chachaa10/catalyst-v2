@@ -215,6 +215,19 @@ const seedOrganizationFacts = async (db: Database) => {
     },
   });
 
+  const auditor = await db.user.create({
+    data: {
+      email: "auditor-rollout@test.local",
+      givenName: "Ari",
+      institutionId: institution,
+      name: "Ari Auditor",
+      role: "auditor",
+      slug: "auditor-rollout",
+      status: "active",
+      surname: "Auditor",
+    },
+  });
+
   const company = await db.company.create({
     data: {
       address: "1 Rollout Road",
@@ -248,6 +261,13 @@ const seedOrganizationFacts = async (db: Database) => {
       scopeId: institutionId,
       scopeType: "institution",
       userId: String(employer.id),
+    } satisfies Actor,
+    auditorActor: {
+      assignmentId: auditor.slug,
+      role: "auditor",
+      scopeId: institutionId,
+      scopeType: "institution",
+      userId: String(auditor.id),
     } satisfies Actor,
     company,
     proof,
@@ -463,12 +483,10 @@ describe("typed errors and transactions for organizations", () => {
         requestedStatus: "pending",
       });
 
-      const adminActor: Actor = { ...seeded.actor, role: "admin" };
-
       const missing = await run(
         failureOf(
           decideMembership({
-            actor: adminActor,
+            actor: seeded.auditorActor,
             decision: "reject",
             membershipId: "missing-membership",
             reason: "The reason is needed for this check.",

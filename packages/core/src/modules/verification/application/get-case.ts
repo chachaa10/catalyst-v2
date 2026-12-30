@@ -3,7 +3,10 @@ import { Effect } from "effect";
 
 import { VerificationRepository } from "./ports/verification-repository";
 import { authorizeVerification } from "./transaction";
-import { verificationNotFoundError } from "./verification-errors";
+import {
+  verificationForbiddenError,
+  verificationNotFoundError,
+} from "./verification-errors";
 
 export const getCase = Effect.fn("verification.getCase")(
   function* getCase(input: { actor: Actor; caseId: string }) {
@@ -14,6 +17,14 @@ export const getCase = Effect.fn("verification.getCase")(
       targetId: input.caseId,
       targetType: "case",
     });
+
+    if (
+      input.actor.role !== "auditor" &&
+      input.actor.role !== "company_representative"
+    ) {
+      return yield* verificationForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* VerificationRepository;
 
     const company_managerId =

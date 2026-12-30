@@ -102,33 +102,6 @@ const makeBase = async (db: Database) => {
     },
   });
 
-  const grants = await db.permissionGrant.createMany({
-    data: [
-      { action: "read", allowed: true, resource: "section", role: "adviser" },
-      {
-        action: "read",
-        allowed: true,
-        resource: "section_course",
-        role: "adviser",
-      },
-      { action: "read", allowed: true, resource: "term", role: "adviser" },
-      {
-        action: "read",
-        allowed: true,
-        resource: "clearance_folder",
-        role: "adviser",
-      },
-      {
-        action: "decide",
-        allowed: true,
-        resource: "clearance_folder",
-        role: "adviser",
-      },
-    ],
-  });
-
-  console.log("GRANTS", grants.count);
-
   return {
     actor,
     bsce,

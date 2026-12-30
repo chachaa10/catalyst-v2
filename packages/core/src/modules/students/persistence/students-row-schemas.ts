@@ -38,23 +38,6 @@ const termStatusSchema = Schema.Literals([
   "archived",
 ]);
 
-const privacyRequestStatusSchema = Schema.Literals([
-  "pending",
-  "under_review",
-  "approved",
-  "rejected",
-  "fulfilled",
-]);
-
-const privacyRequestTypeSchema = Schema.Literals([
-  "access",
-  "correction",
-  "objection",
-  "erasure_blocking",
-  "portability",
-  "consent_withdrawal",
-]);
-
 const protectedChangeStatusSchema = Schema.Literals([
   "pending",
   "under_review",
@@ -148,15 +131,6 @@ export const existingStudentRowSchema = Schema.Struct({
   email: Schema.String,
   id: Schema.BigInt,
   slug: Schema.String,
-});
-
-export const privacyRecordSchema = Schema.Struct({
-  createdAt: Schema.Date,
-  decisionReason: Schema.NullOr(Schema.String),
-  description: Schema.String,
-  requestType: privacyRequestTypeSchema,
-  slug: Schema.String,
-  status: privacyRequestStatusSchema,
 });
 
 export const correctionRowSchema = Schema.Struct({

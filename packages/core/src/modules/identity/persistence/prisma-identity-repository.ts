@@ -20,19 +20,6 @@ import type {
   AuditEvents,
   IdentityRepository,
 } from "@core/modules/identity/application/ports/identity-repository";
-import type {
-  PermissionGrant,
-  PermissionGrantRow,
-} from "@core/modules/identity/domain/permissions";
-import {
-  blocksAdminLockout,
-  defaultGrantsFor,
-  grantKey,
-  isPermissionAction,
-  isPermissionResource,
-  permissionActions,
-  permissionResources,
-} from "@core/modules/identity/domain/permissions";
 import type { RoleAssignment } from "@core/modules/identity/domain/role-assignment";
 import type {
   StaffAccount,
@@ -42,7 +29,6 @@ import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { Role, ScopeType } from "@core/shared/roles";
-import { roles } from "@core/shared/roles";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, pipe, Result } from "effect";
@@ -53,7 +39,6 @@ import {
   idRowSchema,
   identityUserSchema,
   invitedUserRowSchema,
-  permissionGrantRowSchema,
   programScopeRowSchema,
   sessionSecurityRowSchema,
   sessionTargetRowSchema,
@@ -120,22 +105,6 @@ const sessionSelect = {
   token: true,
   userAgent: true,
 } as const;
-
-const defaultSets = new Map<Role, Set<PermissionGrant>>(
-  roles.map((role) => [role, new Set(defaultGrantsFor(role))])
-);
-
-const defaultGrantRows = (role: Role) =>
-  permissionResources.flatMap((resource) =>
-    permissionActions.map((action) => ({
-      action,
-      allowed: defaultSets.get(role)?.has(grantKey(resource, action)) ?? false,
-      resource,
-      role,
-    }))
-  );
-
-const allGrantRows = () => roles.flatMap((role) => defaultGrantRows(role));
 
 interface IdentityUser {
   banned: boolean;
@@ -365,128 +334,6 @@ const accountAuditData = (input: {
   targetType: "account",
 });
 
-const grantRowKey = (row: { action: string; resource: string; role: string }) =>
-  `${row.role}:${row.resource}:${row.action}`;
-
-const mergeGrantRows = (
-  stored: readonly PermissionGrantRow[],
-  overrides: readonly PermissionGrantRow[] = []
-) => {
-  const byKey = new Map<string, PermissionGrantRow>();
-
-  for (const row of [...stored, ...overrides]) {
-    byKey.set(grantRowKey(row), row);
-  }
-
-  return allGrantRows().map((row) => byKey.get(grantRowKey(row)) ?? row);
-};
-
-const dedupeGrantRows = (rows: readonly PermissionGrantRow[]) => {
-  const byKey = new Map<string, PermissionGrantRow>();
-
-  for (const row of rows) {
-    byKey.set(grantRowKey(row), row);
-  }
-
-  return [...byKey.values()];
-};
-
-const loadGrantRows = async (
-  client: Pick<DatabaseClient, "permissionGrant">
-) => {
-  const storedRows = await client.permissionGrant.findMany();
-
-  const decoded = Result.all(
-    storedRows.map((row) => decodeRowResult(permissionGrantRowSchema, row))
-  );
-
-  return pipe(
-    decoded,
-    Result.map((stored) =>
-      mergeGrantRows(
-        stored.flatMap((row) =>
-          isPermissionResource(row.resource) && isPermissionAction(row.action)
-            ? [
-                {
-                  action: row.action,
-                  allowed: row.allowed,
-                  resource: row.resource,
-                  role: roleToDomain[row.role],
-                } satisfies PermissionGrantRow,
-              ]
-            : []
-        )
-      )
-    )
-  );
-};
-
-const upsertGrantRows = async (
-  client: Pick<DatabaseClient, "permissionGrant">,
-  rows: readonly PermissionGrantRow[]
-) => {
-  await Promise.all(
-    rows.map(
-      async (row) =>
-        await client.permissionGrant.upsert({
-          create: {
-            action: row.action,
-            allowed: row.allowed,
-            resource: row.resource,
-            role: roleToDatabase[row.role],
-          },
-          update: { allowed: row.allowed },
-          where: {
-            role_resource_action: {
-              action: row.action,
-              resource: row.resource,
-              role: roleToDatabase[row.role],
-            },
-          },
-        })
-    )
-  );
-};
-
-const writeGrantRows = async (
-  client: Pick<DatabaseClient, "auditLog" | "permissionGrant">,
-  input: {
-    action: string;
-    actorId: string;
-    actorRole: string;
-    rows: readonly PermissionGrantRow[];
-  }
-) => {
-  const rows = dedupeGrantRows(input.rows);
-
-  await upsertGrantRows(client, rows);
-
-  return [
-    {
-      action: input.action,
-      actorId: input.actorId,
-      actorRole: input.actorRole,
-      metadata: { count: rows.length },
-      outcome: "done",
-      targetId: null,
-      targetType: "permission",
-    },
-  ] satisfies AuditInput[];
-};
-
-const grantsChanged = (
-  effective: readonly PermissionGrantRow[],
-  rows: readonly PermissionGrantRow[]
-) => {
-  const byKey = new Map(
-    effective.map((row) => [grantRowKey(row), row.allowed])
-  );
-
-  return dedupeGrantRows(rows).some(
-    (row) => byKey.get(grantRowKey(row)) !== row.allowed
-  );
-};
-
 type DirectIdentityRepository = {
   [
     K in keyof IdentityRepository["Service"]
@@ -498,12 +345,6 @@ type DirectIdentityRepository = {
       ? Effect.Effect<O, E>
       : never;
 };
-
-interface GrantPublicationResult {
-  auditEvents: readonly AuditInput[];
-  rows: PermissionGrantRow[];
-  status: "changed" | "unchanged" | "lockout";
-}
 
 const assignRoleInRepository = async (
   db: DatabaseClient,
@@ -692,87 +533,6 @@ const createIdentityRepositoryFor = (db: DatabaseClient) =>
           )
         );
       }),
-
-    grantsForRole: (role) =>
-      dbResultCall("could_not_read_the_permissions", async () => {
-        const rows = await loadGrantRows(db);
-
-        return pipe(
-          rows,
-          Result.map((value) =>
-            value.filter((row) => row.role === role && row.allowed)
-          )
-        );
-      }),
-
-    listGrants: dbResultCall(
-      "could_not_read_the_permissions",
-      async () => await loadGrantRows(db)
-    ),
-
-    saveGrants: (input) =>
-      dbResultCall("could_not_save_the_permissions", async () => {
-        const rowsResult = await loadGrantRows(db);
-
-        if (Result.isFailure(rowsResult)) {
-          return Result.fail(rowsResult.failure);
-        }
-
-        const rows = mergeGrantRows(rowsResult.success, input.rows);
-
-        const auditEvents = await writeGrantRows(db, {
-          action: "identity.permission.save",
-          actorId: input.actorId,
-          actorRole: input.actorRole,
-          rows: input.rows,
-        });
-
-        return Result.succeed({ auditEvents, rows });
-      }),
-
-    publishGrants: (input) =>
-      dbResultCall<GrantPublicationResult>(
-        "could_not_publish_the_permissions",
-        async () => {
-          const effectiveResult = await loadGrantRows(db);
-
-          if (Result.isFailure(effectiveResult)) {
-            return Result.fail(effectiveResult.failure);
-          }
-
-          const effective = effectiveResult.success;
-          const candidate = mergeGrantRows(effective, input.rows);
-
-          if (blocksAdminLockout(candidate)) {
-            return Result.succeed({
-              auditEvents: [],
-              rows: effective,
-              status: "lockout",
-            } satisfies GrantPublicationResult);
-          }
-
-          if (!grantsChanged(effective, input.rows)) {
-            return Result.succeed({
-              auditEvents: [],
-              rows: effective,
-              status: "unchanged",
-            } satisfies GrantPublicationResult);
-          }
-
-          const auditEvents = await writeGrantRows(db, {
-            action: "identity.permission.publish",
-            actorId: input.actorId,
-            actorRole: input.actorRole,
-            rows: input.rows,
-          });
-
-          return Result.succeed({
-            auditEvents,
-            rows: candidate,
-            status: "changed",
-          } satisfies GrantPublicationResult);
-        }
-      ),
 
     userExists: (userId) =>
       dbResultCall("could_not_read_the_user", async () => {
@@ -1623,12 +1383,6 @@ const createActiveIdentityRepository = () => {
       runOnRepository((repo) => repo.findActiveByUser(userId)),
     findActiveGrant: (key) =>
       runOnRepository((repo) => repo.findActiveGrant(key)),
-    grantsForRole: (role) =>
-      runOnRepository((repo) => repo.grantsForRole(role)),
-    listGrants: runOnRepository((repo) => repo.listGrants),
-    saveGrants: (input) => runOnRepository((repo) => repo.saveGrants(input)),
-    publishGrants: (input) =>
-      runOnRepository((repo) => repo.publishGrants(input)),
     userExists: (userId) => runOnRepository((repo) => repo.userExists(userId)),
     listStaff: (role) => runOnRepository((repo) => repo.listStaff(role)),
     getStaffAccount: (userId) =>

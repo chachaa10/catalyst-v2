@@ -59,23 +59,6 @@ const documentSubmissionStatusSchema = Schema.Literals([
   "waived",
 ]);
 
-const privacyStatusSchema = Schema.Literals([
-  "pending",
-  "under_review",
-  "approved",
-  "rejected",
-  "fulfilled",
-]);
-
-const privacyTypeSchema = Schema.Literals([
-  "access",
-  "correction",
-  "objection",
-  "erasure_blocking",
-  "portability",
-  "consent_withdrawal",
-]);
-
 const termStatusSchema = Schema.Literals([
   "upcoming",
   "active",
@@ -260,32 +243,6 @@ export const adminTermRowSchema = Schema.Struct({
 });
 
 export const endDateRowSchema = Schema.Struct({ endDate: Schema.Date });
-
-export const privacyRecordSchema = Schema.Struct({
-  createdAt: Schema.Date,
-  decidedAt: Schema.NullOr(Schema.Date),
-  decisionReason: Schema.NullOr(Schema.String),
-  description: Schema.String,
-  handler: Schema.NullOr(Schema.Struct({ name: Schema.String })),
-  id: Schema.BigInt,
-  requestType: privacyTypeSchema,
-  requester: Schema.Struct({
-    name: Schema.String,
-    studentProfile: Schema.NullOr(Schema.Struct({ studentId: Schema.String })),
-  }),
-  requesterId: Schema.BigInt,
-  slug: Schema.String,
-  status: privacyStatusSchema,
-});
-
-export const requesterStudentRowSchema = Schema.Struct({
-  studentProfile: Schema.NullOr(Schema.Struct({ studentId: Schema.String })),
-});
-
-export const adminEmailRowSchema = Schema.Struct({
-  email: Schema.String,
-  id: Schema.BigInt,
-});
 
 export const archivedTermItemSchema = Schema.Struct({
   academicYear: Schema.String,

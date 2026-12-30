@@ -1,10 +1,16 @@
+import {
+  adminAuditFilterDenied,
+  adminAuditRow,
+  adminAuditVisibility,
+  isAdminAuditRowVisible,
+} from "@core/modules/audit/domain/admin-audit";
 import { auditReasonMaxLength } from "@core/modules/audit/domain/audit";
 import type { AuditFilter } from "@core/modules/audit/domain/audit";
 import { authorize } from "@core/modules/identity/identity.public";
 import type { Actor } from "@core/shared/actor";
 import { Effect, Schema, Result } from "effect";
 
-import { auditForbiddenError, auditErrorFromIdentity } from "./audit-errors";
+import { auditErrorFromIdentity, auditForbiddenError } from "./audit-errors";
 import { AuditRepository } from "./ports/audit-repository";
 
 const reasonOf = Schema.decodeUnknownResult(
@@ -47,6 +53,12 @@ export const exportAudit = Effect.fn("audit.exportAudit")(
       targetType: input.filter.targetType ?? "audit",
       targetId: input.filter.targetId ?? null,
     }).pipe(Effect.mapError(auditErrorFromIdentity));
+    const admin = input.actor.role === "admin";
+
+    if (admin && adminAuditFilterDenied(input.filter)) {
+      return yield* auditForbiddenError("action_not_allowed");
+    }
+
     const reason = reasonOf(input.reason);
 
     if (Result.isFailure(reason)) {
@@ -55,12 +67,22 @@ export const exportAudit = Effect.fn("audit.exportAudit")(
 
     const repo = yield* AuditRepository;
 
-    const { rows } = yield* repo.list({
+    const query = {
       ...input.filter,
       page: 1,
       limit: 100,
       allRows: true,
-    });
+    };
+
+    const { rows: listed } = admin
+      ? yield* repo.list({ ...query, adminVisibility: adminAuditVisibility })
+      : yield* repo.list(query);
+
+    const rows = admin
+      ? listed
+          .filter((row) => isAdminAuditRowVisible(row))
+          .map((row) => adminAuditRow(row))
+      : listed;
 
     const lines = rows.map((row) =>
       [

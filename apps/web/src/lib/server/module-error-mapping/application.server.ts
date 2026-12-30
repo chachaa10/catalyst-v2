@@ -585,10 +585,7 @@ const identityValidationCopy: Record<IdentityValidationReason, string> = {
     "Sign in again to manage your sessions.",
   the_reason_is_needed_use_10_characters_or_more:
     "The reason is needed. Use 10 characters or more.",
-  the_save_would_lock_out_every_admin: "The save would lock out every admin.",
   this_scope_needs_a_scope_id: "This scope needs a scope id.",
-  unknown_action: "Unknown action.",
-  unknown_resource: "Unknown resource.",
   use_sign_out_to_end_the_current_session_this_session_cannot_be_signed_out_here:
     "Use Sign out to end the current session. This session cannot be signed out here.",
   you_cannot_change_your_own_account: "You cannot change your own account.",
@@ -629,10 +626,8 @@ const identityDatabaseCopy: Record<IdentityDatabaseReason, string> = {
   could_not_change_the_account: "Could not change the account.",
   could_not_count_the_admins: "Could not count the admins.",
   could_not_create_the_invitation: "Could not create the invitation.",
-  could_not_publish_the_permissions: "Could not publish the permissions.",
   could_not_read_the_account: "Could not read the account.",
   could_not_read_the_account_security: "Could not read the account security.",
-  could_not_read_the_permissions: "Could not read the permissions.",
   could_not_read_the_role_assignment: "Could not read the role assignment.",
   could_not_read_the_role_grant: "Could not read the role grant.",
   could_not_read_the_staff_account_state:
@@ -641,7 +636,6 @@ const identityDatabaseCopy: Record<IdentityDatabaseReason, string> = {
   could_not_read_the_terms: "Could not read the Terms.",
   could_not_read_the_user: "Could not read the user.",
   could_not_record_terms_acceptance: "Could not record Terms acceptance.",
-  could_not_save_the_permissions: "Could not save the permissions.",
   could_not_sign_out_the_other_sessions:
     "Could not sign out the other sessions.",
   could_not_sign_out_the_session: "Could not sign out the session.",

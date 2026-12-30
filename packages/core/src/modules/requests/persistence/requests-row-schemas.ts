@@ -42,23 +42,6 @@ const protectedChangeStatusSchema = Schema.Literals([
   "superseded",
 ]);
 
-const privacyStatusSchema = Schema.Literals([
-  "pending",
-  "under_review",
-  "approved",
-  "rejected",
-  "fulfilled",
-]);
-
-const privacyTypeSchema = Schema.Literals([
-  "access",
-  "correction",
-  "objection",
-  "erasure_blocking",
-  "portability",
-  "consent_withdrawal",
-]);
-
 const complaintStatusSchema = Schema.Literals([
   "submitted",
   "under_investigation",
@@ -163,15 +146,6 @@ export const correctionListRowSchema = Schema.Struct({
   proposedChanges: Schema.NullOr(jsonObjectSchema),
   slug: Schema.String,
   status: protectedChangeStatusSchema,
-});
-
-export const privacyListRowSchema = Schema.Struct({
-  createdAt: Schema.Date,
-  description: Schema.String,
-  id: Schema.BigInt,
-  requestType: privacyTypeSchema,
-  slug: Schema.String,
-  status: privacyStatusSchema,
 });
 
 export const complaintListRowSchema = Schema.Struct({
@@ -325,10 +299,6 @@ export const withdrawCorrectionRowSchema = Schema.Struct({
   id: Schema.BigInt,
   slug: Schema.String,
   status: protectedChangeStatusSchema,
-});
-
-export const withdrawPrivacyRowSchema = Schema.Struct({
-  status: privacyStatusSchema,
 });
 
 export const withdrawComplaintRowSchema = Schema.Struct({

@@ -989,8 +989,6 @@ export const createPrismaRecruitmentReviewRepository = () => {
       runOnRepository((repo) => repo.submitEvidence(input)),
     readCompanyManagerDetail: (input) =>
       runOnRepository((repo) => repo.readCompanyManagerDetail(input)),
-    readCompanyManagerEvidence: (input) =>
-      runOnRepository((repo) => repo.readCompanyManagerEvidence(input)),
   };
 
   return repository;

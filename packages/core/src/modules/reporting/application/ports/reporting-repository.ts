@@ -1,5 +1,4 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
-import type { AdminNoticeInput } from "@core/modules/notifications/notifications.public";
 import type { ReportingError } from "@core/modules/reporting/application/reporting-errors";
 import type {
   ArchiveFilter,
@@ -7,12 +6,6 @@ import type {
   ArchivePage,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
-import type {
-  DataRequestDecision,
-  DataRequestRow,
-  DataRequestStatus,
-  DataRequestType,
-} from "@core/modules/reporting/domain/data-request";
 import type {
   AdminQueueCounts,
   AdminTerm,
@@ -106,39 +99,6 @@ export interface AdminQueueSnapshot {
   term: AdminTerm | null;
 }
 
-export interface DataRequestInput {
-  actorId: string;
-  actorRole: string;
-  details: string;
-  now: Date;
-  type: DataRequestType;
-}
-
-export interface DataRequestDecisionInput {
-  actionTaken: string;
-  actorId: string;
-  actorRole: string;
-  decision: DataRequestDecision;
-  id: string;
-  now: Date;
-  reason: string;
-}
-
-export type ReportingNoticeEvent = AdminNoticeInput & {
-  readonly availableAt: Date;
-};
-
-export interface SubmitDataRequestOutcome {
-  readonly auditEvents: readonly AuditInput[];
-  readonly dataRequest: DataRequestRow;
-  readonly noticeEvents: readonly ReportingNoticeEvent[];
-}
-
-export interface DecideDataRequestOutcome {
-  readonly auditEvents: readonly AuditInput[];
-  readonly dataRequest: DataRequestRow;
-}
-
 export interface ArchivePlacementResult {
   documents: number;
   placements: number;
@@ -154,9 +114,6 @@ export interface ReportingRepositoryContract {
     before: Date;
     now: Date;
   }) => Effect.Effect<ArchivePlacementResult, ReportingError>;
-  readonly decideDataRequest: (
-    input: DataRequestDecisionInput
-  ) => Effect.Effect<DecideDataRequestOutcome, ReportingError>;
   readonly latestClosedTerm: Effect.Effect<
     { endsAt: string } | null,
     ReportingError
@@ -176,14 +133,6 @@ export interface ReportingRepositoryContract {
   readonly listCompanyEngagement: (
     filter: ReportFilter
   ) => Effect.Effect<ReportPage<CompanyEngagementRow>, ReportingError>;
-  readonly listDataRequests: (input: {
-    now: Date;
-    status?: DataRequestStatus | null;
-  }) => Effect.Effect<DataRequestRow[], ReportingError>;
-  readonly listDataRequestsForActor: (input: {
-    actorId: string;
-    now: Date;
-  }) => Effect.Effect<DataRequestRow[], ReportingError>;
   readonly listStudentProgress: (
     filter: ReportFilter
   ) => Effect.Effect<ReportPage<StudentProgressRow>, ReportingError>;
@@ -197,9 +146,6 @@ export interface ReportingRepositoryContract {
     id: string;
     type: string;
   }) => Effect.Effect<ArchiveRecord | null, ReportingError>;
-  readonly submitDataRequest: (
-    input: DataRequestInput
-  ) => Effect.Effect<SubmitDataRequestOutcome, ReportingError>;
 }
 
 export class ReportingRepository extends Context.Service<

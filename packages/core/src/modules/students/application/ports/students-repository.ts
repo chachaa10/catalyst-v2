@@ -6,8 +6,6 @@ import type {
   StudentProfileSnapshot,
 } from "@core/modules/students/domain/profile";
 import type {
-  DataRequestRow,
-  DataRequestType,
   EnrollmentStatus,
   ImportCommitRow,
   ImportSaveRow,
@@ -92,14 +90,6 @@ export interface StudentAccountRef {
 
 export interface CreateAccountsOutcome extends AuditEvents {
   readonly accounts: readonly StudentAccountRef[];
-}
-
-export interface CreateDataRequestInput {
-  actorId: string;
-  actorRole: string;
-  details: string;
-  profileId: string;
-  type: DataRequestType;
 }
 
 export interface SaveStudentPersonalInput {
@@ -239,12 +229,6 @@ export interface StudentsRepositoryPort {
   readonly findProfileByUser: (
     userId: string
   ) => Effect.Effect<{ id: string } | null, StudentError>;
-  readonly listDataRequests: (
-    profileId: string
-  ) => Effect.Effect<DataRequestRow[], StudentError>;
-  readonly createDataRequest: (
-    input: CreateDataRequestInput
-  ) => Effect.Effect<{ request: DataRequestRow } & AuditEvents, StudentError>;
   readonly readProfileSnapshot: (
     actorId: string
   ) => Effect.Effect<StudentProfileSnapshot | null, StudentError>;

@@ -63,7 +63,12 @@ export {
   correctionEmailTokenTtlMs,
   createCorrectionEmailVerification,
   isCorrectionEmailToken,
+  parseStudentEmailChangeVerification,
+  studentEmailChangeVerificationPrefix,
+  studentEmailChangeVerificationValue,
 } from "./domain/correction-email";
+
+export type { StudentEmailChangeVerification } from "./domain/correction-email";
 
 export type {
   AccountCorrectionRow,
@@ -114,11 +119,6 @@ export type {
 } from "./profile-contract";
 
 export {
-  listDataRequests,
-  requestDataSubject,
-} from "./application/data-requests";
-
-export {
   importStudents,
   previewStudentImport,
 } from "./application/student-import";
@@ -134,14 +134,10 @@ export type { SaveStudentInput } from "./application/student-records";
 
 export { StudentsRepository } from "./application/ports/students-repository";
 
-export type { CreateDataRequestInput } from "./application/ports/students-repository";
-
 export type {
   AccountState,
   CsvParseResult,
   CsvRecord,
-  DataRequestRow,
-  DataRequestType,
   EnrollmentStatus,
   ImportClassificationCounts,
   ImportCommitRow,
@@ -156,18 +152,21 @@ export type {
   ProgramOption,
   SaveStudentRecord,
   SectionCourseOption,
+  StudentEmailVerificationRecord,
+  StudentIdentityCorrection,
   StudentAccountBatch,
   StudentAccountCandidate,
   StudentAccountCreated,
   StudentAccountSkipped,
   StudentDetail,
+  StudentIdentityChange,
+  StudentIdentityCorrectionField,
   StudentOptions,
   StudentRow,
 } from "./domain/students";
 
 export {
   csvColumns,
-  dataRequestTypes,
   emailPattern,
   importStatuses,
   maxCsvBytes,
@@ -195,14 +194,12 @@ export {
 export type { StudentImportRequest } from "./application/student-import";
 
 export {
-  dataRequestSchema,
   importCsvSchema,
   previewRowSchema,
   studentFormSchema,
 } from "./students.contract";
 
 export type {
-  DataRequestPayload,
   ImportCsvPayload,
   PreviewRow,
   StudentFormPayload,

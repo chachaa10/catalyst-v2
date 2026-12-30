@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect";
 
-import { dataRequestTypes, studentIdPattern } from "./domain/students.js";
+import { studentIdPattern } from "./domain/students.js";
 
 export {
   csvColumns,
@@ -81,21 +81,8 @@ export const previewRowSchema = Schema.Struct({
   studentId: Schema.String,
 });
 
-export const dataRequestSchema = Schema.Struct({
-  details: Schema.String.pipe(
-    Schema.check(
-      Schema.isTrimmed(),
-      Schema.isMinLength(10),
-      Schema.isMaxLength(2000)
-    )
-  ),
-  type: Schema.Literals(dataRequestTypes),
-});
-
 export type StudentFormPayload = Schema.Schema.Type<typeof studentFormSchema>;
 
 export type ImportCsvPayload = Schema.Schema.Type<typeof importCsvSchema>;
 
 export type PreviewRow = Schema.Schema.Type<typeof previewRowSchema>;
-
-export type DataRequestPayload = Schema.Schema.Type<typeof dataRequestSchema>;

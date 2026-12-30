@@ -136,10 +136,7 @@ export { vacateRepresentative } from "./application/vacancy";
 
 export type { RepresentativeVacancyOutcome } from "./application/vacancy";
 
-export {
-  readCompanyManagerReviewDetail,
-  readCompanyManagerReviewEvidence,
-} from "./application/auditor-review-reads";
+export { readCompanyManagerReviewDetail } from "./application/auditor-review-reads";
 
 export { closeCasesForTerm } from "./application/close-cases-for-term";
 
@@ -173,7 +170,6 @@ export { VerificationWorkflowRepository } from "./application/ports/verification
 export type {
   CompanyManagerReviewDetail,
   RecruitmentClearance,
-  RecruitmentEvidenceDownload,
   RecruitmentReviewRow,
   SubmitEvidenceResult,
 } from "./application/ports/recruitment-review-repository";

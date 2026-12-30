@@ -1236,10 +1236,6 @@
 						<dt class="text-xs text-muted-foreground">Section</dt>
 						<dd class="mt-0.5 font-medium">{application.applicant.sectionName ?? "Not stated"}</dd>
 					</div>
-					<div>
-						<dt class="text-xs text-muted-foreground">Student ID</dt>
-						<dd class="mt-0.5 font-mono font-medium">{application.applicant.studentId ?? "Not recorded"}</dd>
-					</div>
 					<div class="sm:col-span-2">
 						<dt class="text-xs text-muted-foreground">
 							Listed skills ({application.applicant.skills.length})

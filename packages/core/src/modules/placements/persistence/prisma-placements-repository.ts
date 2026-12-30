@@ -26,6 +26,7 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
+import { adviserPlacementWhere } from "./placements-adviser-scope";
 import {
   adviserNameRowSchema,
   endPlacementCurrentRowSchema,
@@ -302,9 +303,9 @@ const scopeFor = async (db: Database, viewer: PlacementViewer) => {
   }
 
   if (viewer.role === "adviser") {
-    return Result.succeed(
-      userId === null ? { id: -1n } : { adviserId: userId }
-    );
+    return userId === null
+      ? Result.succeed({ id: -1n })
+      : await adviserPlacementWhere(db, userId);
   }
 
   if (viewer.role === "company_representative") {
@@ -494,23 +495,27 @@ const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
   const search = query.search.trim();
 
   if (search !== "") {
-    where.OR = [
+    where.AND = [
       {
-        company: {
-          registeredName: { contains: search, mode: "insensitive" },
-        },
-      },
-      {
-        student: {
-          name: { contains: search, mode: "insensitive" },
-        },
-      },
-      {
-        student: {
-          studentProfile: {
-            studentId: { contains: search, mode: "insensitive" },
+        OR: [
+          {
+            company: {
+              registeredName: { contains: search, mode: "insensitive" },
+            },
           },
-        },
+          {
+            student: {
+              name: { contains: search, mode: "insensitive" },
+            },
+          },
+          {
+            student: {
+              studentProfile: {
+                studentId: { contains: search, mode: "insensitive" },
+              },
+            },
+          },
+        ],
       },
     ];
   }

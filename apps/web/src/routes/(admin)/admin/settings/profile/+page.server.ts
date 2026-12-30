@@ -1,6 +1,5 @@
 import { fail } from "@sveltejs/kit";
 
-import { saveDisplayNameFromForm } from "#lib/features/account/settings.server.ts";
 import { requireAdmin } from "#lib/server/admin.server.ts";
 
 import type { Actions, PageServerLoad } from "./$types";
@@ -17,18 +16,10 @@ export const actions = {
   default: async ({ request }) => {
     await requireAdmin(request.headers);
 
-    const outcome = await saveDisplayNameFromForm({
-      formData: await request.formData(),
-      headers: request.headers,
+    return fail(403, {
+      error:
+        "Admin name changes require the school-authorized recovery or correction process.",
+      fieldErrors: {},
     });
-
-    if (!outcome.ok) {
-      return fail(outcome.status, {
-        error: outcome.error,
-        fieldErrors: outcome.fieldErrors,
-      });
-    }
-
-    return { saved: outcome.value };
   },
 } satisfies Actions;

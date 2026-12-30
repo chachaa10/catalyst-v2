@@ -126,7 +126,7 @@ The scheduled worker checks email authentication and configuration, quota, the l
 | Q63 | Link to programs without Advisers, pending account corrections, failed activation emails and unresolved system alerts. |
 | Q64 | Use the sidebar below. Put notifications, profile and sign out in the header. |
 | Q65 B | Keep the [centralized Archive](../specification/ROLE_PERMISSIONS.md#archive-and-exports). Filter by type and date, search, show reason and actor, log eligible restoration and prohibit permanent deletion. |
-| Q66 | Settings contains My Profile, Account Security, Email Configuration (daily bulk limit) and a read-only permission matrix for all five roles. |
+| Q66 | Settings contains My Profile, Account Security and Email Configuration (daily bulk limit). Role permissions are established by the system and have no Admin screen. |
 | Q67 | Edit photo and contact number only. Protect name, employee ID and account email through authorized recovery. Role and status are system-controlled. |
 | Q68 | Require authenticator-based TOTP. Support password changes, authenticator management, replacement recovery codes, active devices, last activity, signing out other sessions and reauthentication for sensitive changes. |
 | Q69 | Apply the release exclusions below. |
@@ -145,7 +145,7 @@ The scheduled worker checks email authentication and configuration, quota, the l
 | Archive | Centralized historical records |
 | System Health | Read-only service status |
 | Audit Logs | Search and filtered CSV export |
-| Settings | Profile, security, email and permissions |
+| Settings | Profile, security and email |
 
 ### First-release exclusions
 

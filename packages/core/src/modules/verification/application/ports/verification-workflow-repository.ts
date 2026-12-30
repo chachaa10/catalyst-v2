@@ -320,6 +320,9 @@ export interface VerificationWorkflowRepositoryContract {
   }) => WorkflowEffect<WorkflowResult<boolean>>;
   readonly vacateRepresentative: (input: {
     actorId: string;
+    actorRole: string;
+    companyId: string | null;
+    institutionId: string | null;
     now: Date;
     reason: string;
     userId: string;

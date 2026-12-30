@@ -1,8 +1,15 @@
 import type { Actor } from "@core/shared/actor";
 import { Effect } from "effect";
 
-import { academicsValidationError } from "./academics-errors";
-import { assertAdviserScope, authorizeAcademics } from "./authorize";
+import {
+  academicsForbiddenError,
+  academicsValidationError,
+} from "./academics-errors";
+import {
+  assertAdviserScope,
+  assertStudentSectionScope,
+  authorizeAcademics,
+} from "./authorize";
 import { AcademicsRepository } from "./ports/academics-repository";
 import { inAcademicsTransaction } from "./transaction";
 
@@ -20,6 +27,15 @@ export const listSections = Effect.fn("academics.listSections")(
       resource: "section",
       targetType: "section",
     });
+
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
     const repository = yield* AcademicsRepository;
 
     const filter: Parameters<typeof repository.listSections>[0] = {
@@ -34,18 +50,38 @@ export const listSections = Effect.fn("academics.listSections")(
 
     const rows = yield* repository.listSections(filter);
 
-    if (input.actor.role !== "adviser") {
+    if (input.actor.role === "admin") {
       return rows;
     }
 
-    const scope = yield* repository.adviserScopeFor(input.actor.userId);
+    if (input.actor.role === "adviser") {
+      const scope = yield* repository.adviserScopeFor(input.actor.userId);
 
-    const allowed = new Set(
-      scope.map((key) => `${key.programCode}::${key.termCode}`)
-    );
+      return rows.filter((row) =>
+        scope.some((key) => {
+          if (
+            key.programCode !== row.programCode ||
+            key.termCode !== row.termCode
+          ) {
+            return false;
+          }
+
+          const sectionId = key.sectionId ?? null;
+
+          return sectionId === null || sectionId === row.id;
+        })
+      );
+    }
+
+    const scope = yield* repository.studentAcademicScopeFor(input.actor.userId);
 
     return rows.filter((row) =>
-      allowed.has(`${row.programCode}::${row.termCode}`)
+      scope.some(
+        (key) =>
+          key.programCode === row.programCode &&
+          key.termCode === row.termCode &&
+          key.sectionId === row.id
+      )
     );
   }
 );
@@ -59,19 +95,45 @@ export const getSection = Effect.fn("academics.getSection")(
       targetId: input.id,
       targetType: "section",
     });
-    const repository = yield* AcademicsRepository;
 
+    if (
+      input.actor.role !== "admin" &&
+      input.actor.role !== "adviser" &&
+      input.actor.role !== "student"
+    ) {
+      return yield* academicsForbiddenError("action_not_allowed");
+    }
+
+    const repository = yield* AcademicsRepository;
     const section = yield* repository.getSection(input.id);
 
-    if (section !== null) {
+    if (section === null) {
+      return section;
+    }
+
+    if (input.actor.role === "admin") {
+      return section;
+    }
+
+    if (input.actor.role === "adviser") {
       yield* assertAdviserScope({
         actor: input.actor,
         programCode: section.programCode,
+        sectionId: section.id,
         termCode: section.termCode,
       });
+
+      return section;
     }
 
-    return section;
+    yield* assertStudentSectionScope({
+      actor: input.actor,
+      programCode: section.programCode,
+      sectionId: section.id,
+      termCode: section.termCode,
+    });
+
+    return { ...section, students: [] };
   }
 );
 
@@ -127,6 +189,7 @@ export const updateSection = Effect.fn("academics.updateSection")(
         yield* assertAdviserScope({
           actor: input.actor,
           programCode: section.programCode,
+          sectionId: section.id,
           termCode: section.termCode,
         });
       }

@@ -93,6 +93,34 @@ test.describe("admin governance", () => {
     expect(denied.ok()).toBeFalsy();
   });
 
+  test("Admin profile keeps the protected name read-only and rejects direct updates", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/settings/profile");
+
+    const profile = page.getByRole("region", { name: "Protected profile" });
+
+    await expect(profile).toContainText("E2E Admin");
+    await expect(profile).toContainText("recovery or correction");
+    await expect(page.getByLabel("Display name")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save name" })).toHaveCount(
+      0
+    );
+
+    const denied = await page.request.post("/admin/settings/profile", {
+      form: { name: "E2E Renamed Admin" },
+      headers: { origin: new URL(page.url()).origin },
+    });
+
+    expect(denied.status()).toBe(403);
+
+    await gotoSettled(page, "/admin/settings/profile");
+    await expect(
+      page.getByRole("region", { name: "Protected profile" })
+    ).toContainText("E2E Admin");
+  });
+
   test("System Health shows readings and rejects direct configuration changes", async ({
     page,
     request,
@@ -631,199 +659,6 @@ test.describe("admin governance", () => {
         page.getByRole("link", { name: "Next", exact: true })
       ).toHaveCount(0);
       await expect(page.getByText(/Page 1 of \d+/u)).toHaveCount(0);
-    }
-  });
-
-  test("permission switch group save persists across reload", async ({
-    page,
-  }) => {
-    await signInAsAdmin(page);
-    await gotoSettled(page, "/admin/permissions");
-    await page.waitForLoadState("networkidle");
-
-    await expect(
-      page.getByRole("heading", { name: "Permission matrix", exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", {
-        name: "Save Account permissions",
-        exact: true,
-      })
-    ).toBeVisible();
-
-    await chooseOption(page, "Switch group", "Term");
-    await page.waitForURL((url) => url.searchParams.get("group") === "term");
-    await page.waitForLoadState("networkidle");
-
-    expect(new URL(page.url()).searchParams.get("group")).toBe("term");
-
-    const matrix = page.locator('section[aria-label="Permission matrix"]');
-
-    const cell = page.getByRole("checkbox", {
-      name: "Student may Read Term",
-      exact: true,
-    });
-
-    const save = page.getByRole("button", {
-      name: "Save Term permissions",
-      exact: true,
-    });
-
-    await expect(
-      matrix.getByText("Term", { exact: true }).first()
-    ).toBeVisible();
-    await expect(save).toBeVisible();
-    await expect(cell).toBeChecked();
-
-    try {
-      const abortPattern =
-        /Failed to fetch|net::ERR_|Execution context was destroyed|execution-context-destroyed|navigated away|Target page, context or browser has been closed|page has been closed|page closed|target closed|hmr_reload|hmr reload/iu;
-
-      const mainSaveAttempt = async (attempt: number) => {
-        try {
-          let restoreCheckedSave = false;
-
-          if (attempt > 0) {
-            await gotoSettled(page, "/admin/permissions?group=term");
-            await page.waitForLoadState("networkidle");
-            await expect(cell).toBeVisible();
-
-            restoreCheckedSave = !(await cell.isChecked());
-          }
-
-          await cell.click();
-
-          if (restoreCheckedSave) {
-            await expect(cell).toBeChecked();
-            await save.click();
-            await page.waitForURL(
-              (url) => url.searchParams.get("group") === "term"
-            );
-            await page.waitForLoadState("networkidle");
-            await expect(
-              page.getByText("Permissions saved", { exact: true })
-            ).toBeVisible();
-
-            await gotoSettled(page, "/admin/permissions?group=term");
-            await page.waitForLoadState("networkidle");
-            await cell.click();
-          }
-
-          await expect(cell).not.toBeChecked();
-          await save.click();
-          await page.waitForURL(
-            (url) => url.searchParams.get("group") === "term"
-          );
-          await page.waitForLoadState("networkidle");
-          await expect(
-            page.getByText("Permissions saved", { exact: true })
-          ).toBeVisible();
-
-          return true;
-        } catch (error) {
-          if (attempt >= 2 || !abortPattern.test(String(error))) {
-            throw error;
-          }
-
-          return await mainSaveAttempt(attempt + 1);
-        }
-      };
-
-      const saved = await mainSaveAttempt(0);
-
-      expect(saved).toBe(true);
-
-      await expect(
-        page.getByText("Permissions saved", { exact: true })
-      ).toBeVisible();
-      await expect(
-        page.getByText(
-          "Permissions saved for the term group. The matrix now uses the saved permissions.",
-          { exact: true }
-        )
-      ).toBeVisible();
-      await expect(
-        page.getByText(
-          "Permission changes cannot be stored in the current schema.",
-          { exact: true }
-        )
-      ).toHaveCount(0);
-
-      await gotoSettled(page, "/admin/permissions?group=term");
-      await page.waitForLoadState("networkidle");
-      await expect(
-        page.getByRole("checkbox", {
-          name: "Student may Read Term",
-          exact: true,
-        })
-      ).not.toBeChecked();
-    } finally {
-      const restoreAttempt = async (attempt: number) => {
-        if (attempt >= 3) {
-          return;
-        }
-
-        let verified = false;
-
-        try {
-          await gotoSettled(page, "/admin/permissions?group=term");
-          await page.waitForLoadState("networkidle");
-
-          const restoreCell = page.getByRole("checkbox", {
-            name: "Student may Read Term",
-            exact: true,
-          });
-
-          await expect(restoreCell).toBeVisible();
-
-          if (await restoreCell.isChecked()) {
-            verified = true;
-          } else {
-            await restoreCell.click();
-            await expect(restoreCell).toBeChecked();
-
-            await page
-              .getByRole("button", {
-                name: "Save Term permissions",
-                exact: true,
-              })
-              .click();
-            await page.waitForURL(
-              (url) => url.searchParams.get("group") === "term"
-            );
-            await expect(
-              page.getByText("Permissions saved", { exact: true })
-            ).toBeVisible({ timeout: 10_000 });
-
-            await gotoSettled(page, "/admin/permissions?group=term");
-            await page.waitForLoadState("networkidle");
-
-            verified = await page
-              .getByRole("checkbox", {
-                name: "Student may Read Term",
-                exact: true,
-              })
-              .isChecked();
-          }
-        } catch {
-          verified = false;
-        }
-
-        if (!verified) {
-          await restoreAttempt(attempt + 1);
-        }
-      };
-
-      await restoreAttempt(0);
-
-      await gotoSettled(page, "/admin/permissions?group=term");
-      await page.waitForLoadState("networkidle");
-      await expect(
-        page.getByRole("checkbox", {
-          name: "Student may Read Term",
-          exact: true,
-        })
-      ).toBeChecked();
     }
   });
 });

@@ -170,7 +170,9 @@ export const actions = {
 
     return response;
   },
-  template: ({ url }) => {
+  template: async ({ request, url }) => {
+    await requireAdmin(request.headers);
+
     const format: ImportFormat =
       url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
 

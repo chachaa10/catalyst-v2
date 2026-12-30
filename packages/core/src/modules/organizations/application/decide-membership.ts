@@ -5,7 +5,10 @@ import { Effect } from "effect";
 
 import { authorizeOrganizations } from "./authorize";
 import { recordOrganizationAudits } from "./organization-events";
-import { organizationsValidationError } from "./organizations-errors";
+import {
+  organizationsForbiddenError,
+  organizationsValidationError,
+} from "./organizations-errors";
 import { OrganizationsRepository } from "./ports/organizations-repository";
 import { inOrganizationsTransaction } from "./transaction";
 
@@ -23,6 +26,11 @@ export const decideMembership = Effect.fn("organizations.decideMembership")(
       targetId: input.membershipId,
       targetType: "membership",
     });
+
+    if (input.actor.role !== "auditor") {
+      return yield* organizationsForbiddenError("action_not_allowed");
+    }
+
     const reason = input.reason.trim();
 
     if (needsReason(input.decision) && reason.length === 0) {

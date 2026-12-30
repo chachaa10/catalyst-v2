@@ -30,6 +30,7 @@ export const studentNoticeTemplates = {
   requirementReviewed: "student_requirement_reviewed",
   requirementReturned: "student_requirement_returned",
   requirementReceiptRecorded: "student_requirement_receipt_recorded",
+  schoolRecordCorrection: "student_school_record_correction",
   moaCoverageConfirmed: "student_moa_coverage_confirmed",
   moaProposalReviewed: "student_moa_proposal_reviewed",
   placementHold: "student_placement_hold",
@@ -140,6 +141,7 @@ const notificationTypes = {
   student_requirement_reviewed: "document_review",
   student_requirement_returned: "document_review",
   student_requirement_receipt_recorded: "document_review",
+  student_school_record_correction: "correction_request",
   adviser_pef_submitted: "document_review",
   student_pef_updated: "completion",
   student_ojt_completed: "completion",
@@ -244,6 +246,8 @@ const studentNoticeSubjects: Record<StudentNoticeTemplate, string> = {
     "Requirement needs a correction: <requirementName>",
   [studentNoticeTemplates.requirementReceiptRecorded]:
     "Physical receipt recorded: <requirementName>",
+  [studentNoticeTemplates.schoolRecordCorrection]:
+    "Your school record was corrected",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your MOA coverage is confirmed",
   [studentNoticeTemplates.moaProposalReviewed]:
@@ -323,6 +327,8 @@ const studentNoticeBodies: Record<StudentNoticeTemplate, string> = {
     "Your <requirementName> needs a correction. Reason: <reason>. Open Catalyst to correct and resubmit it.",
   [studentNoticeTemplates.requirementReceiptRecorded]:
     "Your adviser recorded physical receipt for <requirementName> with status: <status>. Open Catalyst to review your requirements.",
+  [studentNoticeTemplates.schoolRecordCorrection]:
+    "The school corrected fields in your student record: <fields>. Source: <source>. Reason: <reason>. Open Catalyst to review your account.",
   [studentNoticeTemplates.moaCoverageConfirmed]:
     "Your adviser confirmed notarized MOA coverage from <coveredFrom> to <coveredUntil>. Open Catalyst to read your placement record.",
   [studentNoticeTemplates.moaProposalReviewed]:
@@ -486,7 +492,7 @@ const adminNoticeBodies: Record<AdminNoticeTemplate, string> = {
   [adminNoticeTemplates.expiryWarning]:
     "<company> holds a <document> that ends on <date>. Ask for the new file before the end date.",
   [adminNoticeTemplates.membershipRequest]:
-    "<employer> asks to join <company>. Open the memberships screen to decide the request.",
+    "<employer> asks to join <company>. The Company Auditor reviews this request.",
   [adminNoticeTemplates.verificationAssigned]: "<body>",
   [adminNoticeTemplates.verificationDecision]: "<body>",
   [adminNoticeTemplates.verificationNotice]: "<body>",

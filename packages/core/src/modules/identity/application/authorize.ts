@@ -1,9 +1,11 @@
 import type {
   PermissionAction,
-  PermissionGrantRow,
   PermissionResource,
 } from "@core/modules/identity/domain/permissions";
-import { grantKey } from "@core/modules/identity/domain/permissions";
+import {
+  defaultGrantsFor,
+  grantKey,
+} from "@core/modules/identity/domain/permissions";
 import type { Actor } from "@core/shared/actor";
 import type { ScopeType } from "@core/shared/roles";
 import { DateTime, Effect } from "effect";
@@ -34,8 +36,7 @@ export const graduateGrant = ({
 }: Pick<AuthorizeInput, "resource" | "action">) =>
   (action === "read" && resource !== "posting" && resource !== "company") ||
   (resource === "document" && action === "download") ||
-  (resource === "account" && action === "update") ||
-  (resource === "data_request" && action === "create");
+  (resource === "account" && action === "update");
 
 export const authorize = Effect.fn("identity.authorize")(function* authorize(
   input: AuthorizeInput
@@ -85,11 +86,7 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
     }
   }
 
-  const grants = yield* repository.grantsForRole(input.actor.role);
-
-  const allowed = grants.some(
-    (row) => row.allowed && grantKey(row.resource, row.action) === grant
-  );
+  const allowed = defaultGrantsFor(input.actor.role).includes(grant);
 
   if (!allowed) {
     return yield* deny("no permission");
@@ -108,42 +105,3 @@ export const authorize = Effect.fn("identity.authorize")(function* authorize(
 
   return grant;
 });
-
-export const getActorGrants = Effect.fn("identity.getActorGrants")(
-  function* getActorGrants(input: { actor: Actor }) {
-    const repository = yield* IdentityRepository;
-
-    const rows = yield* repository.grantsForRole(input.actor.role);
-
-    if (input.actor.role !== "student") {
-      return rows;
-    }
-
-    const access = yield* repository.graduateAccess(
-      input.actor.userId,
-      yield* DateTime.nowAsDate
-    );
-
-    return rows.map((row) => ({
-      ...row,
-      allowed:
-        row.allowed &&
-        (access === "regular" || (access === "limited" && graduateGrant(row))),
-    }));
-  }
-);
-
-export const grantsForActor = (
-  grants: readonly Pick<PermissionGrantRow, "action" | "allowed" | "resource">[]
-) => {
-  const set = new Set<string>(
-    grants.flatMap((row) =>
-      row.allowed ? [grantKey(row.resource, row.action)] : []
-    )
-  );
-
-  return (resource: PermissionResource, action: PermissionAction) =>
-    set.has(grantKey(resource, action));
-};
-
-export type Can = ReturnType<typeof grantsForActor>;

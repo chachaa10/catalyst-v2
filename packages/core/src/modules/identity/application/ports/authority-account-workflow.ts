@@ -24,6 +24,9 @@ export interface AuthorityAccountWorkflowContract {
     now: Date;
     value: string;
   }) => WorkflowEffect<boolean>;
+  readonly deactivateRepresentativeAccount: (input: {
+    userId: string;
+  }) => WorkflowEffect<boolean>;
   readonly findAccountContact: (input: {
     userId: string;
   }) => WorkflowEffect<AuthorityAccountContact | null>;

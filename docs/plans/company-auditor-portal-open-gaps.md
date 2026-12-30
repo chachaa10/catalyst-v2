@@ -13,7 +13,8 @@ Static source review only. The [plan](company-auditor-portal.md) describes inten
 | Role | [Staff roles](../../packages/core/src/modules/identity/domain/staff.ts) and the [home loader](../../apps/web/src/routes/(company-manager)/company-manager/+page.server.ts) use company_manager. | Coordinate the role and route migration without creating a sixth role. |
 | Review | The home loader summarizes open requests. [Core operations](../../packages/core/src/modules/verification/application/recruitment-reviews.ts) support claim, assignment, conflict and decision. | Provide authorized detail and action flows. Test conflicting claims, loss of access and continuity when no reviewer is available. |
 | Findings | [Registration review](../../packages/core/src/modules/verification/application/registration.ts) decides legitimacy and authority together. The [portal test](../../apps/web/test/e2e/registration.e2e.spec.ts) covers a return, resubmission, approval, protected previews and denied bulk decisions. | Check verification reuse for proposals, claims, replacements and renewals separately. |
-| Permissions | [Permission defaults](../../packages/core/src/modules/identity/domain/permissions.ts) include document, agreement, case and report capabilities. | Trace and remove Auditor MOA decision rights in the future implementation. Verify adviser ownership and authorized status reporting. Permission names alone do not establish working pages. |
+| Permissions | [Permission defaults](../../packages/core/src/modules/identity/domain/permissions.ts) keep Auditor evidence preview-only and MOA status read-only. | System-managed permissions are verified: no document download or MOA decision grants; [file access tests](../../apps/web/test/integration/file-access.integration.test.ts) and [MOA status tests](../../apps/web/test/integration/deployment-work-records.integration.test.ts) enforce the boundaries. |
+
 | Other workflows | The role home does not demonstrate restrictions, company history, exports or reminders. | Trace each workflow through its owning module and test both portals before marking it complete. |
 
 ## Round 2 checks
@@ -44,7 +45,7 @@ Use Q83 for student proposals and Q84–87 for dashboard coverage. Verify the si
 
 ## Round 7 checks
 
-- The [evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) requests download permission. The role defaults also grant downloads. Separate authorized preview from original file delivery. Test direct access and revoked links. Removing a button alone cannot enforce Q92.
+- The [evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) and file delivery use preview-only Auditor access. Role defaults omit document download and MOA decisions. [File access integration](../../apps/web/test/integration/file-access.integration.test.ts) tests direct access and revoked links so a removed button cannot bypass Q92.
 - Verify the last-active-Auditor guard across every deactivation path and concurrent requests. Check for stale assignments and resubmissions after loss of access.
 - Test representative vacancy separately from external host verification. Check that global search and exports cannot disclose external placements, business files or reviewer performance.
 - Reconcile chart definitions before implementation, especially the processing-time clock, comparison baselines and the measure for most active companies. Test filtered reports against dashboard totals and verify full mobile workflows.
@@ -63,7 +64,7 @@ Verify company_manager maps to the school Auditor. Test the last active Auditor 
 
 Phase 4 evidence is linked in [checklist item 4](../../IMPLEMENTATION_CHECKLIST.md). Three checks remain:
 
-- Reconcile [permission defaults](../../packages/core/src/modules/identity/domain/permissions.ts) with Adviser-owned MOA decisions and preview-only evidence access. The [file access integration](../../apps/web/test/integration/file-access.integration.test.ts) denies original business evidence downloads to Auditors, while the [legacy evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) still requests `document.download` and the defaults still grant `moa.decide`.
+- [Permission defaults](../../packages/core/src/modules/identity/domain/permissions.ts) are reconciled with Adviser-owned MOA decisions and preview-only evidence access. The [file access integration](../../apps/web/test/integration/file-access.integration.test.ts) denies original business evidence downloads to Auditors, and the [legacy evidence reader](../../packages/core/src/modules/verification/application/auditor-review-reads.ts) and defaults no longer grant document download or MOA decisions.
 - Consolidate the separate Auditor and student evidence preview endpoints before adding new preview consumers.
 - Keep school policy decisions on serious-rejection clearance, evidence alternatives and renewal exceptions separate from software delivery.
 

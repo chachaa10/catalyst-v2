@@ -4,7 +4,6 @@
 	import Building02Icon from "@hugeicons/core-free-icons/Building02Icon";
 	import HistoryIcon from "@hugeicons/core-free-icons/HistoryIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
-	import ConfirmAction from "#lib/admin/components/confirm-action.svelte";
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
 	import PageHeader from "#lib/admin/components/page-header.svelte";
 	import StatusBadge from "#lib/admin/components/status-badge.svelte";
@@ -133,21 +132,16 @@
 				{#if data.company.value.vacancyReason}
 					<p class="text-sm">{data.company.value.vacancyReason}</p>
 				{/if}
+				<p class="text-sm text-muted-foreground">
+					Representative replacement and vacancy are handled by the Company Auditor.
+				</p>
 			{:else if data.company.value.representativeUserId}
 				<p class="text-sm">
 					{data.company.value.representativeName ?? "Representative"} · {data.company.value.representativeEmail ?? "No email"}
 				</p>
-				<ConfirmAction
-					action="?/deactivateRepresentative"
-					label="Deactivate representative"
-					title="Deactivate this company representative?"
-					description="The representative loses access and recruitment pauses. Company verification, placements, applications and history stay intact."
-					submitLabel="Deactivate representative"
-					fields={{ userId: data.company.value.representativeUserId }}
-					reasonLabel="Reason"
-					reasonRequired
-					variant="destructive"
-				/>
+				<p class="text-sm text-muted-foreground">
+					Admin assistance for Company Representatives is limited to account recovery. Representative replacement and vacancy are handled by the Company Auditor.
+				</p>
 			{:else}
 				<p class="text-sm text-muted-foreground">No active representative is recorded.</p>
 			{/if}

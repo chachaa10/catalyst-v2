@@ -45,8 +45,6 @@ import {
   placementEligibilityNoteForStatus,
   placementPreviousSnapshotOf,
   placementProposedChangesOf,
-  previewText,
-  privacyRequestTypeLabelOf,
   requestStatusGroupOf,
   requestStatusLabelOf,
   stringRecordOf,
@@ -69,6 +67,8 @@ import {
   correctionEmailIdentifierPrefix,
   createCorrectionEmailVerification,
   isCorrectionEmailToken,
+  parseStudentEmailChangeVerification,
+  studentEmailChangeVerificationPrefix,
 } from "@core/modules/students/students.public";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -99,7 +99,6 @@ import {
   placementRequestContextRowSchema,
   placementRequestDetailRowSchema,
   prefillUserRowSchema,
-  privacyListRowSchema,
   settingValueRowSchema,
   slugRowSchema,
   threadLinkRowSchema,
@@ -107,7 +106,6 @@ import {
   withdrawComplaintRowSchema,
   withdrawCorrectionRowSchema,
   withdrawPlacementRowSchema,
-  withdrawPrivacyRowSchema,
 } from "./requests-row-schemas";
 
 type TransactionClient = DatabaseClient;
@@ -427,69 +425,53 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
     return Result.succeed([]);
   }
 
-  const [
-    placementRowInputs,
-    correctionRowInputs,
-    privacyRowInputs,
-    complaintRowInputs,
-  ] = await Promise.all([
-    db.placementChangeRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        createdAt: true,
-        id: true,
-        placement: {
-          select: {
-            adviser: { select: { name: true } },
-            company: { select: { registeredName: true } },
-            positionTitle: true,
+  const [placementRowInputs, correctionRowInputs, complaintRowInputs] =
+    await Promise.all([
+      db.placementChangeRequest.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          createdAt: true,
+          id: true,
+          placement: {
+            select: {
+              adviser: { select: { name: true } },
+              company: { select: { registeredName: true } },
+              positionTitle: true,
+            },
           },
+          requestType: true,
+          slug: true,
+          status: true,
         },
-        requestType: true,
-        slug: true,
-        status: true,
-      },
-      where: { placement: { studentId: actorBig } },
-    }),
-    db.accountCorrectionRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        createdAt: true,
-        id: true,
-        previousValues: true,
-        proposedChanges: true,
-        slug: true,
-        status: true,
-      },
-      where: {
-        OR: [{ requesterId: actorBig }, { targetUserId: actorBig }],
-      },
-    }),
-    db.privacyRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        createdAt: true,
-        description: true,
-        id: true,
-        requestType: true,
-        slug: true,
-        status: true,
-      },
-      where: { requesterId: actorBig },
-    }),
-    db.companyComplaint.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        company: { select: { registeredName: true } },
-        createdAt: true,
-        id: true,
-        slug: true,
-        status: true,
-        subject: true,
-      },
-      where: { complainantId: actorBig },
-    }),
-  ]);
+        where: { placement: { studentId: actorBig } },
+      }),
+      db.accountCorrectionRequest.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          createdAt: true,
+          id: true,
+          previousValues: true,
+          proposedChanges: true,
+          slug: true,
+          status: true,
+        },
+        where: {
+          OR: [{ requesterId: actorBig }, { targetUserId: actorBig }],
+        },
+      }),
+      db.companyComplaint.findMany({
+        orderBy: { createdAt: "desc" },
+        select: {
+          company: { select: { registeredName: true } },
+          createdAt: true,
+          id: true,
+          slug: true,
+          status: true,
+          subject: true,
+        },
+        where: { complainantId: actorBig },
+      }),
+    ]);
 
   const decodedRowsResult = Result.all({
     placementRows: Result.all(
@@ -502,9 +484,6 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
         decodeRowResult(correctionListRowSchema, row)
       )
     ),
-    privacyRows: Result.all(
-      privacyRowInputs.map((row) => decodeRowResult(privacyListRowSchema, row))
-    ),
     complaintRows: Result.all(
       complaintRowInputs.map((row) =>
         decodeRowResult(complaintListRowSchema, row)
@@ -516,7 +495,7 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
     return Result.fail(decodedRowsResult.failure);
   }
 
-  const { placementRows, correctionRows, privacyRows, complaintRows } =
+  const { placementRows, correctionRows, complaintRows } =
     decodedRowsResult.success;
 
   const threadKeys: { subjectId: bigint; subjectType: ThreadSubjectType }[] = [
@@ -595,29 +574,6 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
           ? `${labels.join(", ")} correction`
           : "Account correction",
       typeLabel: "Account correction",
-    });
-  }
-
-  for (const row of privacyRows) {
-    const statusGroup = requestStatusGroupOf("privacy", row.status);
-    const typeLabel = privacyRequestTypeLabelOf(row.requestType);
-
-    rows.push({
-      contextLabel:
-        previewText(row.description, 90) || "Restricted privacy request",
-      createdAt: iso(row.createdAt),
-      detailHref: "/student/data-requests",
-      id: row.slug,
-      isOpen: statusGroup === "open",
-      kind: "privacy",
-      office: "Data Protection / Admin",
-      reference: row.slug,
-      status: row.status,
-      statusGroup,
-      statusLabel: requestStatusLabelOf("privacy", row.status),
-      thread: null,
-      title: `${typeLabel} privacy request`,
-      typeLabel,
     });
   }
 
@@ -883,24 +839,6 @@ const readDetailImpl = async (
 
   if (correction !== null) {
     return await correctionDetailResultFor(db, actorBig, correction);
-  }
-
-  const privacy = await db.privacyRequest.findFirst({
-    select: { slug: true },
-    where: { requesterId: actorBig, slug: input.slug },
-  });
-
-  if (privacy !== null) {
-    const privacyResult = decodeRowResult(slugRowSchema, privacy);
-
-    if (Result.isFailure(privacyResult)) {
-      return Result.fail(privacyResult.failure);
-    }
-
-    return Result.succeed({
-      kind: "privacy",
-      slug: privacyResult.success.slug,
-    } satisfies RequestDetailResolution);
   }
 
   const complaint = await db.companyComplaint.findFirst({
@@ -1880,30 +1818,6 @@ const withdrawRequestImpl = async (
     return await withdrawCorrectionResultFor(db, input, correction);
   }
 
-  const privacy = await db.privacyRequest.findFirst({
-    select: { status: true },
-    where: { requesterId: actorBig, slug: input.slug },
-  });
-
-  if (privacy !== null) {
-    const privacyResult = decodeRowResult(withdrawPrivacyRowSchema, privacy);
-
-    if (Result.isFailure(privacyResult)) {
-      return Result.fail(privacyResult.failure);
-    }
-
-    return Result.succeed(
-      audited(
-        {
-          kind: "not_withdrawable",
-          requestKind: "privacy",
-          status: privacyResult.success.status,
-        } satisfies WithdrawRepositoryResult,
-        []
-      )
-    );
-  }
-
   const complaint = await db.companyComplaint.findFirst({
     select: { status: true },
     where: { complainantId: actorBig, slug: input.slug },
@@ -2431,6 +2345,63 @@ const reviewCorrection = async (
   );
 };
 
+const verifyStudentEmailChangeEmail = async (
+  db: DatabaseClient,
+  value: string
+) => {
+  const direct = parseStudentEmailChangeVerification(value);
+
+  if (direct === null) {
+    return null;
+  }
+
+  const userId = toBigIntId(direct.userId);
+
+  if (userId === null) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const user = await db.user.findFirst({
+    select: { email: true, id: true, slug: true },
+    where: { archivedAt: null, id: userId, role: "student" },
+  });
+
+  if (user === null || user.email.trim().toLowerCase() !== direct.email) {
+    return Result.succeed(audited(false, []));
+  }
+
+  const updatedUser = await db.user.updateMany({
+    data: { emailVerified: true },
+    where: { email: user.email, emailVerified: false, id: user.id },
+  });
+
+  if (updatedUser.count === 0) {
+    return Result.succeed(audited(false, []));
+  }
+
+  await db.verification.deleteMany({
+    where: {
+      value: {
+        startsWith: `${studentEmailChangeVerificationPrefix}${String(user.id)}:`,
+      },
+    },
+  });
+
+  return Result.succeed(
+    audited(true, [
+      {
+        actorId: String(user.id),
+        actorRole: "student",
+        action: "student.email_verified",
+        metadata: { fields: ["email"] },
+        outcome: "done",
+        targetId: user.slug,
+        targetType: "user",
+      },
+    ])
+  );
+};
+
 const verifyCorrectionEmailImpl = async (
   db: DatabaseClient,
   input: VerifyCorrectionEmailInput
@@ -2450,6 +2421,12 @@ const verifyCorrectionEmailImpl = async (
 
   if (match === null) {
     return Result.succeed(audited(false, []));
+  }
+
+  const directResult = await verifyStudentEmailChangeEmail(db, match.value);
+
+  if (directResult !== null) {
+    return directResult;
   }
 
   const requestId = toBigIntId(match.value);

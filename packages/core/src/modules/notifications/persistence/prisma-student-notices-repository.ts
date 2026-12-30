@@ -287,11 +287,6 @@ const noticeRecordExistsByType = {
         slug: subjectSlug,
       },
     })) !== null,
-  privacy_request: async ({ actorId, db, subjectSlug }) =>
-    (await db.privacyRequest.findFirst({
-      select: { id: true },
-      where: { requesterId: actorId, slug: subjectSlug },
-    })) !== null,
   placement_request: async ({ actorId, db, subjectSlug }) =>
     (await db.placementChangeRequest.findFirst({
       select: { id: true },

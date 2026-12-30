@@ -148,13 +148,3 @@ export const ownerIdentityRowSchema = Schema.Struct({
   email: Schema.String,
   name: Schema.String,
 });
-
-export const evidenceFileRowSchema = Schema.Struct({
-  file: Schema.Struct({
-    mimeType: Schema.String,
-    originalFilename: Schema.String,
-    scanStatus: scanStatusSchema,
-    slug: Schema.String,
-    storageKey: Schema.String,
-  }),
-});

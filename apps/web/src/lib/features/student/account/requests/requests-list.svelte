@@ -104,7 +104,7 @@ import type { RequestFilters } from './helpers.ts';
 			<FeedbackState
 				kind="empty"
 				title="No requests yet"
-				description="Start a placement change, account correction or confidential concern. Privacy requests are opened on the Data privacy requests page."
+				description="Start a placement change, account correction or confidential concern."
 				href="/student/requests/new"
 				actionLabel="New request"
 			/>

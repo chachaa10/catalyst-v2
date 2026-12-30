@@ -110,26 +110,23 @@ const hasActiveAdviserAssignment = async (
     termId: bigint | null;
   }
 ) => {
-  const conditions: Prisma.AdviserAssignmentWhereInput[] = [
-    { OR: [{ programId: input.programId }, { programId: null }] },
-  ];
-
-  if (input.termId !== null) {
-    conditions.push({ termId: input.termId });
-  }
-
-  if (input.sectionId !== null) {
-    conditions.push({
-      OR: [{ sectionId: input.sectionId }, { sectionId: null }],
-    });
+  if (input.termId === null) {
+    return false;
   }
 
   const row = await tx.adviserAssignment.findFirst({
     select: { id: true },
     where: {
+      adviser: { archivedAt: null, role: "adviser", status: "active" },
       adviserId: input.adviserId,
-      AND: conditions,
+      programId: input.programId,
+      revokedAt: null,
       status: "active",
+      term: { archivedAt: null },
+      termId: input.termId,
+      ...(input.sectionId === null
+        ? { sectionId: null }
+        : { OR: [{ sectionId: input.sectionId }, { sectionId: null }] }),
     },
   });
 

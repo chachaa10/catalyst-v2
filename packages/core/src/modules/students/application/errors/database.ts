@@ -10,7 +10,6 @@ export type StudentDatabaseReason =
   | "could_not_read_the_placements"
   | "could_not_read_the_profile_photo"
   | "could_not_read_the_program"
-  | "could_not_read_the_requests"
   | "could_not_read_the_section_course"
   | "could_not_read_the_student"
   | "could_not_read_the_students"
@@ -18,7 +17,6 @@ export type StudentDatabaseReason =
   | "could_not_save_the_correction_request"
   | "could_not_save_the_import_rows"
   | "could_not_save_the_profile_photo"
-  | "could_not_save_the_request"
   | "could_not_save_the_student"
   | "could_not_save_your_personal_information"
   | "could_not_save_your_skills";

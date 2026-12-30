@@ -45,6 +45,11 @@ import { Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
+  adviserCoversPlacement,
+  adviserPlacementWhere,
+  placementTermIdOf,
+} from "./placements-adviser-scope";
+import {
   applicationForPlacementSchema,
   adviserAssignmentAdviserIdRowSchema,
   idRowSchema,
@@ -226,7 +231,7 @@ const placementCoreSelect = {
   },
   programId: true,
   requiredHoursSnapshot: true,
-  section: { select: { generatedName: true, id: true } },
+  section: { select: { generatedName: true, id: true, termId: true } },
   sectionId: true,
   slug: true,
   source: true,
@@ -1704,6 +1709,21 @@ const decideClearanceTx = async (
     throw conflictError("clearance_no_pending_copy");
   }
 
+  const assignedResult = await adviserCoversPlacement(tx, {
+    adviserId: actorId,
+    programId: record.placement.programId,
+    sectionId: record.placement.sectionId,
+    termId: placementTermIdOf(record.placement),
+  });
+
+  if (Result.isFailure(assignedResult)) {
+    return Result.fail(assignedResult.failure);
+  }
+
+  if (!assignedResult.success) {
+    throw notFoundError("clearance_folder");
+  }
+
   const latestRevision = latestRevisionOf(record);
 
   if (input.expectedRevision !== latestRevision) {
@@ -1874,12 +1894,22 @@ const listClearancesFor = async (
   input: WorkflowInput<"listClearances">
 ) => {
   const actorId = actorBigInt(input.actor);
-  const placementWhere: Prisma.PlacementWhereInput = {};
+  let placementWhere: Prisma.PlacementWhereInput = {};
 
-  if (input.actor.role === "adviser" && actorId !== null) {
-    placementWhere.adviserId = actorId;
-  } else if (input.actor.role === "student" && actorId !== null) {
-    placementWhere.studentId = actorId;
+  if (input.actor.role === "adviser") {
+    if (actorId === null) {
+      placementWhere = { id: -1n };
+    } else {
+      const placementWhereResult = await adviserPlacementWhere(client, actorId);
+
+      if (Result.isFailure(placementWhereResult)) {
+        return Result.fail(placementWhereResult.failure);
+      }
+
+      placementWhere = placementWhereResult.success;
+    }
+  } else if (input.actor.role === "student") {
+    placementWhere = actorId === null ? { id: -1n } : { studentId: actorId };
   }
 
   const where: Prisma.DocumentSubmissionWhereInput = {

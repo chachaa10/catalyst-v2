@@ -501,28 +501,6 @@ const uploadedFileProblem = (
   return null;
 };
 
-const adviserScopeWhere = (input: {
-  programId: bigint | null;
-  sectionId: bigint | null;
-  termId: bigint | null;
-}) => {
-  const ors: Prisma.AdviserAssignmentWhereInput[] = [];
-
-  if (input.programId !== null && input.termId !== null) {
-    ors.push({
-      programId: input.programId,
-      sectionId: null,
-      termId: input.termId,
-    });
-  }
-
-  if (input.sectionId !== null) {
-    ors.push({ sectionId: input.sectionId });
-  }
-
-  return ors;
-};
-
 const termPlacementWhere = (termId: bigint) =>
   ({
     OR: [{ enrollment: { termId } }, { section: { termId } }],
@@ -538,19 +516,20 @@ const assignmentPlacementScopes = (
   const scopes: Prisma.PlacementWhereInput[] = [];
 
   for (const assignment of assignments) {
-    if (assignment.sectionId !== null) {
-      scopes.push({ sectionId: assignment.sectionId });
-      continue;
-    }
-
-    const termWhere = termPlacementWhere(assignment.termId);
-
     if (assignment.programId === null) {
-      scopes.push(termWhere);
       continue;
     }
 
-    scopes.push({ ...termWhere, programId: assignment.programId });
+    const scope: Prisma.PlacementWhereInput = {
+      ...termPlacementWhere(assignment.termId),
+      programId: assignment.programId,
+    };
+
+    if (assignment.sectionId !== null) {
+      scope.sectionId = assignment.sectionId;
+    }
+
+    scopes.push(scope);
   }
 
   return scopes;
@@ -1227,30 +1206,23 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
 
     const termId = input.termId === null ? null : requiredId(input.termId);
 
-    if (adviserId === null || programId === null) {
+    if (
+      adviserId === null ||
+      programId === null ||
+      termId === null ||
+      (input.sectionId !== null && sectionId === null)
+    ) {
       return false;
     }
 
-    if (input.sectionId !== null && sectionId === null) {
-      return false;
-    }
+    const assignments = await reportAssignments(adviserId);
 
-    if (input.termId !== null && termId === null) {
-      return false;
-    }
-
-    const ors = adviserScopeWhere({ programId, sectionId, termId });
-
-    if (ors.length === 0) {
-      return false;
-    }
-
-    const assignment = await db.adviserAssignment.findFirst({
-      select: { id: true },
-      where: { adviserId, OR: ors, status: "active" },
-    });
-
-    return assignment !== null;
+    return assignments.some(
+      (assignment) =>
+        assignment.programId === programId &&
+        assignment.termId === termId &&
+        (assignment.sectionId === null || assignment.sectionId === sectionId)
+    );
   };
 
   const readCreditFactsForPlacements = (
@@ -1923,11 +1895,7 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
 
         const assignments = yield* run(
           "read_work_records",
-          async () =>
-            await db.adviserAssignment.findMany({
-              select: { programId: true, sectionId: true, termId: true },
-              where: { adviserId: parsed, status: "active" },
-            })
+          async () => await reportAssignments(parsed)
         );
 
         const scopes = assignmentPlacementScopes(assignments);
@@ -2086,11 +2054,7 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
 
           const assignments = yield* run(
             "read_work_records",
-            async () =>
-              await db.adviserAssignment.findMany({
-                select: { programId: true, sectionId: true, termId: true },
-                where: { adviserId, status: "active" },
-              })
+            async () => await reportAssignments(adviserId)
           );
 
           const scopes = assignmentPlacementScopes(assignments);

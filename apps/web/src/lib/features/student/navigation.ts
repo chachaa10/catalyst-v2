@@ -140,7 +140,6 @@ export const studentAccountLinks = [
     href: "/student/notification-preferences",
     label: "Notification preferences",
   },
-  { href: "/student/data-requests", label: "Data privacy requests" },
   { href: "/privacy", label: "Privacy statement" },
   { href: "/terms-and-conditions", label: "Terms and conditions" },
 ] as const;
@@ -194,8 +193,6 @@ const segmentLabels = {
   compare: "Compare offers",
   concerns: "Concern",
   credit: "Work credit",
-  data: "Data privacy requests",
-  "data-requests": "Data privacy requests",
   documents: "Resume and documents",
   external: "External internship",
   files: "File",
@@ -360,7 +357,6 @@ const studentRouteRules: readonly StudentRouteRule[] = [
   routeRule("notification-preferences", [
     { label: "Notification preferences" },
   ]),
-  routeRule("data-requests", [{ label: "Data privacy requests" }]),
   routeRule("files/*", [
     { href: "/student/files", label: "File" },
     { label: "Details" },

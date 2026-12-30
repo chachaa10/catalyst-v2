@@ -228,9 +228,13 @@ export type DuplicateInputPayload = Schema.Schema.Type<
 >;
 
 export const vacateRepresentativeSchema = Schema.Struct({
-  actorId: Schema.String,
+  companyId: Schema.optional(
+    Schema.String.pipe(Schema.check(Schema.isTrimmed(), Schema.isMinLength(1)))
+  ),
   reason: Schema.String.pipe(Schema.check(Schema.isMaxLength(2000))),
-  userId: Schema.String,
+  userId: Schema.String.pipe(
+    Schema.check(Schema.isTrimmed(), Schema.isMinLength(1))
+  ),
 });
 
 export type VacateRepresentativeInput = Schema.Schema.Type<
