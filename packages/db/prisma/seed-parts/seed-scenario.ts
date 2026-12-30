@@ -1756,6 +1756,176 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: admin.id,
   });
 
+  const extraPostingGroups = [
+    {
+      companySlug: "scenario-company",
+      createdById: employer1.id,
+      description:
+        "Join the team behind business software, reporting, and cloud support for retail and logistics clients in Central Luzon.",
+      responsibilities:
+        "Complete assigned tasks with the team supervisor.\nDocument progress and raise blockers early.",
+      qualifications:
+        "BSIS, BSA, or BSAIS fourth-year student.\nComfortable with spreadsheets and clear written communication.\nAvailable for onsite work in Bocaue on weekdays.",
+      location: "2F St. Martin Building, MacArthur Highway, Bocaue, Bulacan",
+      schedule: "Monday to Friday, 8:00 AM to 5:00 PM",
+      programs: ["bsis", "bsa", "bsais"] as const,
+      preferredSkills: ["documentation", "team-coordination"] as const,
+      roles: [
+        ["Junior Data Analyst Intern", "Data Operations and Reporting", "validate branch data and prepare weekly dashboards", "data-analysis"],
+        ["Quality Assurance Assistant Intern", "Product Quality", "test releases and write clear defect reports", "quality-checks"],
+        ["Business Intelligence Intern", "Data Operations and Reporting", "build summary reports and document reporting metrics", "reporting"],
+        ["Cloud Operations Intern", "Cloud Operations", "assist with deployment checklists and service monitoring", "technical-support"],
+        ["IT Support Intern", "Client Support", "triage support tickets and document fixes", "technical-support"],
+        ["Software Documentation Intern", "Product Quality", "write release notes and user guides", "documentation"],
+        ["UX Research Intern", "Product Design", "prepare interview notes and usability summaries", "presentation"],
+        ["Reporting Analyst Intern", "Data Operations and Reporting", "maintain weekly reporting packs for retail clients", "spreadsheet-tools"],
+        ["Database Assistant Intern", "Data Operations and Reporting", "check records and prepare simple queries", "database-basics"],
+        ["Client Operations Intern", "Client Support", "coordinate onboarding tasks and client updates", "communication"],
+        ["Product Operations Intern", "Product Quality", "track release schedules and team actions", "scheduling"],
+        ["Data Quality Intern", "Data Operations and Reporting", "review duplicate and missing entries", "quality-checks"],
+        ["Automation Assistant Intern", "Cloud Operations", "document workflow steps and test scripts", "process-improvement"],
+        ["Junior Frontend Intern", "Product Design", "assemble interface components from approved designs", "technical-support"],
+        ["Records and Reporting Intern", "Client Support", "organize project files and prepare summaries", "records-management"],
+        ["IT Inventory Intern", "Cloud Operations", "track equipment and update inventory records", "records-management"],
+      ] as const,
+    },
+    {
+      companySlug: "northstar-logistics",
+      createdById: employer2.id,
+      description:
+        "Learn dispatch coordination, shipment tracking, and warehouse documentation across Central Luzon freight routes.",
+      responsibilities:
+        "Support daily route and warehouse tasks with the operations team.\nRecord updates accurately in the team tracker.",
+      qualifications:
+        "BSBA, BSAIS, or BSIS fourth-year student.\nComfortable coordinating schedules and checking records.\nAvailable for onsite work in Marilao on weekdays.",
+      location: "Km. 34 MacArthur Highway, Marilao, Bulacan",
+      schedule: "Monday to Friday, 8:00 AM to 5:00 PM",
+      programs: ["bsba", "bsais", "bsis"] as const,
+      preferredSkills: ["scheduling", "records-management"] as const,
+      roles: [
+        ["Logistics Operations Intern", "Dispatch and Operations", "coordinate daily dispatch tasks and route records", "scheduling"],
+        ["Dispatch Coordination Intern", "Dispatch and Operations", "check delivery manifests and update dispatch boards", "team-coordination"],
+        ["Warehouse Records Intern", "Warehouse Administration", "organize warehouse files and record stock movements", "records-management"],
+        ["Fleet Scheduling Intern", "Fleet Operations", "prepare vehicle schedules and route assignments", "scheduling"],
+        ["Supply Chain Analyst Intern", "Operations Planning", "summarize shipment data and delivery exceptions", "data-analysis"],
+        ["Shipment Documentation Intern", "Freight Documentation", "prepare proof-of-delivery packets and receipts", "documentation"],
+        ["Inventory Control Intern", "Warehouse Administration", "check stock counts and update inventory sheets", "spreadsheet-tools"],
+        ["Route Planning Intern", "Fleet Operations", "review route coverage and suggest process improvements", "process-improvement"],
+        ["Procurement Assistant Intern", "Procurement", "follow up supplier documents and internal requests", "communication"],
+        ["Distribution Support Intern", "Dispatch and Operations", "coordinate handoffs between warehouse and delivery teams", "team-coordination"],
+        ["Freight Billing Intern", "Finance Operations", "match delivery records with billing summaries", "spreadsheet-tools"],
+        ["Transport Compliance Intern", "Compliance and Safety", "organize permits and vehicle compliance records", "records-management"],
+        ["Customer Service Intern", "Client Care", "answer routine delivery status inquiries", "customer-service"],
+        ["Operations Reporting Intern", "Operations Planning", "prepare weekly operations summaries", "reporting"],
+        ["Delivery Coordination Intern", "Dispatch and Operations", "track active deliveries and update clients", "scheduling"],
+        ["Logistics Quality Intern", "Compliance and Safety", "check dispatch documents for completeness", "quality-checks"],
+      ] as const,
+    },
+    {
+      companySlug: "bulacan-medical-center",
+      createdById: employer3.id,
+      description:
+        "Support patient records, clinic operations, and community health programs at our Bocaue medical center.",
+      responsibilities:
+        "Help the assigned unit with daily records and patient-facing tasks.\nProtect confidential information and follow unit procedures.",
+      qualifications:
+        "BSIS or BSAIS fourth-year student.\nCareful with confidential patient records and accurate details.\nAvailable for onsite work in Bocaue on weekdays.",
+      location: "45 Rizal Street, Barangay Poblacion, Bocaue, Bulacan",
+      schedule: "Monday to Friday, 7:30 AM to 4:30 PM",
+      programs: ["bsis", "bsais"] as const,
+      preferredSkills: ["records-management", "documentation"] as const,
+      roles: [
+        ["Health Information Systems Intern", "Medical Records and Health Information", "encode and check patient record summaries", "patient-records"],
+        ["Medical Records Intern", "Medical Records and Health Information", "organize and file patient records", "records-management"],
+        ["Patient Services Intern", "Patient Experience", "assist patients with routine inquiries and directions", "customer-service"],
+        ["Health Data Analyst Intern", "Medical Records and Health Information", "prepare weekly census and service summaries", "data-analysis"],
+        ["Clinic Operations Intern", "Outpatient Operations", "coordinate clinic schedules and daily queues", "scheduling"],
+        ["Community Health Program Intern", "Community Health", "support health program logistics and outreach", "communication"],
+        ["Billing and Claims Intern", "Finance and Billing", "check billing summaries and document supporting forms", "spreadsheet-tools"],
+        ["Medical Coding Intern", "Medical Records and Health Information", "review coding worksheets for completeness", "quality-checks"],
+        ["Records Quality Intern", "Medical Records and Health Information", "check scanned forms for missing details", "quality-checks"],
+        ["Front Desk Operations Intern", "Patient Experience", "help with patient registration and front desk records", "customer-service"],
+        ["Pharmacy Inventory Intern", "Pharmacy Services", "track stock cards and expiry monitoring sheets", "records-management"],
+        ["Diagnostic Services Intern", "Diagnostic Services", "coordinate diagnostic appointment schedules", "scheduling"],
+        ["Nutrition Program Intern", "Community Health", "prepare program attendance and activity summaries", "reporting"],
+        ["Health Communications Intern", "Community Health", "prepare clear health information materials", "presentation"],
+        ["Patient Scheduling Intern", "Patient Experience", "assist with appointment scheduling and reminders", "scheduling"],
+        ["Clinical Documentation Intern", "Medical Records and Health Information", "format and encode clinical documentation records", "documentation"],
+      ] as const,
+    },
+  ] as const;
+
+  const extraDeadlines = [
+    "2027-01-18",
+    "2027-01-25",
+    "2027-02-01",
+    "2027-02-08",
+    "2027-02-15",
+    "2027-02-22",
+    "2027-03-01",
+    "2027-03-15",
+  ] as const;
+  const extraPublishedAt = [
+    "2026-07-08T02:00:00.000Z",
+    "2026-08-12T02:00:00.000Z",
+    "2026-09-05T02:00:00.000Z",
+    "2026-10-03T02:00:00.000Z",
+    "2026-11-04T02:00:00.000Z",
+    "2026-12-02T02:00:00.000Z",
+  ] as const;
+
+  const extraPostingSeeds = extraPostingGroups.flatMap((group, groupIndex) =>
+    group.roles.map(([title, department, focus, skill], roleIndex) => {
+      const index = extraPostingGroups
+        .slice(0, groupIndex)
+        .reduce((total, entry) => total + entry.roles.length, roleIndex);
+      const deadlineKey = extraDeadlines[index % extraDeadlines.length] ?? "2027-03-15";
+      const deadline = date(deadlineKey);
+      const allowanceCategory =
+        index % 7 === 0
+          ? ("without_allowance" as const)
+          : index % 9 === 0
+            ? ("to_be_discussed" as const)
+            : ("with_allowance" as const);
+
+      return {
+        slug: `scenario-posting-extra-${String(index + 1).padStart(2, "0")}`,
+        companySlug: group.companySlug,
+        createdById: group.createdById,
+        positionTitle: title,
+        description: `${group.description} This role focuses on ${focus}.`,
+        responsibilities: `${group.responsibilities}\nSupport the team with ${focus}.`,
+        qualifications: group.qualifications,
+        location: group.location,
+        schedule: group.schedule,
+        department,
+        allowanceCategory,
+        allowanceCentavos:
+          allowanceCategory === "with_allowance"
+            ? BigInt(120_000 + (index % 6) * 20_000)
+            : null,
+        availableSlots: (index % 5) + 1,
+        deadline,
+        expectedStartDate: new Date(deadline.getTime() + 12 * 86_400_000),
+        status: "published" as const,
+        reviewerId: auditor.id,
+        publishedAt:
+          timestamp(
+            extraPublishedAt[index % extraPublishedAt.length] ??
+              "2026-12-02T02:00:00.000Z"
+          ),
+        reviewReason: null,
+        programs: group.programs,
+        skills: [
+          [skill, "required"],
+          ...group.preferredSkills.map(
+            (preferred) => [preferred, "preferred"] as const
+          ),
+        ] as const,
+      };
+    })
+  );
+
   const postingSeeds = [
     {
       slug: "scenario-posting",
@@ -1974,6 +2144,7 @@ export const seedScenario = async (prisma: Database) => {
         ["scheduling", "preferred"],
       ] as const,
     },
+    ...extraPostingSeeds,
   ];
 
   const postings = new Map<
