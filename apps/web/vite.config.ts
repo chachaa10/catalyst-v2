@@ -36,6 +36,18 @@ export default defineConfig({
       ),
     },
   },
+  server: {
+    watch: {
+      ignored: [
+        "**/.cloudflare/**",
+        "**/.devtools/**",
+        "**/.evlog/**",
+        "**/.impeccable/**",
+        "**/.turbo/**",
+        "**/.wrangler/**",
+      ],
+    },
+  },
   ssr: {
     noExternal: ["@tanstack/svelte-table", "@tanstack/svelte-virtual"],
   },

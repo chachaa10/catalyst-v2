@@ -1,19 +1,3 @@
-import { isAcademicsError, isCohortError } from "@catalyst-v2/core/academics";
-import { isApplicationError } from "@catalyst-v2/core/applications";
-import { isAuditError } from "@catalyst-v2/core/audit";
-import { isDocumentError } from "@catalyst-v2/core/documents";
-import { isIdentityError } from "@catalyst-v2/core/identity";
-import { isInternshipError } from "@catalyst-v2/core/internships";
-import { isNotificationError } from "@catalyst-v2/core/notifications";
-import { isOjtRecordsError } from "@catalyst-v2/core/ojt-records";
-import { isOrganizationsError } from "@catalyst-v2/core/organizations";
-import { isPlacementError } from "@catalyst-v2/core/placements";
-import { isReportingError } from "@catalyst-v2/core/reporting";
-import { isRequestError } from "@catalyst-v2/core/requests";
-import { isRequirementsError } from "@catalyst-v2/core/requirements";
-import { isStudentError } from "@catalyst-v2/core/students";
-import { isVerificationError } from "@catalyst-v2/core/verification";
-
 import {
   mapAcademicsFailure,
   mapCohortFailure,
@@ -31,6 +15,7 @@ import {
   mapPlacementFailure,
 } from "./module-error-mapping/placements.server.js";
 import type { ModuleFailure } from "./module-error-mapping/shared.server.js";
+import { hasErrorTag } from "./module-error-mapping/shared.server.js";
 import {
   mapDocumentFailure,
   mapInternshipFailure,
@@ -41,6 +26,174 @@ import {
 } from "./module-error-mapping/students.server.js";
 
 export type { ModuleFailure } from "./module-error-mapping/shared.server.js";
+
+const isCohortError = (
+  cause: unknown
+): cause is Parameters<typeof mapCohortFailure>[0] =>
+  hasErrorTag(cause, ["CohortError"]);
+
+const isAcademicsError = (
+  cause: unknown
+): cause is Parameters<typeof mapAcademicsFailure>[0] =>
+  hasErrorTag(cause, [
+    "AcademicsConflictError",
+    "AcademicsDatabaseError",
+    "AcademicsForbiddenError",
+    "AcademicsNotFoundError",
+    "AcademicsValidationError",
+  ]);
+
+const isRequirementsError = (
+  cause: unknown
+): cause is Parameters<typeof mapRequirementsFailure>[0] =>
+  hasErrorTag(cause, [
+    "RequirementsConflictError",
+    "RequirementsDatabaseError",
+    "RequirementsForbiddenError",
+    "RequirementsNotFoundError",
+    "RequirementsValidationError",
+  ]);
+
+const isOrganizationsError = (
+  cause: unknown
+): cause is Parameters<typeof mapOrganizationsFailure>[0] =>
+  hasErrorTag(cause, [
+    "OrganizationsConflictError",
+    "OrganizationsDatabaseError",
+    "OrganizationsForbiddenError",
+    "OrganizationsNotFoundError",
+    "OrganizationsValidationError",
+  ]);
+
+const isApplicationError = (
+  cause: unknown
+): cause is Parameters<typeof mapApplicationFailure>[0] =>
+  hasErrorTag(cause, [
+    "ApplicationConflictError",
+    "ApplicationDatabaseError",
+    "ApplicationForbiddenError",
+    "ApplicationNotFoundError",
+    "ApplicationValidationError",
+  ]);
+
+const isAuditError = (
+  cause: unknown
+): cause is Parameters<typeof mapAuditFailure>[0] =>
+  hasErrorTag(cause, ["AuditDatabaseError", "AuditForbiddenError"]);
+
+const isNotificationError = (
+  cause: unknown
+): cause is Parameters<typeof mapNotificationFailure>[0] =>
+  hasErrorTag(cause, [
+    "NotificationConflictError",
+    "NotificationDatabaseError",
+    "NotificationForbiddenError",
+    "NotificationNotFoundError",
+    "NotificationUnavailableError",
+    "NotificationValidationError",
+  ]);
+
+const isPlacementError = (
+  cause: unknown
+): cause is Parameters<typeof mapPlacementFailure>[0] =>
+  hasErrorTag(cause, [
+    "PlacementConflictError",
+    "PlacementDatabaseError",
+    "PlacementForbiddenError",
+    "PlacementNotFoundError",
+    "PlacementValidationError",
+  ]);
+
+const isOjtRecordsError = (
+  cause: unknown
+): cause is Parameters<typeof mapOjtRecordsFailure>[0] =>
+  hasErrorTag(cause, [
+    "OjtRecordsConflictError",
+    "OjtRecordsDatabaseError",
+    "OjtRecordsForbiddenError",
+    "OjtRecordsNotFoundError",
+    "OjtRecordsValidationError",
+  ]);
+
+const isStudentError = (
+  cause: unknown
+): cause is Parameters<typeof mapStudentFailure>[0] =>
+  hasErrorTag(cause, [
+    "ProfileValidationError",
+    "StudentConflictError",
+    "StudentDatabaseError",
+    "StudentForbiddenError",
+    "StudentNotFoundError",
+    "StudentValidationError",
+  ]);
+
+const isInternshipError = (
+  cause: unknown
+): cause is Parameters<typeof mapInternshipFailure>[0] =>
+  hasErrorTag(cause, [
+    "InternshipConflictError",
+    "InternshipDatabaseError",
+    "InternshipForbiddenError",
+    "InternshipNotFoundError",
+    "InternshipValidationError",
+  ]);
+
+const isDocumentError = (
+  cause: unknown
+): cause is Parameters<typeof mapDocumentFailure>[0] =>
+  hasErrorTag(cause, [
+    "DocumentConflictError",
+    "DocumentDatabaseError",
+    "DocumentForbiddenError",
+    "DocumentNotFoundError",
+    "DocumentValidationError",
+    "FileStorageError",
+  ]);
+
+const isReportingError = (
+  cause: unknown
+): cause is Parameters<typeof mapReportingFailure>[0] =>
+  hasErrorTag(cause, [
+    "ReportingConflictError",
+    "ReportingDatabaseError",
+    "ReportingForbiddenError",
+    "ReportingNotFoundError",
+    "ReportingValidationError",
+  ]);
+
+const isRequestError = (
+  cause: unknown
+): cause is Parameters<typeof mapRequestFailure>[0] =>
+  hasErrorTag(cause, [
+    "RequestConflictError",
+    "RequestDatabaseError",
+    "RequestForbiddenError",
+    "RequestInputValidationError",
+    "RequestNotFoundError",
+    "RequestValidationError",
+  ]);
+
+const isVerificationError = (
+  cause: unknown
+): cause is Parameters<typeof mapVerificationFailure>[0] =>
+  hasErrorTag(cause, [
+    "VerificationConflictError",
+    "VerificationDatabaseError",
+    "VerificationForbiddenError",
+    "VerificationNotFoundError",
+    "VerificationValidationError",
+  ]);
+
+const isIdentityError = (
+  cause: unknown
+): cause is Parameters<typeof mapIdentityFailure>[0] =>
+  hasErrorTag(cause, [
+    "IdentityConflictError",
+    "IdentityDatabaseError",
+    "IdentityForbiddenError",
+    "IdentityNotFoundError",
+    "IdentityValidationError",
+  ]);
 
 const mapAcademicModuleFailure = (cause: unknown) => {
   if (isCohortError(cause)) {

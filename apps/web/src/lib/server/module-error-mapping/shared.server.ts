@@ -17,6 +17,16 @@ export interface ModuleFailure {
 
 export const unreachable = (value: never) => value;
 
+export const hasErrorTag = (
+  value: unknown,
+  tags: readonly string[]
+): value is { readonly _tag: string } =>
+  typeof value === "object" &&
+  value !== null &&
+  "_tag" in value &&
+  typeof value._tag === "string" &&
+  tags.includes(value._tag);
+
 export const validationFailure = (copy: {
   readonly field?: string;
   readonly message: string;

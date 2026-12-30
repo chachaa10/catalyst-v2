@@ -26,7 +26,6 @@ import {
   describeResponse,
 } from "./lib/server/evlog-capture.server";
 import { createDevDrain } from "./lib/server/evlog-dev-print.server";
-import { runtime } from "./lib/server/runtime.server";
 import { termsGate } from "./lib/server/terms-gate.server";
 import { workspaceGuard } from "./lib/server/workspace-guard.server";
 import { settle } from "./lib/settle.ts";
@@ -125,7 +124,7 @@ const rateLimitHandle: Handle = async ({ event, resolve }) => {
     return await resolve(event);
   }
 
-  const clientAddress = await runtime.runPromise(
+  const clientAddress = await Effect.runPromise(
     Effect.match(
       Effect.try(() => event.getClientAddress()),
       {

@@ -2,7 +2,13 @@ import type { AppServices } from "@catalyst-v2/core/layers";
 import type { Effect } from "effect";
 import { Cause, Exit } from "effect";
 
-import { runtime } from "./runtime.server";
+const loadRuntime = async () => {
+  const module = await import("./runtime.server");
+
+  return module.runtime;
+};
+
+let runtimePromise: ReturnType<typeof loadRuntime> | undefined;
 
 export type ServerEffectResult<A> =
   | { readonly ok: true; readonly value: A }
@@ -11,6 +17,7 @@ export type ServerEffectResult<A> =
 export const runServerEffect = async <A, E>(
   effect: Effect.Effect<A, E, AppServices>
 ) => {
+  const runtime = await (runtimePromise ??= loadRuntime());
   const exit = await runtime.runPromiseExit(effect);
 
   if (Exit.isSuccess(exit)) {

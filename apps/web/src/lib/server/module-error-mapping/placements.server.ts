@@ -11,7 +11,7 @@ import type {
 import {
   minutesLabel,
   recordingBlockedMessage,
-} from "@catalyst-v2/core/ojt-records";
+} from "@catalyst-v2/core/ojt-records/contract";
 import type {
   PlacementConflictReason,
   PlacementDatabaseReason,

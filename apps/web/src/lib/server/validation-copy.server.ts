@@ -1,10 +1,10 @@
-import { inboxBodyMaxLength } from "@catalyst-v2/core/notifications";
+import { inboxBodyMaxLength } from "@catalyst-v2/core/notifications/contract";
 import {
   explanationMaxLength,
   journalBodyMaxLength,
   maxTimeIntervals,
   warAccomplishmentMaxLength,
-} from "@catalyst-v2/core/ojt-records";
+} from "@catalyst-v2/core/ojt-records/contract";
 
 const validationCopy = new Map<string, string>([
   ["validation:attachment_mime_invalid", "Upload a PDF, JPG, or PNG file."],
