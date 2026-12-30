@@ -36,7 +36,7 @@ Use `account` to choose a specific seeded account. It accepts the seed slug, ema
 
 Sign in at `/login` with a seed account from the list above. Company Representative registration currently lives at `/sign-up/company-representative`. Password recovery lives at `/forgot-password` and `/reset-password`.
 
-Use the [local setup](../../README.md#getting-started) to start and seed the app. Read the active port from the dev server output or `.pi/logs/dev.log`. `bun run dev` starts the full stack and writes that log. Use `bun run dev:web:logged` for a web-only server with logs at `.pi/logs/dev-web.log`.
+Use the [local setup](../../README.md#getting-started) to start and seed the app. Read the active port from the dev server output or `apps/web/.evlog/logs/dev.log`. `bun run dev` starts the full stack and writes that log.
 
 ```sh
 bunx playwright-cli open "$LOCAL_URL/<requested-path>"

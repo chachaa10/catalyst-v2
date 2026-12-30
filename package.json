@@ -26,7 +26,6 @@
     "typecheck:workspace": "bun run db:generate:workspace && bun --cwd packages/db typecheck && bun --cwd packages/auth typecheck && bun --cwd packages/core typecheck && bun --cwd apps/web typecheck",
     "dev:web": "vp run --filter web dev",
     "dev:e2e": "bun scripts/dev-e2e.ts",
-    "dev:web:logged": "mkdir -p .pi/logs && bun run dev:web 2>&1 | tee .pi/logs/dev-web.log",
     "durable": "bun scripts/pi-durable.ts",
     "db:studio": "vp run --filter @catalyst-v2/db db:studio",
     "db:generate": "vp run ci:db-generate",

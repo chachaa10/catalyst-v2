@@ -26,7 +26,7 @@ bun run db:seed
 bun run dev
 ```
 
-Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema) and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when you load dev fixtures. Read the URL from the server output or `.pi/logs/dev.log`. `bun run dev` starts the full stack. `bun run dev:web:logged` runs a web-only server with logs at `.pi/logs/dev-web.log`. See the [local sign-in guide](docs/agents/dev-login.md) for the seed accounts.
+Keep the web and database package settings pointed at the same local database. See [Compose](docker-compose.yml), the [web env schema](apps/web/.env.schema) and the [database env schema](packages/db/.env.schema). Use `NEON_BRANCH=development` when you load dev fixtures. Read the URL from the server output or `apps/web/.evlog/logs/dev.log`. `bun run dev` starts the full stack and writes that log. See the [local sign-in guide](docs/agents/dev-login.md) for the seed accounts.
 
 On a local migrated `neondb` database, `bun run db:seed` also loads the demo volume with 10,000 synthetic rows. Demo file rows hold metadata only. A repeat run skips the demo volume when the expected marker and counts are present. A partial marker check fails the seed without repairing the data. `bun run db:down` stops the local database without removing its data volume. Pass `--volumes` only to delete local data.
 
