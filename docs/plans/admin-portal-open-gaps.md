@@ -1,5 +1,11 @@
 # Admin portal gaps
 
+## Release hold · 30 December 2026
+
+School IT should identify the recovery lead and alternate and verify encrypted backups, hosted rollback and restoration. School administration and the DPO must confirm policy versions and privacy responsibilities. See the [release decision](../../PROJECT_STATUS.md#phase-8-release-decision) and [cross-role checks](../reviews/phase-8-cross-role.md).
+
+## Earlier findings
+
 [Portal plan](admin-portal.md) · [Work breakdown](admin-portal-wbs.md) · [Existing inventory](../../PROJECT_STATUS.md#admin)
 
 The existing portal has 33 page routes. A route count does not establish that permissions or workflows are complete.

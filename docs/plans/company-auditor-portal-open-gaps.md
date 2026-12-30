@@ -1,5 +1,11 @@
 # Company Auditor implementation gaps
 
+## Release hold · 30 December 2026
+
+The verification service operator should confirm the deployed reminder and release schedule. The school DPO must approve evidence retention and hosting before reviewers use real documents. See the [release decision](../../PROJECT_STATUS.md#phase-8-release-decision) and [cross-role checks](../reviews/phase-8-cross-role.md).
+
+## Earlier findings
+
 Static source review only. The [plan](company-auditor-portal.md) describes intended behavior. The [work breakdown](company-auditor-portal-wbs.md) tracks proposed delivery.
 
 | Area | Current evidence | Remaining work |

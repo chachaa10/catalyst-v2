@@ -1,5 +1,11 @@
 # OJT Adviser implementation gaps
 
+## Release hold · 30 December 2026
+
+Program heads should confirm each cohort’s hours, evaluation threshold and credit ceiling. The OJT coordinator must resolve revised Week 1 dates and changes to submission mode for work already in progress. See the [release decision](../../PROJECT_STATUS.md#phase-8-release-decision) and [cross-role checks](../reviews/phase-8-cross-role.md).
+
+## Earlier findings
+
 Static inspection of main at db587bc8 with local planning edits. See the [first-release plan](ojt-adviser-portal.md) and [work breakdown](ojt-adviser-portal-wbs.md). No runtime tests or database checks were performed during drafting.
 
 ## Priority findings

@@ -1,5 +1,11 @@
 # Company Representative implementation gaps
 
+## Release hold · 30 December 2026
+
+Package 5.1 remains open. The deployment operator should record recurring production worker calls and the resulting scheduled posting transitions. A local invocation cannot establish recurrence. See the [release decision](../../PROJECT_STATUS.md#phase-8-release-decision) and [cross-role checks](../reviews/phase-8-cross-role.md).
+
+## Earlier findings
+
 See the [final decisions](cross-portal-workflows.md#final-decision-round) and [school policy items](cross-portal-workflows.md#school-policy-follow-up). This is a delivery record for the [approved portal](employer-portal.md). The IDs refer to the [work breakdown](employer-portal-wbs.md). A partial implementation still needs acceptance evidence.
 
 | Work | Current gap | Required check |
