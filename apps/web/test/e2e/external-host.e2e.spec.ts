@@ -166,11 +166,15 @@ test("Student proposes an external host and Auditor verifies the business only",
   await reviewer.getByRole("link", { name: "My reviews" }).click();
   await expect(row).toContainText("Under review");
   await row.getByRole("link", { name: "Review external host" }).click();
+  await expect(reviewer.locator("#source")).toBeVisible();
+  await reviewer.waitForLoadState("networkidle");
   await expect(reviewer.getByText("Authority evidence")).toHaveCount(0);
   await reviewer.locator("#source").fill("City registry 123");
   await reviewer.locator("#evidence").setInputFiles(proof);
   await reviewer.locator("#notes").fill("Checked the active business permit");
-  await reviewer.getByRole("radio", { name: "Verify host" }).click();
+  const verifyHost = reviewer.getByRole("radio", { name: "Verify host" });
+  await verifyHost.click();
+  await expect(verifyHost).toBeChecked();
   await reviewer.locator("#confirm").click();
   await reviewer.getByRole("button", { name: "Record decision" }).click();
   await expect(reviewer).toHaveURL(/queue\?view=completed/u);
