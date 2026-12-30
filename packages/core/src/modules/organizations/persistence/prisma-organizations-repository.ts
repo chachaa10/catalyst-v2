@@ -495,10 +495,10 @@ const membershipDecisionStatus = (
   return "rejected";
 };
 
-const hasPrismaCode = (cause: unknown, code: string) =>
+const hasUniqueViolation = (cause: unknown) =>
   Predicate.isObject(cause) &&
-  (("code" in cause && cause["code"] === code) ||
-    ("sqlState" in cause && cause["sqlState"] === "23505"));
+  "sqlState" in cause &&
+  cause["sqlState"] === "23505";
 
 const membershipDecisionError = (cause: unknown) => {
   if (isOrganizationsError(cause)) {
@@ -509,7 +509,7 @@ const membershipDecisionError = (cause: unknown) => {
     return cause.cause;
   }
 
-  if (hasPrismaCode(cause, "P2002")) {
+  if (hasUniqueViolation(cause)) {
     return organizationsConflictError("employer_holds_another_company");
   }
 

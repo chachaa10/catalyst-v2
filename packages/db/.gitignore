@@ -5,8 +5,6 @@ node_modules
 out
 dist
 *.tgz
-/prisma/generated
-/prisma/generated-cloudflare
 
 # code coverage
 coverage

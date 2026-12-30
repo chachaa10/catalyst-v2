@@ -1,4 +1,4 @@
--- Hand-written PostgreSQL objects carried over from the Prisma 7 migration chain (ADR 0001).
+-- Hand-written PostgreSQL objects carried over from the legacy migration chain (ADR 0001).
 -- Applied after Prisma 8 migrations on a fresh database.
 
 CREATE INDEX IF NOT EXISTS graduate_expiry ON public.enrollments USING btree (graduation_date, student_id) WHERE (status = 'graduated'::"EnrollmentStatus");

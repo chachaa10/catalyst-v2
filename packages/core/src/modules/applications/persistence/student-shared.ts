@@ -43,7 +43,7 @@ const databaseErrorInfoSchema = Schema.Struct({
 type DatabaseErrorInfo = Schema.Schema.Type<typeof databaseErrorInfoSchema>;
 
 const uniqueApplicationViolation = (info: DatabaseErrorInfo) => {
-  if (info.code !== "P2002" && info.sqlState !== "23505") {
+  if (info.sqlState !== "23505") {
     return false;
   }
 
@@ -63,7 +63,7 @@ const uniqueApplicationViolation = (info: DatabaseErrorInfo) => {
 };
 
 const uniquePendingOfferViolation = (info: DatabaseErrorInfo) => {
-  if (info.code !== "P2002" && info.sqlState !== "23505") {
+  if (info.sqlState !== "23505") {
     return false;
   }
 

@@ -4,10 +4,10 @@ Baseline `b9430e42`. Compare the [role map](../specification/DOMAIN_MODEL.md) wi
 
 | Surface | Baseline and cutover |
 | --- | --- |
-| [Accounts](../../packages/db/prisma/schema/identity.prisma) | Each user has one UserRole. Pending invitations store their token hash and expiry on that user. Rename employer to company_representative and company_manager to auditor. Keep student, adviser and admin. |
+| [Accounts](../../packages/db/prisma/contract.prisma) | Each user has one UserRole. Pending invitations store their token hash and expiry on that user. Rename employer to company_representative and company_manager to auditor. Keep student, adviser and admin. |
 | [Grants](../../packages/db/prisma/migrations/20261214154343_permission_grants/migration.sql) | The unique role, resource and action key uses the same enum. Compare allowed and denied counts per mapped role against [policy defaults](../../packages/core/src/modules/identity/domain/permissions.ts). |
-| [Ownership](../../packages/db/prisma/schema/companies.prisma) | employer_user_id and active authorized company_representatives identify company members. assigned_manager_id identifies a school reviewer. Preserve claimants, reviewers, authors and all foreign keys. Never infer current authority from a past review. |
-| [History](../../packages/db/prisma/schema/governance.prisma) | ParticipantRole follows the role rename. Keep the original text in audit_logs.actor_role, previous values and notification payloads. Compare actor IDs, thread membership and message sender IDs before and after. |
+| [Ownership](../../packages/db/prisma/contract.prisma) | employer_user_id and active authorized company_representatives identify company members. assigned_manager_id identifies a school reviewer. Preserve claimants, reviewers, authors and all foreign keys. Never infer current authority from a past review. |
+| [History](../../packages/db/prisma/contract.prisma) | ParticipantRole follows the role rename. Keep the original text in audit_logs.actor_role, previous values and notification payloads. Compare actor IDs, thread membership and message sender IDs before and after. |
 | [Sessions](../../apps/web/src/hooks.server.ts) | Clear sessions for changed users and impersonators. Require a fresh sign-in. Rollback also revokes affected sessions. |
 | [Routes](../../apps/web/src/lib/server/role-guard.ts) | Replace /employer, /company-manager and /sign-up/employer with /company-representative, /auditor and /sign-up/company-representative. Retire old paths. Check stored notification links and dispatched email separately. |
 

@@ -56,7 +56,7 @@ The earlier local runs passed 833 unit and component tests, 53 integration tests
    - Success messages interpolate raw enums and slugs: `placements/[placement]/+page.server.ts:206` (`${result.value.mode}`), line 234 (`result.value.status.replaceAll("_", " ")`), line 257 (`status ${result.value.status}`) and `war/+page.server.ts:82,133` (`submissionId`).
 
 5. **New schema omits foreign keys and database constraints.** NFR v2 REL-01.
-   - `packages/db/prisma/schema/placements.prisma:194-279` declares `PlacementMoaCoverage.documentId`, `coveredProgramId`, `verifiedById`; `PlacementHold.createdById`, `releasedById`; and `OvertimeAuthorization.studentId`, `documentId`, `decidedById` as bare `BigInt` fields without relations.
+   - `packages/db/prisma/contract.prisma` declares `PlacementMoaCoverage.documentId`, `coveredProgramId`, `verifiedById`; `PlacementHold.createdById`, `releasedById`; and `OvertimeAuthorization.studentId`, `documentId`, `decidedById` as bare `BigInt` fields without relations.
    - `20261232000000_deployment_work_records/migration.sql:164-182` adds foreign keys only for `placement_id`. There are no foreign keys to `users`, `files` or `programs`. There are no checks for `ends_on >= starts_on` or `max_minutes > 0`.
 
 6. **MOA coverage trusts an arbitrary file slug.** SEC-01 and SEC-06.
