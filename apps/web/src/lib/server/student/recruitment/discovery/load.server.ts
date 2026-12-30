@@ -76,10 +76,23 @@ export const loadExploreData = async (url: URL, locals: App.Locals) => {
     tab: result.value.activeTab,
   };
 
-  if (
-    query.posting !== null &&
-    !result.value.items.some((item) => item.slug === query.posting)
-  ) {
+  let selectedPosting =
+    query.posting === null
+      ? null
+      : (result.value.items.find((item) => item.slug === query.posting) ??
+        null);
+
+  if (query.posting !== null && selectedPosting === null) {
+    const detailResult = await runServerEffect(
+      getDiscoveryPosting({ actor, postingId: query.posting })
+    );
+
+    if (detailResult.ok) {
+      selectedPosting = detailResult.value;
+    }
+  }
+
+  if (query.posting !== null && selectedPosting === null) {
     redirect(
       307,
       buildPostingsHref({
@@ -103,17 +116,12 @@ export const loadExploreData = async (url: URL, locals: App.Locals) => {
     );
   }
 
-  const selectedPosting =
-    (query.posting === null
-      ? undefined
-      : result.value.items.find((item) => item.slug === query.posting)) ??
-    result.value.items[0] ??
-    null;
+  const chosenPosting = selectedPosting ?? result.value.items[0] ?? null;
 
   const selected =
-    selectedPosting === null
+    chosenPosting === null
       ? null
-      : discoveredPostingWithCopy(selectedPosting);
+      : discoveredPostingWithCopy(chosenPosting);
 
   return {
     kind: "postings",
@@ -121,6 +129,41 @@ export const loadExploreData = async (url: URL, locals: App.Locals) => {
     result: result.value,
     selected,
   } satisfies ExplorePageData;
+};
+
+export const loadPostingsFeed = async (url: URL, locals: App.Locals) => {
+  const actor = await requireStudent(locals);
+  const query = parseDiscoveryQuery(url);
+  const postingTab = query.tab === "companies" ? "all" : query.tab;
+  const result = await runServerEffect(
+    discoverPostings({
+      actor,
+      query: {
+        ...query,
+        posting: null,
+        tab: postingTab,
+      },
+    })
+  );
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      message: messageOf(result.error),
+    } as const;
+  }
+
+  return {
+    ok: true,
+    value: {
+      query: {
+        ...query,
+        posting: null,
+        tab: result.value.activeTab,
+      },
+      result: result.value,
+    },
+  } as const;
 };
 
 export const loadPostingDetailData = async (

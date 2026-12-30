@@ -39,6 +39,36 @@ export type ExplorePageData =
   | ExploreCompaniesData
   | ExploreErrorData;
 
+export interface PostingsFeedPayload {
+  query: DiscoveryQuery;
+  result: DiscoveryResult;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+export const isPostingsFeedPayload = (
+  value: unknown
+): value is PostingsFeedPayload => {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const rawResult = value["result"];
+
+  if (!isRecord(rawResult)) {
+    return false;
+  }
+
+  return (
+    typeof rawResult["page"] === "number" &&
+    typeof rawResult["pageCount"] === "number" &&
+    typeof rawResult["pageSize"] === "number" &&
+    typeof rawResult["resultCount"] === "number" &&
+    Array.isArray(rawResult["items"])
+  );
+};
+
 export interface PostingDetailReadyData {
   kind: "ready";
   detailHref: string;

@@ -37,7 +37,7 @@ export default defineConfig({
     },
   },
   ssr: {
-    noExternal: ["@tanstack/svelte-table"],
+    noExternal: ["@tanstack/svelte-table", "@tanstack/svelte-virtual"],
   },
   plugins: lazyPlugins(() => [
     ...varlockPlugins,

@@ -1,27 +1,34 @@
 <script lang="ts">
 	import { toAppPath } from "#lib/navigation/app-path.js";
 	import { resolve } from "$app/paths";
-	import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
 	import SlidersHorizontalIcon from "@hugeicons/core-free-icons/SlidersHorizontalIcon";
 	import { HugeiconsIcon } from "@hugeicons/svelte";
+	import { createVirtualizer } from "@tanstack/svelte-virtual";
 	import { goto } from "$app/navigation";
 	import { navigating, page } from "$app/state";
 	import { untrack } from "svelte";
 
 	import FeedbackState from "#lib/admin/components/feedback-state.svelte";
-	import { Badge } from "#lib/components/ui/badge/index.js";
 	import { Button } from "#lib/components/ui/button/index.js";
 	import * as Field from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
 	import * as Select from "#lib/components/ui/select/index.js";
 	import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+	import { settle } from "#lib/settle.ts";
 
+	import type { DiscoveredPosting } from "@catalyst-v2/core/internships";
+
+	import {
+		discoveredPostingWithCopy,
+		type DiscoveredPostingView
+	} from "#lib/features/student/recruitment/shared/application-copy.ts";
 
 	import type { ExplorePostingsData } from "./types.ts";
+	import { isPostingsFeedPayload } from "./types.ts";
 	import CriteriaFields from "./criteria-fields.svelte";
 	import PostingCard from "./posting-card.svelte";
 	import PostingDetail from "./posting-detail.svelte";
-	import SaveSearchForm from "./save-search-form.svelte";
+	import PostingDetailSkeleton from "./posting-detail-skeleton.svelte";
 	import {
 		activeSecondaryFilterCount,
 		buildCompanyHref,
@@ -30,7 +37,6 @@
 		buildPostingsQuery,
 		criteriaFromQuery,
 		hasActiveSearch,
-		pageRangeLabel,
 		sortOptions
 	} from "./view.ts";
 
@@ -46,10 +52,24 @@
 	const activeCount = $derived(activeSecondaryFilterCount(criteria));
 	const anySearch = $derived(hasActiveSearch(criteria));
 	const defaultTab = $derived(data.result.defaultTab);
+	const sortLabel = $derived(
+		sortOptions.find((option) => option.value === criteria.sort)?.label ?? "Best match"
+	);
+	const pageSize = untrack(() => data.result.pageSize);
+	const startPage = untrack(() => data.result.page);
 
 	let queryText = $state(untrack(() => data.query.q));
 	let locationText = $state(untrack(() => data.query.location));
 	let sortValue = $state(untrack(() => data.query.sort));
+	let filtersOpen = $state(untrack(() => activeCount > 0));
+	let loadedItems = $state<DiscoveredPosting[]>(untrack(() => [...data.result.items]));
+	let currentPage = $state(untrack(() => data.result.page));
+	let pageCount = $state(untrack(() => data.result.pageCount));
+	let totalCount = $state(untrack(() => data.result.resultCount));
+	let selected = $state<DiscoveredPostingView | null>(untrack(() => data.selected));
+	let loadingMore = $state(false);
+	let loadError = $state("");
+	let listElement = $state<HTMLDivElement | null>(null);
 
 	$effect(() => {
 		queryText = data.query.q;
@@ -57,9 +77,143 @@
 		sortValue = data.query.sort;
 	});
 
+	const hasNextPage = $derived(currentPage < pageCount);
+	const itemCount = $derived(loadedItems.length + 1);
+	const resultSummary = $derived.by(() => {
+		if (totalCount === 0) {
+			return "No results";
+		}
+
+		if (loadedItems.length >= totalCount) {
+			return `${totalCount} ${totalCount === 1 ? "posting" : "postings"}`;
+		}
+
+		return `Showing ${loadedItems.length} of ${totalCount} ${totalCount === 1 ? "posting" : "postings"}`;
+	});
+
+	const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
+		count: untrack(() => itemCount),
+		getScrollElement: () => listElement,
+		estimateSize: (index) => (index >= loadedItems.length ? 68 : 158),
+		getItemKey: (index) => loadedItems[index]?.slug ?? "feed-footer",
+		overscan: 4
+	});
+
+	const virtualRows = $derived($virtualizer.getVirtualItems());
+	const virtualSize = $derived($virtualizer.getTotalSize());
+	let optionsSignature = "";
+
+	$effect(() => {
+		const count = itemCount;
+		const element = listElement;
+		const signature = `${count}:${element === null ? "none" : "ready"}`;
+
+		if (signature === optionsSignature) {
+			return;
+		}
+
+		optionsSignature = signature;
+		$virtualizer.setOptions({
+			count,
+			getScrollElement: () => element,
+			estimateSize: (index) => (index >= loadedItems.length ? 68 : 158),
+			getItemKey: (index) => loadedItems[index]?.slug ?? "feed-footer"
+		});
+	});
+
+	const measureRow = (node: HTMLDivElement) => {
+		$virtualizer.measureElement(node);
+	};
+
+	const loadNextPage = async () => {
+		if (loadingMore || !hasNextPage || loadError !== "") {
+			return;
+		}
+
+		const nextPage = currentPage + 1;
+		const query = buildPostingsQuery({
+			...criteria,
+			page: nextPage,
+			posting: null,
+			savedSearch: data.query.savedSearch
+		});
+
+		loadingMore = true;
+		const outcome = await settle(async () => {
+			const response = await fetch(`/student/postings/feed?${query}`, {
+				headers: { accept: "application/json" }
+			});
+
+			if (!response.ok) {
+				throw new Error("Could not load more internships.");
+			}
+
+			return await response.json();
+		});
+		loadingMore = false;
+
+		if (!outcome.ok || !isPostingsFeedPayload(outcome.value)) {
+			loadError = "Could not load more internships. Try again.";
+			return;
+		}
+
+		const result = outcome.value.result;
+
+		if (result.page <= currentPage) {
+			currentPage = result.page;
+			pageCount = result.pageCount;
+			totalCount = result.resultCount;
+			return;
+		}
+
+		const known = new Set(loadedItems.map((item) => item.slug));
+		loadedItems = [
+			...loadedItems,
+			...result.items.filter((item) => !known.has(item.slug))
+		];
+		currentPage = result.page;
+		pageCount = result.pageCount;
+		totalCount = result.resultCount;
+	};
+
+	$effect(() => {
+		const rows = $virtualizer.getVirtualItems();
+		const last = rows.at(-1);
+
+		if (last === undefined || last.index < loadedItems.length) {
+			return;
+		}
+
+		if (!hasNextPage || loadingMore || loadError !== "") {
+			return;
+		}
+
+		void loadNextPage();
+	});
+
 	const isNavigating = $derived(
 		navigating.to !== null &&
 			navigating.to.url.pathname.startsWith("/student/postings")
+	);
+
+	const isSelectingPosting = $derived.by(() => {
+		const target = navigating.to;
+
+		if (target === null || target.url.pathname !== page.url.pathname) {
+			return false;
+		}
+
+		const currentParams = new URLSearchParams(page.url.search);
+		const targetParams = new URLSearchParams(target.url.search);
+		currentParams.delete("posting");
+		targetParams.delete("posting");
+
+		return currentParams.toString() === targetParams.toString();
+	});
+
+	const isOpeningPosting = $derived(
+		navigating.to !== null &&
+			/^\/student\/postings\/[^/]+\/?$/.test(navigating.to.url.pathname)
 	);
 
 	const clearHref = $derived(
@@ -68,41 +222,59 @@
 		})
 	);
 
-	const pageHref = (pageNumber: number) =>
-		buildPostingsHref({
+	const listingReturnTo = $derived(`${page.url.pathname}${page.url.search}`);
+
+	const selectPosting = (slug: string, index: number) => {
+		const posting = loadedItems[index];
+
+		if (posting === undefined || posting.slug !== slug) {
+			return;
+		}
+
+		selected = discoveredPostingWithCopy(posting);
+		const href = buildPostingsHref({
 			...criteria,
-			page: pageNumber,
-			posting: null,
+			page: 1,
+			posting: slug,
 			savedSearch: data.query.savedSearch
 		});
 
-	const listingReturnTo = $derived(`${page.url.pathname}${page.url.search}`);
-
-	const selectPosting = (slug: string) => {
-		goto(
-			resolve(toAppPath(buildPostingsHref({
-				...criteria,
-				page: data.result.page,
-				posting: slug,
-				savedSearch: data.query.savedSearch
-			}))),
-			{ replace: true, reset: false }
-		);
+		void goto(resolve(toAppPath(href)), {
+			shallow: true,
+			replace: true,
+			reset: false
+		});
 	};
 
-	const fullHrefFor = (slug: string) =>
+	const selectedIndex = $derived.by(() => {
+		if (selected === null) {
+			return -1;
+		}
+
+		const slug = selected.slug;
+
+		return loadedItems.findIndex((item) => item.slug === slug);
+	});
+
+	const selectedPage = $derived(
+		selectedIndex >= 0
+			? startPage + Math.floor(selectedIndex / pageSize)
+			: currentPage
+	);
+
+	const fullHrefFor = (slug: string, pageNumber: number) =>
 		buildPostingHref(
 			slug,
 			buildPostingsQuery({
 				...criteria,
-				page: data.result.page,
+				page: pageNumber,
 				posting: slug,
 				savedSearch: data.query.savedSearch
 			})
 		);
 
 	const openFullHref = $derived(
-		data.selected === null ? null : fullHrefFor(data.selected.slug)
+		selected === null ? null : fullHrefFor(selected.slug, selectedPage)
 	);
 
 	const handleSortChange = (value: string) => {
@@ -113,7 +285,7 @@
 		}
 
 		sortValue = nextSort;
-		goto(
+		void goto(
 			resolve(toAppPath(buildPostingsHref({
 				...criteria,
 				page: 1,
@@ -127,107 +299,91 @@
 </script>
 
 <section class="flex flex-col gap-4">
-	<form
-		method="GET"
-		action="/student/postings"
-		novalidate
-		class="rounded-xl border border-border bg-card p-4"
-	>
-		<input type="hidden" name="tab" value={activeTab} />
-		<input type="hidden" name="sort" value={criteria.sort} />
-		<input type="hidden" name="program" value={criteria.program} />
-		<input type="hidden" name="industry" value={criteria.industry} />
-		<input type="hidden" name="allowance" value={criteria.allowance} />
+	<div class="rounded-xl border border-border bg-card p-3 shadow-sm">
+		<form method="GET" action="/student/postings" novalidate class="flex flex-col gap-3">
+			<input type="hidden" name="tab" value={activeTab} />
+			<input type="hidden" name="sort" value={criteria.sort} />
+			<input type="hidden" name="schedule" value={criteria.schedule} />
+			<input type="hidden" name="startFrom" value={criteria.startFrom} />
+			<input type="hidden" name="startTo" value={criteria.startTo} />
+			{#if !filtersOpen}
+				<input type="hidden" name="program" value={criteria.program} />
+				<input type="hidden" name="industry" value={criteria.industry} />
+				<input type="hidden" name="allowance" value={criteria.allowance} />
+				<input type="hidden" name="closing" value={criteria.closing} />
+				<input type="hidden" name="eligibility" value={criteria.eligibility} />
+				{#each criteria.skills as skill (skill)}
+					<input type="hidden" name="skills" value={skill} />
+				{/each}
+			{/if}
+			{#if data.query.savedSearch}
+				<input type="hidden" name="savedSearch" value={data.query.savedSearch} />
+			{/if}
 
-		<input type="hidden" name="closing" value={criteria.closing} />
-
-
-		<input type="hidden" name="eligibility" value={criteria.eligibility} />
-		{#each criteria.skills as skill (skill)}
-			<input type="hidden" name="skills" value={skill} />
-		{/each}
-		{#if data.query.savedSearch}
-			<input type="hidden" name="savedSearch" value={data.query.savedSearch} />
-		{/if}
-
-		<Field.FieldGroup class="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-end">
-			<Field.Field>
-				<Field.FieldLabel for="postings-q">Role, skill or company (optional)</Field.FieldLabel>
-				<Input
-					id="postings-q"
-					name="q"
-					bind:value={queryText}
-					placeholder="Job title, skill or company"
-					class="h-10"
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="postings-location">City or municipality (optional)</Field.FieldLabel>
-				<Input
-					id="postings-location"
-					name="location"
-					bind:value={locationText}
-					placeholder="City or municipality"
-					class="h-10"
-				/>
-			</Field.Field>
-			<Button type="submit" class="min-h-10 px-5">
-				<HugeiconsIcon icon={Search01Icon} data-icon="inline-start" aria-hidden="true" />
-				Search
-			</Button>
-		</Field.FieldGroup>
-	</form>
-
-	<div class="flex flex-wrap items-center justify-end gap-3 border-b border-border pb-2">
-		<div class="flex items-center gap-2">
-			<label for="postings-sort" class="text-xs font-medium text-muted-foreground">
-				Sort by
-			</label>
-			<Select.Root
-				type="single"
-				bind:value={sortValue}
-				items={[...sortOptions]}
-				onValueChange={handleSortChange}
-			>
-				<Select.Trigger id="postings-sort" size="sm" class="h-8">
-					<Select.Value placeholder="Best match" />
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Group>
-						{#each sortOptions as option (option.value)}
-							<Select.Item value={option.value} label={option.label}>
-								{option.label}
-							</Select.Item>
-						{/each}
-					</Select.Group>
-				</Select.Content>
-			</Select.Root>
-		</div>
-	</div>
-
-	<div class="flex flex-wrap items-start gap-2">
-		<details
-			class="min-w-0 flex-1 rounded-xl border border-border bg-card"
-			open={activeCount > 0}
-		>
-			<summary
-				class="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&::-webkit-details-marker]:hidden"
-			>
-				<HugeiconsIcon icon={SlidersHorizontalIcon} class="size-4" aria-hidden="true" />
-				More filters
-				{#if activeCount > 0}
-					<Badge variant="secondary">{activeCount} active</Badge>
-				{/if}
-			</summary>
-			<div class="border-t border-border p-4">
-				<form method="GET" action="/student/postings" novalidate class="flex flex-col gap-4">
-					<input type="hidden" name="tab" value={activeTab} />
-					<input type="hidden" name="q" value={criteria.q} />
-					<input type="hidden" name="location" value={criteria.location} />
-					<input type="hidden" name="sort" value={criteria.sort} />
-					{#if data.query.savedSearch}
-						<input type="hidden" name="savedSearch" value={data.query.savedSearch} />
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)_minmax(0,0.55fr)_auto_auto] lg:items-end">
+				<Field.Field>
+					<Field.FieldLabel for="postings-q">Role, skill or company (optional)</Field.FieldLabel>
+					<Input
+						id="postings-q"
+						name="q"
+						bind:value={queryText}
+						placeholder="Job title, skill or company"
+						class="h-9"
+					/>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="postings-location">City or municipality (optional)</Field.FieldLabel>
+					<Input
+						id="postings-location"
+						name="location"
+						bind:value={locationText}
+						placeholder="City or municipality"
+						class="h-9"
+					/>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="postings-sort">Sort by</Field.FieldLabel>
+					<Select.Root
+						type="single"
+						bind:value={sortValue}
+						items={[...sortOptions]}
+						onValueChange={handleSortChange}
+					>
+						<Select.Trigger id="postings-sort" class="min-h-9 w-full">
+							<Select.Value placeholder="Best match" />
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Group>
+								{#each sortOptions as option (option.value)}
+									<Select.Item value={option.value} label={option.label}>
+										{option.label}
+									</Select.Item>
+								{/each}
+							</Select.Group>
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+				<Button type="submit" class="h-9 px-4">Search</Button>
+				<Button
+					type="button"
+					variant="outline"
+					class="h-9"
+					aria-expanded={filtersOpen}
+					aria-controls="postings-more-filters"
+					onclick={() => (filtersOpen = !filtersOpen)}
+				>
+					<HugeiconsIcon icon={SlidersHorizontalIcon} class="size-4" aria-hidden="true" />
+					More filters
+					{#if activeCount > 0}
+						<span class="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary">
+							{activeCount}
+						</span>
 					{/if}
+				</Button>
+			</div>
+
+			{#if filtersOpen}
+				<div id="postings-more-filters" class="border-t border-border pt-4">
 					{#key criteriaKey}
 						<CriteriaFields
 							{criteria}
@@ -235,46 +391,41 @@
 							idPrefix="postings-filters"
 						/>
 					{/key}
-					<div class="flex flex-wrap justify-end gap-2">
-						<Button href={clearHref} variant="outline">Clear all</Button>
-						<Button type="submit" class="min-h-10">Apply filters</Button>
+					<div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+						{#if activeCount > 0 || anySearch}
+							<Button href={clearHref} variant="outline" class="h-9">Clear all</Button>
+						{/if}
+						<Button type="submit" class="h-9">Apply filters</Button>
 					</div>
-				</form>
-			</div>
-		</details>
-		{#if activeCount > 0 || anySearch}
-			<Button href={clearHref} variant="outline" class="min-h-10">Clear all</Button>
-		{/if}
-	</div>
-
-	<div class="rounded-xl border border-border bg-card p-4">
-		{#key `${criteriaKey}:${data.query.savedSearch ?? ""}`}
-			<SaveSearchForm
-				activeSavedSearch={data.result.activeSavedSearch}
-				{criteria}
-				savedSearchParam={data.query.savedSearch}
-			/>
-		{/key}
+				</div>
+			{/if}
+		</form>
 	</div>
 
 	{#if !data.result.profileSufficient}
 		<div
 			role="note"
-			class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3"
+			class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/15 bg-primary/5 px-4 py-3"
 		>
 			<p class="text-sm leading-6 text-muted-foreground">
 				<span class="font-medium text-foreground">Showing all internships by default.</span>
 				Add your program and skills or preferred locations so recommendations can rank the best matches.
 			</p>
-			<Button href="/student/profile" variant="outline" size="sm">Complete your profile</Button>
+			<Button href="/student/profile" variant="outline" size="sm" class="min-h-8">
+				Complete your profile
+			</Button>
 		</div>
 	{/if}
 
-	{#if isNavigating}
-		<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" aria-hidden="true">
+	{#if isOpeningPosting}
+		<div class="max-w-4xl rounded-xl border border-border bg-card shadow-sm">
+			<PostingDetailSkeleton />
+		</div>
+	{:else if isNavigating && !isSelectingPosting}
+		<div class="grid gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]" aria-hidden="true">
 			<div class="flex flex-col gap-3">
 				{#each Array(4) as _, index (index)}
-					<div class="rounded-xl border border-border bg-card p-4">
+					<div class="rounded-xl border border-border bg-card p-4 shadow-sm">
 						<div class="flex items-start gap-3">
 							<Skeleton class="size-11 rounded-[10px]" />
 							<div class="flex flex-1 flex-col gap-2">
@@ -286,7 +437,7 @@
 					</div>
 				{/each}
 			</div>
-			<div class="hidden flex-col gap-3 rounded-xl border border-border bg-card p-6 lg:flex">
+			<div class="hidden flex-col gap-3 rounded-xl border border-border bg-card p-6 shadow-sm lg:flex">
 				<Skeleton class="size-14 rounded-[10px]" />
 				<Skeleton class="h-6 w-3/4" />
 				<Skeleton class="h-4 w-1/2" />
@@ -304,76 +455,99 @@
 			actionLabel="Clear search and filters"
 		/>
 	{:else}
-		<div class="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-			<section aria-label="Internship results" class="flex min-w-0 flex-col gap-3">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<p class="text-sm font-semibold text-foreground">
-						{pageRangeLabel(
-							data.result.page,
-							data.result.pageCount,
-							data.result.resultCount
-						)}
-					</p>
+		<div class="grid gap-4 lg:h-[calc(100dvh-22rem)] lg:min-h-[26rem] lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+			<section aria-label="Internship results" class="flex min-h-0 min-w-0 flex-col gap-3">
+				<div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+					<p class="text-xs font-medium text-muted-foreground">{resultSummary}</p>
 					{#if activeTab === "recommended" && defaultTab === "recommended"}
-						<p class="text-xs text-muted-foreground">
-							Eligible internships appear first. Match reasons use your profile facts.
-						</p>
+						<p class="text-xs text-muted-foreground">Recommended first</p>
+					{:else}
+						<p class="text-xs text-muted-foreground">{sortLabel}</p>
 					{/if}
 				</div>
 
-				<div class="flex flex-col gap-3">
-					{#each data.result.items as posting (posting.slug)}
-						<PostingCard
-							bookmarkAction="?/toggleBookmark"
-							href={fullHrefFor(posting.slug)}
-							onSelect={selectPosting}
-							{posting}
-							returnTo={listingReturnTo}
-							selected={data.selected?.slug === posting.slug}
-						/>
-					{/each}
+				<div
+					bind:this={listElement}
+					class="h-[calc(100dvh-10rem)] min-h-[22rem] max-h-[44rem] overflow-y-auto overscroll-contain pr-1 lg:h-auto lg:max-h-none lg:min-h-0 lg:flex-1"
+				>
+					<div class="relative w-full" style="height: {virtualSize}px">
+						{#each virtualRows as row (row.key)}
+							{@const posting = loadedItems[row.index]}
+							<div
+								data-index={row.index}
+								use:measureRow
+								class="absolute top-0 left-0 w-full pb-2.5"
+								style="transform: translateY({row.start}px)"
+							>
+								{#if posting}
+									<PostingCard
+										bookmarkAction="?/toggleBookmark"
+										href={fullHrefFor(posting.slug, startPage + Math.floor(row.index / pageSize))}
+										onSelect={(slug) => selectPosting(slug, row.index)}
+										{posting}
+										returnTo={listingReturnTo}
+										selected={selected?.slug === posting.slug}
+									/>
+								{:else if loadingMore}
+									<div role="status">
+										<div class="rounded-xl border border-border bg-card p-4 shadow-sm" aria-hidden="true">
+											<div class="flex items-start gap-3">
+												<Skeleton class="size-11 rounded-[10px]" />
+												<div class="flex flex-1 flex-col gap-2">
+													<Skeleton class="h-4 w-2/3" />
+													<Skeleton class="h-3 w-1/2" />
+													<Skeleton class="h-3 w-2/5" />
+												</div>
+											</div>
+										</div>
+										<span class="sr-only">Loading more internships</span>
+									</div>
+								{:else if loadError !== ""}
+									<div
+										class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-4 text-center shadow-sm"
+										role="alert"
+									>
+										<p class="text-sm text-muted-foreground">{loadError}</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onclick={() => {
+												loadError = "";
+												void loadNextPage();
+											}}
+										>
+											Try again
+										</Button>
+									</div>
+								{:else if hasNextPage}
+									<div class="flex items-center justify-center rounded-xl border border-dashed border-border p-4 text-xs text-muted-foreground">
+										Scroll for more internships
+									</div>
+								{:else}
+									<p class="py-2 text-center text-xs text-muted-foreground">
+										All {totalCount} {totalCount === 1 ? "posting" : "postings"} loaded.
+									</p>
+								{/if}
+							</div>
+						{/each}
+					</div>
 				</div>
-
-				{#if data.result.pageCount > 1}
-					<nav
-						aria-label="Results pages"
-						class="flex flex-wrap items-center justify-between gap-2 pt-1"
-					>
-						{#if data.result.page > 1}
-							<Button href={pageHref(data.result.page - 1)} variant="outline" size="sm">
-								Previous page
-							</Button>
-						{:else}
-							<span></span>
-						{/if}
-						<p class="font-mono text-xs text-muted-foreground">
-							Page {data.result.page} of {data.result.pageCount}
-						</p>
-						{#if data.result.page < data.result.pageCount}
-							<Button href={pageHref(data.result.page + 1)} variant="outline" size="sm">
-								Next page
-							</Button>
-						{/if}
-					</nav>
-				{/if}
 			</section>
 
-			<aside
-				aria-label="Selected internship"
-				class="hidden min-w-0 lg:block"
-			>
-				{#if data.selected}
+			<aside aria-label="Selected internship" class="hidden min-h-0 min-w-0 lg:block">
+				{#if selected}
 					<div
-						class="overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto"
+						class="h-full overflow-y-auto rounded-xl border border-border bg-card shadow-sm"
 					>
 						<PostingDetail
 							backHref={null}
 							bookmarkAction="?/toggleBookmark"
 							bookmarkMode="toggle"
-							companyHref={buildCompanyHref(data.selected.company.slug)}
+							companyHref={buildCompanyHref(selected.company.slug)}
 							mode="split"
 							openFullHref={openFullHref}
-							posting={data.selected}
+							posting={selected}
 							returnTo={listingReturnTo}
 						/>
 					</div>

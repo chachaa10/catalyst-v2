@@ -61,67 +61,64 @@
 </script>
 
 <section class="flex flex-col gap-4">
-	<form
-		method="GET"
-		action="/student/postings"
-		novalidate
-		class="rounded-xl border border-border bg-card p-4"
-	>
-		<input type="hidden" name="tab" value="companies" />
-		<Field.FieldGroup class="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto] md:items-end">
-			<Field.Field>
-				<Field.FieldLabel for="companies-q">Company, industry or location (optional)</Field.FieldLabel>
-				<Input
-					id="companies-q"
-					name="q"
-					bind:value={queryText}
-					placeholder="Search verified companies"
-					class="h-10"
-				/>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="companies-industry">Industry (optional)</Field.FieldLabel>
-				<Select.Root
-					type="single"
-					name="industry"
-					bind:value={industryValue}
-					items={industryOptions}
-				>
-					<Select.Trigger id="companies-industry" class="h-10 w-full justify-between">
-						<Select.Value placeholder="All industries" />
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Group>
-							{#each industryOptions as option (option.value)}
-								<Select.Item value={option.value} label={option.label}>
-									{option.label}
-								</Select.Item>
-							{/each}
-						</Select.Group>
-					</Select.Content>
-				</Select.Root>
-			</Field.Field>
-			<Field.Field>
-				<Field.FieldLabel for="companies-location">City or municipality (optional)</Field.FieldLabel>
-				<Input
-					id="companies-location"
-					name="location"
-					bind:value={locationText}
-					placeholder="City or municipality"
-					class="h-10"
-				/>
-			</Field.Field>
-			<Button type="submit" class="min-h-10 px-5">
-				<HugeiconsIcon icon={Search01Icon} data-icon="inline-start" aria-hidden="true" />
-				Search companies
-			</Button>
-		</Field.FieldGroup>
-	</form>
+	<div class="rounded-xl border border-border bg-card p-3 shadow-sm">
+		<form method="GET" action="/student/postings" novalidate>
+			<input type="hidden" name="tab" value="companies" />
+			<Field.FieldGroup class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,0.85fr)_auto] lg:items-end">
+				<Field.Field>
+					<Field.FieldLabel for="companies-q">Company, industry or location (optional)</Field.FieldLabel>
+					<Input
+						id="companies-q"
+						name="q"
+						bind:value={queryText}
+						placeholder="Search verified companies"
+						class="h-9"
+					/>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="companies-industry">Industry (optional)</Field.FieldLabel>
+					<Select.Root
+						type="single"
+						name="industry"
+						bind:value={industryValue}
+						items={industryOptions}
+					>
+						<Select.Trigger id="companies-industry" class="min-h-9 w-full justify-between">
+							<Select.Value placeholder="All industries" />
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Group>
+								{#each industryOptions as option (option.value)}
+									<Select.Item value={option.value} label={option.label}>
+										{option.label}
+									</Select.Item>
+								{/each}
+							</Select.Group>
+						</Select.Content>
+					</Select.Root>
+				</Field.Field>
+				<Field.Field>
+					<Field.FieldLabel for="companies-location">City or municipality (optional)</Field.FieldLabel>
+					<Input
+						id="companies-location"
+						name="location"
+						bind:value={locationText}
+						placeholder="City or municipality"
+						class="h-9"
+					/>
+				</Field.Field>
+				<Button type="submit" class="h-9 px-4">
+					<HugeiconsIcon icon={Search01Icon} data-icon="inline-start" aria-hidden="true" />
+					Search companies
+				</Button>
+			</Field.FieldGroup>
+		</form>
+	</div>
 
 	{#if isNavigating}
 		<div class="grid gap-4 md:grid-cols-2" aria-hidden="true">
 			{#each Array(4) as _, index (index)}
-				<div class="rounded-xl border border-border bg-card p-4">
+				<div class="rounded-xl border border-border bg-card p-4 shadow-sm">
 					<div class="flex items-start gap-3">
 						<Skeleton class="size-11 rounded-[10px]" />
 						<div class="flex flex-1 flex-col gap-2">
@@ -142,8 +139,8 @@
 			actionLabel="Clear company filters"
 		/>
 	{:else}
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<p class="text-sm font-semibold text-foreground">
+		<div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+			<p class="text-xs font-medium text-muted-foreground">
 				{data.result.total}
 				{data.result.total === 1 ? "verified company" : "verified companies"}
 			</p>
@@ -158,12 +155,12 @@
 			{#each data.result.items as company (company.slug)}
 				<a
 					href={resolve(toAppPath(buildCompanyHref(company.slug)))}
-					class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+					class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm outline-none transition-colors hover:border-primary/30 hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 				>
 					<div class="flex items-start gap-3">
 						<EmployerMark name={company.name} />
 						<div class="min-w-0 flex-1">
-							<h2 class="text-[17px] leading-snug font-semibold text-foreground">
+							<h2 class="text-[15px] leading-snug font-semibold text-foreground">
 								{company.name}
 							</h2>
 							<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

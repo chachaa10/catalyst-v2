@@ -95,7 +95,7 @@
 			bind:value={program}
 			items={programOptions}
 		>
-			<Select.Trigger id={`${idPrefix}-program`} class="h-10 w-full justify-between">
+			<Select.Trigger id={`${idPrefix}-program`} class="min-h-10 w-full justify-between">
 				<Select.Value placeholder="All programs" />
 			</Select.Trigger>
 			<Select.Content>
@@ -118,7 +118,7 @@
 			bind:value={industry}
 			items={industryOptions}
 		>
-			<Select.Trigger id={`${idPrefix}-industry`} class="h-10 w-full justify-between">
+			<Select.Trigger id={`${idPrefix}-industry`} class="min-h-10 w-full justify-between">
 				<Select.Value placeholder="All industries" />
 			</Select.Trigger>
 			<Select.Content>
@@ -141,7 +141,7 @@
 			bind:value={allowance}
 			items={[...allowanceOptions]}
 		>
-			<Select.Trigger id={`${idPrefix}-allowance`} class="h-10 w-full justify-between">
+			<Select.Trigger id={`${idPrefix}-allowance`} class="min-h-10 w-full justify-between">
 				<Select.Value placeholder="All allowances" />
 			</Select.Trigger>
 			<Select.Content>
@@ -166,7 +166,7 @@
 			bind:value={closing}
 			items={[...closingOptions]}
 		>
-			<Select.Trigger id={`${idPrefix}-closing`} class="h-10 w-full justify-between">
+			<Select.Trigger id={`${idPrefix}-closing`} class="min-h-10 w-full justify-between">
 				<Select.Value placeholder="Any closing date" />
 			</Select.Trigger>
 			<Select.Content>
@@ -189,7 +189,7 @@
 			bind:value={eligibility}
 			items={[...eligibilityOptions]}
 		>
-			<Select.Trigger id={`${idPrefix}-eligibility`} class="h-10 w-full justify-between">
+			<Select.Trigger id={`${idPrefix}-eligibility`} class="min-h-10 w-full justify-between">
 				<Select.Value placeholder="All internships" />
 			</Select.Trigger>
 			<Select.Content>
@@ -217,7 +217,7 @@
 				bind:value={sort}
 				items={[...sortOptions]}
 			>
-				<Select.Trigger id={`${idPrefix}-sort`} class="h-10 w-full justify-between">
+				<Select.Trigger id={`${idPrefix}-sort`} class="min-h-10 w-full justify-between">
 					<Select.Value placeholder="Best match" />
 				</Select.Trigger>
 				<Select.Content>

@@ -28,7 +28,7 @@
 	</div>
 {:else}
 	<div class="flex max-w-4xl flex-col gap-4">
-		<div class="rounded-xl border border-border bg-card">
+		<div class="rounded-xl border border-border bg-card shadow-sm">
 			<PostingDetail
 				backHref={data.returnHref}
 				bookmarkAction="?/setBookmark"
