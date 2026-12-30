@@ -60,6 +60,7 @@ const publicRoutes = new Set([
   "/login/mfa",
   "/logout",
   "/privacy",
+  "/prototype/ojt-forms",
   "/reset-password",
   "/activate",
   "/api/internal/email-worker",
