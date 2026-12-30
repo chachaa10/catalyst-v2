@@ -1,10 +1,12 @@
+import { changeBroadcastEmail } from "#lib/server/broadcasts.server.ts";
 import { loadAnnouncementsList } from "#lib/server/student/announcements/load.server.ts";
 import {
   announcementListHref,
   parseAnnouncementListQuery,
 } from "#lib/server/student/announcements/query.server.ts";
+import { requireStudent } from "#lib/server/student/session.server.ts";
 
-import type { PageServerLoad } from "./$types";
+import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
@@ -21,3 +23,8 @@ export const load = (async ({ parent, url }) => {
     retryHref: announcementListHref(query),
   };
 }) satisfies PageServerLoad;
+
+export const actions = {
+  email: async ({ locals, request }) =>
+    await changeBroadcastEmail(await requireStudent(locals), request),
+} satisfies Actions;

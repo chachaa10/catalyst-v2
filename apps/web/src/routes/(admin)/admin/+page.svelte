@@ -76,6 +76,7 @@
 			</Button>
 		</form>
 	</PageHeader>
+<Button href="/admin/announcements" variant="outline">Announcements</Button>
 
 	{#if form?.error}
 		<p
@@ -239,6 +240,21 @@
 			</aside>
 		</div>
 
+		{#if data.home.value.cohort}
+			{@const cohort = data.home.value.cohort}
+			<section aria-labelledby="cohort-title">
+				<h2 id="cohort-title" class="text-lg font-semibold">Active term OJT cohort</h2>
+				<dl class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-4">
+					{#each [["Enrolled", cohort.enrolled], ["With Placement", cohort.withPlacement], ["Deployed", cohort.deployed], ["Completed", cohort.completed]] as [label, count] (label)}
+						<div class="bg-card p-4">
+							<dt class="text-sm text-muted-foreground">{label}</dt>
+							<dd class="text-xl font-semibold tabular-nums">{count}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
+		{/if}
+
 		<section aria-labelledby="queues-title">
 			<h2 id="queues-title" class="flex items-center gap-2 text-lg leading-6 font-semibold">
 				<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary" aria-hidden="true">
@@ -247,12 +263,13 @@
 				Work queues
 			</h2>
 			<ul
-				class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border min-[768px]:grid-cols-3 min-[1280px]:grid-cols-6"
+				class="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border min-[768px]:grid-cols-3 min-[1280px]:grid-cols-4"
 			>
 				{#each data.home.value.cards as card (card.key)}
 					{@const queue = queueVisual(card.key, card.value)}
 					<li class="bg-card">
 						<a
+							data-sveltekit-reload
 							href={resolve(toAppPath(card.href))}
 							aria-label={`${card.label}: ${card.value}`}
 							class="group relative flex h-full flex-col items-center justify-center px-3 py-3 text-center motion-safe:transition-colors motion-safe:duration-150 motion-safe:ease-out motion-reduce:transition-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:bg-muted"
@@ -279,6 +296,23 @@
 				{/each}
 			</ul>
 		</section>
+
+		{#if data.home.value.work}
+			{@const work = data.home.value.work}
+			<section id="work-items" class="scroll-mt-24 space-y-3" aria-labelledby="work-title">
+				<h2 id="work-title" class="text-lg font-semibold">{work.title}</h2>
+				{#if work.items.length}
+					<ul class="divide-y rounded-xl border bg-card">
+						{#each work.items as item (item)}
+							<li class="break-words px-4 py-3 text-sm">{item}</li>
+						{/each}
+					</ul>
+					<Button href={resolve(toAppPath(work.href))} variant="outline">{work.action}</Button>
+				{:else}
+					<p class="text-sm text-muted-foreground">No outstanding items in this queue.</p>
+				{/if}
+			</section>
+		{/if}
 
 		<section id="failed-notices" aria-labelledby="notices-title" class="scroll-mt-24">
 			<h2 id="notices-title" class="flex flex-wrap items-center gap-2 text-lg leading-6 font-semibold">

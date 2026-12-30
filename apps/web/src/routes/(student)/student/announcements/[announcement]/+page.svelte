@@ -119,6 +119,7 @@
 				/>
 				Back to announcements
 			</Button>
+			{#if announcement.filterAudience === "adviser" && announcement.availability === "active"}
 			<a
 				href={resolve(toAppPath(`/student/requests/new?announcement=${encodeURIComponent(announcement.slug)}`))}
 				class={cn(buttonVariants(), "min-h-11")}
@@ -130,6 +131,7 @@
 				/>
 				Ask a question
 			</a>
+			{/if}
 		</PageHeader>
 
 		<article

@@ -2,6 +2,10 @@
 // Every model maps to its finalized DBML table; every column maps via @map.
 
 model Announcement {
+  scheduledAudience String? @map("scheduled_audience") @db.VarChar(160)
+  important Boolean @default(false)
+  audienceResolved Boolean @default(false) @map("audience_resolved")
+  edited Boolean @default(false)
   id            BigInt                @id @default(autoincrement()) @map("id")
   slug          String                @unique @map("slug") @db.VarChar(160)
   authorId      BigInt                @map("author_id")

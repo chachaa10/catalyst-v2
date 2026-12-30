@@ -97,7 +97,10 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       icon: "clipboard-list",
       id: "records",
       label: "Records",
-      pages: [page("/admin/audit", "Audit trail")],
+      pages: [
+        page("/admin/audit", "Audit trail"),
+        page("/admin/system-health", "System Health"),
+      ],
     },
   ],
   adviser: [

@@ -688,6 +688,7 @@ const auditDatabaseCopy: Record<AuditDatabaseReason, string> = {
 };
 
 const auditForbiddenCopy: Record<AuditForbiddenReason, string> = {
+  export_reason_required: "Enter an export reason of up to 500 characters.",
   action_not_allowed: "You do not have permission for this action.",
 };
 

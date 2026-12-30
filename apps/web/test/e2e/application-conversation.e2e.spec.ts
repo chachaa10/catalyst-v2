@@ -356,3 +356,80 @@ test("student and representative discuss an application and access ends after cl
     await db.$disconnect();
   }
 });
+
+test("only the assigned Adviser can answer a student notice question", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+
+  const url = guardE2eDatabase(e2eDatabaseUrl());
+  await seedApplicationE2eFixture(url);
+  const db = createPrismaClient({ DATABASE_URL: url });
+
+  try {
+    const student = await db.user.findUniqueOrThrow({
+      where: { slug: "e2e-role-student" },
+    });
+
+    const adviser = await db.user.findUniqueOrThrow({
+      where: { slug: "e2e-role-adviser" },
+    });
+
+    const admin = await db.user.findUniqueOrThrow({
+      where: { slug: "e2e-admin" },
+    });
+
+    const { programId, termId } = await db.enrollment.findFirstOrThrow({
+      where: { studentId: student.id },
+    });
+
+    const assignment = await db.adviserAssignment.create({
+      data: {
+        adviserId: adviser.id,
+        assignedById: admin.id,
+        programId,
+        termId,
+        slug: "question-assignment",
+      },
+    });
+
+    await db.announcement.create({
+      data: {
+        authorId: adviser.id,
+        programId,
+        termId,
+        body: "Bring your logbook.",
+        publishAt: new Date(),
+        scopeType: "program",
+        slug: "question-notice",
+        audienceResolved: true,
+        announcementReceipts: { create: { userId: student.id } },
+        status: "published",
+        title: "Logbook check",
+      },
+    });
+    await useSession(page, db, student.id);
+    await page.goto("/student/announcements/question-notice");
+    await page.getByRole("link", { name: "Ask a question" }).click();
+    await page.getByLabel("Your question").fill("Can I bring a digital copy?");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(
+      page.getByText("Can I bring a digital copy?").first()
+    ).toBeVisible();
+    await useSession(page, db, adviser.id);
+    await page.goto("/adviser/questions");
+    await page.getByRole("link", { name: /Logbook check/u }).click();
+    await page.getByLabel("Private reply").fill("Yes, bring the PDF.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByText("Yes, bring the PDF.")).toBeVisible();
+    await db.adviserAssignment.update({
+      where: { id: assignment.id },
+      data: { revokedAt: new Date() },
+    });
+    const denied = await page.reload();
+    expect(denied?.status()).toBe(404);
+    await expect(page.getByText("Can I bring a digital copy?")).toHaveCount(0);
+  } finally {
+    await db.$disconnect();
+  }
+});

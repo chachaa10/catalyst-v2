@@ -8,6 +8,7 @@ import {
   GOV_TERM_SLUG,
   GOV_TERM_TITLE,
   seedAdminGovernanceFixture,
+  withHealthAlert,
 } from "./admin-governance.fixture";
 import { gotoSettled, signInAsAdmin } from "./admin.fixture";
 import { e2eDatabaseUrl } from "./env";
@@ -50,6 +51,80 @@ test.describe("admin governance", () => {
     const seeded = await seedAdminGovernanceFixture(e2eDatabaseUrl());
 
     governanceAdminId = seeded.adminId;
+  });
+
+  test("work queues refresh after resolution and reject direct anonymous reads", async ({
+    page,
+    request,
+  }) => {
+    await signInAsAdmin(page);
+    await withHealthAlert(e2eDatabaseUrl(), async () => {
+      await gotoSettled(page, "/admin");
+      await expect(
+        page.getByRole("link", { name: "Unresolved system alerts: 1" })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: /Pending account corrections:/u })
+      ).toHaveAttribute("href", "/admin/corrections");
+      await expect(
+        page.getByRole("link", { name: /Programs without Advisers:/u })
+      ).toHaveAttribute("href", "/admin?queue=programs#work-items");
+    });
+    await page
+      .getByRole("link", { name: "Unresolved system alerts: 1" })
+      .click();
+    await expect(page).toHaveURL(/admin\/system-health$/u);
+    await expect(page.getByText("Latest backup failed")).toHaveCount(0);
+    await gotoSettled(page, "/admin");
+    await expect(
+      page.getByRole("link", { name: "Unresolved system alerts: 0" })
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: /Failed activation emails:/u })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Failed activation emails" })
+    ).toBeVisible();
+
+    const denied = await request.get("/admin?queue=activations", {
+      maxRedirects: 0,
+    });
+
+    expect(denied.ok()).toBeFalsy();
+  });
+
+  test("System Health shows readings and rejects direct configuration changes", async ({
+    page,
+    request,
+  }) => {
+    await signInAsAdmin(page);
+    const path = "/admin/system-health";
+    await withHealthAlert(e2eDatabaseUrl(), async () => {
+      await gotoSettled(page, path);
+      await expect(
+        page.getByText("Latest backup failed", { exact: true })
+      ).toBeVisible();
+    });
+    await gotoSettled(page, path);
+    await expect(
+      page.getByRole("heading", { name: "System Health", exact: true })
+    ).toBeVisible();
+    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Last successful backup", { exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByText("Unknown", { exact: true }).first()
+    ).toBeVisible();
+    const denied = await request.get(path, { maxRedirects: 0 });
+    expect(denied.ok()).toBeFalsy();
+
+    const change = await page.request.post(path, {
+      form: { dailyLimit: "99999" },
+      headers: { origin: new URL(page.url()).origin },
+    });
+
+    expect(change.status()).toBe(405);
   });
 
   test("archive type and date filters narrow the list and open the archived term", async ({
@@ -268,6 +343,54 @@ test.describe("admin governance", () => {
     await expect(
       page.getByRole("button", { name: "Restore term", exact: true })
     ).toHaveCount(0);
+  });
+
+  test("searches the Archive and restores an eligible section", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/archive?type=section&search=GOVSEC10");
+    await expect(page.getByRole("link", { name: "GOVSEC02" })).toHaveCount(0);
+    await page.getByRole("link", { name: "GOVSEC10" }).click();
+    const record = page.getByRole("region", { name: "Archived record" });
+    await expect(
+      record.getByText("Seeded e2e governance archive fixture.")
+    ).toBeVisible();
+    await record.getByRole("button", { name: "Restore record" }).click();
+    await expect(
+      page.getByText(/Restored gov-archived-section-10/u)
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("link", { name: "GOVSEC10" })).toHaveCount(0);
+  });
+
+  test("requires a reason before downloading the filtered audit CSV", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/audit?action=term.restored");
+
+    const endpoint = new URL(
+      "/admin/audit/export?action=term.restored",
+      page.url()
+    );
+
+    const denied = await page.request.post(endpoint.href, {
+      headers: { Origin: endpoint.origin },
+      form: { reason: " " },
+    });
+
+    expect(denied.status()).toBe(400);
+    await page.getByLabel("Reason for export").fill("Review term restoration");
+    const ready = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export filtered CSV" }).click();
+    const download = await ready;
+    expect(download.suggestedFilename()).toBe("audit.csv");
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: "Downloaded the filtered audit trail" })
+    ).toBeVisible();
   });
 
   test("audit filters narrow to the restored-term row and clearing restores it", async ({

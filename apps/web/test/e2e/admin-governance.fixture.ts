@@ -82,3 +82,32 @@ export const seedAdminGovernanceFixture = async (databaseUrl: string) => {
     await db.$disconnect();
   }
 };
+
+export const withHealthAlert = async (
+  databaseUrl: string,
+  check: () => Promise<void>
+) => {
+  const db = createPrismaClient({
+    DATABASE_URL: guardE2eDatabase(databaseUrl),
+  });
+
+  const settingKey = "health.open_incidents";
+  const previous = await db.systemSetting.findUnique({ where: { settingKey } });
+
+  try {
+    await db.systemSetting.upsert({
+      where: { settingKey },
+      create: { settingKey, settingValue: ["backup"] },
+      update: { settingValue: ["backup"] },
+    });
+    await check();
+  } finally {
+    await (Array.isArray(previous?.settingValue)
+      ? db.systemSetting.update({
+          where: { settingKey },
+          data: { settingValue: previous.settingValue },
+        })
+      : db.systemSetting.deleteMany({ where: { settingKey } }));
+    await db.$disconnect();
+  }
+};

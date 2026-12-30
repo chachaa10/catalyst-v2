@@ -54,122 +54,141 @@ const assertRecordAccess = async (
   expect(otherCsv.status()).toBe(404);
 };
 
-test("revoked student session loses its record, export and private file while the current session keeps access", async ({
-  browser,
-  context: stale,
-}) => {
-  test.setTimeout(120_000);
+for (const path of ["internal", "external"] as const) {
+  test(`revoked student session loses its record, export, notice and private file on the ${
+    path
+  } path`, async ({ browser, context: stale }) => {
+    test.setTimeout(120_000);
 
-  const { external, internal, other, owner } =
-    await seedSessionRevocationFixture(e2eDatabaseUrl());
+    const fixture = await seedSessionRevocationFixture(e2eDatabaseUrl());
 
-  const record = `/student/records/${internal.slug}`;
-  const deniedRecord = `/student/records/${external.slug}`;
+    const [owned, foreign, owner, other] =
+      path === "internal"
+        ? [fixture.internal, fixture.external, fixture.owner, fixture.other]
+        : [fixture.external, fixture.internal, fixture.other, fixture.owner];
 
-  const current = await browser.newContext({ baseURL });
-  const unrelated = await browser.newContext({ baseURL });
+    const record = `/student/records/${owned.slug}`;
+    const deniedRecord = `/student/records/${foreign.slug}`;
+    const notices = `/student/notifications?q=${fixture.key}`;
+    const title = `Private update ${fixture.key} ${path}`;
+    const current = await browser.newContext({ baseURL });
+    const unrelated = await browser.newContext({ baseURL });
 
-  try {
-    await signInStudent(stale.request, owner);
-    await assertRecordAccess(
-      stale.request,
-      record,
-      deniedRecord,
-      internal.positionTitle
-    );
+    try {
+      await signInStudent(stale.request, owner);
+      await assertRecordAccess(
+        stale.request,
+        record,
+        deniedRecord,
+        owned.positionTitle
+      );
 
-    const name = "session-boundary.jpg";
+      const name = "session-boundary.jpg";
 
-    const bytes = await readFile(
-      new URL("../registration-1.jpg", import.meta.url)
-    );
+      const bytes = await readFile(
+        new URL("../registration-1.jpg", import.meta.url)
+      );
 
-    const upload = await stale.request.post(
-      "/student/documents?/uploadSupporting",
-      {
-        ...formPost,
-        multipart: {
-          supporting: { buffer: bytes, mimeType: "image/jpeg", name },
-        },
-      }
-    );
+      const upload = await stale.request.post(
+        "/student/documents?/uploadSupporting",
+        {
+          ...formPost,
+          multipart: {
+            supporting: { buffer: bytes, mimeType: "image/jpeg", name },
+          },
+        }
+      );
 
-    expect(upload.status()).toBe(200);
-    const fileSlug = await uploadedFileSlug(e2eDatabaseUrl(), owner.slug, name);
-    const filePath = `/student/files/${fileSlug}`;
-    const file = await stale.request.get(filePath, raw);
-    expect(file.status()).toBe(303);
-    const grantPath = file.headers()["location"] ?? "";
-    expect(grantPath).toMatch(/^\/files\//u);
-    const download = await stale.request.get(grantPath, raw);
-    expect(download.status()).toBe(200);
-    const downloadedBytes = await download.body();
-    expect(downloadedBytes.equals(bytes)).toBe(true);
+      expect(upload.status()).toBe(200);
 
-    await signInStudent(current.request, owner);
-    await signInStudent(unrelated.request, other);
-    const otherFile = await unrelated.request.get(filePath, raw);
-    expect(otherFile.status()).toBe(404);
-    await assertRecordAccess(
-      unrelated.request,
-      deniedRecord,
-      record,
-      external.positionTitle
-    );
-    await assertRecordAccess(
-      stale.request,
-      record,
-      deniedRecord,
-      internal.positionTitle
-    );
-    const oldCookies = await stale.cookies();
+      const fileSlug = await uploadedFileSlug(
+        e2eDatabaseUrl(),
+        owner.slug,
+        name
+      );
 
-    const revoked = await current.request.post(
-      "/student/security?/revokeOtherSessions",
-      {
-        ...formPost,
-        form: {},
-      }
-    );
+      const filePath = `/student/files/${fileSlug}`;
+      const file = await stale.request.get(filePath, raw);
+      expect(file.status()).toBe(303);
+      const grantPath = file.headers()["location"] ?? "";
+      expect(grantPath).toMatch(/^\/files\//u);
+      const download = await stale.request.get(grantPath, raw);
+      expect(download.status()).toBe(200);
+      const downloadedBytes = await download.body();
+      expect(downloadedBytes.equals(bytes)).toBe(true);
 
-    expect(revoked.status()).toBe(303);
-    expect(revoked.headers()["location"]).toBe("/student/security");
+      await signInStudent(current.request, owner);
+      await signInStudent(unrelated.request, other);
+      const otherFile = await unrelated.request.get(filePath, raw);
+      expect(otherFile.status()).toBe(404);
+      await assertRecordAccess(
+        unrelated.request,
+        deniedRecord,
+        record,
+        foreign.positionTitle
+      );
+      await assertRecordAccess(
+        stale.request,
+        record,
+        deniedRecord,
+        owned.positionTitle
+      );
+      const mine = await stale.request.get(notices, raw);
+      expect(await mine.text()).toContain(title);
+      const theirs = await unrelated.request.get(notices, raw);
+      expect(await theirs.text()).not.toContain(title);
+      const oldCookies = await stale.cookies();
 
-    const requestWithRevokedCookies = async (path: string) => {
-      await stale.addCookies(oldCookies);
+      const revoked = await current.request.post(
+        "/student/security?/revokeOtherSessions",
+        {
+          ...formPost,
+          form: {},
+        }
+      );
 
-      return await stale.request.get(path, raw);
-    };
+      expect(revoked.status()).toBe(303);
+      expect(revoked.headers()["location"]).toBe("/student/security");
 
-    const assertLoginRedirect = async (path: string) => {
-      const rejected = await requestWithRevokedCookies(path);
-      expect(rejected.status(), path).toBe(303);
-      expect(rejected.headers()["location"]).toBe("/login");
-    };
+      const requestWithRevokedCookies = async (url: string) => {
+        await stale.addCookies(oldCookies);
 
-    await assertLoginRedirect(record);
-    await assertLoginRedirect(`${record}/export?format=csv`);
-    await assertLoginRedirect(filePath);
-    const revokedDownload = await requestWithRevokedCookies(grantPath);
-    expect(revokedDownload.status()).toBe(404);
+        return await stale.request.get(url, raw);
+      };
 
-    await assertRecordAccess(
-      current.request,
-      record,
-      deniedRecord,
-      internal.positionTitle
-    );
-    await assertRecordAccess(
-      unrelated.request,
-      deniedRecord,
-      record,
-      external.positionTitle
-    );
-    const stillAvailable = await current.request.get(grantPath, raw);
-    expect(stillAvailable.status()).toBe(200);
-    const stillAvailableBytes = await stillAvailable.body();
-    expect(stillAvailableBytes.equals(bytes)).toBe(true);
-  } finally {
-    await Promise.all([current.close(), unrelated.close()]);
-  }
-});
+      const assertLoginRedirect = async (url: string) => {
+        const rejected = await requestWithRevokedCookies(url);
+        expect(rejected.status(), url).toBe(303);
+        expect(rejected.headers()["location"]).toBe("/login");
+      };
+
+      await assertLoginRedirect(notices);
+      await assertLoginRedirect(record);
+      await assertLoginRedirect(`${record}/export?format=csv`);
+      await assertLoginRedirect(filePath);
+      const revokedDownload = await requestWithRevokedCookies(grantPath);
+      expect(revokedDownload.status()).toBe(404);
+
+      await assertRecordAccess(
+        current.request,
+        record,
+        deniedRecord,
+        owned.positionTitle
+      );
+      await assertRecordAccess(
+        unrelated.request,
+        deniedRecord,
+        record,
+        foreign.positionTitle
+      );
+      const activeNotices = await current.request.get(notices, raw);
+      expect(await activeNotices.text()).toContain(title);
+      const stillAvailable = await current.request.get(grantPath, raw);
+      expect(stillAvailable.status()).toBe(200);
+      const stillAvailableBytes = await stillAvailable.body();
+      expect(stillAvailableBytes.equals(bytes)).toBe(true);
+    } finally {
+      await Promise.all([current.close(), unrelated.close()]);
+    }
+  });
+}

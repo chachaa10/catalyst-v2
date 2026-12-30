@@ -63,6 +63,76 @@ const applyCompanyStatus = async (
 test.describe("admin operations", () => {
   test.describe.configure({ mode: "serial" });
 
+  test("publishes and edits an important school announcement", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/announcements");
+    await page.getByLabel("Title", { exact: true }).fill("School calendar");
+    await page
+      .getByLabel("Message", { exact: true })
+      .fill("Classes resume next week.");
+    await page.getByRole("checkbox", { name: /Important/u }).check();
+    await page.getByRole("button", { name: "Publish now" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "School calendar · Important",
+        exact: true,
+      })
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Edit", exact: true })
+      .first()
+      .click();
+    await page.getByLabel("Title", { exact: true }).fill("Updated calendar");
+    await page.getByRole("button", { name: "Update announcement" }).click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Updated calendar · Important · Edited",
+      })
+    ).toBeVisible();
+  });
+
+  test("schedules a school announcement without publishing early", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin/announcements");
+    await page.getByLabel("Title", { exact: true }).fill("Future notice");
+    await page
+      .getByLabel("Message", { exact: true })
+      .fill("Future notice for the school.");
+    await page.getByLabel(/Publish at/u).fill("2099-01-02T10:00");
+    await page.getByRole("button", { name: "Schedule announcement" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Scheduled “Future notice”" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Future notice" })
+    ).toHaveCount(0);
+  });
+
+  test("original cohort totals have no individual progress links", async ({
+    page,
+  }) => {
+    await signInAsAdmin(page);
+    await gotoSettled(page, "/admin");
+    const cohort = page.getByRole("region", { name: "Active term OJT cohort" });
+    await expect(cohort.getByRole("term")).toHaveText([
+      "Enrolled",
+      "With Placement",
+      "Deployed",
+      "Completed",
+    ]);
+    await expect(cohort.getByRole("definition")).toHaveText([
+      /^\d+$/u,
+      /^\d+$/u,
+      /^\d+$/u,
+      /^\d+$/u,
+    ]);
+    await expect(cohort.getByRole("link")).toHaveCount(0);
+  });
+
   test("invited staff account deactivates and reactivates from its row", async ({
     page,
   }) => {

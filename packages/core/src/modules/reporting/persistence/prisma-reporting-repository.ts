@@ -23,9 +23,11 @@ import {
   reportingDatabaseError,
   reportingNotFoundError,
 } from "@core/modules/reporting/application/reporting-errors";
+import { isArchiveType } from "@core/modules/reporting/domain/archive";
 import type {
   ArchiveFilter,
   ArchiveItem,
+  ArchiveRestore,
   ArchiveRecord,
 } from "@core/modules/reporting/domain/archive";
 import type {
@@ -55,19 +57,13 @@ import {
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { Effect, Predicate, Result, Schema } from "effect";
+import { Effect, Result } from "effect";
 
 import {
   adminEmailRowSchema,
   adminTermRowSchema,
   adviserWorkloadPlacementSchema,
   accreditationCompanySchema,
-  archiveAuditEventSchema,
-  archivedAuditRecordSchema,
-  archivedSectionItemSchema,
-  archivedSectionRecordSchema,
-  archivedTermItemSchema,
-  archivedTermRecordSchema,
   companyEngagementSchema,
   companyStatusGroupRowSchema,
   endDateRowSchema,
@@ -1438,9 +1434,110 @@ const toAdminTerm = (termInput: {
     state: term.status,
   }));
 
+const readCohort = async (db: Db, termId: bigint) => {
+  const rows = await db.enrollment.findMany({
+    where: { termId },
+    select: {
+      studentId: true,
+      placements: {
+        select: { officialStartDate: true, completedAt: true, status: true },
+      },
+    },
+  });
+
+  const enrolled = new Set<bigint>();
+  const placed = new Set<bigint>();
+  const deployed = new Set<bigint>();
+  const completed = new Set<bigint>();
+
+  for (const { studentId, placements } of rows) {
+    enrolled.add(studentId);
+
+    for (const placement of placements) {
+      placed.add(studentId);
+
+      if (placement.officialStartDate !== null) {
+        deployed.add(studentId);
+      }
+
+      if (placement.status === "completed" && placement.completedAt !== null) {
+        completed.add(studentId);
+      }
+    }
+  }
+
+  return {
+    enrolled: enrolled.size,
+    withPlacement: placed.size,
+    deployed: deployed.size,
+    completed: completed.size,
+  };
+};
+
+const failedActivationEmails = async (db: Db) => {
+  const latest = await db.job.findMany({
+    where: { jobType: "email_notification", subjectType: "activation" },
+    distinct: ["subjectId"],
+    orderBy: { id: "desc" },
+    select: { subjectId: true, status: true },
+  });
+
+  const ids = latest.flatMap((job) =>
+    job.status === "failed" ? [job.subjectId] : []
+  );
+
+  if (ids.length === 0) {
+    return [];
+  }
+
+  const users = await db.user.findMany({
+    where: {
+      id: { in: ids },
+      archivedAt: null,
+      banned: false,
+      status: "pending_activation",
+      role: { in: ["student", "adviser", "auditor"] },
+      accounts: { none: {} },
+    },
+    select: { email: true },
+    orderBy: { email: "asc" },
+  });
+
+  return users.map((user) => user.email);
+};
+
+const programsWithoutAdvisers = async (db: Db, termId: bigint) => {
+  const programs = await db.program.findMany({
+    where: {
+      archivedAt: null,
+      status: "active",
+      adviserAssignments: {
+        none: {
+          termId,
+          status: "active",
+          revokedAt: null,
+          sectionId: null,
+          yearLevel: null,
+          adviser: {
+            role: "adviser",
+            archivedAt: null,
+            banned: false,
+            status: "active",
+          },
+        },
+      },
+    },
+    orderBy: { name: "asc" },
+    select: { name: true, abbreviation: true },
+  });
+
+  return programs.map((program) => `${program.abbreviation} · ${program.name}`);
+};
+
 const readAdminQueueData = async (db: Db, input: { now: Date }) => {
   const termRow = await db.academicTerm.findFirst({
     select: {
+      id: true,
       academicYear: true,
       endDate: true,
       semester: true,
@@ -1459,12 +1556,18 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     : null;
 
   const [
+    programs,
+    activations,
+    cohort,
     pendingCompanies,
     dataRequests,
     placementsNearEnd,
     openOverrides,
     failedNotices,
   ] = await Promise.all([
+    termRow ? programsWithoutAdvisers(db, termRow.id) : [],
+    failedActivationEmails(db),
+    termRow ? readCohort(db, termRow.id) : null,
     db.company.count({ where: { status: "pending_verification" } }),
     db.privacyRequest.count({
       where: { status: { in: ["pending", "under_review"] } },
@@ -1490,9 +1593,18 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
 
   const result: Result.Result<AdminQueueSnapshot, RowDecodeError> =
     termRow === null
-      ? Result.succeed({ counts, term: null })
-      : Result.map(toAdminTerm(termRow), (adminTerm) => ({
+      ? Result.succeed({
+          programs,
+          activations,
+          cohort: null,
           counts,
+          term: null,
+        })
+      : Result.map(toAdminTerm(termRow), (adminTerm) => ({
+          programs,
+          activations,
+          counts,
+          cohort,
           term: adminTerm,
         }));
 
@@ -1847,302 +1959,329 @@ const decideDataRequestData = async (
   );
 };
 
-const outcomeFrom = (value: Prisma.JsonValue) => {
-  if (!Predicate.isObject(value)) {
-    return "done";
+const archiveMeta = {
+  slug: true,
+  archivedAt: true,
+  archivedBy: { select: { name: true } },
+  archiveReason: true,
+} as const;
+
+const appendRecords = <T>(records: readonly T[], append: (row: T) => void) => {
+  for (const record of records) {
+    append(record);
   }
-
-  const { outcome } = value;
-
-  return Schema.is(Schema.String)(outcome) ? outcome : "done";
 };
 
-const archiveTermItems = async (db: Db, range: DateRange | undefined) => {
-  const terms = await db.academicTerm.findMany({
-    orderBy: { archivedAt: "desc" },
-    select: {
-      academicYear: true,
-      archivedAt: true,
-      semester: true,
-      slug: true,
-      status: true,
+const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
+  const archivedAt = archivedWhere(dateRange(filter.from, filter.to));
+  const where = id === undefined ? { archivedAt } : { archivedAt, slug: id };
+
+  const rows: (ArchiveItem & ArchiveRecord)[] = [];
+
+  const add = (
+    type: ArchiveItem["type"],
+    row: {
+      slug: string;
+      archivedAt: Date | null;
+      archivedBy: { name: string } | null;
+      archiveReason: string | null;
     },
-    where: { archivedAt: archivedWhere(range) },
-  });
-
-  return Result.map(
-    Result.all(
-      terms.map((row) => decodeRowResult(archivedTermItemSchema, row))
-    ),
-    (decoded) =>
-      decoded.map((term) => ({
-        archivedAt: term.archivedAt?.toISOString() ?? "",
-        href: `/admin/terms/${term.slug}`,
-        id: term.slug,
-        subtitle: `${termCodeFor(term)} · ${capitalise(term.status)}`,
-        title: termLabel(term),
-        type: "term" as const,
-      }))
-  );
-};
-
-const archiveSectionItems = async (db: Db, range: DateRange | undefined) => {
-  const sections = await db.section.findMany({
-    include: {
-      program: { select: { abbreviation: true } },
-      term: { select: { academicYear: true, semester: true } },
-    },
-    orderBy: { archivedAt: "desc" },
-    where: { archivedAt: archivedWhere(range) },
-  });
-
-  return Result.map(
-    Result.all(
-      sections.map((row) => decodeRowResult(archivedSectionItemSchema, row))
-    ),
-    (decoded) =>
-      decoded.map((section) => ({
-        archivedAt: section.archivedAt?.toISOString() ?? "",
-        href: `/admin/sections/${section.slug}`,
-        id: section.slug,
-        subtitle: `${section.program.abbreviation.toUpperCase()} · ${termCodeFor(section.term)}`,
-        title: section.generatedName,
-        type: "section" as const,
-      }))
-  );
-};
-
-const archiveAuditItems = async (db: Db, range: DateRange | undefined) => {
-  const where: Prisma.AuditLogWhereInput = {};
-
-  if (range !== undefined) {
-    where.createdAt = range;
-  }
-
-  const events = await db.auditLog.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      action: true,
-      createdAt: true,
-      entityId: true,
-      entitySlug: true,
-      entityType: true,
-      id: true,
-      newValues: true,
-    },
-    take: 500,
-    where,
-  });
-
-  return Result.map(
-    Result.all(
-      events.map((row) => decodeRowResult(archiveAuditEventSchema, row))
-    ),
-    (decoded) =>
-      decoded.map((event) => ({
-        archivedAt: event.createdAt.toISOString(),
-        href: `/admin/audit?targetType=${encodeURIComponent(event.entityType)}&targetId=${encodeURIComponent(event.entitySlug ?? (event.entityId === null ? "" : String(event.entityId)))}`,
-        id: String(event.id),
-        subtitle: `${event.entityType} · ${outcomeFrom(event.newValues)}`,
-        title: event.action,
-        type: "audit" as const,
-      }))
-  );
-};
-
-const listArchiveData = async (db: Db, filter: ArchiveFilter) => {
-  const range = dateRange(filter.from, filter.to);
-  const type = filter.type ?? "all";
-
-  const items = Result.all({
-    audit:
-      type === "all" || type === "audit"
-        ? await archiveAuditItems(db, range)
-        : Result.succeed([] satisfies ArchiveItem[]),
-    section:
-      type === "all" || type === "section"
-        ? await archiveSectionItems(db, range)
-        : Result.succeed([] satisfies ArchiveItem[]),
-    term:
-      type === "all" || type === "term"
-        ? await archiveTermItems(db, range)
-        : Result.succeed([] satisfies ArchiveItem[]),
-  });
-
-  return items.pipe(
-    Result.map((archiveItems) => {
-      const rows: ArchiveItem[] = [
-        ...archiveItems.term,
-        ...archiveItems.section,
-        ...archiveItems.audit,
-      ];
-
-      rows.sort((left, right) =>
-        right.archivedAt.localeCompare(left.archivedAt)
-      );
-
-      return { rowCount: rows.length, rows };
-    })
-  );
-};
-
-const readArchivedTerm = async (db: Db, id: string) => {
-  const termRow = await db.academicTerm.findUnique({
-    include: { _count: { select: { sections: true } } },
-    where: { slug: id },
-  });
-
-  if (termRow === null) {
-    return Result.succeed(null);
-  }
-
-  const decoded = decodeRowResult(archivedTermRecordSchema, termRow);
-
-  if (Result.isFailure(decoded)) {
-    return Result.fail(decoded.failure);
-  }
-
-  const term = decoded.success;
-
-  if (term.archivedAt === null) {
-    return Result.succeed(null);
-  }
-
-  return Result.succeed({
-    archivedAt: term.archivedAt.toISOString(),
-    children: [{ label: "Sections", value: String(term._count.sections) }],
-    fields: [
-      { label: "Code", value: termCodeFor(term) },
-      { label: "Name", value: termLabel(term) },
-      {
-        label: "Period",
-        value: `${isoDayOrEmpty(term.startDate)} to ${isoDayOrEmpty(term.endDate)}`,
-      },
-      { label: "State", value: capitalise(term.status) },
-    ],
-    id: term.slug,
-    title: termLabel(term),
-    type: "term",
-  } satisfies ArchiveRecord);
-};
-
-const readArchivedSection = async (db: Db, id: string) => {
-  const sectionRow = await db.section.findUnique({
-    include: {
-      _count: { select: { enrollments: true } },
-      program: { select: { abbreviation: true } },
-      term: { select: { academicYear: true, semester: true } },
-    },
-    where: { slug: id },
-  });
-
-  if (sectionRow === null) {
-    return Result.succeed(null);
-  }
-
-  const decoded = decodeRowResult(archivedSectionRecordSchema, sectionRow);
-
-  if (Result.isFailure(decoded)) {
-    return Result.fail(decoded.failure);
-  }
-
-  const section = decoded.success;
-
-  if (section.archivedAt === null) {
-    return Result.succeed(null);
-  }
-
-  return Result.succeed({
-    archivedAt: section.archivedAt.toISOString(),
-    children: [
-      { label: "Enrollments", value: String(section._count.enrollments) },
-    ],
-    fields: [
-      { label: "Code", value: section.generatedName },
-      {
-        label: "Program",
-        value: section.program.abbreviation.toUpperCase(),
-      },
-      { label: "Term", value: termCodeFor(section.term) },
-      { label: "Year level", value: String(section.yearLevel) },
-    ],
-    id: section.slug,
-    title: section.generatedName,
-    type: "section",
-  } satisfies ArchiveRecord);
-};
-
-interface ArchivedAuditLike {
-  readonly action: string;
-  readonly createdAt: Date;
-  readonly entityId: bigint | null;
-  readonly entitySlug: string | null;
-  readonly entityType: string;
-  readonly id: bigint;
-  readonly newValues: Prisma.JsonValue;
-  readonly reason: string | null;
-}
-
-const toArchivedAuditRecord = (eventInput: ArchivedAuditLike) =>
-  Result.map(
-    decodeRowResult(archivedAuditRecordSchema, eventInput),
-    (event) => {
-      const target =
-        event.entitySlug ??
-        (event.entityId === null ? "" : String(event.entityId));
-
-      return {
-        archivedAt: event.createdAt.toISOString(),
-        children: [],
-        fields: [
-          { label: "Action", value: event.action },
-          { label: "Target", value: `${event.entityType} ${target}` },
-          { label: "Outcome", value: capitalise(outcomeFrom(event.newValues)) },
-          { label: "Reason", value: event.reason ?? "No reason" },
-          { label: "Time", value: event.createdAt.toISOString() },
-        ],
-        id: String(event.id),
-        title: event.action,
-        type: "audit",
-      } satisfies ArchiveRecord;
+    title: string,
+    fields: ArchiveRecord["fields"] = [],
+    children: ArchiveRecord["children"] = []
+  ) => {
+    if (!row.archivedAt) {
+      return;
     }
-  );
 
-const readArchivedAudit = async (db: Db, id: string) => {
-  const numericId = toBigIntId(id);
+    const actor = row.archivedBy?.name ?? "Unknown";
+    const reason = row.archiveReason ?? "No reason recorded";
+    rows.push({
+      type,
+      id: row.slug,
+      archivedAt: row.archivedAt.toISOString(),
+      title,
+      href: `/admin/archive?id=${encodeURIComponent(row.slug)}&recordType=${
+        type
+      }`,
+      subtitle: [actor, reason].join(" · "),
+      children,
+      fields: [
+        ...fields,
+        { label: "Archived by", value: actor },
+        { label: "Reason", value: reason },
+      ],
+    });
+  };
 
-  if (numericId === null) {
-    return Result.succeed(null);
+  const include = (type: ArchiveItem["type"]) =>
+    !filter.type || filter.type === "all" || filter.type === type;
+
+  if (include("term")) {
+    const records = await db.academicTerm.findMany({
+      where,
+      select: {
+        ...archiveMeta,
+        academicYear: true,
+        semester: true,
+        status: true,
+        startDate: true,
+        endDate: true,
+        _count: { select: { sections: true } },
+      },
+    });
+
+    appendRecords(records, (row) => {
+      add(
+        "term",
+        row,
+        termLabel(row),
+        [
+          { label: "Code", value: termCodeFor(row) },
+          { label: "Name", value: termLabel(row) },
+          {
+            label: "Period",
+            value: [row.startDate, row.endDate].map(isoDayOrEmpty).join(" to "),
+          },
+          { label: "State", value: capitalise(row.status) },
+        ],
+        [{ label: "Sections", value: String(row._count.sections) }]
+      );
+    });
   }
 
-  const eventRow = await db.auditLog.findUnique({
-    where: { id: numericId },
-  });
+  if (include("section")) {
+    const records = await db.section.findMany({
+      where,
+      select: {
+        ...archiveMeta,
+        generatedName: true,
+        program: { select: { name: true } },
+        term: { select: { name: true } },
+      },
+    });
 
-  if (eventRow === null) {
-    return Result.succeed(null);
+    appendRecords(records, (row) => {
+      add("section", row, row.generatedName, [
+        { label: "Program", value: row.program.name },
+        { label: "Term", value: row.term.name },
+      ]);
+    });
   }
 
-  return toArchivedAuditRecord(eventRow);
+  if (include("program") || include("course")) {
+    const records = await db.program.findMany({
+      where,
+      select: { ...archiveMeta, name: true, abbreviation: true },
+    });
+
+    appendRecords(records, (row) => {
+      add(filter.type === "course" ? "course" : "program", row, row.name, [
+        { label: "Code", value: row.abbreviation },
+      ]);
+    });
+  }
+
+  if (include("announcement")) {
+    const records = await db.announcement.findMany({
+      where,
+      select: { ...archiveMeta, title: true },
+    });
+
+    appendRecords(records, (row) => {
+      add("announcement", row, row.title);
+    });
+  }
+
+  if (include("student") || include("staff")) {
+    const records = await db.user.findMany({
+      where: {
+        ...where,
+        role: { in: ["student", "adviser", "auditor", "admin"] },
+      },
+      select: { ...archiveMeta, name: true, role: true },
+    });
+
+    appendRecords(records, (row) => {
+      const type = row.role === "student" ? "student" : "staff";
+
+      if (include(type)) {
+        add(type, row, row.name, [
+          { label: "Role", value: capitalise(row.role) },
+        ]);
+      }
+    });
+  }
+
+  const query = filter.search?.trim().toLowerCase() ?? "";
+
+  const matches = rows
+    .filter((row) =>
+      [
+        row.title,
+        row.id,
+        row.subtitle,
+        ...row.fields.map((field) => field.value),
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    )
+    .toSorted(
+      (a, b) =>
+        b.archivedAt.localeCompare(a.archivedAt) ||
+        b.type.localeCompare(a.type) ||
+        a.id.localeCompare(b.id)
+    );
+
+  return Result.succeed({ rows: matches, rowCount: matches.length });
 };
 
 const readArchiveRecordData = async (
   db: Db,
   input: { id: string; type: string }
 ) => {
-  let result: Result.Result<ArchiveRecord | null, RowDecodeError>;
-
-  if (input.type === "term") {
-    result = await readArchivedTerm(db, input.id);
-  } else if (input.type === "section") {
-    result = await readArchivedSection(db, input.id);
-  } else if (input.type === "audit") {
-    result = await readArchivedAudit(db, input.id);
-  } else {
-    result = Result.succeed(null);
+  if (!isArchiveType(input.type) || !input.id) {
+    return Result.succeed(null);
   }
 
-  return result;
+  return Result.map(
+    await listArchiveData(db, { type: input.type }, input.id),
+    (page) => page.rows[0] ?? null
+  );
+};
+
+const restoreData = async (db: Db, input: ArchiveRestore) => {
+  const actorId = BigInt(input.actorId);
+
+  const admin = await db.user.findFirst({
+    where: {
+      id: actorId,
+      role: "admin",
+      status: "active",
+      banned: false,
+      archivedAt: null,
+    },
+  });
+
+  if (!admin || !isArchiveType(input.type)) {
+    return null;
+  }
+
+  const result = await readArchiveRecordData(db, input);
+
+  if (
+    Result.isFailure(result) ||
+    !result.success ||
+    result.success.archivedAt !== input.archivedAt
+  ) {
+    return null;
+  }
+
+  const where = { slug: input.id, archivedAt: new Date(input.archivedAt) };
+  const data = { archivedAt: null, archivedById: null, archiveReason: null };
+  const free = { none: { status: "active" as const, revokedAt: null } };
+  let count = 0;
+
+  switch (input.type) {
+    case "student":
+    case "staff": {
+      const roles =
+        input.type === "student"
+          ? ["student" as const]
+          : ["adviser" as const, "auditor" as const, "admin" as const];
+
+      ({ count } = await db.user.updateMany({
+        where: {
+          ...where,
+          id: { not: actorId },
+          role: { in: roles },
+          adviserAssignmentsAdviser: free,
+        },
+        data: { ...data, status: "deactivated" },
+      }));
+      break;
+    }
+
+    case "term": {
+      const term = await db.academicTerm.findFirst({
+        where,
+        select: { status: true },
+      });
+
+      if (!term) {
+        return null;
+      }
+
+      ({ count } = await db.academicTerm.updateMany({
+        where: { ...where, status: term.status, adviserAssignments: free },
+        data: {
+          ...data,
+          status: term.status === "archived" ? "closed" : term.status,
+          updatedById: actorId,
+        },
+      }));
+      break;
+    }
+
+    case "program":
+    case "course": {
+      ({ count } = await db.program.updateMany({
+        where: { ...where, adviserAssignments: free },
+        data: { ...data, status: "inactive" },
+      }));
+      break;
+    }
+
+    case "section": {
+      ({ count } = await db.section.updateMany({
+        where: {
+          ...where,
+          adviserAssignments: free,
+          program: { archivedAt: null, status: "active" },
+          term: { archivedAt: null, status: { in: ["active", "upcoming"] } },
+        },
+        data: { ...data, status: "active", updatedById: actorId },
+      }));
+      break;
+    }
+
+    case "announcement": {
+      ({ count } = await db.announcement.updateMany({
+        where: {
+          ...where,
+          OR: [{ termId: null }, { term: { archivedAt: null } }],
+          AND: [
+            { OR: [{ programId: null }, { program: { archivedAt: null } }] },
+          ],
+        },
+        data: { ...data, status: "draft", scheduledAudience: null },
+      }));
+      break;
+    }
+
+    default: {
+      return null;
+    }
+  }
+
+  if (!count) {
+    return null;
+  }
+
+  return {
+    actorId: input.actorId,
+    actorRole: "admin",
+    action: "archive.restore",
+    targetType: input.type,
+    targetId: input.id,
+    outcome: "done",
+    previousValues: {
+      archivedAt: input.archivedAt,
+      detail: result.success.subtitle,
+    },
+    metadata: { archivedAt: null },
+  } satisfies AuditInput;
 };
 
 const createReportingRepositoryFor = (db: Db) => {
@@ -2187,6 +2326,11 @@ const createReportingRepositoryFor = (db: Db) => {
         "could_not_read_the_workload_report",
         async () => await listAdviserWorkloadData(db, filter)
       ),
+    restoreArchive: (input) =>
+      Effect.tryPromise({
+        try: async () => await restoreData(db, input),
+        catch: (cause) => reportingDatabaseError("archive_audit", cause),
+      }),
     listArchive: (filter) =>
       dbResultCall(
         "could_not_read_the_archive",
@@ -2257,6 +2401,8 @@ export const createPrismaReportingRepository = () => {
       runOnRepository((repo) => repo.listAccreditationCompliance(filter)),
     listAdviserWorkload: (filter) =>
       runOnRepository((repo) => repo.listAdviserWorkload(filter)),
+    restoreArchive: (input) =>
+      runOnRepository((repo) => repo.restoreArchive(input)),
     listArchive: (filter) =>
       runOnRepository((repo) => repo.listArchive(filter)),
     listCompanyEngagement: (filter) =>

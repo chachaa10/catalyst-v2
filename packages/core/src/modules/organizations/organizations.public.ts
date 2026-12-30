@@ -159,3 +159,9 @@ export type {
   ResubmitCompanyInput,
   SignupEmployerInput,
 } from "./organizations.contract";
+
+export {
+  exportCompanyReport,
+  previewCompanyReport,
+  companyReportViews,
+} from "./application/company-reports";

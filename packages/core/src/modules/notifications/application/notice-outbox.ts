@@ -63,3 +63,25 @@ export const queueTransactionalEmail = Effect.fn(
     })
   );
 });
+
+export const deliverBroadcast = Effect.fn("notifications.deliverBroadcast")(
+  function* deliverBroadcast(input: {
+    userId: string;
+    email: string;
+    title: string;
+    slug: string;
+    audience: string;
+    sendEmail: boolean;
+  }) {
+    const repository = yield* NoticeOutboxRepository;
+    yield* repository.createNotification({
+      userId: input.userId,
+      recipientEmail: input.email,
+      relatedId: input.slug,
+      relatedType: "announcement",
+      template: "student_announcement",
+      variables: { title: input.title, sectionCode: input.audience },
+      sendEmail: input.sendEmail,
+    });
+  }
+);

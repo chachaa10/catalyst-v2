@@ -29,6 +29,7 @@ export type ArchiveTableColumn<Row> = TableColumn<Row>;
 export type ArchiveFilterOption = FilterOption;
 
 export interface ArchiveFilterValues {
+  search?: string;
   from: string;
   to: string;
   type: string;
@@ -92,8 +93,11 @@ export const archiveTypeOptions: readonly ArchiveFilterOption[] = [
   { label: "All types", value: "all" },
   { label: "Term", value: "term" },
   { label: "Section", value: "section" },
-  { label: "Section course", value: "section_course" },
-  { label: "Audit", value: "audit" },
+  { label: "Student", value: "student" },
+  { label: "Staff", value: "staff" },
+  { label: "Program", value: "program" },
+  { label: "Course", value: "course" },
+  { label: "Announcement", value: "announcement" },
 ];
 
 export const archiveFilterValues = (input: ArchiveFilterValues) => {
@@ -103,6 +107,10 @@ export const archiveFilterValues = (input: ArchiveFilterValues) => {
     type: input.type,
   };
 
+  if (input.search !== undefined && input.search !== "") {
+    values.search = input.search;
+  }
+
   return values;
 };
 
@@ -110,6 +118,7 @@ export const syncArchiveFilterValues = (
   current: ArchiveFilterValues,
   next: ArchiveFilterValues
 ) =>
+  current.search === next.search &&
   current.from === next.from &&
   current.to === next.to &&
   current.type === next.type
@@ -117,10 +126,17 @@ export const syncArchiveFilterValues = (
     : { ...next };
 
 export const hasArchiveFilters = (filter: ArchiveFilterValues) =>
-  filter.type !== "all" || Boolean(filter.from) || Boolean(filter.to);
+  Boolean(filter.search) ||
+  filter.type !== "all" ||
+  Boolean(filter.from) ||
+  Boolean(filter.to);
 
 const archiveQuery = (filter: ArchiveFilterValues) => {
   const params = new URLSearchParams();
+
+  if (filter.search !== undefined && filter.search !== "") {
+    params.set("search", filter.search);
+  }
 
   params.set("type", filter.type);
 

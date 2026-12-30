@@ -13,7 +13,10 @@ import {
   createPlacementRecordedEvents,
   toPlacementWriteOutcome,
 } from "@core/modules/placements/application/placement-writes";
-import type { AnnouncementRepository } from "@core/modules/placements/application/ports/announcement-repository";
+import type {
+  AnnouncementRepository,
+  BroadcastInput,
+} from "@core/modules/placements/application/ports/announcement-repository";
 import type { AnnouncementRow } from "@core/modules/placements/domain/announcement";
 import { slugify, toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -377,8 +380,358 @@ const rowOf = async (client: Client, record: AnnouncementRecord) => {
   );
 };
 
+const resolveBroadcast = async (
+  db: Database,
+  input: { role: string; audience: string },
+  authorId: bigint
+) => {
+  const assignment =
+    input.role === "admin"
+      ? null
+      : await db.adviserAssignment.findFirst({
+          where: {
+            slug: input.audience,
+            adviserId: authorId,
+            status: "active",
+            revokedAt: null,
+            sectionId: null,
+            yearLevel: null,
+          },
+          select: {
+            termId: true,
+            programId: true,
+            program: { select: { abbreviation: true } },
+          },
+        });
+
+  if (
+    input.role === "admin"
+      ? input.audience !== "school"
+      : assignment === null || assignment.programId === null
+  ) {
+    return null;
+  }
+
+  const termId = assignment?.termId ?? null;
+  const programId = assignment?.programId ?? null;
+  const label = assignment?.program?.abbreviation ?? "School";
+
+  return { termId, programId, label };
+};
+
+const broadcastRecipients = async (
+  db: Database,
+  institutionId: bigint,
+  authorId: bigint,
+  termId: bigint | null,
+  programId: bigint | null
+) =>
+  await db.user.findMany({
+    where: {
+      institutionId,
+      status: "active",
+      archivedAt: null,
+      id: { not: authorId },
+      OR: [
+        {
+          role: "student",
+          enrollments: {
+            some:
+              termId === null || programId === null
+                ? { status: "enrolled" }
+                : { status: "enrolled", termId, programId },
+          },
+        },
+        ...(programId === null
+          ? [{ role: "adviser" as const }, { role: "auditor" as const }]
+          : []),
+      ],
+    },
+    select: { id: true, email: true, announcementEmail: true },
+  });
+
+const writeBroadcast = (db: Database, input: BroadcastInput) =>
+  dbResultCall("post_notice", async () => {
+    const authorId = toBigIntId(input.actorId);
+
+    if (authorId === null) {
+      return Result.succeed(null);
+    }
+
+    const author = await db.user.findFirst({
+      where: {
+        id: authorId,
+        role: input.role,
+        status: "active",
+        archivedAt: null,
+      },
+      select: { institutionId: true },
+    });
+
+    if (author === null || author.institutionId === null) {
+      return Result.succeed(null);
+    }
+
+    const scope = await resolveBroadcast(db, input, authorId);
+
+    if (scope === null) {
+      return Result.succeed(null);
+    }
+
+    return await storeBroadcast(
+      db,
+      input,
+      scope,
+      authorId,
+      author.institutionId
+    );
+  });
+
+const storeBroadcast = async (
+  db: Database,
+  input: BroadcastInput,
+  scope: { termId: bigint | null; programId: bigint | null; label: string },
+  authorId: bigint,
+  institutionId: bigint
+) => {
+  const { termId, programId, label } = scope;
+  const content = { title: input.title, body: input.body };
+
+  if (input.slug !== undefined) {
+    const changed = await db.announcement.updateMany({
+      where: {
+        slug: input.slug,
+        authorId,
+        termId,
+        programId,
+        status: "published",
+        audienceResolved: true,
+        important: input.important,
+      },
+      data: { ...content, edited: true },
+    });
+
+    return Result.succeed(
+      changed.count === 1 ? { slug: input.slug, label, recipients: [] } : null
+    );
+  }
+
+  if (input.publishAt !== undefined) {
+    const draft = await db.announcement.create({
+      data: {
+        ...content,
+        authorId,
+        slug: randomUUID(),
+        termId,
+        programId,
+        scopeType: programId === null ? "system_wide" : "program",
+        important: input.important,
+        publishAt: input.publishAt,
+        scheduledAudience: input.audience,
+        status: "draft",
+      },
+      select: { slug: true },
+    });
+
+    return Result.succeed({ slug: draft.slug, label, recipients: [] });
+  }
+
+  const recipients = await broadcastRecipients(
+    db,
+    institutionId,
+    authorId,
+    termId,
+    programId
+  );
+
+  const slug: string = input.scheduledSlug ?? randomUUID();
+
+  const post =
+    input.scheduledSlug === undefined
+      ? await db.announcement.create({
+          data: {
+            ...content,
+            authorId,
+            slug,
+            termId,
+            programId,
+            scopeType: programId === null ? "system_wide" : "program",
+            important: input.important,
+            status: "published",
+            audienceResolved: true,
+          },
+          select: { id: true },
+        })
+      : await db.announcement.update({
+          where: { slug, authorId, programId, termId, status: "draft" },
+          data: { status: "published", audienceResolved: true },
+          select: { id: true },
+        });
+
+  await db.announcementReceipt.createMany({
+    data: recipients.map((r) => ({
+      userId: r.id,
+      announcementId: post.id,
+    })),
+  });
+
+  return Result.succeed({ slug, label, recipients });
+};
+
 const buildPrismaAnnouncementRepository = (db: Database) =>
   ({
+    dueBroadcasts: (now) =>
+      dbResultCall("read_notices", async () =>
+        Result.succeed(
+          await db.announcement.findMany({
+            where: {
+              status: "draft",
+              scheduledAudience: { not: null },
+              publishAt: { lte: now },
+              archivedAt: null,
+            },
+            orderBy: [{ publishAt: "asc" }, { id: "asc" }],
+            take: 25,
+            select: {
+              slug: true,
+              title: true,
+              body: true,
+              important: true,
+              authorId: true,
+              scheduledAudience: true,
+              publishAt: true,
+            },
+          })
+        )
+      ),
+    claimBroadcast: (row) =>
+      dbResultCall("post_notice", async () => {
+        const claimed = await db.announcement.updateMany({
+          where: { ...row, status: "draft", archivedAt: null },
+          data: { scheduledAudience: null },
+        });
+
+        return Result.succeed(claimed.count === 1);
+      }),
+    staffBroadcasts: (input) =>
+      dbResultCall("read_notices", async () => {
+        const userId = toBigIntId(input.actorId);
+
+        if (userId === null) {
+          return Result.succeed([]);
+        }
+
+        return Result.succeed(
+          await db.announcement.findMany({
+            where: {
+              status: "published",
+              audienceResolved: true,
+              scopeType: "system_wide",
+              announcementReceipts: {
+                some: {
+                  userId,
+                  user: {
+                    status: "active",
+                    role: { in: ["adviser", "auditor"] },
+                  },
+                },
+              },
+            },
+            select: {
+              slug: true,
+              title: true,
+              body: true,
+              edited: true,
+              important: true,
+            },
+            orderBy: { publishAt: "desc" },
+          })
+        );
+      }),
+    setBroadcastEmail: (input) =>
+      dbResultCall("save_notice", async () => {
+        const id = toBigIntId(input.actorId);
+
+        if (id === null) {
+          return Result.succeed(false);
+        }
+
+        const result = await db.user.updateMany({
+          where: {
+            id,
+            status: "active",
+            role: { in: ["student", "adviser", "auditor", "admin"] },
+          },
+          data: { announcementEmail: input.enabled },
+        });
+
+        return Result.succeed(result.count === 1);
+      }),
+    broadcastOptions: (input) =>
+      dbResultCall("read_notices", async () => {
+        const authorId = toBigIntId(input.actorId);
+
+        if (authorId === null) {
+          return Result.succeed({ audiences: [], posts: [] });
+        }
+
+        const assignments =
+          input.role === "admin"
+            ? []
+            : await db.adviserAssignment.findMany({
+                where: {
+                  adviserId: authorId,
+                  status: "active",
+                  revokedAt: null,
+                  programId: { not: null },
+                  sectionId: null,
+                  yearLevel: null,
+                },
+                select: {
+                  slug: true,
+                  termId: true,
+                  programId: true,
+                  program: { select: { abbreviation: true } },
+                  term: { select: { name: true } },
+                },
+              });
+
+        const audiences =
+          input.role === "admin"
+            ? [{ id: "school", label: "School" }]
+            : assignments.map((a) => ({
+                id: a.slug,
+                label: [a.program?.abbreviation, a.term.name].join(" · "),
+              }));
+
+        const rows = await db.announcement.findMany({
+          where: { authorId, status: "published", audienceResolved: true },
+          orderBy: { publishAt: "desc" },
+          select: {
+            slug: true,
+            title: true,
+            body: true,
+            important: true,
+            edited: true,
+            termId: true,
+            programId: true,
+          },
+        });
+
+        const posts = rows.flatMap(({ termId, programId, ...row }) => {
+          const audience =
+            input.role === "admin" && termId === null
+              ? "school"
+              : assignments.find(
+                  (a) => a.termId === termId && a.programId === programId
+                )?.slug;
+
+          return audience === undefined ? [] : [{ ...row, audience }];
+        });
+
+        return Result.succeed({ audiences, posts });
+      }),
+    publishBroadcast: (input) => writeBroadcast(db, input),
     adviserSectionCourseIds: (input) =>
       dbResultCall("read_section_courses", async () => {
         const adviserId = toBigIntId(input.adviserId);
@@ -459,6 +812,14 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           select: rowSelect,
           where: {
             archivedAt: null,
+            AND: [
+              {
+                OR: [
+                  { audienceResolved: false },
+                  { announcementReceipts: { some: { userId: studentId } } },
+                ],
+              },
+            ],
             OR: [{ expiresAt: null }, { expiresAt: { gt: input.now } }],
             publishAt: { lte: input.now },
             status: "published",

@@ -1,9 +1,11 @@
 export const archiveTypes = [
   "term",
   "section",
-  "section_course",
-  "placement",
-  "audit",
+  "student",
+  "staff",
+  "program",
+  "course",
+  "announcement",
 ] as const;
 
 export type ArchiveType = (typeof archiveTypes)[number];
@@ -12,6 +14,7 @@ export const isArchiveType = (value: string): value is ArchiveType =>
   archiveTypes.some((type) => type === value);
 
 export interface ArchiveFilter {
+  search?: string | undefined;
   from?: string | null;
 
   to?: string | null;
@@ -44,4 +47,11 @@ export interface ArchiveRecord {
 export interface ArchivePage {
   rowCount: number;
   rows: ArchiveItem[];
+}
+
+export interface ArchiveRestore {
+  id: string;
+  type: string;
+  archivedAt: string;
+  actorId: string;
 }

@@ -113,7 +113,18 @@ export const seedSessionRevocationFixture = async (databaseUrl: string) => {
       },
     });
 
-    return { external, internal, other, owner };
+    await db.notification.createMany({
+      data: [internal, external].map((placement) => ({
+        slug: crypto.randomUUID(),
+        recipientId: placement.studentId,
+        notificationType: "announcement" as const,
+        title: `Private update ${key} ${placement.source}`,
+        subjectSlug: placement.slug,
+        subjectType: "placement",
+      })),
+    });
+
+    return { external, internal, other, owner, key };
   } finally {
     await db.$disconnect();
   }

@@ -49,3 +49,5 @@ export {
 } from "./domain/audit";
 
 export { toAuditRow } from "./persistence/audit-row-mappers";
+
+export { exportAudit } from "./application/export-audit";

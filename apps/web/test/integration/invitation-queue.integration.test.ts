@@ -8,6 +8,7 @@ import {
   NoticeMailer,
   notificationUnavailableError,
   relayDueNotices,
+  readSystemHealth,
 } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
 import { Effect, Exit, Layer } from "effect";
@@ -68,13 +69,26 @@ const seedNoticeJob = async (
   });
 };
 
-const mailerLayer = (sent: string[], onSend?: () => "accepted" | "quota") =>
+const mailerLayer = (
+  sent: string[],
+  onSend?: () => "accepted" | "quota" | "auth"
+) =>
   Layer.succeed(
     NoticeMailer,
     NoticeMailer.of({
       send: (message, options) =>
         Effect.suspend(() => {
           const outcome = onSend?.() ?? "accepted";
+
+          if (outcome === "auth") {
+            return Effect.fail(
+              notificationUnavailableError({
+                detail: "Sensitive provider detail",
+                reason: "mail_auth_failed",
+                transient: false,
+              })
+            );
+          }
 
           if (outcome === "quota") {
             return Effect.fail(
@@ -98,6 +112,36 @@ const mailerLayer = (sent: string[], onSend?: () => "accepted" | "quota") =>
 describe("invitation durable queue", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("reports mail authentication failure without exposing provider details", async () => {
+    await withTestDatabase(
+      async ({ db, run }) => {
+        const { actor } = await seedAdmin(db);
+
+        const job = await seedNoticeJob(db, actor.userId, {
+          slug: "auth-failure",
+          template: "student_announcement",
+        });
+
+        await run(relayDueNotices({ now: new Date() }));
+        const health = await run(readSystemHealth(actor));
+        expect(health).toMatchObject({
+          email: "Authentication failed",
+          failed: 1,
+        });
+
+        const stored = await db.job.findUniqueOrThrow({
+          where: { id: job.id },
+        });
+
+        expect(stored.lastError).toBe("mail_auth_failed");
+      },
+      {
+        noticeMailer: mailerLayer([], () => "auth"),
+        noticeMailerPolicy: relayPolicy,
+      }
+    );
   });
 
   it("sends invitations before routine notices and urgent notices before invitations", async () => {

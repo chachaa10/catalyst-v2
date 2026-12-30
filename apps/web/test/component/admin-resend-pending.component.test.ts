@@ -25,6 +25,8 @@ interface ReadSuccess<T> {
 
 interface AdminHomeFixture {
   cards: AdminHomeCard[];
+  work: null;
+  cohort: null;
   counts: AdminQueueCounts;
   failedNotices: NotificationRow[];
   term: AdminTerm | null;
@@ -232,6 +234,8 @@ const data: AdminPageDataFixture = {
     ok: true,
     value: {
       cards: [],
+      work: null,
+      cohort: null,
       counts: {
         dataRequests: 0,
         failedNotices: 2,

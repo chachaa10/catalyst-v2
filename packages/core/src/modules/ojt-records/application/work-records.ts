@@ -1335,7 +1335,11 @@ export const readAdviserWorkSummaries = Effect.fn(
     }
 
     const credit = creditSummaryOf(placement, facts);
-    const summary = summaryPlacement(placement);
+
+    const summary = {
+      ...summaryPlacement(placement),
+      requirementsComplete: clearances[index] === true,
+    };
 
     if (credit.remainingMinutes !== 0 || placementIsClosed(placement.status)) {
       return Effect.succeed({ credit, placement: summary });

@@ -1,5 +1,12 @@
-import { listArchive, readArchiveRecord } from "@catalyst-v2/core/reporting";
+import {
+  archiveTypes,
+  restoreArchive,
+  listArchive,
+  readArchiveRecord,
+} from "@catalyst-v2/core/reporting";
 import type { ArchiveFilter, ArchiveRecord } from "@catalyst-v2/core/reporting";
+import { fail } from "@sveltejs/kit";
+import { Schema, Result } from "effect";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
 import {
@@ -9,11 +16,10 @@ import {
   readOf,
   sizeOf,
 } from "#lib/server/admin-load.server.ts";
+import { requireAdmin } from "#lib/server/admin.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
-import type { PageServerLoad } from "./$types";
-
-const archiveTypes = ["term", "section", "section_course", "audit"] as const;
+import type { Actions, PageServerLoad } from "./$types";
 
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
@@ -28,7 +34,10 @@ export const load = (async ({ parent, url }) => {
 
   const to = paramOf(url, "to");
 
+  const search = paramOf(url, "search");
+
   const filter: ArchiveFilter = {
+    search,
     from: from || null,
     to: to || null,
     type,
@@ -68,6 +77,7 @@ export const load = (async ({ parent, url }) => {
   }
 
   return {
+    search,
     from,
     page: sliced,
     record,
@@ -77,3 +87,38 @@ export const load = (async ({ parent, url }) => {
     type,
   };
 }) satisfies PageServerLoad;
+
+const decode = Schema.decodeUnknownResult(
+  Schema.Struct({
+    type: Schema.Literals(archiveTypes),
+    id: Schema.NonEmptyString,
+    archivedAt: Schema.NonEmptyString,
+  })
+);
+
+export const actions = {
+  restore: async ({ request }) => {
+    const { actor } = await requireAdmin(request.headers);
+    const fields = await request.formData();
+    const parsed = decode(Object.fromEntries(fields));
+
+    if (Result.isFailure(parsed)) {
+      return fail(400, { problem: "Select an archived record." });
+    }
+
+    const result = await runServerEffect(
+      restoreArchive({ actor, ...parsed.success })
+    );
+
+    if (!result.ok) {
+      console.error(result.error);
+
+      return fail(409, {
+        problem:
+          "This record could not be restored. Refresh the Archive and check current assignments.",
+      });
+    }
+
+    return { restored: parsed.success.id };
+  },
+} satisfies Actions;

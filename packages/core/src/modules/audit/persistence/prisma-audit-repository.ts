@@ -115,6 +115,16 @@ const actorNamesFor = async (
   return names;
 };
 
+const inclusiveEnd = (value: string) => {
+  const end = new Date(value);
+
+  if (value.length === 10) {
+    end.setUTCHours(23, 59, 59, 999);
+  }
+
+  return end;
+};
+
 const whereFor = (filter: AuditFilter) => {
   const where: Prisma.AuditLogWhereInput = {};
 
@@ -146,7 +156,7 @@ const whereFor = (filter: AuditFilter) => {
     }
 
     if (hasText(filter.to)) {
-      createdAt.lte = new Date(filter.to);
+      createdAt.lte = inclusiveEnd(filter.to);
     }
 
     where.createdAt = createdAt;
@@ -209,22 +219,30 @@ const decodeRows = (
 
 const listAuditRows = (
   db: DatabaseClient,
-  filter: AuditFilter & { limit: number; page: number }
+  filter: AuditFilter & { limit: number; page: number; allRows?: boolean }
 ) =>
   Effect.gen(function* listAuditRowsEffect() {
     const where = whereFor(filter);
     const outcomeFilter = hasText(filter.outcome) ? filter.outcome : null;
 
+    const offset = (filter.page - 1) * filter.limit;
+    const paginate = outcomeFilter === null && filter.allRows !== true;
+
+    const query: Prisma.AuditLogFindManyArgs = {
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    };
+
+    if (paginate) {
+      query.skip = offset;
+      query.take = filter.limit;
+    }
+
     const [rows, total] = yield* Effect.tryPromise({
       catch: (cause) => auditDatabaseError("read_audit_trail", cause),
       try: async () =>
         await Promise.all([
-          db.auditLog.findMany({
-            orderBy: { createdAt: "desc" },
-            skip: (filter.page - 1) * filter.limit,
-            take: filter.limit * 5,
-            where,
-          }),
+          db.auditLog.findMany(query),
           db.auditLog.count({ where }),
         ]),
     });
@@ -245,7 +263,10 @@ const listAuditRows = (
     const filtered = mapped.filter((row) => matchesOutcome(row, outcomeFilter));
 
     return {
-      rows: filtered.slice(0, filter.limit),
+      rows:
+        paginate || filter.allRows === true
+          ? filtered
+          : filtered.slice(offset, offset + filter.limit),
       total: outcomeFilter === null ? total : filtered.length,
     } satisfies AuditPage;
   });

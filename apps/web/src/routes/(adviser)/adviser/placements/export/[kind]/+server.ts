@@ -7,11 +7,16 @@ import { diagnose } from "#lib/server/error-message.server.ts";
 
 import type { RequestHandler } from "./$types";
 
-export const GET: RequestHandler = async ({ locals, params }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
   const { actor } = await loadRoleHome(locals.session, "adviser");
 
   const report = await runServerEffect(
-    exportEvaluationReport({ actor, kind: params.kind })
+    exportEvaluationReport({
+      actor,
+      kind: params.kind,
+      format: url.searchParams.get("format") ?? "xlsx",
+      search: url.searchParams.get("search") ?? "",
+    })
   );
 
   if (!report.ok) {
@@ -22,8 +27,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
   return new Response(new Uint8Array(report.value.bytes), {
     headers: {
       "Cache-Control": "private, no-store",
-      "Content-Type":
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Type": report.value.contentType,
       "Content-Disposition": `attachment; filename="${report.value.filename}"`,
       "X-Content-Type-Options": "nosniff",
     },

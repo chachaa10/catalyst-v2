@@ -43,6 +43,7 @@ export type { NoticeSendResult } from "./application/deliver-notices";
 
 export {
   queueRepresentativeNotice,
+  deliverBroadcast,
   queueStudentNotice,
   queueTransactionalEmail,
 } from "./application/notice-outbox";
@@ -273,3 +274,9 @@ export {
   renderNoticeSubject,
   selectNoticePage,
 } from "./domain/notification";
+
+export {
+  readActiveAlerts,
+  observeSystemHealth,
+  readSystemHealth,
+} from "./application/system-health";

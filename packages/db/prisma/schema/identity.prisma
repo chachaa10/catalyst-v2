@@ -2,6 +2,7 @@
 // Every model maps to its finalized DBML table; every column maps via @map.
 
 model User {
+  announcementEmail Boolean @default(false) @map("announcement_email")
   narrativeReviews NarrativeReview[]
   certificateReceipts CertificateReceipt[]
   id                       BigInt     @id @default(autoincrement()) @map("id")

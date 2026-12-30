@@ -1,5 +1,11 @@
 # Student portal open gaps
 
+## Release hold · 30 December 2026
+
+The Student portal owner should verify keyboard navigation, visible focus, screen reader feedback and native 200% zoom through record and file access. The school DPO must confirm the current privacy notice and handling responsibilities. See the [release decision](../../PROJECT_STATUS.md#phase-8-release-decision) and [cross-role checks](../reviews/phase-8-cross-role.md).
+
+## Earlier findings
+
 See the [final decisions](cross-portal-workflows.md#final-decision-round) and [school policy items](cross-portal-workflows.md#school-policy-follow-up). Documentation does not establish implementation.
 
 ## Open gaps

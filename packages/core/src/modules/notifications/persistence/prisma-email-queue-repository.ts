@@ -516,8 +516,177 @@ const prepareReminder = async (
   return recipient.email;
 };
 
+const metric = <A>(read: (db: DatabaseClient) => Promise<A>) =>
+  withActiveDatabase((db) =>
+    dbCall("read_notice_queue", async () => await read(db))
+  );
+
+const mailStatus = async (db: DatabaseClient, now: Date) => {
+  if (await quotaPaused(db, now)) {
+    return "Quota paused";
+  }
+
+  const latest = await db.job.findFirst({
+    where: {
+      jobType: "email_notification",
+      status: { in: ["completed", "failed", "retry"] },
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    select: { status: true, lastError: true },
+  });
+
+  if (!latest) {
+    return null;
+  }
+
+  if (latest.status === "completed") {
+    return "Provider accepted last email";
+  }
+
+  if (latest.lastError === "mailer_not_configured") {
+    return "Mailer unavailable";
+  }
+
+  if (latest.lastError === "mail_auth_failed") {
+    return "Authentication failed";
+  }
+
+  return "Last delivery failed";
+};
+
+const processingStatus = async (db: DatabaseClient, now: Date) => {
+  const current = await db.job.findFirst({
+    where: { status: "processing" },
+    orderBy: { leaseExpiresAt: "asc" },
+    select: { leaseExpiresAt: true },
+  });
+
+  if (!current) {
+    return "Idle";
+  }
+
+  if (current.leaseExpiresAt !== null && current.leaseExpiresAt <= now) {
+    return "Expired lease";
+  }
+
+  return "Running";
+};
+
+const incidentKey = "health.open_incidents";
+
+const backupSetting = (settingKey: string) =>
+  metric(async (db) => {
+    const row = await db.systemSetting.findUnique({ where: { settingKey } });
+
+    return Schema.is(Schema.String)(row?.settingValue)
+      ? row.settingValue
+      : null;
+  });
+
+const health: EmailQueueRepositoryContract["health"] = {
+  lock: metric(async (db) => {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-system-health'))`;
+  }),
+  open: metric(async (db) => {
+    const row = await db.systemSetting.findUnique({
+      where: { settingKey: incidentKey },
+    });
+
+    return Schema.is(Schema.Array(Schema.String))(row?.settingValue)
+      ? row.settingValue
+      : [];
+  }),
+  save: (open, alerts) =>
+    metric(async (db) => {
+      await db.systemSetting.upsert({
+        where: { settingKey: incidentKey },
+        create: { settingKey: incidentKey, settingValue: [...open] },
+        update: { settingValue: [...open] },
+      });
+
+      if (!alerts.length) {
+        return;
+      }
+
+      const admins = await db.user.findMany({
+        where: { role: "admin", status: "active", archivedAt: null },
+        select: { id: true },
+      });
+
+      await db.notification.createMany({
+        data: admins.flatMap((admin) =>
+          alerts.map((alert) => ({
+            recipientId: admin.id,
+            slug: crypto.randomUUID(),
+            notificationType: "announcement" as const,
+            subjectType: "system_health",
+            subjectSlug: alert.code,
+            title: alert.title,
+            body: "Review System Health in the Admin portal.",
+          }))
+        ),
+      });
+    }),
+  backupFailure: backupSetting("backup.last_failure_at"),
+  repeated: metric(async (db) => {
+    const jobs = await db.job.findMany({
+      where: {
+        jobType: "email_notification",
+        status: { in: ["completed", "failed", "retry"] },
+        OR: [{ lastError: null }, { lastError: { not: "quota" } }],
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 3,
+      select: { status: true },
+    });
+
+    if (!jobs.length) {
+      return null;
+    }
+
+    return jobs.length === 3 && jobs.every((job) => job.status !== "completed");
+  }),
+  database: metric(async (db) => {
+    await db.$queryRaw`SELECT 1`;
+
+    return "Connected";
+  }),
+  storageBytes: metric(async (db) => {
+    const sizes = await db.file.aggregate({ _sum: { sizeBytes: true } });
+
+    return String(sizes._sum.sizeBytes ?? 0n);
+  }),
+  backup: backupSetting("backup.last_success_at"),
+  queued: metric(
+    async (db) =>
+      await db.job.count({
+        where: {
+          jobType: "email_notification",
+          status: { in: ["pending", "retry"] },
+        },
+      })
+  ),
+  failed: metric(
+    async (db) =>
+      await db.job.count({
+        where: { jobType: "email_notification", status: "failed" },
+      })
+  ),
+  processing: (now: Date) =>
+    metric(async (db) => await processingStatus(db, now)),
+  email: (now: Date) => metric(async (db) => await mailStatus(db, now)),
+  used: (now: Date) =>
+    metric(async (db) => {
+      const rows = await countUsed(db, philippineDayStart(now));
+      const decoded = Schema.decodeUnknownOption(usedSchema)(rows[0]);
+
+      return Option.isSome(decoded) ? decoded.value.used : null;
+    }),
+};
+
 export const createPrismaEmailQueueRepository = () =>
   ({
+    health,
     prepareInterviewReminder: (job, now) =>
       withActiveDatabase((db) =>
         dbCall(

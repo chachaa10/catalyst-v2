@@ -4,7 +4,75 @@ import type { AnnouncementRow } from "@core/modules/placements/domain/announceme
 import { Context } from "effect";
 import type { Effect } from "effect";
 
+export interface DueBroadcast {
+  slug: string;
+  title: string;
+  body: string;
+  important: boolean;
+  authorId: bigint;
+  scheduledAudience: string | null;
+  publishAt: Date;
+}
+
+export interface BroadcastInput {
+  publishAt?: Date | undefined;
+  scheduledSlug?: string | undefined;
+  actorId: string;
+  role: "admin" | "adviser";
+  title: string;
+  body: string;
+  audience: string;
+  important: boolean;
+  slug?: string | undefined;
+}
+
 export interface AnnouncementRepositoryContract {
+  readonly dueBroadcasts: (
+    now: Date
+  ) => Effect.Effect<DueBroadcast[], PlacementError>;
+  readonly claimBroadcast: (
+    row: DueBroadcast
+  ) => Effect.Effect<boolean, PlacementError>;
+  readonly staffBroadcasts: (input: { actorId: string }) => Effect.Effect<
+    {
+      slug: string;
+      title: string;
+      body: string;
+      edited: boolean;
+      important: boolean;
+    }[],
+    PlacementError
+  >;
+  readonly publishBroadcast: (input: BroadcastInput) => Effect.Effect<
+    {
+      slug: string;
+      label: string;
+      recipients: { id: bigint; email: string; announcementEmail: boolean }[];
+    } | null,
+    PlacementError
+  >;
+  readonly broadcastOptions: (input: {
+    actorId: string;
+    role: "admin" | "adviser";
+  }) => Effect.Effect<
+    {
+      audiences: { id: string; label: string }[];
+      posts: {
+        slug: string;
+        title: string;
+        body: string;
+        important: boolean;
+        audience: string;
+        edited: boolean;
+      }[];
+    },
+    PlacementError
+  >;
+  readonly setBroadcastEmail: (input: {
+    actorId: string;
+    enabled: boolean;
+  }) => Effect.Effect<boolean, PlacementError>;
+
   readonly adviserSectionCourseIds: (input: {
     adviserId: string;
   }) => Effect.Effect<string[], PlacementError>;

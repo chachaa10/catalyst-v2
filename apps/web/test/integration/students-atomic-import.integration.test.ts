@@ -4,6 +4,7 @@ import {
   createTerm,
   listAdvisers,
 } from "@catalyst-v2/core/academics";
+import { dispatchInvitation } from "@catalyst-v2/core/identity";
 import {
   buildStudentImportXlsx,
   csvColumns,
@@ -599,6 +600,19 @@ describe("3.2 atomic enrollment imports", () => {
         wrongContent:
           "The file or term changed since the preview. Preview again before saving.",
       });
+
+      const delivery = await suite.run(
+        dispatchInvitation({
+          now: new Date(Date.now() + 1000),
+          secret: "import-test-secret",
+          send: () => Effect.succeed("failed" as const),
+        })
+      );
+
+      expect(delivery).toBe("failed");
+      await expect(
+        suite.db.job.findUnique({ where: { id: createdJob.id } })
+      ).resolves.toMatchObject({ status: "failed" });
       await expect(totals(suite)).resolves.toStrictEqual({
         ...before,
         audits: before.audits + 3,

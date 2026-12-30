@@ -392,7 +392,7 @@ describe("schema decode batches persistence", () => {
     });
   });
 
-  it("maps a malformed reporting audit row to a typed database error", async () => {
+  it("keeps malformed audit payloads outside the administrative archive", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
@@ -406,24 +406,8 @@ describe("schema decode batches persistence", () => {
         },
       });
 
-      const failure = await run(
-        Effect.match(
-          listArchive({
-            actor,
-            filter: { from: null, to: null, type: "audit" },
-          }),
-          {
-            onFailure: (error) => error,
-            onSuccess: () => null,
-          }
-        )
-      );
-
-      expect(failure).toMatchObject({
-        _tag: "ReportingDatabaseError",
-        reason: "could_not_read_the_archive",
-        transient: true,
-      });
+      const page = await run(listArchive({ actor, filter: { type: "all" } }));
+      expect(page.rows).toStrictEqual([]);
     });
   });
 

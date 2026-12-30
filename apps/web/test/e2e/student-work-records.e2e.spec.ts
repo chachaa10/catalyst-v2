@@ -420,10 +420,10 @@ test("adviser records physical delivery and student prepares final evidence at t
   await gotoSettled(student, studentPef);
   await expect(student.getByText(/92 out of 100/u).first()).toBeVisible();
   await gotoSettled(adviser, "/adviser/placements");
+  await adviser.locator("#view").click();
+  await adviser.getByRole("option", { name: "PEF", exact: true }).click();
   const report = adviser.waitForEvent("download");
-  await adviser
-    .getByRole("link", { name: "Download PEF report (Excel)" })
-    .click();
+  await adviser.getByRole("link", { name: "Download Excel" }).click();
   const savedReport = await report;
   expect(savedReport.suggestedFilename()).toBe("pef.xlsx");
   await gotoSettled(student, "/student/narrative");

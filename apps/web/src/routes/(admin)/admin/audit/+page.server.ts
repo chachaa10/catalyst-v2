@@ -1,13 +1,9 @@
 import { auditTargetTypes, listAudit } from "@catalyst-v2/core/audit";
-import type { AuditFilter, AuditRow } from "@catalyst-v2/core/audit";
+import type { AuditRow } from "@catalyst-v2/core/audit";
 
 import type { ReadResult } from "#lib/server/admin-load.server.ts";
-import {
-  pageOf,
-  paramOf,
-  readOf,
-  sizeOf,
-} from "#lib/server/admin-load.server.ts";
+import { pageOf, readOf, sizeOf } from "#lib/server/admin-load.server.ts";
+import { auditFilters } from "#lib/server/audit-filters.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 
 import type { PageServerLoad } from "./$types";
@@ -45,49 +41,8 @@ const factOf = (row: AuditRow) => {
 export const load = (async ({ parent, url }) => {
   const { actor } = await parent();
 
-  const action = paramOf(url, "action");
-
-  const actorId = paramOf(url, "actorId");
-
-  const from = paramOf(url, "from");
-
-  const outcome = paramOf(url, "outcome");
-
-  const targetId = paramOf(url, "targetId");
-
-  const targetType = paramOf(url, "targetType");
-
-  const to = paramOf(url, "to");
-
-  const filter: AuditFilter = {};
-
-  if (action) {
-    filter.action = action;
-  }
-
-  if (actorId) {
-    filter.actorId = actorId;
-  }
-
-  if (from) {
-    filter.from = from;
-  }
-
-  if (outcome) {
-    filter.outcome = outcome;
-  }
-
-  if (targetId) {
-    filter.targetId = targetId;
-  }
-
-  if (targetType) {
-    filter.targetType = targetType;
-  }
-
-  if (to) {
-    filter.to = to;
-  }
+  const { filter, action, actorId, from, outcome, targetId, targetType, to } =
+    auditFilters(url);
 
   const limit = sizeOf(url.searchParams.get("size"));
 

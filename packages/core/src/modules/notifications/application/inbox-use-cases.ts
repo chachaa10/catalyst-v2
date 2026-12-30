@@ -85,6 +85,57 @@ type AuthorizedInboxSubject = Extract<
   { readonly authorized: true }
 >;
 
+const threadGuard = (actor: Actor, action: "read" | "update") =>
+  actor.role === "adviser"
+    ? accountGuard(actor, action)
+    : conversationGuard(actor, action);
+
+const threadSubject = Effect.fn("notifications.threadSubject")(
+  function* threadSubject(
+    actor: Actor,
+    candidate: InboxThreadCandidateRecord,
+    repository: InboxReadsRepositoryContract
+  ) {
+    if (actor.role === "adviser" && candidate.subjectType !== "announcement") {
+      return null;
+    }
+
+    const student = candidate.participants.find((p) => p.role === "student");
+    const adviser = candidate.participants.find((p) => p.role === "adviser");
+
+    if (
+      candidate.subjectType === "announcement" &&
+      (candidate.participants.length !== 2 ||
+        !student ||
+        !adviser ||
+        ![student.userId, adviser.userId].includes(actor.userId))
+    ) {
+      return null;
+    }
+
+    const subject = yield* repository.resolveInboxSubject({
+      actorId:
+        actor.role === "adviser" && student ? student.userId : actor.userId,
+      subjectId: candidate.subjectId,
+      subjectSlug: candidate.subjectSlug,
+      subjectType: candidate.subjectType,
+    });
+
+    if (!subject.authorized) {
+      return null;
+    }
+
+    if (
+      candidate.subjectType === "announcement" &&
+      subject.audience?.userId !== adviser?.userId
+    ) {
+      return null;
+    }
+
+    return subject;
+  }
+);
+
 const findAuthorizedThread = (input: {
   actor: Actor;
   repository: InboxReadsRepositoryContract;
@@ -110,14 +161,13 @@ const findAuthorizedThread = (input: {
       return null;
     }
 
-    const subject = yield* input.repository.resolveInboxSubject({
-      actorId: input.actor.userId,
-      subjectId: candidate.subjectId,
-      subjectSlug: candidate.subjectSlug,
-      subjectType: candidate.subjectType,
-    });
+    const subject = yield* threadSubject(
+      input.actor,
+      candidate,
+      input.repository
+    );
 
-    if (!subject.authorized) {
+    if (subject === null) {
       return null;
     }
 
@@ -192,7 +242,7 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
     search: string | null;
     view: string | null;
   }) {
-    yield* conversationGuard(input.actor, "read");
+    yield* threadGuard(input.actor, "read");
     const repository = yield* InboxReadsRepository;
 
     const candidates = yield* repository.listInboxCandidates({
@@ -203,14 +253,13 @@ export const readInboxList = Effect.fn("notifications.readInboxList")(
       candidates,
       (candidate) =>
         Effect.gen(function* resolveCandidate() {
-          const subject = yield* repository.resolveInboxSubject({
-            actorId: input.actor.userId,
-            subjectId: candidate.subjectId,
-            subjectSlug: candidate.subjectSlug,
-            subjectType: candidate.subjectType,
-          });
+          const subject = yield* threadSubject(
+            input.actor,
+            candidate,
+            repository
+          );
 
-          return subject.authorized ? { candidate, subject } : null;
+          return subject === null ? null : { candidate, subject };
         }),
       { concurrency: 4 }
     );
@@ -307,7 +356,7 @@ export const readInboxThread = Effect.fn("notifications.readInboxThread")(
     now: Date;
     threadSlug: string;
   }) {
-    yield* conversationGuard(input.actor, "read");
+    yield* threadGuard(input.actor, "read");
     const repository = yield* InboxReadsRepository;
     const writes = yield* InboxWritesRepository;
 
@@ -480,7 +529,7 @@ export const sendInboxMessage = Effect.fn("notifications.sendInboxMessage")(
     now: Date;
     threadSlug: string;
   }) {
-    yield* conversationGuard(input.actor, "update");
+    yield* threadGuard(input.actor, "update");
 
     if (input.body.length > inboxBodyMaxLength) {
       return yield* notificationValidationError("message_too_long");

@@ -23,3 +23,8 @@ export class NoticeMailer extends Context.Service<
   NoticeMailer,
   NoticeMailerContract
 >()("catalyst-v2/notifications/NoticeMailer") {}
+
+export const deliveryFailureText = (error: NotificationUnavailableError) =>
+  error.reason === "mail_auth_failed"
+    ? error.reason
+    : (error.detail ?? error.reason);

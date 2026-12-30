@@ -119,6 +119,10 @@ export interface AcademicsRepositoryContract {
   readonly assignProgramAdviser: (
     input: AssignProgramAdviserInput
   ) => RepositoryEffect<AuditOutcome<SectionCourseDetail>>;
+  readonly operationalRows: (
+    term: string,
+    kind: "enrollments" | "assignments"
+  ) => RepositoryEffect<string[][]>;
   readonly listProgramAdvisers: RepositoryEffect<ProgramAdviserAssignment[]>;
   readonly adviserScopeFor: (
     adviserId: string

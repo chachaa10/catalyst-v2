@@ -8,7 +8,7 @@ import { Effect, Option, Schema } from "effect";
 import { emailQueueRetryDecision, EmailQueue } from "./email-queue";
 import type { EmailQueueServiceContract } from "./email-queue";
 import type { EmailQueueJobRecord } from "./ports/email-queue-repository";
-import { NoticeMailer } from "./ports/notice-mailer";
+import { NoticeMailer, deliveryFailureText } from "./ports/notice-mailer";
 import type {
   NoticeMailerContract,
   NoticeMessage,
@@ -188,7 +188,7 @@ const outcomeOfSend = (
   mailer.send(message, { idempotencyKey }).pipe(
     Effect.match({
       onFailure: (error) => {
-        const detail = error.detail ?? error.reason;
+        const detail = deliveryFailureText(error);
 
         const quota =
           error.reason === "mail_quota_exceeded" || quotaPattern.test(detail);

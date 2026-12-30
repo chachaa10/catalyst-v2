@@ -14,6 +14,7 @@ export interface NoticeOutboxEvent {
 }
 
 export interface PendingNotification {
+  sendEmail?: boolean;
   recipientEmail: string;
   relatedId: string | null;
   relatedType: string | null;

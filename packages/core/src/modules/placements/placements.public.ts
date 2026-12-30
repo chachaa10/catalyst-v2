@@ -362,3 +362,12 @@ export type {
 export type { InternalPlacement } from "./persistence/internal-confirmation";
 
 export { confirmedPlacementCountForBranch } from "./persistence/internal-confirmation";
+
+export {
+  staffBroadcasts,
+  dispatchBroadcasts,
+  broadcastOptions,
+  broadcastSchema,
+  publishBroadcast,
+  setBroadcastEmail,
+} from "./application/broadcasts";

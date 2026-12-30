@@ -30,6 +30,7 @@ const pageIcons: readonly { href: string; icon: IconSvgElement }[] = [
   { href: "/admin/companies", icon: Building02Icon },
   { href: "/admin/memberships", icon: HandshakeIcon },
   { href: "/admin/verification", icon: ShieldCheckIcon },
+  { href: "/admin/system-health", icon: ShieldCheckIcon },
   { href: "/admin/audit", icon: HistoryIcon },
   { href: "/admin/archive", icon: ArchiveIcon },
   { href: "/admin", icon: LayoutDashboardIcon },

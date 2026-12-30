@@ -43,6 +43,7 @@
     "effect": "catalog:",
     "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
+    "pdf-lib": "1.17.1",
     "pngjs": "7"
   },
   "devDependencies": {

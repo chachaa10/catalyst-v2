@@ -5,10 +5,22 @@ import {
   startAnnouncementInquiry,
   startOrResumeInboxThread,
 } from "@catalyst-v2/core/notifications";
+import {
+  dispatchBroadcasts,
+  readStudentAnnouncement,
+  publishBroadcast,
+  setBroadcastEmail,
+  broadcastOptions,
+} from "@catalyst-v2/core/placements";
 import type { Database } from "@catalyst-v2/db";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
+import {
+  closeTestDatabase,
+  outcomeOf,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
 
 const now = new Date("2026-06-01T12:00:00.000Z");
 
@@ -149,9 +161,272 @@ describe("notification audit writes replayed by use cases", () => {
     await closeTestDatabase();
   });
 
+  it("publishes internal broadcasts and honors normal email preferences", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const studentId = BigInt(studentActor.userId);
+
+      const publish = (actor: Actor, important: boolean, audience = "school") =>
+        publishBroadcast({
+          actor,
+          important,
+          audience,
+          title: `School update ${admin.userId}`,
+          body: "Please check the new timetable.",
+        });
+
+      await db.user.create({
+        data: {
+          role: "company_representative",
+          email: "outside@test.local",
+          slug: "external-rep",
+          name: "Outside",
+          givenName: "A",
+          surname: "B",
+          status: "active",
+          institutionId: BigInt(admin.scopeId ?? 0),
+          announcementEmail: true,
+        },
+      });
+      const denied = await run(outcomeOf(publish(studentActor, true)));
+      expect(denied.code).not.toBe("ok");
+      await run(publish(admin, false));
+      await expect(
+        db.notification.count({ where: { recipientId: studentId } })
+      ).resolves.toBe(1);
+      await expect(db.job.count()).resolves.toBe(0);
+      await run(publish(admin, true));
+      await expect(db.job.count()).resolves.toBe(1);
+      await run(setBroadcastEmail(studentActor, true));
+      await run(publish(admin, false));
+      await expect(db.job.count()).resolves.toBe(2);
+    });
+  });
+
+  it("limits Adviser broadcasts to current assignments and marks edits without resending", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin } = await seedStudentContext(db);
+
+      const user = await db.user.create({
+        data: {
+          role: "adviser",
+          email: "mentor@test.local",
+          slug: "mentor",
+          name: "Mentor",
+          givenName: "A",
+          surname: "B",
+          status: "active",
+          institutionId: BigInt(admin.scopeId ?? 0),
+        },
+      });
+
+      const actor: Actor = {
+        ...admin,
+        role: "adviser",
+        userId: String(user.id),
+      };
+
+      const enrollment = await db.enrollment.findFirstOrThrow();
+      await db.adviserAssignment.create({
+        data: {
+          slug: "assigned",
+          adviserId: user.id,
+          assignedById: BigInt(admin.userId),
+          termId: enrollment.termId,
+          programId: enrollment.programId,
+        },
+      });
+
+      const input = {
+        actor,
+        important: true,
+        title: "Class update",
+        body: "New schedule for our class.",
+        audience: "assigned",
+      };
+
+      const denied = await run(
+        outcomeOf(publishBroadcast({ ...input, audience: "school" }))
+      );
+
+      await run(publishBroadcast({ ...input, important: false }));
+      expect(denied.code).not.toBe("ok");
+      await expect(db.job.count()).resolves.toBe(0);
+      const post = await run(publishBroadcast(input));
+      await run(
+        publishBroadcast({
+          ...input,
+          slug: post.slug,
+          title: "Updated schedule",
+        })
+      );
+      const publishAt = new Date(Date.now() + 60_000);
+      await run(publishBroadcast({ ...input, publishAt }));
+      await db.adviserAssignment.updateMany({
+        data: { revokedAt: new Date() },
+      });
+      await run(dispatchBroadcasts(publishAt));
+      await db.adviserAssignment.updateMany({ data: { revokedAt: null } });
+      const options = await run(broadcastOptions(actor));
+      expect(options.posts).toContainEqual(
+        expect.objectContaining({ edited: true, title: "Updated schedule" })
+      );
+      await expect(db.job.count()).resolves.toBe(1);
+      await expect(db.notification.count()).resolves.toBe(2);
+    });
+  });
+
+  it("keeps later enrollees out of the published audience and displays edits", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+
+      const input = {
+        actor: admin,
+        important: true,
+        title: "Term dates",
+        body: "New dates for this term.",
+        audience: "school",
+      };
+
+      await db.enrollment.updateMany({ data: { status: "inactive" } });
+      const earlier = await run(publishBroadcast(input));
+      await db.enrollment.updateMany({ data: { status: "enrolled" } });
+
+      const denied = await run(
+        outcomeOf(
+          readStudentAnnouncement({ actor: studentActor, slug: earlier.slug })
+        )
+      );
+
+      expect(denied.code).not.toBe("ok");
+      const current = await run(publishBroadcast(input));
+      await run(
+        publishBroadcast({
+          ...input,
+          slug: current.slug,
+          title: "Corrected dates",
+        })
+      );
+
+      const detail = await run(
+        readStudentAnnouncement({ actor: studentActor, slug: current.slug })
+      );
+
+      expect(detail.title).toBe("Important · Edited · Corrected dates");
+    });
+  });
+
+  it("claims scheduled broadcasts once and resolves membership at dispatch", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const publishAt = new Date(Date.now() + 60_000);
+      await db.enrollment.updateMany({ data: { status: "inactive" } });
+
+      const scheduled = await run(
+        publishBroadcast({
+          actor: admin,
+          title: "Upcoming term",
+          body: "Term opens on Monday.",
+          audience: "school",
+          important: true,
+          publishAt,
+        })
+      );
+
+      await db.enrollment.updateMany({ data: { status: "enrolled" } });
+      await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
+
+      const hidden = await run(
+        outcomeOf(
+          readStudentAnnouncement({ actor: studentActor, slug: scheduled.slug })
+        )
+      );
+
+      expect(hidden.code).not.toBe("ok");
+      await expect(db.notification.count()).resolves.toBe(0);
+      await Promise.all([
+        run(dispatchBroadcasts(publishAt)),
+        run(dispatchBroadcasts(publishAt)),
+      ]);
+      await run(dispatchBroadcasts(publishAt));
+      await expect(db.notification.count()).resolves.toBe(1);
+      await expect(db.job.count()).resolves.toBe(1);
+
+      const visible = await run(
+        readStudentAnnouncement({
+          actor: studentActor,
+          slug: scheduled.slug,
+          now: publishAt,
+        })
+      );
+
+      expect(visible.title).toContain("Upcoming term");
+    });
+  });
+
+  it("retries a failed audience write without duplicate deliveries", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      const publishAt = new Date(Date.now() + 60_000);
+
+      const scheduled = await run(
+        publishBroadcast({
+          actor: admin,
+          title: "New schedule",
+          body: "Review the timetable.",
+          important: true,
+          audience: "school",
+          publishAt,
+        })
+      );
+
+      const row = await db.announcement.findUniqueOrThrow({
+        where: { slug: scheduled.slug },
+      });
+
+      const conflict = await db.announcementReceipt.create({
+        data: { announcementId: row.id, userId: BigInt(studentActor.userId) },
+      });
+
+      const failed = await run(outcomeOf(dispatchBroadcasts(publishAt)));
+      expect(failed.code).not.toBe("ok");
+      await expect(db.notification.count()).resolves.toBe(0);
+      await db.announcementReceipt.delete({ where: { id: conflict.id } });
+      await expect(run(dispatchBroadcasts(publishAt))).resolves.toBe(1);
+      await expect(db.job.count()).resolves.toBe(1);
+    });
+  });
+
   it("records inbox thread and message audits in write order", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
+
+      const mentor = await db.user.create({
+        data: {
+          email: "mentor@example.test",
+          role: "adviser",
+          slug: "mentor",
+          givenName: "M",
+          surname: "Teacher",
+          name: "M Teacher",
+          institutionId: BigInt(admin.scopeId ?? 0),
+          status: "active",
+        },
+      });
+
+      const { termId, programId } = await db.enrollment.findFirstOrThrow();
+      await db.adviserAssignment.create({
+        data: {
+          slug: "mentor-assignment",
+          adviserId: mentor.id,
+          assignedById: BigInt(admin.userId),
+          termId,
+          programId,
+        },
+      });
+      await db.announcement.updateMany({
+        data: { authorId: mentor.id, scopeType: "program", termId, programId },
+      });
 
       const started = await run(
         startOrResumeInboxThread({
@@ -243,7 +518,7 @@ describe("notification audit writes replayed by use cases", () => {
           entitySlug: firstInquirySlug,
           entityType: "communication_thread",
           values: {
-            audienceId: admin.userId,
+            audienceId: String(mentor.id),
             subjectSlug: "audit-announcement",
             subjectType: "announcement",
             outcome: "done",

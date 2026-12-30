@@ -18,6 +18,7 @@ export type AcademicsDatabaseReason =
   | "list_section_courses"
   | "list_sections"
   | "list_term_ranges"
+  | "list_enrollments"
   | "list_terms"
   | "read_adviser_scope"
   | "read_audit"

@@ -1,5 +1,6 @@
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
+  readInboxList,
   listStudentNotices,
   readInboxThread,
   sendInboxMessage,
@@ -11,7 +12,12 @@ import { InboxWritesRepository } from "@core/modules/notifications/application/p
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
-import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
+import {
+  closeTestDatabase,
+  outcomeOf,
+  seedAdmin,
+  withTestDatabase,
+} from "./harness";
 
 const seedStudentContext = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
@@ -78,12 +84,42 @@ const seedStudentContext = async (db: Database) => {
     },
   });
 
+  const mentor = await db.user.create({
+    data: {
+      email: "mentor@example.test",
+      role: "adviser",
+      slug: "mentor",
+      givenName: "M",
+      surname: "Teacher",
+      name: "M Teacher",
+      institutionId: BigInt(institutionId),
+      status: "active",
+    },
+  });
+
+  const adviser: Actor = {
+    ...admin,
+    userId: String(mentor.id),
+    role: "adviser",
+  };
+
+  await db.adviserAssignment.create({
+    data: {
+      slug: "mentor-assignment",
+      adviserId: mentor.id,
+      assignedById: BigInt(admin.userId),
+      termId: term.id,
+      programId: program.id,
+    },
+  });
   await db.announcement.create({
     data: {
-      authorId: BigInt(admin.userId),
+      authorId: mentor.id,
+      termId: term.id,
+      programId: program.id,
       body: "Announcement body",
       publishAt: new Date("2026-05-01T00:00:00.000Z"),
-      scopeType: "system_wide",
+      scopeType: "program",
       slug: "inbox-announcement",
       status: "published",
       title: "Inbox announcement",
@@ -98,7 +134,7 @@ const seedStudentContext = async (db: Database) => {
     userId: String(student.id),
   };
 
-  return { admin, studentActor };
+  return { admin, adviser, studentActor };
 };
 
 const startInquiry = (actor: Actor, now: Date) =>
@@ -113,6 +149,200 @@ const startInquiry = (actor: Actor, now: Date) =>
 describe("production-active notifications defects", () => {
   afterAll(async () => {
     await closeTestDatabase();
+  });
+
+  it("rejects Admin questions before creating a conversation", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { admin, studentActor } = await seedStudentContext(db);
+      await db.announcement.updateMany({
+        data: {
+          authorId: BigInt(admin.userId),
+          scopeType: "system_wide",
+          programId: null,
+          termId: null,
+        },
+      });
+      const result = await run(startInquiry(studentActor, new Date()));
+      expect(result.kind).toBe("unavailable");
+      await expect(db.threadMessage.count()).resolves.toBe(0);
+      await expect(db.communicationThread.count()).resolves.toBe(0);
+    });
+  });
+
+  it("restricts private replies to the student and current Adviser", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { studentActor, adviser } = await seedStudentContext(db);
+      const now = new Date();
+      const started = await run(startInquiry(studentActor, now));
+      expect(started.kind).toBe("thread");
+
+      if (started.kind !== "thread") {
+        return;
+      }
+
+      const threadSlug = started.value.slug;
+
+      const list = await run(
+        readInboxList({
+          actor: adviser,
+          category: null,
+          view: null,
+          search: null,
+        })
+      );
+
+      expect(list.items.map((item) => item.slug)).toStrictEqual([threadSlug]);
+
+      const read = (actor: Actor) =>
+        readInboxThread({ actor, threadSlug, now });
+
+      await run(
+        sendInboxMessage({
+          actor: adviser,
+          threadSlug,
+          now,
+          attachments: [],
+          body: "Private answer",
+          nonce: "private-answer",
+        })
+      );
+      const studentView = await run(read(studentActor));
+      expect(studentView.messages.map((m) => m.body)).toContain(
+        "Private answer"
+      );
+    });
+  });
+
+  it("denies another student both read and write access", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { studentActor } = await seedStudentContext(db);
+      const now = new Date();
+      const started = await run(startInquiry(studentActor, now));
+      expect(started.kind).toBe("thread");
+
+      if (started.kind !== "thread") {
+        return;
+      }
+
+      const threadSlug = started.value.slug;
+
+      const other = await db.user.create({
+        data: {
+          email: "peer@example.test",
+          name: "Peer",
+          givenName: "A",
+          surname: "Peer",
+          slug: "peer",
+          role: "student",
+          status: "active",
+          institutionId: BigInt(studentActor.scopeId ?? 0),
+        },
+      });
+
+      const read = (actor: Actor) =>
+        readInboxThread({ actor, threadSlug, now });
+
+      const peer = await run(
+        outcomeOf(read({ ...studentActor, userId: String(other.id) }))
+      );
+
+      expect(peer.code).not.toBe("ok");
+
+      const deniedSend = async (actor: Actor) =>
+        run(
+          outcomeOf(
+            sendInboxMessage({
+              actor,
+              threadSlug,
+              body: "Unauthorized message",
+              nonce: null,
+              attachments: [],
+              now,
+            })
+          )
+        );
+
+      const peerSend = await deniedSend({
+        ...studentActor,
+        userId: String(other.id),
+      });
+
+      expect(peerSend.code).not.toBe("ok");
+      await expect(db.threadMessage.count()).resolves.toBe(1);
+    });
+  });
+
+  it("keeps old questions private after reassignment", async () => {
+    await withTestDatabase(async ({ db, run }) => {
+      const { studentActor, adviser } = await seedStudentContext(db);
+      const now = new Date();
+      const started = await run(startInquiry(studentActor, now));
+      expect(started.kind).toBe("thread");
+
+      if (started.kind !== "thread") {
+        return;
+      }
+
+      const threadSlug = started.value.slug;
+
+      const read = (actor: Actor) =>
+        readInboxThread({ actor, threadSlug, now });
+
+      const deniedSend = async (actor: Actor) =>
+        run(
+          outcomeOf(
+            sendInboxMessage({
+              actor,
+              threadSlug,
+              body: "Unauthorized message",
+              nonce: null,
+              attachments: [],
+              now,
+            })
+          )
+        );
+
+      const replacement = await db.user.create({
+        data: {
+          name: "New Adviser",
+          givenName: "New",
+          surname: "Adviser",
+          slug: "replacement",
+          email: "replacement@example.test",
+          role: "adviser",
+          status: "active",
+          institutionId: BigInt(studentActor.scopeId ?? 0),
+        },
+      });
+
+      const { programId, termId, assignedById } =
+        await db.adviserAssignment.findFirstOrThrow();
+
+      await db.adviserAssignment.updateMany({
+        data: { status: "superseded", revokedAt: now },
+      });
+      await db.adviserAssignment.create({
+        data: {
+          slug: "new-assignment",
+          adviserId: replacement.id,
+          termId,
+          programId,
+          assignedById,
+        },
+      });
+      const denied = await deniedSend(adviser);
+      expect(denied.code).not.toBe("ok");
+
+      const inherited = await run(
+        outcomeOf(read({ ...adviser, userId: String(replacement.id) }))
+      );
+
+      expect(inherited.code).not.toBe("ok");
+      await expect(db.threadMessage.count()).resolves.toBe(1);
+
+      const revoked = await run(outcomeOf(read(adviser)));
+      expect(revoked.code).not.toBe("ok");
+    });
   });
 
   it("returns one duplicate result for concurrent sends with the same nonce", async () => {
@@ -173,7 +403,7 @@ describe("production-active notifications defects", () => {
 
   it("does not lose a message arriving during read or move lastReadAt backwards", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const { admin, studentActor } = await seedStudentContext(db);
+      const { adviser, studentActor } = await seedStudentContext(db);
       const seedAt = new Date("2026-06-01T09:00:00.000Z");
       const firstIncomingAt = new Date("2026-06-01T10:00:00.000Z");
       const interleavedAt = new Date("2026-06-01T11:00:00.000Z");
@@ -201,7 +431,7 @@ describe("production-active notifications defects", () => {
         data: {
           body: "First incoming message",
           createdAt: firstIncomingAt,
-          senderId: BigInt(admin.userId),
+          senderId: BigInt(adviser.userId),
           slug: "msg-inbox-incoming-1",
           threadId: BigInt(threadId),
         },
@@ -222,7 +452,7 @@ describe("production-active notifications defects", () => {
                     data: {
                       body: "Message arriving between list and mark",
                       createdAt: interleavedAt,
-                      senderId: BigInt(admin.userId),
+                      senderId: BigInt(adviser.userId),
                       slug: "msg-inbox-incoming-2",
                       threadId: BigInt(threadId),
                     },

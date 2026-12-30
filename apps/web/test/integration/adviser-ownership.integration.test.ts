@@ -1,4 +1,5 @@
 import {
+  exportOperationalList,
   archiveSectionCourse,
   assignProgramAdviser,
   createSection,
@@ -20,7 +21,8 @@ import {
   requestClearance,
 } from "@catalyst-v2/core/placements";
 import type { Database } from "@catalyst-v2/db";
-import { Effect } from "effect";
+import { Array as EffectArray, Effect } from "effect";
+import { strFromU8, unzipSync } from "fflate";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -268,6 +270,133 @@ describe("program and term adviser ownership, handoff and continuity", () => {
   afterAll(async () => {
     await closeTestDatabase();
   });
+
+  it.each(["enrollments", "assignments"] as const)(
+    "exports only selected term %s across pages in both formats",
+    async (kind) => {
+      await withTestDatabase(async ({ db, run }) => {
+        const base = await makeBase(db);
+
+        const adviser = await makeUser(db, base.institution, {
+          role: "adviser",
+          name: "Ada Adviser",
+          slug: "ada",
+          email: "ada@example.test",
+        });
+
+        const programs = await db.program.createManyAndReturn({
+          data: EffectArray.range(1, 12).map((i) => ({
+            slug: `prog${i}`,
+            name: `Program ${i}`,
+            abbreviation: `P${i}`,
+            institutionId: base.institution,
+            ojtStartYear: 3,
+            requiredHoursDefault: 300,
+            totalYearLevels: 4,
+          })),
+        });
+
+        const student = await makeUser(db, base.institution, {
+          role: "student",
+          name: "Other student",
+          slug: "other",
+          email: "other@example.test",
+        });
+
+        await db.adviserAssignment.createMany({
+          data: programs.map((p) => ({
+            slug: `assign-${p.slug}`,
+            programId: p.id,
+            termId: p.slug === "prog12" ? base.nextTerm.id : base.term.id,
+            adviserId: adviser.id,
+            assignedById: BigInt(base.actor.userId),
+          })),
+        });
+        await db.user.createMany({
+          data: programs.map((p) => ({
+            slug: p.slug,
+            email: `${p.slug}@example.test`,
+            name: `Student ${p.slug}`,
+            givenName: "Student",
+            surname: p.slug,
+            institutionId: base.institution,
+            role: "student" as const,
+            status: "active" as const,
+          })),
+        });
+
+        const users = await db.user.findMany({
+          where: { slug: { startsWith: "prog" } },
+        });
+
+        await db.enrollment.createMany({
+          data: programs.map((p) => ({
+            slug: `enroll-${p.slug}`,
+            programId: p.id,
+            termId: p.slug === "prog12" ? base.nextTerm.id : base.term.id,
+            studentId: users.find((u) => u.slug === p.slug)?.id ?? student.id,
+            yearLevel: 3,
+            status: "enrolled" as const,
+          })),
+        });
+
+        const input = {
+          actor: base.actor,
+          kind,
+          term: base.term.slug,
+          search: "Program",
+          columns: "hours,placementStatus,score,file",
+          page: 2,
+        };
+
+        const denied = await run(
+          outcomeOf(
+            exportOperationalList({
+              ...input,
+              actor: actorFor(base.institutionId, adviser, "adviser"),
+              format: "csv",
+            })
+          )
+        );
+
+        expect(denied.code).not.toBe("ok");
+
+        const csv = strFromU8(
+          await run(exportOperationalList({ ...input, format: "csv" }))
+        );
+
+        const workbook = await run(
+          exportOperationalList({ ...input, format: "xlsx" })
+        );
+
+        const sheet = strFromU8(
+          unzipSync(workbook)["xl/worksheets/sheet1.xml"] ?? new Uint8Array()
+        );
+
+        const filtered = strFromU8(
+          await run(
+            exportOperationalList({
+              ...input,
+              format: "csv",
+              search: "program 11",
+            })
+          )
+        );
+
+        expect({
+          filtered: filtered.trim().split("\r\n").length,
+          csv: csv.trim().split("\r\n").length,
+          workbook: sheet.match(/<row /gu)?.length,
+        }).toStrictEqual({ filtered: 2, csv: 12, workbook: 12 });
+        expect(csv + sheet).not.toMatch(
+          /Program 12|hours|placement|score|file/iu
+        );
+        expect(
+          [filtered, csv, sheet].every((text) => text.includes("Program 11"))
+        ).toBeTruthy();
+      });
+    }
+  );
 
   it("stores one active program and term owner, inherits new sections, denies overlapping and unrelated writes, and limits adviser reads", async () => {
     await withTestDatabase(async ({ db, run }) => {

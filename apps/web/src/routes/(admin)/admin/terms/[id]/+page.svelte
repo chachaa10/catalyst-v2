@@ -93,6 +93,10 @@
 	>
 		<Button href="/admin/terms" variant="outline" class="min-h-11">All terms</Button>
 		{#if loadedTerm}
+			{#if !loadedTerm.archived}
+				<Button variant="outline" href={`/admin/terms/${loadedTerm.id}/enrollments`}>Enrollments</Button>
+				<Button variant="outline" href={`/admin/terms/${loadedTerm.id}/assignments`}>Adviser assignments</Button>
+			{/if}
 			<Button href={`/admin/terms/${loadedTerm.id}/setup`} class="min-h-11">Cohort lock and copy</Button>
 		{/if}
 	</PageHeader>

@@ -11,7 +11,7 @@ import type { Effect } from "effect";
 export interface AuditRepositoryContract {
   readonly append: (input: AuditInput) => Effect.Effect<AuditRow, AuditError>;
   readonly list: (
-    filter: AuditFilter & { limit: number; page: number }
+    filter: AuditFilter & { limit: number; page: number; allRows?: boolean }
   ) => Effect.Effect<AuditPage, AuditError>;
   readonly forTarget: (input: {
     targetId: string;

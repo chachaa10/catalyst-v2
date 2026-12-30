@@ -192,3 +192,8 @@ export type {
   TermRow,
   TermSemester,
 } from "./domain/academics";
+
+export {
+  readOperationalList,
+  exportOperationalList,
+} from "./application/operational-lists";

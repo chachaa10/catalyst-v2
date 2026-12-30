@@ -4,7 +4,8 @@ import { Effect } from "effect";
 
 import { ReportingRepository } from "./ports/reporting-repository";
 import { reportingNotFoundError } from "./reporting-errors";
-import { authorizeReporting } from "./transaction";
+import { recordReportingAudits } from "./reporting-events";
+import { inReportingTransaction, authorizeReporting } from "./transaction";
 
 const guard = (input: {
   actor: Actor;
@@ -51,5 +52,43 @@ export const readArchiveRecord = Effect.fn("reporting.readArchiveRecord")(
     }
 
     return record;
+  }
+);
+
+export const restoreArchive = Effect.fn("reporting.restoreArchive")(
+  function* restoreArchive(input: {
+    actor: Actor;
+    type: string;
+    id: string;
+    archivedAt: string;
+  }) {
+    yield* authorizeReporting({
+      action: "restore",
+      resource: "archive",
+      actor: input.actor,
+      targetId: input.id,
+      targetType: input.type,
+    });
+    const repository = yield* ReportingRepository;
+
+    return yield* inReportingTransaction(
+      "archive_audit",
+      Effect.gen(function* restoreAndAudit() {
+        const event = yield* repository.restoreArchive({
+          actorId: input.actor.userId,
+          type: input.type,
+          id: input.id,
+          archivedAt: input.archivedAt,
+        });
+
+        if (!event) {
+          return yield* reportingNotFoundError("archived_record_not_found");
+        }
+
+        yield* recordReportingAudits([event], "archive_audit");
+
+        return { id: input.id };
+      })
+    );
   }
 );

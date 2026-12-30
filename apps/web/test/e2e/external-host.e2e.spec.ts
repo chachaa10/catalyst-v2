@@ -9,8 +9,14 @@ import { e2eDatabaseUrl, guardE2eDatabase } from "./env";
 
 const url = guardE2eDatabase(e2eDatabaseUrl());
 
+const hostUsers = AUTH_ROLE_USERS.flatMap((user) =>
+  user.role === "student" || user.role === "auditor"
+    ? [{ ...user, slug: `host-${user.slug}`, email: `host-${user.email}` }]
+    : []
+);
+
 test.beforeAll(async () => {
-  await seedAuthRolesFixture(url);
+  await seedAuthRolesFixture(url, hostUsers);
 });
 
 test("Student proposes an external host and Auditor verifies the business only", async ({
@@ -22,8 +28,8 @@ test("Student proposes an external host and Auditor verifies the business only",
   page.setDefaultTimeout(60_000);
 
   const db = createPrismaClient({ DATABASE_URL: url });
-  const student = AUTH_ROLE_USERS.find((u) => u.role === "student");
-  const auditor = AUTH_ROLE_USERS.find((u) => u.role === "auditor");
+  const student = hostUsers.find((u) => u.role === "student");
+  const auditor = hostUsers.find((u) => u.role === "auditor");
 
   if (!student || !auditor) {
     throw new Error("Missing users");
@@ -160,11 +166,15 @@ test("Student proposes an external host and Auditor verifies the business only",
   await reviewer.getByRole("link", { name: "My reviews" }).click();
   await expect(row).toContainText("Under review");
   await row.getByRole("link", { name: "Review external host" }).click();
+  await expect(reviewer.locator("#source")).toBeVisible();
+  await reviewer.waitForLoadState("networkidle");
   await expect(reviewer.getByText("Authority evidence")).toHaveCount(0);
   await reviewer.locator("#source").fill("City registry 123");
   await reviewer.locator("#evidence").setInputFiles(proof);
   await reviewer.locator("#notes").fill("Checked the active business permit");
-  await reviewer.getByRole("radio", { name: "Verify host" }).click();
+  const verifyHost = reviewer.getByRole("radio", { name: "Verify host" });
+  await verifyHost.click();
+  await expect(verifyHost).toBeChecked();
   await reviewer.locator("#confirm").click();
   await reviewer.getByRole("button", { name: "Record decision" }).click();
   await expect(reviewer).toHaveURL(/queue\?view=completed/u);
