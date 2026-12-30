@@ -1,33 +1,18 @@
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import { or } from "@prisma/orm-postgres/orm-client";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { Result } from "effect";
 
 import { profileUserIdRowSchema, slugRowSchema } from "./documents-row-schemas";
 
-type OwnerClient = Pick<
-  Database,
-  | "adviserAssignment"
-  | "application"
-  | "company"
-  | "placement"
-  | "requirementTemplate"
-  | "studentProfile"
->;
-
 type OwnerLookup = (
-  db: OwnerClient,
+  db: DatabaseClient,
   input: DocumentOwnerQuery
 ) => Promise<Result.Result<string | null, RowDecodeError>>;
-
-interface StudentProfileWhere {
-  slug?: string;
-  userId: bigint;
-}
 
 const hasText = (value: string | null | undefined): value is string =>
   value !== null && value !== undefined && value.length > 0;
@@ -39,17 +24,10 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const where: StudentProfileWhere = { userId };
-  const ownerSlug = input.ownerId;
-
-  if (hasText(ownerSlug)) {
-    where.slug = ownerSlug;
-  }
-
-  const profile = await db.studentProfile.findFirst({
-    select: { userId: true },
-    where,
-  });
+  const profile = await db.orm.public.StudentProfile
+    .select("userId")
+    .where({ userId })
+    .first();
 
   if (profile === null) {
     return Result.succeed(null);
@@ -70,14 +48,14 @@ const studentPlacementFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const placement = await db.placement.findFirst({
-    select: { slug: true },
-    where: {
-      slug: ownerSlug,
-      status: { notIn: ["cancelled", "completed", "terminated"] },
-      studentId: userId,
-    },
-  });
+  const placement = await db.orm.public.Placement
+    .select("slug")
+    .where((p) =>
+      p.slug.eq(ownerSlug)
+      && p.status.notIn(["cancelled", "completed", "terminated"])
+      && p.studentId.eq(userId)
+    )
+    .first();
 
   if (placement === null) {
     return Result.succeed(null);
@@ -98,10 +76,10 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const template = await db.requirementTemplate.findFirst({
-    select: { slug: true },
-    where: { slug: ownerSlug, uploadedById: userId },
-  });
+  const template = await db.orm.public.RequirementTemplate
+    .select("slug")
+    .where({ slug: ownerSlug, uploadedById: userId })
+    .first();
 
   if (template === null) {
     return Result.succeed(null);
@@ -122,14 +100,14 @@ const adviserSectionCourseTemplateFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const assignment = await db.adviserAssignment.findFirst({
-    select: { slug: true },
-    where: {
-      adviserId: userId,
-      OR: [{ slug: ownerSlug }, { section: { slug: ownerSlug } }],
-      status: "active",
-    },
-  });
+  const assignment = await db.orm.public.AdviserAssignment
+    .select("slug")
+    .where((a) =>
+      a.adviserId.eq(userId)
+      && or(a.slug.eq(ownerSlug), a.section.some((s) => s.slug.eq(ownerSlug)))
+      && a.status.eq("active")
+    )
+    .first();
 
   return assignment === null ? Result.succeed(null) : Result.succeed(ownerSlug);
 };
@@ -143,33 +121,24 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
 
   const ownerSlug = input.ownerId;
 
-  const where: Prisma.CompanyWhereInput = {
-    archivedAt: null,
-    companyRepresentatives: {
-      some: {
-        isAuthorizedRepresentative: true,
-        status: "active",
-        userId,
-      },
-    },
-    OR: [
-      { employerUserId: userId },
-      {
-        employerClaims: {
-          some: { claimantId: userId, status: "approved" },
-        },
-      },
-    ],
-  };
-
-  if (hasText(ownerSlug)) {
-    where.slug = ownerSlug;
-  }
-
-  const company = await db.company.findFirst({
-    select: { slug: true },
-    where,
-  });
+  const company = await db.orm.public.Company
+    .select("slug")
+    .where((c) =>
+      c.archivedAt.eq(null)
+      && c.companyRepresentatives.some((rep) =>
+        rep.isAuthorizedRepresentative.eq(true)
+        && rep.status.eq("active")
+        && rep.userId.eq(userId)
+      )
+      && or(
+        c.employerUserId.eq(userId),
+        c.employerClaims.some((claim) =>
+          claim.claimantId.eq(userId) && claim.status.eq("approved")
+        )
+      )
+    )
+    .with((q) => hasText(ownerSlug) && q.where((c) => c.slug.eq(ownerSlug)))
+    .first();
 
   if (company === null) {
     return Result.succeed(null);
@@ -186,32 +155,28 @@ const representativeApplicationFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const application = await db.application.findFirst({
-    select: { slug: true },
-    where: {
-      slug: ownerSlug,
-      status: { notIn: ["rejected", "withdrawn", "closed"] },
-      posting: {
-        company: {
-          companyRepresentatives: {
-            some: {
-              isAuthorizedRepresentative: true,
-              status: "active",
-              userId,
-            },
-          },
-          OR: [
-            { employerUserId: userId },
-            {
-              employerClaims: {
-                some: { claimantId: userId, status: "approved" },
-              },
-            },
-          ],
-        },
-      },
-    },
-  });
+  const application = await db.orm.public.Application
+    .select("slug")
+    .where((a) =>
+      a.slug.eq(ownerSlug)
+      && a.status.notIn(["rejected", "withdrawn", "closed"])
+      && a.posting.some((posting) =>
+        posting.company.some((company) =>
+          company.companyRepresentatives.some((rep) =>
+            rep.isAuthorizedRepresentative.eq(true)
+            && rep.status.eq("active")
+            && rep.userId.eq(userId)
+          )
+          && or(
+            company.employerUserId.eq(userId),
+            company.employerClaims.some((claim) =>
+              claim.claimantId.eq(userId) && claim.status.eq("approved")
+            )
+          )
+        )
+      )
+    )
+    .first();
 
   if (application === null) {
     return Result.succeed(null);
@@ -279,7 +244,7 @@ const lookupFor = (input: DocumentOwnerQuery) =>
   null;
 
 export const getUploadOwner = async (
-  db: OwnerClient,
+  db: DatabaseClient,
   input: DocumentOwnerQuery
 ) => {
   const lookup = lookupFor(input);

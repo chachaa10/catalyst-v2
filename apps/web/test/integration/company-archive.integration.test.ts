@@ -83,103 +83,90 @@ const seedWorld = async (db: Database, slug: string) => {
     userSlug: string,
     role: "auditor" | "company_representative" | "student"
   ) =>
-    await db.user.create({
-      data: {
-        email: `${userSlug}@archive.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: userSlug,
-        role,
-        slug: userSlug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${userSlug}@archive.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: userSlug,
+      role,
+      slug: userSlug,
+      status: "active",
+      surname: "User",
     });
 
   const auditor = await makeUser(`${slug}-auditor`, "auditor");
   const rep = await makeUser(`${slug}-rep`, "company_representative");
   const student = await makeUser(`${slug}-student`, "student");
 
-  await db.studentProfile.create({
-    data: { studentId: "20269901", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20269901",
+    userId: student.id,
   });
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: `${slug}-term`,
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: `${slug} term`,
-      semester: "first",
-      slug: `${slug}-term`,
-      startDate: addDays(now, -30),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: `${slug}-term`,
+    endDate: addDays(now, 180),
+    institutionId: institution,
+    name: `${slug} term`,
+    semester: "first",
+    slug: `${slug}-term`,
+    startDate: addDays(now, -30),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: `${slug}-program`,
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: `${slug}-program`,
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: `${slug}-section`,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: `${slug}-section`,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: `${slug}-enrollment`,
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: `${slug}-enrollment`,
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: rep.email,
-      contactPhone: "12345",
-      employerUserId: rep.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: `${slug} Company`,
-      slug: `${slug}-company`,
-      source: "employer_registered",
-      status: "verified",
-      verifiedAt: addDays(now, -5),
-      verifiedById: auditor.id,
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: rep.email,
+    contactPhone: "12345",
+    employerUserId: rep.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: `${slug} Company`,
+    slug: `${slug}-company`,
+    source: "employer_registered",
+    status: "verified",
+    verifiedAt: addDays(now, -5),
+    verifiedById: auditor.id,
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: rep.email,
-      fullName: rep.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Director",
-      slug: `${slug}-rep-member`,
-      status: "active",
-      userId: rep.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: rep.email,
+    fullName: rep.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Director",
+    slug: `${slug}-rep-member`,
+    status: "active",
+    userId: rep.id,
   });
 
   return {
@@ -210,25 +197,23 @@ const createPosting = async (
 ) => {
   const now = input.when ?? new Date();
 
-  return await db.posting.create({
-    data: {
-      availableSlots: 2,
-      closedAt: input.status === "closed" ? now : null,
-      companyId: input.companyId,
-      createdAt: now,
-      createdById: input.createdById,
-      deadline: addDays(now, 10),
-      description: "A long enough posting description for testing.",
-      expectedStartDate: addDays(now, 20),
-      location: "Manila",
-      positionTitle: "Developer Intern",
-      publishedAt: input.status === "published" ? now : null,
-      slug: input.slug,
-      status: input.status,
-      takedownStatus: input.takedownStatus ?? null,
-      updatedAt: now,
-      workArrangement: "onsite",
-    },
+  return await db.orm.public.Posting.create({
+    availableSlots: 2,
+    closedAt: input.status === "closed" ? now : null,
+    companyId: input.companyId,
+    createdAt: now,
+    createdById: input.createdById,
+    deadline: addDays(now, 10),
+    description: "A long enough posting description for testing.",
+    expectedStartDate: addDays(now, 20),
+    location: "Manila",
+    positionTitle: "Developer Intern",
+    publishedAt: input.status === "published" ? now : null,
+    slug: input.slug,
+    status: input.status,
+    takedownStatus: input.takedownStatus ?? null,
+    updatedAt: now,
+    workArrangement: "onsite",
   });
 };
 
@@ -242,23 +227,21 @@ const createRule = async (
     version?: number;
   }
 ) =>
-  await db.evidenceRule.create({
-    data: {
-      actorId: input.auditorId,
-      alternatives: "",
-      applicability: input.applicability ?? "all",
-      correctionInstructions: "Upload a clear current copy.",
-      formats: "JPEG,PNG",
-      instructions: "Upload the current document.",
-      institutionId: input.institutionId,
-      justification: "Policy review",
-      maxKb: 1024,
-      name: input.name,
-      organizationTypes: "*",
-      required: true,
-      trackExpiry: true,
-      version: input.version ?? 1,
-    },
+  await db.orm.public.EvidenceRule.create({
+    actorId: input.auditorId,
+    alternatives: "",
+    applicability: input.applicability ?? "all",
+    correctionInstructions: "Upload a clear current copy.",
+    formats: "JPEG,PNG",
+    instructions: "Upload the current document.",
+    institutionId: input.institutionId,
+    justification: "Policy review",
+    maxKb: 1024,
+    name: input.name,
+    organizationTypes: "*",
+    required: true,
+    trackExpiry: true,
+    version: input.version ?? 1,
   });
 
 const createPlacement = async (
@@ -272,18 +255,16 @@ const createPlacement = async (
     studentId: bigint;
   }
 ) =>
-  await db.placement.create({
-    data: {
-      companyId: input.companyId,
-      confirmedAt: new Date(),
-      positionTitle: "Developer Intern",
-      programId: input.programId,
-      requiredHoursSnapshot: 300,
-      slug: input.slug,
-      source: input.source,
-      status: input.status,
-      studentId: input.studentId,
-    },
+  await db.orm.public.Placement.create({
+    companyId: input.companyId,
+    confirmedAt: new Date(),
+    positionTitle: "Developer Intern",
+    programId: input.programId,
+    requiredHoursSnapshot: 300,
+    slug: input.slug,
+    source: input.source,
+    status: input.status,
+    studentId: input.studentId,
   });
 
 const createVerificationRequest = async (
@@ -297,29 +278,25 @@ const createVerificationRequest = async (
     reference: string;
   }
 ) => {
-  await db.verificationRequest.create({
-    data: {
-      applicantId: input.applicantId,
-      city: "Manila",
-      companyName: input.companyName,
-      duplicates: [],
-      industry: "Technology",
-      institutionId: input.institutionId,
-      kind: input.kind,
-      missing: [],
-      organizationType: "Corporation",
-      province: "Metro Manila",
-      reference: input.reference,
-      status: "submitted",
-    },
+  await db.orm.public.VerificationRequest.create({
+    applicantId: input.applicantId,
+    city: "Manila",
+    companyName: input.companyName,
+    duplicates: [],
+    industry: "Technology",
+    institutionId: input.institutionId,
+    kind: input.kind,
+    missing: [],
+    organizationType: "Corporation",
+    province: "Metro Manila",
+    reference: input.reference,
+    status: "submitted",
   });
-  await db.registrationVersion.create({
-    data: {
-      companyId: input.companyId,
-      payload: JSON.stringify({}),
-      reference: input.reference,
-      revision: 1,
-    },
+  await db.orm.public.RegistrationVersion.create({
+    companyId: input.companyId,
+    payload: JSON.stringify({}),
+    reference: input.reference,
+    revision: 1,
   });
 };
 
@@ -370,7 +347,9 @@ describe("company archive and restoration", () => {
 
       assert.equal(stale.code, "FORBIDDEN");
       assert.equal(
-        await db.auditLog.count({ where: { action: "report_export.read" } }),
+        await db.orm.public.AuditLog.where({ action: "report_export.read" })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -398,62 +377,52 @@ describe("company archive and restoration", () => {
           status: "published",
         });
 
-        await db.application.create({
-          data: {
-            studentId: world.student.id,
-            postingId: posting.id,
-            status: "submitted",
-            slug: "sample-application",
-            coverNote: "Private note",
-          },
+        await db.orm.public.Application.create({
+          studentId: world.student.id,
+          postingId: posting.id,
+          status: "submitted",
+          slug: "sample-application",
+          coverNote: "Private note",
         });
-        await db.companyVerificationReview.create({
-          data: {
-            companyId,
-            reviewerId: world.auditor.id,
-            slug: "sample-review",
-            decision: "approved",
-            reason: "Private note",
-            newStatus: "verified",
-          },
+        await db.orm.public.CompanyVerificationReview.create({
+          companyId,
+          reviewerId: world.auditor.id,
+          slug: "sample-review",
+          decision: "approved",
+          reason: "Private note",
+          newStatus: "verified",
         });
-        await db.moaSharedAgreement.create({
-          data: {
-            companyId,
-            slug: "sample-agreement",
-            notarized: true,
-            isActive: true,
-            notes: "Private note",
-            coveredFrom: addDays(world.now, -1),
-            coveredUntil: addDays(world.now, 3),
-          },
+        await db.orm.public.MoaSharedAgreement.create({
+          companyId,
+          slug: "sample-agreement",
+          notarized: true,
+          isActive: true,
+          notes: "Private note",
+          coveredFrom: addDays(world.now, -1),
+          coveredUntil: addDays(world.now, 3),
         });
 
-        const attachment = await db.file.create({
-          data: {
-            mimeType: "image/jpeg",
-            originalFilename: "attachment.jpg",
-            scanStatus: "clean",
-            sizeBytes: 10,
-            slug: "attachment",
-            storageKey: "private/attachment",
-            uploadedById: world.rep.id,
-            visibility: "private",
-          },
+        const attachment = await db.orm.public.File.create({
+          mimeType: "image/jpeg",
+          originalFilename: "attachment.jpg",
+          scanStatus: "clean",
+          sizeBytes: 10,
+          slug: "attachment",
+          storageKey: "private/attachment",
+          uploadedById: world.rep.id,
+          visibility: "private",
         });
 
-        await db.companyDocument.create({
-          data: {
-            companyId,
-            documentType: "business_permit",
-            fileId: attachment.id,
-            slug: "sample-document",
-            status: "accepted",
-            reviewFeedback: "Private note",
-          },
+        await db.orm.public.CompanyDocument.create({
+          companyId,
+          documentType: "business_permit",
+          fileId: attachment.id,
+          slug: "sample-document",
+          status: "accepted",
+          reviewFeedback: "Private note",
         });
-        await db.company.createMany({
-          data: EffectArray.range(0, 11).map((index) => ({
+        await db.orm.public.Company.createAll(
+          EffectArray.range(0, 11).map((index) => ({
             registeredName: index === 11 ? "Other" : `Reports ${index}`,
             slug: `extra-${index}`,
             institutionId: world.institution,
@@ -464,8 +433,8 @@ describe("company archive and restoration", () => {
             statusReason: "Internal notes",
             source: "employer_registered" as const,
             status: "verified" as const,
-          })),
-        });
+          }))
+        );
         const input = { actor: world.auditorActor, view, search: "reports" };
         const first = await run(previewCompanyReport({ ...input, page: 1 }));
         const last = await run(previewCompanyReport({ ...input, page: 2 }));
@@ -502,9 +471,12 @@ describe("company archive and restoration", () => {
           /hidden@|Internal notes|Other|attachment|Private note|student-reports/iu
         );
         assert.equal(
-          await db.auditLog.count({
-            where: { actorId: world.auditor.id, action: "report_export.read" },
-          }),
+          await db.orm.public.AuditLog.where({
+            actorId: world.auditor.id,
+            action: "report_export.read",
+          })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total),
           1
         );
       });
@@ -522,54 +494,52 @@ describe("company archive and restoration", () => {
         status: "published",
         when: activity,
       });
-      await db.company.createMany({
-        data: [
-          {
-            address: "Manila",
-            contactEmail: "pending@archive.test",
-            contactPhone: "1",
-            industry: "Retail",
-            institutionId: world.institution,
-            registeredName: "Pending Company",
-            slug: "directory-pending",
-            source: "employer_registered",
-            status: "pending_verification",
-          },
-          {
-            address: "Manila",
-            contactEmail: "rev@archive.test",
-            contactPhone: "1",
-            industry: "Retail",
-            institutionId: world.institution,
-            registeredName: "Revision Company",
-            slug: "directory-revision",
-            source: "employer_registered",
-            status: "needs_revision",
-          },
-          {
-            address: "Manila",
-            contactEmail: "rejected@archive.test",
-            contactPhone: "1",
-            industry: "Retail",
-            institutionId: world.institution,
-            registeredName: "Rejected Company",
-            slug: "directory-rejected",
-            source: "employer_registered",
-            status: "rejected",
-          },
-          {
-            address: "Manila",
-            contactEmail: "archived@archive.test",
-            contactPhone: "1",
-            industry: "Retail",
-            institutionId: world.institution,
-            registeredName: "Archived Company",
-            slug: "directory-archived",
-            source: "employer_registered",
-            status: "verified",
-          },
-        ],
-      });
+      await db.orm.public.Company.createAll([
+        {
+          address: "Manila",
+          contactEmail: "pending@archive.test",
+          contactPhone: "1",
+          industry: "Retail",
+          institutionId: world.institution,
+          registeredName: "Pending Company",
+          slug: "directory-pending",
+          source: "employer_registered",
+          status: "pending_verification",
+        },
+        {
+          address: "Manila",
+          contactEmail: "rev@archive.test",
+          contactPhone: "1",
+          industry: "Retail",
+          institutionId: world.institution,
+          registeredName: "Revision Company",
+          slug: "directory-revision",
+          source: "employer_registered",
+          status: "needs_revision",
+        },
+        {
+          address: "Manila",
+          contactEmail: "rejected@archive.test",
+          contactPhone: "1",
+          industry: "Retail",
+          institutionId: world.institution,
+          registeredName: "Rejected Company",
+          slug: "directory-rejected",
+          source: "employer_registered",
+          status: "rejected",
+        },
+        {
+          address: "Manila",
+          contactEmail: "archived@archive.test",
+          contactPhone: "1",
+          industry: "Retail",
+          institutionId: world.institution,
+          registeredName: "Archived Company",
+          slug: "directory-archived",
+          source: "employer_registered",
+          status: "verified",
+        },
+      ]);
 
       const archived = await run(
         archiveCompany({
@@ -659,43 +629,37 @@ describe("company archive and restoration", () => {
 
       assert.ok(await archiveFailure("Testing active posting"));
       assert.ok(await hasBlocker("active_posting"));
-      await db.posting.update({
-        data: { closedAt: new Date(), status: "closed" },
-        where: { id: posting.id },
+      await db.orm.public.Posting.where({ id: posting.id }).updateFirst({
+        closedAt: new Date(),
+        status: "closed",
       });
 
-      const application = await db.application.create({
-        data: {
-          appliedAt: new Date(),
-          postingId: posting.id,
-          slug: "blocker-application",
-          status: "submitted",
-          studentId: world.student.id,
-        },
+      const application = await db.orm.public.Application.create({
+        appliedAt: new Date(),
+        postingId: posting.id,
+        slug: "blocker-application",
+        status: "submitted",
+        studentId: world.student.id,
       });
 
       assert.ok(await archiveFailure("Testing unresolved application"));
       assert.ok(await hasBlocker("unresolved_application"));
 
-      await db.application.update({
-        data: { decidedAt: new Date(), status: "rejected" },
-        where: { id: application.id },
-      });
-      await db.offer.create({
-        data: {
-          applicationId: application.id,
-          expiresAt: addDays(new Date(), 5),
-          offeredById: world.rep.id,
-          slug: "blocker-offer",
-          status: "pending",
-        },
+      await db.orm.public.Application.where({ id: application.id }).updateFirst(
+        { decidedAt: new Date(), status: "rejected" }
+      );
+      await db.orm.public.Offer.create({
+        applicationId: application.id,
+        expiresAt: addDays(new Date(), 5),
+        offeredById: world.rep.id,
+        slug: "blocker-offer",
+        status: "pending",
       });
       assert.ok(await archiveFailure("Testing unresolved offer"));
       assert.ok(await hasBlocker("unresolved_offer"));
-      await db.offer.updateMany({
-        data: { respondedAt: new Date(), status: "declined" },
-        where: { slug: "blocker-offer" },
-      });
+      await db.orm.public.Offer.where({ slug: "blocker-offer" }).updateAndCount(
+        { respondedAt: new Date(), status: "declined" }
+      );
 
       const internalPlacement = await createPlacement(db, {
         companyId: world.company.id,
@@ -708,10 +672,9 @@ describe("company archive and restoration", () => {
 
       assert.ok(await archiveFailure("Testing internal placement"));
       assert.ok(await hasBlocker("ongoing_internal_placement"));
-      await db.placement.update({
-        data: { status: "completed" },
-        where: { id: internalPlacement.id },
-      });
+      await db.orm.public.Placement.where({
+        id: internalPlacement.id,
+      }).updateFirst({ status: "completed" });
 
       const externalPlacement = await createPlacement(db, {
         companyId: world.company.id,
@@ -724,10 +687,9 @@ describe("company archive and restoration", () => {
 
       assert.ok(await archiveFailure("Testing external placement"));
       assert.ok(await hasBlocker("ongoing_external_placement"));
-      await db.placement.update({
-        data: { status: "completed" },
-        where: { id: externalPlacement.id },
-      });
+      await db.orm.public.Placement.where({
+        id: externalPlacement.id,
+      }).updateFirst({ status: "completed" });
 
       await createVerificationRequest(db, {
         applicantId: world.rep.id,
@@ -739,10 +701,9 @@ describe("company archive and restoration", () => {
       });
       assert.ok(await archiveFailure("Testing pending verification"));
       assert.ok(await hasBlocker("pending_verification_request"));
-      await db.verificationRequest.update({
-        data: { completedAt: new Date(), status: "approved" },
-        where: { reference: "blocker-verification" },
-      });
+      await db.orm.public.VerificationRequest.where({
+        reference: "blocker-verification",
+      }).updateFirst({ completedAt: new Date(), status: "approved" });
 
       await createVerificationRequest(db, {
         applicantId: world.rep.id,
@@ -754,10 +715,9 @@ describe("company archive and restoration", () => {
       });
       assert.ok(await archiveFailure("Testing pending replacement"));
       assert.ok(await hasBlocker("pending_replacement_request"));
-      await db.verificationRequest.update({
-        data: { completedAt: new Date(), status: "approved" },
-        where: { reference: "blocker-replacement" },
-      });
+      await db.orm.public.VerificationRequest.where({
+        reference: "blocker-replacement",
+      }).updateFirst({ completedAt: new Date(), status: "approved" });
 
       const archived = await run(
         archiveCompany({
@@ -782,31 +742,27 @@ describe("company archive and restoration", () => {
         status: "published",
       });
 
-      await db.posting.update({
-        data: { closedAt: new Date(), status: "closed" },
-        where: { id: posting.id },
+      await db.orm.public.Posting.where({ id: posting.id }).updateFirst({
+        closedAt: new Date(),
+        status: "closed",
       });
 
-      const file = await db.file.create({
-        data: {
-          mimeType: "image/jpeg",
-          originalFilename: "permit.jpg",
-          scanStatus: "clean",
-          sizeBytes: 10,
-          slug: "hidden-permit-file",
-          storageKey: "test/hidden-permit-file",
-          uploadedById: world.rep.id,
-          visibility: "private",
-        },
+      const file = await db.orm.public.File.create({
+        mimeType: "image/jpeg",
+        originalFilename: "permit.jpg",
+        scanStatus: "clean",
+        sizeBytes: 10,
+        slug: "hidden-permit-file",
+        storageKey: "test/hidden-permit-file",
+        uploadedById: world.rep.id,
+        visibility: "private",
       });
 
-      await db.companyDocument.create({
-        data: {
-          companyId: world.company.id,
-          documentType: "business_permit",
-          fileId: file.id,
-          slug: "hidden-document",
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: world.company.id,
+        documentType: "business_permit",
+        fileId: file.id,
+        slug: "hidden-document",
       });
       await run(
         archiveCompany({
@@ -851,9 +807,11 @@ describe("company archive and restoration", () => {
       assert.equal(detail.archiveReason, "Retired host");
       assert.ok(detail.history.some((row) => row.action === "company.archive"));
       assert.equal(
-        await db.companyDocument.count({
-          where: { companyId: world.company.id },
-        }),
+        await db.orm.public.CompanyDocument.where({
+          companyId: world.company.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
     });
@@ -869,14 +827,12 @@ describe("company archive and restoration", () => {
         name: "Business permit",
       });
 
-      await db.evidenceObligation.create({
-        data: {
-          companyId: world.company.id,
-          expiry: addDays(world.now, 60),
-          name: rule.name,
-          required: true,
-          ruleId: rule.id,
-        },
+      await db.orm.public.EvidenceObligation.create({
+        companyId: world.company.id,
+        expiry: addDays(world.now, 60),
+        name: rule.name,
+        required: true,
+        ruleId: rule.id,
       });
       await run(
         archiveCompany({
@@ -902,7 +858,9 @@ describe("company archive and restoration", () => {
         world.company.verifiedAt?.toISOString()
       );
       assert.equal(
-        await db.verificationRequest.count({ where: { kind: "renewal" } }),
+        await db.orm.public.VerificationRequest.where({ kind: "renewal" })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -945,31 +903,29 @@ describe("company archive and restoration", () => {
         name: "Business permit expiring",
       });
 
-      await db.evidenceObligation.createMany({
-        data: [
-          {
-            companyId: world.company.id,
-            expiry: addDays(world.now, 60),
-            name: permit.name,
-            required: true,
-            ruleId: permit.id,
-          },
-          {
-            companyId: world.company.id,
-            expiry: addDays(world.now, 30),
-            name: taxOld.name,
-            required: true,
-            ruleId: taxOld.id,
-          },
-          {
-            companyId: world.company.id,
-            expiry: addDays(world.now, -60),
-            name: expiringRule.name,
-            required: true,
-            ruleId: expiringRule.id,
-          },
-        ],
-      });
+      await db.orm.public.EvidenceObligation.createAll([
+        {
+          companyId: world.company.id,
+          expiry: addDays(world.now, 60),
+          name: permit.name,
+          required: true,
+          ruleId: permit.id,
+        },
+        {
+          companyId: world.company.id,
+          expiry: addDays(world.now, 30),
+          name: taxOld.name,
+          required: true,
+          ruleId: taxOld.id,
+        },
+        {
+          companyId: world.company.id,
+          expiry: addDays(world.now, -60),
+          name: expiringRule.name,
+          required: true,
+          ruleId: expiringRule.id,
+        },
+      ]);
 
       const takedownPosting = await createPosting(db, {
         companyId: world.company.id,
@@ -1012,31 +968,37 @@ describe("company archive and restoration", () => {
         ]
       );
 
-      const permitObligation = await db.evidenceObligation.findFirstOrThrow({
-        where: { companyId: world.company.id, name: permit.name },
-      });
+      const permitObligation = await db.orm.public.EvidenceObligation.where({
+        companyId: world.company.id,
+        name: permit.name,
+      }).firstOrThrow();
 
       assert.equal(
         permitObligation.expiry?.toISOString().slice(0, 10),
         addDays(world.now, 60).toISOString().slice(0, 10)
       );
 
-      const taxObligation = await db.evidenceObligation.findFirstOrThrow({
-        where: { companyId: world.company.id, name: taxNew.name },
-      });
+      const taxObligation = await db.orm.public.EvidenceObligation.where({
+        companyId: world.company.id,
+        name: taxNew.name,
+      }).firstOrThrow();
 
       assert.equal(taxObligation.ruleId, taxNew.id);
       assert.equal(
-        await db.evidenceObligation.count({
-          where: { companyId: world.company.id, name: "Insurance" },
-        }),
+        await db.orm.public.EvidenceObligation.where({
+          companyId: world.company.id,
+          name: "Insurance",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
 
-      const notifications = await db.notification.findMany({
-        where: { recipientId: world.rep.id },
-        select: { title: true },
-      });
+      const notifications = await db.orm.public.Notification.where({
+        recipientId: world.rep.id,
+      })
+        .select("title")
+        .all();
 
       assert.equal(notifications.length, 3);
       assert.equal(
@@ -1048,9 +1010,9 @@ describe("company archive and restoration", () => {
         false
       );
 
-      const postingAfter = await db.posting.findUniqueOrThrow({
-        where: { id: takedownPosting.id },
-      });
+      const postingAfter = await db.orm.public.Posting.where({
+        id: takedownPosting.id,
+      }).firstOrThrow();
 
       assert.equal(postingAfter.takedownStatus, "taken_down");
     });
@@ -1066,14 +1028,12 @@ describe("company archive and restoration", () => {
         name: "Renewed permit",
       });
 
-      await db.evidenceObligation.create({
-        data: {
-          companyId: world.company.id,
-          expiry: addDays(world.now, -60),
-          name: rule.name,
-          required: true,
-          ruleId: rule.id,
-        },
+      await db.orm.public.EvidenceObligation.create({
+        companyId: world.company.id,
+        expiry: addDays(world.now, -60),
+        name: rule.name,
+        required: true,
+        ruleId: rule.id,
       });
       await run(
         archiveCompany({
@@ -1140,19 +1100,19 @@ describe("company archive and restoration", () => {
 
       assert.ok(approved);
 
-      const companyAfter = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const companyAfter = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(companyAfter.status, "verified");
       assert.equal(companyAfter.restorationPending, false);
       assert.ok(
-        (await db.auditLog.count({
-          where: {
-            action: "company.restore.complete",
-            entitySlug: world.company.slug,
-          },
-        })) === 1
+        (await db.orm.public.AuditLog.where({
+          action: "company.restore.complete",
+          entitySlug: world.company.slug,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total)) === 1
       );
     });
   });
@@ -1161,9 +1121,9 @@ describe("company archive and restoration", () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedWorld(db, "inactive");
       const old = addDays(world.now, -730);
-      await db.company.update({
-        data: { updatedAt: old, verifiedAt: old },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        updatedAt: old,
+        verifiedAt: old,
       });
       await run(sweepVerification());
 
@@ -1185,9 +1145,9 @@ describe("company archive and restoration", () => {
 
       assert.equal(detail.status, "verified");
 
-      const companyAfter = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const companyAfter = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(companyAfter.status, "verified");
 
@@ -1203,7 +1163,7 @@ describe("company archive and restoration", () => {
       assert.equal(denied.code, "FORBIDDEN");
       assert.ok(denied.message.includes("archived"));
       assert.notEqual(
-        await db.company.findUnique({ where: { id: world.company.id } }),
+        await db.orm.public.Company.where({ id: world.company.id }).first(),
         null
       );
     });
@@ -1244,13 +1204,13 @@ describe("company archive and restoration", () => {
         ),
       ]);
 
-      const companyAfter = await client.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const companyAfter = await client.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
-      const postingAfter = await client.posting.findUniqueOrThrow({
-        where: { id: poster.id },
-      });
+      const postingAfter = await client.orm.public.Posting.where({
+        id: poster.id,
+      }).firstOrThrow();
 
       const archived = companyAfter.archivedAt !== null;
       const activePosting = postingAfter.status === "published";
@@ -1262,7 +1222,7 @@ describe("company archive and restoration", () => {
     } finally {
       await truncateTestDatabase(client);
       await runtime.dispose();
-      await client.$disconnect();
+      await client.close();
     }
   });
 
@@ -1294,12 +1254,10 @@ describe("company archive and restoration", () => {
       assert.equal(updated.website, "https://profile.example");
       assert.equal(updated.contactEmail, "public@profile.test");
 
-      const audit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "company.profile.update",
-          entitySlug: world.company.slug,
-        },
-      });
+      const audit = await db.orm.public.AuditLog.where({
+        action: "company.profile.update",
+        entitySlug: world.company.slug,
+      }).firstOrThrow();
 
       assert.equal(audit.reason, null);
       assert.deepEqual(audit.previousValues, {
@@ -1418,9 +1376,9 @@ describe("company archive and restoration", () => {
         assert.ok(uploads[0]?.key.startsWith("files/"));
         assert.deepEqual(uploads[0]?.bytes, bytes);
 
-        const withLogo = await db.company.findUniqueOrThrow({
-          where: { id: world.company.id },
-        });
+        const withLogo = await db.orm.public.Company.where({
+          id: world.company.id,
+        }).firstOrThrow();
 
         assert.notEqual(withLogo.logoFileId, null);
 
@@ -1440,9 +1398,9 @@ describe("company archive and restoration", () => {
 
         assert.equal(removed.name, world.company.registeredName);
 
-        const withoutLogo = await db.company.findUniqueOrThrow({
-          where: { id: world.company.id },
-        });
+        const withoutLogo = await db.orm.public.Company.where({
+          id: world.company.id,
+        }).firstOrThrow();
 
         assert.equal(withoutLogo.logoFileId, null);
       },

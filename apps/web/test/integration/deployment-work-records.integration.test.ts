@@ -88,79 +88,67 @@ const seedBase = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIS",
-      institutionId: institution,
-      name: "BS Information Systems",
-      ojtStartYear: 4,
-      requiredHoursDefault: 486,
-      slug: "bsis",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIS",
+    institutionId: institution,
+    name: "BS Information Systems",
+    ojtStartYear: 4,
+    requiredHoursDefault: 486,
+    slug: "bsis",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIS 4-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsis-4a",
-      termId: term.id,
-      yearLevel: 4,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIS 4-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsis-4a",
+    termId: term.id,
+    yearLevel: 4,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@records.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Records Company",
-      slug: "records-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@records.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Records Company",
+    slug: "records-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviserUser = await db.user.create({
-    data: {
-      email: "adviser-records@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-records",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviserUser = await db.orm.public.User.create({
+    email: "adviser-records@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-records",
+    status: "active",
+    surname: "Adviser",
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviserUser.id,
-      assignedById: BigInt(admin.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-records",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviserUser.id,
+    assignedById: BigInt(admin.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-records",
+    termId: term.id,
   });
 
   return {
@@ -193,32 +181,29 @@ const makeStudent = async (
   base: BaseSeed,
   options: StudentSeedOptions = {}
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: options.email ?? "student-records@test.local",
-      givenName: "Mika",
-      institutionId: base.institutionId,
-      name: "Mika Records",
-      role: "student",
-      slug: options.slug ?? "student-records",
-      status: "active",
-      surname: "Records",
-    },
+  const user = await db.orm.public.User.create({
+    email: options.email ?? "student-records@test.local",
+    givenName: "Mika",
+    institutionId: base.institutionId,
+    name: "Mika Records",
+    role: "student",
+    slug: options.slug ?? "student-records",
+    status: "active",
+    surname: "Records",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: options.studentCode ?? "20260089", userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: options.studentCode ?? "20260089",
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: options.enrollmentSlug ?? "enrollment-records",
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: 4,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: options.enrollmentSlug ?? "enrollment-records",
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: 4,
   });
 
   return {
@@ -262,27 +247,25 @@ const makePlacement = async (
   student: { enrollmentId: bigint; id: bigint },
   overrides: PlacementOverrides & { readonly slug: string }
 ) =>
-  await db.placement.create({
-    data: {
-      adviserId: base.adviserId,
-      companyId: base.companyId,
-      confirmedAt: new Date(
-        `${overrides.confirmedAt ?? "2026-11-01"}T00:00:00.000Z`
-      ),
-      creditCeilingHoursSnapshot: overrides.creditCeilingHoursSnapshot ?? 500,
-      enrollmentId: student.enrollmentId,
-      officialStartDate: officialStartDateOf(overrides.officialStartDate),
-      pefThresholdHoursSnapshot: overrides.pefThresholdHoursSnapshot ?? 430,
-      positionTitle: "OJT Intern",
-      programId: base.programId,
-      requiredHoursSnapshot: overrides.requiredHoursSnapshot ?? 486,
-      schedule: "Monday to Friday 8:00 AM to 5:00 PM",
-      sectionId: base.sectionId,
-      slug: overrides.slug,
-      source: overrides.source ?? "internal",
-      status: overrides.status ?? "active",
-      studentId: student.id,
-    },
+  await db.orm.public.Placement.create({
+    adviserId: base.adviserId,
+    companyId: base.companyId,
+    confirmedAt: new Date(
+      `${overrides.confirmedAt ?? "2026-11-01"}T00:00:00.000Z`
+    ),
+    creditCeilingHoursSnapshot: overrides.creditCeilingHoursSnapshot ?? 500,
+    enrollmentId: student.enrollmentId,
+    officialStartDate: officialStartDateOf(overrides.officialStartDate),
+    pefThresholdHoursSnapshot: overrides.pefThresholdHoursSnapshot ?? 430,
+    positionTitle: "OJT Intern",
+    programId: base.programId,
+    requiredHoursSnapshot: overrides.requiredHoursSnapshot ?? 486,
+    schedule: "Monday to Friday 8:00 AM to 5:00 PM",
+    sectionId: base.sectionId,
+    slug: overrides.slug,
+    source: overrides.source ?? "internal",
+    status: overrides.status ?? "active",
+    studentId: student.id,
   });
 
 const makeCleanFile = async (
@@ -294,16 +277,14 @@ const makeCleanFile = async (
     uploaderId: bigint;
   }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: input.fileName,
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: input.slug,
-      storageKey: input.storageKey ?? `test/${input.slug}.pdf`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: input.fileName,
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: input.slug,
+    storageKey: input.storageKey ?? `test/${input.slug}.pdf`,
+    uploadedById: input.uploaderId,
   });
 
 const makeRequirement = async (
@@ -315,23 +296,21 @@ const makeRequirement = async (
     slug: string;
   }
 ) =>
-  await db.requirement.create({
-    data: {
-      allowedFileFormats: "pdf",
-      createdById: base.adviserId,
-      instructions: "Submit the required school document.",
-      isCurrent: true,
-      isRequired: true,
-      name: input.name,
-      scopeProgramId: base.programId,
-      scopeSectionId: base.sectionId,
-      scopeTermId: base.termId,
-      scopeYearLevel: 4,
-      slug: input.slug,
-      stage: "pre_deployment",
-      submissionMode: input.mode ?? "digital",
-      versionNo: 1,
-    },
+  await db.orm.public.Requirement.create({
+    allowedFileFormats: "pdf",
+    createdById: base.adviserId,
+    instructions: "Submit the required school document.",
+    isCurrent: true,
+    isRequired: true,
+    name: input.name,
+    scopeProgramId: base.programId,
+    scopeSectionId: base.sectionId,
+    scopeTermId: base.termId,
+    scopeYearLevel: 4,
+    slug: input.slug,
+    stage: "pre_deployment",
+    submissionMode: input.mode ?? "digital",
+    versionNo: 1,
   });
 
 const makeInitialRequirements = async (db: Database, base: BaseSeed) => {
@@ -375,14 +354,12 @@ const waiveInitialRequirement = async (
     slug: `${slug}-requirement`,
   });
 
-  await db.documentSubmission.create({
-    data: {
-      placementId: placement.id,
-      requirementId: requirement.id,
-      slug: `${slug}-submission`,
-      status: "waived",
-      studentId: student.id,
-    },
+  await db.orm.public.DocumentSubmission.create({
+    placementId: placement.id,
+    requirementId: requirement.id,
+    slug: `${slug}-submission`,
+    status: "waived",
+    studentId: student.id,
   });
 };
 
@@ -502,12 +479,10 @@ const submitTestWeek = async (
       throw new TypeError("Expected at least one work date.");
     }
 
-    const firstRecord = await db.timeRecord.findFirstOrThrow({
-      where: {
-        placementId: input.placementId,
-        workDate: new Date(firstWorkDate),
-      },
-    });
+    const firstRecord = await db.orm.public.TimeRecord.where({
+      placementId: input.placementId,
+      workDate: new Date(firstWorkDate).toISOString().slice(0, 10),
+    }).firstOrThrow();
 
     await run(submitTimeRecord({ actor: input.actor, slug: firstRecord.slug }));
   }
@@ -561,12 +536,10 @@ const submitTestWeek = async (
     })
   );
 
-  const report = await db.weeklyReport.findFirstOrThrow({
-    where: {
-      placementId: input.placementId,
-      weekStartDate: new Date(input.weekStart),
-    },
-  });
+  const report = await db.orm.public.WeeklyReport.where({
+    placementId: input.placementId,
+    weekStartDate: new Date(input.weekStart).toISOString().slice(0, 10),
+  }).firstOrThrow();
 
   return { report, week };
 };
@@ -618,14 +591,11 @@ describe("Phase 6 deployment and work records", () => {
           placementId,
           studentId: student.id,
         });
-        await db.placement.update({
-          where: { id: placement.id },
-          data: {
-            carryOverMinutes: 476 * 60,
-            narrativeRecordedAt: new Date("2026-12-18T17:00:00Z"),
-            narrativeApprovedAt: new Date("2026-12-21"),
-            pefUnlockedAt: new Date(),
-          },
+        await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+          carryOverMinutes: 476 * 60,
+          narrativeRecordedAt: new Date("2026-12-18T17:00:00Z"),
+          narrativeApprovedAt: new Date("2026-12-21"),
+          pefUnlockedAt: new Date(),
         });
 
         const { report } = await submitTestWeek(run, db, {
@@ -650,14 +620,14 @@ describe("Phase 6 deployment and work records", () => {
             submissionId: report.slug,
           })
         );
-        await db.pefEvent.createMany({
-          data: ["sign", "upload", "score"].map((kind) => ({
+        await db.orm.public.PefEvent.createAll(
+          ["sign", "upload", "score"].map((kind) => ({
             placementId: placement.id,
             kind,
             score: kind === "score" ? 90 : null,
             storageKey: kind === "upload" ? "scan.pdf" : null,
-          })),
-        });
+          }))
+        );
         await run(
           recordCertificateReceipt({
             ...scope,
@@ -715,24 +685,25 @@ describe("Phase 6 deployment and work records", () => {
           )
         );
 
-        const notice = await db.notification.findFirstOrThrow({
-          where: {
-            recipientId: student.id,
-            title: "Your Adviser confirmed OJT completion",
-          },
-        });
+        const notice = await db.orm.public.Notification.where({
+          recipientId: student.id,
+          title: "Your Adviser confirmed OJT completion",
+        }).firstOrThrow();
 
-        const deliveries = await db.job.count({
-          where: {
-            subjectId: notice.id,
-            subjectType: "notification",
-            jobType: "email_notification",
-          },
-        });
+        const deliveries = await db.orm.public.Job.where({
+          subjectId: notice.id,
+          subjectType: "notification",
+          jobType: "email_notification",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
-        const notices = await db.notification.count({
-          where: { recipientId: student.id, title: notice.title },
-        });
+        const notices = await db.orm.public.Notification.where({
+          recipientId: student.id,
+          title: notice.title,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
         expect([reopened.code, score.code, notices, deliveries]).toStrictEqual([
           "CONFLICT",
@@ -779,10 +750,9 @@ describe("Phase 6 deployment and work records", () => {
         });
 
         const prior = async (hours: number) =>
-          await db.placement.update({
-            where: { id: placement.id },
-            data: { carryOverMinutes: hours * 60 },
-          });
+          await db.orm.public.Placement.where({ id: placement.id }).updateFirst(
+            { carryOverMinutes: hours * 60 }
+          );
 
         const record = async (fileSlug: string) => {
           const { report } = await submitTestWeek(run, db, {
@@ -843,10 +813,9 @@ describe("Phase 6 deployment and work records", () => {
         const first = await record("initial-week");
 
         const verifyPef = async () => {
-          await db.placement.update({
-            where: { id: placement.id },
-            data: { pefUnlockedAt: null },
-          });
+          await db.orm.public.Placement.where({ id: placement.id }).updateFirst(
+            { pefUnlockedAt: null }
+          );
           await check(435);
           await run(
             recordPef({ ...adviser, version: "", command: { kind: "sign" } })
@@ -878,13 +847,13 @@ describe("Phase 6 deployment and work records", () => {
           await record("second-week");
           await check(435);
 
-          const alerts = await db.notification.count({
-            where: {
-              subjectSlug: placementId,
-              recipientId: student.id,
-              title: "Your Performance Evaluation Form is available",
-            },
-          });
+          const alerts = await db.orm.public.Notification.where({
+            subjectSlug: placementId,
+            recipientId: student.id,
+            title: "Your Performance Evaluation Form is available",
+          })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total);
 
           expect(alerts).toBe(1);
         };
@@ -947,8 +916,8 @@ describe("Phase 6 deployment and work records", () => {
         };
 
         const verifyCeiling = async () => {
-          await db.timeRecord.createMany({
-            data: Array.from(Array.from({ length: 63 }).keys(), (index) => {
+          await db.orm.public.TimeRecord.createAll(
+            Array.from(Array.from({ length: 63 }).keys(), (index) => {
               const timeIn = new Date(Date.UTC(2026, 8, 1 + index, 1));
 
               return {
@@ -962,8 +931,8 @@ describe("Phase 6 deployment and work records", () => {
                 timeOut: new Date(timeIn.getTime() + 28_800_000),
                 workDate: timeIn,
               };
-            }),
-          });
+            })
+          );
           await check(500);
           const { credit } = await run(readPlacementWorkSummary(adviser));
           expect([
@@ -1018,9 +987,8 @@ describe("Phase 6 deployment and work records", () => {
           });
 
         const early = await run(outcomeOf(sign()));
-        await db.placement.update({
-          where: { id: placement.id },
-          data: { pefUnlockedAt: new Date() },
+        await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+          pefUnlockedAt: new Date(),
         });
         const unsigned = await run(outcomeOf(upload("", "pef/early")));
         await run(sign());
@@ -1126,14 +1094,14 @@ describe("Phase 6 deployment and work records", () => {
           2,
           93,
         ]);
-        await db.placement.update({
-          where: { id: placement.id },
-          data: { status: "completed", completedAt: new Date() },
+        await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+          status: "completed",
+          completedAt: new Date(),
         });
         const closed = await run(outcomeOf(score(corrected.version, 94)));
-        await db.adviserAssignment.deleteMany({
-          where: { adviserId: base.adviserId },
-        });
+        await db.orm.public.AdviserAssignment.where({
+          adviserId: base.adviserId,
+        }).deleteAll();
         const revoked = await run(denyScan(base.adviser));
         expect([closed.code, revoked.code]).toStrictEqual([
           "CONFLICT",
@@ -1150,21 +1118,18 @@ describe("Phase 6 deployment and work records", () => {
         const base = await seedBase(db);
         const student = await makeStudent(db, base);
 
-        const representative = await db.user.create({
-          data: {
-            email: "milestone@test.local",
-            givenName: "Rina",
-            name: "Rina Representative",
-            role: "company_representative",
-            slug: "milestone-representative",
-            status: "active",
-            surname: "Representative",
-          },
+        const representative = await db.orm.public.User.create({
+          email: "milestone@test.local",
+          givenName: "Rina",
+          name: "Rina Representative",
+          role: "company_representative",
+          slug: "milestone-representative",
+          status: "active",
+          surname: "Representative",
         });
 
-        await db.company.update({
-          where: { id: base.companyId },
-          data: { employerUserId: representative.id },
+        await db.orm.public.Company.where({ id: base.companyId }).updateFirst({
+          employerUserId: representative.id,
         });
 
         const placement = await makePlacement(db, base, student, {
@@ -1199,10 +1164,9 @@ describe("Phase 6 deployment and work records", () => {
           );
 
         const credit = async (carryOverMinutes: number) =>
-          await db.placement.update({
-            where: { id: placement.id },
-            data: { carryOverMinutes },
-          });
+          await db.orm.public.Placement.where({ id: placement.id }).updateFirst(
+            { carryOverMinutes }
+          );
 
         await credit(430 * 60);
         const withheld = await run(outcomeOf(open()));
@@ -1222,18 +1186,16 @@ describe("Phase 6 deployment and work records", () => {
           placementId: placement.slug,
           studentId: student.id,
         });
-        await db.timeRecord.create({
-          data: {
-            breakMinutes: 0,
-            placementId: placement.id,
-            renderedMinutes: 480,
-            slug: "pending-pef-time",
-            status: "submitted",
-            studentId: student.id,
-            timeIn: new Date("2026-11-02T00:00:00Z"),
-            timeOut: new Date("2026-11-02T08:00:00Z"),
-            workDate: new Date("2026-11-02"),
-          },
+        await db.orm.public.TimeRecord.create({
+          breakMinutes: 0,
+          placementId: placement.id,
+          renderedMinutes: 480,
+          slug: "pending-pef-time",
+          status: "submitted",
+          studentId: student.id,
+          timeIn: new Date("2026-11-02T00:00:00Z"),
+          timeOut: new Date("2026-11-02T08:00:00Z"),
+          workDate: "2026-11-02",
         });
         const below = await reconcile();
         const pending = await run(outcomeOf(open()));
@@ -1255,13 +1217,12 @@ describe("Phase 6 deployment and work records", () => {
         await reconcile();
         await reconcile();
 
-        const notices = await db.notification.findMany({
-          where: {
-            subjectSlug: placement.slug,
-            notificationType: "completion",
-          },
-          orderBy: { id: "asc" },
-        });
+        const notices = await db.orm.public.Notification.where({
+          subjectSlug: placement.slug,
+          notificationType: "completion",
+        })
+          .orderBy((x) => x.id.asc())
+          .all();
 
         expect(
           notices.filter(
@@ -1550,10 +1511,9 @@ describe("Phase 6 deployment and work records", () => {
 
       const report = await run(exportEvaluationReport(input));
       expect(Buffer.from(report.bytes).toString()).toContain("Mika Records");
-      await db.adviserAssignment.updateMany({
-        where: { adviserId: base.adviserId },
-        data: { revokedAt: new Date() },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        adviserId: base.adviserId,
+      }).updateAndCount({ revokedAt: new Date() });
       const denied = await run(outcomeOf(exportEvaluationReport(input)));
       expect(denied.code).toBe("FORBIDDEN");
     });
@@ -1579,16 +1539,14 @@ describe("Phase 6 deployment and work records", () => {
         slug: "assigned",
       });
 
-      await db.pefEvent.createMany({
-        data: [
-          {
-            placementId: placement.id,
-            kind: "return",
-            feedback: "Private evidence",
-          },
-          { placementId: placement.id, kind: "score", score: 92 },
-        ],
-      });
+      await db.orm.public.PefEvent.createAll([
+        {
+          placementId: placement.id,
+          kind: "return",
+          feedback: "Private evidence",
+        },
+        { placementId: placement.id, kind: "score", score: 92 },
+      ]);
       const input = { actor: base.adviser, kind };
 
       const csv = await run(
@@ -1615,17 +1573,20 @@ describe("Phase 6 deployment and work records", () => {
         bytes.subarray(bytes.indexOf(sheet) + sheet.length)
       ).toString();
 
-      await db.adviserAssignment.deleteMany({
-        where: { adviserId: base.adviserId },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        adviserId: base.adviserId,
+      }).deleteAll();
 
       const stale = await run(
         outcomeOf(exportEvaluationReport({ ...input, format: "pdf" }))
       );
 
-      const audit = await db.auditLog.count({
-        where: { actorId: base.adviserId, action: "report_export.read" },
-      });
+      const audit = await db.orm.public.AuditLog.where({
+        actorId: base.adviserId,
+        action: "report_export.read",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         name: excel.filename,
@@ -1654,17 +1615,15 @@ describe("Phase 6 deployment and work records", () => {
           slug: "scored-student",
         });
 
-        await db.pefEvent.createMany({
-          data: [
-            {
-              placementId: placement.id,
-              kind: "return",
-              feedback: "Confidential feedback",
-            },
-            { placementId: placement.id, kind: "score", score: 82 },
-            { placementId: placement.id, kind: "score", score: 92 },
-          ],
-        });
+        await db.orm.public.PefEvent.createAll([
+          {
+            placementId: placement.id,
+            kind: "return",
+            feedback: "Confidential feedback",
+          },
+          { placementId: placement.id, kind: "score", score: 82 },
+          { placementId: placement.id, kind: "score", score: 92 },
+        ]);
 
         const denied = await run(
           outcomeOf(exportEvaluationReport({ actor: student.actor, kind }))
@@ -1684,10 +1643,9 @@ describe("Phase 6 deployment and work records", () => {
         expect(xml).toContain("Mika Records");
         expect(xml).toContain(">92<");
         expect(xml).not.toMatch(/>82<|Confidential feedback/u);
-        await db.adviserAssignment.updateMany({
-          where: { adviserId: base.adviserId },
-          data: { programId: null },
-        });
+        await db.orm.public.AdviserAssignment.where({
+          adviserId: base.adviserId,
+        }).updateAndCount({ programId: null });
 
         const revoked = await run(
           outcomeOf(exportEvaluationReport({ actor: base.adviser, kind }))
@@ -1726,10 +1684,9 @@ describe("Phase 6 deployment and work records", () => {
           });
 
         const setCredit = async (carryOverMinutes: number) =>
-          await db.placement.update({
-            where: { id: placement.id },
-            data: { carryOverMinutes },
-          });
+          await db.orm.public.Placement.where({ id: placement.id }).updateFirst(
+            { carryOverMinutes }
+          );
 
         await waiveInitialRequirement(
           db,
@@ -1756,17 +1713,15 @@ describe("Phase 6 deployment and work records", () => {
 
         const noPaper = await run(outcomeOf(receipt(486, base.adviser, false)));
 
-        const otherAdviser = await db.user.create({
-          data: {
-            email: "other-certificate-adviser@test.local",
-            givenName: "Jules",
-            institutionId: base.institutionId,
-            name: "Jules Adviser",
-            role: "adviser",
-            slug: "other-certificate-adviser",
-            status: "active",
-            surname: "Adviser",
-          },
+        const otherAdviser = await db.orm.public.User.create({
+          email: "other-certificate-adviser@test.local",
+          givenName: "Jules",
+          institutionId: base.institutionId,
+          name: "Jules Adviser",
+          role: "adviser",
+          slug: "other-certificate-adviser",
+          status: "active",
+          surname: "Adviser",
         });
 
         const wrongAdviser = await run(
@@ -1856,11 +1811,12 @@ describe("Phase 6 deployment and work records", () => {
           certificate: { certifiedHours: 487, satisfied: true },
         });
         await expect(
-          db.certificateReceipt.count({ where: { placementId: placement.id } })
+          db.orm.public.CertificateReceipt.where({ placementId: placement.id })
+            .aggregate((a) => ({ total: a.count() }))
+            .then((r) => r.total)
         ).resolves.toBe(3);
-        await db.placement.update({
-          where: { id: placement.id },
-          data: { status: "completed" },
+        await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+          status: "completed",
         });
 
         const closed = await run(outcomeOf(receipt(485)));
@@ -1924,17 +1880,15 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const otherAdviser = await db.user.create({
-        data: {
-          email: "other-moa-adviser@test.local",
-          givenName: "Owen",
-          institutionId: BigInt(base.institutionSlugId),
-          name: "Owen Adviser",
-          role: "adviser",
-          slug: "other-moa-adviser",
-          status: "active",
-          surname: "Adviser",
-        },
+      const otherAdviser = await db.orm.public.User.create({
+        email: "other-moa-adviser@test.local",
+        givenName: "Owen",
+        institutionId: BigInt(base.institutionSlugId),
+        name: "Owen Adviser",
+        role: "adviser",
+        slug: "other-moa-adviser",
+        status: "active",
+        surname: "Adviser",
       });
 
       const otherAdviserActor: Actor = {
@@ -1945,15 +1899,13 @@ describe("Phase 6 deployment and work records", () => {
         userId: String(otherAdviser.id),
       };
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: otherAdviser.id,
-          assignedById: base.adviserId,
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-other-moa",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: otherAdviser.id,
+        assignedById: base.adviserId,
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "assignment-other-moa",
+        termId: base.termId,
       });
 
       const sharedDirectory = await run(
@@ -2002,17 +1954,15 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const auditor = await db.user.create({
-        data: {
-          email: "auditor-moa@test.local",
-          givenName: "Ava",
-          institutionId: BigInt(base.institutionSlugId),
-          name: "Ava Auditor",
-          role: "auditor",
-          slug: "auditor-moa",
-          status: "active",
-          surname: "Auditor",
-        },
+      const auditor = await db.orm.public.User.create({
+        email: "auditor-moa@test.local",
+        givenName: "Ava",
+        institutionId: BigInt(base.institutionSlugId),
+        name: "Ava Auditor",
+        role: "auditor",
+        slug: "auditor-moa",
+        status: "active",
+        surname: "Auditor",
       });
 
       const auditorActor: Actor = {
@@ -2064,13 +2014,17 @@ describe("Phase 6 deployment and work records", () => {
         openOjtTemplate({ actor: student.actor, kind: "endorsement_letter" })
       );
 
-      const coverageAudits = await db.auditLog.count({
-        where: { action: "moa.coverage_confirm" },
-      });
+      const coverageAudits = await db.orm.public.AuditLog.where({
+        action: "moa.coverage_confirm",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const coverageNotices = await db.notification.count({
-        where: { notificationType: "deployment" },
-      });
+      const coverageNotices = await db.orm.public.Notification.where({
+        notificationType: "deployment",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         auditorCoverageList: auditorCoverageList.map(
@@ -2495,10 +2449,9 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      await db.timeRecord.update({
-        data: { renderedMinutes: 480, status: "approved" },
-        where: { slug: savedTime.records[0]?.slug ?? "" },
-      });
+      await db.orm.public.TimeRecord.where({
+        slug: savedTime.records[0]?.slug ?? "",
+      }).updateFirst({ renderedMinutes: 480, status: "approved" });
 
       const withheld = await run(
         readPlacementWorkSummary({
@@ -2567,12 +2520,11 @@ describe("Phase 6 deployment and work records", () => {
 
       const physicalFolder = await folderState();
 
-      const moaAfterDigital = await db.documentSubmission.findFirstOrThrow({
-        where: {
-          placementId: placement.id,
-          requirement: { slug: "moa" },
-        },
-      });
+      const moaAfterDigital = await db.orm.public.DocumentSubmission.where({
+        placementId: placement.id,
+      })
+        .where((x) => x.requirement.some((r) => r.slug.eq("moa")))
+        .firstOrThrow();
 
       const beforeLastItem = await run(
         readPlacementWorkSummary({
@@ -2619,17 +2571,21 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const releaseAudits = await db.auditLog.count({
-        where: { action: "placement.credit_release" },
-      });
+      const releaseAudits = await db.orm.public.AuditLog.where({
+        action: "placement.credit_release",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const releaseNotices = await db.notification.count({
-        where: { notificationType: "completion" },
-      });
+      const releaseNotices = await db.orm.public.Notification.where({
+        notificationType: "completion",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const placementAfter = await db.placement.findUniqueOrThrow({
-        where: { id: placement.id },
-      });
+      const placementAfter = await db.orm.public.Placement.where({
+        id: placement.id,
+      }).firstOrThrow();
 
       expect({
         beforeLastItem: {
@@ -2761,9 +2717,10 @@ describe("Phase 6 deployment and work records", () => {
         endTime: "11:00",
       });
 
-      const firstMonday = await db.timeRecord.findFirstOrThrow({
-        where: { placementId: placement.id, workDate: new Date("2026-12-07") },
-      });
+      const firstMonday = await db.orm.public.TimeRecord.where({
+        placementId: placement.id,
+        workDate: "2026-12-07",
+      }).firstOrThrow();
 
       await run(
         submitTimeRecord({ actor: student.actor, slug: firstMonday.slug })
@@ -2814,12 +2771,10 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const firstReport = await db.weeklyReport.findFirstOrThrow({
-        where: {
-          placementId: placement.id,
-          weekStartDate: new Date("2026-12-06"),
-        },
-      });
+      const firstReport = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+        weekStartDate: "2026-12-06",
+      }).firstOrThrow();
 
       const firstDecision = await run(
         decideWar({
@@ -2890,10 +2845,11 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const versionRows = await db.weeklyReportVersion.findMany({
-        orderBy: { revision: "asc" },
-        where: { reportId: firstReport.id },
-      });
+      const versionRows = await db.orm.public.WeeklyReportVersion.where({
+        reportId: firstReport.id,
+      })
+        .orderBy((x) => x.revision.asc())
+        .all();
 
       const finalWeek = readyWeek(
         await run(
@@ -2958,9 +2914,10 @@ describe("Phase 6 deployment and work records", () => {
         weekendDates: ["2026-11-29", "2026-12-05"],
       });
 
-      const firstSevenDay = await db.timeRecord.findFirstOrThrow({
-        where: { placementId: placement.id, workDate: new Date("2026-11-29") },
-      });
+      const firstSevenDay = await db.orm.public.TimeRecord.where({
+        placementId: placement.id,
+        workDate: "2026-11-29",
+      }).firstOrThrow();
 
       await run(
         submitTimeRecord({
@@ -3011,12 +2968,10 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const sevenDayReport = await db.weeklyReport.findFirstOrThrow({
-        where: {
-          placementId: placement.id,
-          weekStartDate: new Date("2026-11-29"),
-        },
-      });
+      const sevenDayReport = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+        weekStartDate: "2026-11-29",
+      }).firstOrThrow();
 
       const sevenDayBlocked = await run(
         outcomeOf(
@@ -3134,15 +3089,12 @@ describe("Phase 6 deployment and work records", () => {
         )
       );
 
-      await db.timeRecord.updateMany({
-        data: {
-          renderedMinutes: 90,
-          timeOut: new Date("2026-12-14T10:30:00.000Z"),
-        },
-        where: {
-          placementId: placement.id,
-          workDate: new Date("2026-12-14"),
-        },
+      await db.orm.public.TimeRecord.where({
+        placementId: placement.id,
+        workDate: "2026-12-14",
+      }).updateAndCount({
+        renderedMinutes: 90,
+        timeOut: new Date("2026-12-14T10:30:00.000Z"),
       });
 
       const restWeekTimeChanged = readyWeek(
@@ -3364,12 +3316,10 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const weekReport = await db.weeklyReport.findFirstOrThrow({
-        where: {
-          placementId: placement.id,
-          weekStartDate: new Date("2026-11-29"),
-        },
-      });
+      const weekReport = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+        weekStartDate: "2026-11-29",
+      }).firstOrThrow();
 
       const printedTotalMismatch = await run(
         outcomeOf(
@@ -3390,9 +3340,9 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const placementAfterWeekOne = await db.placement.findUniqueOrThrow({
-        where: { id: placement.id },
-      });
+      const placementAfterWeekOne = await db.orm.public.Placement.where({
+        id: placement.id,
+      }).firstOrThrow();
 
       const withheldSummary = await run(
         readPlacementWorkSummary({
@@ -3443,9 +3393,11 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const releases = await db.auditLog.count({
-        where: { action: "placement.credit_release" },
-      });
+      const releases = await db.orm.public.AuditLog.where({
+        action: "placement.credit_release",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         creditAfterClearance: {
@@ -3517,20 +3469,18 @@ describe("Phase 6 deployment and work records", () => {
         minutes: number,
         suffix: string
       ) =>
-        await db.timeRecord.create({
-          data: {
-            breakMinutes: 0,
-            placementId,
-            renderedMinutes: minutes,
-            slug: `time-${suffix}-${workDate}`,
-            status: "approved",
-            studentId,
-            timeIn: new Date(`${workDate}T09:00:00.000Z`),
-            timeOut: new Date(
-              new Date(`${workDate}T09:00:00.000Z`).getTime() + minutes * 60_000
-            ),
-            workDate: new Date(workDate),
-          },
+        await db.orm.public.TimeRecord.create({
+          breakMinutes: 0,
+          placementId,
+          renderedMinutes: minutes,
+          slug: `time-${suffix}-${workDate}`,
+          status: "approved",
+          studentId,
+          timeIn: new Date(`${workDate}T09:00:00.000Z`),
+          timeOut: new Date(
+            new Date(`${workDate}T09:00:00.000Z`).getTime() + minutes * 60_000
+          ),
+          workDate: new Date(workDate).toISOString().slice(0, 10),
         });
 
       await createApproved(placement.id, student.id, "2026-12-07", 600, "ot1");
@@ -3552,14 +3502,12 @@ describe("Phase 6 deployment and work records", () => {
         slug: "overtime-shared-requirement",
       });
 
-      await db.documentSubmission.create({
-        data: {
-          placementId: placement.id,
-          requirementId: sharedInitialRequirement.id,
-          slug: "overtime-waived-submission",
-          status: "waived",
-          studentId: student.id,
-        },
+      await db.orm.public.DocumentSubmission.create({
+        placementId: placement.id,
+        requirementId: sharedInitialRequirement.id,
+        slug: "overtime-waived-submission",
+        status: "waived",
+        studentId: student.id,
       });
 
       const letterOne = await makeCleanFile(db, {
@@ -3592,13 +3540,18 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const overtimeRowsAfterRepeated = await db.overtimeAuthorization.count({
-        where: { placementId: placement.id },
-      });
+      const overtimeRowsAfterRepeated =
+        await db.orm.public.OvertimeAuthorization.where({
+          placementId: placement.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total);
 
-      const overtimeAuditsAfterRepeated = await db.auditLog.count({
-        where: { action: "overtime.submit" },
-      });
+      const overtimeAuditsAfterRepeated = await db.orm.public.AuditLog.where({
+        action: "overtime.submit",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const beforeDecision = await run(
         readPlacementWorkSummary({
@@ -3690,13 +3643,13 @@ describe("Phase 6 deployment and work records", () => {
         studentCode: "20260091",
       });
 
-      await db.systemSetting.upsert({
+      await db.orm.public.SystemSetting.upsert({
         create: {
           settingKey: "hours.daily_limit",
           settingValue: { minutes: 540 },
         },
         update: { settingValue: { minutes: 540 } },
-        where: { settingKey: "hours.daily_limit" },
+        conflictOn: ["settingKey"],
       });
 
       const cappedPlacement = await makePlacement(db, base, cappedStudent, {
@@ -3713,19 +3666,17 @@ describe("Phase 6 deployment and work records", () => {
         placementId: cappedPlacement.slug,
         studentId: cappedStudent.id,
       });
-      await db.documentSubmission.create({
-        data: {
-          placementId: cappedPlacement.id,
-          requirementId: sharedInitialRequirement.id,
-          slug: "ceiling-waived-submission",
-          status: "waived",
-          studentId: cappedStudent.id,
-        },
+      await db.orm.public.DocumentSubmission.create({
+        placementId: cappedPlacement.id,
+        requirementId: sharedInitialRequirement.id,
+        slug: "ceiling-waived-submission",
+        status: "waived",
+        studentId: cappedStudent.id,
       });
 
       const startDate = new Date("2026-11-01T00:00:00.000Z");
-      await db.timeRecord.createMany({
-        data: [...Array.from({ length: 64 }).keys()].map((index) => {
+      await db.orm.public.TimeRecord.createAll(
+        [...Array.from({ length: 64 }).keys()].map((index) => {
           const workDate = new Date(startDate.getTime() + index * 86_400_000)
             .toISOString()
             .slice(0, 10);
@@ -3739,10 +3690,10 @@ describe("Phase 6 deployment and work records", () => {
             studentId: cappedStudent.id,
             timeIn: new Date(`${workDate}T00:00:00.000Z`),
             timeOut: new Date(`${workDate}T08:00:00.000Z`),
-            workDate: new Date(workDate),
+            workDate: new Date(workDate).toISOString().slice(0, 10),
           };
-        }),
-      });
+        })
+      );
 
       const firstPage = await run(
         readAdviserWorkSummaries({ actor: base.adviser, limit: 1 })
@@ -3896,18 +3847,16 @@ describe("Phase 6 deployment and work records", () => {
         placementId: placement.slug,
         studentId: student.id,
       });
-      await db.timeRecord.create({
-        data: {
-          breakMinutes: 0,
-          placementId: placement.id,
-          renderedMinutes: 480,
-          slug: "summary-time",
-          status: "approved",
-          studentId: student.id,
-          timeIn: new Date("2026-11-02T00:00:00.000Z"),
-          timeOut: new Date("2026-11-02T08:00:00.000Z"),
-          workDate: new Date("2026-11-02"),
-        },
+      await db.orm.public.TimeRecord.create({
+        breakMinutes: 0,
+        placementId: placement.id,
+        renderedMinutes: 480,
+        slug: "summary-time",
+        status: "approved",
+        studentId: student.id,
+        timeIn: new Date("2026-11-02T00:00:00.000Z"),
+        timeOut: new Date("2026-11-02T08:00:00.000Z"),
+        workDate: "2026-11-02",
       });
 
       const hold = await run(
@@ -3988,26 +3937,25 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const holdNotices = await db.notification.findMany({
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-        where: { recipientId: student.id, subjectSlug: placement.slug },
+      const holdNotices = await db.orm.public.Notification.where({
+        recipientId: student.id,
+        subjectSlug: placement.slug,
+      })
+        .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+        .all();
+
+      const representative = await db.orm.public.User.create({
+        email: "representative-summary@test.local",
+        givenName: "Rina",
+        name: "Rina Representative",
+        role: "company_representative",
+        slug: "representative-summary",
+        status: "active",
+        surname: "Representative",
       });
 
-      const representative = await db.user.create({
-        data: {
-          email: "representative-summary@test.local",
-          givenName: "Rina",
-          name: "Rina Representative",
-          role: "company_representative",
-          slug: "representative-summary",
-          status: "active",
-          surname: "Representative",
-        },
-      });
-
-      await db.company.update({
-        data: { employerUserId: representative.id },
-        where: { id: base.companyId },
+      await db.orm.public.Company.where({ id: base.companyId }).updateFirst({
+        employerUserId: representative.id,
       });
 
       const representativeActor: Actor = {
@@ -4018,21 +3966,19 @@ describe("Phase 6 deployment and work records", () => {
         userId: String(representative.id),
       };
 
-      const externalPlacement = await db.placement.create({
-        data: {
-          adviserId: base.adviserId,
-          companyId: base.companyId,
-          confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
-          officialStartDate: new Date("2026-11-01T00:00:00.000Z"),
-          positionTitle: "External Intern",
-          programId: base.programId,
-          requiredHoursSnapshot: 486,
-          sectionId: base.sectionId,
-          slug: "placement-external-summary",
-          source: "external",
-          status: "completed",
-          studentId: student.id,
-        },
+      const externalPlacement = await db.orm.public.Placement.create({
+        adviserId: base.adviserId,
+        companyId: base.companyId,
+        confirmedAt: new Date("2026-11-01T00:00:00.000Z"),
+        officialStartDate: "2026-11-01",
+        positionTitle: "External Intern",
+        programId: base.programId,
+        requiredHoursSnapshot: 486,
+        sectionId: base.sectionId,
+        slug: "placement-external-summary",
+        source: "external",
+        status: "completed",
+        studentId: student.id,
       });
 
       const studentSummary = await run(
@@ -4098,58 +4044,49 @@ describe("Phase 6 deployment and work records", () => {
         )
       );
 
-      await db.academicTerm.update({
-        data: { status: "closed" },
-        where: { id: base.termId },
+      await db.orm.public.AcademicTerm.where({ id: base.termId }).updateFirst({
+        status: "closed",
       });
 
-      const nextTerm = await db.academicTerm.create({
-        data: {
-          academicYear: "2026-2027",
-          code: "2027-1",
-          endDate: new Date("2027-05-31"),
-          institutionId: BigInt(base.institutionSlugId),
-          name: "2026-2027 Second Semester",
-          semester: "second",
-          slug: "2027-1",
-          startDate: new Date("2027-01-16"),
-          status: "upcoming",
-        },
+      const nextTerm = await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "2027-1",
+        endDate: "2027-05-31",
+        institutionId: BigInt(base.institutionSlugId),
+        name: "2026-2027 Second Semester",
+        semester: "second",
+        slug: "2027-1",
+        startDate: "2027-01-16",
+        status: "upcoming",
       });
 
-      await db.enrollment.create({
-        data: {
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "enrollment-continuing-next",
-          studentId: student.id,
-          termId: nextTerm.id,
-          yearLevel: 4,
-        },
+      await db.orm.public.Enrollment.create({
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "enrollment-continuing-next",
+        studentId: student.id,
+        termId: nextTerm.id,
+        yearLevel: 4,
       });
 
-      const nextTermAdviser = await db.user.create({
-        data: {
-          email: "next-term-adviser@test.local",
-          givenName: "Nico",
-          institutionId: BigInt(base.institutionSlugId),
-          name: "Nico Next",
-          role: "adviser",
-          slug: "next-term-adviser",
-          status: "active",
-          surname: "Next",
-        },
+      const nextTermAdviser = await db.orm.public.User.create({
+        email: "next-term-adviser@test.local",
+        givenName: "Nico",
+        institutionId: BigInt(base.institutionSlugId),
+        name: "Nico Next",
+        role: "adviser",
+        slug: "next-term-adviser",
+        status: "active",
+        surname: "Next",
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: nextTermAdviser.id,
-          assignedById: base.adviserId,
-          programId: base.programId,
-          sectionId: base.sectionId,
-          slug: "assignment-next-term",
-          termId: nextTerm.id,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: nextTermAdviser.id,
+        assignedById: base.adviserId,
+        programId: base.programId,
+        sectionId: base.sectionId,
+        slug: "assignment-next-term",
+        termId: nextTerm.id,
       });
 
       const nextTermAdviserActor: Actor = {
@@ -4269,12 +4206,10 @@ describe("Phase 6 deployment and work records", () => {
           endTime: "11:00",
         });
 
-        const firstRecord = await db.timeRecord.findFirstOrThrow({
-          where: {
-            placementId: placement.id,
-            workDate: new Date(firstDate),
-          },
-        });
+        const firstRecord = await db.orm.public.TimeRecord.where({
+          placementId: placement.id,
+          workDate: new Date(firstDate).toISOString().slice(0, 10),
+        }).firstOrThrow();
 
         await run(
           submitTimeRecord({ actor: student.actor, slug: firstRecord.slug })
@@ -4354,10 +4289,11 @@ describe("Phase 6 deployment and work records", () => {
         ],
       });
 
-      const reports = await db.weeklyReport.findMany({
-        orderBy: { weekStartDate: "asc" },
-        where: { placementId: placement.id },
-      });
+      const reports = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+      })
+        .orderBy((x) => x.weekStartDate.asc())
+        .all();
 
       const [firstReport, secondReport] = reports;
 
@@ -4374,15 +4310,16 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const statusAfterReturn = await db.weeklyReport.findMany({
-        orderBy: { weekStartDate: "asc" },
-        select: { slug: true, status: true },
-        where: { placementId: placement.id },
-      });
+      const statusAfterReturn = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+      })
+        .select("slug", "status")
+        .orderBy((x) => x.weekStartDate.asc())
+        .all();
 
-      const firstAfterReturn = await db.weeklyReport.findUniqueOrThrow({
-        where: { id: firstReport.id },
-      });
+      const firstAfterReturn = await db.orm.public.WeeklyReport.where({
+        id: firstReport.id,
+      }).firstOrThrow();
 
       const firstWeekBeforeResubmit = await run(
         readStudentWarWeek({
@@ -4459,9 +4396,11 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const firstVersions = await db.weeklyReportVersion.count({
-        where: { reportId: firstReport.id },
-      });
+      const firstVersions = await db.orm.public.WeeklyReportVersion.where({
+        reportId: firstReport.id,
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const summary = await run(
         readPlacementWorkSummary({
@@ -4532,9 +4471,9 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const placementAfterDeploy = await db.placement.findUniqueOrThrow({
-        where: { id: placement.id },
-      });
+      const placementAfterDeploy = await db.orm.public.Placement.where({
+        id: placement.id,
+      }).firstOrThrow();
 
       const secondWeek = await submitTestWeek(run, db, {
         actor: student.actor,
@@ -4558,9 +4497,9 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const reportAfterReopen = await db.weeklyReport.findUniqueOrThrow({
-        where: { id: secondWeek.report.id },
-      });
+      const reportAfterReopen = await db.orm.public.WeeklyReport.where({
+        id: secondWeek.report.id,
+      }).firstOrThrow();
 
       const editableWeek = await run(
         readStudentWarWeek({
@@ -4660,11 +4599,12 @@ describe("Phase 6 deployment and work records", () => {
         )
       );
 
-      const statusesAfterFailure = await db.weeklyReport.findMany({
-        orderBy: { weekStartDate: "asc" },
-        select: { status: true },
-        where: { placementId: placement.id },
-      });
+      const statusesAfterFailure = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+      })
+        .select("status")
+        .orderBy((x) => x.weekStartDate.asc())
+        .all();
 
       const discrepancyBatch = await run(
         decideWarBatch({
@@ -4678,11 +4618,12 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const statusesAfterDiscrepancy = await db.weeklyReport.findMany({
-        orderBy: { weekStartDate: "asc" },
-        select: { reviewFeedback: true, status: true },
-        where: { placementId: placement.id },
-      });
+      const statusesAfterDiscrepancy = await db.orm.public.WeeklyReport.where({
+        placementId: placement.id,
+      })
+        .select("reviewFeedback", "status")
+        .orderBy((x) => x.weekStartDate.asc())
+        .all();
 
       const returnedSecond = await run(
         readStudentWarWeek({

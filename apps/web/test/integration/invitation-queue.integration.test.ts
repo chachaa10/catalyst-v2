@@ -40,32 +40,28 @@ const seedNoticeJob = async (
     template: string;
   }
 ) => {
-  const notification = await db.notification.create({
-    data: {
-      body: "Notice body",
-      notificationType:
-        input.template === "student_announcement" ? "announcement" : "deadline",
-      recipientId: BigInt(recipientId),
-      slug: input.slug,
-      title: `Notice ${input.slug}`,
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: "Notice body",
+    notificationType:
+      input.template === "student_announcement" ? "announcement" : "deadline",
+    recipientId: BigInt(recipientId),
+    slug: input.slug,
+    title: `Notice ${input.slug}`,
   });
 
-  return await db.job.create({
-    data: {
-      idempotencyKey: `notification:${input.slug}`,
-      jobType: "email_notification",
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      payload: {
-        recipientEmail: "recipient@test.local",
-        template: input.template,
-        variables: {},
-      },
-      status: "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  return await db.orm.public.Job.create({
+    idempotencyKey: `notification:${input.slug}`,
+    jobType: "email_notification",
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    payload: {
+      recipientEmail: "recipient@test.local",
+      template: input.template,
+      variables: {},
     },
+    status: "pending",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 };
 
@@ -131,9 +127,9 @@ describe("invitation durable queue", () => {
           failed: 1,
         });
 
-        const stored = await db.job.findUniqueOrThrow({
-          where: { id: job.id },
-        });
+        const stored = await db.orm.public.Job.where({
+          id: job.id,
+        }).firstOrThrow();
 
         expect(stored.lastError).toBe("mail_auth_failed");
       },
@@ -388,9 +384,9 @@ describe("invitation durable queue", () => {
 
       const crashed = await run(dispatch(start).pipe(Effect.exit));
 
-      const job = await db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       const whileLeased = await run(dispatch(new Date(start.getTime() + 1000)));
 
@@ -402,9 +398,9 @@ describe("invitation durable queue", () => {
         dispatch(new Date(start.getTime() + leaseMs + 86_400_000))
       );
 
-      const completed = await db.job.findUniqueOrThrow({
-        where: { id: job.id },
-      });
+      const completed = await db.orm.public.Job.where({
+        id: job.id,
+      }).firstOrThrow();
 
       expect({
         completed: {
@@ -487,9 +483,11 @@ describe("invitation durable queue", () => {
         })
       );
 
-      const jobsBeforeDispatch = await db.job.count({
-        where: { subjectType: "activation" },
-      });
+      const jobsBeforeDispatch = await db.orm.public.Job.where({
+        subjectType: "activation",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const second = await run(dispatch());
       const replay = await run(dispatch());
@@ -565,9 +563,9 @@ describe("invitation durable queue", () => {
       const transient = await run(dispatch(start, "transient"));
       const expired = await run(dispatch(now, "accepted"));
 
-      const failedJob = await db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const failedJob = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       const oldToken = sent[0]?.token ?? "";
 
@@ -622,8 +620,9 @@ describe("invitation durable queue", () => {
         const { actor } = await seedAdmin(db);
         const now = new Date("2030-01-01T01:00:00.000Z");
 
-        await db.systemSetting.create({
-          data: { settingKey: "email.daily_limit", settingValue: 1 },
+        await db.orm.public.SystemSetting.create({
+          settingKey: "email.daily_limit",
+          settingValue: 1,
         });
         await run(
           inviteStaff({

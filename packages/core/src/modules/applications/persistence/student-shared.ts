@@ -1,8 +1,6 @@
 import type { Database } from "@catalyst-v2/db";
-import type {
-  ApplicationStatus as DbApplicationStatus,
-  Prisma,
-} from "@catalyst-v2/db/generated";
+import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/generated";
+import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -13,18 +11,24 @@ import {
 import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
+import type { Condition } from "@prisma/orm-postgres/orm-client";
+import { or } from "@prisma/orm-postgres/orm-client";
 import { Option, Result, Schema } from "effect";
 
 import {
   adviserAssignmentScopeSchema,
   enrollmentRecordSchema,
   placementSummarySchema,
+  studentApplicationRecordSchema,
+  studentOfferRecordSchema,
+  studentPostingRecordSchema,
 } from "./application-row-schemas";
 
 const databaseErrorInfoSchema = Schema.Struct({
   cause: Schema.optional(Schema.Unknown),
   code: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),
+  sqlState: Schema.optional(Schema.String),
   meta: Schema.optional(
     Schema.Struct({
       constraint: Schema.optional(Schema.String),
@@ -38,7 +42,7 @@ const databaseErrorInfoSchema = Schema.Struct({
 type DatabaseErrorInfo = Schema.Schema.Type<typeof databaseErrorInfoSchema>;
 
 const uniqueApplicationViolation = (info: DatabaseErrorInfo) => {
-  if (info.code !== "P2002") {
+  if (info.code !== "P2002" && info.sqlState !== "23505") {
     return false;
   }
 
@@ -58,7 +62,7 @@ const uniqueApplicationViolation = (info: DatabaseErrorInfo) => {
 };
 
 const uniquePendingOfferViolation = (info: DatabaseErrorInfo) => {
-  if (info.code !== "P2002") {
+  if (info.code !== "P2002" && info.sqlState !== "23505") {
     return false;
   }
 
@@ -69,9 +73,10 @@ const uniquePendingOfferViolation = (info: DatabaseErrorInfo) => {
   );
 };
 
-export type TransactionClient = Parameters<
-  Parameters<Database["$transaction"]>[0]
->[0];
+export type TransactionClient = Pick<
+  Database,
+  "orm" | "sql" | "raw" | "query" | "execute"
+>;
 
 export const ongoingPlacementStatuses = [
   "pending_requirements",
@@ -164,13 +169,16 @@ export const asApplicationError = (
   return applicationDatabaseError(reason, cause);
 };
 
-export const slugOrIdWhere = (value: string) => {
-  if (isNumericId(value)) {
-    return { OR: [{ slug: value }, { id: BigInt(value) }] };
-  }
-
-  return { slug: value };
+type SlugIdFields = {
+  id: { eq: (value: bigint) => Condition<Contract> };
+  slug: { eq: (value: string) => Condition<Contract> };
 };
+
+export const slugOrIdWhere = (value: string) =>
+  <R extends SlugIdFields>(row: R): Condition<Contract> =>
+    isNumericId(value)
+      ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
+      : row.slug.eq(value);
 
 export const firstEligibilityConflictFor = (input: {
   enrollment: EnrollmentRecord | null;
@@ -184,326 +192,307 @@ export const firstEligibilityConflictFor = (input: {
     : applicationConflictError(first.reason, first.requiredYearLevel);
 };
 
-export const postingProgramSelect = {
-  program: {
-    select: {
-      abbreviation: true,
-      id: true,
-      name: true,
-      ojtStartYear: true,
-      requiredHoursDefault: true,
-      slug: true,
-    },
-  },
-  programId: true,
-} as const;
+const programDisplayFields = [
+  "abbreviation",
+  "id",
+  "name",
+  "ojtStartYear",
+  "requiredHoursDefault",
+  "slug",
+] as const;
 
-export const postingSkillSelect = {
-  skill: { select: { name: true, slug: true } },
-  skillType: true,
-} as const;
+export const studentPostingFragment = (db: TransactionClient) =>
+  db.orm.public.Posting.fragment((posting) =>
+    posting
+      .select(
+        "applicationRequirements",
+        "allowanceCategory",
+        "allowanceCentavos",
+        "allowReapply",
+        "archivedAt",
+        "availableSlots",
+        "branchBased",
+        "companyId",
+        "deadline",
+        "department",
+        "description",
+        "eligibleAllPrograms",
+        "expectedStartDate",
+        "id",
+        "location",
+        "positionTitle",
+        "qualifications",
+        "responsibilities",
+        "reviewReason",
+        "schedule",
+        "slug",
+        "status",
+        "takedownStatus",
+        "workArrangement"
+      )
+      .include("branches", (branch) =>
+        branch
+          .select(
+            "targetReachedAt",
+            "keptOpenAt",
+            "closedAt",
+            "closeReason",
+            "id",
+            "target"
+          )
+          .orderBy((x) => x.id.asc())
+          .include("location", (location) => location.select("address"))
+      )
+      .include("company", (company) =>
+        company
+          .select(
+            "address",
+            "archivedAt",
+            "contactEmail",
+            "contactPhone",
+            "description",
+            "employerUserId",
+            "id",
+            "industry",
+            "registeredName",
+            "slug",
+            "status",
+            "suspendedAt",
+            "vacantAt",
+            "website"
+          )
+          .include("evidenceObligations", (obligation) =>
+            obligation.select(
+              "corrections",
+              "expiry",
+              "extensionStart",
+              "pending",
+              "required",
+              "submitted"
+            )
+          )
+          .include("companyRepresentatives", (representative) =>
+            representative
+              .select("fullName")
+              .where({ status: "active" })
+              .orderBy((x) => x.createdAt.desc())
+              .limit(1)
+          )
+      )
+      .include("postingPrograms", (postingProgram) =>
+        postingProgram
+          .select("programId")
+          .orderBy((x) => x.programId.asc())
+          .include("program", (program) => program.select(...programDisplayFields))
+      )
+      .include("postingSkills", (postingSkill) =>
+        postingSkill
+          .select("skillType")
+          .orderBy((x) => x.id.asc())
+          .include("skill", (skill) => skill.select("name", "slug"))
+      )
+  );
 
-export const studentPostingSelect = {
-  applicationRequirements: true,
-  branches: {
-    orderBy: { id: "asc" },
-    select: {
-      targetReachedAt: true,
-      keptOpenAt: true,
-      closedAt: true,
-      closeReason: true,
-      id: true,
-      location: { select: { address: true } },
-      target: true,
-    },
-  },
-  allowanceCategory: true,
-  allowanceCentavos: true,
-  allowReapply: true,
-  archivedAt: true,
-  availableSlots: true,
-  branchBased: true,
-  company: {
-    select: {
-      address: true,
-      archivedAt: true,
-      contactEmail: true,
-      contactPhone: true,
-      description: true,
-      employerUserId: true,
-      evidenceObligations: {
-        select: {
-          corrections: true,
-          expiry: true,
-          extensionStart: true,
-          pending: true,
-          required: true,
-          submitted: true,
-        },
-      },
-      id: true,
-      industry: true,
-      registeredName: true,
-      slug: true,
-      status: true,
-      suspendedAt: true,
-      vacantAt: true,
-      website: true,
-      companyRepresentatives: {
-        orderBy: { createdAt: "desc" },
-        select: { fullName: true },
-        take: 1,
-        where: { status: "active" },
-      },
-    },
-  },
-  companyId: true,
-  deadline: true,
-  department: true,
-  description: true,
-  eligibleAllPrograms: true,
-  expectedStartDate: true,
-  id: true,
-  location: true,
-  positionTitle: true,
-  postingPrograms: {
-    orderBy: { programId: "asc" },
-    select: postingProgramSelect,
-  },
-  postingSkills: {
-    orderBy: { id: "asc" },
-    select: postingSkillSelect,
-  },
-  qualifications: true,
-  responsibilities: true,
-  reviewReason: true,
-  schedule: true,
-  slug: true,
-  status: true,
-  takedownStatus: true,
-  workArrangement: true,
-} as const satisfies Prisma.PostingSelect;
+export type StudentPostingRecord = Schema.Schema.Type<
+  typeof studentPostingRecordSchema
+>;
 
-export type StudentPostingRecord = Prisma.PostingGetPayload<{
-  select: typeof studentPostingSelect;
-}>;
+export const studentOfferFragment = (db: TransactionClient) =>
+  db.orm.public.Offer.fragment((offer) =>
+    offer
+      .select(
+        "acceptedBranchId",
+        "alternateBranchConsentAt",
+        "alternateBranchConsentText",
+        "applicationId",
+        "appliedBranchId",
+        "companyPdfFileId",
+        "createdAt",
+        "declineReason",
+        "expiresAt",
+        "id",
+        "letterSnapshot",
+        "offeredBranchId",
+        "previousOfferId",
+        "respondedAt",
+        "resolvedById",
+        "senderNote",
+        "slug",
+        "status",
+        "termsSnapshot",
+        "versionNo",
+        "withdrawnReason"
+      )
+      .include("application", (application) =>
+        application
+          .select("branchId", "enrollmentId", "id", "slug", "status", "studentId")
+          .include("branch", (branch) =>
+            branch
+              .select("id")
+              .include("location", (location) => location.select("address"))
+          )
+          .include("student", (student) =>
+            student.select("email", "id", "name")
+          )
+          .include("posting", (posting) =>
+            posting.with(studentPostingFragment(db))
+          )
+      )
+      .include("companyPdfFile", (file) =>
+        file.select("originalFilename", "scanStatus", "slug")
+      )
+      .include("extensionRequests", (request) =>
+        request
+          .select(
+            "createdAt",
+            "decidedAt",
+            "decisionReason",
+            "id",
+            "reason",
+            "requestedUntil",
+            "slug",
+            "status"
+          )
+          .orderBy((x) => x.createdAt.desc())
+      )
+      .include("previousOffer", (previous) => previous.select("slug"))
+  );
 
-export const studentOfferWithPostingSelect = {
-  acceptedBranchId: true,
-  alternateBranchConsentAt: true,
-  alternateBranchConsentText: true,
-  application: {
-    select: {
-      branch: {
-        select: { id: true, location: { select: { address: true } } },
-      },
-      branchId: true,
-      enrollmentId: true,
-      id: true,
-      slug: true,
-      status: true,
-      studentId: true,
-      student: { select: { email: true, id: true, name: true } },
-      posting: { select: studentPostingSelect },
-    },
-  },
-  applicationId: true,
-  appliedBranchId: true,
-  companyPdfFile: {
-    select: { originalFilename: true, scanStatus: true, slug: true },
-  },
-  companyPdfFileId: true,
-  createdAt: true,
-  declineReason: true,
-  expiresAt: true,
-  extensionRequests: {
-    orderBy: { createdAt: "desc" },
-    select: {
-      createdAt: true,
-      decidedAt: true,
-      decisionReason: true,
-      id: true,
-      reason: true,
-      requestedUntil: true,
-      slug: true,
-      status: true,
-    },
-  },
-  id: true,
-  letterSnapshot: true,
-  offeredBranchId: true,
-  previousOffer: { select: { slug: true } },
-  previousOfferId: true,
-  respondedAt: true,
-  resolvedById: true,
-  senderNote: true,
-  slug: true,
-  status: true,
-  termsSnapshot: true,
-  versionNo: true,
-  withdrawnReason: true,
-} as const satisfies Prisma.OfferSelect;
+export type StudentOfferRecord = Schema.Schema.Type<
+  typeof studentOfferRecordSchema
+>;
 
-export type StudentOfferRecord = Prisma.OfferGetPayload<{
-  select: typeof studentOfferWithPostingSelect;
-}>;
+export const studentApplicationFragment = (db: TransactionClient) =>
+  db.orm.public.Application.fragment((application) =>
+    application
+      .select(
+        "acknowledgedAt",
+        "acknowledgmentText",
+        "acknowledgmentVersion",
+        "appliedAt",
+        "branchId",
+        "coverNote",
+        "decidedAt",
+        "documentsSnapshot",
+        "endorsementFileId",
+        "enrollmentId",
+        "id",
+        "postingId",
+        "rejectionReason",
+        "resumeFileId",
+        "slug",
+        "status",
+        "studentId",
+        "termsSnapshot",
+        "withdrawalReason"
+      )
+      .include("branch", (branch) =>
+        branch
+          .select("id")
+          .include("location", (location) => location.select("address"))
+      )
+      .include("endorsementFile", (file) =>
+        file.select("createdAt", "id", "originalFilename", "slug")
+      )
+      .include("enrollment", (enrollment) =>
+        enrollment
+          .select("id", "programId", "sectionId", "status", "termId", "yearLevel")
+          .include("program", (program) =>
+            program.select(...programDisplayFields)
+          )
+          .include("section", (section) =>
+            section.select("generatedName", "id", "slug")
+          )
+          .include("term", (term) => term.select("id", "name", "status"))
+      )
+      .include("offers", (offer) =>
+        offer
+          .select(
+            "createdAt",
+            "declineReason",
+            "expiresAt",
+            "id",
+            "offeredBranchId",
+            "previousOfferId",
+            "respondedAt",
+            "senderNote",
+            "slug",
+            "status",
+            "versionNo",
+            "withdrawnReason"
+          )
+          .orderBy((x) => x.createdAt.desc())
+      )
+      .include("placement", (placement) =>
+        placement
+          .select("id", "requiredHoursSnapshot", "slug", "status")
+          .include("adviser", (adviser) => adviser.select("name"))
+      )
+      .include("posting", (posting) => posting.with(studentPostingFragment(db)))
+      .include("resumeFile", (file) =>
+        file.select(
+          "createdAt",
+          "id",
+          "originalFilename",
+          "scanStatus",
+          "sizeBytes",
+          "slug"
+        )
+      )
+      .include("student", (student) =>
+        student.select(
+          "email",
+          "givenName",
+          "id",
+          "name",
+          "phoneNumber",
+          "slug",
+          "surname"
+        )
+      )
+  );
 
-export const studentApplicationSelect = {
-  acknowledgedAt: true,
-  acknowledgmentText: true,
-  acknowledgmentVersion: true,
-  appliedAt: true,
-  branch: {
-    select: {
-      id: true,
-      location: { select: { address: true } },
-    },
-  },
-  branchId: true,
-  coverNote: true,
-  decidedAt: true,
-  documentsSnapshot: true,
-  endorsementFile: {
-    select: {
-      createdAt: true,
-      id: true,
-      originalFilename: true,
-      slug: true,
-    },
-  },
-  endorsementFileId: true,
-  enrollment: {
-    select: {
-      id: true,
-      program: {
-        select: {
-          abbreviation: true,
-          id: true,
-          name: true,
-          ojtStartYear: true,
-          requiredHoursDefault: true,
-          slug: true,
-        },
-      },
-      programId: true,
-      section: { select: { generatedName: true, id: true, slug: true } },
-      sectionId: true,
-      status: true,
-      term: { select: { id: true, name: true, status: true } },
-      termId: true,
-      yearLevel: true,
-    },
-  },
-  enrollmentId: true,
-  id: true,
-  offers: {
-    orderBy: { createdAt: "desc" },
-    select: {
-      createdAt: true,
-      declineReason: true,
-      expiresAt: true,
-      id: true,
-      offeredBranchId: true,
-      previousOfferId: true,
-      respondedAt: true,
-      senderNote: true,
-      slug: true,
-      status: true,
-      versionNo: true,
-      withdrawnReason: true,
-    },
-  },
-  placement: {
-    select: {
-      adviser: { select: { name: true } },
-      id: true,
-      requiredHoursSnapshot: true,
-      slug: true,
-      status: true,
-    },
-  },
-  posting: {
-    select: studentPostingSelect,
-  },
-  postingId: true,
-  rejectionReason: true,
-  resumeFile: {
-    select: {
-      createdAt: true,
-      id: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-    },
-  },
-  resumeFileId: true,
-  slug: true,
-  status: true,
-  student: {
-    select: {
-      email: true,
-      givenName: true,
-      id: true,
-      name: true,
-      phoneNumber: true,
-      slug: true,
-      surname: true,
-    },
-  },
-  studentId: true,
-  termsSnapshot: true,
-  withdrawalReason: true,
-} as const satisfies Prisma.ApplicationSelect;
+export type StudentApplicationRecord = Schema.Schema.Type<
+  typeof studentApplicationRecordSchema
+>;
 
-export type StudentApplicationRecord = Prisma.ApplicationGetPayload<{
-  select: typeof studentApplicationSelect;
-}>;
+export const enrollmentDisplayFragment = (db: TransactionClient) =>
+  db.orm.public.Enrollment.fragment((enrollment) =>
+    enrollment
+      .select("id", "programId", "sectionId", "status", "termId", "yearLevel")
+      .include("program", (program) => program.select(...programDisplayFields))
+      .include("section", (section) =>
+        section.select("generatedName", "id", "slug")
+      )
+      .include("term", (term) => term.select("id", "name", "status"))
+  );
 
-export const enrollmentDisplaySelect = {
-  id: true,
-  program: {
-    select: {
-      abbreviation: true,
-      id: true,
-      name: true,
-      ojtStartYear: true,
-      requiredHoursDefault: true,
-      slug: true,
-    },
-  },
-  programId: true,
-  section: { select: { generatedName: true, id: true, slug: true } },
-  sectionId: true,
-  status: true,
-  term: { select: { id: true, name: true, status: true } },
-  termId: true,
-  yearLevel: true,
-} as const satisfies Prisma.EnrollmentSelect;
-
-export type EnrollmentRecord = Prisma.EnrollmentGetPayload<{
-  select: typeof enrollmentDisplaySelect;
-}>;
+export type EnrollmentRecord = Schema.Schema.Type<
+  typeof enrollmentRecordSchema
+>;
 
 export const activeEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint,
   enrollmentId?: bigint | null
 ) => {
-  const record = await client.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: enrollmentDisplaySelect,
-    where: {
-      id: enrollmentId ?? { gt: 0n },
-      status: "enrolled",
-      studentId,
-      term: { status: "active" },
-    },
-  });
+  const query = client.orm.public.Enrollment.with(
+    enrollmentDisplayFragment(client)
+  )
+    .where((x) => x.status.eq("enrolled"))
+    .with((q) =>
+      enrollmentId === undefined || enrollmentId === null
+        ? q.where((x) => x.id.gt(0n))
+        : q.where({ id: enrollmentId })
+    )
+    .with((q) => q.where((x) => x.term.some((t) => t.status.eq("active"))))
+    .orderBy((x) => x.enrolledAt.desc());
+
+  const record = await query.where({ studentId }).first();
 
   return record === null
     ? Result.succeed(null)
-    : decodeRowResult(enrollmentRecordSchema, record);
+    : Schema.decodeUnknownResult(enrollmentRecordSchema)(record);
 };
 
 export const cohortSnapshotFor = async (
@@ -511,14 +500,10 @@ export const cohortSnapshotFor = async (
   enrollment: Pick<EnrollmentRecord, "programId" | "termId">,
   fallbackRequiredHours: number
 ) => {
-  const setting = await client.programCohortSettings.findUnique({
-    where: {
-      termId_programId: {
-        programId: enrollment.programId,
-        termId: enrollment.termId,
-      },
-    },
-  });
+  const setting = await client.orm.public.ProgramCohortSettings.where({
+    programId: enrollment.programId,
+    termId: enrollment.termId,
+  }).first();
 
   return {
     creditCeilingHoursSnapshot: setting?.creditCeilingHours ?? null,
@@ -531,25 +516,30 @@ export const latestEnrollmentFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const record = await client.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: enrollmentDisplaySelect,
-    where: { studentId },
-  });
+  const record = await client.orm.public.Enrollment.with(
+    enrollmentDisplayFragment(client)
+  )
+    .where({ studentId })
+    .orderBy((x) => x.enrolledAt.desc())
+    .first();
 
   return record === null
     ? Result.succeed(null)
-    : decodeRowResult(enrollmentRecordSchema, record);
+    : Schema.decodeUnknownResult(enrollmentRecordSchema)(record);
 };
 
 export const ongoingPlacementFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const record = await client.placement.findFirst({
-    select: { id: true, slug: true, status: true },
-    where: { status: { in: [...ongoingPlacementStatuses] }, studentId },
-  });
+  const record = await client.orm.public.Placement.select(
+    "id",
+    "slug",
+    "status"
+  )
+    .where((x) => x.status.in([...ongoingPlacementStatuses]))
+    .where({ studentId })
+    .first();
 
   return record === null
     ? Result.succeed(null)
@@ -567,18 +557,19 @@ export const validPendingOfferCountForBranch = async (
     postingId: bigint;
   }
 ) => {
-  const where: Prisma.OfferWhereInput = {
-    application: { postingId: input.postingId },
-    expiresAt: { gt: input.now },
-    offeredBranchId: input.branchId,
-    status: "pending",
-  };
+  const { excludeOfferId } = input;
 
-  if (input.excludeOfferId !== undefined) {
-    where.id = { not: input.excludeOfferId };
-  }
-
-  return await client.offer.count({ where });
+  return (
+    await client.orm.public.Offer.where((x) =>
+      x.application.some((a) => a.postingId.eq(input.postingId))
+    )
+      .where((x) => x.expiresAt.gt(input.now))
+      .where({ offeredBranchId: input.branchId, status: "pending" })
+      .with((q) =>
+        excludeOfferId !== undefined && q.where((x) => x.id.neq(excludeOfferId))
+      )
+      .aggregate((a) => ({ total: a.count() }))
+  ).total;
 };
 
 const adviserScopeScore = (assignment: {
@@ -599,26 +590,28 @@ export const resolveAdviserIdFor = async (
       ? [{ sectionId: null }]
       : [{ sectionId: null }, { sectionId: enrollment.sectionId }];
 
-  const assignmentRows = await client.adviserAssignment.findMany({
-    orderBy: [{ createdAt: "desc" }],
-    select: {
-      adviserId: true,
-      programId: true,
-      sectionId: true,
-      yearLevel: true,
-    },
-    where: {
-      AND: [
-        { OR: sectionMatches },
-        { OR: [{ programId: null }, { programId: enrollment.programId }] },
-        {
-          OR: [{ yearLevel: null }, { yearLevel: enrollment.yearLevel }],
-        },
-      ],
-      status: "active",
-      termId: enrollment.termId,
-    },
-  });
+  const assignmentRows = await client.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "programId",
+    "sectionId",
+    "yearLevel"
+  )
+    .where((x) =>
+      or(
+        ...sectionMatches.map((match) =>
+          match.sectionId === null ? x.sectionId.isNull() : x.sectionId.eq(match.sectionId)
+        )
+      )
+    )
+    .where((x) =>
+      or(x.programId.isNull(), x.programId.eq(enrollment.programId))
+    )
+    .where((x) =>
+      or(x.yearLevel.isNull(), x.yearLevel.eq(enrollment.yearLevel))
+    )
+    .where({ status: "active", termId: enrollment.termId })
+    .orderBy((x) => x.createdAt.desc())
+    .all();
 
   return Result.map(
     Result.all(

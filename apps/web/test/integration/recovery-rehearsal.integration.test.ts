@@ -14,6 +14,7 @@ import path from "node:path";
 import { authorizeStoredFileDownload } from "@catalyst-v2/core/documents";
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import { createPrismaClient } from "@catalyst-v2/db";
+import { all } from "../orm-client";
 import { ManagedRuntime } from "effect";
 import { describe, it, expect } from "vite-plus/test";
 
@@ -53,8 +54,8 @@ const seed = async (url: string, bytes: Buffer, storageKey: string) => {
 
   try {
     const { institutionId } = await seedAdmin(db);
-    await db.user.createMany({
-      data: ["owner", "other"].map((slug) => ({
+    await db.orm.public.User.createAll(
+      ["owner", "other"].map((slug) => ({
         slug,
         email: `${slug}@test.local`,
         institutionId: BigInt(institutionId),
@@ -63,23 +64,23 @@ const seed = async (url: string, bytes: Buffer, storageKey: string) => {
         surname: "Recovery",
         role: "student" as const,
         status: "active" as const,
-      })),
-    });
-    const owner = await db.user.findUniqueOrThrow({ where: { slug: "owner" } });
-    await db.file.create({
-      data: {
-        slug: "rehearsal",
-        storageKey,
-        uploadedById: owner.id,
-        originalFilename: "proof.txt",
-        mimeType: "text/plain",
-        sizeBytes: BigInt(bytes.length),
-        checksumSha256: digest(bytes),
-        scanStatus: "clean",
-      },
+      }))
+    );
+    const owner = await db.orm.public.User.where({
+      slug: "owner",
+    }).firstOrThrow();
+    await db.orm.public.File.create({
+      slug: "rehearsal",
+      storageKey,
+      uploadedById: owner.id,
+      originalFilename: "proof.txt",
+      mimeType: "text/plain",
+      sizeBytes: BigInt(bytes.length),
+      checksumSha256: digest(bytes),
+      scanStatus: "clean",
     });
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -88,13 +89,13 @@ const verify = async (url: string, object: string, storageKey: string) => {
   const runtime = ManagedRuntime.make(createAppLayer(db));
 
   try {
-    const file = await db.file.findUniqueOrThrow({ where: { storageKey } });
+    const file = await db.orm.public.File.where(all()).firstOrThrow();
     const bytes = readFileSync(object);
     expect(digest(bytes)).toBe(file.checksumSha256);
     expect(BigInt(bytes.length)).toBe(file.sizeBytes);
 
     const access = async (slug: string) => {
-      const user = await db.user.findUniqueOrThrow({ where: { slug } });
+      const user = await db.orm.public.User.where(all()).firstOrThrow();
 
       return await runtime.runPromise(
         authorizeStoredFileDownload({
@@ -116,7 +117,7 @@ const verify = async (url: string, object: string, storageKey: string) => {
     await expect(access("other")).resolves.toBe("not_found");
   } finally {
     await runtime.dispose();
-    await db.$disconnect();
+    await db.close();
   }
 };
 

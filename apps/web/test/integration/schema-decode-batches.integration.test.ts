@@ -34,21 +34,20 @@ const seedStudent = async (
   institutionId: bigint,
   input: { email: string; slug: string; studentCode: string }
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: input.email,
-      givenName: "Sofia",
-      institutionId,
-      name: "Sofia Student",
-      role: "student",
-      slug: input.slug,
-      status: "active",
-      surname: "Student",
-    },
+  const user = await db.orm.public.User.create({
+    email: input.email,
+    givenName: "Sofia",
+    institutionId,
+    name: "Sofia Student",
+    role: "student",
+    slug: input.slug,
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentCode, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: user.id,
   });
 
   return user;
@@ -63,15 +62,13 @@ describe("schema decode batches persistence", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
-      await db.auditLog.create({
-        data: {
-          action: "term.update",
-          actorId: BigInt(actor.userId),
-          actorRole: "admin",
-          entitySlug: "target-term",
-          entityType: "academic_term",
-          newValues: ["broken"],
-        },
+      await db.orm.public.AuditLog.create({
+        action: "term.update",
+        actorId: BigInt(actor.userId),
+        actorRole: "admin",
+        entitySlug: "target-term",
+        entityType: "academic_term",
+        newValues: ["broken"],
       });
 
       const failure = await run(
@@ -109,51 +106,43 @@ describe("schema decode batches persistence", () => {
 
       const actor = studentActorFor(institutionId, student);
 
-      const company = await db.company.create({
-        data: {
-          address: "Cebu City",
-          contactEmail: "hr@external.test",
-          contactPhone: "032-123-4567",
-          industry: "Information Technology",
-          institutionId: institution,
-          registeredName: "External Co",
-          slug: "external-co",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Cebu City",
+        contactEmail: "hr@external.test",
+        contactPhone: "032-123-4567",
+        industry: "Information Technology",
+        institutionId: institution,
+        registeredName: "External Co",
+        slug: "external-co",
+        source: "employer_registered",
+        status: "verified",
       });
 
-      const file = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "acceptance.pdf",
-          sizeBytes: 1024n,
-          slug: "acceptance-file",
-          storageKey: "test/acceptance.pdf",
-          uploadedById: student.id,
-        },
+      const file = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "acceptance.pdf",
+        sizeBytes: 1024n,
+        slug: "acceptance-file",
+        storageKey: "test/acceptance.pdf",
+        uploadedById: student.id,
       });
 
-      const request = await db.externalPlacementRequest.create({
-        data: {
-          companyId: company.id,
-          positionTitle: "OJT Developer",
-          proofOfAcceptanceFileId: file.id,
-          slug: "external-request",
-          status: "submitted",
-          studentId: student.id,
-        },
+      const request = await db.orm.public.ExternalPlacementRequest.create({
+        companyId: company.id,
+        positionTitle: "OJT Developer",
+        proofOfAcceptanceFileId: file.id,
+        slug: "external-request",
+        status: "submitted",
+        studentId: student.id,
       });
 
-      await db.auditLog.create({
-        data: {
-          action: "external.draft.create",
-          actorId: student.id,
-          actorRole: "student",
-          entitySlug: request.slug,
-          entityType: "external_placement_request",
-          newValues: ["broken"],
-        },
+      await db.orm.public.AuditLog.create({
+        action: "external.draft.create",
+        actorId: student.id,
+        actorRole: "student",
+        entitySlug: request.slug,
+        entityType: "external_placement_request",
+        newValues: ["broken"],
       });
 
       const service = createExternalRegistrationService();
@@ -186,66 +175,56 @@ describe("schema decode batches persistence", () => {
 
       const actor = studentActorFor(institutionId, student);
 
-      const term = await db.academicTerm.create({
-        data: {
-          academicYear: "2026-2027",
-          code: "2026-1",
-          endDate: new Date("2026-12-18"),
-          institutionId: institution,
-          name: "2026-2027 First Semester",
-          semester: "first",
-          slug: "2026-1",
-          startDate: new Date("2026-08-16"),
-          status: "active",
-        },
+      const term = await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "2026-1",
+        endDate: "2026-12-18",
+        institutionId: institution,
+        name: "2026-2027 First Semester",
+        semester: "first",
+        slug: "2026-1",
+        startDate: "2026-08-16",
+        status: "active",
       });
 
-      const program = await db.program.create({
-        data: {
-          abbreviation: "BSIT",
-          institutionId: institution,
-          name: "BS Information Technology",
-          ojtStartYear: 3,
-          requiredHoursDefault: 300,
-          slug: "bsit",
-          totalYearLevels: 4,
-        },
+      const program = await db.orm.public.Program.create({
+        abbreviation: "BSIT",
+        institutionId: institution,
+        name: "BS Information Technology",
+        ojtStartYear: 3,
+        requiredHoursDefault: 300,
+        slug: "bsit",
+        totalYearLevels: 4,
       });
 
-      const section = await db.section.create({
-        data: {
-          generatedName: "BSIT 3-A",
-          programId: program.id,
-          sectionIdentifier: "A",
-          slug: "bsit-3a",
-          termId: term.id,
-          yearLevel: 3,
-        },
+      const section = await db.orm.public.Section.create({
+        generatedName: "BSIT 3-A",
+        programId: program.id,
+        sectionIdentifier: "A",
+        slug: "bsit-3a",
+        termId: term.id,
+        yearLevel: 3,
       });
 
-      const company = await db.company.create({
-        data: {
-          address: "Cebu City",
-          contactEmail: "hr@war.test",
-          contactPhone: "032-123-4567",
-          industry: "Information Technology",
-          institutionId: institution,
-          registeredName: "War Co",
-          slug: "war-co",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Cebu City",
+        contactEmail: "hr@war.test",
+        contactPhone: "032-123-4567",
+        industry: "Information Technology",
+        institutionId: institution,
+        registeredName: "War Co",
+        slug: "war-co",
+        source: "employer_registered",
+        status: "verified",
       });
 
-      const enrollment = await db.enrollment.create({
-        data: {
-          programId: program.id,
-          sectionId: section.id,
-          slug: "enrollment-war",
-          studentId: student.id,
-          termId: term.id,
-          yearLevel: 3,
-        },
+      const enrollment = await db.orm.public.Enrollment.create({
+        programId: program.id,
+        sectionId: section.id,
+        slug: "enrollment-war",
+        studentId: student.id,
+        termId: term.id,
+        yearLevel: 3,
       });
 
       const weekStart = startOfWeekDateOnly(manilaDateOnly(new Date()));
@@ -255,44 +234,38 @@ describe("schema decode batches persistence", () => {
         `${addDaysToDateOnly(weekStart, 6)}T00:00:00.000Z`
       );
 
-      const placement = await db.placement.create({
-        data: {
-          companyId: company.id,
-          confirmedAt: weekStartDate,
-          enrollmentId: enrollment.id,
-          officialStartDate: weekStartDate,
-          positionTitle: "OJT Developer",
-          programId: program.id,
-          requiredHoursSnapshot: 300,
-          sectionId: section.id,
-          slug: "placement-war",
-          source: "internal",
-          status: "active",
-          studentId: student.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        companyId: company.id,
+        confirmedAt: weekStartDate,
+        enrollmentId: enrollment.id,
+        officialStartDate: weekStartDate,
+        positionTitle: "OJT Developer",
+        programId: program.id,
+        requiredHoursSnapshot: 300,
+        sectionId: section.id,
+        slug: "placement-war",
+        source: "internal",
+        status: "active",
+        studentId: student.id,
       });
 
-      const report = await db.weeklyReport.create({
-        data: {
-          placementId: placement.id,
-          slug: "war-report-1",
-          status: "submitted",
-          studentId: student.id,
-          summary: "Week summary",
-          weekEndDate,
-          weekStartDate,
-        },
+      const report = await db.orm.public.WeeklyReport.create({
+        placementId: placement.id,
+        slug: "war-report-1",
+        status: "submitted",
+        studentId: student.id,
+        summary: "Week summary",
+        weekEndDate,
+        weekStartDate,
       });
 
-      await db.auditLog.create({
-        data: {
-          action: "weekly_report.submit",
-          actorId: student.id,
-          actorRole: "student",
-          entitySlug: report.slug,
-          entityType: "weekly_report",
-          newValues: ["broken"],
-        },
+      await db.orm.public.AuditLog.create({
+        action: "weekly_report.submit",
+        actorId: student.id,
+        actorRole: "student",
+        entitySlug: report.slug,
+        entityType: "weekly_report",
+        newValues: ["broken"],
       });
 
       const failure = await run(
@@ -329,17 +302,15 @@ describe("schema decode batches persistence", () => {
 
       const actor = studentActorFor(institutionId, student);
 
-      await db.accountCorrectionRequest.create({
-        data: {
-          previousValues: ["broken"],
-          proposedChanges: {},
-          reason: "Fix name",
-          recordVersion: 1,
-          requesterId: student.id,
-          slug: "correction-broken",
-          status: "pending",
-          targetUserId: student.id,
-        },
+      await db.orm.public.AccountCorrectionRequest.create({
+        previousValues: ["broken"],
+        proposedChanges: {},
+        reason: "Fix name",
+        recordVersion: 1,
+        requesterId: student.id,
+        slug: "correction-broken",
+        status: "pending",
+        targetUserId: student.id,
       });
 
       const failure = await run(
@@ -369,12 +340,10 @@ describe("schema decode batches persistence", () => {
 
       const actor = studentActorFor(institutionId, student);
 
-      await db.studentSavedSearch.create({
-        data: {
-          filters: ["broken"],
-          name: "Broken search",
-          studentId: student.id,
-        },
+      await db.orm.public.StudentSavedSearch.create({
+        filters: ["broken"],
+        name: "Broken search",
+        studentId: student.id,
       });
 
       const failure = await run(
@@ -396,14 +365,12 @@ describe("schema decode batches persistence", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
-      await db.auditLog.create({
-        data: {
-          action: "term.update",
-          actorId: BigInt(actor.userId),
-          actorRole: "admin",
-          entityType: "academic_term",
-          newValues: ["broken"],
-        },
+      await db.orm.public.AuditLog.create({
+        action: "term.update",
+        actorId: BigInt(actor.userId),
+        actorRole: "admin",
+        entityType: "academic_term",
+        newValues: ["broken"],
       });
 
       const page = await run(listArchive({ actor, filter: { type: "all" } }));
@@ -423,17 +390,15 @@ describe("schema decode batches persistence", () => {
 
       const actor = studentActorFor(institutionId, student);
 
-      await db.accountCorrectionRequest.create({
-        data: {
-          previousValues: ["broken"],
-          proposedChanges: {},
-          reason: "Fix name",
-          recordVersion: 1,
-          requesterId: student.id,
-          slug: "correction-request-broken",
-          status: "pending",
-          targetUserId: student.id,
-        },
+      await db.orm.public.AccountCorrectionRequest.create({
+        previousValues: ["broken"],
+        proposedChanges: {},
+        reason: "Fix name",
+        recordVersion: 1,
+        requesterId: student.id,
+        slug: "correction-request-broken",
+        status: "pending",
+        targetUserId: student.id,
       });
 
       const failure = await run(

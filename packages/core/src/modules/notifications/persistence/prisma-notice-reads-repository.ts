@@ -1,4 +1,5 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { optionalFilters } from "@prisma/orm-postgres/orm-client";
 import type { NoticeReadsRepositoryContract } from "@core/modules/notifications/application/ports/notice-reads-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { selectNoticePage } from "@core/modules/notifications/domain/notification";
@@ -6,11 +7,14 @@ import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
 import type { Result } from "effect";
 import { Effect } from "effect";
 
-import { jobsByNotification, notificationSelect } from "./notification-queries";
+import {
+  jobsByNotification,
+  notificationQuery,
+  toNotificationRecord,
+} from "./notification-queries";
 import { notificationRowsOf } from "./notification-row-mappers";
 import { asNotificationError } from "./persistence-errors";
 
@@ -27,36 +31,14 @@ const decode = <A>(
   result: Result.Result<A, RowDecodeError>
 ) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
-const notificationWhereFor = (input: {
-  unreadOnly?: boolean;
-  userId?: string | null;
-}) => {
-  const where: Prisma.NotificationWhereInput = {};
-
-  if (input.unreadOnly === true) {
-    where.isRead = false;
-  }
-
-  if (
-    input.userId !== null &&
-    input.userId !== undefined &&
-    input.userId !== ""
-  ) {
-    where.recipientId = toBigIntId(input.userId) ?? -1n;
-  }
-
-  return where;
-};
-
 const failedCountImpl = (db: DatabaseClient) =>
   Effect.gen(function* failedCountEffect() {
     const records = yield* dbCall(
       "count_failed_notices",
       async () =>
-        await db.notification.findMany({
-          select: notificationSelect,
-          take: 1000,
-        })
+        (await notificationQuery(db).limit(1000).all()).map(
+          toNotificationRecord
+        )
     );
 
     const jobs = yield* dbCall(
@@ -86,15 +68,22 @@ const listNotificationsImpl = (
   }
 ) =>
   Effect.gen(function* listNotificationsEffect() {
+    const unreadOnly = input.unreadOnly === true ? false : undefined;
+    const recipientId =
+      input.userId !== null &&
+      input.userId !== undefined &&
+      input.userId !== ""
+        ? (toBigIntId(input.userId) ?? -1n)
+        : undefined;
+
     const records = yield* dbCall(
       "read_notices",
       async () =>
-        await db.notification.findMany({
-          orderBy: { createdAt: "desc" },
-          select: notificationSelect,
-          take: 1000,
-          where: notificationWhereFor(input),
-        })
+        (await notificationQuery(db)
+          .orderBy((notification) => notification.createdAt.desc())
+          .limit(1000)
+          .with(optionalFilters({ isRead: unreadOnly, recipientId }))
+          .all()).map(toNotificationRecord)
     );
 
     const jobs = yield* dbCall(
@@ -127,12 +116,10 @@ const markAllReadImpl = (
         return 0;
       }
 
-      const result = await db.notification.updateMany({
-        data: { isRead: true, readAt: input.now },
-        where: { isRead: false, recipientId },
-      });
-
-      return result.count;
+      return await db.orm.public.Notification.where({
+        isRead: false,
+        recipientId,
+      }).updateAndCount({ isRead: true, readAt: input.now });
     },
   });
 
@@ -146,9 +133,12 @@ const unreadCountImpl = (db: DatabaseClient, input: { userId: string }) =>
         return 0;
       }
 
-      return await db.notification.count({
-        where: { isRead: false, recipientId },
-      });
+      const result = await db.orm.public.Notification.where({
+        isRead: false,
+        recipientId,
+      }).aggregate((aggregate) => ({ total: aggregate.count() }));
+
+      return result.total;
     },
   });
 

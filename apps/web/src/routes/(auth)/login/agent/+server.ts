@@ -62,15 +62,12 @@ const accountAlias = (value: string) => {
 
 const resolveAccount = async (account: string) => {
   const normalized = account.trim().toLowerCase();
-  const users = await db.user.findMany({
-    select: { email: true, emailVerified: true, id: true, role: true, slug: true },
-    where: {
-      archivedAt: null,
-      slug: { in: DEV_ACCOUNT_ORDER.map((entry) => entry.slug) },
-      status: "active"
-    }
-  });
-  const bySlug = new Map(users.map((user) => [user.slug, user]));
+  const users = await db.orm.public.User
+    .select("email", "emailVerified", "id", "role", "slug")
+    .where({ archivedAt: null, status: "active" })
+    .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
+    .all();
+  const bySlug = new Map(users.map((user) => [String(user.slug), user]));
 
   for (const entry of DEV_ACCOUNT_ORDER) {
     const user = bySlug.get(entry.slug);
@@ -156,9 +153,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
   const created = await settle(
     async () =>
-      await db.session.create({
-        data: { expiresAt, token, userId: target.id }
-      })
+      await db.orm.public.Session.create({ expiresAt, token, userId: target.id })
   );
 
   if (!created.ok) {

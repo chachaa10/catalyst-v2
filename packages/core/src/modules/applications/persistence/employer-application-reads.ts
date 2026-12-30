@@ -6,7 +6,8 @@ import type {
 import { employerAccessRevoked } from "@core/modules/applications/domain/application-policy";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { Result } from "effect";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { Result, Schema } from "effect";
 
 import {
   attemptSummaryFor,
@@ -55,22 +56,18 @@ export const attemptContextFor = async (
     } satisfies AttemptContext);
   }
 
-  const rows = await db.application.findMany({
-    orderBy: [{ appliedAt: "asc" }, { id: "asc" }],
-    select: {
-      appliedAt: true,
-      decidedAt: true,
-      id: true,
-      rejectionReason: true,
-      slug: true,
-      status: true,
-      withdrawalReason: true,
-    },
-    where: {
-      postingId,
-      studentId: record.studentId,
-    },
-  });
+  const rows = await db.orm.public.Application.select(
+    "appliedAt",
+    "decidedAt",
+    "id",
+    "rejectionReason",
+    "slug",
+    "status",
+    "withdrawalReason"
+  )
+    .where({ postingId, studentId: record.studentId })
+    .orderBy([(x) => x.appliedAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const decoded = Result.all(
     rows.map((row) => decodeRowResult(attemptSummaryRowSchema, row))
@@ -90,18 +87,6 @@ export const attemptContextFor = async (
       .map((row, rowIndex) => attemptSummaryFor(row, rowIndex + 1)),
   } satisfies AttemptContext);
 };
-
-const auditSelect = {
-  action: true,
-  actor: { select: { name: true } },
-  actorId: true,
-  actorRole: true,
-  createdAt: true,
-  entitySlug: true,
-  id: true,
-  newValues: true,
-  reason: true,
-} as const;
 
 const compareAuditOrder = (left: AuditWithActor, right: AuditWithActor) => {
   const time = left.createdAt.getTime() - right.createdAt.getTime();
@@ -139,22 +124,33 @@ export const applicationTimelineFor = async (
 ) => {
   const offerSlugs = record.offers.map((offer) => offer.slug);
 
-  const audits = await db.auditLog.findMany({
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: auditSelect,
-    where: {
-      OR: [
-        { entitySlug: record.slug, entityType: "application" },
-        { entityId: record.id, entityType: "application" },
+  const audits = await db.orm.public.AuditLog.select(
+    "action",
+    "actorId",
+    "actorRole",
+    "createdAt",
+    "entitySlug",
+    "id",
+    "newValues",
+    "reason"
+  )
+    .include("actor", (actor) => actor.select("name"))
+    .where((x) =>
+      or(
+        and(
+          x.entityType.eq("application"),
+          or(x.entitySlug.eq(record.slug), x.entityId.eq(record.id))
+        ),
         ...(offerSlugs.length === 0
           ? []
-          : [{ entitySlug: { in: offerSlugs }, entityType: "offer" }]),
-      ],
-    },
-  });
+          : [and(x.entityType.eq("offer"), x.entitySlug.in(offerSlugs))])
+      )
+    )
+    .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const decoded = Result.all(
-    audits.map((row) => decodeRowResult(auditWithActorSchema, row))
+    audits.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
   );
 
   if (Result.isFailure(decoded)) {

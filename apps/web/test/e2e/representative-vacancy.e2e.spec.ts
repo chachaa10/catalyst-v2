@@ -27,41 +27,35 @@ const createRepresentative = async (
   const password = "RoleEmployer1234!";
 
   try {
-    const user = await db.user.create({
-      data: {
-        archivedAt: null,
-        banned: false,
-        birthday: new Date("1990-04-05"),
-        email,
-        emailVerified: true,
-        gender: "Female",
-        givenName: key,
-        institutionId: seeded.institution.id,
-        mustChangePassword: false,
-        name,
-        phoneNumber: "09171234567",
-        role: "company_representative",
-        slug,
-        status: "active",
-        surname: "Representative",
-        termsPolicyId: seeded.termsPolicy.id,
-      },
+    const user = await db.orm.public.User.create({
+      archivedAt: null,
+      banned: false,
+      birthday: "1990-04-05",
+      email,
+      emailVerified: true,
+      gender: "Female",
+      givenName: key,
+      institutionId: seeded.institution.id,
+      mustChangePassword: false,
+      name,
+      phoneNumber: "09171234567",
+      role: "company_representative",
+      slug,
+      status: "active",
+      surname: "Representative",
+      termsPolicyId: seeded.termsPolicy.id,
     });
 
-    await db.account.create({
-      data: {
-        accountId: String(user.id),
-        password: await hashPassword(password),
-        providerId: "credential",
-        userId: user.id,
-      },
+    await db.orm.public.Account.create({
+      accountId: String(user.id),
+      password: await hashPassword(password),
+      providerId: "credential",
+      userId: user.id,
     });
-    await db.policyAcceptance.create({
-      data: {
-        privacyPolicyId: seeded.privacyPolicy.id,
-        termsPolicyId: seeded.termsPolicy.id,
-        userId: user.id,
-      },
+    await db.orm.public.PolicyAcceptance.create({
+      privacyPolicyId: seeded.privacyPolicy.id,
+      termsPolicyId: seeded.termsPolicy.id,
+      userId: user.id,
     });
 
     return {
@@ -75,7 +69,7 @@ const createRepresentative = async (
       user,
     };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -101,33 +95,29 @@ test("auditor vacancy creates a vacancy that a successor can claim and restore",
   const companySlug = `vacancy-host-${tag}`;
   const db = createPrisma(url);
 
-  const host = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: outgoing.credentials.email,
-      contactPhone: "12345",
-      employerUserId: outgoing.user.id,
-      industry: "Retail",
-      institutionId: seeded.institution.id,
-      registeredName: hostName,
-      slug: companySlug,
-      source: "employer_registered",
-      status: "verified",
-    },
+  const host = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: outgoing.credentials.email,
+    contactPhone: "12345",
+    employerUserId: outgoing.user.id,
+    industry: "Retail",
+    institutionId: seeded.institution.id,
+    registeredName: hostName,
+    slug: companySlug,
+    source: "employer_registered",
+    status: "verified",
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: host.id,
-      email: outgoing.credentials.email,
-      fullName: outgoing.user.name,
-      isAuthorizedRepresentative: true,
-      slug: `vacancy-outgoing-${tag}`,
-      status: "active",
-      userId: outgoing.user.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: host.id,
+    email: outgoing.credentials.email,
+    fullName: outgoing.user.name,
+    isAuthorizedRepresentative: true,
+    slug: `vacancy-outgoing-${tag}`,
+    status: "active",
+    userId: outgoing.user.id,
   });
-  await db.$disconnect();
+  await db.close();
 
   const auditorPage = await browser.newPage();
   auditorPage.setDefaultTimeout(30_000);
@@ -196,22 +186,20 @@ test("auditor vacancy creates a vacancy that a successor can claim and restore",
 
   const verifyDb = createPrisma(url);
 
-  const company = await verifyDb.company.findUniqueOrThrow({
-    where: { id: host.id },
-  });
+  const company = await verifyDb.orm.public.Company.where({
+    id: host.id,
+  }).firstOrThrow();
 
-  const activeRep = await verifyDb.companyRepresentative.findFirstOrThrow({
-    where: {
-      companyId: host.id,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId: incoming.user.id,
-    },
-  });
+  const activeRep = await verifyDb.orm.public.CompanyRepresentative.where({
+    companyId: host.id,
+    isAuthorizedRepresentative: true,
+    status: "active",
+    userId: incoming.user.id,
+  }).firstOrThrow();
 
-  const oldAccount = await verifyDb.user.findUniqueOrThrow({
-    where: { id: outgoing.user.id },
-  });
+  const oldAccount = await verifyDb.orm.public.User.where({
+    id: outgoing.user.id,
+  }).firstOrThrow();
 
   expect(company.employerUserId).toBe(incoming.user.id);
   expect(company.vacantAt).toBeNull();
@@ -220,5 +208,5 @@ test("auditor vacancy creates a vacancy that a successor can claim and restore",
   expect(activeRep.userId).toBe(incoming.user.id);
   expect(oldAccount.status).toBe("deactivated");
   expect(oldAccount.banned).toBeTruthy();
-  await verifyDb.$disconnect();
+  await verifyDb.close();
 });

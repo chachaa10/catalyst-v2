@@ -1,5 +1,7 @@
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, DatabaseClient } from "@catalyst-v2/db";
+import type { ResultType } from "@prisma/orm-postgres/components/runtime";
+import { and } from "@prisma/orm-postgres/orm-client";
+import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import type { RecordsPlacementRepository } from "@core/modules/placements/application/ports/records-placement-repository";
 import type {
   RequirementDeadlineFact,
@@ -32,9 +34,26 @@ const ongoingStatuses = [
 
 const terminalStatuses = ["completed", "cancelled", "terminated"] as const;
 
-const dateKeyOf = (value: Date) => value.toISOString().slice(0, 10);
+const requireRelation = <T>(value: T | null): T => {
+  if (value === null) {
+    throw placementNotFoundError("placement");
+  }
 
-const nullableDateKeyOf = (value: Date | null | undefined) =>
+  return value;
+};
+
+const parseDate = (value: string | Date | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date ? value : new Date(`${value}T00:00:00.000Z`);
+};
+
+const dateKeyOf = (value: string | Date) =>
+  value instanceof Date ? value.toISOString().slice(0, 10) : value.slice(0, 10);
+
+const nullableDateKeyOf = (value: string | Date | null | undefined) =>
   value === null || value === undefined ? null : dateKeyOf(value);
 
 const isoOf = (value: Date | null | undefined) =>
@@ -60,67 +79,80 @@ const dbResultCall = <A>(
     return yield* decode(reason, result);
   });
 
-const placementSelect = {
-  adviser: { select: { name: true } },
-  carryOverMinutes: true,
-  company: { select: { registeredName: true } },
-  completedAt: true,
-  confirmedAt: true,
-  deployedAt: true,
-  documentSubmissions: {
-    orderBy: { createdAt: "desc" as const },
-    select: {
-      documentSubmissionVersions: {
-        orderBy: { versionNo: "desc" as const },
-        select: { versionNo: true },
-        take: 1,
-      },
-      reviewFeedback: true,
-      reviewedAt: true,
-      status: true,
-      submittedAt: true,
-    },
-    take: 1,
-    where: { requirement: { slug: { startsWith: "clearance-folder" } } },
-  },
-  endedAt: true,
-  endReason: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  positionTitle: true,
-  program: { select: { abbreviation: true, name: true } },
-  requiredHoursSnapshot: true,
-  schedule: true,
-  section: { select: { generatedName: true } },
-  slug: true,
-  source: true,
-  status: true,
-  supervisorContact: true,
-  supervisorName: true,
-  timeRecords: {
-    select: { renderedMinutes: true, status: true },
-  },
-  workArrangement: true,
-  workLocation: true,
-} as const;
+const placementQuery = (client: DatabaseClient) =>
+  client.orm.public.Placement
+    .select(
+      "carryOverMinutes",
+      "completedAt",
+      "confirmedAt",
+      "deployedAt",
+      "endedAt",
+      "endReason",
+      "officialCompletionDate",
+      "officialStartDate",
+      "positionTitle",
+      "requiredHoursSnapshot",
+      "schedule",
+      "slug",
+      "source",
+      "status",
+      "supervisorContact",
+      "supervisorName",
+      "workArrangement",
+      "workLocation"
+    )
+    .include("adviser", (user) => user.select("name"))
+    .include("company", (company) => company.select("registeredName"))
+    .include("program", (program) =>
+      program.select("abbreviation", "name")
+    )
+    .include("section", (section) => section.select("generatedName"))
+    .include("timeRecords", (timeRecord) =>
+      timeRecord.select("renderedMinutes", "status")
+    )
+    .include("documentSubmissions", (submission) =>
+      submission
+        .orderBy((s) => s.createdAt.desc())
+        .limit(1)
+        .where((s) =>
+          s.requirement.some((requirement) =>
+            requirement.slug.like("clearance-folder%")
+          )
+        )
+        .select("reviewFeedback", "reviewedAt", "status", "submittedAt")
+        .include("documentSubmissionVersions", (version) =>
+          version.orderBy((v) => v.versionNo.desc()).limit(1).select("versionNo")
+        )
+    );
 
-type PlacementRecord = Prisma.PlacementGetPayload<{
-  select: typeof placementSelect;
-}>;
+type PlacementRecord = ResultType<ReturnType<typeof placementQuery>>;
 
 const findCurrentPlacement = async (db: Database, studentId: bigint) =>
-  (await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementSelect,
-    where: { status: { in: [...ongoingStatuses] }, studentId },
-  })) ??
-  (await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementSelect,
-    where: { status: { in: [...terminalStatuses] }, studentId },
-  }));
+  (await placementQuery(db)
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .where((placement) =>
+      and(
+        placement.status.in([...ongoingStatuses]),
+        placement.studentId.eq(studentId)
+      )
+    )
+    .first()) ??
+  (await placementQuery(db)
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .where((placement) =>
+      and(
+        placement.status.in([...terminalStatuses]),
+        placement.studentId.eq(studentId)
+      )
+    )
+    .first());
 
-const hoursOf = (record: PlacementRecord) => {
+const hoursOf = (record: {
+  timeRecords: readonly {
+    renderedMinutes: number | null;
+    status: string;
+  }[];
+}) => {
   let approvedMinutes = 0;
   let pendingMinutes = 0;
 
@@ -139,7 +171,13 @@ const hoursOf = (record: PlacementRecord) => {
 
 const factsOf = (recordInput: PlacementRecord) =>
   Result.map(
-    decodeRowResult(recordsPlacementRecordSchema, recordInput),
+    decodeRowResult(recordsPlacementRecordSchema, {
+      ...recordInput,
+      company: requireRelation(recordInput.company),
+      officialCompletionDate: parseDate(recordInput.officialCompletionDate),
+      officialStartDate: parseDate(recordInput.officialStartDate),
+      program: requireRelation(recordInput.program),
+    }),
     (record) => {
       const [submission] = record.documentSubmissions;
       const hours = hoursOf(record);
@@ -187,33 +225,48 @@ const factsOf = (recordInput: PlacementRecord) =>
     }
   );
 
-const schedulePlacementSelect = {
-  company: { select: { registeredName: true } },
-  id: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  slug: true,
-} as const;
+const schedulePlacementQuery = (client: DatabaseClient) =>
+  client.orm.public.Placement
+    .select(
+      "id",
+      "officialCompletionDate",
+      "officialStartDate",
+      "slug"
+    )
+    .include("company", (company) => company.select("registeredName"));
 
-type SchedulePlacementRecord = Prisma.PlacementGetPayload<{
-  select: typeof schedulePlacementSelect;
-}>;
+type SchedulePlacementRecord = ResultType<
+  ReturnType<typeof schedulePlacementQuery>
+>;
 
 const findSchedulePlacement = async (db: Database, studentId: bigint) =>
-  (await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: schedulePlacementSelect,
-    where: { status: { in: [...ongoingStatuses] }, studentId },
-  })) ??
-  (await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: schedulePlacementSelect,
-    where: { status: { in: [...terminalStatuses] }, studentId },
-  }));
+  (await schedulePlacementQuery(db)
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .where((placement) =>
+      and(
+        placement.status.in([...ongoingStatuses]),
+        placement.studentId.eq(studentId)
+      )
+    )
+    .first()) ??
+  (await schedulePlacementQuery(db)
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .where((placement) =>
+      and(
+        placement.status.in([...terminalStatuses]),
+        placement.studentId.eq(studentId)
+      )
+    )
+    .first());
 
 const placementSummaryOf = (recordInput: SchedulePlacementRecord) =>
   Result.map(
-    decodeRowResult(recordsSchedulePlacementSchema, recordInput),
+    decodeRowResult(recordsSchedulePlacementSchema, {
+      ...recordInput,
+      company: requireRelation(recordInput.company),
+      officialCompletionDate: parseDate(recordInput.officialCompletionDate),
+      officialStartDate: parseDate(recordInput.officialStartDate),
+    }),
     (record) => ({
       companyName: record.company.registeredName,
       officialCompletionDate: nullableDateKeyOf(record.officialCompletionDate),
@@ -222,23 +275,25 @@ const placementSummaryOf = (recordInput: SchedulePlacementRecord) =>
     })
   );
 
-const requirementSelect = {
-  deadline: true,
-  name: true,
-  scopeProgramId: true,
-  scopeSectionId: true,
-  scopeTermId: true,
-  scopeYearLevel: true,
-  slug: true,
-  stage: true,
-} as const;
-
-type RequirementRecord = Prisma.RequirementGetPayload<{
-  select: typeof requirementSelect;
-}>;
+const requirementQuery = (client: DatabaseClient) =>
+  client.orm.public.Requirement.select(
+    "deadline",
+    "name",
+    "scopeProgramId",
+    "scopeSectionId",
+    "scopeTermId",
+    "scopeYearLevel",
+    "slug",
+    "stage"
+  );
 
 const matchesRequirementScope = (
-  record: RequirementRecord,
+  record: {
+    scopeProgramId: bigint | null;
+    scopeSectionId: bigint | null;
+    scopeTermId: bigint | null;
+    scopeYearLevel: number | null;
+  },
   enrollment: {
     programId: bigint;
     sectionId: bigint | null;
@@ -263,15 +318,10 @@ const requirementDeadlinesFor: (
   db: Database,
   studentId: bigint
 ) => {
-  const enrollmentRows = await db.enrollment.findMany({
-    select: {
-      programId: true,
-      sectionId: true,
-      termId: true,
-      yearLevel: true,
-    },
-    where: { status: "enrolled", studentId },
-  });
+  const enrollmentRows = await db.orm.public.Enrollment
+    .select("programId", "sectionId", "termId", "yearLevel")
+    .where({ status: "enrolled", studentId })
+    .all();
 
   const enrollmentsResult = Result.all(
     enrollmentRows.map((row) => decodeRowResult(enrollmentMatchRowSchema, row))
@@ -287,16 +337,24 @@ const requirementDeadlinesFor: (
     return Result.succeed<RequirementDeadlineFact[]>([]);
   }
 
-  const requirementRows = await db.requirement.findMany({
-    orderBy: { deadline: "asc" },
-    select: requirementSelect,
-    where: { deadline: { not: null }, isCurrent: true, status: "active" },
-  });
+  const requirementRows = await requirementQuery(db)
+    .orderBy((requirement) => requirement.deadline.asc())
+    .where((requirement) =>
+      and(
+        requirement.deadline.isNotNull(),
+        requirement.isCurrent.eq(true),
+        requirement.status.eq("active")
+      )
+    )
+    .all();
 
   return Result.map(
     Result.all(
       requirementRows.map((row) =>
-        decodeRowResult(requirementRecordSchema, row)
+        decodeRowResult(requirementRecordSchema, {
+          ...row,
+          deadline: parseDate(row.deadline),
+        })
       )
     ),
     (records) =>
@@ -332,21 +390,20 @@ const weeklyReportsFor: (
   db: Database,
   placementId: bigint
 ) => {
-  const reportRows = await db.weeklyReport.findMany({
-    orderBy: { weekEndDate: "asc" },
-    select: {
-      slug: true,
-      status: true,
-      weekEndDate: true,
-      weekStartDate: true,
-    },
-    where: { placementId },
-  });
+  const reportRows = await db.orm.public.WeeklyReport
+    .select("slug", "status", "weekEndDate", "weekStartDate")
+    .orderBy((report) => report.weekEndDate.asc())
+    .where({ placementId })
+    .all();
 
   return Result.map(
     Result.all(
       reportRows.map((row) =>
-        decodeRowResult(weeklyReportSummaryRowSchema, row)
+        decodeRowResult(weeklyReportSummaryRowSchema, {
+          ...row,
+          weekEndDate: requireRelation(parseDate(row.weekEndDate)),
+          weekStartDate: requireRelation(parseDate(row.weekStartDate)),
+        })
       )
     ),
     (records) =>

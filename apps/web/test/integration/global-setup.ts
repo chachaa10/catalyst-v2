@@ -45,13 +45,27 @@ const dropDatabases = (base: string, created: string[]) => {
 const migrate = (base: string, template: string) => {
   const templateUrl = urlForDatabase(base, template);
 
-  execFileSync("bunx", ["prisma", "migrate", "deploy"], {
+  const dbEnv = {
+    ...process.env,
+    DATABASE_URL: templateUrl,
+    DATABASE_URL_UNPOOLED: templateUrl,
+  };
+
+  execFileSync("bun", ["scripts/apply-pre-baseline.ts"], {
     cwd: path.join(repositoryRoot, "packages/db"),
-    env: {
-      ...process.env,
-      DATABASE_URL: templateUrl,
-      DATABASE_URL_UNPOOLED: templateUrl,
-    },
+    env: dbEnv,
+    stdio: "inherit",
+  });
+
+  execFileSync("bunx", ["prisma", "db", "migrate"], {
+    cwd: path.join(repositoryRoot, "packages/db"),
+    env: dbEnv,
+    stdio: "inherit",
+  });
+
+  execFileSync("bun", ["scripts/apply-hand-sql.ts"], {
+    cwd: path.join(repositoryRoot, "packages/db"),
+    env: dbEnv,
     stdio: "inherit",
   });
 };

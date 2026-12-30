@@ -27,41 +27,35 @@ const createRepresentative = async (
   const password = "RoleEmployer1234!";
 
   try {
-    const user = await db.user.create({
-      data: {
-        archivedAt: null,
-        banned: false,
-        birthday: new Date("1990-04-05"),
-        email,
-        emailVerified: true,
-        gender: "Female",
-        givenName: key,
-        institutionId: seeded.institution.id,
-        mustChangePassword: false,
-        name,
-        phoneNumber: "09171234567",
-        role: "company_representative",
-        slug,
-        status: "active",
-        surname: "Representative",
-        termsPolicyId: seeded.termsPolicy.id,
-      },
+    const user = await db.orm.public.User.create({
+      archivedAt: null,
+      banned: false,
+      birthday: "1990-04-05",
+      email,
+      emailVerified: true,
+      gender: "Female",
+      givenName: key,
+      institutionId: seeded.institution.id,
+      mustChangePassword: false,
+      name,
+      phoneNumber: "09171234567",
+      role: "company_representative",
+      slug,
+      status: "active",
+      surname: "Representative",
+      termsPolicyId: seeded.termsPolicy.id,
     });
 
-    await db.account.create({
-      data: {
-        accountId: String(user.id),
-        password: await hashPassword(password),
-        providerId: "credential",
-        userId: user.id,
-      },
+    await db.orm.public.Account.create({
+      accountId: String(user.id),
+      password: await hashPassword(password),
+      providerId: "credential",
+      userId: user.id,
     });
-    await db.policyAcceptance.create({
-      data: {
-        privacyPolicyId: seeded.privacyPolicy.id,
-        termsPolicyId: seeded.termsPolicy.id,
-        userId: user.id,
-      },
+    await db.orm.public.PolicyAcceptance.create({
+      privacyPolicyId: seeded.privacyPolicy.id,
+      termsPolicyId: seeded.termsPolicy.id,
+      userId: user.id,
     });
 
     return {
@@ -75,7 +69,7 @@ const createRepresentative = async (
       user,
     };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -101,20 +95,18 @@ test("representative claims a verified host with authority evidence alone", asyn
   const tag = uniqueTag();
   const hostName = `Larch Trading ${tag}`;
   const db = createPrisma(url);
-  await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: `host@authority-${tag}.test`,
-      contactPhone: "12345",
-      industry: "Retail",
-      institutionId: seeded.institution.id,
-      registeredName: hostName,
-      slug: `authority-host-${tag}`,
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: `host@authority-${tag}.test`,
+    contactPhone: "12345",
+    industry: "Retail",
+    institutionId: seeded.institution.id,
+    registeredName: hostName,
+    slug: `authority-host-${tag}`,
+    source: "employer_registered",
+    status: "verified",
   });
-  await db.$disconnect();
+  await db.close();
 
   const page = await browser.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -168,60 +160,52 @@ test("replacement keeps outgoing access until approval and transfers protected c
   const hostName = `Replacement Host ${tag}`;
   const db = createPrisma(url);
 
-  const host = await db.company.create({
-    data: {
-      address: "Old Address",
-      contactEmail: `host@replacement-${tag}.test`,
-      contactPhone: "12345",
-      employerUserId: outgoing.user.id,
-      industry: "Retail",
-      institutionId: seeded.institution.id,
-      registeredName: hostName,
-      slug: `replacement-host-${tag}`,
-      source: "employer_registered",
-      status: "verified",
-    },
+  const host = await db.orm.public.Company.create({
+    address: "Old Address",
+    contactEmail: `host@replacement-${tag}.test`,
+    contactPhone: "12345",
+    employerUserId: outgoing.user.id,
+    industry: "Retail",
+    institutionId: seeded.institution.id,
+    registeredName: hostName,
+    slug: `replacement-host-${tag}`,
+    source: "employer_registered",
+    status: "verified",
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: host.id,
-      email: outgoing.credentials.email,
-      fullName: outgoing.user.name,
-      isAuthorizedRepresentative: true,
-      slug: `outgoing-rep-${tag}`,
-      status: "active",
-      userId: outgoing.user.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: host.id,
+    email: outgoing.credentials.email,
+    fullName: outgoing.user.name,
+    isAuthorizedRepresentative: true,
+    slug: `outgoing-rep-${tag}`,
+    status: "active",
+    userId: outgoing.user.id,
   });
 
-  const draft = await db.company.create({
-    data: {
-      address: "Draft Address",
-      contactEmail: `draft@draft-${tag}.test`,
-      contactPhone: "12345",
-      employerUserId: incoming.user.id,
-      industry: "Retail",
-      institutionId: seeded.institution.id,
-      registeredName: `Private Draft ${tag}`,
-      slug: `private-draft-${tag}`,
-      source: "employer_registered",
-      status: "draft",
-    },
+  const draft = await db.orm.public.Company.create({
+    address: "Draft Address",
+    contactEmail: `draft@draft-${tag}.test`,
+    contactPhone: "12345",
+    employerUserId: incoming.user.id,
+    industry: "Retail",
+    institutionId: seeded.institution.id,
+    registeredName: `Private Draft ${tag}`,
+    slug: `private-draft-${tag}`,
+    source: "employer_registered",
+    status: "draft",
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: draft.id,
-      email: incoming.credentials.email,
-      fullName: incoming.user.name,
-      isAuthorizedRepresentative: false,
-      slug: `draft-rep-${tag}`,
-      status: "active",
-      userId: incoming.user.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: draft.id,
+    email: incoming.credentials.email,
+    fullName: incoming.user.name,
+    isAuthorizedRepresentative: false,
+    slug: `draft-rep-${tag}`,
+    status: "active",
+    userId: incoming.user.id,
   });
-  await db.$disconnect();
+  await db.close();
 
   const outgoingPage = await browser.newPage();
   const incomingPage = await browser.newPage();
@@ -339,20 +323,18 @@ test("student proposes a correction for an unrepresented host through Auditor re
   const tag = uniqueTag();
   const hostName = `Student Correction Host ${tag}`;
   const db = createPrisma(url);
-  await db.company.create({
-    data: {
-      address: "10 Old Road",
-      contactEmail: `host@correction-${tag}.test`,
-      contactPhone: "12345",
-      industry: "Retail",
-      institutionId: seeded.institution.id,
-      registeredName: hostName,
-      slug: `student-correction-host-${tag}`,
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.Company.create({
+    address: "10 Old Road",
+    contactEmail: `host@correction-${tag}.test`,
+    contactPhone: "12345",
+    industry: "Retail",
+    institutionId: seeded.institution.id,
+    registeredName: hostName,
+    slug: `student-correction-host-${tag}`,
+    source: "employer_registered",
+    status: "verified",
   });
-  await db.$disconnect();
+  await db.close();
 
   const page = await browser.newPage();
   await page.setViewportSize({ width: 390, height: 844 });

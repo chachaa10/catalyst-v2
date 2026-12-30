@@ -1,4 +1,5 @@
 import { createPrismaClient } from "@catalyst-v2/db";
+import { all } from "../orm-client";
 
 import { guardE2eDatabase } from "./env";
 
@@ -15,17 +16,17 @@ export const seedAdminGovernanceFixture = async (databaseUrl: string) => {
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const institution = await db.institution.findUniqueOrThrow({
-      where: { slug: "main" },
-    });
+    const institution = await db.orm.public.Institution.where({
+      slug: "main",
+    }).firstOrThrow();
 
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-    });
+    const admin = await db.orm.public.User.where({
+      slug: "e2e-admin",
+    }).firstOrThrow();
 
-    const program = await db.program.findUniqueOrThrow({
-      where: { slug: "bsce" },
-    });
+    const program = await db.orm.public.Program.where({
+      slug: "bsce",
+    }).firstOrThrow();
 
     const termFields = {
       academicYear: "2051-2052",
@@ -34,19 +35,19 @@ export const seedAdminGovernanceFixture = async (databaseUrl: string) => {
       archivedById: admin.id,
       code: GOV_TERM_CODE,
       createdById: admin.id,
-      endDate: new Date("2051-12-18T00:00:00.000Z"),
+      endDate: "2051-12-18",
       institutionId: institution.id,
       name: GOV_TERM_NAME,
       semester: "first" as const,
-      startDate: new Date("2051-08-17T00:00:00.000Z"),
+      startDate: "2051-08-17",
       status: "upcoming" as const,
       updatedById: admin.id,
     };
 
-    const term = await db.academicTerm.upsert({
-      where: { slug: GOV_TERM_SLUG },
+    const term = await db.orm.public.AcademicTerm.upsert({
       create: { slug: GOV_TERM_SLUG, ...termFields },
       update: termFields,
+      conflictOn: ["slug"],
     });
 
     const sectionNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -69,17 +70,17 @@ export const seedAdminGovernanceFixture = async (databaseUrl: string) => {
           yearLevel: 3,
         };
 
-        await db.section.upsert({
-          where: { slug: `gov-archived-section-${padded}` },
+        await db.orm.public.Section.upsert({
           create: { slug: `gov-archived-section-${padded}`, ...fields },
           update: fields,
+          conflictOn: ["slug"],
         });
       })
     );
 
     return { adminId: String(admin.id), term };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -92,22 +93,21 @@ export const withHealthAlert = async (
   });
 
   const settingKey = "health.open_incidents";
-  const previous = await db.systemSetting.findUnique({ where: { settingKey } });
+  const previous = await db.orm.public.SystemSetting.where(all()).first();
 
   try {
-    await db.systemSetting.upsert({
-      where: { settingKey },
+    await db.orm.public.SystemSetting.upsert({
       create: { settingKey, settingValue: ["backup"] },
       update: { settingValue: ["backup"] },
+      conflictOn: ["settingKey"],
     });
     await check();
   } finally {
     await (Array.isArray(previous?.settingValue)
-      ? db.systemSetting.update({
-          where: { settingKey },
-          data: { settingValue: previous.settingValue },
+      ? db.orm.public.SystemSetting.where(all()).updateFirst({
+          settingValue: previous.settingValue,
         })
-      : db.systemSetting.deleteMany({ where: { settingKey } }));
-    await db.$disconnect();
+      : db.orm.public.SystemSetting.where(all()).deleteAll());
+    await db.close();
   }
 };

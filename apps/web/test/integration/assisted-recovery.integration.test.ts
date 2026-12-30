@@ -3,6 +3,7 @@ import {
   issueRecovery,
   replaceRecoveryPassword,
 } from "@catalyst-v2/core/identity";
+import { all } from "../orm-client";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
@@ -42,15 +43,12 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Recovery", password: initialPassword },
       });
-      await db.user.update({
-        where: { email },
-        data: {
-          status: "active",
-          emailVerified: true,
-          twoFactorEnabled: true,
-          role: "adviser",
-          institutionId: BigInt(institutionId),
-        },
+      await db.orm.public.User.where(all()).updateFirst({
+        status: "active",
+        emailVerified: true,
+        twoFactorEnabled: true,
+        role: "adviser",
+        institutionId: BigInt(institutionId),
       });
 
       const challenge = await auth.api.signInEmail({
@@ -176,29 +174,23 @@ describe("assisted recovery", () => {
       await auth.api.signUpEmail({
         body: { email, name: "Adviser Test", password: "Original1!" },
       });
-      await db.user.update({
-        where: { email },
-        data: {
-          status: "active",
-          emailVerified: true,
-          role: "adviser",
-          institutionId: BigInt(institutionId),
-        },
+      await db.orm.public.User.where(all()).updateFirst({
+        status: "active",
+        emailVerified: true,
+        role: "adviser",
+        institutionId: BigInt(institutionId),
       });
       const recovery = await run(issueRecovery({ actor, email }));
       const temporaryPassword = recovery?.temporaryPassword ?? "";
 
-      const recoveredUser = await db.user.findUniqueOrThrow({
-        where: { email },
-      });
+      const recoveredUser =
+        await db.orm.public.User.where(all()).firstOrThrow();
 
-      const recoveryJobs = await db.job.findMany({
-        where: {
-          jobType: "email_notification",
-          subjectId: recoveredUser.id,
-          subjectType: "assisted_recovery",
-        },
-      });
+      const recoveryJobs = await db.orm.public.Job.where({
+        jobType: "email_notification",
+        subjectId: recoveredUser.id,
+        subjectType: "assisted_recovery",
+      }).all();
 
       const password = "Permanent!2";
       await expect(

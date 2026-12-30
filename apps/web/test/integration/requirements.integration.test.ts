@@ -48,79 +48,67 @@ const seedBase = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@requirements.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Requirements Company",
-      slug: "requirements-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@requirements.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Requirements Company",
+    slug: "requirements-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviser = await db.user.create({
-    data: {
-      email: "adviser-requirements@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-requirements",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviser = await db.orm.public.User.create({
+    email: "adviser-requirements@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-requirements",
+    status: "active",
+    surname: "Adviser",
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviser.id,
-      assignedById: BigInt(actor.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-requirements",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviser.id,
+    assignedById: BigInt(actor.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-requirements",
+    termId: term.id,
   });
 
   return {
@@ -162,32 +150,29 @@ const makeStudent = async (
 ) => {
   const [givenName, ...rest] = input.name.split(" ");
 
-  const user = await db.user.create({
-    data: {
-      email: input.email,
-      givenName: givenName ?? input.name,
-      institutionId: base.institutionId,
-      name: input.name,
-      role: "student",
-      slug: `student-req-${input.n}`,
-      status: "active",
-      surname: rest.at(-1) ?? input.name,
-    },
+  const user = await db.orm.public.User.create({
+    email: input.email,
+    givenName: givenName ?? input.name,
+    institutionId: base.institutionId,
+    name: input.name,
+    role: "student",
+    slug: `student-req-${input.n}`,
+    status: "active",
+    surname: rest.at(-1) ?? input.name,
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentCode, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: `enrollment-req-${input.n}`,
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: input.yearLevel ?? 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: `enrollment-req-${input.n}`,
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: input.yearLevel ?? 3,
   });
 
   return {
@@ -222,47 +207,42 @@ const makePlacement = async (
 ) => {
   const requestedStatus = input.status ?? "pending_requirements";
 
-  const placement = await db.placement.create({
-    data: {
-      adviserId: base.adviserId,
-      carryOverMinutes: input.carryOverMinutes ?? 0,
-      companyId: base.companyId,
-      confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
-      enrollmentId: input.student.enrollmentId,
-      officialStartDate: new Date("2026-08-17"),
-      pefThresholdHoursSnapshot: 300,
-      positionTitle: "OJT Intern",
-      programId: base.programId,
-      requiredHoursSnapshot: 300,
-      sectionId: base.sectionId,
-      slug: input.slug,
-      source: "internal",
-      status: requestedStatus === "completed" ? "active" : requestedStatus,
-      studentId: input.student.id,
-    },
+  const placement = await db.orm.public.Placement.create({
+    adviserId: base.adviserId,
+    carryOverMinutes: input.carryOverMinutes ?? 0,
+    companyId: base.companyId,
+    confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
+    enrollmentId: input.student.enrollmentId,
+    officialStartDate: "2026-08-17",
+    pefThresholdHoursSnapshot: 300,
+    positionTitle: "OJT Intern",
+    programId: base.programId,
+    requiredHoursSnapshot: 300,
+    sectionId: base.sectionId,
+    slug: input.slug,
+    source: "internal",
+    status: requestedStatus === "completed" ? "active" : requestedStatus,
+    studentId: input.student.id,
   });
 
-  await db.placementMoaCoverage.create({
-    data: {
-      agreementReference: `MOA-${input.slug}`,
-      companyId: base.companyId,
-      coveredFrom: new Date("2026-08-17T00:00:00.000Z"),
-      coveredProgramId: base.programId,
-      coveredUntil: null,
-      coveredWorkplace: null,
-      isActive: true,
-      notarized: true,
-      placementId: placement.id,
-      slug: `coverage-${input.slug}`,
-      verifiedAt: new Date("2026-08-17T00:00:00.000Z"),
-      verifiedById: base.adviserId,
-    },
+  await db.orm.public.PlacementMoaCoverage.create({
+    agreementReference: `MOA-${input.slug}`,
+    companyId: base.companyId,
+    coveredFrom: "2026-08-17",
+    coveredProgramId: base.programId,
+    coveredUntil: null,
+    coveredWorkplace: null,
+    isActive: true,
+    notarized: true,
+    placementId: placement.id,
+    slug: `coverage-${input.slug}`,
+    verifiedAt: new Date("2026-08-17T00:00:00.000Z"),
+    verifiedById: base.adviserId,
   });
 
   return requestedStatus === "completed"
-    ? await db.placement.update({
-        data: { status: requestedStatus },
-        where: { id: placement.id },
+    ? await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        status: requestedStatus,
       })
     : placement;
 };
@@ -282,30 +262,28 @@ const makeRequirement = async (
     status?: "active" | "archived";
   }
 ) =>
-  await db.requirement.create({
-    data: {
-      allowedFileFormats: input.allowedFileFormats ?? "pdf",
-      createdById: base.adminId,
-      deadline:
-        input.deadline === undefined || input.deadline === null
-          ? null
-          : new Date(`${input.deadline}T00:00:00.000Z`),
-      instructions: input.instructions ?? null,
-      isCurrent: true,
-      isRequired: true,
-      name: input.name,
-      scopeProgramId: base.programId,
-      scopeSectionId:
-        input.scopeSectionId === undefined
-          ? base.sectionId
-          : input.scopeSectionId,
-      scopeTermId: base.termId,
-      scopeYearLevel:
-        input.scopeYearLevel === undefined ? 3 : input.scopeYearLevel,
-      slug: input.slug,
-      stage: input.stage,
-      status: input.status ?? "active",
-    },
+  await db.orm.public.Requirement.create({
+    allowedFileFormats: input.allowedFileFormats ?? "pdf",
+    createdById: base.adminId,
+    deadline:
+      input.deadline === undefined || input.deadline === null
+        ? null
+        : new Date(`${input.deadline}T00:00:00.000Z`),
+    instructions: input.instructions ?? null,
+    isCurrent: true,
+    isRequired: true,
+    name: input.name,
+    scopeProgramId: base.programId,
+    scopeSectionId:
+      input.scopeSectionId === undefined
+        ? base.sectionId
+        : input.scopeSectionId,
+    scopeTermId: base.termId,
+    scopeYearLevel:
+      input.scopeYearLevel === undefined ? 3 : input.scopeYearLevel,
+    slug: input.slug,
+    stage: input.stage,
+    status: input.status ?? "active",
   });
 
 const makeFile = async (
@@ -319,16 +297,14 @@ const makeFile = async (
     uploaderId: bigint;
   }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: input.mimeType ?? "application/pdf",
-      originalFilename: input.fileName,
-      scanStatus: input.scanStatus ?? "clean",
-      sizeBytes: input.sizeBytes ?? 2048n,
-      slug: input.slug,
-      storageKey: `test/${input.slug}.pdf`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: input.mimeType ?? "application/pdf",
+    originalFilename: input.fileName,
+    scanStatus: input.scanStatus ?? "clean",
+    sizeBytes: input.sizeBytes ?? 2048n,
+    slug: input.slug,
+    storageKey: `test/${input.slug}.pdf`,
+    uploadedById: input.uploaderId,
   });
 
 const makeTemplate = async (
@@ -349,15 +325,13 @@ const makeTemplate = async (
     uploaderId: input.uploadedById,
   });
 
-  return await db.requirementTemplate.create({
-    data: {
-      createdAt: new Date("2026-09-01T00:00:00.000Z"),
-      fileId: file.id,
-      requirementId: input.requirementId,
-      slug: `${input.fileSlug}-template`,
-      uploadedById: input.uploadedById,
-      versionNo: input.versionNo,
-    },
+  return await db.orm.public.RequirementTemplate.create({
+    createdAt: new Date("2026-09-01T00:00:00.000Z"),
+    fileId: file.id,
+    requirementId: input.requirementId,
+    slug: `${input.fileSlug}-template`,
+    uploadedById: input.uploadedById,
+    versionNo: input.versionNo,
   });
 };
 
@@ -399,41 +373,34 @@ const makeSubmissionFixture = async (
       ? null
       : new Date("2026-09-02T00:00:00.000Z");
 
-  const submission = await db.documentSubmission.create({
-    data: {
-      createdAt: new Date("2026-09-01T00:00:00.000Z"),
-      placementId: input.placementId,
-      requirementId: input.requirementId,
-      reviewFeedback: input.reviewFeedback ?? null,
-      reviewedAt: input.reviewedAt ?? null,
-      reviewedById: input.reviewedById ?? null,
-      slug: input.slug,
-      status: input.status,
-      studentId: input.studentId,
-      submittedAt:
-        input.submittedAt === undefined
-          ? defaultSubmittedAt
-          : input.submittedAt,
-    },
+  const submission = await db.orm.public.DocumentSubmission.create({
+    createdAt: new Date("2026-09-01T00:00:00.000Z"),
+    placementId: input.placementId,
+    requirementId: input.requirementId,
+    reviewFeedback: input.reviewFeedback ?? null,
+    reviewedAt: input.reviewedAt ?? null,
+    reviewedById: input.reviewedById ?? null,
+    slug: input.slug,
+    status: input.status,
+    studentId: input.studentId,
+    submittedAt:
+      input.submittedAt === undefined ? defaultSubmittedAt : input.submittedAt,
   });
 
-  const version = await db.documentSubmissionVersion.create({
-    data: {
-      createdAt: input.versionCreatedAt ?? new Date("2026-09-01T00:00:00.000Z"),
-      fileId: file.id,
-      isCurrent: true,
-      slug: `${input.slug}-v1`,
-      submissionId: submission.id,
-      uploadedById: input.studentId,
-      versionNo: 1,
-    },
+  const version = await db.orm.public.DocumentSubmissionVersion.create({
+    createdAt: input.versionCreatedAt ?? new Date("2026-09-01T00:00:00.000Z"),
+    fileId: file.id,
+    isCurrent: true,
+    slug: `${input.slug}-v1`,
+    submissionId: submission.id,
+    uploadedById: input.studentId,
+    versionNo: 1,
   });
 
   if (input.status === "approved") {
-    await db.documentSubmission.update({
-      data: { approvedVersionId: version.id },
-      where: { id: submission.id },
-    });
+    await db.orm.public.DocumentSubmission.where({
+      id: submission.id,
+    }).updateFirst({ approvedVersionId: version.id });
   }
 
   return { file, submission, version };
@@ -443,10 +410,10 @@ const findSubmission = async (
   db: Database,
   input: { placementId: bigint; requirementId: bigint; studentId: bigint }
 ) =>
-  await db.documentSubmission.findFirstOrThrow({
-    orderBy: { createdAt: "desc" },
-    where: input,
-  });
+  await db.orm.public.DocumentSubmission
+        .where(input)
+        .orderBy((x) => x.createdAt.desc())
+        .firstOrThrow();
 
 const fileNames = (files: readonly { fileName: string }[]) =>
   files.map((file) => file.fileName);
@@ -980,9 +947,8 @@ describe("requirements through the requirements facade", () => {
         studentId: student.id,
       });
 
-      await db.placement.update({
-        data: { carryOverMinutes: 18_000 },
-        where: { id: placement.id },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        carryOverMinutes: 18_000,
       });
 
       const openList = await run(
@@ -1869,10 +1835,9 @@ describe("requirements through the requirements facade", () => {
         studentId: student.id,
       });
 
-      await db.documentSubmission.update({
-        data: { status: "under_review" },
-        where: { id: submission.id },
-      });
+      await db.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({ status: "under_review" });
 
       const underReviewDetail = await run(
         readStudentRequirementView({
@@ -1913,14 +1878,13 @@ describe("requirements through the requirements facade", () => {
         ),
       };
 
-      await db.documentSubmission.update({
-        data: {
-          reviewFeedback: "Add the signed page.",
-          reviewedAt: tReview,
-          reviewedById: base.adviserId,
-          status: "needs_revision",
-        },
-        where: { id: submission.id },
+      await db.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({
+        reviewFeedback: "Add the signed page.",
+        reviewedAt: tReview,
+        reviewedById: base.adviserId,
+        status: "needs_revision",
       });
 
       const revisionDetail = await run(
@@ -2013,19 +1977,19 @@ describe("requirements through the requirements facade", () => {
       );
 
       const correctedVersion =
-        await db.documentSubmissionVersion.findFirstOrThrow({
-          where: { submissionId: submission.id, versionNo: 2 },
-        });
+        await db.orm.public.DocumentSubmissionVersion.where({
+          submissionId: submission.id,
+          versionNo: 2,
+        }).firstOrThrow();
 
-      await db.documentSubmission.update({
-        data: {
-          approvedVersionId: correctedVersion.id,
-          reviewFeedback: "Accepted.",
-          reviewedAt: tApprove,
-          reviewedById: base.adviserId,
-          status: "approved",
-        },
-        where: { id: submission.id },
+      await db.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({
+        approvedVersionId: correctedVersion.id,
+        reviewFeedback: "Accepted.",
+        reviewedAt: tApprove,
+        reviewedById: base.adviserId,
+        status: "approved",
       });
 
       const approvedDetail = await run(
@@ -2067,15 +2031,14 @@ describe("requirements through the requirements facade", () => {
         ),
       };
 
-      await db.documentSubmission.update({
-        data: {
-          approvedVersionId: null,
-          reviewFeedback: "Missing signature.",
-          reviewedAt: tReject,
-          reviewedById: base.adviserId,
-          status: "rejected",
-        },
-        where: { id: submission.id },
+      await db.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({
+        approvedVersionId: null,
+        reviewFeedback: "Missing signature.",
+        reviewedAt: tReject,
+        reviewedById: base.adviserId,
+        status: "rejected",
       });
 
       const rejectedDetail = await run(
@@ -2588,32 +2551,30 @@ describe("requirements through the requirements facade", () => {
       });
 
       const acceptanceVersion =
-        await db.documentSubmissionVersion.findFirstOrThrow({
-          where: { submissionId: acceptanceSubmission.id, versionNo: 1 },
-        });
+        await db.orm.public.DocumentSubmissionVersion.where({
+          submissionId: acceptanceSubmission.id,
+          versionNo: 1,
+        }).firstOrThrow();
 
-      await db.documentSubmission.update({
-        data: {
-          approvedVersionId: acceptanceVersion.id,
-          reviewFeedback: "Accepted.",
-          reviewedAt: t3,
-          reviewedById: base.adviserId,
-          status: "approved",
-        },
-        where: { id: acceptanceSubmission.id },
+      await db.orm.public.DocumentSubmission.where({
+        id: acceptanceSubmission.id,
+      }).updateFirst({
+        approvedVersionId: acceptanceVersion.id,
+        reviewFeedback: "Accepted.",
+        reviewedAt: t3,
+        reviewedById: base.adviserId,
+        status: "approved",
       });
-      await db.documentSubmission.update({
-        data: { status: "under_review" },
-        where: { id: statementSubmission.id },
-      });
-      await db.documentSubmission.update({
-        data: {
-          reviewFeedback: "Replace page 2.",
-          reviewedAt: t3,
-          reviewedById: base.adviserId,
-          status: "needs_revision",
-        },
-        where: { id: memorandumSubmission.id },
+      await db.orm.public.DocumentSubmission.where({
+        id: statementSubmission.id,
+      }).updateFirst({ status: "under_review" });
+      await db.orm.public.DocumentSubmission.where({
+        id: memorandumSubmission.id,
+      }).updateFirst({
+        reviewFeedback: "Replace page 2.",
+        reviewedAt: t3,
+        reviewedById: base.adviserId,
+        status: "needs_revision",
       });
 
       const partialList = await run(
@@ -3225,9 +3186,8 @@ describe("requirements through the requirements facade", () => {
         )
       );
 
-      await db.placement.update({
-        data: { carryOverMinutes: 18_000 },
-        where: { id: placement.id },
+      await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
+        carryOverMinutes: 18_000,
       });
 
       const noInitialRequirements = await run(

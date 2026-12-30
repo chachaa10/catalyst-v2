@@ -30,30 +30,26 @@ const mailerPolicy = {
 } as const satisfies ResiliencePolicy;
 
 const seedRecipients = async (db: Database, institutionId: string) => {
-  const student = await db.user.create({
-    data: {
-      email: "notice-student@test.local",
-      givenName: "Student",
-      institutionId: BigInt(institutionId),
-      name: "Student",
-      role: "student",
-      slug: "notice-student",
-      status: "active",
-      surname: "Tester",
-    },
+  const student = await db.orm.public.User.create({
+    email: "notice-student@test.local",
+    givenName: "Student",
+    institutionId: BigInt(institutionId),
+    name: "Student",
+    role: "student",
+    slug: "notice-student",
+    status: "active",
+    surname: "Tester",
   });
 
-  const auditor = await db.user.create({
-    data: {
-      email: "notice-auditor@test.local",
-      givenName: "Auditor",
-      institutionId: BigInt(institutionId),
-      name: "Auditor",
-      role: "auditor",
-      slug: "notice-auditor",
-      status: "active",
-      surname: "Tester",
-    },
+  const auditor = await db.orm.public.User.create({
+    email: "notice-auditor@test.local",
+    givenName: "Auditor",
+    institutionId: BigInt(institutionId),
+    name: "Auditor",
+    role: "auditor",
+    slug: "notice-auditor",
+    status: "active",
+    surname: "Tester",
   });
 
   return { auditor, student };
@@ -114,21 +110,24 @@ describe("verification notice outbox", () => {
         )
       );
 
-      const notifications = await db.notification.findMany({
-        orderBy: { id: "asc" },
-        select: {
-          body: true,
-          notificationType: true,
-          subjectSlug: true,
-          subjectType: true,
-          title: true,
-        },
-      });
+      const notifications = await db.orm.public.Notification.select(
+        "body",
+        "notificationType",
+        "subjectSlug",
+        "subjectType",
+        "title"
+      )
+        .orderBy((x) => x.id.asc())
+        .all();
 
-      const jobs = await db.job.findMany({
-        orderBy: { id: "asc" },
-        select: { attempts: true, jobType: true, payload: true, status: true },
-      });
+      const jobs = await db.orm.public.Job.select(
+        "attempts",
+        "jobType",
+        "payload",
+        "status"
+      )
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect(
         notifications.map((row) => ({
@@ -216,8 +215,12 @@ describe("verification notice outbox", () => {
       );
 
       expect({
-        jobs: await db.job.count(),
-        notifications: await db.notification.count(),
+        jobs: await db.orm.public.Job.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
+        notifications: await db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
       }).toStrictEqual({ jobs: 4, notifications: 4 });
     });
   });
@@ -271,9 +274,9 @@ describe("verification notice outbox", () => {
           )
         );
 
-        const queuedJob = await db.job.findFirstOrThrow({
-          where: { subjectType: "notification" },
-        });
+        const queuedJob = await db.orm.public.Job.where({
+          subjectType: "notification",
+        }).firstOrThrow();
 
         const now = new Date(
           (queuedJob.nextAttemptAt ?? new Date()).getTime() + 1000
@@ -281,9 +284,9 @@ describe("verification notice outbox", () => {
 
         const first = await run(relayDueNotices({ now }));
 
-        const retriedJob = await db.job.findUniqueOrThrow({
-          where: { id: queuedJob.id },
-        });
+        const retriedJob = await db.orm.public.Job.where({
+          id: queuedJob.id,
+        }).firstOrThrow();
 
         const nextNow = new Date(
           now.getTime() + (noticeRetryDelaysMinutes[0] ?? 1) * 60_000
@@ -291,9 +294,9 @@ describe("verification notice outbox", () => {
 
         const second = await run(relayDueNotices({ now: nextNow }));
 
-        const completedJob = await db.job.findUniqueOrThrow({
-          where: { id: queuedJob.id },
-        });
+        const completedJob = await db.orm.public.Job.where({
+          id: queuedJob.id,
+        }).firstOrThrow();
 
         expect({
           completed: {
@@ -301,7 +304,9 @@ describe("verification notice outbox", () => {
             status: completedJob.status,
           },
           first,
-          notificationCount: await db.notification.count(),
+          notificationCount: await db.orm.public.Notification.aggregate(
+            (a) => ({ total: a.count() })
+          ).then((r) => r.total),
           retried: {
             attempts: retriedJob.attempts,
             lastError: retriedJob.lastError,

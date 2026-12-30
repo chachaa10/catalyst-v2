@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { Prisma } from "@catalyst-v2/db/generated";
+import type { Contract } from "@catalyst-v2/db/generated8";
+import {
+  and,
+  or,
+  type CollectionRowOf,
+  type Condition,
+  type ModelAccessor,
+} from "@prisma/orm-postgres/orm-client";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CreateAccountCorrectionInput,
@@ -92,8 +99,9 @@ type TransactionClient = DatabaseClient;
 const PLACEHOLDER_DOMAIN = "@students.invalid";
 
 const isUniqueViolation = (cause: unknown) =>
-  cause instanceof Prisma.PrismaClientKnownRequestError &&
-  cause.code === "P2002";
+  cause instanceof Error &&
+  "sqlState" in cause &&
+  cause.sqlState === "23505";
 
 const saveStudentError = (reason: StudentDatabaseReason) => (cause: unknown) =>
   isUniqueViolation(cause)
@@ -160,37 +168,9 @@ const placementStateOf: (status: string | undefined) => PlacementState = (
   return "none";
 };
 
-const studentSelect = {
-  enrollments: {
-    orderBy: { enrolledAt: "desc" },
-    select: {
-      program: { select: { abbreviation: true, slug: true } },
-      section: {
-        select: { generatedName: true, sectionIdentifier: true, slug: true },
-      },
-      graduationDate: true,
-      status: true,
-      yearLevel: true,
-    },
-    take: 1,
-  },
-  email: true,
-  extensionName: true,
-  givenName: true,
-  id: true,
-  middleName: true,
-  placementsStudent: {
-    orderBy: { createdAt: "desc" },
-    select: { status: true },
-    take: 1,
-  },
-  slug: true,
-  status: true,
-  studentProfile: { select: { studentId: true } },
-  surname: true,
-} as const;
+const studentSelect = (q: Database["orm"]["public"]["User"]) => q.select('email', 'extensionName', 'givenName', 'id', 'middleName', 'slug', 'status', 'surname').include('enrollments', (r) => r.select('graduationDate', 'status', 'yearLevel').include('program', (r) => r.select('abbreviation', 'slug')).include('section', (r) => r.select('generatedName', 'sectionIdentifier', 'slug')).orderBy([(x) => x.enrolledAt.desc()]).limit(1)).include('placementsStudent', (r) => r.select('status').orderBy([(x) => x.createdAt.desc()]).limit(1)).include('studentProfile', (r) => r.select('studentId'));
 
-type StudentRecord = Prisma.UserGetPayload<{ select: typeof studentSelect }>;
+type StudentRecord = CollectionRowOf<ReturnType<typeof studentSelect>>;
 
 const toStudent = (rowInput: StudentRecord) =>
   Result.map(decodeRowResult(studentRecordSchema, rowInput), (row) => {
@@ -232,19 +212,22 @@ const toDetail = (rowInput: StudentRecord) =>
     })
   );
 
-const studentScopeFor = async (db: DatabaseClient, viewer: StudentViewer) => {
+type UserPredicate = (
+  x: ModelAccessor<Contract, "User", "public">
+) => Condition<Contract>;
+
+const studentScopeFor = async (
+  db: DatabaseClient,
+  viewer: StudentViewer
+): Promise<UserPredicate | null> => {
   const userId = toBigIntId(viewer.userId) ?? -1n;
 
   if (viewer.role === "adviser") {
-    const assignments = await db.adviserAssignment.findMany({
-      select: {
-        programId: true,
-        section: { select: { programId: true } },
-        sectionId: true,
-        termId: true,
-      },
-      where: { adviserId: userId, revokedAt: null, status: "active" },
-    });
+    const assignments = await db.orm.public.AdviserAssignment
+      .select("programId", "sectionId", "termId")
+      .include("section", (s) => s.select("programId"))
+      .where({ adviserId: userId, revokedAt: null, status: "active" })
+      .all();
 
     const enrollmentScopes = assignments.flatMap((assignment) => {
       const programId = assignment.programId ?? assignment.section?.programId;
@@ -262,23 +245,29 @@ const studentScopeFor = async (db: DatabaseClient, viewer: StudentViewer) => {
       ];
     });
 
-    return {
-      OR: [
-        { placementsStudent: { some: { adviserId: userId } } },
-        {
-          enrollments: {
-            some:
-              enrollmentScopes.length === 0
-                ? { id: -1n }
-                : { OR: enrollmentScopes },
-          },
-        },
-      ],
-    } satisfies Prisma.UserWhereInput;
+    return (x) =>
+      or(
+        x.placementsStudent.some((p) => p.adviserId.eq(userId)),
+        x.enrollments.some((e) =>
+          enrollmentScopes.length === 0
+            ? e.id.eq(-1n)
+            : or(
+                ...enrollmentScopes.map((scope) =>
+                  and(
+                    e.programId.eq(scope.programId),
+                    e.termId.eq(scope.termId),
+                    ...(scope.sectionId === null
+                      ? []
+                      : [e.sectionId.eq(scope.sectionId)])
+                  )
+                )
+              )
+        )
+      );
   }
 
   if (viewer.role === "student") {
-    return { id: userId } satisfies Prisma.UserWhereInput;
+    return (x) => x.id.eq(userId);
   }
 
   if (
@@ -286,36 +275,42 @@ const studentScopeFor = async (db: DatabaseClient, viewer: StudentViewer) => {
     viewer.companyId !== null &&
     viewer.companyId.length > 0
   ) {
-    return {
-      OR: [
-        {
-          placementsStudent: {
-            some: {
-              company: { slug: viewer.companyId },
-              externalRequestId: null,
-              source: "internal",
-            },
-          },
-        },
-        {
-          applicationsStudent: {
-            some: { posting: { company: { slug: viewer.companyId } } },
-          },
-        },
-      ],
-    } satisfies Prisma.UserWhereInput;
+    const companyId = viewer.companyId;
+
+    return (x) =>
+      or(
+        x.placementsStudent.some((p) =>
+          and(
+            p.company.some((c) => c.slug.eq(companyId)),
+            p.externalRequestId.eq(null),
+            p.source.eq("internal")
+          )
+        ),
+        x.applicationsStudent.some((a) =>
+          a.posting.some((p) =>
+            p.company.some((c) => c.slug.eq(companyId))
+          )
+        )
+      );
   }
 
-  return {} satisfies Prisma.UserWhereInput;
+  return null;
 };
 
-const baseWhere = async (db: DatabaseClient, viewer: StudentViewer) =>
-  ({
-    ...(await studentScopeFor(db, viewer)),
-    archivedAt: null,
-    role: "student",
-    studentProfile: { isNot: null },
-  }) satisfies Prisma.UserWhereInput;
+const baseWhere = async (
+  db: DatabaseClient,
+  viewer: StudentViewer
+): Promise<UserPredicate> => {
+  const scope = await studentScopeFor(db, viewer);
+
+  return (x) =>
+    and(
+      ...(scope === null ? [] : [scope(x)]),
+      x.archivedAt.eq(null),
+      x.role.eq("student"),
+      x.studentProfile.some()
+    );
+};
 
 const toProgramOption = (rowInput: {
   abbreviation: string;
@@ -377,20 +372,11 @@ const resolveEnrollmentRefs = async (
   sectionSlug: string,
   termSlug: string
 ) => {
-  const program = await tx.program.findUnique({
-    select: { id: true, institutionId: true },
-    where: { slug: programSlug },
-  });
+  const program = await tx.orm.public.Program.where((x) => x.slug.eq(programSlug)).select('id', 'institutionId').first();
 
-  const section = await tx.section.findUnique({
-    select: { id: true },
-    where: { slug: sectionSlug },
-  });
+  const section = await tx.orm.public.Section.where((x) => x.slug.eq(sectionSlug)).select('id').first();
 
-  const term = await tx.academicTerm.findUnique({
-    select: { id: true },
-    where: { slug: termSlug },
-  });
+  const term = await tx.orm.public.AcademicTerm.where((x) => x.slug.eq(termSlug)).select('id').first();
 
   if (program === null || section === null || term === null) {
     throw new Error("Enrollment reference not found.");
@@ -422,20 +408,13 @@ const upsertEnrollment = async (
   withdrawOtherTerms = true
 ) => {
   if (withdrawOtherTerms) {
-    await tx.enrollment.updateMany({
-      data: { endedAt: new Date(), status: "withdrawn" },
-      where: {
-        NOT: { termId: refs.termId },
-        status: "enrolled",
-        studentId: userId,
-      },
-    });
+    await tx.orm.public.Enrollment.where((x) => and(not(x.termId.eq(refs.termId)), x.status.eq("enrolled"), x.studentId.eq(userId))).updateAndCount({ endedAt: new Date(), status: "withdrawn" });
   }
 
   const graduationDate =
     status === "graduated" && date !== undefined ? new Date(date) : null;
 
-  await tx.enrollment.upsert({
+  await tx.orm.public.Enrollment.upsert({
     create: {
       graduationDate,
       endedAt: status === "withdrawn" ? new Date() : null,
@@ -455,9 +434,7 @@ const upsertEnrollment = async (
       status,
       yearLevel,
     },
-    where: {
-      studentId_termId: { studentId: userId, termId: refs.termId },
-    },
+    conflictOn: ["studentId", "termId"],
   });
 };
 
@@ -487,10 +464,7 @@ const sectionCorrectionAudit = async (
     studentId: string;
   }
 ) => {
-  const row = await tx.section.findUnique({
-    select: { generatedName: true },
-    where: { slug: input.sectionCourseId },
-  });
+  const row = await tx.orm.public.Section.where((x) => x.slug.eq(input.sectionCourseId)).select('generatedName').first();
 
   const sectionTo = row?.generatedName ?? "";
 
@@ -535,10 +509,7 @@ const updateStudentRecord = async (
 ) => {
   const { fields, refs } = input;
 
-  const existing = await tx.user.findFirst({
-    select: { email: true, id: true, slug: true },
-    where: { archivedAt: null, role: "student", slug: input.id },
-  });
+  const existing = await tx.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.role.eq("student"), x.slug.eq(input.id))).select('email', 'id', 'slug').first();
 
   if (existing === null) {
     throw new Error("Student not found.");
@@ -552,18 +523,15 @@ const updateStudentRecord = async (
 
   const { id: userId, slug } = decodedExisting.success;
 
-  const previousEnrollment = await tx.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: { section: { select: { generatedName: true } } },
-    where: { studentId: userId },
-  });
+  const previousEnrollment = await tx.orm.public.Enrollment.where((x) => x.studentId.eq(userId)).include('section', (r) => r.select('generatedName')).orderBy([(x) => x.enrolledAt.desc()]).first();
 
   const nextEmail = trimmedEmailOr(input.trimmedEmail, existing.email);
 
   const emailChanged =
     nextEmail.trim().toLowerCase() !== existing.email.trim().toLowerCase();
 
-  const userData: Prisma.UserUncheckedUpdateInput = {
+  await tx.orm.public.User.where((x) => x.id.eq(userId)).updateFirst({
+    ...(emailChanged ? { emailVerified: false } : {}),
     email: nextEmail,
     extensionName: fields.extensionName.trim() || null,
     givenName: fields.firstName.trim(),
@@ -571,41 +539,29 @@ const updateStudentRecord = async (
     middleName: fields.middleName.trim() || null,
     name: input.name,
     surname: fields.surname.trim(),
-  };
-
-  if (emailChanged) {
-    userData.emailVerified = false;
-  }
-
-  await tx.user.update({
-    data: userData,
-    where: { id: userId },
   });
-  await tx.studentProfile.upsert({
-    create: { studentId: fields.studentId, userId },
+  await tx.orm.public.StudentProfile.upsert({
+    create: { studentId: fields.studentId, userId: userId },
     update: { studentId: fields.studentId },
-    where: { userId },
+    conflictOn: ["userId"],
   });
 
   if (emailChanged) {
-    await tx.session.deleteMany({
-      where: { OR: [{ impersonatedById: userId }, { userId }] },
-    });
-    await tx.verification.deleteMany({
-      where: {
-        value: {
-          startsWith: `${studentEmailChangeVerificationPrefix}${String(userId)}:`,
-        },
-      },
-    });
+    const verificationPrefix = `${studentEmailChangeVerificationPrefix}${String(userId)}:`;
+
+    await tx.orm.public.Session.where((x) =>
+      or(x.impersonatedById.eq(userId), x.userId.eq(userId))
+    ).deleteAndCount();
+    await tx.orm.public.Verification.where((x) =>
+      x.value.like(`${verificationPrefix}%`)
+    ).deleteAndCount();
 
     if (input.identityCorrection?.emailVerification) {
-      await tx.verification.create({
-        data: input.identityCorrection.emailVerification,
-      });
+      await tx.orm.public.Verification.create(
+        input.identityCorrection.emailVerification
+      );
     }
   }
-
   await upsertEnrollment(
     tx,
     userId,
@@ -724,22 +680,7 @@ const saveStudentRecord = async (
 
     auditEvents.push(...correction.success);
   } else {
-    const created = await tx.user.create({
-      data: {
-        email: trimmedEmailOr(trimmedEmail, placeholderEmail(fields.studentId)),
-        extensionName: fields.extensionName.trim() || null,
-        givenName: fields.firstName.trim(),
-        institutionId: refs.institutionId,
-        middleName: fields.middleName.trim() || null,
-        mustChangePassword: true,
-        name,
-        role: "student",
-        slug: randomUUID(),
-        status: "pending_activation",
-        surname: fields.surname.trim(),
-      },
-      select: { id: true, slug: true },
-    });
+    const created = await tx.orm.public.User.select('id', 'slug').create({ email: trimmedEmailOr(trimmedEmail, placeholderEmail(fields.studentId)), extensionName: fields.extensionName.trim() || null, givenName: fields.firstName.trim(), institutionId: refs.institutionId, middleName: fields.middleName.trim() || null, mustChangePassword: true, name: name, role: "student", slug: randomUUID(), status: "pending_activation", surname: fields.surname.trim() });
 
     const decodedCreated = decodeRowResult(idSlugRowSchema, created);
 
@@ -749,9 +690,7 @@ const saveStudentRecord = async (
 
     const { id: createdUserId, slug: createdSlug } = decodedCreated.success;
     slug = createdSlug;
-    await tx.studentProfile.create({
-      data: { studentId: fields.studentId, userId: createdUserId },
-    });
+    await tx.orm.public.StudentProfile.create({ studentId: fields.studentId, userId: createdUserId });
     await upsertEnrollment(
       tx,
       createdUserId,
@@ -785,10 +724,7 @@ const resolveStudentUserId = async (
   db: Pick<DatabaseClient, "user">,
   slug: string
 ) => {
-  const user = await db.user.findFirst({
-    select: { id: true },
-    where: { archivedAt: null, role: "student", slug },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.role.eq("student"), x.slug.eq(slug))).select('id').first();
 
   return user === null
     ? Result.succeed(null)
@@ -801,17 +737,7 @@ const createAccount = async (
   actorRole: string,
   account: NewStudentAccount
 ) => {
-  const user = await tx.user.findFirst({
-    select: { id: true, slug: true },
-    where: {
-      archivedAt: null,
-      banned: false,
-      status: "pending_activation",
-      accounts: { none: {} },
-      role: "student",
-      slug: account.profileId,
-    },
-  });
+  const user = await tx.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.banned.eq(false), x.status.eq("pending_activation"), x.accounts.none((r) => true), x.role.eq("student"), x.slug.eq(account.profileId))).select('id', 'slug').first();
 
   if (user === null) {
     throw new Error("Student not found.");
@@ -825,15 +751,7 @@ const createAccount = async (
 
   const decodedUser = decodedUserResult.success;
 
-  await tx.job.create({
-    data: {
-      jobType: "email_notification",
-      subjectType: "activation",
-      nextAttemptAt: account.releaseAt,
-      subjectId: decodedUser.id,
-      idempotencyKey: `activation:${String(decodedUser.id)}`,
-    },
-  });
+  await tx.orm.public.Job.create({ jobType: "email_notification", subjectType: "activation", nextAttemptAt: account.releaseAt, subjectId: decodedUser.id, idempotencyKey: `activation:${String(decodedUser.id)}` });
 
   return Result.succeed({
     auditEvents: [
@@ -861,7 +779,7 @@ const decode = <A>(
 
 const dateOnlyOf = (date: Date) => date.toISOString().slice(0, 10);
 
-const jsonTextRecord = (value: Prisma.JsonValue | null) => {
+const jsonTextRecord = (value: unknown | null) => {
   if (value === null || !Predicate.isObject(value) || Array.isArray(value)) {
     return null;
   }
@@ -884,8 +802,8 @@ const statusOfCorrection = (status: string) =>
 
 const toCorrectionRow = (rowInput: {
   createdAt: Date;
-  previousValues: Prisma.JsonValue | null;
-  proposedChanges: Prisma.JsonValue;
+  previousValues: unknown | null;
+  proposedChanges: unknown;
   reason: string;
   reviewReason: string | null;
   reviewedAt: Date | null;
@@ -916,7 +834,7 @@ const toResumeLink = (fileInput: {
     uploadedAt: file.createdAt.toISOString(),
   }));
 
-const parseImageMaxBytes = (value: Prisma.JsonValue | null | undefined) => {
+const parseImageMaxBytes = (value: unknown | null | undefined) => {
   if (Schema.is(Schema.Finite)(value) && Number.isInteger(value) && value > 0) {
     return value;
   }
@@ -932,83 +850,9 @@ const parseImageMaxBytes = (value: Prisma.JsonValue | null | undefined) => {
   return maxProfilePhotoDefaultBytes;
 };
 
-const profileSnapshotSelect = {
-  accountCorrectionRequestsTargetUser: {
-    orderBy: { createdAt: "desc" },
-    select: {
-      createdAt: true,
-      previousValues: true,
-      proposedChanges: true,
-      reason: true,
-      reviewReason: true,
-      reviewedAt: true,
-      slug: true,
-      status: true,
-    },
-  },
-  address: true,
-  birthday: true,
-  email: true,
-  enrollments: {
-    orderBy: { enrolledAt: "desc" },
-    select: {
-      program: {
-        select: {
-          abbreviation: true,
-          institution: { select: { name: true } },
-          name: true,
-          requiredHoursDefault: true,
-        },
-      },
-      section: { select: { generatedName: true } },
-      status: true,
-      term: { select: { name: true, status: true } },
-      yearLevel: true,
-    },
-    take: 1,
-  },
-  extensionName: true,
-  gender: true,
-  givenName: true,
-  image: true,
-  middleName: true,
-  phoneNumber: true,
-  placementsStudent: {
-    orderBy: { createdAt: "desc" },
-    select: {
-      adviser: { select: { name: true } },
-      company: { select: { registeredName: true } },
-      requiredHoursSnapshot: true,
-      status: true,
-    },
-    take: 1,
-  },
-  postalCode: true,
-  slug: true,
-  studentProfile: {
-    select: {
-      bio: true,
-      preferredLocations: true,
-      resumeFile: {
-        select: {
-          createdAt: true,
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-        },
-      },
-      studentId: true,
-    },
-  },
-  studentSkills: {
-    select: { skill: { select: { archivedAt: true, name: true, slug: true } } },
-  },
-  surname: true,
-} as const;
+const profileSnapshotSelect = (q: Database["orm"]["public"]["User"]) => q.select('address', 'birthday', 'email', 'extensionName', 'gender', 'givenName', 'image', 'middleName', 'phoneNumber', 'postalCode', 'slug', 'surname').include('accountCorrectionRequestsTargetUser', (r) => r.select('createdAt', 'previousValues', 'proposedChanges', 'reason', 'reviewReason', 'reviewedAt', 'slug', 'status').orderBy([(x) => x.createdAt.desc()])).include('enrollments', (r) => r.select('status', 'yearLevel').include('program', (r) => r.select('abbreviation', 'name', 'requiredHoursDefault').include('institution', (r) => r.select('name'))).include('section', (r) => r.select('generatedName')).include('term', (r) => r.select('name', 'status')).orderBy([(x) => x.enrolledAt.desc()]).limit(1)).include('placementsStudent', (r) => r.select('requiredHoursSnapshot', 'status').include('adviser', (r) => r.select('name')).include('company', (r) => r.select('registeredName')).orderBy([(x) => x.createdAt.desc()]).limit(1)).include('studentProfile', (r) => r.select('bio', 'preferredLocations', 'studentId').include('resumeFile', (r) => r.select('createdAt', 'originalFilename', 'sizeBytes', 'slug'))).include('studentSkills', (r) => r.include('skill', (r) => r.select('archivedAt', 'name', 'slug')));
 
-type ProfileSnapshotRecord = Prisma.UserGetPayload<{
-  select: typeof profileSnapshotSelect;
-}>;
+type ProfileSnapshotRecord = CollectionRowOf<ReturnType<typeof profileSnapshotSelect>>;
 
 const snapshotOf = (
   userInput: ProfileSnapshotRecord,
@@ -1145,23 +989,7 @@ const saveStudentPersonalRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const user = await db.user.findFirst({
-    select: {
-      address: true,
-      birthday: true,
-      gender: true,
-      id: true,
-      phoneNumber: true,
-      postalCode: true,
-      slug: true,
-      studentProfile: { select: { bio: true, id: true } },
-    },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))).select('address', 'birthday', 'gender', 'id', 'phoneNumber', 'postalCode', 'slug').include('studentProfile', (r) => r.select('bio', 'id')).first();
 
   if (user === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1197,25 +1025,10 @@ const saveStudentPersonalRecord = async (
   ].flatMap((change) => (change === null ? [] : [change]));
 
   if (changes.length > 0) {
-    await db.user.update({
-      data: {
-        ...identity,
-        address: input.address,
-        phoneNumber: input.phoneNumber,
-        postalCode: input.postalCode,
-      },
-      where: {
-        id: decodedUser.id,
-        birthday: user.birthday,
-        gender: user.gender,
-      },
-    });
+    await db.orm.public.User.where((x) => and(x.id.eq(decodedUser.id), x.birthday.eq(user.birthday), x.gender.eq(user.gender))).updateFirst({ address: input.address, phoneNumber: input.phoneNumber, postalCode: input.postalCode });
 
     if (input.bio !== undefined) {
-      await db.studentProfile.update({
-        data: { bio: input.bio },
-        where: { id: decodedUser.studentProfile.id },
-      });
+      await db.orm.public.StudentProfile.where((x) => x.id.eq(decodedUser.studentProfile.id)).updateFirst({ bio: input.bio });
     }
   }
 
@@ -1261,27 +1074,7 @@ const studentSkillsUserFor = async (db: DatabaseClient, actorId: string) => {
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const user = await db.user.findFirst({
-    select: {
-      id: true,
-      slug: true,
-      studentProfile: {
-        select: { id: true, preferredLocations: true },
-      },
-      studentSkills: {
-        select: {
-          id: true,
-          skill: { select: { name: true, slug: true } },
-          skillId: true,
-        },
-      },
-    },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))).select('id', 'slug').include('studentProfile', (r) => r.select('id', 'preferredLocations')).include('studentSkills', (r) => r.select('id', 'skillId').include('skill', (r) => r.select('name', 'slug'))).first();
 
   if (user === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1307,13 +1100,7 @@ const desiredSkillsFor = async (
   db: DatabaseClient,
   skillSlugs: readonly string[]
 ) => {
-  const rows = await db.skill.findMany({
-    select: { id: true, name: true, slug: true },
-    where: {
-      archivedAt: null,
-      slug: { in: [...skillSlugs] },
-    },
-  });
+  const rows = await db.orm.public.Skill.where((x) => and(x.archivedAt.eq(null), x.slug.in([...skillSlugs]))).select('id', 'name', 'slug').all();
 
   const decoded = Result.all(
     rows.map((row) => decodeRowResult(skillRowSchema, row))
@@ -1408,9 +1195,7 @@ const applySkillsPlan = async (
   input: SaveStudentSkillsInput
 ) => {
   if (plan.removeIds.length > 0) {
-    await db.studentSkill.deleteMany({
-      where: { id: { in: plan.removeIds } },
-    });
+    await db.orm.public.StudentSkill.where((x) => x.id.in(plan.removeIds)).deleteAndCount();
   }
 
   const createRows = plan.createSkillIds.map((skillId) => ({
@@ -1419,19 +1204,11 @@ const applySkillsPlan = async (
   }));
 
   if (createRows.length > 0) {
-    await db.studentSkill.createMany({
-      data: createRows,
-      skipDuplicates: true,
-    });
+    await db.orm.public.StudentSkill.createAll(createRows, { onConflict: 'skip' });
   }
 
   if (plan.preferredChanged) {
-    await db.studentProfile.update({
-      data: {
-        preferredLocations: input.preferredLocations ?? null,
-      },
-      where: { id: target.profileId },
-    });
+    await db.orm.public.StudentProfile.where((x) => x.id.eq(target.profileId)).updateFirst({ preferredLocations: input.preferredLocations ?? null });
   }
 
   return [
@@ -1506,14 +1283,7 @@ const createAccountCorrectionRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))).select('id').first();
 
   if (user === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1527,11 +1297,7 @@ const createAccountCorrectionRecord = async (
 
   const decodedUser = decodedUserResult.success;
 
-  const adminRow = await db.user.findFirst({
-    orderBy: { id: "asc" },
-    select: { id: true },
-    where: { archivedAt: null, role: "admin", status: "active" },
-  });
+  const adminRow = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.role.eq("admin"), x.status.eq("active"))).select('id').orderBy([(x) => x.id.asc()]).first();
 
   const adminResult =
     adminRow === null
@@ -1546,30 +1312,7 @@ const createAccountCorrectionRecord = async (
 
   const createdRowResult = decodeRowResult(
     createdCorrectionRowSchema,
-    await db.accountCorrectionRequest.create({
-      data: {
-        previousValues: input.previousValues,
-        proposedChanges: input.proposedChanges,
-        reason: input.reason,
-        recordVersion: input.recordVersion,
-        requesterId: decodedUser.id,
-        reviewerId: admin?.id ?? null,
-        slug: `account-correction-${randomUUID()}`,
-        status: "pending",
-        targetUserId: decodedUser.id,
-      },
-      select: {
-        createdAt: true,
-        id: true,
-        previousValues: true,
-        proposedChanges: true,
-        reason: true,
-        reviewReason: true,
-        reviewedAt: true,
-        slug: true,
-        status: true,
-      },
-    })
+    await db.orm.public.AccountCorrectionRequest.select('createdAt', 'id', 'previousValues', 'proposedChanges', 'reason', 'reviewReason', 'reviewedAt', 'slug', 'status').create({ previousValues: input.previousValues, proposedChanges: input.proposedChanges, reason: input.reason, recordVersion: input.recordVersion, requesterId: decodedUser.id, reviewerId: admin?.id ?? null, slug: `account-correction-${randomUUID()}`, status: "pending", targetUserId: decodedUser.id })
   );
 
   if (Result.isFailure(createdRowResult)) {
@@ -1595,32 +1338,29 @@ const createAccountCorrectionRecord = async (
   if (admin !== null) {
     const threadResult = decodeRowResult(
       slugRowSchema,
-      await db.communicationThread.create({
-        data: {
+      await db.orm.public.CommunicationThread
+        .select("slug")
+        .create({
           createdById: decodedUser.id,
           slug: `inbox-${randomUUID()}`,
           status: "open",
           subjectId: createdRow.id,
           subjectSlug: createdRow.slug,
           subjectType: "account_correction",
-          threadParticipants: {
-            create: [
-              {
-                lastReadAt: createdRow.createdAt,
-                participantRole: "student",
-                userId: decodedUser.id,
-              },
-              {
-                lastReadAt: null,
-                participantRole: "admin",
-                userId: admin.id,
-              },
-            ],
-          },
+          threadParticipants: (r) => r.create([
+            {
+              lastReadAt: createdRow.createdAt,
+              participantRole: "student",
+              userId: decodedUser.id,
+            },
+            {
+              lastReadAt: null,
+              participantRole: "admin",
+              userId: admin.id,
+            },
+          ]),
           title: "Account correction",
-        },
-        select: { slug: true },
-      })
+        })
     );
 
     if (Result.isFailure(threadResult)) {
@@ -1659,14 +1399,7 @@ const saveProfilePhotoRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true, image: true },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))).select('id', 'image').first();
 
   if (user === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1684,10 +1417,7 @@ const saveProfilePhotoRecord = async (
   const previousFileRow =
     previousSlug === null
       ? null
-      : await db.file.findUnique({
-          select: { originalFilename: true },
-          where: { slug: previousSlug },
-        });
+      : await db.orm.public.File.where((x) => x.slug.eq(previousSlug)).select('originalFilename').first();
 
   const previousFileResult =
     previousFileRow === null
@@ -1702,19 +1432,7 @@ const saveProfilePhotoRecord = async (
 
   const createdResult = decodeRowResult(
     slugRowSchema,
-    await db.file.create({
-      data: {
-        mimeType: input.mimeType,
-        originalFilename: input.fileName,
-        scanStatus: "pending",
-        sizeBytes: BigInt(input.sizeBytes),
-        slug: randomUUID(),
-        storageKey: input.storageKey,
-        uploadedById: decodedUser.id,
-        visibility: "private",
-      },
-      select: { slug: true },
-    })
+    await db.orm.public.File.select('slug').create({ mimeType: input.mimeType, originalFilename: input.fileName, scanStatus: "pending", sizeBytes: BigInt(input.sizeBytes), slug: randomUUID(), storageKey: input.storageKey, uploadedById: decodedUser.id, visibility: "private" })
   );
 
   if (Result.isFailure(createdResult)) {
@@ -1723,10 +1441,7 @@ const saveProfilePhotoRecord = async (
 
   const created = createdResult.success;
 
-  await db.user.update({
-    data: { image: profilePhotoPath(created.slug) },
-    where: { id: decodedUser.id },
-  });
+  await db.orm.public.User.where((x) => x.id.eq(decodedUser.id)).updateFirst({ image: profilePhotoPath(created.slug) });
 
   return Result.succeed({
     auditEvents: [
@@ -1759,14 +1474,7 @@ const removeProfilePhotoRecord = async (
     throw studentNotFoundError("student_record_not_found");
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true, image: true, slug: true },
-    where: {
-      archivedAt: null,
-      id: userId,
-      role: "student",
-    },
-  });
+  const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(userId), x.role.eq("student"))).select('id', 'image', 'slug').first();
 
   if (user === null) {
     throw studentNotFoundError("student_record_not_found");
@@ -1795,10 +1503,7 @@ const removeProfilePhotoRecord = async (
   const previousFileRow =
     previousSlug === null
       ? null
-      : await db.file.findUnique({
-          select: { originalFilename: true },
-          where: { slug: previousSlug },
-        });
+      : await db.orm.public.File.where((x) => x.slug.eq(previousSlug)).select('originalFilename').first();
 
   const previousFileResult =
     previousFileRow === null
@@ -1811,10 +1516,7 @@ const removeProfilePhotoRecord = async (
 
   const previousFile = previousFileResult.success;
 
-  await db.user.update({
-    data: { image: null },
-    where: { id: decodedUser.id },
-  });
+  await db.orm.public.User.where((x) => x.id.eq(decodedUser.id)).updateFirst({ image: null });
 
   const photo: RemoveProfilePhotoResult = {
     auditEvents: [
@@ -1847,18 +1549,7 @@ const profilePhotoGrantFor = async (
     return Result.succeed(null);
   }
 
-  const file = await db.file.findFirst({
-    select: {
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      storageKey: true,
-    },
-    where: {
-      slug: input.fileSlug,
-      uploadedById: userId,
-    },
-  });
+  const file = await db.orm.public.File.where((x) => and(x.slug.eq(input.fileSlug), x.uploadedById.eq(userId))).select('mimeType', 'originalFilename', 'scanStatus', 'storageKey').first();
 
   if (file === null) {
     return Result.succeed(null);
@@ -1876,13 +1567,7 @@ const profilePhotoGrantFor = async (
     return Result.succeed(null);
   }
 
-  const ownerRow = await db.user.findFirst({
-    select: { id: true },
-    where: {
-      id: userId,
-      image: profilePhotoPath(input.fileSlug),
-    },
-  });
+  const ownerRow = await db.orm.public.User.where((x) => and(x.id.eq(userId), x.image.eq(profilePhotoPath(input.fileSlug)))).select('id').first();
 
   if (ownerRow === null) {
     return Result.succeed(null);
@@ -1907,16 +1592,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       catch: (cause) =>
         studentDatabaseError("could_not_read_the_students", cause),
       try: async () =>
-        await db.enrollment.findMany({
-          where: { status: "graduated", graduationDate: null },
-          take: 100,
-          orderBy: { id: "asc" },
-          select: {
-            slug: true,
-            student: { select: { name: true, email: true } },
-            term: { select: { name: true } },
-          },
-        }),
+        await db.orm.public.Enrollment.where((x) => and(x.status.eq("graduated"), x.graduationDate.eq(null))).select('slug').include('student', (r) => r.select('name', 'email')).include('term', (r) => r.select('name')).orderBy([(x) => x.id.asc()]).limit(100).all(),
     }),
     verifyDate: (slug, date) =>
       Effect.tryPromise({
@@ -1929,19 +1605,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             graduationDate: null,
           };
 
-          const row = await db.enrollment.findFirst({
-            where,
-            select: { student: { select: { name: true } } },
-          });
+          const row = await db.orm.public.Enrollment.where(where).include('student', (r) => r.select('name')).first();
 
           if (!row) {
             return null;
           }
 
-          const updated = await db.enrollment.updateMany({
-            where,
-            data: { graduationDate: date },
-          });
+          const updated = await db.orm.public.Enrollment.where(where).updateAndCount({ graduationDate: date });
 
           return updated.count === 1 ? row.student.name : null;
         },
@@ -1951,11 +1621,11 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const rows = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_students"),
           try: async () =>
-            await db.user.findMany({
-              orderBy: [{ surname: "asc" }, { givenName: "asc" }],
-              select: studentSelect,
-              where: await baseWhere(db, viewer),
-            }),
+            await db.orm.public.User
+              .where(await baseWhere(db, viewer))
+              .with(studentSelect)
+              .orderBy([(x) => x.surname.asc(), (x) => x.givenName.asc()])
+              .all(),
         });
 
         return yield* decode(
@@ -1969,10 +1639,11 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_student"),
           try: async () =>
-            await db.user.findFirst({
-              select: studentSelect,
-              where: { ...(await baseWhere(db, viewer)), slug: id },
-            }),
+            await db.orm.public.User
+              .where(await baseWhere(db, viewer))
+              .where((x) => x.slug.eq(id))
+              .with(studentSelect)
+              .first(),
         });
 
         if (row === null) {
@@ -1988,35 +1659,9 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           catch: () => studentDatabaseError("could_not_read_the_form_options"),
           try: async () =>
             await Promise.all([
-              db.institution.findFirst({
-                orderBy: { name: "asc" },
-                select: { slug: true },
-                where: { archivedAt: null },
-              }),
-              db.program.findMany({
-                orderBy: { abbreviation: "asc" },
-                select: {
-                  abbreviation: true,
-                  name: true,
-                  ojtStartYear: true,
-                  slug: true,
-                },
-                where: { archivedAt: null },
-              }),
-              db.section.findMany({
-                select: {
-                  generatedName: true,
-                  program: { select: { slug: true } },
-                  slug: true,
-                  term: { select: { slug: true } },
-                  yearLevel: true,
-                },
-                where: {
-                  archivedAt: null,
-                  status: "active",
-                  term: { archivedAt: null },
-                },
-              }),
+              db.orm.public.Institution.where((x) => x.archivedAt.eq(null)).select('slug').orderBy([(x) => x.name.asc()]).first(),
+              db.orm.public.Program.where((x) => x.archivedAt.eq(null)).select('abbreviation', 'name', 'ojtStartYear', 'slug').orderBy([(x) => x.abbreviation.asc()]).all(),
+              db.orm.public.Section.where((x) => and(x.archivedAt.eq(null), x.status.eq("active"), x.term.some((r) => r.archivedAt.eq(null)))).select('generatedName', 'slug', 'yearLevel').include('program', (r) => r.select('slug')).include('term', (r) => r.select('slug')).all(),
             ]),
         });
 
@@ -2044,26 +1689,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_program"),
           try: async () =>
-            await db.program.findFirst({
-              select: {
-                abbreviation: true,
-                name: true,
-                ojtStartYear: true,
-                slug: true,
-              },
-              where: {
-                OR: [
-                  {
-                    abbreviation: {
-                      equals: code.trim(),
-                      mode: "insensitive",
-                    },
-                  },
-                  { slug: code.trim() },
-                ],
-                archivedAt: null,
-              },
-            }),
+            await db.orm.public.Program.where((x) => and(or(x.abbreviation.eq(code.trim()), x.slug.eq(code.trim())), x.archivedAt.eq(null))).select('abbreviation', 'name', 'ojtStartYear', 'slug').first(),
         });
 
         if (row === null) {
@@ -2082,35 +1708,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           catch: () =>
             studentDatabaseError("could_not_read_the_section_course"),
           try: async () =>
-            await db.section.findFirst({
-              select: {
-                generatedName: true,
-                program: { select: { slug: true } },
-                slug: true,
-                term: { select: { slug: true } },
-                yearLevel: true,
-              },
-              where: {
-                OR: [
-                  {
-                    generatedName: {
-                      equals: input.sectionCode.trim(),
-                      mode: "insensitive",
-                    },
-                  },
-                  {
-                    sectionIdentifier: {
-                      equals: input.sectionCode.trim(),
-                      mode: "insensitive",
-                    },
-                  },
-                ],
-                archivedAt: null,
-                program: { slug: input.programId },
-                status: "active",
-                term: { archivedAt: null },
-              },
-            }),
+            await db.orm.public.Section.where((x) => and(or(x.generatedName.eq(input.sectionCode.trim()), x.sectionIdentifier.eq(input.sectionCode.trim())), x.archivedAt.eq(null), x.program.some((r) => r.slug.eq(input.programId)), x.status.eq("active"), x.term.some((r) => r.archivedAt.eq(null)))).select('generatedName', 'slug', 'yearLevel').include('program', (r) => r.select('slug')).include('term', (r) => r.select('slug')).first(),
         });
 
         if (row === null) {
@@ -2128,16 +1726,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_program"),
           try: async () =>
-            await db.academicTerm.findFirst({
-              select: { code: true, slug: true },
-              where: {
-                archivedAt: null,
-                OR: [
-                  { code: { equals: code.trim(), mode: "insensitive" } },
-                  { slug: code.trim() },
-                ],
-              },
-            }),
+            await db.orm.public.AcademicTerm.where((x) => and(x.archivedAt.eq(null), or(x.code.eq(code.trim()), x.slug.eq(code.trim())))).select('code', 'slug').first(),
         });
 
         if (row === null) {
@@ -2156,37 +1745,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
           catch: () =>
             studentDatabaseError("could_not_read_the_section_course"),
           try: async () =>
-            await db.section.findFirst({
-              select: {
-                generatedName: true,
-                program: { select: { slug: true } },
-                sectionIdentifier: true,
-                slug: true,
-                term: { select: { slug: true } },
-                yearLevel: true,
-              },
-              where: {
-                archivedAt: null,
-                program: { slug: input.programSlug },
-                status: "active",
-                term: { archivedAt: null, slug: input.termSlug },
-                yearLevel: input.yearLevel,
-                OR: [
-                  {
-                    generatedName: {
-                      equals: input.sectionName,
-                      mode: "insensitive",
-                    },
-                  },
-                  {
-                    sectionIdentifier: {
-                      equals: input.sectionName,
-                      mode: "insensitive",
-                    },
-                  },
-                ],
-              },
-            }),
+            await db.orm.public.Section.where((x) => and(x.archivedAt.eq(null), x.program.some((r) => r.slug.eq(input.programSlug)), x.status.eq("active"), x.term.some((r) => and(r.archivedAt.eq(null), r.slug.eq(input.termSlug))), x.yearLevel.eq(input.yearLevel), or(x.generatedName.eq(input.sectionName), x.sectionIdentifier.eq(input.sectionName)))).select('generatedName', 'sectionIdentifier', 'slug', 'yearLevel').include('program', (r) => r.select('slug')).include('term', (r) => r.select('slug')).first(),
         });
 
         if (row === null) {
@@ -2213,17 +1772,15 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       Effect.tryPromise({
         catch: () => studentDatabaseError("could_not_read_the_placements"),
         try: async () => {
-          const program = await db.program.findUnique({
-            where: { slug: input.programId },
-            select: {
-              id: true,
-              requiredHoursDefault: true,
-              cohortSettings: {
-                where: { term: { slug: input.termId } },
-                select: { requiredHours: true },
-              },
-            },
-          });
+          const program = await db.orm.public.Program
+            .where((x) => x.slug.eq(input.programId))
+            .select("id", "requiredHoursDefault")
+            .include("cohortSettings", (c) =>
+              c
+                .where((x) => x.term.some((t) => t.slug.eq(input.termId)))
+                .select("requiredHours")
+            )
+            .first();
 
           if (program === null) {
             return false;
@@ -2237,23 +1794,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             return !required;
           }
 
-          const student = await db.user.findFirst({
-            where: { slug: input.profileId, role: "student", archivedAt: null },
-            select: {
-              placementsStudent: {
-                where: {
-                  requiredHoursSnapshot: { gt: 0 },
-                  status: { notIn: ["cancelled", "terminated"] },
-                },
-                select: {
-                  status: true,
-                  completedAt: true,
-                  officialCompletionDate: true,
-                  programId: true,
-                },
-              },
-            },
-          });
+          const student = await db.orm.public.User.where((x) => and(x.slug.eq(input.profileId), x.role.eq("student"), x.archivedAt.eq(null))).include('placementsStudent', (r) => r.where((x) => and(x.requiredHoursSnapshot.gt(0), x.status.notIn(["cancelled", "terminated"]))).select('status', 'completedAt', 'officialCompletionDate', 'programId')).first();
 
           if (student === null) {
             return false;
@@ -2292,13 +1833,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_student"),
           try: async () =>
-            await db.enrollment.findFirst({
-              select: { status: true },
-              where: {
-                studentId: userId,
-                term: { slug: input.termSlug },
-              },
-            }),
+            await db.orm.public.Enrollment.where((x) => and(x.studentId.eq(userId), x.term.some((r) => r.slug.eq(input.termSlug)))).select('status').first(),
         });
 
         if (row === null) {
@@ -2316,23 +1851,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_student"),
           try: async () =>
-            await db.studentProfile.findFirst({
-              select: {
-                user: {
-                  select: {
-                    email: true,
-                    givenName: true,
-                    id: true,
-                    slug: true,
-                    surname: true,
-                  },
-                },
-              },
-              where: {
-                studentId,
-                user: { archivedAt: null, role: "student" },
-              },
-            }),
+            await db.orm.public.StudentProfile.where((x) => and(x.studentId.eq(studentId), x.user.some((r) => and(r.archivedAt.eq(null), r.role.eq("student"))))).include('user', (r) => r.select('email', 'givenName', 'id', 'slug', 'surname')).first(),
         });
 
         if (row === null) {
@@ -2359,12 +1878,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_student"),
           try: async () =>
-            await db.user.findFirst({
-              select: { slug: true },
-              where: {
-                email: { equals: email, mode: "insensitive" },
-              },
-            }),
+            await db.orm.public.User.where((x) => x.email.eq(email)).select('slug').first(),
         });
 
         if (row === null) {
@@ -2397,20 +1911,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
             }
 
             return Result.succeed(
-              await db.placement.count({
-                where: {
-                  status: {
-                    in: [
+              await db.orm.public.Placement.where((x) => and(x.status.in([
                       "pending_requirements",
                       "pending_deployment",
                       "active",
                       "inactive",
                       "pending_completion_review",
-                    ],
-                  },
-                  studentId: userId,
-                },
-              })
+                    ]), x.studentId.eq(userId))).aggregate((a) => ({ total: a.count() }))
             );
           },
         });
@@ -2548,44 +2055,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const rows = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_students"),
           try: async () =>
-            await db.user.findMany({
-              select: {
-                id: true,
-                banned: true,
-                status: true,
-                accounts: { select: { id: true }, take: 1 },
-                email: true,
-                enrollments: {
-                  orderBy: { enrolledAt: "desc" },
-                  select: { program: { select: { slug: true } } },
-                  take: 1,
-                },
-                extensionName: true,
-                givenName: true,
-                middleName: true,
-                slug: true,
-                studentProfile: { select: { studentId: true } },
-                surname: true,
-              },
-              where: {
-                archivedAt: null,
-                role: "student",
-                slug: { in: profileIds },
-                studentProfile: { isNot: null },
-              },
-            }),
+            await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.role.eq("student"), x.slug.in(profileIds), x.studentProfile.isNotNull())).select('id', 'banned', 'status', 'email', 'extensionName', 'givenName', 'middleName', 'slug', 'surname').include('accounts', (r) => r.select('id').limit(1)).include('enrollments', (r) => r.include('program', (r) => r.select('slug')).orderBy([(x) => x.enrolledAt.desc()]).limit(1)).include('studentProfile', (r) => r.select('studentId')).all(),
         });
 
         const queued = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_students"),
           try: async () =>
-            await db.job.findMany({
-              where: {
-                subjectType: "activation",
-                subjectId: { in: rows.map((r) => r.id) },
-              },
-              select: { subjectId: true },
-            }),
+            await db.orm.public.Job.where((x) => and(x.subjectType.eq("activation"), x.subjectId.in(rows.map((r) => r.id)))).select('subjectId').all(),
         });
 
         const pending = new Set(queued.map((entry) => entry.subjectId));
@@ -2667,15 +2143,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
         const row = yield* Effect.tryPromise({
           catch: () => studentDatabaseError("could_not_read_the_student"),
           try: async () =>
-            await db.user.findFirst({
-              select: { slug: true },
-              where: {
-                archivedAt: null,
-                id: numericId,
-                role: "student",
-                studentProfile: { isNot: null },
-              },
-            }),
+            await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(numericId), x.role.eq("student"), x.studentProfile.isNotNull())).select('slug').first(),
         });
 
         if (row === null) {
@@ -2702,24 +2170,13 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
               return Result.succeed(null);
             }
 
-            const user = await db.user.findFirst({
-              select: profileSnapshotSelect,
-              where: {
-                archivedAt: null,
-                id: numericId,
-                role: "student",
-              },
-            });
+            const user = await db.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.id.eq(numericId), x.role.eq("student"))).with(profileSnapshotSelect).first();
 
             if (user === null) {
               return Result.succeed(null);
             }
 
-            const skillRows = await db.skill.findMany({
-              orderBy: { name: "asc" },
-              select: { name: true, slug: true },
-              where: { archivedAt: null },
-            });
+            const skillRows = await db.orm.public.Skill.where((x) => x.archivedAt.eq(null)).select('name', 'slug').orderBy([(x) => x.name.asc()]).all();
 
             return Result.flatMap(
               decodeRowResult(profileSnapshotRowSchema, user),
@@ -2743,10 +2200,7 @@ const createStudentsRepositoryFor = (db: DatabaseClient) =>
       const result = yield* Effect.tryPromise({
         catch: () => studentDatabaseError("could_not_read_the_image_limit"),
         try: async () => {
-          const setting = await db.systemSetting.findUnique({
-            select: { settingValue: true },
-            where: { settingKey: "files.max_size_bytes.image" },
-          });
+          const setting = await db.orm.public.SystemSetting.where((x) => x.settingKey.eq("files.max_size_bytes.image")).select('settingValue').first();
 
           return setting === null
             ? Result.succeed(parseImageMaxBytes(null))
@@ -2924,32 +2378,15 @@ const createImportSection = (input: {
     Effect.tryPromise({
       catch: saveStudentError("could_not_save_the_import_rows"),
       try: async () => {
-        const program = await tx.program.findUnique({
-          select: { id: true },
-          where: { slug: input.section.programId },
-        });
+        const program = await tx.orm.public.Program.where((x) => x.slug.eq(input.section.programId)).select('id').first();
 
-        const term = await tx.academicTerm.findUnique({
-          select: { id: true },
-          where: { slug: input.section.termId },
-        });
+        const term = await tx.orm.public.AcademicTerm.where((x) => x.slug.eq(input.section.termId)).select('id').first();
 
         if (program === null || term === null) {
           throw new Error("Enrollment reference not found.");
         }
 
-        const created = await tx.section.create({
-          data: {
-            createdById: input.actorBigInt,
-            generatedName: input.section.newSection.generatedName,
-            programId: program.id,
-            sectionIdentifier: input.section.newSection.letter,
-            slug: randomUUID(),
-            termId: term.id,
-            yearLevel: input.section.yearLevel,
-          },
-          select: { slug: true },
-        });
+        const created = await tx.orm.public.Section.select('slug').create({ createdById: input.actorBigInt, generatedName: input.section.newSection.generatedName, programId: program.id, sectionIdentifier: input.section.newSection.letter, slug: randomUUID(), termId: term.id, yearLevel: input.section.yearLevel });
 
         return {
           auditEvent: {
@@ -3010,25 +2447,10 @@ const commitImportRowTx = async (
   let activationJob = 0;
 
   if (creating) {
-    const created = await tx.user.create({
-      data: {
-        email: trimmedEmailOr(
+    const created = await tx.orm.public.User.select('id', 'slug').create({ email: trimmedEmailOr(
           row.email.trim(),
           placeholderEmail(row.studentId)
-        ),
-        extensionName: row.extensionName.trim() || null,
-        givenName: row.firstName.trim(),
-        institutionId: refs.institutionId,
-        middleName: row.middleName.trim() || null,
-        mustChangePassword: true,
-        name,
-        role: "student",
-        slug: randomUUID(),
-        status: "pending_activation",
-        surname: row.surname.trim(),
-      },
-      select: { id: true, slug: true },
-    });
+        ), extensionName: row.extensionName.trim() || null, givenName: row.firstName.trim(), institutionId: refs.institutionId, middleName: row.middleName.trim() || null, mustChangePassword: true, name: name, role: "student", slug: randomUUID(), status: "pending_activation", surname: row.surname.trim() });
 
     const decoded = decodeRowResult(idSlugRowSchema, created);
 
@@ -3038,18 +2460,8 @@ const commitImportRowTx = async (
 
     userId = decoded.success.id;
     profileSlug = decoded.success.slug;
-    await tx.studentProfile.create({
-      data: { studentId: row.studentId, userId },
-    });
-    await tx.job.create({
-      data: {
-        idempotencyKey: `activation:${String(userId)}`,
-        jobType: "email_notification",
-        nextAttemptAt: input.releaseAt,
-        subjectId: userId,
-        subjectType: "activation",
-      },
-    });
+    await tx.orm.public.StudentProfile.create({ studentId: row.studentId, userId: userId });
+    await tx.orm.public.Job.create({ idempotencyKey: `activation:${String(userId)}`, jobType: "email_notification", nextAttemptAt: input.releaseAt, subjectId: userId, subjectType: "activation" });
     activationJob = 1;
     auditEvents.push({
       action: "account.created",
@@ -3061,14 +2473,7 @@ const commitImportRowTx = async (
       targetType: "user",
     });
   } else {
-    const existing = await tx.user.findFirst({
-      select: { id: true, slug: true },
-      where: {
-        archivedAt: null,
-        role: "student",
-        slug: row.existingProfileId ?? "",
-      },
-    });
+    const existing = await tx.orm.public.User.where((x) => and(x.archivedAt.eq(null), x.role.eq("student"), x.slug.eq(row.existingProfileId ?? ""))).select('id', 'slug').first();
 
     if (existing === null) {
       throw new Error("Student not found.");

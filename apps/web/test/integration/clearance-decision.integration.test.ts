@@ -27,171 +27,146 @@ const seedClearance = async (db: Database) => {
   const { actor: adminActor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1-clearance",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1-clearance",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit-clearance",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit-clearance",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a-clearance",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a-clearance",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@clearance.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Clearance Company",
-      slug: "clearance-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@clearance.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Clearance Company",
+    slug: "clearance-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviser = await db.user.create({
-    data: {
-      email: "adviser-clearance@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-clearance",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviser = await db.orm.public.User.create({
+    email: "adviser-clearance@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-clearance",
+    status: "active",
+    surname: "Adviser",
   });
 
-  const student = await db.user.create({
-    data: {
-      email: "student-clearance@test.local",
-      givenName: "Sam",
-      institutionId: institution,
-      name: "Sam Student",
-      role: "student",
-      slug: "student-clearance",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "student-clearance@test.local",
+    givenName: "Sam",
+    institutionId: institution,
+    name: "Sam Student",
+    role: "student",
+    slug: "student-clearance",
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20260099", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20260099",
+    userId: student.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "enrollment-clearance",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "enrollment-clearance",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.adviserAssignment.create({
-    data: {
-      adviserId: adviser.id,
-      assignedById: BigInt(adminActor.userId),
-      programId: program.id,
-      sectionId: section.id,
-      slug: "assignment-clearance",
-      termId: term.id,
-    },
+  await db.orm.public.AdviserAssignment.create({
+    adviserId: adviser.id,
+    assignedById: BigInt(adminActor.userId),
+    programId: program.id,
+    sectionId: section.id,
+    slug: "assignment-clearance",
+    termId: term.id,
   });
 
-  const placement = await db.placement.create({
-    data: {
-      adviserId: adviser.id,
-      companyId: company.id,
-      confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
-      enrollmentId: enrollment.id,
-      officialStartDate: new Date("2026-08-17"),
-      positionTitle: "OJT Intern",
-      programId: program.id,
-      requiredHoursSnapshot: 300,
-      sectionId: section.id,
-      slug: "placement-clearance",
-      source: "internal",
-      status: "active",
-      studentId: student.id,
-    },
+  const placement = await db.orm.public.Placement.create({
+    adviserId: adviser.id,
+    companyId: company.id,
+    confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
+    enrollmentId: enrollment.id,
+    officialStartDate: "2026-08-17",
+    positionTitle: "OJT Intern",
+    programId: program.id,
+    requiredHoursSnapshot: 300,
+    sectionId: section.id,
+    slug: "placement-clearance",
+    source: "internal",
+    status: "active",
+    studentId: student.id,
   });
 
-  const requirement = await db.requirement.create({
-    data: {
-      createdById: student.id,
-      name: "Clearance folder",
-      scopeProgramId: program.id,
-      scopeSectionId: section.id,
-      scopeTermId: term.id,
-      slug: `clearance-folder-${placement.slug}`,
-      stage: "pre_deployment",
-    },
+  const requirement = await db.orm.public.Requirement.create({
+    createdById: student.id,
+    name: "Clearance folder",
+    scopeProgramId: program.id,
+    scopeSectionId: section.id,
+    scopeTermId: term.id,
+    slug: `clearance-folder-${placement.slug}`,
+    stage: "pre_deployment",
   });
 
-  const file = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "acceptance.pdf",
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: "clearance-acceptance",
-      storageKey: "test/clearance-acceptance.pdf",
-      uploadedById: student.id,
-    },
+  const file = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "acceptance.pdf",
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: "clearance-acceptance",
+    storageKey: "test/clearance-acceptance.pdf",
+    uploadedById: student.id,
   });
 
-  const submission = await db.documentSubmission.create({
-    data: {
-      placementId: placement.id,
-      requirementId: requirement.id,
-      slug: `clearance-folder-${placement.slug}`,
-      status: "submitted",
-      studentId: student.id,
-      submittedAt: new Date("2026-08-20T00:00:00.000Z"),
-    },
+  const submission = await db.orm.public.DocumentSubmission.create({
+    placementId: placement.id,
+    requirementId: requirement.id,
+    slug: `clearance-folder-${placement.slug}`,
+    status: "submitted",
+    studentId: student.id,
+    submittedAt: new Date("2026-08-20T00:00:00.000Z"),
   });
 
-  await db.documentSubmissionVersion.create({
-    data: {
-      fileId: file.id,
-      slug: "clearance-version-1",
-      submissionId: submission.id,
-      submissionNotes: "kind=company_acceptance&revision=1",
-      uploadedById: student.id,
-      versionNo: 1,
-    },
+  await db.orm.public.DocumentSubmissionVersion.create({
+    fileId: file.id,
+    slug: "clearance-version-1",
+    submissionId: submission.id,
+    submissionNotes: "kind=company_acceptance&revision=1",
+    uploadedById: student.id,
+    versionNo: 1,
   });
 
   return {
@@ -285,9 +260,9 @@ describe("decideClearance through the placements facade", () => {
         )
       );
 
-      const stored = await db.documentSubmission.findUniqueOrThrow({
-        where: { slug: fixture.clearanceId },
-      });
+      const stored = await db.orm.public.DocumentSubmission.where({
+        slug: fixture.clearanceId,
+      }).firstOrThrow();
 
       const row = await db.auditLog.findFirstOrThrow({
         where: {
@@ -333,9 +308,9 @@ describe("decideClearance through the placements facade", () => {
         outcomeOf(decide(fixture.adviserActor, { reason: "abcd" }))
       );
 
-      const stored = await db.documentSubmission.findUniqueOrThrow({
-        where: { slug: fixture.clearanceId },
-      });
+      const stored = await db.orm.public.DocumentSubmission.where({
+        slug: fixture.clearanceId,
+      }).firstOrThrow();
 
       expect(outcome).toStrictEqual({
         code: "VALIDATION",
@@ -363,9 +338,9 @@ describe("decideClearance through the placements facade", () => {
         )
       );
 
-      const stored = await db.documentSubmission.findUniqueOrThrow({
-        where: { slug: fixture.clearanceId },
-      });
+      const stored = await db.orm.public.DocumentSubmission.where({
+        slug: fixture.clearanceId,
+      }).firstOrThrow();
 
       const row = await db.auditLog.findFirstOrThrow({
         where: {
@@ -486,17 +461,15 @@ describe("decideClearance through the placements facade", () => {
     await withTestDatabase(async ({ db, run }) => {
       const fixture = await seedClearance(db);
 
-      const otherAdviser = await db.user.create({
-        data: {
-          email: "adviser-outside-clearance@test.local",
-          givenName: "Otto",
-          institutionId: BigInt(fixture.adminActor.scopeId ?? 0n),
-          name: "Otto Outsider",
-          role: "adviser",
-          slug: "adviser-outside-clearance",
-          status: "active",
-          surname: "Outsider",
-        },
+      const otherAdviser = await db.orm.public.User.create({
+        email: "adviser-outside-clearance@test.local",
+        givenName: "Otto",
+        institutionId: BigInt(fixture.adminActor.scopeId ?? 0n),
+        name: "Otto Outsider",
+        role: "adviser",
+        slug: "adviser-outside-clearance",
+        status: "active",
+        surname: "Outsider",
       });
 
       const student = await run(
@@ -518,9 +491,9 @@ describe("decideClearance through the placements facade", () => {
         )
       );
 
-      const stored = await db.documentSubmission.findUniqueOrThrow({
-        where: { slug: fixture.clearanceId },
-      });
+      const stored = await db.orm.public.DocumentSubmission.where({
+        slug: fixture.clearanceId,
+      }).firstOrThrow();
 
       expect(student).toStrictEqual({
         code: "FORBIDDEN",

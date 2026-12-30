@@ -25,8 +25,8 @@ describe("Admin Archive", () => {
         status: "archived" as const,
       };
 
-      await db.user.createMany({
-        data: (["student", "adviser", "company_representative"] as const).map(
+      await db.orm.public.User.createAll(
+        (["student", "adviser", "company_representative"] as const).map(
           (role) => ({
             ...meta,
             role,
@@ -37,19 +37,17 @@ describe("Admin Archive", () => {
             givenName: "Synthetic",
             surname: role,
           })
-        ),
-      });
+        )
+      );
 
-      await db.announcement.create({
-        data: {
-          ...meta,
-          authorId: BigInt(actor.userId),
-          slug: "calendar",
-          scheduledAudience: "school",
-          title: "Calendar",
-          body: "Welcome",
-          scopeType: "system_wide",
-        },
+      await db.orm.public.Announcement.create({
+        ...meta,
+        authorId: BigInt(actor.userId),
+        slug: "calendar",
+        scheduledAudience: "school",
+        title: "Calendar",
+        body: "Welcome",
+        scopeType: "system_wide",
       });
 
       const page = await run(
@@ -77,13 +75,17 @@ describe("Admin Archive", () => {
       expect(denied.code).not.toBe("ok");
       await run(restoreArchive({ ...input, actor }));
       await expect(
-        db.announcement.findUnique({ where: { slug: input.id } })
+        db.orm.public.Announcement.where({ slug: input.id }).first()
       ).resolves.toMatchObject({
         status: "draft",
         archivedAt: null,
         scheduledAudience: null,
       });
-      await expect(db.job.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(0);
     });
   });
 
@@ -92,19 +94,17 @@ describe("Admin Archive", () => {
       const { actor, institutionId } = await seedAdmin(db);
       const archivedAt = new Date("2026-04-03T12:00:00Z");
 
-      const student = await db.user.create({
-        data: {
-          name: "Sam Test",
-          givenName: "Sam",
-          surname: "Test",
-          email: "sam@example.test",
-          slug: "archive-sam",
-          role: "student",
-          status: "archived",
-          institutionId: BigInt(institutionId),
-          archivedAt,
-          archivedById: BigInt(actor.userId),
-        },
+      const student = await db.orm.public.User.create({
+        name: "Sam Test",
+        givenName: "Sam",
+        surname: "Test",
+        email: "sam@example.test",
+        slug: "archive-sam",
+        role: "student",
+        status: "archived",
+        institutionId: BigInt(institutionId),
+        archivedAt,
+        archivedById: BigInt(actor.userId),
       });
 
       const input = {
@@ -132,7 +132,7 @@ describe("Admin Archive", () => {
       expect(stale.code).not.toBe("ok");
       await run(restoreArchive({ ...input, type: "student" }));
       await expect(
-        db.user.findUnique({ where: { id: student.id } })
+        db.orm.public.User.where({ id: student.id }).first()
       ).resolves.toMatchObject({ archivedAt: null, status: "deactivated" });
 
       const page = await run(
@@ -147,41 +147,34 @@ describe("Admin Archive", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor, institutionId } = await seedAdmin(db);
 
-      const term = await db.academicTerm.create({
-        data: {
-          academicYear: "2026-2027",
-          code: "2026-1",
-          endDate: new Date("2026-12-18"),
-          institutionId: BigInt(institutionId),
-          name: "2026-2027 First Semester",
-          semester: "first",
-          slug: "archive-term",
-          startDate: new Date("2026-08-16"),
-          status: "active",
-        },
+      const term = await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "2026-1",
+        endDate: "2026-12-18",
+        institutionId: BigInt(institutionId),
+        name: "2026-2027 First Semester",
+        semester: "first",
+        slug: "archive-term",
+        startDate: "2026-08-16",
+        status: "active",
       });
 
-      const program = await db.program.create({
-        data: {
-          abbreviation: "BSIT",
-          institutionId: BigInt(institutionId),
-          name: "BS Information Technology",
-          ojtStartYear: 3,
-          requiredHoursDefault: 300,
-          slug: "archive-program",
-          totalYearLevels: 4,
-        },
+      const program = await db.orm.public.Program.create({
+        abbreviation: "BSIT",
+        institutionId: BigInt(institutionId),
+        name: "BS Information Technology",
+        ojtStartYear: 3,
+        requiredHoursDefault: 300,
+        slug: "archive-program",
+        totalYearLevels: 4,
       });
 
       const archivedAt = new Date("2026-04-03T12:00:00Z");
-      await db.program.update({
-        where: { id: program.id },
-        data: {
-          status: "archived",
-          archivedAt,
-          archivedById: BigInt(actor.userId),
-          archiveReason: "Duplicate cohort",
-        },
+      await db.orm.public.Program.where({ id: program.id }).updateFirst({
+        status: "archived",
+        archivedAt,
+        archivedById: BigInt(actor.userId),
+        archiveReason: "Duplicate cohort",
       });
 
       const page = await run(
@@ -215,43 +208,41 @@ describe("Admin Archive", () => {
           )
         );
 
-      const adviser = await db.user.create({
-        data: {
-          name: "Archive Adviser",
-          givenName: "Archive",
-          surname: "Adviser",
-          email: "archive-adviser@example.test",
-          slug: "archive-adviser",
-          role: "adviser",
-          status: "active",
-          institutionId: BigInt(institutionId),
-        },
+      const adviser = await db.orm.public.User.create({
+        name: "Archive Adviser",
+        givenName: "Archive",
+        surname: "Adviser",
+        email: "archive-adviser@example.test",
+        slug: "archive-adviser",
+        role: "adviser",
+        status: "active",
+        institutionId: BigInt(institutionId),
       });
 
-      const assignment = await db.adviserAssignment.create({
-        data: {
-          slug: "changed",
-          adviserId: adviser.id,
-          assignedById: BigInt(actor.userId),
-          termId: term.id,
-          programId: program.id,
-        },
+      const assignment = await db.orm.public.AdviserAssignment.create({
+        slug: "changed",
+        adviserId: adviser.id,
+        assignedById: BigInt(actor.userId),
+        termId: term.id,
+        programId: program.id,
       });
 
       const stale = await restore();
       expect(stale.code).not.toBe("ok");
-      await db.adviserAssignment.update({
-        where: { id: assignment.id },
-        data: { status: "revoked", revokedAt: new Date() },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        id: assignment.id,
+      }).updateFirst({ status: "revoked", revokedAt: new Date() });
       const success = await restore();
       expect(success.code).toBe("ok");
       const replay = await restore();
       expect(replay.code).not.toBe("ok");
       await expect(
-        db.auditLog.count({
-          where: { action: "archive.restore", entitySlug: program.slug },
+        db.orm.public.AuditLog.where({
+          action: "archive.restore",
+          entitySlug: program.slug,
         })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total)
       ).resolves.toBe(1);
     });
   });

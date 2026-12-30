@@ -15,15 +15,14 @@ export const useSeededAdminSession = async (context: BrowserContext) => {
   });
 
   try {
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-      select: { id: true },
-    });
+    const admin = await db.orm.public.User.where({ slug: "e2e-admin" })
+      .select("id")
+      .firstOrThrow();
 
     const cookie = await createSignedSessionCookie(db, admin.id);
     await context.addCookies([{ ...cookie, url: baseURL }]);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -39,12 +38,10 @@ export const createSignedSessionCookie = async (
 
   const token = randomBytes(32).toString("hex");
 
-  await db.session.create({
-    data: {
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-      token,
-      userId,
-    },
+  await db.orm.public.Session.create({
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    token,
+    userId,
   });
 
   return {

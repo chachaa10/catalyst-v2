@@ -1,3 +1,5 @@
+import type { DatabaseClient } from "./index.js";
+
 export interface RateLimitRule {
   readonly max: number;
   readonly window: number;
@@ -13,10 +15,8 @@ export interface RateLimitState {
 }
 
 export interface RateLimitDatabase {
-  $queryRaw: <T = unknown>(
-    query: TemplateStringsArray,
-    ...values: unknown[]
-  ) => Promise<T>;
+  readonly raw: DatabaseClient["raw"];
+  readonly query: DatabaseClient["query"];
 }
 
 export const RATE_LIMITS = {
@@ -36,9 +36,7 @@ export const consumeRateLimit = async (
   const cutoff = now - rule.window * 1000;
   const expiry = now - CLEANUP_MS;
 
-  const rows = await database.$queryRaw<
-    { count: number; lastRequest: bigint }[]
-  >`
+  const plan = database.raw.sql`
     WITH expired AS (
       DELETE FROM "rate_limits" WHERE "last_request" < ${expiry}
     )
@@ -55,7 +53,14 @@ export const consumeRateLimit = async (
         ELSE "rate_limits"."last_request"
       END
     RETURNING "count", "last_request" AS "lastRequest"
-  `;
+  `
+    .returnsRow({ count: "pg/int4@1", lastRequest: "pg/int8@1" })
+    .build();
+
+  const rows = (await database.query(plan)) as {
+    count: number;
+    lastRequest: bigint;
+  }[];
 
   const [row] = rows;
 

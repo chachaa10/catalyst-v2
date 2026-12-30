@@ -19,7 +19,8 @@ import {
   splitDuplicateBranches,
 } from "@core/modules/verification/domain/duplicate-review";
 import type { Actor } from "@core/shared/actor";
-import type { DatabaseClient } from "@core/shared/transaction";
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { and } from "@prisma/orm-postgres/orm-client";
 
 interface MatchedCompany {
   readonly address: string;
@@ -48,26 +49,26 @@ const findMatchedCompanies = async (
     readonly institutionId: bigint;
   }
 ) => {
-  const rows = await db.company.findMany({
-    where: {
+  const rows = await db.orm.public.Company.select(
+    "address",
+    "contactEmail",
+    "contactPhone",
+    "id",
+    "registeredName",
+    "registrationNumber",
+    "status"
+  )
+    .where({
       institutionId: input.institutionId,
-      id: { not: input.excludeCompanyId },
       archivedAt: null,
       mergedIntoId: null,
-      status: { in: [...candidateStatuses] },
-    },
-    select: {
-      address: true,
-      contactEmail: true,
-      contactPhone: true,
-      id: true,
-      registeredName: true,
-      registrationNumber: true,
-      status: true,
-    },
-    orderBy: { id: "asc" },
-    take: 100,
-  });
+    })
+    .where((c) =>
+      and(c.id.neq(input.excludeCompanyId), c.status.in([...candidateStatuses]))
+    )
+    .orderBy((c) => c.id.asc())
+    .limit(100)
+    .all();
 
   if (!rows.length) {
     return [] satisfies MatchedCompany[];
@@ -75,11 +76,11 @@ const findMatchedCompanies = async (
 
   const ids = rows.map((row) => row.id);
 
-  const versions = await db.registrationVersion.findMany({
-    where: { companyId: { in: ids } },
-    select: { companyId: true },
-    distinct: ["companyId"],
-  });
+  const versions = await db.orm.public.RegistrationVersion
+    .select("companyId")
+    .where((v) => v.companyId.in(ids))
+    .distinct("companyId")
+    .all();
 
   const submittedIds = new Set(versions.map((row) => row.companyId));
 
@@ -91,11 +92,11 @@ const findMatchedCompanies = async (
     return [] satisfies MatchedCompany[];
   }
 
-  const branches = await db.companyBranch.findMany({
-    where: { companyId: { in: eligible.map((row) => row.id) } },
-    select: { address: true, companyId: true },
-    orderBy: { id: "asc" },
-  });
+  const branches = await db.orm.public.CompanyBranch
+    .select("address", "companyId")
+    .where((b) => b.companyId.in(eligible.map((row) => row.id)))
+    .orderBy((b) => b.id.asc())
+    .all();
 
   const branchMap = new Map<bigint, string[]>();
 
@@ -220,11 +221,11 @@ const addReciprocalCandidates = async (
 
   const matchedIds = input.matched.map((item) => item.companyId);
 
-  const versions = await db.registrationVersion.findMany({
-    where: { companyId: { in: matchedIds } },
-    select: { companyId: true, reference: true, revision: true },
-    orderBy: { revision: "desc" },
-  });
+  const versions = await db.orm.public.RegistrationVersion
+    .select("companyId", "reference", "revision")
+    .where((v) => v.companyId.in(matchedIds))
+    .orderBy((v) => v.revision.desc())
+    .all();
 
   const latest = new Map<string, bigint>();
 
@@ -242,25 +243,23 @@ const addReciprocalCandidates = async (
     return;
   }
 
-  const requests = await db.verificationRequest.findMany({
-    where: {
+  const requests = await db.orm.public.VerificationRequest.select("reference")
+    .where({
       institutionId: input.institutionId,
-      reference: { in: references },
       completedAt: null,
-      kind: { in: ["registration", "proposal"] },
-    },
-    select: { reference: true },
-  });
+    })
+    .where((r) =>
+      and(r.reference.in(references), r.kind.in(["registration", "proposal"]))
+    )
+    .all();
 
-  const existingReviews = await db.companyDuplicateReview.findMany({
-    where: {
-      candidateCompanyId: input.actorCompanyId,
-      reference: { in: references },
-    },
-  });
+  const existingReviews = await db.orm.public.CompanyDuplicateReview
+    .where({ candidateCompanyId: input.actorCompanyId })
+    .where((r) => r.reference.in(references))
+    .all();
 
-  const existingByReference = new Map(
-    existingReviews.map((review) => [review.reference, review])
+  const existingByReference = new Map<string, (typeof existingReviews)[number]>(
+    existingReviews.map((review) => [String(review.reference), review])
   );
 
   const { creates, reasonUpdates } = collectReciprocalChanges({
@@ -275,15 +274,14 @@ const addReciprocalCandidates = async (
   await Promise.all(
     reasonUpdates.map(
       async (update) =>
-        await db.companyDuplicateReview.update({
-          data: { reasons: update.reasons },
-          where: { id: update.id },
-        })
+        await db.orm.public.CompanyDuplicateReview
+          .where({ id: update.id })
+          .updateFirst({ reasons: update.reasons })
     )
   );
 
   if (creates.length) {
-    await db.companyDuplicateReview.createMany({ data: creates });
+    await db.orm.public.CompanyDuplicateReview.createAndCount(creates);
   }
 };
 
@@ -297,9 +295,9 @@ export const syncDuplicateCandidates = async (
     readonly reference: string;
   }
 ) => {
-  const existing = await db.companyDuplicateReview.findMany({
-    where: { reference: input.reference },
-  });
+  const existing = await db.orm.public.CompanyDuplicateReview
+    .where({ reference: input.reference })
+    .all();
 
   const matchedIds = new Set(input.matched.map((item) => item.companyId));
 
@@ -338,15 +336,14 @@ export const syncDuplicateCandidates = async (
   await Promise.all(
     reasonUpdates.map(
       async (update) =>
-        await db.companyDuplicateReview.update({
-          data: { reasons: update.reasons },
-          where: { id: update.id },
-        })
+        await db.orm.public.CompanyDuplicateReview
+          .where({ id: update.id })
+          .updateFirst({ reasons: update.reasons })
     )
   );
 
   if (creates.length) {
-    await db.companyDuplicateReview.createMany({ data: creates });
+    await db.orm.public.CompanyDuplicateReview.createAndCount(creates);
   }
 
   const stale = existing.filter(
@@ -355,9 +352,9 @@ export const syncDuplicateCandidates = async (
   );
 
   if (stale.length) {
-    await db.companyDuplicateReview.deleteMany({
-      where: { id: { in: stale.map((item) => item.id) } },
-    });
+    await db.orm.public.CompanyDuplicateReview
+      .where((r) => r.id.in(stale.map((item) => item.id)))
+      .deleteAndCount();
   }
 
   await addReciprocalCandidates(db, {
@@ -369,11 +366,11 @@ export const syncDuplicateCandidates = async (
 };
 
 const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
-  const versions = await db.registrationVersion.findMany({
-    where: { companyId },
-    select: { reference: true },
-    distinct: ["reference"],
-  });
+  const versions = await db.orm.public.RegistrationVersion
+    .select("reference")
+    .where({ companyId })
+    .distinct("reference")
+    .all();
 
   const references = versions.map((version) => version.reference);
 
@@ -381,33 +378,30 @@ const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
     return [] satisfies DuplicateHistoryRequest[];
   }
 
-  const requests = await db.verificationRequest.findMany({
-    where: { reference: { in: references } },
-    select: {
-      completedAt: true,
-      events: {
-        where: {
-          action: {
-            in: [
-              "submit",
-              "revision",
-              "resubmit",
-              "approve",
-              "reject",
-              "withdraw",
-            ],
-          },
-        },
-        select: { action: true, createdAt: true },
-        orderBy: { id: "asc" },
-      },
-      kind: true,
-      reference: true,
-      status: true,
-      submittedAt: true,
-    },
-    orderBy: { id: "asc" },
-  });
+  const requests = await db.orm.public.VerificationRequest.select(
+    "completedAt",
+    "kind",
+    "reference",
+    "status",
+    "submittedAt"
+  )
+    .include("events", (e) =>
+      e.select("action", "createdAt")
+        .where((e) =>
+          e.action.in([
+            "submit",
+            "revision",
+            "resubmit",
+            "approve",
+            "reject",
+            "withdraw",
+          ])
+        )
+        .orderBy((e) => e.id.asc())
+    )
+    .where((r) => r.reference.in(references))
+    .orderBy((r) => r.id.asc())
+    .all();
 
   return requests.map((request) => ({
     completedAt: request.completedAt?.toISOString() ?? null,
@@ -473,47 +467,41 @@ export const readDuplicateComparison = async (
     readonly reference: string;
   }
 ) => {
-  const reviews = await db.companyDuplicateReview.findMany({
-    where: {
-      reference: input.reference,
-      companyId: input.companyId,
-    },
-    orderBy: { id: "asc" },
-  });
+  const reviews = await db.orm.public.CompanyDuplicateReview
+    .where({ reference: input.reference, companyId: input.companyId })
+    .orderBy((r) => r.id.asc())
+    .all();
 
   const candidateIds = reviews.map((review) => review.candidateCompanyId);
 
   const [companies, branches, resolvedBy] = await Promise.all([
     candidateIds.length
-      ? db.company.findMany({
-          where: { id: { in: candidateIds } },
-          select: {
-            address: true,
-            id: true,
-            registeredName: true,
-            registrationNumber: true,
-            status: true,
-            verifiedAt: true,
-          },
-        })
+      ? db.orm.public.Company.select(
+          "address",
+          "id",
+          "registeredName",
+          "registrationNumber",
+          "status",
+          "verifiedAt"
+        )
+          .where((c) => c.id.in(candidateIds))
+          .all()
       : Promise.resolve([]),
     candidateIds.length
-      ? db.companyBranch.findMany({
-          where: { companyId: { in: candidateIds } },
-          select: { address: true, companyId: true },
-          orderBy: { id: "asc" },
-        })
+      ? db.orm.public.CompanyBranch.select("address", "companyId")
+          .where((b) => b.companyId.in(candidateIds))
+          .orderBy((b) => b.id.asc())
+          .all()
       : Promise.resolve([]),
-    db.user.findMany({
-      where: {
-        id: {
-          in: reviews
+    db.orm.public.User.select("id", "name")
+      .where((u) =>
+        u.id.in(
+          reviews
             .map((review) => review.resolvedById)
-            .filter((id): id is bigint => id !== null),
-        },
-      },
-      select: { id: true, name: true },
-    }),
+            .filter((id): id is bigint => id !== null)
+        )
+      )
+      .all(),
   ]);
 
   const branchMap = new Map<bigint, string[]>();
@@ -567,7 +555,10 @@ export const readDuplicateComparison = async (
           review.resolvedById === null
             ? null
             : (resolvedMap.get(review.resolvedById) ?? null),
-        review,
+        review: {
+          ...review,
+          reasons: review.reasons?.filter((reason): reason is string => reason !== null) ?? [],
+        },
       })
     );
   }
@@ -585,22 +576,22 @@ export const readDuplicateNames = async (
     return result;
   }
 
-  const reviews = await db.companyDuplicateReview.findMany({
-    where: { reference: { in: [...references] } },
-    select: { candidateCompanyId: true, reference: true },
-    orderBy: { id: "asc" },
-  });
+  const reviews = await db.orm.public.CompanyDuplicateReview
+    .select("candidateCompanyId", "reference")
+    .where((r) => r.reference.in([...references]))
+    .orderBy((r) => r.id.asc())
+    .all();
 
   if (!reviews.length) {
     return result;
   }
 
-  const companies = await db.company.findMany({
-    where: {
-      id: { in: [...new Set(reviews.map((item) => item.candidateCompanyId))] },
-    },
-    select: { id: true, registeredName: true },
-  });
+  const companies = await db.orm.public.Company
+    .select("id", "registeredName")
+    .where((c) =>
+      c.id.in([...new Set(reviews.map((item) => item.candidateCompanyId))])
+    )
+    .all();
 
   const names = new Map(
     companies.map((company) => [company.id, company.registeredName])
@@ -613,9 +604,10 @@ export const readDuplicateNames = async (
       continue;
     }
 
-    const list = result.get(review.reference) ?? [];
+    const reference = String(review.reference);
+    const list = result.get(reference) ?? [];
     list.push(name);
-    result.set(review.reference, list);
+    result.set(reference, list);
   }
 
   return result;
@@ -626,26 +618,24 @@ const day = 86_400_000;
 const active = { banned: false, status: "active" } as const;
 
 const principal = async (db: DatabaseClient, actor: Actor) =>
-  await db.user.findFirst({
-    select: { email: true, id: true, institutionId: true, role: true },
-    where: {
+  await db.orm.public.User.select("email", "id", "institutionId", "role")
+    .where({
       ...active,
       id: BigInt(actor.userId),
       role: actor.role,
-    },
-  });
+    })
+    .first();
 
 const versionFor = async (db: DatabaseClient, reference: string) =>
-  await db.registrationVersion.findFirst({
-    orderBy: { revision: "desc" },
-    where: { reference },
-  });
+  await db.orm.public.RegistrationVersion
+    .where({ reference })
+    .orderBy((v) => v.revision.desc())
+    .first();
 
 const contactOf = async (db: DatabaseClient, userId: bigint) => {
-  const user = await db.user.findUnique({
-    select: { email: true, id: true, role: true },
-    where: { id: userId },
-  });
+  const user = await db.orm.public.User.select("email", "id", "role")
+    .where({ id: userId })
+    .first();
 
   return user === null
     ? null
@@ -668,16 +658,20 @@ const owned = async (
     return null;
   }
 
-  const row = await db.verificationRequest.findFirst({
-    where: {
+  const row = await db.orm.public.VerificationRequest
+    .where({
       completedAt: null,
       institutionId: user.institutionId,
-      kind: { in: ["registration", "proposal"] },
       ownerId: user.id,
       reference,
-      status: { in: ["reviewing", "resubmitted"] },
-    },
-  });
+    })
+    .where((r) =>
+      and(
+        r.kind.in(["registration", "proposal"]),
+        r.status.in(["reviewing", "resubmitted"])
+      )
+    )
+    .first();
 
   if (
     !row ||
@@ -714,14 +708,9 @@ const resolveDuplicateContext = async (
 
   const candidateCompanyId = BigInt(input.candidateCompanyId);
 
-  const duplicate = await db.companyDuplicateReview.findUnique({
-    where: {
-      reference_candidateCompanyId: {
-        candidateCompanyId,
-        reference: input.reference,
-      },
-    },
-  });
+  const duplicate = await db.orm.public.CompanyDuplicateReview
+    .where({ candidateCompanyId, reference: input.reference })
+    .first();
 
   if (!duplicate || duplicate.companyId !== context.version.companyId) {
     return null;
@@ -809,15 +798,14 @@ export const resolveDuplicate = async (
   const reasonValue = reason.length > 0 ? reason : null;
   const actorId = BigInt(actor.userId);
 
-  await db.companyDuplicateReview.update({
-    data: {
+  await db.orm.public.CompanyDuplicateReview
+    .where({ id: duplicate.id })
+    .updateFirst({
       reason: reasonValue,
       resolvedAt: input.now,
       resolvedById: actorId,
       status: input.status,
-    },
-    where: { id: duplicate.id },
-  });
+    });
 
   const notificationRecipient =
     input.status === "confirmed"
@@ -840,7 +828,7 @@ export const resolveDuplicate = async (
       outcome: "done",
       previousValues: {
         candidateCompanyId: String(candidateCompanyId),
-        reasons: [...duplicate.reasons],
+        reasons: duplicate.reasons?.filter((reason): reason is string => reason !== null) ?? [],
         status: duplicate.status,
       },
       reason: reasonValue,

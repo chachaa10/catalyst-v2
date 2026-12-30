@@ -24,8 +24,8 @@ import type { InternalPlacement } from "@core/modules/placements/placements.publ
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
-import { Result } from "effect";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { Result, Schema } from "effect";
 
 import {
   adviserNameRowSchema,
@@ -49,14 +49,14 @@ import {
   outstandingExternalRequestStatuses,
   resolveAdviserIdFor,
   slugOrIdWhere,
-  studentOfferWithPostingSelect,
+  studentOfferFragment,
   validPendingOfferCountForBranch,
 } from "./student-shared";
 import type { StudentOfferRecord, TransactionClient } from "./student-shared";
 
 const runWithClient = async <A>(
-  client: DatabaseClient,
-  run: (tx: DatabaseClient) => Promise<A>
+  client: TransactionClient,
+  run: (tx: TransactionClient) => Promise<A>
 ) => await run(client);
 
 export interface OfferMutationOutcome {
@@ -108,16 +108,19 @@ const readOfferForStudent = async (
   ref: string,
   studentId: bigint
 ) => {
-  const offerInput = await client.offer.findFirst({
-    select: studentOfferWithPostingSelect,
-    where: slugOrIdWhere(ref),
-  });
+  const offerInput = await client.orm.public.Offer.with(
+    studentOfferFragment(client)
+  )
+    .where(slugOrIdWhere(ref))
+    .first();
 
   if (offerInput === null) {
     throw applicationNotFoundError("offer");
   }
 
-  const decoded = decodeRowResult(studentOfferRecordSchema, offerInput);
+  const decoded = Schema.decodeUnknownResult(studentOfferRecordSchema)(
+    offerInput
+  );
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -201,35 +204,35 @@ const competingApplicationsFor = async (
   offer: StudentOfferRecord,
   studentId: bigint
 ) => {
-  const rows = await client.application.findMany({
-    orderBy: { appliedAt: "desc" },
-    select: {
-      interviewRounds: {
-        where: { cancelledAt: null, startsAt: { gt: new Date() } },
-        orderBy: { startsAt: "asc" },
-        select: { startsAt: true },
-      },
-      id: true,
-      slug: true,
-      status: true,
-      posting: {
-        select: {
-          company: { select: { registeredName: true } },
-          positionTitle: true,
-        },
-      },
-    },
-    where: {
-      id: { not: offer.applicationId },
-      status: { in: ongoingApplicationStatuses },
-      studentId,
-    },
-  });
+  const now = new Date();
+
+  const rows = await client.orm.public.Application.select(
+    "id",
+    "slug",
+    "status"
+  )
+    .include("interviewRounds", (round) =>
+      round
+        .select("startsAt")
+        .where({ cancelledAt: null })
+        .where((x) => x.startsAt.gt(now))
+        .orderBy((x) => x.startsAt.asc())
+    )
+    .include("posting", (posting) =>
+      posting
+        .select("positionTitle")
+        .include("company", (company) => company.select("registeredName"))
+    )
+    .where((x) => x.id.neq(offer.applicationId))
+    .where((x) => x.status.in([...ongoingApplicationStatuses]))
+    .where({ studentId })
+    .orderBy((x) => x.appliedAt.desc())
+    .all();
 
   return Result.all(
     rows.map((row) =>
       Result.map(
-        decodeRowResult(competingApplicationRowSchema, row),
+        Schema.decodeUnknownResult(competingApplicationRowSchema)(row),
         (decoded) => ({
           ...decoded,
           interviews: row.interviewRounds.map((round) =>
@@ -246,31 +249,22 @@ const competingOffersFor = async (
   applicationIds: readonly bigint[],
   now: Date
 ) => {
-  const rows = await client.offer.findMany({
-    orderBy: { expiresAt: "asc" },
-    select: {
-      application: {
-        select: {
-          posting: {
-            select: {
-              company: { select: { registeredName: true } },
-              positionTitle: true,
-            },
-          },
-        },
-      },
-      expiresAt: true,
-      slug: true,
-    },
-    where: {
-      applicationId: { in: [...applicationIds] },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-      status: "pending",
-    },
-  });
+  const rows = await client.orm.public.Offer.select("expiresAt", "slug")
+    .include("application", (application) =>
+      application.include("posting", (posting) =>
+        posting
+          .select("positionTitle")
+          .include("company", (company) => company.select("registeredName"))
+      )
+    )
+    .where((x) => x.applicationId.in([...applicationIds]))
+    .where((x) => or(x.expiresAt.isNull(), x.expiresAt.gt(now)))
+    .where({ status: "pending" })
+    .orderBy((x) => x.expiresAt.asc())
+    .all();
 
   return Result.all(
-    rows.map((row) => decodeRowResult(competingOfferRowSchema, row))
+    rows.map((row) => Schema.decodeUnknownResult(competingOfferRowSchema)(row))
   );
 };
 
@@ -278,22 +272,21 @@ const externalRequestSummariesFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const rows = await client.externalPlacementRequest.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      company: { select: { registeredName: true } },
-      positionTitle: true,
-      slug: true,
-      status: true,
-    },
-    where: {
-      status: { in: [...outstandingExternalRequestStatuses] },
-      studentId,
-    },
-  });
+  const rows = await client.orm.public.ExternalPlacementRequest.select(
+    "positionTitle",
+    "slug",
+    "status"
+  )
+    .include("company", (company) => company.select("registeredName"))
+    .where((x) => x.status.in([...outstandingExternalRequestStatuses]))
+    .where({ studentId })
+    .orderBy((x) => x.createdAt.desc())
+    .all();
 
   return Result.all(
-    rows.map((row) => decodeRowResult(externalRequestSummaryRowSchema, row))
+    rows.map((row) =>
+      Schema.decodeUnknownResult(externalRequestSummaryRowSchema)(row)
+    )
   );
 };
 
@@ -468,10 +461,9 @@ const acceptanceFactsFor = async (
   const adviserInput =
     adviserId === null
       ? null
-      : await tx.user.findUnique({
-          select: { name: true },
-          where: { id: adviserId },
-        });
+      : await tx.orm.public.User.select("name")
+          .where({ id: adviserId })
+          .first();
 
   const decodedAdviser =
     adviserInput === null
@@ -501,27 +493,27 @@ const acceptOfferRecords = async (
     offer: StudentOfferRecord;
   }
 ) => {
-  const acceptedOffer = await tx.offer.updateMany({
-    data: {
-      acceptedBranchId: input.acceptedBranchId,
-      alternateBranchConsentAt: input.alternate ? input.now : null,
-      resolvedById: input.offer.application.studentId,
-      respondedAt: input.now,
-      status: "accepted",
-    },
-    where: { id: input.offer.id, status: "pending" },
+  const acceptedOffer = await tx.orm.public.Offer.where({
+    id: input.offer.id,
+    status: "pending",
+  }).updateAndCount({
+    acceptedBranchId: input.acceptedBranchId,
+    alternateBranchConsentAt: input.alternate ? input.now : null,
+    resolvedById: input.offer.application.studentId,
+    respondedAt: input.now,
+    status: "accepted",
   });
 
-  if (acceptedOffer.count !== 1) {
+  if (acceptedOffer !== 1) {
     throw applicationConflictError("offer_already_answered");
   }
 
-  const acceptedApplication = await tx.application.updateMany({
-    data: { decidedAt: input.now, status: "offer_accepted" },
-    where: { id: input.offer.applicationId, status: "offered" },
-  });
+  const acceptedApplication = await tx.orm.public.Application.where({
+    id: input.offer.applicationId,
+    status: "offered",
+  }).updateAndCount({ decidedAt: input.now, status: "offer_accepted" });
 
-  if (acceptedApplication.count !== 1) {
+  if (acceptedApplication !== 1) {
     throw applicationConflictError("application_no_longer_open");
   }
 };
@@ -536,24 +528,21 @@ const outstandingExternalRequestsFor = async (
     studentId: bigint;
   }
 ) => {
-  const outstandingRequestInputs = await tx.externalPlacementRequest.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      company: { select: { registeredName: true } },
-      id: true,
-      positionTitle: true,
-      slug: true,
-      status: true,
-    },
-    where: {
-      status: { in: [...outstandingExternalRequestStatuses] },
-      studentId: input.studentId,
-    },
-  });
+  const outstandingRequestInputs = await tx.orm.public.ExternalPlacementRequest.select(
+    "id",
+    "positionTitle",
+    "slug",
+    "status"
+  )
+    .include("company", (company) => company.select("registeredName"))
+    .where((x) => x.status.in([...outstandingExternalRequestStatuses]))
+    .where({ studentId: input.studentId })
+    .orderBy((x) => x.createdAt.desc())
+    .all();
 
   const decodedRequests = Result.all(
     outstandingRequestInputs.map((row) =>
-      decodeRowResult(outstandingExternalRequestRowSchema, row)
+      Schema.decodeUnknownResult(outstandingExternalRequestRowSchema)(row)
     )
   );
 
@@ -591,33 +580,35 @@ const lockedOfferPostingIdFor = async (
   ref: string,
   studentId: bigint
 ) => {
-  const initialInput = await tx.offer.findFirst({
-    select: {
-      application: { select: { postingId: true, studentId: true } },
-      id: true,
-    },
-    where: {
-      ...slugOrIdWhere(ref),
-      application: {
-        studentId,
-        student: {
-          role: "student",
-          status: "active",
-          banned: false,
-          archivedAt: null,
-        },
-      },
-    },
-  });
+  const initialInput = await tx.orm.public.Offer.select("id")
+    .include("application", (application) =>
+      application.select("postingId", "studentId")
+    )
+    .where(slugOrIdWhere(ref))
+    .where((x) =>
+      x.application.some((application) =>
+        and(
+          application.studentId.eq(studentId),
+          application.student.some((student) =>
+            and(
+              student.role.eq("student"),
+              student.status.eq("active"),
+              student.banned.eq(false),
+              student.archivedAt.isNull()
+            )
+          )
+        )
+      )
+    )
+    .first();
 
   if (initialInput === null) {
     throw applicationNotFoundError("offer");
   }
 
-  const decodedInitial = decodeRowResult(
-    offerStudentInitialRowSchema,
-    initialInput
-  );
+  const decodedInitial = Schema.decodeUnknownResult(
+    offerStudentInitialRowSchema
+  )(initialInput);
 
   if (Result.isFailure(decodedInitial)) {
     return Result.fail(decodedInitial.failure);
@@ -629,7 +620,9 @@ const lockedOfferPostingIdFor = async (
     throw applicationNotFoundError("offer");
   }
 
-  await tx.$queryRaw`SELECT id FROM postings WHERE id = ${initial.application.postingId} FOR UPDATE`;
+  await tx.orm.public.Posting.where({
+    id: initial.application.postingId,
+  }).forUpdate().first();
 
   return Result.succeed(initial.application.postingId);
 };
@@ -671,7 +664,7 @@ const acceptStudentOfferInTransaction = async (
 ) => {
   const auditEvents: ApplicationAuditEvent[] = [];
 
-  await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+  await tx.orm.public.User.where({ id: studentId }).forUpdate().first();
 
   const decodedPostingId = await lockedOfferPostingIdFor(
     tx,
@@ -683,13 +676,14 @@ const acceptStudentOfferInTransaction = async (
     return Result.fail(decodedPostingId.failure);
   }
 
-  const postingCompany = await tx.posting.findUnique({
-    select: { companyId: true },
-    where: { id: decodedPostingId.success },
-  });
+  const postingCompany = await tx.orm.public.Posting.select("companyId")
+    .where({ id: decodedPostingId.success })
+    .first();
 
   if (postingCompany !== null) {
-    await tx.$queryRaw`SELECT id FROM companies WHERE id = ${postingCompany.companyId} FOR SHARE`;
+    await tx.orm.public.Company.where({ id: postingCompany.companyId })
+      .forShare()
+      .first();
   }
 
   const decodedOffer = await readOfferForStudent(tx, input.offerId, studentId);
@@ -741,13 +735,13 @@ const acceptStudentOfferInTransaction = async (
     offer,
   });
   await cancelOfferReminderJobs(tx, offer.slug);
-  await tx.offerExtensionRequest.updateMany({
-    data: {
-      decidedAt: input.now,
-      decisionReason: "Offer accepted",
-      status: "superseded",
-    },
-    where: { offerId: offer.id, status: "pending" },
+  await tx.orm.public.OfferExtensionRequest.where({
+    offerId: offer.id,
+    status: "pending",
+  }).updateAndCount({
+    decidedAt: input.now,
+    decisionReason: "Offer accepted",
+    status: "superseded",
   });
 
   const applicationSlug = offer.application.slug;
@@ -906,7 +900,7 @@ const acceptStudentOfferInTransaction = async (
 };
 
 export const acceptStudentOffer = async (
-  db: DatabaseClient,
+  db: TransactionClient,
   input: {
     actor: Actor;
     alternateBranchAcknowledged?: boolean;
@@ -927,7 +921,7 @@ export const acceptStudentOffer = async (
 };
 
 export const declineStudentOffer = async (
-  db: DatabaseClient,
+  db: TransactionClient,
   input: { actor: Actor; now: Date; offerId: string; reason: string | null }
 ) => {
   const studentId = toBigIntId(input.actor.userId);
@@ -939,7 +933,7 @@ export const declineStudentOffer = async (
   return await runWithClient(db, async (tx) => {
     const auditEvents: ApplicationAuditEvent[] = [];
 
-    await tx.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+    await tx.orm.public.User.where({ id: studentId }).forUpdate().first();
 
     const decodedOffer = await readOfferForStudent(
       tx,
@@ -964,36 +958,36 @@ export const declineStudentOffer = async (
       throw applicationConflictError(responseConflict);
     }
 
-    const declined = await tx.offer.updateMany({
-      data: {
-        declineReason: input.reason,
-        resolvedById: studentId,
-        respondedAt: input.now,
-        status: "declined",
-      },
-      where: { id: offer.id, status: "pending" },
+    const declined = await tx.orm.public.Offer.where({
+      id: offer.id,
+      status: "pending",
+    }).updateAndCount({
+      declineReason: input.reason,
+      resolvedById: studentId,
+      respondedAt: input.now,
+      status: "declined",
     });
 
-    if (declined.count !== 1) {
+    if (declined !== 1) {
       throw applicationConflictError("offer_already_answered");
     }
 
     await cancelOfferReminderJobs(tx, offer.slug);
-    await tx.offerExtensionRequest.updateMany({
-      data: {
-        decidedAt: input.now,
-        decisionReason: "Offer declined",
-        status: "superseded",
-      },
-      where: { offerId: offer.id, status: "pending" },
+    await tx.orm.public.OfferExtensionRequest.where({
+      offerId: offer.id,
+      status: "pending",
+    }).updateAndCount({
+      decidedAt: input.now,
+      decisionReason: "Offer declined",
+      status: "superseded",
     });
 
-    const applicationUpdate = await tx.application.updateMany({
-      data: { status: "offer_declined" },
-      where: { id: offer.applicationId, status: "offered" },
-    });
+    const applicationUpdate = await tx.orm.public.Application.where({
+      id: offer.applicationId,
+      status: "offered",
+    }).updateAndCount({ status: "offer_declined" });
 
-    if (applicationUpdate.count !== 1) {
+    if (applicationUpdate !== 1) {
       throw applicationConflictError("application_no_longer_open");
     }
 

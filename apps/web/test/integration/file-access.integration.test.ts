@@ -23,17 +23,15 @@ const makeUser = async (
   slug: string,
   role: "adviser" | "auditor" | "company_representative" | "student"
 ) =>
-  await db.user.create({
-    data: {
-      email: `${slug}@file-access.test`,
-      givenName: "File",
-      institutionId: BigInt(institutionId),
-      name: slug,
-      role,
-      slug,
-      status: "active",
-      surname: "Access",
-    },
+  await db.orm.public.User.create({
+    email: `${slug}@file-access.test`,
+    givenName: "File",
+    institutionId: BigInt(institutionId),
+    name: slug,
+    role,
+    slug,
+    status: "active",
+    surname: "Access",
   });
 
 const actorOf = (
@@ -59,17 +57,15 @@ const createFile = async (
     visibility?: "private" | "public";
   } = {}
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "document.pdf",
-      scanStatus: overrides.scanStatus ?? "clean",
-      sizeBytes: 1024n,
-      slug: storageKey.replaceAll("/", "-"),
-      storageKey,
-      uploadedById,
-      visibility: overrides.visibility ?? "private",
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "document.pdf",
+    scanStatus: overrides.scanStatus ?? "clean",
+    sizeBytes: 1024n,
+    slug: storageKey.replaceAll("/", "-"),
+    storageKey,
+    uploadedById,
+    visibility: overrides.visibility ?? "private",
   });
 
 const addRepresentative = async (
@@ -82,16 +78,14 @@ const addRepresentative = async (
     user: { email: string; id: bigint; name: string };
   }
 ) =>
-  await db.companyRepresentative.create({
-    data: {
-      companyId: input.companyId,
-      email: input.user.email,
-      fullName: input.user.name,
-      isAuthorizedRepresentative: input.authorized ?? true,
-      slug: input.slug,
-      status: input.status ?? "active",
-      userId: input.user.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: input.companyId,
+    email: input.user.email,
+    fullName: input.user.name,
+    isAuthorizedRepresentative: input.authorized ?? true,
+    slug: input.slug,
+    status: input.status ?? "active",
+    userId: input.user.id,
   });
 
 describe("stored file download access", () => {
@@ -150,19 +144,17 @@ describe("stored file download access", () => {
         "auditor"
       );
 
-      const company = await db.company.create({
-        data: {
-          address: "Manila",
-          contactEmail: representative.email,
-          contactPhone: "12345",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "File Access Company",
-          slug: "file-access-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Manila",
+        contactEmail: representative.email,
+        contactPhone: "12345",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "File Access Company",
+        slug: "file-access-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const representativeRow = await addRepresentative(db, {
@@ -177,15 +169,13 @@ describe("stored file download access", () => {
         "files/2026/12/company-evidence"
       );
 
-      await db.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType: "registration",
-          fileId: file.id,
-          slug: "file-access-company-registration",
-          status: "submitted",
-          versionNo: 1,
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: company.id,
+        documentType: "registration",
+        fileId: file.id,
+        slug: "file-access-company-registration",
+        status: "submitted",
+        versionNo: 1,
       });
 
       const representativeActor = actorOf(

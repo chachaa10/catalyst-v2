@@ -32,9 +32,9 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const institution = await db.institution.findUniqueOrThrow({
-      where: { slug: "main" },
-    });
+    const institution = await db.orm.public.Institution.where({
+      slug: "main",
+    }).firstOrThrow();
 
     const name = deriveDisplayName({
       givenName: "Notice",
@@ -43,7 +43,7 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
 
     const userFields = {
       archivedAt: null,
-      birthday: new Date("2003-04-05"),
+      birthday: "2003-04-05",
       gender: "Female",
       phoneNumber: "09171234567",
       banned: false,
@@ -58,21 +58,15 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
       surname: "Student",
     };
 
-    const student = await db.user.upsert({
-      where: { slug: "notifications-e2e-student" },
+    const student = await db.orm.public.User.upsert({
       create: { slug: "notifications-e2e-student", ...userFields },
       update: userFields,
+      conflictOn: ["slug"],
     });
 
     const passwordHash = await hashPassword(STUDENT_NOTICE_PASSWORD);
 
-    await db.account.upsert({
-      where: {
-        providerId_accountId: {
-          accountId: String(student.id),
-          providerId: "credential",
-        },
-      },
+    await db.orm.public.Account.upsert({
       create: {
         accountId: String(student.id),
         password: passwordHash,
@@ -80,41 +74,37 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
         userId: student.id,
       },
       update: { password: passwordHash },
+      conflictOn: ["providerId", "accountId"],
     });
 
-    await db.studentProfile.upsert({
-      where: { userId: student.id },
+    await db.orm.public.StudentProfile.upsert({
       create: { studentId: "10700001", userId: student.id },
       update: { studentId: "10700001" },
+      conflictOn: ["userId"],
     });
 
-    const terms = await db.policyDocument.findFirstOrThrow({
-      where: { isCurrent: true, policyType: "terms_and_conditions" },
-    });
+    const terms = await db.orm.public.PolicyDocument.where({
+      isCurrent: true,
+      policyType: "terms_and_conditions",
+    }).firstOrThrow();
 
-    const privacy = await db.policyDocument.findFirstOrThrow({
-      where: { isCurrent: true, policyType: "data_privacy_notice" },
-    });
+    const privacy = await db.orm.public.PolicyDocument.where({
+      isCurrent: true,
+      policyType: "data_privacy_notice",
+    }).firstOrThrow();
 
-    await db.policyAcceptance.upsert({
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacy.id,
-          termsPolicyId: terms.id,
-          userId: student.id,
-        },
-      },
+    await db.orm.public.PolicyAcceptance.upsert({
       create: {
         privacyPolicyId: privacy.id,
         termsPolicyId: terms.id,
         userId: student.id,
       },
       update: {},
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
-    await db.user.update({
-      data: { termsPolicyId: terms.id },
-      where: { id: student.id },
+    await db.orm.public.User.where({ id: student.id }).updateFirst({
+      termsPolicyId: terms.id,
     });
 
     const noticeFields = {
@@ -129,12 +119,12 @@ export const seedStudentNotificationsFixture = async (databaseUrl: string) => {
       title: STUDENT_NOTICE_TITLE,
     };
 
-    await db.notification.upsert({
-      where: { slug: "notifications-e2e-application-notice" },
+    await db.orm.public.Notification.upsert({
       create: { slug: "notifications-e2e-application-notice", ...noticeFields },
       update: noticeFields,
+      conflictOn: ["slug"],
     });
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };

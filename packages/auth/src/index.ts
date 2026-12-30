@@ -1,9 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { consumeRateLimit, parseFullName, RATE_LIMITS } from "@catalyst-v2/db";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+
 import type { Database } from "@catalyst-v2/db";
+import { consumeRateLimit, parseFullName, RATE_LIMITS } from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
+import { createPrisma8Adapter } from "./prisma8-adapter.js";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import {
@@ -205,17 +207,19 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         Effect.flatMap((now) =>
           Effect.tryPromise(
             async () =>
-              await database.user.findFirst({
-                where: {
-                  id,
-                  role: "student",
-                  OR: [
-                    { status: { in: ["deactivated", "archived"] } },
-                    { enrollments: { some: expiredGraduation(now) } },
-                  ],
-                },
-                select: { id: true },
-              })
+              await database.orm.public.User.where(
+                (user) =>
+                  and(
+                    user.id.eq(id),
+                    user.role.eq("student"),
+                    or(
+                      user.status.in(["deactivated", "archived"]),
+                      user.enrollments.some(expiredGraduation(now))
+                    )
+                  )
+              )
+                .select("id")
+                .first()
           )
         )
       )
@@ -230,14 +234,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       return null;
     }
 
-    const session = await database.session.findUnique({
-      select: {
-        user: {
-          select: { email: true, id: true, role: true },
-        },
-      },
-      where: { token },
-    });
+    const session = await database.orm.public.Session.where({ token })
+      .include("user", (user) => user.select("email", "id", "role"))
+      .first();
 
     return session?.user ?? null;
   };
@@ -252,11 +251,10 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       return null;
     }
 
-    const verification = await database.verification.findFirst({
-      orderBy: { id: "desc" },
-      select: { expiresAt: true, value: true },
-      where: { identifier: token },
-    });
+    const verification = await database.orm.public.Verification.where({ identifier: token })
+      .orderBy((row) => row.id.desc())
+      .select("expiresAt", "value")
+      .first();
 
     if (
       verification === null ||
@@ -266,10 +264,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       return null;
     }
 
-    return await database.user.findUnique({
-      select: { email: true, id: true, role: true },
-      where: { id: BigInt(verification.value) },
-    });
+    return await database.orm.public.User.where({ id: BigInt(verification.value) })
+      .select("email", "id", "role")
+      .first();
   };
 
   const mfaUserOf: (ctx: HookContext) => Promise<HookUser | null> = async (
@@ -318,9 +315,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           await Effect.runPromise(
             Effect.tryPromise(
               async () =>
-                await database.session.deleteMany({
-                  where: { userId: user.id },
-                })
+                await database.orm.public.Session.where({ userId: user.id }).deleteAndCount()
             )
           );
 
@@ -331,24 +326,28 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           return;
         }
 
-        const enrolled = await database.twoFactor.findFirst({
-          select: { id: true },
-          where: { userId: user.id, verified: true },
-        });
+        const enrolled = await database.orm.public.TwoFactor.where({
+          userId: user.id,
+          verified: true,
+        })
+          .select("id")
+          .first();
 
-        const setup = await database.verification.findFirst({
-          select: { id: true },
-          where: {
-            expiresAt: { gt: new Date() },
-            identifier: { startsWith: MFA_SETUP_IDENTIFIER_PREFIX },
-          },
-        });
+        const setup = await database.orm.public.Verification.where(
+          (row) =>
+            and(
+              row.expiresAt.gt(new Date()),
+              row.identifier.like(`${MFA_SETUP_IDENTIFIER_PREFIX}%`)
+            )
+        )
+          .select("id")
+          .first();
 
         if (enrolled === null && setup === null) {
           const token = await sessionTokenOf(ctx);
 
           if (token !== null) {
-            await database.session.deleteMany({ where: { token } });
+            await database.orm.public.Session.where({ token }).deleteAndCount();
           }
         }
       },
@@ -365,15 +364,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
 
         const email = body.value.email.toLowerCase();
 
-        const user = await database.user.findUnique({
-          include: {
-            twoFactors: {
-              select: { verified: true },
-              where: { verified: true },
-            },
-          },
-          where: { email },
-        });
+        const user = await database.orm.public.User.where({ email })
+          .include("twoFactors", (rows) => rows.where({ verified: true }).select("verified"))
+          .first();
 
         if (user === null) {
           return;
@@ -392,9 +385,8 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         }
 
         if (sendEmail && !user.twoFactorEnabled) {
-          await database.user.update({
-            data: { twoFactorEnabled: true },
-            where: { id: user.id },
+          await database.orm.public.User.where({ id: user.id }).updateFirst({
+            twoFactorEnabled: true,
           });
         }
       },
@@ -477,9 +469,7 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       },
     },
     baseURL: env.BETTER_AUTH_URL,
-    database: prismaAdapter(database, {
-      provider: "postgresql",
-    }),
+    database: createPrisma8Adapter(database),
     databaseHooks: {
       session: {
         create: {

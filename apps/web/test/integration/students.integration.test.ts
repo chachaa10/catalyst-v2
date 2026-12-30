@@ -47,17 +47,15 @@ const mustFind = <T>(value: T | undefined, label: string) => {
 const setupPrerequisites = async (suite: TestSuite) => {
   const { actor, institutionId } = await seedAdmin(suite.db);
 
-  const adviserUser = await suite.db.user.create({
-    data: {
-      email: "ada-adviser@test.local",
-      givenName: "Ada",
-      institutionId: BigInt(institutionId),
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "test-adviser",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviserUser = await suite.db.orm.public.User.create({
+    email: "ada-adviser@test.local",
+    givenName: "Ada",
+    institutionId: BigInt(institutionId),
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "test-adviser",
+    status: "active",
+    surname: "Adviser",
   });
 
   const term = await suite.run(
@@ -876,23 +874,21 @@ describe("students through the students facade", () => {
     await withTestDatabase(async (suite) => {
       const setup = await setupPrerequisites(suite);
 
-      const programRow = await suite.db.program.findFirstOrThrow({
-        where: { slug: setup.bsceProgram.id },
-      });
+      const programRow = await suite.db.orm.public.Program.where({
+        slug: setup.bsceProgram.id,
+      }).firstOrThrow();
 
-      const termRow = await suite.db.academicTerm.findFirstOrThrow({
-        where: { slug: setup.bsceSectionCourse.termId },
-      });
+      const termRow = await suite.db.orm.public.AcademicTerm.where({
+        slug: setup.bsceSectionCourse.termId,
+      }).firstOrThrow();
 
-      const mismatched = await suite.db.section.create({
-        data: {
-          generatedName: "BSCE4Z",
-          programId: programRow.id,
-          sectionIdentifier: "Z",
-          slug: "bsce4z-test-section",
-          termId: termRow.id,
-          yearLevel: 4,
-        },
+      const mismatched = await suite.db.orm.public.Section.create({
+        generatedName: "BSCE4Z",
+        programId: programRow.id,
+        sectionIdentifier: "Z",
+        slug: "bsce4z-test-section",
+        termId: termRow.id,
+        yearLevel: 4,
       });
 
       const options = await suite.run(
@@ -1307,8 +1303,16 @@ describe("students through the students facade", () => {
 
       const rows = await suite.run(listStudents({ actor: setup.actor }));
       expect(rows).toHaveLength(0);
-      await expect(suite.db.job.count()).resolves.toBe(0);
-      await expect(suite.db.enrollment.count()).resolves.toBe(0);
+      await expect(
+        suite.db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+          (r) => r.total
+        )
+      ).resolves.toBe(0);
+      await expect(
+        suite.db.orm.public.Enrollment.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
     });
   });
 

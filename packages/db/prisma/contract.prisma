@@ -1,0 +1,2847 @@
+// use prisma-8
+// Printed from prisma/schema by `prisma contract print`.
+
+capabilities {
+  conn.interactiveTransactions
+  db.checkConstraint
+  db.defaultInInsert
+  db.distinctOn
+  db.forKeyShare
+  db.forNoKeyUpdate
+  db.forShare
+  db.forUpdate
+  db.fullJoin
+  db.indexNullsOrder
+  db.insertOnConflictSkip
+  db.insertOnConflictTarget
+  db.insertOnConflictWithoutTarget
+  db.jsonAgg
+  db.jsonAggWithoutTruncation
+  db.lateral
+  db.lockNowait
+  db.lockOf
+  db.lockSkipLocked
+  db.outerReferencesInDerivedTables
+  db.returning
+  db.rightJoin
+  db.scalarList
+}
+
+namespace public {
+  model PolicyDocument {
+    id                             BigInt                                @id @default(autoincrement())
+    slug                           String(storage: varchar, length: 160)
+    policyType                     pg.enum(PolicyType)                   @map("policy_type")
+    version                        String(storage: varchar, length: 30)
+    title                          String(storage: varchar, length: 200)
+    contentUrl                     String?                               @map("content_url")
+    inlineBody                     String?                               @map("inline_body")
+    effectiveAt                    DateTime(precision: 6)                @map("effective_at")
+    isCurrent                      Boolean                               @default(false) @map("is_current")
+    archivedAt                     DateTime(precision: 6)?               @map("archived_at")
+    archivedById                   BigInt?                               @map("archived_by_id")
+    archiveReason                  String?                               @map("archive_reason")
+    createdById                    BigInt?                               @map("created_by_id")
+    updatedById                    BigInt?                               @map("updated_by_id")
+    createdAt                      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                      DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    archivedBy                     User?                                 @relation(name: "PolicyDocument_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy                      User?                                 @relation(name: "PolicyDocument_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy                      User?                                 @relation(name: "PolicyDocument_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    policyAcceptancesPrivacyPolicy PolicyAcceptance[]                    @relation(name: "PolicyAcceptance_privacyPolicy")
+    policyAcceptancesTermsPolicy   PolicyAcceptance[]                    @relation(name: "PolicyAcceptance_termsPolicy")
+    users                          User[]                                @relation(name: "User_termsPolicy")
+
+    @@index([policyType, version], map: "uq_policy_type_version", unique: true)
+    @@index([slug], map: "policy_documents_slug_key", unique: true)
+    @@index([archivedById], map: "idx_policy_documents_archived_by_id")
+    @@index([createdById], map: "idx_policy_documents_created_by_id")
+    @@index([updatedById], map: "idx_policy_documents_updated_by_id")
+    @@map("policy_documents")
+  }
+
+  model User {
+    id                                         BigInt                                 @id @default(autoincrement())
+    announcementEmail                          Boolean                                @default(false) @map("announcement_email")
+    slug                                       String(storage: varchar, length: 160)
+    name                                       String(storage: varchar, length: 255)
+    email                                      String(storage: varchar, length: 254)
+    emailVerified                              Boolean                                @default(false) @map("email_verified")
+    image                                      String?
+    role                                       pg.enum(UserRole)                      @default("student")
+    banned                                     Boolean                                @default(false)
+    banReason                                  String?                                @map("ban_reason")
+    banExpires                                 DateTime(precision: 6)?                @map("ban_expires")
+    twoFactorEnabled                           Boolean                                @default(false) @map("two_factor_enabled")
+    mustChangePassword                         Boolean                                @default(false) @map("must_change_password")
+    givenName                                  String(storage: varchar, length: 100)  @map("given_name")
+    middleName                                 String(storage: varchar, length: 100)? @map("middle_name")
+    surname                                    String(storage: varchar, length: 100)
+    extensionName                              String(storage: varchar, length: 30)?  @map("extension_name")
+    birthday                                   Date?
+    gender                                     String(storage: varchar, length: 30)?
+    phoneNumber                                String(storage: varchar, length: 30)?  @map("phone_number")
+    address                                    String?
+    postalCode                                 String(storage: varchar, length: 10)?  @map("postal_code")
+    termsPolicyId                              BigInt?                                @map("terms_policy_id")
+    institutionId                              BigInt?                                @map("institution_id")
+    status                                     pg.enum(UserStatus)                    @default("pending_activation")
+    invitationTokenHash                        String(storage: varchar, length: 64)?  @map("invitation_token_hash")
+    invitationTokenExpiresAt                   DateTime(precision: 6)?                @map("invitation_token_expires_at")
+    archivedAt                                 DateTime(precision: 6)?                @map("archived_at")
+    archivedById                               BigInt?                                @map("archived_by_id")
+    archiveReason                              String?                                @map("archive_reason")
+    createdAt                                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    accounts                                   Account[]
+    announcementReceipts                       AnnouncementReceipt[]
+    applicationDrafts                          ApplicationDraft[]
+    auditLogs                                  AuditLog[]
+    certificateReceipts                        CertificateReceipt[]
+    communicationThreads                       CommunicationThread[]
+    companyRepresentatives                     CompanyRepresentative[]
+    companyVerificationReviews                 CompanyVerificationReview[]
+    documentSubmissionVersions                 DocumentSubmissionVersion[]
+    enrollments                                Enrollment[]
+    featureFlags                               FeatureFlag[]
+    files                                      File[]
+    narrativeReviews                           NarrativeReview[]
+    notifications                              Notification[]
+    placementLedgersUpdatedBy                  PlacementLedger[]
+    placementMoaCoveragesVerified              PlacementMoaCoverage[]
+    policyAcceptances                          PolicyAcceptance[]
+    requirementTemplates                       RequirementTemplate[]
+    staffProfile                               StaffProfile?
+    studentBookmarks                           StudentBookmark[]
+    studentProfile                             StudentProfile?
+    studentSavedSearchs                        StudentSavedSearch[]
+    studentSkills                              StudentSkill[]
+    systemSettings                             SystemSetting[]
+    threadMessages                             ThreadMessage[]
+    threadParticipants                         ThreadParticipant[]
+    twoFactors                                 TwoFactor[]
+    weeklyReportVersionsSubmitted              WeeklyReportVersion[]
+    termsPolicy                                PolicyDocument?                        @relation(name: "User_termsPolicy", fields: [termsPolicyId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    institution                                Institution?                           @relation(name: "User_institution", fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    archivedBy                                 User?                                  @relation(name: "User_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    academicTermsArchivedBy                    AcademicTerm[]                         @relation(name: "AcademicTerm_archivedBy")
+    academicTermsCreatedBy                     AcademicTerm[]                         @relation(name: "AcademicTerm_createdBy")
+    academicTermsUpdatedBy                     AcademicTerm[]                         @relation(name: "AcademicTerm_updatedBy")
+    accountCorrectionRequestsRequester         AccountCorrectionRequest[]             @relation(name: "AccountCorrectionRequest_requester")
+    accountCorrectionRequestsReviewer          AccountCorrectionRequest[]             @relation(name: "AccountCorrectionRequest_reviewer")
+    accountCorrectionRequestsTargetUser        AccountCorrectionRequest[]             @relation(name: "AccountCorrectionRequest_targetUser")
+    adviserAssignmentsAdviser                  AdviserAssignment[]                    @relation(name: "AdviserAssignment_adviser")
+    adviserAssignmentsAssignedBy               AdviserAssignment[]                    @relation(name: "AdviserAssignment_assignedBy")
+    announcementsArchivedBy                    Announcement[]                         @relation(name: "Announcement_archivedBy")
+    announcementsAuthor                        Announcement[]                         @relation(name: "Announcement_author")
+    applicationsDecidedBy                      Application[]                          @relation(name: "Application_decidedBy")
+    applicationsStudent                        Application[]                          @relation(name: "Application_student")
+    cohortSettingsCreatedBy                    ProgramCohortSettings[]                @relation(name: "ProgramCohortSettings_createdBy")
+    cohortSettingsLockedBy                     ProgramCohortSettings[]                @relation(name: "ProgramCohortSettings_lockedBy")
+    cohortSettingsOverrideBy                   ProgramCohortSettings[]                @relation(name: "ProgramCohortSettings_overrideBy")
+    cohortSettingsUpdatedBy                    ProgramCohortSettings[]                @relation(name: "ProgramCohortSettings_updatedBy")
+    companiesArchivedBy                        Company[]                              @relation(name: "Company_archivedBy")
+    companiesAssignedManager                   Company[]                              @relation(name: "Company_assignedManager")
+    companiesSubmittedBy                       Company[]                              @relation(name: "Company_submittedBy")
+    companiesVerifiedBy                        Company[]                              @relation(name: "Company_verifiedBy")
+    companyChangeRequestsRequester             CompanyChangeRequest[]                 @relation(name: "CompanyChangeRequest_requester")
+    companyChangeRequestsReviewer              CompanyChangeRequest[]                 @relation(name: "CompanyChangeRequest_reviewer")
+    companyComplaintsAssignedManager           CompanyComplaint[]                     @relation(name: "CompanyComplaint_assignedManager")
+    companyComplaintsComplainant               CompanyComplaint[]                     @relation(name: "CompanyComplaint_complainant")
+    companyEmployerUser                        Company[]                              @relation(name: "Company_employerUser")
+    dailyJournalsDeletedBy                     DailyJournal[]                         @relation(name: "DailyJournal_deletedBy")
+    dailyJournalsStudent                       DailyJournal[]                         @relation(name: "DailyJournal_student")
+    documentSubmissionsPhysicalReceivedBy      DocumentSubmission[]                   @relation(name: "DocumentSubmission_physicalReceivedBy")
+    documentSubmissionsReviewedBy              DocumentSubmission[]                   @relation(name: "DocumentSubmission_reviewedBy")
+    documentSubmissionsStudent                 DocumentSubmission[]                   @relation(name: "DocumentSubmission_student")
+    employerClaimsClaimant                     EmployerClaim[]                        @relation(name: "EmployerClaim_claimant")
+    employerClaimsReviewer                     EmployerClaim[]                        @relation(name: "EmployerClaim_reviewer")
+    externalPlacementRequestsReviewedByAdviser ExternalPlacementRequest[]             @relation(name: "ExternalPlacementRequest_reviewedByAdviser")
+    externalPlacementRequestsReviewedByManager ExternalPlacementRequest[]             @relation(name: "ExternalPlacementRequest_reviewedByManager")
+    externalPlacementRequestsStudent           ExternalPlacementRequest[]             @relation(name: "ExternalPlacementRequest_student")
+    institutionsArchivedBy                     Institution[]                          @relation(name: "Institution_archivedBy")
+    institutionsCreatedBy                      Institution[]                          @relation(name: "Institution_createdBy")
+    institutionsUpdatedBy                      Institution[]                          @relation(name: "Institution_updatedBy")
+    interviewRescheduleRequestsDecided         InterviewRescheduleRequest[]           @relation(name: "InterviewRescheduleRequest_decidedBy")
+    interviewRescheduleRequestsRequested       InterviewRescheduleRequest[]           @relation(name: "InterviewRescheduleRequest_requestedBy")
+    interviewRoundsAttendanceRecorded          InterviewRound[]                       @relation(name: "InterviewRound_attendanceBy")
+    interviewRoundsCreated                     InterviewRound[]                       @relation(name: "InterviewRound_createdBy")
+    offerExtensionRequestsDecided              OfferExtensionRequest[]                @relation(name: "OfferExtensionRequest_decidedBy")
+    offerExtensionRequestsRequested            OfferExtensionRequest[]                @relation(name: "OfferExtensionRequest_requestedBy")
+    offers                                     Offer[]                                @relation(name: "Offer_offeredBy")
+    offersResolvedBy                           Offer[]                                @relation(name: "Offer_resolvedBy")
+    overtimeAuthorizationsDecidedBy            OvertimeAuthorization[]                @relation(name: "OvertimeAuthorization_decidedBy")
+    overtimeAuthorizationsStudent              OvertimeAuthorization[]                @relation(name: "OvertimeAuthorization_student")
+    placementChangeRequestsRequestedBy         PlacementChangeRequest[]               @relation(name: "PlacementChangeRequest_requestedBy")
+    placementChangeRequestsReviewer            PlacementChangeRequest[]               @relation(name: "PlacementChangeRequest_reviewer")
+    placementHoldsCreatedBy                    PlacementHold[]                        @relation(name: "PlacementHold_createdBy")
+    placementHoldsReleasedBy                   PlacementHold[]                        @relation(name: "PlacementHold_releasedBy")
+    placementMoaProposalsReviewedBy            PlacementMoaProposal[]                 @relation(name: "PlacementMoaProposal_reviewedBy")
+    placementMoaProposalsStudent               PlacementMoaProposal[]                 @relation(name: "PlacementMoaProposal_student")
+    placementsAdviser                          Placement[]                            @relation(name: "Placement_adviser")
+    placementsStudent                          Placement[]                            @relation(name: "Placement_student")
+    policyDocumentsArchivedBy                  PolicyDocument[]                       @relation(name: "PolicyDocument_archivedBy")
+    policyDocumentsCreatedBy                   PolicyDocument[]                       @relation(name: "PolicyDocument_createdBy")
+    policyDocumentsUpdatedBy                   PolicyDocument[]                       @relation(name: "PolicyDocument_updatedBy")
+    postingsArchivedBy                         Posting[]                              @relation(name: "Posting_archivedBy")
+    postingsCreatedBy                          Posting[]                              @relation(name: "Posting_createdBy")
+    postingsReviewer                           Posting[]                              @relation(name: "Posting_reviewer")
+    privacyRequestsHandler                     PrivacyRequest[]                       @relation(name: "PrivacyRequest_handler")
+    privacyRequestsRequester                   PrivacyRequest[]                       @relation(name: "PrivacyRequest_requester")
+    programsArchivedBy                         Program[]                              @relation(name: "Program_archivedBy")
+    programsCreatedBy                          Program[]                              @relation(name: "Program_createdBy")
+    programsUpdatedBy                          Program[]                              @relation(name: "Program_updatedBy")
+    requirementsArchivedBy                     Requirement[]                          @relation(name: "Requirement_archivedBy")
+    requirementsCreatedBy                      Requirement[]                          @relation(name: "Requirement_createdBy")
+    requirementsUpdatedBy                      Requirement[]                          @relation(name: "Requirement_updatedBy")
+    sectionsArchivedBy                         Section[]                              @relation(name: "Section_archivedBy")
+    sectionsCreatedBy                          Section[]                              @relation(name: "Section_createdBy")
+    sectionsUpdatedBy                          Section[]                              @relation(name: "Section_updatedBy")
+    sessionsImpersonatedBy                     Session[]                              @relation(name: "Session_impersonatedBy")
+    sessionsUser                               Session[]                              @relation(name: "Session_user")
+    skillsArchivedBy                           Skill[]                                @relation(name: "Skill_archivedBy")
+    skillsCreatedBy                            Skill[]                                @relation(name: "Skill_createdBy")
+    skillsUpdatedBy                            Skill[]                                @relation(name: "Skill_updatedBy")
+    timeRecordsReviewedBy                      TimeRecord[]                           @relation(name: "TimeRecord_reviewedBy")
+    timeRecordsStudent                         TimeRecord[]                           @relation(name: "TimeRecord_student")
+    usersArchivedBy                            User[]                                 @relation(name: "User_archivedBy")
+    weeklyReportsReviewedBy                    WeeklyReport[]                         @relation(name: "WeeklyReport_reviewedBy")
+    weeklyReportsStudent                       WeeklyReport[]                         @relation(name: "WeeklyReport_student")
+
+    @@index([slug], map: "users_slug_key", unique: true)
+    @@index([email], map: "users_email_key", unique: true)
+    @@index([role, status], map: "users_role_status_idx")
+    @@index([archivedById], map: "idx_users_archived_by_id")
+    @@index([termsPolicyId], map: "idx_users_terms_policy_id")
+    @@index([institutionId], map: "idx_users_institution_id")
+    @@map("users")
+  }
+
+  model Institution {
+    id            BigInt                                @id @default(autoincrement())
+    slug          String(storage: varchar, length: 160)
+    name          String(storage: varchar, length: 200)
+    archivedAt    DateTime(precision: 6)?               @map("archived_at")
+    archivedById  BigInt?                               @map("archived_by_id")
+    archiveReason String?                               @map("archive_reason")
+    createdById   BigInt?                               @map("created_by_id")
+    updatedById   BigInt?                               @map("updated_by_id")
+    createdAt     DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt     DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    academicTerms AcademicTerm[]
+    companies     Company[]
+    programs      Program[]
+    archivedBy    User?                                 @relation(name: "Institution_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy     User?                                 @relation(name: "Institution_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy     User?                                 @relation(name: "Institution_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    users         User[]                                @relation(name: "User_institution")
+
+    @@index([slug], map: "institutions_slug_key", unique: true)
+    @@index([archivedById], map: "idx_institutions_archived_by_id")
+    @@index([createdById], map: "idx_institutions_created_by_id")
+    @@index([updatedById], map: "idx_institutions_updated_by_id")
+    @@map("institutions")
+  }
+
+  model AcademicTerm {
+    id                 BigInt                                @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    institutionId      BigInt                                @map("institution_id")
+    academicYear       String(storage: varchar, length: 20)  @map("academic_year")
+    semester           pg.enum(Semester)
+    name               String(storage: varchar, length: 200)
+    code               String(storage: varchar, length: 160)
+    startDate          Date                                  @map("start_date")
+    endDate            Date                                  @map("end_date")
+    autoActivateAt     DateTime(precision: 6)?               @map("auto_activate_at")
+    autoCloseAt        DateTime(precision: 6)?               @map("auto_close_at")
+    status             pg.enum(TermStatus)                   @default("upcoming")
+    archivedAt         DateTime(precision: 6)?               @map("archived_at")
+    archivedById       BigInt?                               @map("archived_by_id")
+    archiveReason      String?                               @map("archive_reason")
+    createdById        BigInt?                               @map("created_by_id")
+    updatedById        BigInt?                               @map("updated_by_id")
+    createdAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    adviserAssignments AdviserAssignment[]
+    announcements      Announcement[]
+    cohortSettings     ProgramCohortSettings[]
+    enrollments        Enrollment[]
+    requirements       Requirement[]
+    sections           Section[]
+    archivedBy         User?                                 @relation(name: "AcademicTerm_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy          User?                                 @relation(name: "AcademicTerm_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy          User?                                 @relation(name: "AcademicTerm_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    institution        Institution                           @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_institution_academic_term_year_semester")
+
+    @@index([institutionId, academicYear, semester], map: "uq_institution_academic_term_year_semester", unique: true)
+    @@index([slug], map: "academic_terms_slug_key", unique: true)
+    @@index([archivedById], map: "idx_academic_terms_archived_by_id")
+    @@index([createdById], map: "idx_academic_terms_created_by_id")
+    @@index([updatedById], map: "idx_academic_terms_updated_by_id")
+    @@map("academic_terms")
+  }
+
+  model Account {
+    id                    BigInt                                @id @default(autoincrement())
+    accountId             String(storage: varchar, length: 255) @map("account_id")
+    providerId            String(storage: varchar, length: 100) @map("provider_id")
+    userId                BigInt                                @map("user_id")
+    accessToken           String?                               @map("access_token")
+    refreshToken          String?                               @map("refresh_token")
+    idToken               String?                               @map("id_token")
+    accessTokenExpiresAt  DateTime(precision: 6)?               @map("access_token_expires_at")
+    refreshTokenExpiresAt DateTime(precision: 6)?               @map("refresh_token_expires_at")
+    scope                 String?
+    password              String?
+    createdAt             DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt             DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user                  User                                  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([providerId, accountId], map: "uq_account_provider_identity", unique: true)
+    @@index([userId], map: "accounts_user_id_idx")
+    @@map("accounts")
+  }
+
+  model File {
+    id                           BigInt                                @id @default(autoincrement())
+    slug                         String(storage: varchar, length: 160)
+    storageKey                   String                                @map("storage_key")
+    originalFilename             String(storage: varchar, length: 255) @map("original_filename")
+    mimeType                     String(storage: varchar, length: 100) @map("mime_type")
+    sizeBytes                    BigInt                                @map("size_bytes")
+    checksumSha256               String(storage: varchar, length: 64)? @map("checksum_sha256")
+    uploadedById                 BigInt                                @map("uploaded_by_id")
+    visibility                   pg.enum(FileVisibility)               @default("private")
+    scanStatus                   pg.enum(ScanStatus)                   @default("pending") @map("scan_status")
+    retentionExpiresAt           DateTime(precision: 6)?               @default(sql`(CURRENT_TIMESTAMP + '365 days'::interval)`) @map("retention_expires_at")
+    createdAt                    DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                    DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    accountCorrectionRequests    AccountCorrectionRequest[]
+    announcementFiles            AnnouncementFile[]
+    companies                    Company[]
+    companyChangeRequests        CompanyChangeRequest[]
+    companyDocuments             CompanyDocument[]
+    documentSubmissionVersions   DocumentSubmissionVersion[]
+    employerClaims               EmployerClaim[]
+    externalPlacementRequests    ExternalPlacementRequest[]
+    moaSharedAgreements          MoaSharedAgreement[]
+    narrativeDraft               NarrativeDraft?
+    offerCompanyPdfs             Offer[]
+    overtimeAuthorizations       OvertimeAuthorization[]
+    pefEvent                     PefEvent?
+    placementMoaCoverages        PlacementMoaCoverage[]
+    placementMoaProposals        PlacementMoaProposal[]
+    requirementTemplates         RequirementTemplate[]
+    studentProfiles              StudentProfile[]
+    threadMessageFiles           ThreadMessageFile[]
+    timeRecords                  TimeRecord[]
+    weeklyReports                WeeklyReport[]
+    weeklyReportVersions         WeeklyReportVersion[]
+    uploadedBy                   User                                  @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "files_uploaded_by_id_created_at_idx")
+    applicationDraftEndorsements ApplicationDraft[]                    @relation(name: "ApplicationDraft_endorsementFile")
+    applicationDraftResumes      ApplicationDraft[]                    @relation(name: "ApplicationDraft_resumeFile")
+    applicationEndorsements      Application[]                         @relation(name: "Application_endorsementFile")
+    applications                 Application[]                         @relation(name: "Application_resumeFile")
+
+    @@index([slug], map: "files_slug_key", unique: true)
+    @@index([storageKey], map: "files_storage_key_key", unique: true)
+    @@index([uploadedById, createdAt], map: "files_uploaded_by_id_created_at_idx")
+    @@map("files")
+  }
+
+  model AccountCorrectionRequest {
+    id                 BigInt                                @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    requesterId        BigInt                                @map("requester_id")
+    targetUserId       BigInt                                @map("target_user_id")
+    proposedChanges    Json(storage: jsonb)                  @map("proposed_changes")
+    previousValues     Json(storage: jsonb)?                 @map("previous_values")
+    appliedValues      Json(storage: jsonb)?                 @map("applied_values")
+    reason             String
+    evidenceFileId     BigInt?                               @map("evidence_file_id")
+    newEmailVerifiedAt DateTime(precision: 6)?               @map("new_email_verified_at")
+    reviewerId         BigInt?                               @map("reviewer_id")
+    reviewReason       String?                               @map("review_reason")
+    status             pg.enum(ProtectedChangeStatus)        @default("pending")
+    recordVersion      Int                                   @map("record_version")
+    reviewedAt         DateTime(precision: 6)?               @map("reviewed_at")
+    createdAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    requester          User                                  @relation(name: "AccountCorrectionRequest_requester", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    targetUser         User                                  @relation(name: "AccountCorrectionRequest_targetUser", fields: [targetUserId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "account_correction_requests_target_user_id_status_idx")
+    evidenceFile       File?                                 @relation(fields: [evidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewer           User?                                 @relation(name: "AccountCorrectionRequest_reviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction, index: "account_correction_requests_reviewer_id_status_idx")
+
+    @@index([slug], map: "account_correction_requests_slug_key", unique: true)
+    @@index([targetUserId, status], map: "account_correction_requests_target_user_id_status_idx")
+    @@index([reviewerId, status], map: "account_correction_requests_reviewer_id_status_idx")
+    @@index([evidenceFileId], map: "idx_account_correction_requests_evidence_file_id")
+    @@index([requesterId], map: "idx_account_correction_requests_requester_id")
+    @@map("account_correction_requests")
+  }
+
+  model Program {
+    id                    BigInt                                 @id @default(autoincrement())
+    slug                  String(storage: varchar, length: 160)
+    institutionId         BigInt                                 @map("institution_id")
+    name                  String(storage: varchar, length: 200)
+    abbreviation          String(storage: varchar, length: 20)
+    major                 String(storage: varchar, length: 100)?
+    totalYearLevels       Int                                    @map("total_year_levels")
+    ojtStartYear          Int                                    @map("ojt_start_year")
+    requiredHoursDefault  Int                                    @default(300) @map("required_hours_default")
+    status                pg.enum(ProgramStatus)                 @default("active")
+    archivedAt            DateTime(precision: 6)?                @map("archived_at")
+    archivedById          BigInt?                                @map("archived_by_id")
+    archiveReason         String?                                @map("archive_reason")
+    createdById           BigInt?                                @map("created_by_id")
+    updatedById           BigInt?                                @map("updated_by_id")
+    createdAt             DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt             DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    adviserAssignments    AdviserAssignment[]
+    announcements         Announcement[]
+    cohortSettings        ProgramCohortSettings[]
+    enrollments           Enrollment[]
+    moaSharedAgreements   MoaSharedAgreement[]
+    placementMoaCoverages PlacementMoaCoverage[]
+    placements            Placement[]
+    postingPrograms       PostingProgram[]
+    requirements          Requirement[]
+    sections              Section[]
+    archivedBy            User?                                  @relation(name: "Program_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy             User?                                  @relation(name: "Program_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy             User?                                  @relation(name: "Program_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    institution           Institution                            @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_program_abbreviation_per_institution")
+
+    @@index([institutionId, abbreviation], map: "uq_program_abbreviation_per_institution", unique: true)
+    @@index([slug], map: "programs_slug_key", unique: true)
+    @@index([archivedById], map: "idx_programs_archived_by_id")
+    @@index([createdById], map: "idx_programs_created_by_id")
+    @@index([updatedById], map: "idx_programs_updated_by_id")
+    @@map("programs")
+  }
+
+  model Section {
+    id                 BigInt                                @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    termId             BigInt                                @map("term_id")
+    programId          BigInt                                @map("program_id")
+    yearLevel          Int                                   @map("year_level")
+    sectionIdentifier  String(storage: varchar, length: 20)  @map("section_identifier")
+    generatedName      String(storage: varchar, length: 30)  @map("generated_name")
+    status             pg.enum(SectionStatus)                @default("active")
+    archivedAt         DateTime(precision: 6)?               @map("archived_at")
+    archivedById       BigInt?                               @map("archived_by_id")
+    archiveReason      String?                               @map("archive_reason")
+    createdById        BigInt?                               @map("created_by_id")
+    updatedById        BigInt?                               @map("updated_by_id")
+    createdAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    adviserAssignments AdviserAssignment[]
+    announcements      Announcement[]
+    enrollments        Enrollment[]
+    placements         Placement[]
+    requirements       Requirement[]
+    term               AcademicTerm                          @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_section_per_term_program_year")
+    program            Program                               @relation(fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    archivedBy         User?                                 @relation(name: "Section_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy          User?                                 @relation(name: "Section_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy          User?                                 @relation(name: "Section_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([termId, programId, yearLevel, sectionIdentifier], map: "uq_section_per_term_program_year", unique: true)
+    @@index([slug], map: "sections_slug_key", unique: true)
+    @@index([archivedById], map: "idx_sections_archived_by_id")
+    @@index([createdById], map: "idx_sections_created_by_id")
+    @@index([updatedById], map: "idx_sections_updated_by_id")
+    @@index([programId], map: "idx_sections_program_id")
+    @@map("sections")
+  }
+
+  model AdviserAssignment {
+    id           BigInt                                @id @default(autoincrement())
+    slug         String(storage: varchar, length: 160)
+    adviserId    BigInt                                @map("adviser_id")
+    termId       BigInt                                @map("term_id")
+    programId    BigInt?                               @map("program_id")
+    yearLevel    Int?                                  @map("year_level")
+    sectionId    BigInt?                               @map("section_id")
+    status       pg.enum(AdviserAssignmentStatus)      @default("active")
+    assignedById BigInt                                @map("assigned_by_id")
+    revokedAt    DateTime(precision: 6)?               @map("revoked_at")
+    revokeReason String?                               @map("revoke_reason")
+    createdAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    adviser      User                                  @relation(name: "AdviserAssignment_adviser", fields: [adviserId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "adviser_assignments_adviser_id_term_id_status_idx")
+    term         AcademicTerm                          @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    program      Program?                              @relation(fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    section      Section?                              @relation(fields: [sectionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    assignedBy   User                                  @relation(name: "AdviserAssignment_assignedBy", fields: [assignedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "adviser_assignments_slug_key", unique: true)
+    @@index([adviserId, termId, status], map: "adviser_assignments_adviser_id_term_id_status_idx")
+    @@index([assignedById], map: "idx_adviser_assignments_assigned_by_id")
+    @@index([programId], map: "idx_adviser_assignments_program_id")
+    @@index([sectionId], map: "idx_adviser_assignments_section_id")
+    @@index([termId], map: "idx_adviser_assignments_term_id")
+    @@map("adviser_assignments")
+  }
+
+  model Announcement {
+    id                     BigInt                                 @id @default(autoincrement())
+    scheduledAudience      String(storage: varchar, length: 160)? @map("scheduled_audience")
+    important              Boolean                                @default(false)
+    audienceResolved       Boolean                                @default(false) @map("audience_resolved")
+    edited                 Boolean                                @default(false)
+    slug                   String(storage: varchar, length: 160)
+    authorId               BigInt                                 @map("author_id")
+    title                  String(storage: varchar, length: 200)
+    body                   String
+    scopeType              pg.enum(AnnouncementScopeType)         @map("scope_type")
+    termId                 BigInt?                                @map("term_id")
+    programId              BigInt?                                @map("program_id")
+    yearLevel              Int?                                   @map("year_level")
+    sectionId              BigInt?                                @map("section_id")
+    publishAt              DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("publish_at")
+    expiresAt              DateTime(precision: 6)?                @map("expires_at")
+    status                 pg.enum(AnnouncementStatus)            @default("draft")
+    archivedAt             DateTime(precision: 6)?                @map("archived_at")
+    archivedById           BigInt?                                @map("archived_by_id")
+    archiveReason          String?                                @map("archive_reason")
+    requiresAcknowledgment Boolean                                @default(false) @map("requires_acknowledgment")
+    createdAt              DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt              DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    announcementFiles      AnnouncementFile[]
+    announcementReceipts   AnnouncementReceipt[]
+    author                 User                                   @relation(name: "Announcement_author", fields: [authorId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    term                   AcademicTerm?                          @relation(fields: [termId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    program                Program?                               @relation(fields: [programId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    archivedBy             User?                                  @relation(name: "Announcement_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    section                Section?                               @relation(fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "announcements_slug_key", unique: true)
+    @@index([status, publishAt, expiresAt], map: "announcements_status_publish_at_expires_at_idx")
+    @@index([archivedById], map: "idx_announcements_archived_by_id")
+    @@index([authorId], map: "idx_announcements_author_id")
+    @@index([programId], map: "idx_announcements_program_id")
+    @@index([sectionId], map: "idx_announcements_section_id")
+    @@index([termId], map: "idx_announcements_term_id")
+    @@map("announcements")
+  }
+
+  model AnnouncementFile {
+    id             BigInt                 @id @default(autoincrement())
+    announcementId BigInt                 @map("announcement_id")
+    fileId         BigInt                 @map("file_id")
+    createdAt      DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    announcement   Announcement           @relation(fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_announcement_file")
+    file           File                   @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([announcementId, fileId], map: "uq_announcement_file", unique: true)
+    @@index([fileId], map: "idx_announcement_files_file_id")
+    @@map("announcement_files")
+  }
+
+  model AnnouncementReceipt {
+    id             BigInt                  @id @default(autoincrement())
+    announcementId BigInt                  @map("announcement_id")
+    userId         BigInt                  @map("user_id")
+    readAt         DateTime(precision: 6)? @map("read_at")
+    acknowledgedAt DateTime(precision: 6)? @map("acknowledged_at")
+    createdAt      DateTime(precision: 6)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)  @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    announcement   Announcement            @relation(fields: [announcementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_announcement_receipt")
+    user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([announcementId, userId], map: "uq_announcement_receipt", unique: true)
+    @@index([userId], map: "idx_announcement_receipts_user_id")
+    @@map("announcement_receipts")
+  }
+
+  model Enrollment {
+    id                        BigInt                                @id @default(autoincrement())
+    graduationDate            Date?                                 @map("graduation_date")
+    slug                      String(storage: varchar, length: 160)
+    studentId                 BigInt                                @map("student_id")
+    termId                    BigInt                                @map("term_id")
+    programId                 BigInt                                @map("program_id")
+    sectionId                 BigInt?                               @map("section_id")
+    yearLevel                 Int                                   @map("year_level")
+    status                    pg.enum(EnrollmentStatus)             @default("enrolled")
+    enrolledAt                DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("enrolled_at")
+    endedAt                   DateTime(precision: 6)?               @map("ended_at")
+    createdAt                 DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                 DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    applications              Application[]
+    externalPlacementRequests ExternalPlacementRequest[]
+    placements                Placement[]
+    student                   User                                  @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_one_enrollment_per_student_term")
+    term                      AcademicTerm                          @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    program                   Program                               @relation(fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "enrollments_program_id_year_level_section_id_status_idx")
+    section                   Section?                              @relation(fields: [sectionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([studentId, termId], map: "uq_one_enrollment_per_student_term", unique: true)
+    @@index([slug], map: "enrollments_slug_key", unique: true)
+    @@index([programId, yearLevel, sectionId, status], map: "enrollments_program_id_year_level_section_id_status_idx")
+    @@index([sectionId], map: "idx_enrollments_section_id")
+    @@index([termId], map: "idx_enrollments_term_id")
+    @@map("enrollments")
+  }
+
+  model Company {
+    id                         BigInt                                 @id @default(autoincrement())
+    slug                       String(storage: varchar, length: 160)
+    institutionId              BigInt                                 @map("institution_id")
+    registeredName             String(storage: varchar, length: 255)  @map("registered_name")
+    industry                   String(storage: varchar, length: 100)
+    description                String?
+    address                    String
+    contactEmail               String(storage: varchar, length: 254)  @map("contact_email")
+    contactPhone               String(storage: varchar, length: 30)   @map("contact_phone")
+    website                    String(storage: varchar, length: 255)?
+    registrationNumber         String(storage: varchar, length: 100)? @map("registration_number")
+    logoFileId                 BigInt?                                @map("logo_file_id")
+    employerUserId             BigInt?                                @map("employer_user_id")
+    mergedIntoId               BigInt?                                @map("merged_into_id")
+    source                     pg.enum(CompanySource)
+    submittedById              BigInt?                                @map("submitted_by_id")
+    status                     pg.enum(CompanyStatus)                 @default("draft")
+    statusReason               String?                                @map("status_reason")
+    verifiedById               BigInt?                                @map("verified_by_id")
+    assignedManagerId          BigInt?                                @map("assigned_manager_id")
+    verifiedAt                 DateTime(precision: 6)?                @map("verified_at")
+    suspendedAt                DateTime(precision: 6)?                @map("suspended_at")
+    vacantAt                   DateTime(precision: 6)?                @map("vacant_at")
+    vacancyReason              String?                                @map("vacancy_reason")
+    archivedAt                 DateTime(precision: 6)?                @map("archived_at")
+    archivedById               BigInt?                                @map("archived_by_id")
+    archiveReason              String?                                @map("archive_reason")
+    archivedFromStatus         pg.enum(CompanyStatus)?                @map("archived_from_status")
+    restorationPending         Boolean                                @default(false) @map("restoration_pending")
+    recordVersion              Int                                    @default(1) @map("record_version")
+    createdAt                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    companyChangeRequests      CompanyChangeRequest[]
+    companyComplaints          CompanyComplaint[]
+    companyDocuments           CompanyDocument[]
+    companyRepresentatives     CompanyRepresentative[]
+    companyVerificationReviews CompanyVerificationReview[]
+    employerClaims             EmployerClaim[]
+    evidenceObligations        EvidenceObligation[]
+    externalPlacementRequests  ExternalPlacementRequest[]
+    moaSharedAgreements        MoaSharedAgreement[]
+    placementMoaCoverages      PlacementMoaCoverage[]
+    placements                 Placement[]
+    postings                   Posting[]
+    institution                Institution                            @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_company_employer_per_institution")
+    logoFile                   File?                                  @relation(fields: [logoFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    employerUser               User?                                  @relation(name: "Company_employerUser", fields: [employerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    submittedBy                User?                                  @relation(name: "Company_submittedBy", fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    verifiedBy                 User?                                  @relation(name: "Company_verifiedBy", fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    assignedManager            User?                                  @relation(name: "Company_assignedManager", fields: [assignedManagerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    archivedBy                 User?                                  @relation(name: "Company_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    mergedInto                 Company?                               @relation(name: "Company_mergedInto", fields: [mergedIntoId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    mergedCompanies            Company[]                              @relation(name: "Company_mergedInto")
+
+    @@index([institutionId, employerUserId], map: "uq_company_employer_per_institution", unique: true)
+    @@index([slug], map: "companies_slug_key", unique: true)
+    @@index([status], map: "companies_status_idx")
+    @@index([registeredName], map: "companies_registered_name_idx")
+    @@index([archivedById], map: "idx_companies_archived_by_id")
+    @@index([logoFileId], map: "idx_companies_logo_file_id")
+    @@index([submittedById], map: "idx_companies_submitted_by_id")
+    @@index([verifiedById], map: "idx_companies_verified_by_id")
+    @@index([assignedManagerId], map: "idx_companies_assigned_manager_id")
+    @@index([mergedIntoId], map: "idx_companies_merged_into_id")
+    @@index([employerUserId], map: "idx_companies_employer_user_id")
+    @@map("companies")
+  }
+
+  model Posting {
+    id                      BigInt                                 @id @default(autoincrement())
+    slug                    String(storage: varchar, length: 160)
+    companyId               BigInt                                 @map("company_id")
+    createdById             BigInt                                 @map("created_by_id")
+    positionTitle           String(storage: varchar, length: 200)  @map("position_title")
+    description             String
+    responsibilities        String?
+    qualifications          String?
+    location                String(storage: varchar, length: 200)
+    workArrangement         pg.enum(WorkArrangement)               @map("work_arrangement")
+    schedule                String?
+    branchBased             Boolean                                @default(false) @map("branch_based")
+    allowanceCategory       pg.enum(AllowanceCategory)?            @map("allowance_category")
+    department              String(storage: varchar, length: 120)?
+    publicationAt           DateTime(precision: 6)?                @map("publication_at")
+    publicationById         BigInt?                                @map("publication_by_id")
+    publicationFailure      String(storage: varchar, length: 200)? @map("publication_failure")
+    allowanceCentavos       BigInt?                                @map("allowance_centavos")
+    availableSlots          Int                                    @map("available_slots")
+    deadline                Date
+    expectedStartDate       Date?                                  @map("expected_start_date")
+    eligibleAllPrograms     Boolean                                @default(false) @map("eligible_all_programs")
+    allowReapply            Boolean                                @default(true) @map("allow_reapply")
+    currentVersionNo        Int                                    @default(1) @map("current_version_no")
+    status                  pg.enum(PostingStatus)                 @default("draft")
+    reviewReason            String?                                @map("review_reason")
+    reviewerId              BigInt?                                @map("reviewer_id")
+    publishedAt             DateTime(precision: 6)?                @map("published_at")
+    closedAt                DateTime(precision: 6)?                @map("closed_at")
+    archivedAt              DateTime(precision: 6)?                @map("archived_at")
+    archivedById            BigInt?                                @map("archived_by_id")
+    archiveReason           String?                                @map("archive_reason")
+    applicationRequirements Json(storage: jsonb)?                  @map("application_requirements")
+    takedownStatus          String(storage: varchar, length: 20)?  @map("takedown_status")
+    takedownCategory        String(storage: varchar, length: 40)?  @map("takedown_category")
+    takedownExplanation     String?                                @map("takedown_explanation")
+    takedownAt              DateTime(precision: 6)?                @map("takedown_at")
+    takenDownById           BigInt?                                @map("taken_down_by_id")
+    takedownRequestedAt     DateTime(precision: 6)?                @map("takedown_requested_at")
+    takedownReviewedAt      DateTime(precision: 6)?                @map("takedown_reviewed_at")
+    takedownReviewedById    BigInt?                                @map("takedown_reviewed_by_id")
+    takedownReviewNote      String?                                @map("takedown_review_note")
+    recordVersion           Int                                    @default(1) @map("record_version")
+    createdAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    applicationDrafts       ApplicationDraft[]
+    applications            Application[]
+    branches                PostingBranch[]
+    placements              Placement[]
+    postingPrograms         PostingProgram[]
+    postingSkills           PostingSkill[]
+    studentBookmarks        StudentBookmark[]
+    company                 Company                                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "postings_company_id_status_idx")
+    createdBy               User                                   @relation(name: "Posting_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    reviewer                User?                                  @relation(name: "Posting_reviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    archivedBy              User?                                  @relation(name: "Posting_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@unique([id, companyId], map: "postings_id_company_id_key")
+    @@index([slug], map: "postings_slug_key", unique: true)
+    @@index([companyId, status], map: "postings_company_id_status_idx")
+    @@index([deadline], map: "postings_deadline_idx")
+    @@index([archivedById], map: "idx_postings_archived_by_id")
+    @@index([createdById], map: "idx_postings_created_by_id")
+    @@index([reviewerId], map: "idx_postings_reviewer_id")
+    @@index([publicationAt], map: "postings_publication_at_idx")
+    @@map("postings")
+  }
+
+  model CompanyBranch {
+    id              BigInt          @id @default(autoincrement())
+    companyId       BigInt          @map("company_id")
+    address         String
+    postingBranches PostingBranch[]
+
+    @@unique([id, companyId], map: "company_branches_id_company_id_key")
+    @@unique([companyId, address], map: "company_branches_company_id_address_key")
+    @@map("company_branches")
+  }
+
+  model PostingBranch {
+    id                BigInt                                 @id @default(autoincrement())
+    postingId         BigInt                                 @map("posting_id")
+    companyId         BigInt                                 @map("company_id")
+    locationId        BigInt                                 @map("location_id")
+    target            Int
+    targetReachedAt   DateTime(precision: 6)?                @map("target_reached_at")
+    keptOpenAt        DateTime(precision: 6)?                @map("kept_open_at")
+    closedAt          DateTime(precision: 6)?                @map("closed_at")
+    closeReason       String(storage: varchar, length: 500)? @map("close_reason")
+    applicationDrafts ApplicationDraft[]
+    applications      Application[]
+    placements        Placement[]
+    posting           Posting                                @relation(fields: [postingId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction, index: false)
+    location          CompanyBranch                          @relation(fields: [locationId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: NoAction)
+    offersAccepted    Offer[]                                @relation(name: "Offer_acceptedBranch")
+    offersApplied     Offer[]                                @relation(name: "Offer_appliedBranch")
+    offersOffered     Offer[]                                @relation(name: "Offer_offeredBranch")
+
+    @@unique([postingId, locationId], map: "posting_branches_posting_id_location_id_key")
+    @@index([locationId, companyId], map: "posting_branches_location_id_company_id_idx")
+    @@map("posting_branches")
+  }
+
+  model Application {
+    id                          BigInt                                @id @default(autoincrement())
+    slug                        String(storage: varchar, length: 160)
+    studentId                   BigInt                                @map("student_id")
+    postingId                   BigInt                                @map("posting_id")
+    branchId                    BigInt?                               @map("branch_id")
+    enrollmentId                BigInt?                               @map("enrollment_id")
+    resumeFileId                BigInt?                               @map("resume_file_id")
+    endorsementFileId           BigInt?                               @map("endorsement_file_id")
+    status                      pg.enum(ApplicationStatus)            @default("submitted")
+    coverNote                   String?                               @map("cover_note")
+    acknowledgedAt              DateTime(precision: 6)?               @map("acknowledged_at")
+    acknowledgmentText          String?                               @map("acknowledgment_text")
+    acknowledgmentVersion       String(storage: varchar, length: 20)? @map("acknowledgment_version")
+    termsSnapshot               Json(storage: jsonb)?                 @map("terms_snapshot")
+    documentsSnapshot           Json(storage: jsonb)?                 @map("documents_snapshot")
+    rejectionReason             String?                               @map("rejection_reason")
+    withdrawalReason            String?                               @map("withdrawal_reason")
+    decidedById                 BigInt?                               @map("decided_by_id")
+    decidedAt                   DateTime(precision: 6)?               @map("decided_at")
+    withdrawnAt                 DateTime(precision: 6)?               @map("withdrawn_at")
+    readAt                      DateTime(precision: 6)?               @map("read_at")
+    appliedAt                   DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("applied_at")
+    recordVersion               Int                                   @default(1) @map("record_version")
+    createdAt                   DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                   DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    interviewRescheduleRequests InterviewRescheduleRequest[]
+    interviewRounds             InterviewRound[]
+    offerExtensionRequests      OfferExtensionRequest[]
+    offers                      Offer[]
+    placement                   Placement?
+    student                     User                                  @relation(name: "Application_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "applications_student_id_status_idx")
+    posting                     Posting                               @relation(fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "applications_posting_id_status_idx")
+    branch                      PostingBranch?                        @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    enrollment                  Enrollment?                           @relation(fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    resumeFile                  File?                                 @relation(name: "Application_resumeFile", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    endorsementFile             File?                                 @relation(name: "Application_endorsementFile", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    decidedBy                   User?                                 @relation(name: "Application_decidedBy", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "applications_slug_key", unique: true)
+    @@index([studentId, status], map: "applications_student_id_status_idx")
+    @@index([postingId, status], map: "applications_posting_id_status_idx")
+    @@index([decidedById], map: "idx_applications_decided_by_id")
+    @@index([enrollmentId], map: "idx_applications_enrollment_id")
+    @@index([resumeFileId], map: "idx_applications_resume_file_id")
+    @@index([branchId], map: "idx_applications_branch_id")
+    @@index([endorsementFileId], map: "idx_applications_endorsement_file_id")
+    @@map("applications")
+  }
+
+  model ApplicationDraft {
+    id                BigInt                 @id @default(autoincrement())
+    studentId         BigInt                 @map("student_id")
+    postingId         BigInt                 @map("posting_id")
+    branchId          BigInt?                @map("branch_id")
+    coverNote         String?                @map("cover_note")
+    resumeFileId      BigInt?                @map("resume_file_id")
+    endorsementFileId BigInt?                @map("endorsement_file_id")
+    requirementFiles  Json(storage: jsonb)?  @map("requirement_files")
+    step              Int                    @default(1)
+    createdAt         DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt         DateTime(precision: 6) @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    student           User                   @relation(fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_application_draft_student_posting")
+    posting           Posting                @relation(fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    branch            PostingBranch?         @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    resumeFile        File?                  @relation(name: "ApplicationDraft_resumeFile", fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    endorsementFile   File?                  @relation(name: "ApplicationDraft_endorsementFile", fields: [endorsementFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([studentId, postingId], map: "uq_application_draft_student_posting", unique: true)
+    @@index([postingId], map: "idx_application_drafts_posting_id")
+    @@index([branchId], map: "idx_application_drafts_branch_id")
+    @@index([resumeFileId], map: "idx_application_drafts_resume_file_id")
+    @@index([endorsementFileId], map: "idx_application_drafts_endorsement_file_id")
+    @@map("application_drafts")
+  }
+
+  model AuditLog {
+    id             BigInt                                 @id @default(autoincrement())
+    actorId        BigInt?                                @map("actor_id")
+    actorRole      String(storage: varchar, length: 30)?  @map("actor_role")
+    action         String(storage: varchar, length: 80)
+    entityType     String(storage: varchar, length: 50)   @map("entity_type")
+    entityId       BigInt?                                @map("entity_id")
+    entitySlug     String(storage: varchar, length: 160)? @map("entity_slug")
+    previousValues Json(storage: jsonb)?                  @map("previous_values")
+    newValues      Json(storage: jsonb)?                  @map("new_values")
+    reason         String?
+    requestId      Uuid?                                  @map("request_id")
+    ipAddress      String(storage: varchar, length: 45)?  @map("ip_address")
+    createdAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    actor          User?                                  @relation(fields: [actorId], references: [id], onDelete: SetNull, onUpdate: NoAction, index: "audit_logs_actor_id_created_at_idx")
+
+    @@index([entityType, entityId, createdAt], map: "audit_logs_entity_type_entity_id_created_at_idx")
+    @@index([actorId, createdAt], map: "audit_logs_actor_id_created_at_idx")
+    @@index([action, createdAt], map: "audit_logs_action_created_at_idx")
+    @@map("audit_logs")
+  }
+
+  model ExternalPlacementRequest {
+    id                      BigInt                                 @id @default(autoincrement())
+    slug                    String(storage: varchar, length: 160)
+    studentId               BigInt                                 @map("student_id")
+    enrollmentId            BigInt?                                @map("enrollment_id")
+    companyId               BigInt                                 @map("company_id")
+    positionTitle           String(storage: varchar, length: 200)  @map("position_title")
+    responsibilities        String?
+    workLocation            String(storage: varchar, length: 200)? @map("work_location")
+    workArrangement         pg.enum(WorkArrangement)?              @map("work_arrangement")
+    schedule                String?
+    expectedStartDate       Date?                                  @map("expected_start_date")
+    expectedEndDate         Date?                                  @map("expected_end_date")
+    supervisorName          String(storage: varchar, length: 150)? @map("supervisor_name")
+    supervisorContact       String(storage: varchar, length: 100)? @map("supervisor_contact")
+    proofOfAcceptanceFileId BigInt                                 @map("proof_of_acceptance_file_id")
+    studentNotes            String?                                @map("student_notes")
+    status                  pg.enum(ExternalPlacementStatus)       @default("draft")
+    companyReviewStatus     pg.enum(ExternalCompanyReviewStatus)?  @map("company_review_status")
+    reviewedByAdviserId     BigInt?                                @map("reviewed_by_adviser_id")
+    adviserReviewReason     String?                                @map("adviser_review_reason")
+    reviewedByManagerId     BigInt?                                @map("reviewed_by_manager_id")
+    managerReviewReason     String?                                @map("manager_review_reason")
+    submittedAt             DateTime(precision: 6)?                @map("submitted_at")
+    decidedAt               DateTime(precision: 6)?                @map("decided_at")
+    createdAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement               Placement?
+    student                 User                                   @relation(name: "ExternalPlacementRequest_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "external_placement_requests_student_id_status_idx")
+    enrollment              Enrollment?                            @relation(fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    company                 Company                                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "external_placement_requests_company_id_status_idx")
+    proofOfAcceptanceFile   File                                   @relation(fields: [proofOfAcceptanceFileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    reviewedByAdviser       User?                                  @relation(name: "ExternalPlacementRequest_reviewedByAdviser", fields: [reviewedByAdviserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewedByManager       User?                                  @relation(name: "ExternalPlacementRequest_reviewedByManager", fields: [reviewedByManagerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "external_placement_requests_slug_key", unique: true)
+    @@index([studentId, status], map: "external_placement_requests_student_id_status_idx")
+    @@index([companyId, status], map: "external_placement_requests_company_id_status_idx")
+    @@index([enrollmentId], map: "idx_external_placement_requests_enrollment_id")
+    @@index([proofOfAcceptanceFileId], map: "idx_external_placement_requests_proof_of_acceptance_file_id")
+    @@index([reviewedByAdviserId], map: "idx_external_placement_requests_reviewed_by_adviser_id")
+    @@index([reviewedByManagerId], map: "idx_external_placement_requests_reviewed_by_manager_id")
+    @@map("external_placement_requests")
+  }
+
+  model Placement {
+    id                                        BigInt                                 @id @default(autoincrement())
+    narrativePrecheck                         String                                 @default("optional") @map("narrative_precheck")
+    narrativeRecordedAt                       DateTime(precision: 6)?                @map("narrative_recorded_at")
+    ledgerApprovedAt                          DateTime(precision: 6)?                @map("ledger_approved_at")
+    narrativeApprovedAt                       DateTime(precision: 6)?                @map("narrative_approved_at")
+    narrativePrecheckedAt                     DateTime(precision: 6)?                @map("narrative_prechecked_at")
+    slug                                      String(storage: varchar, length: 160)
+    studentId                                 BigInt                                 @map("student_id")
+    source                                    pg.enum(PlacementSource)
+    applicationId                             BigInt?                                @map("application_id")
+    externalRequestId                         BigInt?                                @map("external_request_id")
+    postingId                                 BigInt?                                @map("posting_id")
+    branchId                                  BigInt?                                @map("branch_id")
+    companyId                                 BigInt                                 @map("company_id")
+    enrollmentId                              BigInt?                                @map("enrollment_id")
+    programId                                 BigInt                                 @map("program_id")
+    sectionId                                 BigInt?                                @map("section_id")
+    adviserId                                 BigInt?                                @map("adviser_id")
+    positionTitle                             String(storage: varchar, length: 200)  @map("position_title")
+    workLocation                              String(storage: varchar, length: 200)? @map("work_location")
+    workArrangement                           pg.enum(WorkArrangement)?              @map("work_arrangement")
+    schedule                                  String?
+    supervisorName                            String(storage: varchar, length: 150)? @map("supervisor_name")
+    supervisorContact                         String(storage: varchar, length: 100)? @map("supervisor_contact")
+    requiredHoursSnapshot                     Int                                    @map("required_hours_snapshot")
+    dailyLimitMinutesSnapshot                 Int                                    @default(sql`placement_daily_limit_minutes()`) @map("daily_limit_minutes_snapshot")
+    pefThresholdHoursSnapshot                 Int?                                   @map("pef_threshold_hours_snapshot")
+    creditCeilingHoursSnapshot                Int?                                   @map("credit_ceiling_hours_snapshot")
+    carryOverMinutes                          Int                                    @default(0) @map("carry_over_minutes")
+    status                                    pg.enum(PlacementStatus)               @default("pending_requirements")
+    confirmedAt                               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("confirmed_at")
+    officialStartDate                         Date?                                  @map("official_start_date")
+    officialCompletionDate                    Date?                                  @map("official_completion_date")
+    deployedAt                                DateTime(precision: 6)?                @map("deployed_at")
+    pefUnlockedAt                             DateTime(precision: 6)?                @map("pef_unlocked_at")
+    creditTargetReachedAt                     DateTime(precision: 6)?                @map("credit_target_reached_at")
+    creditReleasedAt                          DateTime(precision: 6)?                @map("credit_released_at")
+    completedAt                               DateTime(precision: 6)?                @map("completed_at")
+    endedAt                                   DateTime(precision: 6)?                @map("ended_at")
+    endReason                                 String?                                @map("end_reason")
+    createdAt                                 DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                                 DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    certificateReceipts                       CertificateReceipt[]
+    companyComplaints                         CompanyComplaint[]
+    dailyJournals                             DailyJournal[]
+    documentSubmissions                       DocumentSubmission[]
+    holds                                     PlacementHold[]
+    ledger                                    PlacementLedger?
+    moaCoverages                              PlacementMoaCoverage[]
+    moaProposals                              PlacementMoaProposal[]
+    narrativeDraft                            NarrativeDraft?
+    narrativeReviews                          NarrativeReview[]
+    overtimeAuthorizations                    OvertimeAuthorization[]
+    pefEvents                                 PefEvent[]
+    timeRecords                               TimeRecord[]
+    weeklyReports                             WeeklyReport[]
+    student                                   User                                   @relation(name: "Placement_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "placements_student_id_status_idx")
+    application                               Application?                           @relation(fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    externalRequest                           ExternalPlacementRequest?              @relation(fields: [externalRequestId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    posting                                   Posting?                               @relation(fields: [postingId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    branch                                    PostingBranch?                         @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    company                                   Company                                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "placements_company_id_status_idx")
+    enrollment                                Enrollment?                            @relation(fields: [enrollmentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    program                                   Program                                @relation(fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    section                                   Section?                               @relation(fields: [sectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    adviser                                   User?                                  @relation(name: "Placement_adviser", fields: [adviserId], references: [id], onDelete: SetNull, onUpdate: NoAction, index: "placements_adviser_id_status_idx")
+    placementChangeRequestsPlacement          PlacementChangeRequest[]               @relation(name: "PlacementChangeRequest_placement")
+    placementChangeRequestsResultingPlacement PlacementChangeRequest[]               @relation(name: "PlacementChangeRequest_resultingPlacement")
+
+    @@index([slug], map: "placements_slug_key", unique: true)
+    @@index([applicationId], map: "placements_application_id_key", unique: true)
+    @@index([externalRequestId], map: "placements_external_request_id_key", unique: true)
+    @@index([studentId, status], map: "placements_student_id_status_idx")
+    @@index([companyId, status], map: "placements_company_id_status_idx")
+    @@index([adviserId, status], map: "placements_adviser_id_status_idx")
+    @@index([enrollmentId], map: "idx_placements_enrollment_id")
+    @@index([postingId], map: "idx_placements_posting_id")
+    @@index([branchId], map: "idx_placements_branch_id")
+    @@index([programId], map: "idx_placements_program_id")
+    @@index([sectionId], map: "idx_placements_section_id")
+    @@map("placements")
+  }
+
+  model CertificateReceipt {
+    id             BigInt                 @id @default(autoincrement())
+    placementId    BigInt                 @map("placement_id")
+    adviserId      BigInt                 @map("adviser_id")
+    certifiedHours Int                    @map("certified_hours")
+    receivedAt     DateTime(precision: 6) @default(now()) @onCreate(now()) @map("received_at")
+    placement      Placement              @relation(fields: [placementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "certificate_receipts_placement_id_id_idx")
+    adviser        User                   @relation(fields: [adviserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([placementId, id], map: "certificate_receipts_placement_id_id_idx")
+    @@index([adviserId], map: "certificate_receipts_adviser_id_idx")
+    @@map("certificate_receipts")
+  }
+
+  model CommunicationThread {
+    id                 BigInt                                 @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    subjectType        pg.enum(ThreadSubjectType)             @map("subject_type")
+    subjectId          BigInt                                 @map("subject_id")
+    subjectSlug        String(storage: varchar, length: 160)? @map("subject_slug")
+    title              String(storage: varchar, length: 200)?
+    status             pg.enum(ThreadStatus)                  @default("open")
+    createdById        BigInt                                 @map("created_by_id")
+    createdAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    threadMessages     ThreadMessage[]
+    threadParticipants ThreadParticipant[]
+    createdBy          User                                   @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "communication_threads_slug_key", unique: true)
+    @@index([subjectType, subjectId], map: "communication_threads_subject_type_subject_id_idx")
+    @@index([createdById], map: "idx_communication_threads_created_by_id")
+    @@map("communication_threads")
+  }
+
+  model CompanyChangeRequest {
+    id                     BigInt                                @id @default(autoincrement())
+    slug                   String(storage: varchar, length: 160)
+    companyId              BigInt                                @map("company_id")
+    requesterId            BigInt                                @map("requester_id")
+    proposedChanges        Json(storage: jsonb)                  @map("proposed_changes")
+    previousValues         Json(storage: jsonb)?                 @map("previous_values")
+    appliedValues          Json(storage: jsonb)?                 @map("applied_values")
+    reason                 String
+    evidenceFileId         BigInt?                               @map("evidence_file_id")
+    requiresReverification Boolean                               @default(false) @map("requires_reverification")
+    status                 pg.enum(ProtectedChangeStatus)        @default("pending")
+    reviewerId             BigInt?                               @map("reviewer_id")
+    reviewReason           String?                               @map("review_reason")
+    recordVersion          Int                                   @map("record_version")
+    reviewedAt             DateTime(precision: 6)?               @map("reviewed_at")
+    createdAt              DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt              DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company                Company                               @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    requester              User                                  @relation(name: "CompanyChangeRequest_requester", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    evidenceFile           File?                                 @relation(fields: [evidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewer               User?                                 @relation(name: "CompanyChangeRequest_reviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "company_change_requests_slug_key", unique: true)
+    @@index([companyId], map: "idx_company_change_requests_company_id")
+    @@index([evidenceFileId], map: "idx_company_change_requests_evidence_file_id")
+    @@index([requesterId], map: "idx_company_change_requests_requester_id")
+    @@index([reviewerId], map: "idx_company_change_requests_reviewer_id")
+    @@map("company_change_requests")
+  }
+
+  model CompanyComplaint {
+    id                BigInt                                @id @default(autoincrement())
+    slug              String(storage: varchar, length: 160)
+    companyId         BigInt                                @map("company_id")
+    placementId       BigInt?                               @map("placement_id")
+    complainantId     BigInt                                @map("complainant_id")
+    subject           String(storage: varchar, length: 200)
+    details           String
+    status            pg.enum(ComplaintStatus)              @default("submitted")
+    assignedManagerId BigInt?                               @map("assigned_manager_id")
+    resolutionReason  String?                               @map("resolution_reason")
+    resolvedAt        DateTime(precision: 6)?               @map("resolved_at")
+    createdAt         DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt         DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company           Company                               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "company_complaints_company_id_status_idx")
+    placement         Placement?                            @relation(fields: [placementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    complainant       User                                  @relation(name: "CompanyComplaint_complainant", fields: [complainantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    assignedManager   User?                                 @relation(name: "CompanyComplaint_assignedManager", fields: [assignedManagerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "company_complaints_slug_key", unique: true)
+    @@index([companyId, status], map: "company_complaints_company_id_status_idx")
+    @@index([status], map: "company_complaints_status_idx")
+    @@index([assignedManagerId], map: "idx_company_complaints_assigned_manager_id")
+    @@index([complainantId], map: "idx_company_complaints_complainant_id")
+    @@index([placementId], map: "idx_company_complaints_placement_id")
+    @@map("company_complaints")
+  }
+
+  model CompanyDocument {
+    id             BigInt                                @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    companyId      BigInt                                @map("company_id")
+    fileId         BigInt                                @map("file_id")
+    documentType   pg.enum(CompanyDocumentType)          @map("document_type")
+    versionNo      Int                                   @default(1) @map("version_no")
+    status         pg.enum(CompanyDocumentStatus)        @default("submitted")
+    reviewFeedback String?                               @map("review_feedback")
+    createdAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company        Company                               @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "company_documents_company_id_document_type_version_no_idx")
+    file           File                                  @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "company_documents_slug_key", unique: true)
+    @@index([companyId, documentType, versionNo], map: "company_documents_company_id_document_type_version_no_idx")
+    @@index([fileId], map: "idx_company_documents_file_id")
+    @@map("company_documents")
+  }
+
+  model CompanyDuplicateReview {
+    id                 BigInt                         @id @default(autoincrement())
+    institutionId      BigInt                         @map("institution_id")
+    reference          String
+    companyId          BigInt                         @map("company_id")
+    candidateCompanyId BigInt                         @map("candidate_company_id")
+    status             pg.enum(DuplicateReviewStatus) @default("possible")
+    reasons            String?[]?
+    reason             String?
+    resolvedById       BigInt?                        @map("resolved_by_id")
+    resolvedAt         DateTime(precision: 6)?        @map("resolved_at")
+    createdAt          DateTime(precision: 6)         @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)         @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([reference, candidateCompanyId], map: "company_duplicate_reviews_reference_candidate_company_id_key", unique: true)
+    @@index([institutionId, reference], map: "company_duplicate_reviews_institution_id_reference_idx")
+    @@index([companyId], map: "company_duplicate_reviews_company_id_idx")
+    @@index([candidateCompanyId], map: "company_duplicate_reviews_candidate_company_id_idx")
+    @@map("company_duplicate_reviews")
+  }
+
+  model CompanyRepresentative {
+    id                         BigInt                                 @id @default(autoincrement())
+    slug                       String(storage: varchar, length: 160)
+    companyId                  BigInt                                 @map("company_id")
+    userId                     BigInt?                                @map("user_id")
+    fullName                   String(storage: varchar, length: 150)  @map("full_name")
+    email                      String(storage: varchar, length: 254)
+    phoneNumber                String(storage: varchar, length: 30)?  @map("phone_number")
+    jobTitle                   String(storage: varchar, length: 100)? @map("job_title")
+    isAuthorizedRepresentative Boolean                                @default(false) @map("is_authorized_representative")
+    status                     pg.enum(RepresentativeStatus)          @default("active")
+    validFrom                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("valid_from")
+    validTo                    DateTime(precision: 6)?                @map("valid_to")
+    createdAt                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                  DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company                    Company                                @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    user                       User?                                  @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "company_representatives_slug_key", unique: true)
+    @@index([companyId], map: "idx_company_representatives_company_id")
+    @@index([userId], map: "idx_company_representatives_user_id")
+    @@map("company_representatives")
+  }
+
+  model CompanyVerificationReview {
+    id             BigInt                                @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    companyId      BigInt                                @map("company_id")
+    reviewerId     BigInt                                @map("reviewer_id")
+    decision       pg.enum(VerificationDecision)
+    reason         String?
+    previousStatus String(storage: varchar, length: 30)? @map("previous_status")
+    newStatus      String(storage: varchar, length: 30)  @map("new_status")
+    createdAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    company        Company                               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    reviewer       User                                  @relation(fields: [reviewerId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "company_verification_reviews_slug_key", unique: true)
+    @@index([companyId], map: "idx_company_verification_reviews_company_id")
+    @@index([reviewerId], map: "idx_company_verification_reviews_reviewer_id")
+    @@map("company_verification_reviews")
+  }
+
+  model DailyJournal {
+    id              BigInt                                @id @default(autoincrement())
+    slug            String(storage: varchar, length: 160)
+    placementId     BigInt                                @map("placement_id")
+    studentId       BigInt                                @map("student_id")
+    journalDate     Date                                  @map("journal_date")
+    accomplishments String
+    skillsDeveloped String?                               @map("skills_developed")
+    concerns        String?
+    status          pg.enum(JournalStatus)                @default("draft")
+    createdAt       DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt       DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    deletedAt       DateTime(precision: 6)?               @map("deleted_at")
+    deletedById     BigInt?                               @map("deleted_by_id")
+    timeRecords     TimeRecord[]
+    placement       Placement                             @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_one_journal_per_day")
+    student         User                                  @relation(name: "DailyJournal_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    deletedBy       User?                                 @relation(name: "DailyJournal_deletedBy", fields: [deletedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([placementId, journalDate], map: "uq_one_journal_per_day", unique: true)
+    @@index([slug], map: "daily_journals_slug_key", unique: true)
+    @@index([studentId], map: "idx_daily_journals_student_id")
+    @@index([deletedById], map: "idx_daily_journals_deleted_by_id")
+    @@map("daily_journals")
+  }
+
+  model DocumentSubmissionVersion {
+    id                  BigInt                                @id @default(autoincrement())
+    slug                String(storage: varchar, length: 160)
+    submissionId        BigInt                                @map("submission_id")
+    versionNo           Int                                   @map("version_no")
+    fileId              BigInt                                @map("file_id")
+    uploadedById        BigInt                                @map("uploaded_by_id")
+    submissionNotes     String?                               @map("submission_notes")
+    isCurrent           Boolean                               @default(true) @map("is_current")
+    createdAt           DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    submission          DocumentSubmission                    @relation(name: "DocumentSubmissionVersion_submission", fields: [submissionId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_document_submission_version")
+    file                File                                  @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    uploadedBy          User                                  @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    approvedSubmissions DocumentSubmission[]                  @relation(name: "DocumentSubmission_approvedVersion")
+
+    @@index([submissionId, versionNo], map: "uq_document_submission_version", unique: true)
+    @@index([slug], map: "document_submission_versions_slug_key", unique: true)
+    @@index([fileId], map: "idx_document_submission_versions_file_id")
+    @@index([uploadedById], map: "idx_document_submission_versions_uploaded_by_id")
+    @@map("document_submission_versions")
+  }
+
+  model Requirement {
+    id                   BigInt                                @id @default(autoincrement())
+    slug                 String(storage: varchar, length: 160)
+    name                 String(storage: varchar, length: 150)
+    instructions         String?
+    scopeTermId          BigInt?                               @map("scope_term_id")
+    scopeProgramId       BigInt?                               @map("scope_program_id")
+    scopeYearLevel       Int?                                  @map("scope_year_level")
+    scopeSectionId       BigInt?                               @map("scope_section_id")
+    stage                pg.enum(RequirementStage)
+    submissionMode       pg.enum(RequirementSubmissionMode)    @default("digital") @map("submission_mode")
+    isRequired           Boolean                               @default(true) @map("is_required")
+    deadline             Date?
+    frequency            pg.enum(RequirementFrequency)         @default("once")
+    allowedFileFormats   String?                               @map("allowed_file_formats")
+    versionNo            Int                                   @default(1) @map("version_no")
+    isCurrent            Boolean                               @default(true) @map("is_current")
+    status               pg.enum(RequirementStatus)            @default("active")
+    createdById          BigInt                                @map("created_by_id")
+    updatedById          BigInt?                               @map("updated_by_id")
+    archivedAt           DateTime(precision: 6)?               @map("archived_at")
+    archivedById         BigInt?                               @map("archived_by_id")
+    archiveReason        String?                               @map("archive_reason")
+    createdAt            DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt            DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    documentSubmissions  DocumentSubmission[]
+    requirementTemplates RequirementTemplate[]
+    scopeTerm            AcademicTerm?                         @relation(fields: [scopeTermId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    scopeProgram         Program?                              @relation(fields: [scopeProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction, index: "requirements_scope_program_id_scope_year_level_stage_idx")
+    scopeSection         Section?                              @relation(fields: [scopeSectionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    createdBy            User                                  @relation(name: "Requirement_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy            User?                                 @relation(name: "Requirement_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    archivedBy           User?                                 @relation(name: "Requirement_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "requirements_slug_key", unique: true)
+    @@index([stage, status], map: "requirements_stage_status_idx")
+    @@index([scopeProgramId, scopeYearLevel, stage], map: "requirements_scope_program_id_scope_year_level_stage_idx")
+    @@index([archivedById], map: "idx_requirements_archived_by_id")
+    @@index([createdById], map: "idx_requirements_created_by_id")
+    @@index([updatedById], map: "idx_requirements_updated_by_id")
+    @@index([scopeSectionId], map: "idx_requirements_scope_section_id")
+    @@index([scopeTermId], map: "idx_requirements_scope_term_id")
+    @@map("requirements")
+  }
+
+  model RequirementTemplate {
+    id                   BigInt                                @id @default(autoincrement())
+    slug                 String(storage: varchar, length: 160)
+    requirementId        BigInt                                @map("requirement_id")
+    fileId               BigInt                                @map("file_id")
+    variant              String(storage: varchar, length: 40)?
+    versionNo            Int                                   @map("version_no")
+    uploadedById         BigInt                                @map("uploaded_by_id")
+    createdAt            DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    documentSubmissions  DocumentSubmission[]
+    weeklyReportVersions WeeklyReportVersion[]
+    requirement          Requirement                           @relation(fields: [requirementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_requirement_template_version")
+    file                 File                                  @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    uploadedBy           User                                  @relation(fields: [uploadedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([requirementId, versionNo], map: "uq_requirement_template_version", unique: true)
+    @@index([slug], map: "requirement_templates_slug_key", unique: true)
+    @@index([fileId], map: "idx_requirement_templates_file_id")
+    @@index([uploadedById], map: "idx_requirement_templates_uploaded_by_id")
+    @@map("requirement_templates")
+  }
+
+  model DocumentSubmission {
+    id                         BigInt                                @id @default(autoincrement())
+    slug                       String(storage: varchar, length: 160)
+    placementId                BigInt                                @map("placement_id")
+    requirementId              BigInt                                @map("requirement_id")
+    requirementTemplateId      BigInt?                               @map("requirement_template_id")
+    approvedVersionId          BigInt?                               @map("approved_version_id")
+    dueDate                    Date?                                 @map("due_date")
+    studentId                  BigInt                                @map("student_id")
+    status                     pg.enum(DocumentSubmissionStatus)     @default("pending_submission")
+    reviewedById               BigInt?                               @map("reviewed_by_id")
+    reviewFeedback             String?                               @map("review_feedback")
+    physicalReceivedAt         DateTime(precision: 6)?               @map("physical_received_at")
+    physicalReceivedById       BigInt?                               @map("physical_received_by_id")
+    physicalReceivedNote       String?                               @map("physical_received_note")
+    submittedAt                DateTime(precision: 6)?               @map("submitted_at")
+    reviewedAt                 DateTime(precision: 6)?               @map("reviewed_at")
+    createdAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement                  Placement                             @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "document_submissions_placement_id_status_idx")
+    requirement                Requirement                           @relation(fields: [requirementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    requirementTemplate        RequirementTemplate?                  @relation(fields: [requirementTemplateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    approvedVersion            DocumentSubmissionVersion?            @relation(name: "DocumentSubmission_approvedVersion", fields: [approvedVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    student                    User                                  @relation(name: "DocumentSubmission_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "document_submissions_student_id_status_idx")
+    reviewedBy                 User?                                 @relation(name: "DocumentSubmission_reviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    physicalReceivedBy         User?                                 @relation(name: "DocumentSubmission_physicalReceivedBy", fields: [physicalReceivedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    documentSubmissionVersions DocumentSubmissionVersion[]           @relation(name: "DocumentSubmissionVersion_submission")
+
+    @@index([slug], map: "document_submissions_slug_key", unique: true)
+    @@index([placementId, status], map: "document_submissions_placement_id_status_idx")
+    @@index([studentId, status], map: "document_submissions_student_id_status_idx")
+    @@index([requirementId], map: "idx_document_submissions_requirement_id")
+    @@index([requirementTemplateId], map: "idx_document_submissions_requirement_template_id")
+    @@index([reviewedById], map: "idx_document_submissions_reviewed_by_id")
+    @@index([approvedVersionId], map: "idx_document_submissions_approved_version_id")
+    @@index([dueDate], map: "idx_document_submissions_due_date")
+    @@index([physicalReceivedById], map: "idx_document_submissions_physical_received_by_id")
+    @@map("document_submissions")
+  }
+
+  model EmployerClaim {
+    id           BigInt                                @id @default(autoincrement())
+    slug         String(storage: varchar, length: 160)
+    companyId    BigInt                                @map("company_id")
+    claimantId   BigInt                                @map("claimant_id")
+    proofFileId  BigInt                                @map("proof_file_id")
+    claimReason  String?                               @map("claim_reason")
+    status       pg.enum(EmployerClaimStatus)          @default("pending")
+    reviewerId   BigInt?                               @map("reviewer_id")
+    reviewReason String?                               @map("review_reason")
+    decidedAt    DateTime(precision: 6)?               @map("decided_at")
+    createdAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company      Company                               @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "employer_claims_company_id_status_idx")
+    claimant     User                                  @relation(name: "EmployerClaim_claimant", fields: [claimantId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "employer_claims_claimant_id_status_idx")
+    proofFile    File                                  @relation(fields: [proofFileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    reviewer     User?                                 @relation(name: "EmployerClaim_reviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "employer_claims_slug_key", unique: true)
+    @@index([companyId, status], map: "employer_claims_company_id_status_idx")
+    @@index([claimantId, status], map: "employer_claims_claimant_id_status_idx")
+    @@index([proofFileId], map: "idx_employer_claims_proof_file_id")
+    @@index([reviewerId], map: "idx_employer_claims_reviewer_id")
+    @@map("employer_claims")
+  }
+
+  model EvidenceRule {
+    id                     BigInt               @id @default(autoincrement())
+    institutionId          BigInt               @map("institution_id")
+    name                   String
+    version                Int
+    instructions           String
+    organizationTypes      String               @map("organization_types")
+    applicability          String
+    required               Boolean              @default(true)
+    trackExpiry            Boolean              @default(true) @map("track_expiry")
+    alternatives           String               @default("")
+    formats                String
+    maxKb                  Int                  @map("max_kb")
+    correctionInstructions String               @map("correction_instructions")
+    justification          String
+    actorId                BigInt               @map("actor_id")
+    createdAt              DateTime             @default(now()) @onCreate(now()) @map("created_at")
+    obligations            EvidenceObligation[]
+
+    @@index([institutionId, name, version], map: "evidence_rules_institution_id_name_version_key", unique: true)
+    @@index([institutionId, name], map: "evidence_rules_institution_id_name_idx")
+    @@map("evidence_rules")
+  }
+
+  model EvidenceObligation {
+    id             BigInt       @id @default(autoincrement())
+    companyId      BigInt       @map("company_id")
+    name           String
+    ruleId         BigInt       @map("rule_id")
+    required       Boolean      @default(true)
+    expiry         Date?
+    submitted      Date?
+    extensionStart Date?        @map("extension_start")
+    corrections    Int          @default(0)
+    pending        Boolean      @default(false)
+    reference      String?
+    feedback       String?
+    version        Int          @default(0)
+    createdAt      DateTime     @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime     @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    company        Company      @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "evidence_obligations_company_id_name_key")
+    rule           EvidenceRule @relation(fields: [ruleId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([companyId, name], map: "evidence_obligations_company_id_name_key", unique: true)
+    @@index([reference], map: "evidence_obligations_reference_key", unique: true)
+    @@index([ruleId], map: "evidence_obligations_rule_id_idx")
+    @@map("evidence_obligations")
+  }
+
+  model EvidenceVersion {
+    id           BigInt    @id @default(autoincrement())
+    obligationId BigInt    @map("obligation_id")
+    reference    String
+    revision     Int
+    ruleId       BigInt    @map("rule_id")
+    ruleVersion  Int       @map("rule_version")
+    image        String
+    expiry       Date?
+    status       String    @default("submitted")
+    feedback     String?
+    submittedAt  DateTime  @default(now()) @onCreate(now()) @map("submitted_at")
+    decidedAt    DateTime? @map("decided_at")
+
+    @@index([reference, revision], map: "evidence_versions_reference_revision_key", unique: true)
+    @@index([obligationId], map: "evidence_versions_obligation_id_idx")
+    @@index([ruleId], map: "evidence_versions_rule_id_idx")
+    @@map("evidence_versions")
+  }
+
+  model FeatureFlag {
+    id          BigInt                                @id @default(autoincrement())
+    flagKey     String(storage: varchar, length: 100) @map("flag_key")
+    enabled     Boolean                               @default(false)
+    description String?
+    updatedById BigInt?                               @map("updated_by_id")
+    createdAt   DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt   DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    updatedBy   User?                                 @relation(fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([flagKey], map: "feature_flags_flag_key_key", unique: true)
+    @@index([updatedById], map: "idx_feature_flags_updated_by_id")
+    @@map("feature_flags")
+  }
+
+  model InterviewRound {
+    id                      BigInt                                 @id @default(autoincrement())
+    slug                    String(storage: varchar, length: 160)
+    applicationId           BigInt                                 @map("application_id")
+    roundNumber             Int                                    @map("round_number")
+    title                   String(storage: varchar, length: 160)?
+    mode                    pg.enum(InterviewMode)
+    startsAt                DateTime(precision: 6)                 @map("starts_at")
+    durationMinutes         Int                                    @default(30) @map("duration_minutes")
+    instructions            String?
+    location                String?
+    phoneContact            String(storage: varchar, length: 80)?  @map("phone_contact")
+    videoLink               String?                                @map("video_link")
+    originalStartsAt        DateTime(precision: 6)                 @map("original_starts_at")
+    originalDurationMinutes Int                                    @default(30) @map("original_duration_minutes")
+    scheduleVersion         Int                                    @default(1) @map("schedule_version")
+    rsvpAt                  DateTime(precision: 6)?                @map("rsvp_at")
+    attendanceOutcome       pg.enum(InterviewAttendanceOutcome)?   @map("attendance_outcome")
+    attendanceRecordedAt    DateTime(precision: 6)?                @map("attendance_recorded_at")
+    attendanceRecordedById  BigInt?                                @map("attendance_recorded_by_id")
+    attendanceNote          String?                                @map("attendance_note")
+    cancelledAt             DateTime(precision: 6)?                @map("cancelled_at")
+    cancelReason            String?                                @map("cancel_reason")
+    cancelKind              pg.enum(InterviewCancellationKind)?    @map("cancel_kind")
+    createdById             BigInt?                                @map("created_by_id")
+    createdAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt               DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    rescheduleRequests      InterviewRescheduleRequest[]
+    application             Application                            @relation(fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_interview_round_application_round")
+    createdBy               User?                                  @relation(name: "InterviewRound_createdBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    attendanceBy            User?                                  @relation(name: "InterviewRound_attendanceBy", fields: [attendanceRecordedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([applicationId, roundNumber], map: "uq_interview_round_application_round", unique: true)
+    @@index([slug], map: "interview_rounds_slug_key", unique: true)
+    @@index([applicationId, startsAt], map: "idx_interview_rounds_application_starts_at")
+    @@index([startsAt], map: "idx_interview_rounds_starts_at")
+    @@index([createdById], map: "idx_interview_rounds_created_by_id")
+    @@index([attendanceRecordedById], map: "idx_interview_rounds_attendance_recorded_by_id")
+    @@map("interview_rounds")
+  }
+
+  model InterviewRescheduleRequest {
+    id                         BigInt                                @id @default(autoincrement())
+    slug                       String(storage: varchar, length: 160)
+    interviewId                BigInt                                @map("interview_id")
+    applicationId              BigInt                                @map("application_id")
+    requestedById              BigInt?                               @map("requested_by_id")
+    requestedByRole            String(storage: varchar, length: 30)  @map("requested_by_role")
+    reason                     String
+    proposedStartsAt           DateTime(precision: 6)?               @map("proposed_starts_at")
+    proposedDurationMinutes    Int?                                  @map("proposed_duration_minutes")
+    status                     pg.enum(InterviewRescheduleStatus)    @default("pending")
+    alternativeStartsAt        DateTime(precision: 6)?               @map("alternative_starts_at")
+    alternativeDurationMinutes Int?                                  @map("alternative_duration_minutes")
+    decidedById                BigInt?                               @map("decided_by_id")
+    decidedAt                  DateTime(precision: 6)?               @map("decided_at")
+    decisionReason             String?                               @map("decision_reason")
+    createdAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    interview                  InterviewRound                        @relation(fields: [interviewId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "idx_interview_reschedule_requests_interview_created_at")
+    application                Application                           @relation(fields: [applicationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    requestedBy                User?                                 @relation(name: "InterviewRescheduleRequest_requestedBy", fields: [requestedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    decidedBy                  User?                                 @relation(name: "InterviewRescheduleRequest_decidedBy", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "interview_reschedule_requests_slug_key", unique: true)
+    @@index([interviewId, createdAt], map: "idx_interview_reschedule_requests_interview_created_at")
+    @@index([applicationId], map: "idx_interview_reschedule_requests_application_id")
+    @@index([status], map: "idx_interview_reschedule_requests_status")
+    @@index([requestedById], map: "idx_interview_reschedule_requests_requested_by_id")
+    @@index([decidedById], map: "idx_interview_reschedule_requests_decided_by_id")
+    @@map("interview_reschedule_requests")
+  }
+
+  model Job {
+    id             BigInt                                 @id @default(autoincrement())
+    jobType        pg.enum(JobType)                       @map("job_type")
+    status         pg.enum(JobStatus)                     @default("pending")
+    idempotencyKey String(storage: varchar, length: 160)? @map("idempotency_key")
+    subjectType    String(storage: varchar, length: 40)   @map("subject_type")
+    subjectId      BigInt                                 @map("subject_id")
+    subjectSlug    String(storage: varchar, length: 160)? @map("subject_slug")
+    payload        Json(storage: jsonb)?
+    attempts       Int                                    @default(0)
+    nextAttemptAt  DateTime(precision: 6)?                @map("next_attempt_at")
+    leaseExpiresAt DateTime(precision: 6)?                @map("lease_expires_at")
+    lastError      String?                                @map("last_error")
+    completedAt    DateTime(precision: 6)?                @map("completed_at")
+    createdAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([idempotencyKey], map: "jobs_idempotency_key_key", unique: true)
+    @@index([jobType, status, nextAttemptAt], map: "jobs_type_status_next_attempt_idx")
+    @@index([status, leaseExpiresAt], map: "jobs_status_lease_idx")
+    @@index([subjectType, subjectId], map: "jobs_subject_type_subject_id_idx")
+    @@map("jobs")
+  }
+
+  model MoaSharedAgreement {
+    id                 BigInt                                 @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    companyId          BigInt                                 @map("company_id")
+    agreementReference String(storage: varchar, length: 160)? @map("agreement_reference")
+    documentId         BigInt?                                @map("document_id")
+    coveredProgramId   BigInt?                                @map("covered_program_id")
+    coveredWorkplace   String(storage: varchar, length: 200)? @map("covered_workplace")
+    coveredFrom        Date                                   @map("covered_from")
+    coveredUntil       Date?                                  @map("covered_until")
+    notarized          Boolean                                @default(false)
+    isActive           Boolean                                @default(true) @map("is_active")
+    notes              String?
+    createdAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    coverages          PlacementMoaCoverage[]
+    company            Company                                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    document           File?                                  @relation(fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    coveredProgram     Program?                               @relation(fields: [coveredProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "moa_shared_agreements_slug_key", unique: true)
+    @@index([companyId], map: "idx_moa_shared_agreements_company_id")
+    @@index([documentId], map: "idx_moa_shared_agreements_document_id")
+    @@index([coveredProgramId], map: "idx_moa_shared_agreements_covered_program_id")
+    @@map("moa_shared_agreements")
+  }
+
+  model NarrativeDraft {
+    placementId BigInt    @id @map("placement_id")
+    fileId      BigInt    @map("file_id")
+    placement   Placement @relation(fields: [placementId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    file        File      @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@unique([fileId], map: "narrative_drafts_file_id_key")
+    @@map("narrative_drafts")
+  }
+
+  model NarrativeReview {
+    id          BigInt                 @id @default(autoincrement())
+    placementId BigInt                 @map("placement_id")
+    adviserId   BigInt                 @map("adviser_id")
+    action      String
+    revision    Int?
+    feedback    String?
+    reviewedAt  DateTime(precision: 6) @default(now()) @onCreate(now()) @map("reviewed_at")
+    placement   Placement              @relation(fields: [placementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "narrative_reviews_placement_id_id_idx")
+    adviser     User                   @relation(fields: [adviserId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: false)
+
+    @@index([placementId, id], map: "narrative_reviews_placement_id_id_idx")
+    @@map("narrative_reviews")
+  }
+
+  model Notification {
+    id               BigInt                                 @id @default(autoincrement())
+    slug             String(storage: varchar, length: 160)
+    recipientId      BigInt                                 @map("recipient_id")
+    notificationType pg.enum(NotificationType)              @map("notification_type")
+    title            String(storage: varchar, length: 200)
+    body             String?
+    subjectType      String(storage: varchar, length: 40)?  @map("subject_type")
+    subjectId        BigInt?                                @map("subject_id")
+    subjectSlug      String(storage: varchar, length: 160)? @map("subject_slug")
+    isRead           Boolean                                @default(false) @map("is_read")
+    readAt           DateTime(precision: 6)?                @map("read_at")
+    createdAt        DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt        DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    recipient        User                                   @relation(fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "notifications_recipient_id_is_read_created_at_idx")
+
+    @@index([slug], map: "notifications_slug_key", unique: true)
+    @@index([recipientId, isRead, createdAt], map: "notifications_recipient_id_is_read_created_at_idx")
+    @@map("notifications")
+  }
+
+  model Offer {
+    id                         BigInt                                @id @default(autoincrement())
+    slug                       String(storage: varchar, length: 160)
+    applicationId              BigInt                                @map("application_id")
+    offeredById                BigInt                                @map("offered_by_id")
+    senderNote                 String?                               @map("sender_note")
+    status                     pg.enum(OfferStatus)                  @default("pending")
+    expiresAt                  DateTime(precision: 6)?               @map("expires_at")
+    respondedAt                DateTime(precision: 6)?               @map("responded_at")
+    versionNo                  Int                                   @default(1) @map("version_no")
+    previousOfferId            BigInt?                               @map("previous_offer_id")
+    appliedBranchId            BigInt?                               @map("applied_branch_id")
+    offeredBranchId            BigInt?                               @map("offered_branch_id")
+    acceptedBranchId           BigInt?                               @map("accepted_branch_id")
+    alternateBranchConsentAt   DateTime(precision: 6)?               @map("alternate_branch_consent_at")
+    alternateBranchConsentText String?                               @map("alternate_branch_consent_text")
+    termsSnapshot              Json(storage: jsonb)?                 @map("terms_snapshot")
+    letterSnapshot             Json(storage: jsonb)?                 @map("letter_snapshot")
+    companyPdfFileId           BigInt?                               @map("company_pdf_file_id")
+    withdrawnReason            String?                               @map("withdrawn_reason")
+    declineReason              String?                               @map("decline_reason")
+    resolvedById               BigInt?                               @map("resolved_by_id")
+    createdAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                  DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    extensionRequests          OfferExtensionRequest[]
+    application                Application                           @relation(fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    offeredBy                  User                                  @relation(name: "Offer_offeredBy", fields: [offeredById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    resolvedBy                 User?                                 @relation(name: "Offer_resolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    previousOffer              Offer?                                @relation(name: "Offer_previousOffer", fields: [previousOfferId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    appliedBranch              PostingBranch?                        @relation(name: "Offer_appliedBranch", fields: [appliedBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    offeredBranch              PostingBranch?                        @relation(name: "Offer_offeredBranch", fields: [offeredBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    acceptedBranch             PostingBranch?                        @relation(name: "Offer_acceptedBranch", fields: [acceptedBranchId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    companyPdfFile             File?                                 @relation(fields: [companyPdfFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reissuedOffers             Offer[]                               @relation(name: "Offer_previousOffer")
+
+    @@index([slug], map: "offers_slug_key", unique: true)
+    @@index([status, expiresAt], map: "offers_status_expires_at_idx")
+    @@index([offeredById], map: "idx_offers_offered_by_id")
+    @@index([applicationId], map: "idx_offers_application_id")
+    @@index([previousOfferId], map: "idx_offers_previous_offer_id")
+    @@index([appliedBranchId], map: "idx_offers_applied_branch_id")
+    @@index([offeredBranchId], map: "idx_offers_offered_branch_id")
+    @@index([acceptedBranchId], map: "idx_offers_accepted_branch_id")
+    @@index([companyPdfFileId], map: "idx_offers_company_pdf_file_id")
+    @@index([resolvedById], map: "idx_offers_resolved_by_id")
+    @@map("offers")
+  }
+
+  model OfferExtensionRequest {
+    id             BigInt                                @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    offerId        BigInt                                @map("offer_id")
+    applicationId  BigInt                                @map("application_id")
+    requestedById  BigInt                                @map("requested_by_id")
+    requestedUntil DateTime(precision: 6)                @map("requested_until")
+    reason         String?
+    status         pg.enum(OfferExtensionStatus)         @default("pending")
+    decidedById    BigInt?                               @map("decided_by_id")
+    decidedAt      DateTime(precision: 6)?               @map("decided_at")
+    decisionReason String?                               @map("decision_reason")
+    createdAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    offer          Offer                                 @relation(fields: [offerId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "offer_extension_requests_offer_id_status_idx")
+    application    Application                           @relation(fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+    requestedBy    User                                  @relation(name: "OfferExtensionRequest_requestedBy", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    decidedBy      User?                                 @relation(name: "OfferExtensionRequest_decidedBy", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "offer_extension_requests_slug_key", unique: true)
+    @@index([offerId, status], map: "offer_extension_requests_offer_id_status_idx")
+    @@index([applicationId], map: "idx_offer_extension_requests_application_id")
+    @@index([requestedById], map: "idx_offer_extension_requests_requested_by_id")
+    @@index([decidedById], map: "idx_offer_extension_requests_decided_by_id")
+    @@map("offer_extension_requests")
+  }
+
+  model OvertimeAuthorization {
+    id             BigInt                                 @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    placementId    BigInt                                 @map("placement_id")
+    idempotencyKey String(storage: varchar, length: 120)? @map("idempotency_key")
+    studentId      BigInt                                 @map("student_id")
+    documentId     BigInt                                 @map("document_id")
+    coveredFrom    Date                                   @map("covered_from")
+    coveredUntil   Date?                                  @map("covered_until")
+    maxMinutes     Int?                                   @map("max_minutes")
+    conditions     String?
+    status         pg.enum(OvertimeAuthorizationStatus)   @default("pending")
+    submittedAt    DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("submitted_at")
+    decidedById    BigInt?                                @map("decided_by_id")
+    decidedAt      DateTime(precision: 6)?                @map("decided_at")
+    decisionReason String?                                @map("decision_reason")
+    createdAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement      Placement                              @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "overtime_authorizations_placement_id_status_idx")
+    student        User                                   @relation(name: "OvertimeAuthorization_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    document       File                                   @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    decidedBy      User?                                  @relation(name: "OvertimeAuthorization_decidedBy", fields: [decidedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "overtime_authorizations_slug_key", unique: true)
+    @@index([idempotencyKey], map: "overtime_authorizations_idempotency_key_key", unique: true)
+    @@index([placementId, status], map: "overtime_authorizations_placement_id_status_idx")
+    @@index([studentId], map: "idx_overtime_authorizations_student_id")
+    @@index([documentId], map: "idx_overtime_authorizations_document_id")
+    @@index([decidedById], map: "idx_overtime_authorizations_decided_by_id")
+    @@map("overtime_authorizations")
+  }
+
+  model PefEvent {
+    id          BigInt                                 @id @default(autoincrement())
+    fileSlug    String(storage: varchar, length: 160)? @map("file_slug")
+    slug        Uuid                                   @default(sql`gen_random_uuid()`)
+    placementId BigInt                                 @map("placement_id")
+    kind        String
+    storageKey  String?                                @map("storage_key")
+    feedback    String?
+    score       Int?
+    createdAt   DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    file        File?                                  @relation(fields: [fileSlug], references: [slug], onDelete: Restrict, onUpdate: NoAction)
+    placement   Placement                              @relation(fields: [placementId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "pef_events_placement_id_id_idx")
+
+    @@unique([fileSlug], map: "pef_events_file_slug_key")
+    @@index([slug], map: "pef_events_slug_key", unique: true)
+    @@unique([storageKey], map: "pef_events_storage_key_key")
+    @@index([placementId, id], map: "pef_events_placement_id_id_idx")
+    @@map("pef_events")
+  }
+
+  model PlacementChangeRequest {
+    id                       BigInt                                @id @default(autoincrement())
+    slug                     String(storage: varchar, length: 160)
+    placementId              BigInt                                @map("placement_id")
+    requestType              pg.enum(PlacementRequestType)         @map("request_type")
+    requestedById            BigInt                                @map("requested_by_id")
+    reason                   String
+    proposedChanges          Json(storage: jsonb)?                 @map("proposed_changes")
+    previousValues           Json(storage: jsonb)?                 @map("previous_values")
+    appliedValues            Json(storage: jsonb)?                 @map("applied_values")
+    status                   pg.enum(PlacementRequestStatus)       @default("pending")
+    reviewerId               BigInt?                               @map("reviewer_id")
+    reviewReason             String?                               @map("review_reason")
+    carryOverMinutesApproved Int?                                  @map("carry_over_minutes_approved")
+    resultingPlacementId     BigInt?                               @map("resulting_placement_id")
+    decidedAt                DateTime(precision: 6)?               @map("decided_at")
+    createdAt                DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement                Placement                             @relation(name: "PlacementChangeRequest_placement", fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "placement_change_requests_placement_id_status_idx")
+    requestedBy              User                                  @relation(name: "PlacementChangeRequest_requestedBy", fields: [requestedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    reviewer                 User?                                 @relation(name: "PlacementChangeRequest_reviewer", fields: [reviewerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    resultingPlacement       Placement?                            @relation(name: "PlacementChangeRequest_resultingPlacement", fields: [resultingPlacementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "placement_change_requests_slug_key", unique: true)
+    @@index([placementId, status], map: "placement_change_requests_placement_id_status_idx")
+    @@index([requestedById], map: "idx_placement_change_requests_requested_by_id")
+    @@index([resultingPlacementId], map: "idx_placement_change_requests_resulting_placement_id")
+    @@index([reviewerId], map: "idx_placement_change_requests_reviewer_id")
+    @@map("placement_change_requests")
+  }
+
+  model PlacementHold {
+    id             BigInt                                 @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    placementId    BigInt                                 @map("placement_id")
+    idempotencyKey String(storage: varchar, length: 120)? @map("idempotency_key")
+    startsOn       Date                                   @map("starts_on")
+    endsOn         Date?                                  @map("ends_on")
+    source         pg.enum(PlacementHoldSource)
+    reason         String
+    status         pg.enum(PlacementHoldStatus)           @default("active")
+    createdById    BigInt                                 @map("created_by_id")
+    releasedById   BigInt?                                @map("released_by_id")
+    releasedAt     DateTime(precision: 6)?                @map("released_at")
+    releaseReason  String?                                @map("release_reason")
+    createdAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement      Placement                              @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "placement_holds_placement_id_status_idx")
+    createdBy      User                                   @relation(name: "PlacementHold_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    releasedBy     User?                                  @relation(name: "PlacementHold_releasedBy", fields: [releasedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "placement_holds_slug_key", unique: true)
+    @@index([idempotencyKey], map: "placement_holds_idempotency_key_key", unique: true)
+    @@index([placementId, status], map: "placement_holds_placement_id_status_idx")
+    @@index([startsOn, endsOn], map: "placement_holds_starts_on_ends_on_idx")
+    @@index([createdById], map: "idx_placement_holds_created_by_id")
+    @@index([releasedById], map: "idx_placement_holds_released_by_id")
+    @@map("placement_holds")
+  }
+
+  model PlacementLedger {
+    id                BigInt                                @id @default(autoincrement())
+    slug              String(storage: varchar, length: 160)
+    placementId       BigInt                                @map("placement_id")
+    privateDetails    Json(storage: jsonb)?                 @map("private_details")
+    departmentPeriods Json(storage: jsonb)                  @default(json`[]`) @map("department_periods")
+    updatedById       BigInt?                               @map("updated_by_id")
+    createdAt         DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt         DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement         Placement                             @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy         User?                                 @relation(fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "placement_ledgers_slug_key", unique: true)
+    @@index([placementId], map: "placement_ledgers_placement_id_key", unique: true)
+    @@index([updatedById], map: "idx_placement_ledgers_updated_by_id")
+    @@map("placement_ledgers")
+  }
+
+  model PlacementMoaProposal {
+    id                 BigInt                                 @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    placementId        BigInt                                 @map("placement_id")
+    studentId          BigInt                                 @map("student_id")
+    kind               pg.enum(MoaProposalKind)
+    agreementReference String(storage: varchar, length: 160)? @map("agreement_reference")
+    documentId         BigInt?                                @map("document_id")
+    terms              String
+    status             pg.enum(MoaProposalStatus)             @default("submitted")
+    reviewedById       BigInt?                                @map("reviewed_by_id")
+    reviewReason       String?                                @map("review_reason")
+    reviewedAt         DateTime(precision: 6)?                @map("reviewed_at")
+    createdAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    coverages          PlacementMoaCoverage[]
+    placement          Placement                              @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    student            User                                   @relation(name: "PlacementMoaProposal_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    document           File?                                  @relation(fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewedBy         User?                                  @relation(name: "PlacementMoaProposal_reviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "placement_moa_proposals_slug_key", unique: true)
+    @@index([placementId], map: "idx_placement_moa_proposals_placement_id")
+    @@index([studentId], map: "idx_placement_moa_proposals_student_id")
+    @@index([documentId], map: "idx_placement_moa_proposals_document_id")
+    @@index([reviewedById], map: "idx_placement_moa_proposals_reviewed_by_id")
+    @@map("placement_moa_proposals")
+  }
+
+  model PlacementMoaCoverage {
+    id                 BigInt                                 @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    placementId        BigInt                                 @map("placement_id")
+    companyId          BigInt                                 @map("company_id")
+    sharedAgreementId  BigInt?                                @map("shared_agreement_id")
+    proposalId         BigInt?                                @map("proposal_id")
+    agreementReference String(storage: varchar, length: 160)? @map("agreement_reference")
+    documentId         BigInt?                                @map("document_id")
+    coveredProgramId   BigInt?                                @map("covered_program_id")
+    coveredWorkplace   String(storage: varchar, length: 200)? @map("covered_workplace")
+    coveredFrom        Date                                   @map("covered_from")
+    coveredUntil       Date?                                  @map("covered_until")
+    notarized          Boolean                                @default(false)
+    isActive           Boolean                                @default(true) @map("is_active")
+    verifiedById       BigInt                                 @map("verified_by_id")
+    verifiedAt         DateTime(precision: 6)                 @map("verified_at")
+    notes              String?
+    createdAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement          Placement                              @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "placement_moa_coverages_placement_id_covered_from_idx")
+    company            Company                                @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    sharedAgreement    MoaSharedAgreement?                    @relation(fields: [sharedAgreementId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    proposal           PlacementMoaProposal?                  @relation(fields: [proposalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    document           File?                                  @relation(fields: [documentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    coveredProgram     Program?                               @relation(fields: [coveredProgramId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    verifiedBy         User                                   @relation(fields: [verifiedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "placement_moa_coverages_slug_key", unique: true)
+    @@index([placementId, coveredFrom], map: "placement_moa_coverages_placement_id_covered_from_idx")
+    @@index([agreementReference], map: "idx_placement_moa_coverages_agreement_reference")
+    @@index([companyId], map: "idx_placement_moa_coverages_company_id")
+    @@index([sharedAgreementId], map: "idx_placement_moa_coverages_shared_agreement_id")
+    @@index([proposalId], map: "idx_placement_moa_coverages_proposal_id")
+    @@index([documentId], map: "idx_placement_moa_coverages_document_id")
+    @@index([coveredProgramId], map: "idx_placement_moa_coverages_covered_program_id")
+    @@index([verifiedById], map: "idx_placement_moa_coverages_verified_by_id")
+    @@map("placement_moa_coverages")
+  }
+
+  model PolicyAcceptance {
+    id              BigInt                                @id @default(autoincrement())
+    userId          BigInt                                @map("user_id")
+    termsPolicyId   BigInt                                @map("terms_policy_id")
+    privacyPolicyId BigInt                                @map("privacy_policy_id")
+    acceptedAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("accepted_at")
+    ipAddress       String(storage: varchar, length: 45)? @map("ip_address")
+    userAgent       String?                               @map("user_agent")
+    createdAt       DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    user            User                                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_policy_acceptance_once")
+    termsPolicy     PolicyDocument                        @relation(name: "PolicyAcceptance_termsPolicy", fields: [termsPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    privacyPolicy   PolicyDocument                        @relation(name: "PolicyAcceptance_privacyPolicy", fields: [privacyPolicyId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([userId, termsPolicyId, privacyPolicyId], map: "uq_policy_acceptance_once", unique: true)
+    @@index([privacyPolicyId], map: "idx_policy_acceptances_privacy_policy_id")
+    @@index([termsPolicyId], map: "idx_policy_acceptances_terms_policy_id")
+    @@map("policy_acceptances")
+  }
+
+  model PostingProgram {
+    id        BigInt                 @id @default(autoincrement())
+    postingId BigInt                 @map("posting_id")
+    programId BigInt                 @map("program_id")
+    createdAt DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    posting   Posting                @relation(fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_posting_program")
+    program   Program                @relation(fields: [programId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([postingId, programId], map: "uq_posting_program", unique: true)
+    @@index([programId], map: "idx_posting_programs_program_id")
+    @@map("posting_programs")
+  }
+
+  model Skill {
+    id            BigInt                                @id @default(autoincrement())
+    slug          String(storage: varchar, length: 160)
+    name          String(storage: varchar, length: 100)
+    archivedAt    DateTime(precision: 6)?               @map("archived_at")
+    archivedById  BigInt?                               @map("archived_by_id")
+    archiveReason String?                               @map("archive_reason")
+    createdById   BigInt?                               @map("created_by_id")
+    updatedById   BigInt?                               @map("updated_by_id")
+    createdAt     DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt     DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    postingSkills PostingSkill[]
+    studentSkills StudentSkill[]
+    archivedBy    User?                                 @relation(name: "Skill_archivedBy", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    createdBy     User?                                 @relation(name: "Skill_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    updatedBy     User?                                 @relation(name: "Skill_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "skills_slug_key", unique: true)
+    @@index([name], map: "skills_name_key", unique: true)
+    @@index([archivedById], map: "idx_skills_archived_by_id")
+    @@index([createdById], map: "idx_skills_created_by_id")
+    @@index([updatedById], map: "idx_skills_updated_by_id")
+    @@map("skills")
+  }
+
+  model PostingSkill {
+    id        BigInt                    @id @default(autoincrement())
+    postingId BigInt                    @map("posting_id")
+    skillId   BigInt                    @map("skill_id")
+    skillType pg.enum(PostingSkillType) @map("skill_type")
+    createdAt DateTime(precision: 6)    @default(now()) @onCreate(now()) @map("created_at")
+    posting   Posting                   @relation(fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_posting_skill")
+    skill     Skill                     @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([postingId, skillId], map: "uq_posting_skill", unique: true)
+    @@index([skillId], map: "idx_posting_skills_skill_id")
+    @@map("posting_skills")
+  }
+
+  model PrivacyRequest {
+    id             BigInt                                @id @default(autoincrement())
+    slug           String(storage: varchar, length: 160)
+    requesterId    BigInt                                @map("requester_id")
+    requestType    pg.enum(PrivacyRequestType)           @map("request_type")
+    description    String
+    status         pg.enum(PrivacyRequestStatus)         @default("pending")
+    handlerId      BigInt?                               @map("handler_id")
+    decisionReason String?                               @map("decision_reason")
+    decidedAt      DateTime(precision: 6)?               @map("decided_at")
+    createdAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt      DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    requester      User                                  @relation(name: "PrivacyRequest_requester", fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    handler        User?                                 @relation(name: "PrivacyRequest_handler", fields: [handlerId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([slug], map: "privacy_requests_slug_key", unique: true)
+    @@index([handlerId], map: "idx_privacy_requests_handler_id")
+    @@index([requesterId], map: "idx_privacy_requests_requester_id")
+    @@map("privacy_requests")
+  }
+
+  model ProgramCohortSettings {
+    id                    BigInt                                @id @default(autoincrement())
+    slug                  String(storage: varchar, length: 160)
+    termId                BigInt                                @map("term_id")
+    programId             BigInt                                @map("program_id")
+    requiredHours         Int                                   @map("required_hours")
+    pefThresholdHours     Int                                   @map("pef_threshold_hours")
+    creditCeilingHours    Int?                                  @map("credit_ceiling_hours")
+    overrideJustification String?                               @map("override_justification")
+    overrideById          BigInt?                               @map("override_by_id")
+    lockedAt              DateTime(precision: 6)?               @map("locked_at")
+    lockedById            BigInt?                               @map("locked_by_id")
+    createdById           BigInt                                @map("created_by_id")
+    updatedById           BigInt?                               @map("updated_by_id")
+    createdAt             DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt             DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    term                  AcademicTerm                          @relation(fields: [termId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    program               Program                               @relation(fields: [programId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    overrideBy            User?                                 @relation(name: "ProgramCohortSettings_overrideBy", fields: [overrideById], references: [id], onDelete: Restrict, onUpdate: NoAction, index: false)
+    lockedBy              User?                                 @relation(name: "ProgramCohortSettings_lockedBy", fields: [lockedById], references: [id], onDelete: Restrict, onUpdate: NoAction, index: false)
+    createdBy             User                                  @relation(name: "ProgramCohortSettings_createdBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: NoAction, index: false)
+    updatedBy             User?                                 @relation(name: "ProgramCohortSettings_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction, index: false)
+
+    @@index([termId, programId], map: "uq_program_cohort_settings_term_program", unique: true)
+    @@index([slug], map: "program_cohort_settings_slug_key", unique: true)
+    @@index([termId], map: "idx_program_cohort_settings_term_id")
+    @@index([programId], map: "idx_program_cohort_settings_program_id")
+    @@map("program_cohort_settings")
+  }
+
+  model ProposalReview {
+    reference String
+    revision  Int
+    auditorId BigInt @map("auditor_id")
+    source    String
+    notes     String
+    evidence  String
+
+    @@id([reference, revision])
+    @@map("proposal_reviews")
+  }
+
+  model RateLimit {
+    id          BigInt                                @id @default(autoincrement())
+    rateKey     String(storage: varchar, length: 255) @map("rate_key")
+    count       Int                                   @default(0)
+    lastRequest BigInt                                @map("last_request")
+
+    @@index([rateKey], map: "rate_limits_rate_key_key", unique: true)
+    @@index([lastRequest], map: "idx_rate_limits_last_request")
+    @@map("rate_limits")
+  }
+
+  model RegistrationDesk {
+    applicantId BigInt  @id @map("applicant_id")
+    draft       String?
+    search      String?
+    blocked     Boolean @default(false)
+
+    @@map("registration_desks")
+  }
+
+  model RegistrationVersion {
+    id          BigInt                 @id @default(autoincrement())
+    reference   String
+    companyId   BigInt                 @map("company_id")
+    revision    Int
+    payload     String
+    submittedAt DateTime(precision: 6) @default(now()) @onCreate(now()) @map("submitted_at")
+
+    @@unique([reference, revision], map: "registration_versions_reference_revision_key")
+    @@index([companyId], map: "registration_versions_company_id_idx")
+    @@map("registration_versions")
+  }
+
+  model Session {
+    id               BigInt                                @id @default(autoincrement())
+    expiresAt        DateTime(precision: 6)                @map("expires_at")
+    token            String
+    createdAt        DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt        DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    ipAddress        String(storage: varchar, length: 45)? @map("ip_address")
+    userAgent        String?                               @map("user_agent")
+    userId           BigInt                                @map("user_id")
+    impersonatedById BigInt?                               @map("impersonated_by")
+    user             User                                  @relation(name: "Session_user", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "sessions_user_id_expires_at_idx")
+    impersonatedBy   User?                                 @relation(name: "Session_impersonatedBy", fields: [impersonatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([token], map: "sessions_token_key", unique: true)
+    @@index([userId, expiresAt], map: "sessions_user_id_expires_at_idx")
+    @@index([impersonatedById], map: "idx_sessions_impersonated_by")
+    @@map("sessions")
+  }
+
+  model StaffProfile {
+    id         BigInt                                @id @default(autoincrement())
+    slug       String(storage: varchar, length: 160)
+    userId     BigInt                                @map("user_id")
+    employeeId String(storage: varchar, length: 50)? @map("employee_id")
+    createdAt  DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt  DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user       User                                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "staff_profiles_slug_key", unique: true)
+    @@index([userId], map: "staff_profiles_user_id_key", unique: true)
+    @@index([employeeId], map: "staff_profiles_employee_id_key", unique: true)
+    @@map("staff_profiles")
+  }
+
+  model StudentBookmark {
+    id        BigInt                 @id @default(autoincrement())
+    studentId BigInt                 @map("student_id")
+    postingId BigInt                 @map("posting_id")
+    createdAt DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    student   User                   @relation(fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_student_bookmark")
+    posting   Posting                @relation(fields: [postingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([studentId, postingId], map: "uq_student_bookmark", unique: true)
+    @@index([postingId], map: "idx_student_bookmarks_posting_id")
+    @@map("student_bookmarks")
+  }
+
+  model StudentProfile {
+    id                 BigInt                              @id @default(autoincrement())
+    userId             BigInt                              @map("user_id")
+    studentId          String(storage: varchar, length: 8) @map("student_id")
+    resumeFileId       BigInt?                             @map("resume_file_id")
+    preferredLocations String?                             @map("preferred_locations")
+    bio                String?
+    createdAt          DateTime(precision: 6)              @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt          DateTime(precision: 6)              @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user               User                                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    resumeFile         File?                               @relation(fields: [resumeFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([userId], map: "student_profiles_user_id_key", unique: true)
+    @@index([studentId], map: "student_profiles_student_id_key", unique: true)
+    @@index([resumeFileId], map: "idx_student_profiles_resume_file_id")
+    @@map("student_profiles")
+  }
+
+  model StudentSavedSearch {
+    id        BigInt                                 @id @default(autoincrement())
+    studentId BigInt                                 @map("student_id")
+    name      String(storage: varchar, length: 100)?
+    filters   Json(storage: jsonb)
+    createdAt DateTime(precision: 6)                 @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt DateTime(precision: 6)                 @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    student   User                                   @relation(fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "idx_student_saved_searches_student_id_created_at")
+
+    @@index([studentId, createdAt], map: "idx_student_saved_searches_student_id_created_at")
+    @@map("student_saved_searches")
+  }
+
+  model StudentSkill {
+    id        BigInt                 @id @default(autoincrement())
+    studentId BigInt                 @map("student_id")
+    skillId   BigInt                 @map("skill_id")
+    createdAt DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    student   User                   @relation(fields: [studentId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_student_skill")
+    skill     Skill                  @relation(fields: [skillId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([studentId, skillId], map: "uq_student_skill", unique: true)
+    @@index([skillId], map: "idx_student_skills_skill_id")
+    @@map("student_skills")
+  }
+
+  model SystemSetting {
+    id           BigInt                                @id @default(autoincrement())
+    settingKey   String(storage: varchar, length: 100) @map("setting_key")
+    settingValue Json(storage: jsonb)                  @map("setting_value")
+    updatedById  BigInt?                               @map("updated_by_id")
+    createdAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt    DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    updatedBy    User?                                 @relation(fields: [updatedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([settingKey], map: "system_settings_setting_key_key", unique: true)
+    @@index([updatedById], map: "idx_system_settings_updated_by_id")
+    @@map("system_settings")
+  }
+
+  model ThreadMessage {
+    id                 BigInt                                @id @default(autoincrement())
+    slug               String(storage: varchar, length: 160)
+    threadId           BigInt                                @map("thread_id")
+    senderId           BigInt                                @map("sender_id")
+    body               String
+    createdAt          DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    threadMessageFiles ThreadMessageFile[]
+    thread             CommunicationThread                   @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "thread_messages_thread_id_created_at_idx")
+    sender             User                                  @relation(fields: [senderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([slug], map: "thread_messages_slug_key", unique: true)
+    @@index([threadId, createdAt], map: "thread_messages_thread_id_created_at_idx")
+    @@index([senderId], map: "idx_thread_messages_sender_id")
+    @@map("thread_messages")
+  }
+
+  model ThreadMessageFile {
+    id        BigInt                 @id @default(autoincrement())
+    messageId BigInt                 @map("message_id")
+    fileId    BigInt                 @map("file_id")
+    createdAt DateTime(precision: 6) @default(now()) @onCreate(now()) @map("created_at")
+    message   ThreadMessage          @relation(fields: [messageId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_thread_message_file")
+    file      File                   @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([messageId, fileId], map: "uq_thread_message_file", unique: true)
+    @@index([fileId], map: "idx_thread_message_files_file_id")
+    @@map("thread_message_files")
+  }
+
+  model ThreadParticipant {
+    id              BigInt                    @id @default(autoincrement())
+    threadId        BigInt                    @map("thread_id")
+    userId          BigInt                    @map("user_id")
+    participantRole pg.enum(ParticipantRole)? @map("participant_role")
+    lastReadAt      DateTime(precision: 6)?   @map("last_read_at")
+    joinedAt        DateTime(precision: 6)    @default(now()) @onCreate(now()) @map("joined_at")
+    updatedAt       DateTime(precision: 6)    @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    thread          CommunicationThread       @relation(fields: [threadId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_thread_participant")
+    user            User                      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "thread_participants_user_id_thread_id_idx")
+
+    @@index([threadId, userId], map: "uq_thread_participant", unique: true)
+    @@index([userId, threadId], map: "thread_participants_user_id_thread_id_idx")
+    @@map("thread_participants")
+  }
+
+  model TimeRecord {
+    id                       BigInt                                @id @default(autoincrement())
+    slug                     String(storage: varchar, length: 160)
+    placementId              BigInt                                @map("placement_id")
+    studentId                BigInt                                @map("student_id")
+    journalId                BigInt?                               @map("journal_id")
+    workDate                 Date                                  @map("work_date")
+    timeIn                   DateTime(precision: 6)                @map("time_in")
+    timeOut                  DateTime(precision: 6)                @map("time_out")
+    breakMinutes             Int                                   @default(0) @map("break_minutes")
+    renderedMinutes          Int?                                  @map("rendered_minutes")
+    supportingEvidenceFileId BigInt?                               @map("supporting_evidence_file_id")
+    status                   pg.enum(TimeRecordStatus)             @default("draft")
+    reviewedById             BigInt?                               @map("reviewed_by_id")
+    reviewReason             String?                               @map("review_reason")
+    revisionOfId             BigInt?                               @map("revision_of_id")
+    submittedAt              DateTime(precision: 6)?               @map("submitted_at")
+    reviewedAt               DateTime(precision: 6)?               @map("reviewed_at")
+    createdAt                DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt                DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    placement                Placement                             @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "time_records_placement_id_work_date_status_idx")
+    student                  User                                  @relation(name: "TimeRecord_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    journal                  DailyJournal?                         @relation(fields: [journalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    supportingEvidenceFile   File?                                 @relation(fields: [supportingEvidenceFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewedBy               User?                                 @relation(name: "TimeRecord_reviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    revisionOf               TimeRecord?                           @relation(name: "TimeRecord_revisionOf", fields: [revisionOfId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    timeRecordsRevisionOf    TimeRecord[]                          @relation(name: "TimeRecord_revisionOf")
+
+    @@index([slug], map: "time_records_slug_key", unique: true)
+    @@index([placementId, workDate, status], map: "time_records_placement_id_work_date_status_idx")
+    @@index([journalId], map: "idx_time_records_journal_id")
+    @@index([reviewedById], map: "idx_time_records_reviewed_by_id")
+    @@index([revisionOfId], map: "idx_time_records_revision_of_id")
+    @@index([studentId], map: "idx_time_records_student_id")
+    @@index([supportingEvidenceFileId], map: "idx_time_records_supporting_evidence_file_id")
+    @@map("time_records")
+  }
+
+  model TwoFactor {
+    id                      BigInt                  @id @default(autoincrement())
+    secret                  String
+    backupCodes             String                  @map("backup_codes")
+    userId                  BigInt                  @map("user_id")
+    verified                Boolean                 @default(true)
+    failedVerificationCount Int                     @default(0) @map("failed_verification_count")
+    lockedUntil             DateTime(precision: 6)? @map("locked_until")
+    createdAt               DateTime(precision: 6)  @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt               DateTime(precision: 6)  @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    user                    User                    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+    @@index([userId], map: "two_factors_user_id_idx")
+    @@index([secret], map: "two_factors_secret_idx")
+    @@map("two_factors")
+  }
+
+  model Verification {
+    id         BigInt                                @id @default(autoincrement())
+    identifier String(storage: varchar, length: 255)
+    value      String
+    expiresAt  DateTime(precision: 6)                @map("expires_at")
+    createdAt  DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt  DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+
+    @@index([identifier, expiresAt], map: "verifications_identifier_expires_at_idx")
+    @@map("verifications")
+  }
+
+  model VerificationRequest {
+    id               BigInt                     @id @default(autoincrement())
+    reference        String
+    institutionId    BigInt                     @map("institution_id")
+    applicantId      BigInt                     @map("applicant_id")
+    ownerId          BigInt?                    @map("owner_id")
+    kind             pg.enum(VerificationKind)
+    status           pg.enum(VerificationState) @default("submitted")
+    companyName      String                     @map("company_name")
+    organizationType String                     @map("organization_type")
+    industry         String
+    city             String
+    province         String
+    missing          String?[]?
+    duplicates       String?[]?
+    submittedAt      DateTime                   @default(now()) @onCreate(now()) @map("submitted_at")
+    activityAt       DateTime?                  @map("activity_at")
+    resubmittedAt    DateTime?                  @map("resubmitted_at")
+    completedAt      DateTime?                  @map("completed_at")
+    reminded         Boolean                    @default(false)
+    version          Int                        @default(0)
+    events           VerificationEvent[]
+
+    @@index([reference], map: "verification_requests_reference_key", unique: true)
+    @@index([institutionId, submittedAt], map: "verification_requests_institution_id_submitted_at_idx")
+    @@index([completedAt, activityAt], map: "verification_requests_completed_at_activity_at_idx")
+    @@map("verification_requests")
+  }
+
+  model VerificationEvent {
+    id             BigInt                @id @default(autoincrement())
+    reference      String
+    actorId        BigInt?               @map("actor_id")
+    previousOwner  BigInt?               @map("previous_owner")
+    ownerId        BigInt?               @map("owner_id")
+    action         String
+    text           String?
+    previousValues Json(storage: jsonb)? @map("previous_values")
+    newValues      Json(storage: jsonb)? @map("new_values")
+    reason         String?
+    createdAt      DateTime              @default(now()) @onCreate(now()) @map("created_at")
+    request        VerificationRequest   @relation(fields: [reference], references: [reference], onDelete: Restrict, onUpdate: Cascade, index: "verification_events_reference_created_at_idx")
+
+    @@index([reference, createdAt], map: "verification_events_reference_created_at_idx")
+    @@map("verification_events")
+  }
+
+  model WeeklyReport {
+    id               BigInt                                @id @default(autoincrement())
+    slug             String(storage: varchar, length: 160)
+    placementId      BigInt                                @map("placement_id")
+    studentId        BigInt                                @map("student_id")
+    weekStartDate    Date                                  @map("week_start_date")
+    weekEndDate      Date                                  @map("week_end_date")
+    summary          String
+    skillsDeveloped  String?                               @map("skills_developed")
+    supportingFileId BigInt?                               @map("supporting_file_id")
+    status           pg.enum(WeeklyReportStatus)           @default("draft")
+    reviewedById     BigInt?                               @map("reviewed_by_id")
+    reviewFeedback   String?                               @map("review_feedback")
+    dayStatuses      Json(storage: jsonb)?                 @map("day_statuses")
+    submittedAt      DateTime(precision: 6)?               @map("submitted_at")
+    reviewedAt       DateTime(precision: 6)?               @map("reviewed_at")
+    createdAt        DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("created_at")
+    updatedAt        DateTime(precision: 6)                @default(now()) @onCreate(now()) @onUpdate(now()) @map("updated_at")
+    versions         WeeklyReportVersion[]
+    placement        Placement                             @relation(fields: [placementId], references: [id], onDelete: Restrict, onUpdate: NoAction, index: "uq_one_weekly_report_per_week")
+    student          User                                  @relation(name: "WeeklyReport_student", fields: [studentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    supportingFile   File?                                 @relation(fields: [supportingFileId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    reviewedBy       User?                                 @relation(name: "WeeklyReport_reviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+    @@index([placementId, weekStartDate], map: "uq_one_weekly_report_per_week", unique: true)
+    @@index([slug], map: "weekly_reports_slug_key", unique: true)
+    @@index([reviewedById], map: "idx_weekly_reports_reviewed_by_id")
+    @@index([studentId], map: "idx_weekly_reports_student_id")
+    @@index([supportingFileId], map: "idx_weekly_reports_supporting_file_id")
+    @@map("weekly_reports")
+  }
+
+  model WeeklyReportVersion {
+    id                    BigInt                                @id @default(autoincrement())
+    slug                  String(storage: varchar, length: 160)
+    reportId              BigInt                                @map("report_id")
+    revision              Int
+    fileId                BigInt                                @map("file_id")
+    requirementTemplateId BigInt?                               @map("requirement_template_id")
+    contentSha256         String(storage: varchar, length: 64)  @map("content_sha256")
+    summary               String
+    dayStatuses           Json(storage: jsonb)?                 @map("day_statuses")
+    structuredSnapshot    Json(storage: jsonb)?                 @map("structured_snapshot")
+    submittedById         BigInt                                @map("submitted_by_id")
+    submittedAt           DateTime(precision: 6)                @default(now()) @onCreate(now()) @map("submitted_at")
+    report                WeeklyReport                          @relation(fields: [reportId], references: [id], onDelete: Cascade, onUpdate: NoAction, index: "uq_weekly_report_version_revision")
+    file                  File                                  @relation(fields: [fileId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+    requirementTemplate   RequirementTemplate?                  @relation(fields: [requirementTemplateId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+    submittedBy           User                                  @relation(fields: [submittedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+    @@index([reportId, revision], map: "uq_weekly_report_version_revision", unique: true)
+    @@index([slug], map: "weekly_report_versions_slug_key", unique: true)
+    @@index([fileId], map: "idx_weekly_report_versions_file_id")
+    @@index([requirementTemplateId], map: "idx_weekly_report_versions_requirement_template_id")
+    @@index([submittedById], map: "idx_weekly_report_versions_submitted_by_id")
+    @@map("weekly_report_versions")
+  }
+
+  native_enum DuplicateReviewStatus {
+    possible = "possible"
+    confirmed = "confirmed"
+    dismissed = "dismissed"
+  }
+
+  native_enum AdviserAssignmentStatus {
+    active = "active"
+    revoked = "revoked"
+    superseded = "superseded"
+  }
+
+  native_enum AnnouncementScopeType {
+    system_wide = "system_wide"
+    term = "term"
+    program = "program"
+    year_level = "year_level"
+    section = "section"
+  }
+
+  native_enum AnnouncementStatus {
+    draft = "draft"
+    published = "published"
+    archived = "archived"
+  }
+
+  native_enum ApplicationStatus {
+    submitted = "submitted"
+    under_review = "under_review"
+    shortlisted = "shortlisted"
+    offered = "offered"
+    rejected = "rejected"
+    withdrawn = "withdrawn"
+    closed = "closed"
+    expired = "expired"
+    offer_accepted = "offer_accepted"
+    offer_declined = "offer_declined"
+  }
+
+  native_enum CompanyDocumentStatus {
+    submitted = "submitted"
+    accepted = "accepted"
+    rejected = "rejected"
+    superseded = "superseded"
+  }
+
+  native_enum CompanyDocumentType {
+    business_permit = "business_permit"
+    registration = "registration"
+    tax_id = "tax_id"
+    proof_of_authority = "proof_of_authority"
+    other = "other"
+  }
+
+  native_enum CompanySource {
+    employer_registered = "employer_registered"
+    student_submitted = "student_submitted"
+  }
+
+  native_enum CompanyStatus {
+    draft = "draft"
+    pending_verification = "pending_verification"
+    needs_revision = "needs_revision"
+    verified = "verified"
+    rejected = "rejected"
+    suspended = "suspended"
+    inactive = "inactive"
+    archived = "archived"
+  }
+
+  native_enum ComplaintStatus {
+    submitted = "submitted"
+    under_investigation = "under_investigation"
+    resolved = "resolved"
+    dismissed = "dismissed"
+  }
+
+  native_enum DocumentSubmissionStatus {
+    pending_submission = "pending_submission"
+    submitted = "submitted"
+    under_review = "under_review"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    rejected = "rejected"
+    superseded = "superseded"
+    waived = "waived"
+  }
+
+  native_enum EmployerClaimStatus {
+    pending = "pending"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    rejected = "rejected"
+    cancelled = "cancelled"
+  }
+
+  native_enum EnrollmentStatus {
+    enrolled = "enrolled"
+    inactive = "inactive"
+    graduated = "graduated"
+    withdrawn = "withdrawn"
+  }
+
+  native_enum ExternalCompanyReviewStatus {
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+    revision_requested = "revision_requested"
+    not_required = "not_required"
+  }
+
+  native_enum ExternalPlacementStatus {
+    draft = "draft"
+    submitted = "submitted"
+    under_review = "under_review"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    rejected = "rejected"
+    withdrawn = "withdrawn"
+    confirmed = "confirmed"
+  }
+
+  native_enum FileVisibility {
+    private = "private"
+    public = "public"
+  }
+
+  native_enum JobStatus {
+    pending = "pending"
+    processing = "processing"
+    retry = "retry"
+    completed = "completed"
+    failed = "failed"
+  }
+
+  native_enum JobType {
+    email_notification = "email_notification"
+    file_scan = "file_scan"
+    export_generation = "export_generation"
+    storage_reconciliation = "storage_reconciliation"
+    retention_purge = "retention_purge"
+    posting_deadline = "posting_deadline"
+    offer_reminder = "offer_reminder"
+  }
+
+  native_enum JournalStatus {
+    draft = "draft"
+    saved = "saved"
+  }
+
+  native_enum NotificationType {
+    account_activation = "account_activation"
+    correction_request = "correction_request"
+    company_verification = "company_verification"
+    employer_claim = "employer_claim"
+    posting_review = "posting_review"
+    application = "application"
+    offer = "offer"
+    external_placement = "external_placement"
+    document_review = "document_review"
+    time_record_review = "time_record_review"
+    deadline = "deadline"
+    announcement = "announcement"
+    deployment = "deployment"
+    termination = "termination"
+    completion = "completion"
+    new_message = "new_message"
+    company_suspension = "company_suspension"
+    weekly_report_review = "weekly_report_review"
+  }
+
+  native_enum OfferStatus {
+    pending = "pending"
+    accepted = "accepted"
+    declined = "declined"
+    expired = "expired"
+    withdrawn = "withdrawn"
+  }
+
+  native_enum OfferExtensionStatus {
+    pending = "pending"
+    approved = "approved"
+    denied = "denied"
+    superseded = "superseded"
+  }
+
+  native_enum ParticipantRole {
+    requester = "requester"
+    reviewer = "reviewer"
+    adviser = "adviser"
+    company_representative = "company_representative"
+    student = "student"
+    auditor = "auditor"
+    admin = "admin"
+  }
+
+  native_enum PlacementRequestStatus {
+    pending = "pending"
+    under_review = "under_review"
+    approved = "approved"
+    rejected = "rejected"
+    cancelled = "cancelled"
+  }
+
+  native_enum PlacementRequestType {
+    cancellation = "cancellation"
+    termination = "termination"
+    transfer = "transfer"
+    detail_correction = "detail_correction"
+  }
+
+  native_enum PlacementSource {
+    internal = "internal"
+    external = "external"
+  }
+
+  native_enum PlacementStatus {
+    pending_requirements = "pending_requirements"
+    pending_deployment = "pending_deployment"
+    active = "active"
+    inactive = "inactive"
+    pending_completion_review = "pending_completion_review"
+    completed = "completed"
+    cancelled = "cancelled"
+    terminated = "terminated"
+  }
+
+  native_enum PolicyType {
+    terms_and_conditions = "terms_and_conditions"
+    data_privacy_notice = "data_privacy_notice"
+  }
+
+  native_enum PostingSkillType {
+    required = "required"
+    preferred = "preferred"
+  }
+
+  native_enum PostingStatus {
+    draft = "draft"
+    pending_review = "pending_review"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    published = "published"
+    rejected = "rejected"
+    closed = "closed"
+    inactive = "inactive"
+    archived = "archived"
+  }
+
+  native_enum PrivacyRequestStatus {
+    pending = "pending"
+    under_review = "under_review"
+    approved = "approved"
+    rejected = "rejected"
+    fulfilled = "fulfilled"
+  }
+
+  native_enum PrivacyRequestType {
+    access = "access"
+    correction = "correction"
+    objection = "objection"
+    erasure_blocking = "erasure_blocking"
+    portability = "portability"
+    consent_withdrawal = "consent_withdrawal"
+  }
+
+  native_enum ProgramStatus {
+    active = "active"
+    inactive = "inactive"
+    archived = "archived"
+  }
+
+  native_enum ProtectedChangeStatus {
+    pending = "pending"
+    under_review = "under_review"
+    approved = "approved"
+    rejected = "rejected"
+    cancelled = "cancelled"
+    superseded = "superseded"
+  }
+
+  native_enum RepresentativeStatus {
+    active = "active"
+    replaced = "replaced"
+  }
+
+  native_enum RequirementFrequency {
+    once = "once"
+    daily = "daily"
+    weekly = "weekly"
+  }
+
+  native_enum RequirementStage {
+    pre_deployment = "pre_deployment"
+    during = "during"
+    completion = "completion"
+  }
+
+  native_enum RequirementStatus {
+    active = "active"
+    archived = "archived"
+  }
+
+  native_enum ScanStatus {
+    pending = "pending"
+    clean = "clean"
+    infected = "infected"
+  }
+
+  native_enum SectionStatus {
+    active = "active"
+    archived = "archived"
+  }
+
+  native_enum Semester {
+    first = "first"
+    second = "second"
+    summer = "summer"
+  }
+
+  native_enum TermStatus {
+    upcoming = "upcoming"
+    active = "active"
+    closed = "closed"
+    archived = "archived"
+  }
+
+  native_enum ThreadStatus {
+    open = "open"
+    closed = "closed"
+    archived = "archived"
+  }
+
+  native_enum ThreadSubjectType {
+    document_submission = "document_submission"
+    company_verification = "company_verification"
+    internship_application = "internship_application"
+    time_record = "time_record"
+    account_correction = "account_correction"
+    company_complaint = "company_complaint"
+    placement_request = "placement_request"
+    external_placement_request = "external_placement_request"
+    employer_claim = "employer_claim"
+    posting = "posting"
+    weekly_report = "weekly_report"
+    announcement = "announcement"
+  }
+
+  native_enum TimeRecordStatus {
+    draft = "draft"
+    submitted = "submitted"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    rejected = "rejected"
+    voided = "voided"
+  }
+
+  native_enum UserRole {
+    admin = "admin"
+    auditor = "auditor"
+    company_representative = "company_representative"
+    student = "student"
+    adviser = "adviser"
+  }
+
+  native_enum UserStatus {
+    pending_activation = "pending_activation"
+    active = "active"
+    deactivated = "deactivated"
+    archived = "archived"
+  }
+
+  native_enum VerificationDecision {
+    approved = "approved"
+    rejected = "rejected"
+    revision_requested = "revision_requested"
+    suspended = "suspended"
+    reactivated = "reactivated"
+  }
+
+  native_enum WeeklyReportStatus {
+    draft = "draft"
+    submitted = "submitted"
+    needs_revision = "needs_revision"
+    approved = "approved"
+    rejected = "rejected"
+  }
+
+  native_enum WorkArrangement {
+    onsite = "onsite"
+  }
+
+  native_enum InterviewMode {
+    onsite = "onsite"
+    phone = "phone"
+    video = "video"
+  }
+
+  native_enum InterviewAttendanceOutcome {
+    completed = "completed"
+    absent = "absent"
+  }
+
+  native_enum InterviewRescheduleStatus {
+    pending = "pending"
+    approved = "approved"
+    alternative_proposed = "alternative_proposed"
+    declined = "declined"
+    withdrawn = "withdrawn"
+    cancelled = "cancelled"
+  }
+
+  native_enum InterviewCancellationKind {
+    withdrawal = "withdrawal"
+    rejection = "rejection"
+    competing_closure = "competing_closure"
+    takedown = "takedown"
+    vacancy = "vacancy"
+    representative = "representative"
+  }
+
+  native_enum RequirementSubmissionMode {
+    physical = "physical"
+    digital = "digital"
+    both = "both"
+    either = "either"
+  }
+
+  native_enum PlacementHoldSource {
+    school = "school"
+    company = "company"
+  }
+
+  native_enum PlacementHoldStatus {
+    active = "active"
+    released = "released"
+  }
+
+  native_enum OvertimeAuthorizationStatus {
+    pending = "pending"
+    approved = "approved"
+    denied = "denied"
+  }
+
+  native_enum MoaProposalKind {
+    revision = "revision"
+    company_terms = "company_terms"
+  }
+
+  native_enum MoaProposalStatus {
+    submitted = "submitted"
+    approved = "approved"
+    rejected = "rejected"
+  }
+
+  native_enum AllowanceCategory {
+    with_allowance = "with_allowance"
+    without_allowance = "without_allowance"
+    to_be_discussed = "to_be_discussed"
+  }
+
+  native_enum VerificationKind {
+    registration = "registration"
+    proposal = "proposal"
+    claim = "claim"
+    replacement = "replacement"
+    change = "change"
+    renewal = "renewal"
+  }
+
+  native_enum VerificationState {
+    submitted = "submitted"
+    reviewing = "reviewing"
+    revision = "revision"
+    resubmitted = "resubmitted"
+    approved = "approved"
+    rejected = "rejected"
+    withdrawn = "withdrawn"
+  }
+}

@@ -36,70 +36,60 @@ const makeBase = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const nextTerm = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2027-1",
-      endDate: new Date("2027-05-31"),
-      institutionId: institution,
-      name: "2026-2027 Second Semester",
-      semester: "second",
-      slug: "2027-1",
-      startDate: new Date("2027-01-16"),
-      status: "upcoming",
-    },
+  const nextTerm = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2027-1",
+    endDate: "2027-05-31",
+    institutionId: institution,
+    name: "2026-2027 Second Semester",
+    semester: "second",
+    slug: "2027-1",
+    startDate: "2027-01-16",
+    status: "upcoming",
   });
 
-  const bsce = await db.program.create({
-    data: {
-      abbreviation: "BSCE",
-      institutionId: institution,
-      name: "BS Civil Engineering",
-      ojtStartYear: 3,
-      requiredHoursDefault: 486,
-      slug: "bsce",
-      totalYearLevels: 4,
-    },
+  const bsce = await db.orm.public.Program.create({
+    abbreviation: "BSCE",
+    institutionId: institution,
+    name: "BS Civil Engineering",
+    ojtStartYear: 3,
+    requiredHoursDefault: 486,
+    slug: "bsce",
+    totalYearLevels: 4,
   });
 
-  const bsit = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const bsit = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@ownership.test",
-      contactPhone: "032-123-4567",
-      industry: "Engineering",
-      institutionId: institution,
-      registeredName: "Ownership Company",
-      slug: "ownership-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@ownership.test",
+    contactPhone: "032-123-4567",
+    industry: "Engineering",
+    institutionId: institution,
+    registeredName: "Ownership Company",
+    slug: "ownership-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
   return {
@@ -124,17 +114,15 @@ const makeUser = async (
     slug: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId: institution,
-      name: input.name,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId: institution,
+    name: input.name,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
 const actorFor = (
@@ -156,15 +144,13 @@ const makeSection = async (
   letter: string,
   termId: bigint
 ) =>
-  await db.section.create({
-    data: {
-      generatedName: `SEC${program.ojtStartYear}${letter}`,
-      programId: program.id,
-      sectionIdentifier: letter,
-      slug: `sec${program.id}-${letter.toLowerCase()}-${termId}`,
-      termId,
-      yearLevel: program.ojtStartYear,
-    },
+  await db.orm.public.Section.create({
+    generatedName: `SEC${program.ojtStartYear}${letter}`,
+    programId: program.id,
+    sectionIdentifier: letter,
+    slug: `sec${program.id}-${letter.toLowerCase()}-${termId}`,
+    termId,
+    yearLevel: program.ojtStartYear,
   });
 
 const makeEnrolledStudent = async (
@@ -180,39 +166,33 @@ const makeEnrolledStudent = async (
     slug: input.slug,
   });
 
-  await db.studentProfile.create({
-    data: {
-      studentId: input.studentCode,
-      userId: student.id,
-    },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: student.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: section.programId,
-      sectionId: section.id,
-      slug: `enrollment-${input.slug}`,
-      status: "enrolled",
-      studentId: student.id,
-      termId: section.termId,
-      yearLevel: section.yearLevel,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: section.programId,
+    sectionId: section.id,
+    slug: `enrollment-${input.slug}`,
+    status: "enrolled",
+    studentId: student.id,
+    termId: section.termId,
+    yearLevel: section.yearLevel,
   });
 
   return { enrollment, student };
 };
 
 const makeFile = async (db: Database, slug: string, uploaderId: bigint) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: `${slug}.pdf`,
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug,
-      storageKey: `test/${slug}.pdf`,
-      uploadedById: uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: `${slug}.pdf`,
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug,
+    storageKey: `test/${slug}.pdf`,
+    uploadedById: uploaderId,
   });
 
 const clearanceEvidence = async (
@@ -276,17 +256,17 @@ describe("program and term adviser ownership, handoff and continuity", () => {
           email: "other@example.test",
         });
 
-        await db.adviserAssignment.createMany({
-          data: programs.map((p) => ({
+        await db.orm.public.AdviserAssignment.createAll(
+          programs.map((p) => ({
             slug: `assign-${p.slug}`,
             programId: p.id,
             termId: p.slug === "prog12" ? base.nextTerm.id : base.term.id,
             adviserId: adviser.id,
             assignedById: BigInt(base.actor.userId),
-          })),
-        });
-        await db.user.createMany({
-          data: programs.map((p) => ({
+          }))
+        );
+        await db.orm.public.User.createAll(
+          programs.map((p) => ({
             slug: p.slug,
             email: `${p.slug}@example.test`,
             name: `Student ${p.slug}`,
@@ -295,23 +275,23 @@ describe("program and term adviser ownership, handoff and continuity", () => {
             institutionId: base.institution,
             role: "student" as const,
             status: "active" as const,
-          })),
-        });
+          }))
+        );
 
-        const users = await db.user.findMany({
-          where: { slug: { startsWith: "prog" } },
-        });
+        const users = await db.orm.public.User.where((x) =>
+          x.slug.like(`prog%`)
+        ).all();
 
-        await db.enrollment.createMany({
-          data: programs.map((p) => ({
+        await db.orm.public.Enrollment.createAll(
+          programs.map((p) => ({
             slug: `enroll-${p.slug}`,
             programId: p.id,
             termId: p.slug === "prog12" ? base.nextTerm.id : base.term.id,
             studentId: users.find((u) => u.slug === p.slug)?.id ?? student.id,
             yearLevel: 3,
             status: "enrolled" as const,
-          })),
-        });
+          }))
+        );
 
         const input = {
           actor: base.actor,
@@ -398,9 +378,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const stored = await db.adviserAssignment.findUnique({
-        where: { slug: assignment.id },
-      });
+      const stored = await db.orm.public.AdviserAssignment.where({
+        slug: assignment.id,
+      }).first();
 
       expect({
         adviserId: String(stored?.adviserId),
@@ -449,7 +429,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         getSection({ actor: adviserActor, id: createdSection.id })
       );
 
-      const assignmentCount = await db.adviserAssignment.count();
+      const assignmentCount = await db.orm.public.AdviserAssignment.aggregate(
+        (a) => ({ total: a.count() })
+      ).then((r) => r.total);
 
       const listed = await run(
         listSectionCourses({ actor: base.actor, search: "" })
@@ -505,17 +487,15 @@ describe("program and term adviser ownership, handoff and continuity", () => {
       await expect(
         db.$transaction(
           async (tx) =>
-            await tx.adviserAssignment.create({
-              data: {
-                adviserId: firstAdviser.id,
-                assignedById: BigInt(base.actor.userId),
-                programId: base.bsit.id,
-                sectionId: null,
-                slug: `duplicate-owner-${firstAdviser.id}`,
-                status: "active",
-                termId: base.term.id,
-                yearLevel: base.bsit.ojtStartYear,
-              },
+            await tx.orm.public.AdviserAssignment.create({
+              adviserId: firstAdviser.id,
+              assignedById: BigInt(base.actor.userId),
+              programId: base.bsit.id,
+              sectionId: null,
+              slug: `duplicate-owner-${firstAdviser.id}`,
+              status: "active",
+              termId: base.term.id,
+              yearLevel: base.bsit.ojtStartYear,
             })
         )
       ).rejects.toThrow(/Unique constraint/u);
@@ -572,9 +552,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const placement = await db.placement.findFirst({
-        where: { studentId: student.id },
-      });
+      const placement = await db.orm.public.Placement.where({
+        studentId: student.id,
+      }).first();
 
       expect(placement?.adviserId).toBeNull();
 
@@ -626,9 +606,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
 
       expect(covered.id).toBeTruthy();
 
-      const assignedPlacement = await db.placement.findFirst({
-        where: { studentId: coveredStudent.id },
-      });
+      const assignedPlacement = await db.orm.public.Placement.where({
+        studentId: coveredStudent.id,
+      }).first();
 
       expect(String(assignedPlacement?.adviserId)).toBe(String(adviser.id));
     });
@@ -676,9 +656,10 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const externalPlacement = await db.placement.findFirstOrThrow({
-        where: { source: "external", studentId: student.id },
-      });
+      const externalPlacement = await db.orm.public.Placement.where({
+        source: "external",
+        studentId: student.id,
+      }).firstOrThrow();
 
       const internalSection = await makeSection(
         db,
@@ -692,42 +673,36 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         slug: "handoff-internal",
       });
 
-      const internalPlacement = await db.placement.create({
-        data: {
-          adviserId: formerAdviser.id,
-          companyId: base.company.id,
-          enrollmentId: internal.enrollment.id,
-          positionTitle: "OJT Intern",
-          programId: base.bsce.id,
-          requiredHoursSnapshot: base.bsce.requiredHoursDefault,
-          sectionId: internalSection.id,
-          slug: "handoff-internal-placement",
-          source: "internal",
-          status: "pending_requirements",
-          studentId: internal.student.id,
-        },
+      const internalPlacement = await db.orm.public.Placement.create({
+        adviserId: formerAdviser.id,
+        companyId: base.company.id,
+        enrollmentId: internal.enrollment.id,
+        positionTitle: "OJT Intern",
+        programId: base.bsce.id,
+        requiredHoursSnapshot: base.bsce.requiredHoursDefault,
+        sectionId: internalSection.id,
+        slug: "handoff-internal-placement",
+        source: "internal",
+        status: "pending_requirements",
+        studentId: internal.student.id,
       });
 
-      const internalRequirement = await db.requirement.create({
-        data: {
-          createdById: internal.student.id,
-          name: "Clearance folder",
-          scopeProgramId: base.bsce.id,
-          scopeSectionId: internalSection.id,
-          scopeTermId: base.term.id,
-          slug: "clearance-folder-handoff-internal",
-          stage: "pre_deployment",
-        },
+      const internalRequirement = await db.orm.public.Requirement.create({
+        createdById: internal.student.id,
+        name: "Clearance folder",
+        scopeProgramId: base.bsce.id,
+        scopeSectionId: internalSection.id,
+        scopeTermId: base.term.id,
+        slug: "clearance-folder-handoff-internal",
+        stage: "pre_deployment",
       });
 
-      const internalClearance = await db.documentSubmission.create({
-        data: {
-          placementId: internalPlacement.id,
-          requirementId: internalRequirement.id,
-          slug: "handoff-internal-clearance",
-          status: "submitted",
-          studentId: internal.student.id,
-        },
+      const internalClearance = await db.orm.public.DocumentSubmission.create({
+        placementId: internalPlacement.id,
+        requirementId: internalRequirement.id,
+        slug: "handoff-internal-clearance",
+        status: "submitted",
+        studentId: internal.student.id,
       });
 
       const acceptance = await makeFile(
@@ -736,15 +711,13 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         internal.student.id
       );
 
-      await db.documentSubmissionVersion.create({
-        data: {
-          fileId: acceptance.id,
-          slug: "handoff-internal-clearance-v1",
-          submissionId: internalClearance.id,
-          submissionNotes: "kind=company_acceptance&revision=1",
-          uploadedById: internal.student.id,
-          versionNo: 1,
-        },
+      await db.orm.public.DocumentSubmissionVersion.create({
+        fileId: acceptance.id,
+        slug: "handoff-internal-clearance-v1",
+        submissionId: internalClearance.id,
+        submissionNotes: "kind=company_acceptance&revision=1",
+        uploadedById: internal.student.id,
+        versionNo: 1,
       });
 
       const closedSection = await makeSection(db, base.bsce, "C", base.term.id);
@@ -794,18 +767,17 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const closedPlacement = await db.placement.findFirstOrThrow({
-        where: { studentId: closed.student.id },
-      });
+      const closedPlacement = await db.orm.public.Placement.where({
+        studentId: closed.student.id,
+      }).firstOrThrow();
 
-      await db.placement.update({
-        data: {
-          carryOverMinutes: 120,
-          completedAt: new Date("2026-12-02T12:00:00Z"),
-          officialCompletionDate: new Date("2026-12-02"),
-          status: "completed",
-        },
-        where: { id: closedPlacement.id },
+      await db.orm.public.Placement.where({
+        id: closedPlacement.id,
+      }).updateFirst({
+        carryOverMinutes: 120,
+        completedAt: new Date("2026-12-02T12:00:00Z"),
+        officialCompletionDate: "2026-12-02",
+        status: "completed",
       });
 
       const readCompletedRecord = async () =>
@@ -847,19 +819,20 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      const storedOld = await db.adviserAssignment.findUnique({
-        where: { slug: original.id },
-      });
+      const storedOld = await db.orm.public.AdviserAssignment.where({
+        slug: original.id,
+      }).first();
 
-      const storedNew = await db.adviserAssignment.findUnique({
-        where: { slug: handoff.id },
-      });
+      const storedNew = await db.orm.public.AdviserAssignment.where({
+        slug: handoff.id,
+      }).first();
 
-      const unfinishedAfter = await db.placement.findMany({
-        orderBy: { id: "asc" },
-        select: { adviserId: true, source: true },
-        where: { id: { in: [externalPlacement.id, internalPlacement.id] } },
-      });
+      const unfinishedAfter = await db.orm.public.Placement.where((x) =>
+        x.id.in([externalPlacement.id, internalPlacement.id])
+      )
+        .select("adviserId", "source")
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect({
         completedAdviser: completedBefore.adviserId,
@@ -905,17 +878,19 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         completedBefore
       );
 
-      const notices = await db.notification.findMany({
-        where: { subjectSlug: handoff.id, subjectType: "adviser_assignment" },
-      });
+      const notices = await db.orm.public.Notification.where({
+        subjectSlug: handoff.id,
+        subjectType: "adviser_assignment",
+      }).all();
 
-      const handoffAudit = await db.auditLog.findFirst({
-        where: { action: "program_adviser.handoff", entitySlug: handoff.id },
-      });
+      const handoffAudit = await db.orm.public.AuditLog.where({
+        action: "program_adviser.handoff",
+        entitySlug: handoff.id,
+      }).first();
 
-      const transferAudits = await db.auditLog.findMany({
-        where: { action: "placement.adviser_transferred" },
-      });
+      const transferAudits = await db.orm.public.AuditLog.where({
+        action: "placement.adviser_transferred",
+      }).all();
 
       expect({
         handoffAudit: handoffAudit?.newValues,
@@ -1055,10 +1030,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      await db.placement.updateMany({
-        data: { adviserId: owner.id },
-        where: { studentId: student.id },
-      });
+      await db.orm.public.Placement.where({
+        studentId: student.id,
+      }).updateAndCount({ adviserId: owner.id });
 
       const blockedWhilePlacement = await run(
         outcomeOf(
@@ -1072,10 +1046,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
 
       expect(blockedWhilePlacement.code).toBe("CONFLICT");
 
-      await db.placement.updateMany({
-        data: { adviserId: replacement.id },
-        where: { studentId: student.id },
-      });
+      await db.orm.public.Placement.where({
+        studentId: student.id,
+      }).updateAndCount({ adviserId: replacement.id });
 
       const deactivated = await run(
         deactivateAccount({
@@ -1161,13 +1134,12 @@ describe("program and term adviser ownership, handoff and continuity", () => {
 
       expect(cleared.id).toBeTruthy();
 
-      const placementBefore = await db.placement.findFirst({
-        where: { studentId: student.id },
-      });
+      const placementBefore = await db.orm.public.Placement.where({
+        studentId: student.id,
+      }).first();
 
-      await db.academicTerm.update({
-        data: { status: "closed" },
-        where: { id: base.term.id },
+      await db.orm.public.AcademicTerm.where({ id: base.term.id }).updateFirst({
+        status: "closed",
       });
 
       await run(
@@ -1179,24 +1151,22 @@ describe("program and term adviser ownership, handoff and continuity", () => {
         })
       );
 
-      await db.enrollment.create({
-        data: {
-          programId: base.bsce.id,
-          sectionId: section.id,
-          slug: "enrollment-rollover-student-next",
-          status: "enrolled",
-          studentId: student.id,
-          termId: base.nextTerm.id,
-          yearLevel: enrollment.yearLevel,
-        },
+      await db.orm.public.Enrollment.create({
+        programId: base.bsce.id,
+        sectionId: section.id,
+        slug: "enrollment-rollover-student-next",
+        status: "enrolled",
+        studentId: student.id,
+        termId: base.nextTerm.id,
+        yearLevel: enrollment.yearLevel,
       });
 
       const placementAfter =
         placementBefore === null
           ? null
-          : await db.placement.findUnique({
-              where: { id: placementBefore.id },
-            });
+          : await db.orm.public.Placement.where({
+              id: placementBefore.id,
+            }).first();
 
       expect({
         adviserId: String(placementAfter?.adviserId),
@@ -1213,9 +1183,9 @@ describe("program and term adviser ownership, handoff and continuity", () => {
       const submissions =
         placementAfter === null
           ? []
-          : await db.documentSubmission.findMany({
-              where: { placementId: placementAfter.id },
-            });
+          : await db.orm.public.DocumentSubmission.where({
+              placementId: placementAfter.id,
+            }).all();
 
       expect(
         submissions.some((row) => row.approvedVersionId !== null)

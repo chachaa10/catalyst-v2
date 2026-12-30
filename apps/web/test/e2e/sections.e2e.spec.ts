@@ -52,19 +52,17 @@ test("new section form rejects a duplicate section letter", async ({
       year: 2061 + testInfo.retry,
     });
 
-    const program = await db.program.findUniqueOrThrow({
-      where: { slug: "bsce" },
-    });
+    const program = await db.orm.public.Program.where({
+      slug: "bsce",
+    }).firstOrThrow();
 
-    await db.section.create({
-      data: {
-        generatedName: E2E_SECTION_CODE,
-        programId: program.id,
-        sectionIdentifier: "A",
-        slug: `${term.slug}-a`,
-        termId: term.id,
-        yearLevel: program.ojtStartYear,
-      },
+    await db.orm.public.Section.create({
+      generatedName: E2E_SECTION_CODE,
+      programId: program.id,
+      sectionIdentifier: "A",
+      slug: `${term.slug}-a`,
+      termId: term.id,
+      yearLevel: program.ojtStartYear,
     });
 
     return term;

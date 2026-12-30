@@ -1,5 +1,5 @@
 import { createPrismaClient } from "@db/index";
-import type { Database } from "@db/index";
+import type { Database, DatabaseClient } from "@db/index";
 import { Cause, Data, Effect, Exit } from "effect";
 
 class InvariantCheckFailed extends Data.TaggedError("InvariantCheckFailed")<{
@@ -12,9 +12,7 @@ interface GuardCase {
   sql: string;
 }
 
-interface Statement {
-  $executeRawUnsafe: (sql: string) => Promise<number>;
-}
+type TransactionContext = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 interface GuardResult {
   name: string;
@@ -129,47 +127,51 @@ const GUARD_CASES: readonly GuardCase[] = [
   },
 ];
 
-const runCases = async (transaction: Statement, index: number) => {
+const rawPlan = (client: Pick<DatabaseClient, "raw">, sql: string) => {
+  const template: TemplateStringsArray = Object.assign([sql], { raw: [sql] });
+
+  return client.raw.sql(template).affectedCount().build();
+};
+
+const runCases = async (transaction: TransactionContext, index: number) => {
   const item = GUARD_CASES[index];
 
   if (item === undefined) {
     return;
   }
 
-  results.push(await runCase(transaction, index, item));
+  results.push(await runCase(transaction, item));
   await runCases(transaction, index + 1);
 };
 
-const runCase = async (
-  transaction: Statement,
-  index: number,
-  item: GuardCase
-) => {
-  const savepoint = `guard_case_${index}`;
-
-  await transaction.$executeRawUnsafe(`SAVEPOINT ${savepoint}`);
-
+const runCase = async (transaction: TransactionContext, item: GuardCase) => {
   const exit = await Effect.runPromiseExit(
     Effect.tryPromise({
       catch: (cause) => new InvariantCheckFailed({ cause, rollback: false }),
-      try: async () => await transaction.$executeRawUnsafe(item.sql),
+      try: async () => {
+        await transaction.transaction(async (inner) => {
+          await inner.execute(rawPlan(inner, item.sql));
+        });
+      },
     })
   );
-
-  await transaction.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${savepoint}`);
 
   return { name: item.name, rejected: Exit.isFailure(exit) };
 };
 
-const countRows = async (db: Pick<Database, "$queryRawUnsafe">) => {
-  const rows = await db.$queryRawUnsafe<{ guard_rows: bigint | number }[]>(
-    `SELECT (
+const countRows = async (db: Pick<DatabaseClient, "raw" | "query">) => {
+  const sql = `SELECT (
        (SELECT COUNT(*) FROM "placements") +
        (SELECT COUNT(*) FROM "applications") +
        (SELECT COUNT(*) FROM "offers") +
        (SELECT COUNT(*) FROM "external_placement_requests") +
        (SELECT COUNT(*) FROM "time_records")
-     ) AS guard_rows`
+     ) AS guard_rows`;
+
+  const template: TemplateStringsArray = Object.assign([sql], { raw: [sql] });
+
+  const rows = await db.query(
+    db.raw.sql(template).returnsRow({ guard_rows: "pg/int8@1" }).build()
   );
 
   return Number(rows[0]?.guard_rows ?? 0);
@@ -200,7 +202,7 @@ const transactionExit = await Effect.runPromiseExit(
         ? cause
         : new InvariantCheckFailed({ cause, rollback: false }),
     try: async () =>
-      await db.$transaction(async (transaction) => {
+      await db.transaction(async (transaction) => {
         await runCases(transaction, 0);
 
         throw rollbackAfterChecks;
@@ -223,7 +225,7 @@ process.stdout.write(
   `${rolledBack && rowsAfter === rowsBefore ? "ok  " : "FAIL"} checks rolled back (${rowsBefore} rows)\n`
 );
 
-await db.$disconnect();
+await db.close();
 
 if (accepted.length > 0 || !rolledBack || rowsAfter !== rowsBefore) {
   process.stderr.write(

@@ -7,13 +7,22 @@
       "packages/*"
     ],
     "catalog": {
-      "varlock": "1.26.0",
       "@prisma/client": "^7.10.1",
+      "@prisma/orm-family-sql": "~8.0.1",
+      "@prisma/orm-framework": "~8.0.1",
+      "@prisma/orm-postgres": "~8.0.1",
+      "@prisma/orm-target-postgres": "~8.0.1",
+      "@prisma/orm-toolchain": "~8.0.1",
+      "@types/pg": "^8.20.0",
       "better-auth": "1.7.31",
+      "dotenv": "^17.4.2",
       "effect": "^4.2.1",
+      "pg": "^8.22.0",
+      "temporal-polyfill": "^1.0.8",
+      "varlock": "1.26.0",
       "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
-      "vitest": "5.1.2",
-      "vite-plus": "1.9.0"
+      "vite-plus": "1.9.0",
+      "vitest": "5.1.2"
     }
   },
   "type": "module",

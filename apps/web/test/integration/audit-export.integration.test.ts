@@ -18,19 +18,16 @@ describe("Audit exports", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
-      const original = await db.auditLog.create({
-        data: {
-          action: "file.read",
-          entityType: "file",
-          entitySlug: "synthetic",
-        },
+      const original = await db.orm.public.AuditLog.create({
+        action: "file.read",
+        entityType: "file",
+        entitySlug: "synthetic",
       });
 
       await db.$executeRaw`SAVEPOINT rewrite`;
       await expect(
-        db.auditLog.update({
-          where: { id: original.id },
-          data: { action: "changed" },
+        db.orm.public.AuditLog.where({ id: original.id }).updateFirst({
+          action: "changed",
         })
       ).rejects.toThrow(/Audit events cannot be rewritten/u);
       await db.$executeRaw`ROLLBACK TO SAVEPOINT rewrite`;
@@ -45,7 +42,9 @@ describe("Audit exports", () => {
           outcome: "done",
         })
       );
-      const rows = await db.auditLog.findMany({ orderBy: { id: "asc" } });
+      const rows = await db.orm.public.AuditLog.orderBy((x) =>
+        x.id.asc()
+      ).all();
       expect(rows.map((row) => row.action)).toStrictEqual([
         "file.read",
         "audit.correction",
@@ -73,21 +72,20 @@ describe("Audit exports", () => {
 
       expect(denied.code).not.toBe("ok");
       await expect(
-        db.auditLog.findMany({
-          where: { action: "audit.export" },
-          select: { newValues: true },
-        })
+        db.orm.public.AuditLog.where({ action: "audit.export" })
+          .select("newValues")
+          .all()
       ).resolves.toMatchObject([{ newValues: { outcome: "denied" } }]);
-      await db.auditLog.createMany({
-        data: EffectArray.range(0, 101).map((index) => ({
+      await db.orm.public.AuditLog.createAll(
+        EffectArray.range(0, 101).map((index) => ({
           entityType: "academic_term",
           entitySlug: index === 0 ? "=1+1" : `row-${String(index)}`,
           action: "term.restored",
           createdAt: new Date(
             index === 101 ? "2026-06-04T00:00:00Z" : "2026-06-03T23:59:59Z"
           ),
-        })),
-      });
+        }))
+      );
       const csv = await run(exportAudit({ actor, reason, filter }));
       expect(csv.trim().split("\r\n")).toHaveLength(102);
       expect(csv).toContain("'=1+1");
@@ -105,15 +103,15 @@ describe("Audit exports", () => {
       );
 
       expect(denied.code).not.toBe("ok");
-      await db.auditLog.createMany({
-        data: ["done", "denied"].map((outcome) => ({
+      await db.orm.public.AuditLog.createAll(
+        ["done", "denied"].map((outcome) => ({
           entityType: "user",
           entitySlug: "synthetic",
           action: "account.created",
           reason: "private explanation",
           newValues: { outcome, path: "private evidence" },
-        })),
-      });
+        }))
+      );
 
       const csv = await run(
         exportAudit({ actor, filter, reason: "Review access" })
@@ -123,10 +121,9 @@ describe("Audit exports", () => {
       expect(csv).toContain("account.created");
       expect(csv).not.toContain("private");
       await expect(
-        db.auditLog.findMany({
-          where: { action: "audit.export" },
-          select: { reason: true },
-        })
+        db.orm.public.AuditLog.where({ action: "audit.export" })
+          .select("reason")
+          .all()
       ).resolves.toStrictEqual([{ reason: "Review access" }]);
     });
   });

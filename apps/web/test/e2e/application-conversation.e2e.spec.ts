@@ -37,50 +37,47 @@ test("student and representative discuss an application and access ends after cl
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const posting = await db.posting.findUniqueOrThrow({
-      where: { slug: APPLICATION_E2E_POSTING_SLUG },
-    });
+    const posting = await db.orm.public.Posting.where({
+      slug: APPLICATION_E2E_POSTING_SLUG,
+    }).firstOrThrow();
 
-    const student = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-student" },
-    });
+    const student = await db.orm.public.User.where({
+      slug: "e2e-role-student",
+    }).firstOrThrow();
 
-    const representative = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-application-representative" },
-    });
+    const representative = await db.orm.public.User.where({
+      slug: "e2e-application-representative",
+    }).firstOrThrow();
 
-    const outsider = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-employer" },
-    });
+    const outsider = await db.orm.public.User.where({
+      slug: "e2e-role-employer",
+    }).firstOrThrow();
 
-    const enrollment = await db.enrollment.findFirstOrThrow({
-      orderBy: { enrolledAt: "desc" },
-      where: { studentId: student.id },
-    });
+    const enrollment = await db.orm.public.Enrollment.where({
+      studentId: student.id,
+    })
+      .orderBy((x) => x.enrolledAt.desc())
+      .firstOrThrow();
 
-    const branch = await db.postingBranch.findFirstOrThrow({
-      where: { postingId: posting.id },
-    });
+    const branch = await db.orm.public.PostingBranch.where({
+      postingId: posting.id,
+    }).firstOrThrow();
 
-    const resume = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-resume" },
-    });
+    const resume = await db.orm.public.File.where({
+      slug: "e2e-application-resume",
+    }).firstOrThrow();
 
-    const endorsement = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-endorsement" },
-    });
+    const endorsement = await db.orm.public.File.where({
+      slug: "e2e-application-endorsement",
+    }).firstOrThrow();
 
-    const portfolio = await db.file.findUniqueOrThrow({
-      where: { slug: "e2e-application-portfolio" },
-    });
+    const portfolio = await db.orm.public.File.where({
+      slug: "e2e-application-portfolio",
+    }).firstOrThrow();
 
-    const policies = await db.policyDocument.findMany({
-      where: {
-        slug: {
-          in: ["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"],
-        },
-      },
-    });
+    const policies = await db.orm.public.PolicyDocument.where((x) =>
+      x.slug.in(["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"])
+    ).all();
 
     const termsPolicy = policies.find(
       (policy) => policy.slug === "e2e-terms-and-conditions-v1"
@@ -94,86 +91,77 @@ test("student and representative discuss an application and access ends after cl
       throw new Error("Missing seeded policy documents");
     }
 
-    await db.policyAcceptance.upsert({
+    await db.orm.public.PolicyAcceptance.upsert({
       create: {
         privacyPolicyId: privacyPolicy.id,
         termsPolicyId: termsPolicy.id,
         userId: representative.id,
       },
       update: {},
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacyPolicy.id,
-          termsPolicyId: termsPolicy.id,
-          userId: representative.id,
-        },
-      },
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
-    const existing = await db.application.findUnique({
-      select: { id: true },
-      where: { slug: applicationSlug },
-    });
+    const existing = await db.orm.public.Application.where({
+      slug: applicationSlug,
+    })
+      .select("id")
+      .first();
 
     if (existing !== null) {
-      await db.communicationThread.deleteMany({
-        where: {
-          subjectId: existing.id,
-          subjectType: "internship_application",
-        },
-      });
-      await db.application.delete({ where: { id: existing.id } });
+      await db.orm.public.CommunicationThread.where({
+        subjectId: existing.id,
+        subjectType: "internship_application",
+      }).deleteAll();
+      await db.orm.public.Application.where({ id: existing.id }).deleteFirst();
     }
 
     const now = new Date();
 
-    const application = await db.application.create({
-      data: {
-        acknowledgedAt: now,
-        acknowledgmentText: "I agree to share my application.",
-        acknowledgmentVersion: "1",
-        appliedAt: now,
-        branchId: branch.id,
-        coverNote: "Browser conversation candidate.",
-        documentsSnapshot: {
-          entries: [
-            {
-              documentId: resume.slug,
-              fileName: resume.originalFilename,
-              key: "resume",
-              kind: "resume",
-              label: "Resume",
-              requirementKey: null,
-              uploadedAt: now.toISOString(),
-            },
-            {
-              documentId: endorsement.slug,
-              fileName: endorsement.originalFilename,
-              key: "endorsement",
-              kind: "endorsement_letter",
-              label: "Endorsement letter",
-              requirementKey: null,
-              uploadedAt: now.toISOString(),
-            },
-            {
-              documentId: portfolio.slug,
-              fileName: portfolio.originalFilename,
-              key: "portfolio",
-              kind: "additional_document",
-              label: "Portfolio",
-              requirementKey: "portfolio",
-              uploadedAt: now.toISOString(),
-            },
-          ],
-        },
-        endorsementFileId: endorsement.id,
-        enrollmentId: enrollment.id,
-        postingId: posting.id,
-        resumeFileId: resume.id,
-        slug: applicationSlug,
-        status: "submitted",
-        studentId: student.id,
+    const application = await db.orm.public.Application.create({
+      acknowledgedAt: now,
+      acknowledgmentText: "I agree to share my application.",
+      acknowledgmentVersion: "1",
+      appliedAt: now,
+      branchId: branch.id,
+      coverNote: "Browser conversation candidate.",
+      documentsSnapshot: {
+        entries: [
+          {
+            documentId: resume.slug,
+            fileName: resume.originalFilename,
+            key: "resume",
+            kind: "resume",
+            label: "Resume",
+            requirementKey: null,
+            uploadedAt: now.toISOString(),
+          },
+          {
+            documentId: endorsement.slug,
+            fileName: endorsement.originalFilename,
+            key: "endorsement",
+            kind: "endorsement_letter",
+            label: "Endorsement letter",
+            requirementKey: null,
+            uploadedAt: now.toISOString(),
+          },
+          {
+            documentId: portfolio.slug,
+            fileName: portfolio.originalFilename,
+            key: "portfolio",
+            kind: "additional_document",
+            label: "Portfolio",
+            requirementKey: "portfolio",
+            uploadedAt: now.toISOString(),
+          },
+        ],
       },
+      endorsementFileId: endorsement.id,
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      resumeFileId: resume.id,
+      slug: applicationSlug,
+      status: "submitted",
+      studentId: student.id,
     });
 
     await useSession(page, db, student.id);
@@ -332,28 +320,24 @@ test("student and representative discuss an application and access ends after cl
       page.getByRole("button", { name: "Send message" })
     ).toHaveCount(0);
 
-    const storedApplication = await db.application.findUniqueOrThrow({
-      where: { id: application.id },
-    });
+    const storedApplication = await db.orm.public.Application.where({
+      id: application.id,
+    }).firstOrThrow();
 
     expect(storedApplication.resumeFileId).toBe(resume.id);
     expect(storedApplication.documentsSnapshot).toStrictEqual(
       application.documentsSnapshot
     );
 
-    const messageFiles = await db.threadMessageFile.count({
-      where: {
-        message: {
-          thread: {
-            slug: threadSlug,
-          },
-        },
-      },
-    });
+    const messageFiles = await db.orm.public.ThreadMessageFile.where((x) =>
+      x.message.some((r) => r.thread.some((r) => r.slug.eq(threadSlug)))
+    )
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     expect(messageFiles).toBeGreaterThan(0);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });
 
@@ -367,46 +351,42 @@ test("only the assigned Adviser can answer a student notice question", async ({
   const db = createPrismaClient({ DATABASE_URL: url });
 
   try {
-    const student = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-student" },
+    const student = await db.orm.public.User.where({
+      slug: "e2e-role-student",
+    }).firstOrThrow();
+
+    const adviser = await db.orm.public.User.where({
+      slug: "e2e-role-adviser",
+    }).firstOrThrow();
+
+    const admin = await db.orm.public.User.where({
+      slug: "e2e-admin",
+    }).firstOrThrow();
+
+    const { programId, termId } = await db.orm.public.Enrollment.where({
+      studentId: student.id,
+    }).firstOrThrow();
+
+    const assignment = await db.orm.public.AdviserAssignment.create({
+      adviserId: adviser.id,
+      assignedById: admin.id,
+      programId,
+      termId,
+      slug: "question-assignment",
     });
 
-    const adviser = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-adviser" },
-    });
-
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-    });
-
-    const { programId, termId } = await db.enrollment.findFirstOrThrow({
-      where: { studentId: student.id },
-    });
-
-    const assignment = await db.adviserAssignment.create({
-      data: {
-        adviserId: adviser.id,
-        assignedById: admin.id,
-        programId,
-        termId,
-        slug: "question-assignment",
-      },
-    });
-
-    await db.announcement.create({
-      data: {
-        authorId: adviser.id,
-        programId,
-        termId,
-        body: "Bring your logbook.",
-        publishAt: new Date(),
-        scopeType: "program",
-        slug: "question-notice",
-        audienceResolved: true,
-        announcementReceipts: { create: { userId: student.id } },
-        status: "published",
-        title: "Logbook check",
-      },
+    await db.orm.public.Announcement.create({
+      authorId: adviser.id,
+      programId,
+      termId,
+      body: "Bring your logbook.",
+      publishAt: new Date(),
+      scopeType: "program",
+      slug: "question-notice",
+      audienceResolved: true,
+      announcementReceipts: { create: { userId: student.id } },
+      status: "published",
+      title: "Logbook check",
     });
     await useSession(page, db, student.id);
     await page.goto("/student/announcements/question-notice");
@@ -422,14 +402,13 @@ test("only the assigned Adviser can answer a student notice question", async ({
     await page.getByLabel("Private reply").fill("Yes, bring the PDF.");
     await page.getByRole("button", { name: "Send reply" }).click();
     await expect(page.getByText("Yes, bring the PDF.")).toBeVisible();
-    await db.adviserAssignment.update({
-      where: { id: assignment.id },
-      data: { revokedAt: new Date() },
-    });
+    await db.orm.public.AdviserAssignment.where({
+      id: assignment.id,
+    }).updateFirst({ revokedAt: new Date() });
     const denied = await page.reload();
     expect(denied?.status()).toBe(404);
     await expect(page.getByText("Can I bring a digital copy?")).toHaveCount(0);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });

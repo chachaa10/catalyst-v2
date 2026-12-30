@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -8,7 +7,6 @@ import type { ApplicationDraftInput } from "@core/modules/applications/applicati
 import type { StudentApplicationDraft } from "@core/modules/applications/domain/application";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
-import { decodeRowResult } from "@core/shared/persistence-row";
 import { Option, Result, Schema } from "effect";
 
 import { applicationDraftRecordSchema } from "./application-row-schemas";
@@ -18,10 +16,9 @@ import { ongoingApplicationStatuses, slugOrIdWhere } from "./student-shared";
 const endorsementSettingKey = "applications.endorsement_required";
 
 export const endorsementRequiredFor = async (client: TransactionClient) => {
-  const setting = await client.systemSetting.findUnique({
-    select: { settingValue: true },
-    where: { settingKey: endorsementSettingKey },
-  });
+  const setting = await client.orm.public.SystemSetting.select("settingValue")
+    .where({ settingKey: endorsementSettingKey })
+    .first();
 
   if (setting === null) {
     return true;
@@ -48,43 +45,39 @@ const requireStudentId = (actor: Actor) => {
   return studentId;
 };
 
-const draftSelect = {
-  branch: {
-    select: {
-      id: true,
-      location: { select: { address: true } },
-    },
-  },
-  branchId: true,
-  coverNote: true,
-  createdAt: true,
-  endorsementFile: { select: { slug: true } },
-  endorsementFileId: true,
-  id: true,
-  posting: {
-    select: {
-      company: { select: { registeredName: true } },
-      location: true,
-      positionTitle: true,
-      slug: true,
-    },
-  },
-  postingId: true,
-  requirementFiles: true,
-  resumeFile: { select: { slug: true } },
-  resumeFileId: true,
-  step: true,
-  studentId: true,
-  updatedAt: true,
-} as const;
+const draftFragment = (client: TransactionClient) =>
+  client.orm.public.ApplicationDraft.fragment((draft) =>
+    draft
+      .select(
+        "branchId",
+        "coverNote",
+        "createdAt",
+        "endorsementFileId",
+        "id",
+        "postingId",
+        "requirementFiles",
+        "resumeFileId",
+        "step",
+        "studentId",
+        "updatedAt"
+      )
+      .include("branch", (branch) =>
+        branch
+          .select("id")
+          .include("location", (location) => location.select("address"))
+      )
+      .include("endorsementFile", (file) => file.select("slug"))
+      .include("posting", (posting) =>
+        posting
+          .select("location", "positionTitle", "slug")
+          .include("company", (company) => company.select("registeredName"))
+      )
+      .include("resumeFile", (file) => file.select("slug"))
+  );
 
-type DraftRecord = Prisma.ApplicationDraftGetPayload<{
-  select: typeof draftSelect;
-}>;
-
-const toDraft = (record: DraftRecord) =>
+const toDraft = (record: unknown) =>
   Result.map(
-    decodeRowResult(applicationDraftRecordSchema, record),
+    Schema.decodeUnknownResult(applicationDraftRecordSchema)(record),
     (decoded) =>
       ({
         branchId: decoded.branchId === null ? null : String(decoded.branchId),
@@ -106,28 +99,28 @@ const resolvePostingForDraft = async (
   client: TransactionClient,
   postingRef: string
 ) => {
-  const posting = await client.posting.findFirst({
-    select: {
-      branches: {
-        select: {
-          targetReachedAt: true,
-          keptOpenAt: true,
-          closedAt: true,
-          id: true,
-          location: { select: { address: true } },
-          target: true,
-          closeReason: true,
-        },
-      },
-      company: { select: { registeredName: true, slug: true } },
-      description: true,
-      id: true,
-      location: true,
-      positionTitle: true,
-      slug: true,
-    },
-    where: slugOrIdWhere(postingRef),
-  });
+  const posting = await client.orm.public.Posting.select(
+    "description",
+    "id",
+    "location",
+    "positionTitle",
+    "slug"
+  )
+    .include("branches", (branch) =>
+      branch
+        .select(
+          "targetReachedAt",
+          "keptOpenAt",
+          "closedAt",
+          "id",
+          "target",
+          "closeReason"
+        )
+        .include("location", (location) => location.select("address"))
+    )
+    .include("company", (company) => company.select("registeredName", "slug"))
+    .where(slugOrIdWhere(postingRef))
+    .first();
 
   if (posting === null) {
     throw applicationNotFoundError("posting");
@@ -170,10 +163,10 @@ const requireOwnedFile = async (input: {
     return null;
   }
 
-  const file = await input.client.file.findFirst({
-    select: { id: true, slug: true },
-    where: { ...slugOrIdWhere(ref), uploadedById: input.studentId },
-  });
+  const file = await input.client.orm.public.File.select("id", "slug")
+    .where(slugOrIdWhere(ref))
+    .where({ uploadedById: input.studentId })
+    .first();
 
   if (file === null) {
     throw applicationValidationError(input.missingReason);
@@ -206,9 +199,9 @@ const resolveRequirementFiles = async (input: {
   );
 
   return Object.fromEntries(
-    resolved.filter(
-      (entry): entry is readonly [string, string] => entry !== null
-    )
+    resolved
+      .filter((entry) => entry !== null)
+      .map(([key, slug]) => [key, slug] as const)
   );
 };
 
@@ -220,25 +213,23 @@ export const loadStudentApplicationDraft = async (
 
   const resolvedPosting =
     postingId === null
-      ? await client.posting.findFirst({
-          select: { id: true },
-          where: slugOrIdWhere(input.postingId),
-        })
+      ? await client.orm.public.Posting.select("id")
+          .where(slugOrIdWhere(input.postingId))
+          .first()
       : { id: postingId };
 
   if (resolvedPosting === null) {
     return Result.succeed(null);
   }
 
-  const record = await client.applicationDraft.findUnique({
-    select: draftSelect,
-    where: {
-      studentId_postingId: {
-        postingId: resolvedPosting.id,
-        studentId: input.studentId,
-      },
-    },
-  });
+  const record = await client.orm.public.ApplicationDraft.with(
+    draftFragment(client)
+  )
+    .where({
+      postingId: resolvedPosting.id,
+      studentId: input.studentId,
+    })
+    .first();
 
   return record === null ? Result.succeed(null) : toDraft(record);
 };
@@ -249,11 +240,12 @@ export const listStudentApplicationDraftsFor = async (
 ) => {
   const studentId = requireStudentId(actor);
 
-  const records = await client.applicationDraft.findMany({
-    orderBy: { updatedAt: "desc" },
-    select: draftSelect,
-    where: { studentId },
-  });
+  const records = await client.orm.public.ApplicationDraft.with(
+    draftFragment(client)
+  )
+    .where({ studentId })
+    .orderBy((x) => x.updatedAt.desc())
+    .all();
 
   return Result.all(records.map(toDraft));
 };
@@ -264,23 +256,20 @@ export const saveStudentApplicationDraftFor = async (
 ) => {
   const studentId = requireStudentId(input.actor);
 
-  await client.$queryRaw`SELECT id FROM users WHERE id = ${studentId} FOR UPDATE`;
+  await client.orm.public.User.where({ id: studentId }).forUpdate().first();
 
   const posting = await resolvePostingForDraft(client, input.postingId);
 
-  const existingApplication = await client.application.findFirst({
-    select: { id: true },
-    where: {
-      postingId: posting.id,
-      status: { in: ongoingApplicationStatuses },
-      studentId,
-    },
-  });
+  const existingApplication = await client.orm.public.Application.select("id")
+    .where({ postingId: posting.id, studentId })
+    .where((x) => x.status.in([...ongoingApplicationStatuses]))
+    .first();
 
   if (existingApplication !== null) {
-    await client.applicationDraft.deleteMany({
-      where: { postingId: posting.id, studentId },
-    });
+    await client.orm.public.ApplicationDraft.where({
+      postingId: posting.id,
+      studentId,
+    }).deleteAndCount();
 
     throw applicationConflictError("application_already_open");
   }
@@ -301,10 +290,9 @@ export const saveStudentApplicationDraftFor = async (
     studentId,
   });
 
-  const requirementRows = await client.requirement.findMany({
-    select: { slug: true },
-    where: { isCurrent: true, stage: "pre_deployment", status: "active" },
-  });
+  const requirementRows = await client.orm.public.Requirement.select("slug")
+    .where({ isCurrent: true, stage: "pre_deployment", status: "active" })
+    .all();
 
   const knownRequirementKeys = requirementRows.map((row) => row.slug);
 
@@ -318,7 +306,9 @@ export const saveStudentApplicationDraftFor = async (
   const coverNote = input.coverNote ?? "";
   const step = input.step ?? 1;
 
-  const record = await client.applicationDraft.upsert({
+  const record = await client.orm.public.ApplicationDraft.with(
+    draftFragment(client)
+  ).upsert({
     create: {
       branchId: branch?.id ?? null,
       coverNote,
@@ -329,7 +319,6 @@ export const saveStudentApplicationDraftFor = async (
       step,
       studentId,
     },
-    select: draftSelect,
     update: {
       branchId: branch?.id ?? null,
       coverNote,
@@ -338,9 +327,7 @@ export const saveStudentApplicationDraftFor = async (
       resumeFileId: resumeFile?.id ?? null,
       step,
     },
-    where: {
-      studentId_postingId: { postingId: posting.id, studentId },
-    },
+    conflictOn: ["postingId", "studentId"],
   });
 
   const decoded = toDraft(record);
@@ -359,7 +346,8 @@ export const discardStudentApplicationDraftFor = async (
   const studentId = requireStudentId(input.actor);
   const posting = await resolvePostingForDraft(client, input.postingId);
 
-  await client.applicationDraft.deleteMany({
-    where: { postingId: posting.id, studentId },
-  });
+  await client.orm.public.ApplicationDraft.where({
+    postingId: posting.id,
+    studentId,
+  }).deleteAndCount();
 };

@@ -3,86 +3,11 @@ import { createAppLayer } from "@catalyst-v2/core/layers";
 import type { AppLayerOptions, AppServices } from "@catalyst-v2/core/layers";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import {
-  Data,
-  Effect,
-  ManagedRuntime,
-  Option,
-  Predicate,
-  Schema,
-} from "effect";
+import { Data, Effect, ManagedRuntime, Option, Schema } from "effect";
 
 import { mapModuleFailure } from "@/lib/server/module-error-mapping.server";
 
 import { testDatabaseUrl } from "./env";
-
-const isTransactionCallback = <A>(
-  value: ((client: Database) => Promise<A>) | readonly Promise<A>[]
-): value is (client: Database) => Promise<A> => Predicate.isFunction(value);
-
-const isPendingBatch = <A>(
-  value: ((client: Database) => Promise<A>) | readonly Promise<A>[]
-): value is readonly Promise<A>[] => Array.isArray(value);
-
-const hasProperty = <T extends object>(
-  value: T,
-  key: PropertyKey
-): key is keyof T => key in value;
-
-const absent = undefined;
-
-const isDatabaseClient = <T>(value: T): value is T & Database =>
-  typeof value === "object" && value !== null && "$queryRaw" in value;
-
-const asDatabase = (tx: Database) => {
-  let savepointCounter = 0;
-
-  const proxy: Database = new Proxy(tx, {
-    get(target, property) {
-      if (property === "$transaction") {
-        return async <A>(
-          input: ((client: Database) => Promise<A>) | readonly Promise<A>[]
-        ) => {
-          if (isTransactionCallback(input)) {
-            savepointCounter += 1;
-            const name = `test_sp_${savepointCounter}`;
-
-            await target.$executeRawUnsafe(`SAVEPOINT ${name}`);
-
-            try {
-              const value = await input(proxy);
-
-              await target.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
-
-              return value;
-            } catch (error) {
-              await target.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
-              await target.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
-
-              throw error;
-            }
-          }
-
-          if (isPendingBatch(input)) {
-            return await Promise.all(input);
-          }
-
-          throw new TypeError(
-            "Prisma $transaction needs a callback or an array"
-          );
-        };
-      }
-
-      if (Predicate.isString(property) && hasProperty(target, property)) {
-        return target[property];
-      }
-
-      return absent;
-    },
-  });
-
-  return { db: proxy };
-};
 
 class HarnessFailure extends Data.TaggedError("HarnessFailure")<{
   readonly cause: unknown;
@@ -94,8 +19,6 @@ const asHarnessFailure = (cause: unknown) =>
     ? cause
     : new HarnessFailure({ cause, rollback: false });
 
-const transactionOptions = { maxWait: 10_000, timeout: 60_000 } as const;
-
 export interface TestSuite {
   readonly db: Database;
 
@@ -105,7 +28,7 @@ export interface TestSuite {
 const client = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
 
 export const closeTestDatabase = async () => {
-  await client.$disconnect();
+  await client.close();
 };
 
 const runWithRuntime = async (
@@ -137,25 +60,14 @@ export const withTestDatabase = async (
   const program = Effect.tryPromise({
     catch: asHarnessFailure,
     try: async () => {
-      await client.$transaction(async (tx) => {
-        if (!isDatabaseClient(tx)) {
-          throw new HarnessFailure({
-            cause: new Error("Prisma did not pass a usable transaction client"),
-            rollback: false,
-          });
-        }
-
-        await tx.$queryRaw`SELECT 1`;
-
-        const proxy = asDatabase(tx);
-
-        await runWithRuntime(proxy.db, body, options);
+      await client.transaction(async (tx) => {
+        await runWithRuntime(tx as unknown as Database, body, options);
 
         throw new HarnessFailure({
           cause: new Error("rollback"),
           rollback: true,
         });
-      }, transactionOptions);
+      });
     },
   });
 
@@ -173,21 +85,20 @@ export const withTestDatabase = async (
 };
 
 export const seedAdmin = async (db: Database) => {
-  const institution = await db.institution.create({
-    data: { name: "La Concepcion College", slug: "main" },
+  const institution = await db.orm.public.Institution.create({
+    name: "La Concepcion College",
+    slug: "main",
   });
 
-  const admin = await db.user.create({
-    data: {
-      email: "ada-admin@test.local",
-      givenName: "Ada",
-      institutionId: institution.id,
-      name: "Ada Admin",
-      role: "admin",
-      slug: "test-admin",
-      status: "active",
-      surname: "Admin",
-    },
+  const admin = await db.orm.public.User.create({
+    email: "ada-admin@test.local",
+    givenName: "Ada",
+    institutionId: institution.id,
+    name: "Ada Admin",
+    role: "admin",
+    slug: "test-admin",
+    status: "active",
+    surname: "Admin",
   });
 
   const actor: Actor = {

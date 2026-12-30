@@ -260,47 +260,41 @@ test.describe("terms", () => {
           year: 2072 + testInfo.retry * 2,
         });
 
-        const program = await db.program.findUniqueOrThrow({
-          where: { slug: "bsce" },
-        });
+        const program = await db.orm.public.Program.where({
+          slug: "bsce",
+        }).firstOrThrow();
 
-        const adviser = await db.user.findUniqueOrThrow({
-          where: { slug: "e2e-adviser" },
-        });
+        const adviser = await db.orm.public.User.where({
+          slug: "e2e-adviser",
+        }).firstOrThrow();
 
-        const admin = await db.user.findUniqueOrThrow({
-          where: { slug: "e2e-admin" },
-        });
+        const admin = await db.orm.public.User.where({
+          slug: "e2e-admin",
+        }).firstOrThrow();
 
-        await db.programCohortSettings.create({
-          data: {
-            createdById: admin.id,
-            creditCeilingHours: 500,
-            pefThresholdHours: 400,
-            programId: program.id,
-            requiredHours: 486,
-            slug: `${source.slug}-settings`,
-            termId: source.id,
-          },
+        await db.orm.public.ProgramCohortSettings.create({
+          createdById: admin.id,
+          creditCeilingHours: 500,
+          pefThresholdHours: 400,
+          programId: program.id,
+          requiredHours: 486,
+          slug: `${source.slug}-settings`,
+          termId: source.id,
         });
-        await db.section.create({
-          data: {
-            generatedName: "BSCE3Y",
-            programId: program.id,
-            sectionIdentifier: "Y",
-            slug: `${source.slug}-section`,
-            termId: source.id,
-            yearLevel: 3,
-          },
+        await db.orm.public.Section.create({
+          generatedName: "BSCE3Y",
+          programId: program.id,
+          sectionIdentifier: "Y",
+          slug: `${source.slug}-section`,
+          termId: source.id,
+          yearLevel: 3,
         });
-        await db.adviserAssignment.create({
-          data: {
-            adviserId: adviser.id,
-            assignedById: admin.id,
-            programId: program.id,
-            slug: `${source.slug}-assignment`,
-            termId: source.id,
-          },
+        await db.orm.public.AdviserAssignment.create({
+          adviserId: adviser.id,
+          assignedById: admin.id,
+          programId: program.id,
+          slug: `${source.slug}-assignment`,
+          termId: source.id,
         });
 
         return { source, target };

@@ -60,56 +60,48 @@ const seedCompany = async (
   db: Database,
   input: { institutionId: bigint; slug: string }
 ) =>
-  await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@acme.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: input.institutionId,
-      registeredName: "Rollout Company",
-      slug: input.slug,
-      source: "employer_registered",
-      status: "verified",
-    },
+  await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@acme.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: input.institutionId,
+    registeredName: "Rollout Company",
+    slug: input.slug,
+    source: "employer_registered",
+    status: "verified",
   });
 
 const seedProgramAndTerm = async (db: Database, institutionId: bigint) => {
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   return { program, section, term };
@@ -119,21 +111,20 @@ const seedStudent = async (
   db: Database,
   input: { institutionId: bigint; slug: string; studentId: string }
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: `${input.slug}@test.local`,
-      givenName: "Sofia",
-      institutionId: input.institutionId,
-      name: "Sofia Student",
-      role: "student",
-      slug: input.slug,
-      status: "active",
-      surname: "Student",
-    },
+  const user = await db.orm.public.User.create({
+    email: `${input.slug}@test.local`,
+    givenName: "Sofia",
+    institutionId: input.institutionId,
+    name: "Sofia Student",
+    role: "student",
+    slug: input.slug,
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentId, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentId,
+    userId: user.id,
   });
 
   return user;
@@ -219,22 +210,19 @@ describe("typed errors rollout through the public facades", () => {
         slug: "rollout-company",
       });
 
-      const employer = await db.user.create({
-        data: {
-          email: "employer-rollout@test.local",
-          givenName: "Evan",
-          institutionId: institution,
-          name: "Evan Employer",
-          role: "company_representative",
-          slug: "rollout-employer",
-          status: "active",
-          surname: "Company Representative",
-        },
+      const employer = await db.orm.public.User.create({
+        email: "employer-rollout@test.local",
+        givenName: "Evan",
+        institutionId: institution,
+        name: "Evan Employer",
+        role: "company_representative",
+        slug: "rollout-employer",
+        status: "active",
+        surname: "Company Representative",
       });
 
-      await db.company.update({
-        data: { employerUserId: employer.id },
-        where: { id: company.id },
+      await db.orm.public.Company.where({ id: company.id }).updateFirst({
+        employerUserId: employer.id,
       });
 
       const actor: Actor = {
@@ -264,19 +252,17 @@ describe("typed errors rollout through the public facades", () => {
         })
       );
 
-      await db.posting.create({
-        data: {
-          availableSlots: 2,
-          companyId: company.id,
-          createdById: employer.id,
-          deadline: new Date("2027-05-01"),
-          description: "A valid internship description for testing.",
-          location: "Cebu City",
-          positionTitle: "OJT Developer",
-          slug: "rollout-posting",
-          status: "published",
-          workArrangement: "onsite",
-        },
+      await db.orm.public.Posting.create({
+        availableSlots: 2,
+        companyId: company.id,
+        createdById: employer.id,
+        deadline: "2027-05-01",
+        description: "A valid internship description for testing.",
+        location: "Cebu City",
+        positionTitle: "OJT Developer",
+        slug: "rollout-posting",
+        status: "published",
+        workArrangement: "onsite",
       });
 
       await run(
@@ -414,32 +400,28 @@ describe("typed errors rollout through the public facades", () => {
         createPlacementRequest({ actor, draft })
       );
 
-      const enrollment = await db.enrollment.create({
-        data: {
-          programId: program.program.id,
-          sectionId: program.section.id,
-          slug: "rollout-request-enrollment",
-          studentId: student.id,
-          termId: program.term.id,
-          yearLevel: 3,
-        },
+      const enrollment = await db.orm.public.Enrollment.create({
+        programId: program.program.id,
+        sectionId: program.section.id,
+        slug: "rollout-request-enrollment",
+        studentId: student.id,
+        termId: program.term.id,
+        yearLevel: 3,
       });
 
-      const placement = await db.placement.create({
-        data: {
-          companyId: company.id,
-          confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
-          enrollmentId: enrollment.id,
-          officialStartDate: new Date("2026-08-17"),
-          positionTitle: "OJT Intern",
-          programId: program.program.id,
-          requiredHoursSnapshot: 300,
-          sectionId: program.section.id,
-          slug: "rollout-request-placement",
-          source: "internal",
-          status: "pending_requirements",
-          studentId: student.id,
-        },
+      const placement = await db.orm.public.Placement.create({
+        companyId: company.id,
+        confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
+        enrollmentId: enrollment.id,
+        officialStartDate: "2026-08-17",
+        positionTitle: "OJT Intern",
+        programId: program.program.id,
+        requiredHoursSnapshot: 300,
+        sectionId: program.section.id,
+        slug: "rollout-request-placement",
+        source: "internal",
+        status: "pending_requirements",
+        studentId: student.id,
       });
 
       const created = await run(createPlacementRequest({ actor, draft }));
@@ -507,13 +489,15 @@ describe("typed errors rollout through the public facades", () => {
         )
       );
 
-      const user = await db.user.findUniqueOrThrow({
-        where: { id: student.id },
-      });
+      const user = await db.orm.public.User.where({
+        id: student.id,
+      }).firstOrThrow();
 
-      const auditCount = await db.auditLog.count({
-        where: { action: "identity.role.assign" },
-      });
+      const auditCount = await db.orm.public.AuditLog.where({
+        action: "identity.role.assign",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         failureTag: failure?._tag ?? null,
@@ -559,13 +543,17 @@ describe("typed errors rollout through the public facades", () => {
         )
       );
 
-      const fileCount = await db.file.count({
-        where: { originalFilename: "rollback.pdf" },
-      });
+      const fileCount = await db.orm.public.File.where({
+        originalFilename: "rollback.pdf",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const auditCount = await db.auditLog.count({
-        where: { action: "document.library_upload" },
-      });
+      const auditCount = await db.orm.public.AuditLog.where({
+        action: "document.library_upload",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         failureTag: failure?._tag ?? null,
@@ -583,17 +571,15 @@ describe("typed errors rollout through the public facades", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { institution } = await seedInstitution(db);
 
-      const manager = await db.user.create({
-        data: {
-          email: "manager-typed@test.local",
-          givenName: "Mia",
-          institutionId: institution,
-          name: "Mia Manager",
-          role: "auditor",
-          slug: "typed-manager",
-          status: "active",
-          surname: "Manager",
-        },
+      const manager = await db.orm.public.User.create({
+        email: "manager-typed@test.local",
+        givenName: "Mia",
+        institutionId: institution,
+        name: "Mia Manager",
+        role: "auditor",
+        slug: "typed-manager",
+        status: "active",
+        surname: "Manager",
       });
 
       const managerActor: Actor = {
@@ -604,41 +590,35 @@ describe("typed errors rollout through the public facades", () => {
         userId: String(manager.id),
       };
 
-      const file = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "registration.pdf",
-          sizeBytes: 1024n,
-          slug: "typed-registration-file",
-          storageKey: "test/typed-registration.pdf",
-          uploadedById: manager.id,
-        },
+      const file = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "registration.pdf",
+        sizeBytes: 1024n,
+        slug: "typed-registration-file",
+        storageKey: "test/typed-registration.pdf",
+        uploadedById: manager.id,
       });
 
-      const company = await db.company.create({
-        data: {
-          address: "1 Typed Street",
-          contactEmail: "typed@example.com",
-          contactPhone: "+63 2 555 0109",
-          industry: "Technology",
-          institutionId: institution,
-          registeredName: "Typed Company",
-          slug: "typed-company",
-          source: "employer_registered",
-          status: "pending_verification",
-          submittedById: manager.id,
-        },
+      const company = await db.orm.public.Company.create({
+        address: "1 Typed Street",
+        contactEmail: "typed@example.com",
+        contactPhone: "+63 2 555 0109",
+        industry: "Technology",
+        institutionId: institution,
+        registeredName: "Typed Company",
+        slug: "typed-company",
+        source: "employer_registered",
+        status: "pending_verification",
+        submittedById: manager.id,
       });
 
-      await db.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType: "registration",
-          fileId: file.id,
-          slug: "typed-registration-v1",
-          status: "submitted",
-          versionNo: 1,
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: company.id,
+        documentType: "registration",
+        fileId: file.id,
+        slug: "typed-registration-v1",
+        status: "submitted",
+        versionNo: 1,
       });
 
       const invalid = await failureOf(

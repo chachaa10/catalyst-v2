@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, DatabaseClient } from "@catalyst-v2/db";
+import type { ResultType } from "@prisma/orm-postgres/components/runtime";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import {
   placementNotFoundError,
   placementValidationError,
@@ -24,7 +25,6 @@ import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Result, Schema } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
@@ -41,19 +41,23 @@ import {
 
 const templateRecordSchema = Schema.Struct({
   createdAt: Schema.Date,
-  file: Schema.Struct({
-    mimeType: Schema.String,
-    originalFilename: Schema.String,
-    scanStatus: Schema.Literals(["pending", "clean", "infected"]),
-    sizeBytes: Schema.BigInt,
-    slug: Schema.String,
-    storageKey: Schema.String,
-  }),
-  requirement: Schema.Struct({
-    instructions: Schema.NullOr(Schema.String),
-    scopeSectionId: Schema.NullOr(Schema.BigInt),
-    slug: Schema.String,
-  }),
+  file: Schema.NullOr(
+    Schema.Struct({
+      mimeType: Schema.String,
+      originalFilename: Schema.String,
+      scanStatus: Schema.Literals(["pending", "clean", "infected"]),
+      sizeBytes: Schema.BigInt,
+      slug: Schema.String,
+      storageKey: Schema.String,
+    })
+  ),
+  requirement: Schema.NullOr(
+    Schema.Struct({
+      instructions: Schema.NullOr(Schema.String),
+      scopeSectionId: Schema.NullOr(Schema.BigInt),
+      slug: Schema.String,
+    })
+  ),
   requirementId: Schema.BigInt,
   slug: Schema.String,
   variant: Schema.NullOr(Schema.String),
@@ -70,10 +74,15 @@ type PublishInput = Parameters<
 
 type TransactionClient = DatabaseClient;
 
-type Client = Pick<
-  Database,
-  "adviserAssignment" | "enrollment" | "file" | "section"
->;
+type Client = DatabaseClient;
+
+const requireRelation = <T>(value: T | null): T => {
+  if (value === null) {
+    throw failWith(notFoundError("template"));
+  }
+
+  return value;
+};
 
 const failWith = (failure: PlacementError) => failure;
 
@@ -165,38 +174,40 @@ interface ResolvedSection {
   yearLevel: number;
 }
 
-const sectionSelect = {
-  id: true,
-  programId: true,
-  slug: true,
-  termId: true,
-  yearLevel: true,
-} as const;
+const sectionQuery = (client: DatabaseClient) =>
+  client.orm.public.Section.select(
+    "id",
+    "programId",
+    "slug",
+    "termId",
+    "yearLevel"
+  );
 
 const resolveSection = async (
   client: Client | TransactionClient,
   sectionCourseId: string
 ) => {
-  const assignment = await client.adviserAssignment.findFirst({
-    select: {
-      adviserId: true,
-      section: { select: sectionSelect },
-      sectionId: true,
-    },
-    where: { slug: sectionCourseId, status: "active" },
-  });
+  const assignment = await client.orm.public.AdviserAssignment
+    .select("adviserId", "sectionId")
+    .where({ slug: sectionCourseId, status: "active" })
+    .include("section", (section) =>
+      section.select("id", "programId", "slug", "termId", "yearLevel")
+    )
+    .first();
 
   if (assignment !== null && assignment.sectionId !== null) {
     return Result.map(
-      decodeRowResult(assignmentResolvedSectionLookupSchema, assignment),
+      decodeRowResult(assignmentResolvedSectionLookupSchema, {
+        ...assignment,
+        section: requireRelation(assignment.section),
+      }),
       (decoded) => decoded.section
     );
   }
 
-  const section = await client.section.findFirst({
-    select: sectionSelect,
-    where: { slug: sectionCourseId },
-  });
+  const section = await sectionQuery(client)
+    .where({ slug: sectionCourseId })
+    .first();
 
   return section === null
     ? Result.succeed<ResolvedSection | null>(null)
@@ -218,30 +229,26 @@ const resolveSectionIds = async (
   ]);
 };
 
-const templateSelect = {
-  createdAt: true,
-  file: {
-    select: {
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      storageKey: true,
-    },
-  },
-  requirement: {
-    select: { instructions: true, scopeSectionId: true, slug: true },
-  },
-  requirementId: true,
-  slug: true,
-  variant: true,
-  versionNo: true,
-} as const;
+const templateQuery = (client: DatabaseClient) =>
+  client.orm.public.RequirementTemplate
+    .select("createdAt", "requirementId", "slug", "variant", "versionNo")
+    .include("file", (file) =>
+      file.select(
+        "mimeType",
+        "originalFilename",
+        "scanStatus",
+        "sizeBytes",
+        "slug",
+        "storageKey"
+      )
+    )
+    .include("requirement", (requirement) =>
+      requirement.select("instructions", "scopeSectionId", "slug")
+    );
 
-type TemplateRecord = Prisma.RequirementTemplateGetPayload<{
-  select: typeof templateSelect;
-}>;
+type TemplateRecord = ResultType<ReturnType<typeof templateQuery>>;
+
+type DecodedTemplate = Schema.Schema.Type<typeof templateRecordSchema>;
 
 const toRow = (
   recordInput: TemplateRecord,
@@ -251,34 +258,68 @@ const toRow = (
     recordInput.variant
   )
 ) =>
-  Result.map(decodeRowResult(templateRecordSchema, recordInput), (record) => ({
+  Result.map(decodeRowResult(templateRecordSchema, recordInput), (record) => {
+    const file = requireRelation(record.file);
+    const requirement = requireRelation(record.requirement);
+
+    return {
+      document: {
+        documentId: file.slug,
+        fileName: file.originalFilename,
+        sizeBytes: Number(file.sizeBytes),
+      },
+      instructions: requirement.instructions ?? "",
+      kind,
+      publishedAt: record.createdAt.toISOString(),
+      variant,
+      version: record.versionNo,
+    };
+  });
+
+const toRowFromDecoded = (
+  record: DecodedTemplate,
+  kind: OjtTemplateKind,
+  variant: OjtTemplateVariant | null
+) => {
+  const file = requireRelation(record.file);
+  const requirement = requireRelation(record.requirement);
+
+  return Result.succeed({
     document: {
-      documentId: record.file.slug,
-      fileName: record.file.originalFilename,
-      sizeBytes: Number(record.file.sizeBytes),
+      documentId: file.slug,
+      fileName: file.originalFilename,
+      sizeBytes: Number(file.sizeBytes),
     },
-    instructions: record.requirement.instructions ?? "",
+    instructions: requirement.instructions ?? "",
     kind,
     publishedAt: record.createdAt.toISOString(),
     variant,
     version: record.versionNo,
-  }));
+  });
+};
 
 const toFile = (recordInput: TemplateRecord, kind: OjtTemplateKind) =>
-  Result.flatMap(decodeRowResult(templateRecordSchema, recordInput), (record) =>
-    Result.map(toRow(record, kind), (row) => ({
+  Result.flatMap(decodeRowResult(templateRecordSchema, recordInput), (record) => {
+    const file = requireRelation(record.file);
+
+    return Result.map(toRow(recordInput, kind), (row) => ({
       ...row,
-      declaredType: record.file.mimeType,
-      documentId: record.file.slug,
-      scanStatus: scanStatusToDomain(record.file.scanStatus),
-      storageKey: record.file.storageKey,
-    }))
-  );
+      declaredType: file.mimeType,
+      documentId: file.slug,
+      scanStatus: scanStatusToDomain(file.scanStatus),
+      storageKey: file.storageKey,
+    }));
+  });
 
-const preferTemplate = (candidate: TemplateRecord, current: TemplateRecord) => {
-  const scoped = candidate.requirement.scopeSectionId !== null;
+const preferTemplate = (
+  candidate: DecodedTemplate,
+  current: DecodedTemplate
+) => {
+  const scoped = requireRelation(candidate.requirement).scopeSectionId !== null;
 
-  if (scoped !== (current.requirement.scopeSectionId !== null)) {
+  if (
+    scoped !== (requireRelation(current.requirement).scopeSectionId !== null)
+  ) {
     return scoped;
   }
 
@@ -290,20 +331,29 @@ const preferTemplate = (candidate: TemplateRecord, current: TemplateRecord) => {
 const latestTemplates = (recordsInput: TemplateRecord[]) =>
   Result.map(
     Result.all(
-      recordsInput.map((row) => decodeRowResult(templateRecordSchema, row))
+      recordsInput.map((row) =>
+        Result.all({
+          decoded: decodeRowResult(templateRecordSchema, row),
+          raw: Result.succeed(row),
+        })
+      )
     ),
-    (records) => {
+    (entries) => {
+      const records = entries.map((entry) => entry.decoded);
       const latest = new Map<
         string,
         {
           kind: OjtTemplateKind;
-          record: TemplateRecord;
+          record: DecodedTemplate;
+          raw: TemplateRecord;
           variant: OjtTemplateVariant | null;
         }
       >();
 
       for (const record of records) {
-        const kind = kindForRequirementSlug(record.requirement.slug);
+        const kind = kindForRequirementSlug(
+          requireRelation(record.requirement).slug
+        );
 
         if (kind === null) {
           continue;
@@ -317,7 +367,17 @@ const latestTemplates = (recordsInput: TemplateRecord[]) =>
           current === undefined ||
           record.versionNo > current.record.versionNo
         ) {
-          latest.set(key, { kind, record, variant });
+          const raw = entries.find(
+            (entry) =>
+              entry.decoded.requirementId === record.requirementId &&
+              entry.decoded.versionNo === record.versionNo
+          )?.raw;
+
+          if (raw === undefined) {
+            continue;
+          }
+
+          latest.set(key, { kind, record, variant, raw });
         }
       }
 
@@ -339,27 +399,6 @@ const latestTemplates = (recordsInput: TemplateRecord[]) =>
     }
   );
 
-const templateScopeWhere = (sectionIds: bigint[]) =>
-  sectionIds.length === 0
-    ? { scopeSectionId: null }
-    : {
-        OR: [{ scopeSectionId: { in: sectionIds } }, { scopeSectionId: null }],
-      };
-
-const templatesWhere: (
-  sectionIds: bigint[]
-) => Prisma.RequirementTemplateWhereInput = (sectionIds) => ({
-  requirement: {
-    AND: [
-      templateScopeWhere(sectionIds),
-      {
-        OR: baseSlugs.map((slug) => ({ slug: { startsWith: slug } })),
-      },
-      { status: "active" },
-    ],
-  },
-});
-
 const requirePublishable = async (
   client: TransactionClient,
   input: PublishInput
@@ -370,19 +409,18 @@ const requirePublishable = async (
     throw failWith(notFoundError("section_course"));
   }
 
-  const assignment = await client.adviserAssignment.findFirst({
-    select: {
-      adviserId: true,
-      section: { select: sectionSelect },
-      sectionId: true,
-    },
-    where: { slug: input.sectionCourseId, status: "active" },
-  });
+  const assignment = await client.orm.public.AdviserAssignment
+    .select("adviserId", "sectionId")
+    .where({ slug: input.sectionCourseId, status: "active" })
+    .include("section", (section) =>
+      section.select("id", "programId", "slug", "termId", "yearLevel")
+    )
+    .first();
 
   if (assignment !== null && assignment.sectionId !== null) {
     const decodedResult = decodeRowResult(
       assignmentResolvedSectionLookupSchema,
-      assignment
+      { ...assignment, section: requireRelation(assignment.section) }
     );
 
     if (Result.isFailure(decodedResult)) {
@@ -398,10 +436,9 @@ const requirePublishable = async (
     return Result.succeed(decoded.section);
   }
 
-  const sectionRow = await client.section.findFirst({
-    select: sectionSelect,
-    where: { slug: input.sectionCourseId },
-  });
+  const sectionRow = await sectionQuery(client)
+    .where({ slug: input.sectionCourseId })
+    .first();
 
   if (sectionRow === null) {
     throw failWith(notFoundError("section_course"));
@@ -415,10 +452,10 @@ const requirePublishable = async (
 
   const section = sectionResult.success;
 
-  const owned = await client.adviserAssignment.findFirst({
-    select: { id: true },
-    where: { adviserId: actorId, sectionId: section.id, status: "active" },
-  });
+  const owned = await client.orm.public.AdviserAssignment
+    .select("id")
+    .where({ adviserId: actorId, sectionId: section.id, status: "active" })
+    .first();
 
   if (owned === null) {
     throw failWith(notFoundError("section_course"));
@@ -435,16 +472,18 @@ const requirementFor = async (
 ) => {
   const definition = kindRequirements[input.kind];
 
-  const existing = await tx.requirement.findFirst({
-    orderBy: [{ isCurrent: "desc" }, { versionNo: "desc" }],
-    select: { id: true, slug: true, versionNo: true },
-    where: {
-      isCurrent: true,
-      scopeSectionId: section.id,
-      slug: { startsWith: definition.slug },
-      status: "active",
-    },
-  });
+  const existing = await tx.orm.public.Requirement
+    .select("id", "slug", "versionNo")
+    .orderBy((r) => r.versionNo.desc())
+    .where((r) =>
+      and(
+        r.isCurrent.eq(true),
+        r.scopeSectionId.eq(section.id),
+        r.slug.like(`${definition.slug}%`),
+        r.status.eq("active")
+      )
+    )
+    .first();
 
   if (existing !== null) {
     const decodedResult = decodeRowResult(
@@ -458,16 +497,16 @@ const requirementFor = async (
 
     const decoded = decodedResult.success;
 
-    await tx.requirement.update({
-      data: { instructions: input.instructions },
-      where: { id: decoded.id },
-    });
+    await tx.orm.public.Requirement
+      .where({ id: decoded.id })
+      .updateFirst({ instructions: input.instructions });
 
     return Result.succeed(decoded);
   }
 
-  const created = await tx.requirement.create({
-    data: {
+  const created = await tx.orm.public.Requirement
+    .select("id", "slug", "versionNo")
+    .create({
       createdById: actorId,
       instructions: input.instructions,
       name: definition.name,
@@ -478,9 +517,7 @@ const requirementFor = async (
       slug: `${definition.slug}-${section.slug}`,
       stage: definition.stage,
       status: "active",
-    },
-    select: { id: true, slug: true, versionNo: true },
-  });
+    });
 
   return decodeRowResult(templateRequirementRowSchema, created);
 };
@@ -503,17 +540,23 @@ const findCurrentTemplateFor = async (
   const definition = kindRequirements[input.kind];
   const requestedVariant = normalizedTemplateVariant(input.kind, input.variant);
 
-  const records = await db.requirementTemplate.findMany({
-    orderBy: { versionNo: "desc" },
-    select: templateSelect,
-    where: {
-      requirement: {
-        ...templateScopeWhere(sectionIds),
-        slug: { startsWith: definition.slug },
-        status: "active",
-      },
-    },
-  });
+  const records = await templateQuery(db)
+    .orderBy((row) => row.versionNo.desc())
+    .where((row) =>
+      row.requirement.some((requirement) =>
+        and(
+          sectionIds.length === 0
+            ? requirement.scopeSectionId.eq(null)
+            : or(
+                requirement.scopeSectionId.in(sectionIds),
+                requirement.scopeSectionId.eq(null)
+              ),
+          requirement.slug.like(`${definition.slug}%`),
+          requirement.status.eq("active")
+        )
+      )
+    )
+    .all();
 
   return Result.flatMap(latestTemplates(records), (latest) => {
     const match = latest.find(
@@ -524,7 +567,7 @@ const findCurrentTemplateFor = async (
       ? Result.succeed<Result.Result.Success<ReturnType<typeof toFile>> | null>(
           null
         )
-      : toFile(match.record, match.kind);
+      : toFile(match.raw, match.kind);
   });
 };
 
@@ -540,16 +583,28 @@ const listCurrentTemplatesFor = async (
 
   const sectionIds = sectionIdsResult.success;
 
-  const records = await db.requirementTemplate.findMany({
-    orderBy: [{ requirementId: "asc" }, { versionNo: "desc" }],
-    select: templateSelect,
-    where: templatesWhere(sectionIds),
-  });
+  const records = await templateQuery(db)
+    .orderBy([(row) => row.requirementId.asc(), (row) => row.versionNo.desc()])
+    .where((row) =>
+      row.requirement.some((requirement) =>
+        and(
+          sectionIds.length === 0
+            ? requirement.scopeSectionId.eq(null)
+            : or(
+                requirement.scopeSectionId.in(sectionIds),
+                requirement.scopeSectionId.eq(null)
+              ),
+          or(...baseSlugs.map((slug) => requirement.slug.like(`${slug}%`))),
+          requirement.status.eq("active")
+        )
+      )
+    )
+    .all();
 
   return Result.flatMap(latestTemplates(records), (latest) =>
     Result.map(
       Result.all(
-        latest.map(({ kind, record, variant }) => toRow(record, kind, variant))
+        latest.map(({ kind, raw, variant }) => toRow(raw, kind, variant))
       ),
       (rows) =>
         rows.toSorted((left, right) => {
@@ -580,10 +635,10 @@ const publishTemplateTx = async (
     throw failWith(notFoundError("section_course"));
   }
 
-  const fileRow = await tx.file.findFirst({
-    select: { id: true, scanStatus: true },
-    where: { slug: input.documentId },
-  });
+  const fileRow = await tx.orm.public.File
+    .select("id", "scanStatus")
+    .where({ slug: input.documentId })
+    .first();
 
   if (fileRow === null) {
     throw failWith(validationError("template_file_choose_again"));
@@ -625,11 +680,11 @@ const publishTemplateTx = async (
 
   const requirement = requirementResult.success;
 
-  const currentRow = await tx.requirementTemplate.findFirst({
-    orderBy: { versionNo: "desc" },
-    select: { versionNo: true },
-    where: { requirementId: requirement.id },
-  });
+  const currentRow = await tx.orm.public.RequirementTemplate
+    .select("versionNo")
+    .orderBy((row) => row.versionNo.desc())
+    .where({ requirementId: requirement.id })
+    .first();
 
   const currentResult =
     currentRow === null
@@ -642,27 +697,24 @@ const publishTemplateTx = async (
 
   const current = currentResult.success;
 
-  const createdRow = await tx.requirementTemplate.create({
-    data: {
-      fileId: file.id,
-      requirementId: requirement.id,
-      slug: randomUUID(),
-      uploadedById: actorId,
-      variant,
-      versionNo: nextTemplateVersion(current?.versionNo ?? null),
-    },
-    select: templateSelect,
+  const createdRow = await templateQuery(tx).create({
+    fileId: file.id,
+    requirementId: requirement.id,
+    slug: randomUUID(),
+    uploadedById: actorId,
+    variant,
+    versionNo: nextTemplateVersion(current?.versionNo ?? null),
   });
 
-  const createdResult = decodeRowResult(templateRecordSchema, createdRow);
+  const created = decodeRowResult(templateRecordSchema, createdRow);
 
-  if (Result.isFailure(createdResult)) {
-    return Result.fail(createdResult.failure);
+  if (Result.isFailure(created)) {
+    return Result.fail(created.failure);
   }
 
-  const created = createdResult.success;
+  const record = created.success;
 
-  return Result.map(toRow(created, input.kind, variant), (template) =>
+  return Result.map(toRowFromDecoded(record, input.kind, variant), (template) =>
     toPlacementWriteOutcome(template, {
       audits: [
         {
@@ -674,10 +726,10 @@ const publishTemplateTx = async (
             kind: input.kind,
             previousVersion: current?.versionNo ?? null,
             variant,
-            version: created.versionNo,
+            version: record.versionNo,
           },
           outcome: "done",
-          targetId: created.slug,
+          targetId: record.slug,
           targetType: "requirement_template",
         },
       ],
@@ -688,11 +740,17 @@ const publishTemplateTx = async (
 };
 
 const adviserSectionCourseIdsFor = async (db: Database, userId: bigint) => {
-  const rows = await db.adviserAssignment.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { slug: true },
-    where: { adviserId: userId, sectionId: { not: null }, status: "active" },
-  });
+  const rows = await db.orm.public.AdviserAssignment
+    .select("slug")
+    .orderBy((row) => row.createdAt.asc())
+    .where((row) =>
+      and(
+        row.adviserId.eq(userId),
+        row.sectionId.isNotNull(),
+        row.status.eq("active")
+      )
+    )
+    .all();
 
   return Result.map(
     Result.all(rows.map((row) => decodeRowResult(slugRowSchema, row))),
@@ -731,10 +789,17 @@ const enrollmentCourseId = (
   );
 
 const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
-  const enrollments = await db.enrollment.findMany({
-    select: { section: { select: { slug: true } }, sectionId: true },
-    where: { sectionId: { not: null }, status: "enrolled", studentId: userId },
-  });
+  const enrollments = await db.orm.public.Enrollment
+    .select("sectionId")
+    .where((row) =>
+      and(
+        row.sectionId.isNotNull(),
+        row.status.eq("enrolled"),
+        row.studentId.eq(userId)
+      )
+    )
+    .include("section", (section) => section.select("slug"))
+    .all();
 
   const sectionIds = [
     ...new Set(
@@ -747,11 +812,13 @@ const studentSectionCourseIdsFor = async (db: Database, userId: bigint) => {
   const assignmentRows =
     sectionIds.length === 0
       ? []
-      : await db.adviserAssignment.findMany({
-          orderBy: { createdAt: "asc" },
-          select: { sectionId: true, slug: true },
-          where: { sectionId: { in: sectionIds }, status: "active" },
-        });
+      : await db.orm.public.AdviserAssignment
+          .select("sectionId", "slug")
+          .orderBy((row) => row.createdAt.asc())
+          .where((row) =>
+            and(row.sectionId.in(sectionIds), row.status.eq("active"))
+          )
+          .all();
 
   const assignmentsResult = Result.all(
     assignmentRows.map((row) =>

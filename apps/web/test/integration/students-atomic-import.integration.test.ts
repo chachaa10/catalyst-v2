@@ -60,17 +60,15 @@ const row = (input: {
 const setup = async (suite: TestSuite) => {
   const { actor, institutionId } = await seedAdmin(suite.db);
 
-  const adviser = await suite.db.user.create({
-    data: {
-      email: "ada-import-adviser@test.local",
-      givenName: "Ada",
-      institutionId: BigInt(institutionId),
-      name: "Ada Import Adviser",
-      role: "adviser",
-      slug: "test-import-adviser",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviser = await suite.db.orm.public.User.create({
+    email: "ada-import-adviser@test.local",
+    givenName: "Ada",
+    institutionId: BigInt(institutionId),
+    name: "Ada Import Adviser",
+    role: "adviser",
+    slug: "test-import-adviser",
+    status: "active",
+    surname: "Adviser",
   });
 
   const term = await suite.run(
@@ -148,11 +146,21 @@ const createTermSection = async (
 
 const totals = async (suite: TestSuite) => {
   const [users, sections, enrollments, jobs, audits] = await Promise.all([
-    suite.db.user.count({ where: { role: "student" } }),
-    suite.db.section.count(),
-    suite.db.enrollment.count(),
-    suite.db.job.count(),
-    suite.db.auditLog.count(),
+    suite.db.orm.public.User.where({ role: "student" })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total),
+    suite.db.orm.public.Section.aggregate((a) => ({ total: a.count() })).then(
+      (r) => r.total
+    ),
+    suite.db.orm.public.Enrollment.aggregate((a) => ({
+      total: a.count(),
+    })).then((r) => r.total),
+    suite.db.orm.public.Job.aggregate((a) => ({ total: a.count() })).then(
+      (r) => r.total
+    ),
+    suite.db.orm.public.AuditLog.aggregate((a) => ({ total: a.count() })).then(
+      (r) => r.total
+    ),
   ]);
 
   return { audits, enrollments, jobs, sections, users };
@@ -569,13 +577,13 @@ describe("3.2 atomic enrollment imports", () => {
         })
       );
 
-      const createdSection = await suite.db.section.findFirstOrThrow({
-        where: { generatedName: "BSIS4B" },
-      });
+      const createdSection = await suite.db.orm.public.Section.where({
+        generatedName: "BSIS4B",
+      }).firstOrThrow();
 
-      const createdJob = await suite.db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const createdJob = await suite.db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       expect({
         committed: committed.committed,
@@ -611,7 +619,7 @@ describe("3.2 atomic enrollment imports", () => {
 
       expect(delivery).toBe("failed");
       await expect(
-        suite.db.job.findUnique({ where: { id: createdJob.id } })
+        suite.db.orm.public.Job.where({ id: createdJob.id }).first()
       ).resolves.toMatchObject({ status: "failed" });
       await expect(totals(suite)).resolves.toStrictEqual({
         ...before,
@@ -849,40 +857,36 @@ describe("3.2 atomic enrollment imports", () => {
         )
       );
 
-      const studentRow = await suite.db.user.findFirstOrThrow({
-        where: { slug: created.id },
+      const studentRow = await suite.db.orm.public.User.where({
+        slug: created.id,
+      }).firstOrThrow();
+
+      const programRow = await suite.db.orm.public.Program.where({
+        slug: program.id,
+      }).firstOrThrow();
+
+      const company = await suite.db.orm.public.Company.create({
+        address: "1 Campus Road",
+        contactEmail: "office@test.local",
+        contactPhone: "09170000000",
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Test Partner",
+        slug: "test-partner",
+        source: "employer_registered",
+        status: "verified",
       });
 
-      const programRow = await suite.db.program.findFirstOrThrow({
-        where: { slug: program.id },
-      });
-
-      const company = await suite.db.company.create({
-        data: {
-          address: "1 Campus Road",
-          contactEmail: "office@test.local",
-          contactPhone: "09170000000",
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Test Partner",
-          slug: "test-partner",
-          source: "employer_registered",
-          status: "verified",
-        },
-      });
-
-      await suite.db.placement.create({
-        data: {
-          company: { connect: { id: company.id } },
-          carryOverMinutes: 486 * 60,
-          program: { connect: { id: programRow.id } },
-          positionTitle: "OJT",
-          requiredHoursSnapshot: 486,
-          slug: "test-completed-placement",
-          source: "internal",
-          status: "pending_completion_review",
-          student: { connect: { id: studentRow.id } },
-        },
+      await suite.db.orm.public.Placement.create({
+        company: { connect: { id: company.id } },
+        carryOverMinutes: 486 * 60,
+        program: { connect: { id: programRow.id } },
+        positionTitle: "OJT",
+        requiredHoursSnapshot: 486,
+        slug: "test-completed-placement",
+        source: "internal",
+        status: "pending_completion_review",
+        student: { connect: { id: studentRow.id } },
       });
 
       const decision = {
@@ -896,13 +900,12 @@ describe("3.2 atomic enrollment imports", () => {
         Effect.flip(saveStudent({ ...decision, graduationDate: "2026-06-30" }))
       );
 
-      await suite.db.placement.update({
-        where: { slug: "test-completed-placement" },
-        data: {
-          status: "completed",
-          officialCompletionDate: new Date("2026-04-01"),
-          completedAt: new Date("2026-04-12"),
-        },
+      await suite.db.orm.public.Placement.where({
+        slug: "test-completed-placement",
+      }).updateFirst({
+        status: "completed",
+        officialCompletionDate: "2026-04-01",
+        completedAt: new Date("2026-04-12"),
       });
 
       const invalidDates = await suite.run(
@@ -955,9 +958,9 @@ describe("3.2 atomic enrollment imports", () => {
       );
 
       const current = async () =>
-        await suite.db.enrollment.findFirstOrThrow({
-          where: { studentId: studentRow.id },
-        });
+        await suite.db.orm.public.Enrollment.where({
+          studentId: studentRow.id,
+        }).firstOrThrow();
 
       const unchanged = await current();
       expect({
@@ -1010,9 +1013,9 @@ describe("3.2 atomic enrollment imports", () => {
         })
       );
 
-      const enrollment = await suite.db.enrollment.findFirstOrThrow({
-        where: { studentId: studentRow.id },
-      });
+      const enrollment = await suite.db.orm.public.Enrollment.where({
+        studentId: studentRow.id,
+      }).firstOrThrow();
 
       const corrected = await suite.run(
         saveStudent({
@@ -1023,14 +1026,13 @@ describe("3.2 atomic enrollment imports", () => {
         })
       );
 
-      const audit = await suite.db.auditLog.findFirst({
-        where: { action: "student.section_correction" },
-      });
+      const audit = await suite.db.orm.public.AuditLog.where({
+        action: "student.section_correction",
+      }).first();
 
-      await suite.db.program.update({
-        where: { id: programRow.id },
-        data: { requiredHoursDefault: 0 },
-      });
+      await suite.db.orm.public.Program.where({
+        id: programRow.id,
+      }).updateFirst({ requiredHoursDefault: 0 });
 
       const exempt = await suite.run(
         saveStudent({

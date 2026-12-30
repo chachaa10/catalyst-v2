@@ -84,17 +84,17 @@ export const seedAuthRolesFixture = async (
   const url = guardE2eDatabase(databaseUrl);
   const db = createPrismaClient({ DATABASE_URL: url });
 
-  const institution = await db.institution.findUniqueOrThrow({
-    where: { slug: "main" },
-  });
+  const institution = await db.orm.public.Institution.where({
+    slug: "main",
+  }).firstOrThrow();
 
-  const termsPolicy = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: "e2e-terms-and-conditions-v1" },
-  });
+  const termsPolicy = await db.orm.public.PolicyDocument.where({
+    slug: "e2e-terms-and-conditions-v1",
+  }).firstOrThrow();
 
-  const privacyPolicy = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: "e2e-data-privacy-notice-v1" },
-  });
+  const privacyPolicy = await db.orm.public.PolicyDocument.where({
+    slug: "e2e-data-privacy-notice-v1",
+  }).firstOrThrow();
 
   const users = await Promise.all(
     roleUsers.map(async (entry) => {
@@ -105,7 +105,7 @@ export const seedAuthRolesFixture = async (
 
       const fields = {
         archivedAt: null,
-        birthday: new Date("2003-04-05"),
+        birthday: "2003-04-05",
         gender: "Female",
         phoneNumber: "09171234567",
         banned: false,
@@ -121,21 +121,15 @@ export const seedAuthRolesFixture = async (
         termsPolicyId: termsPolicy.id,
       };
 
-      const user = await db.user.upsert({
-        where: { slug: entry.slug },
+      const user = await db.orm.public.User.upsert({
         create: { slug: entry.slug, ...fields },
         update: fields,
+        conflictOn: ["slug"],
       });
 
       const passwordHash = await hashPassword(entry.password);
 
-      await db.account.upsert({
-        where: {
-          providerId_accountId: {
-            accountId: String(user.id),
-            providerId: "credential",
-          },
-        },
+      await db.orm.public.Account.upsert({
         create: {
           accountId: String(user.id),
           password: passwordHash,
@@ -143,29 +137,24 @@ export const seedAuthRolesFixture = async (
           userId: user.id,
         },
         update: { password: passwordHash },
+        conflictOn: ["providerId", "accountId"],
       });
 
-      await db.policyAcceptance.upsert({
-        where: {
-          userId_termsPolicyId_privacyPolicyId: {
-            privacyPolicyId: privacyPolicy.id,
-            termsPolicyId: termsPolicy.id,
-            userId: user.id,
-          },
-        },
+      await db.orm.public.PolicyAcceptance.upsert({
         create: {
           privacyPolicyId: privacyPolicy.id,
           termsPolicyId: termsPolicy.id,
           userId: user.id,
         },
         update: {},
+        conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
       });
 
       return { ...entry, displayName: name, id: user.id };
     })
   );
 
-  await db.$disconnect();
+  await db.close();
 
   return { institution, privacyPolicy, termsPolicy, users };
 };

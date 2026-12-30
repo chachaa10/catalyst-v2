@@ -101,16 +101,13 @@ const devLoginData = async () => {
     return null;
   }
 
-  const users = await db.user.findMany({
-    select: { email: true, name: true, role: true, slug: true },
-    where: {
-      archivedAt: null,
-      slug: { in: DEV_ACCOUNT_ORDER.map((entry) => entry.slug) },
-      status: "active",
-    },
-  });
+  const users = await db.orm.public.User
+    .select("email", "name", "role", "slug")
+    .where({ archivedAt: null, status: "active" })
+    .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
+    .all();
 
-  const usersBySlug = new Map(users.map((user) => [user.slug, user]));
+  const usersBySlug = new Map(users.map((user) => [String(user.slug), user]));
 
   const accounts = DEV_ACCOUNT_ORDER.flatMap((entry) => {
     const user = usersBySlug.get(entry.slug);
@@ -164,13 +161,11 @@ const twoFactorChallengeOf = (headers: Headers) => {
 };
 
 const devEmailOtpForChallenge = async (challenge: string) => {
-  const row = await db.verification.findFirst({
-    select: { value: true },
-    where: {
-      expiresAt: { gt: new Date() },
-      identifier: `2fa-otp-${challenge}`,
-    },
-  });
+  const row = await db.orm.public.Verification
+    .select("value")
+    .where({ identifier: `2fa-otp-${challenge}` })
+    .where((entry) => entry.expiresAt.gt(new Date()))
+    .first();
 
   const code = row?.value.split(":")[0] ?? "";
 
@@ -178,10 +173,10 @@ const devEmailOtpForChallenge = async (challenge: string) => {
 };
 
 const ensureDevAdminTotp = async (userId: bigint) => {
-  const existing = await db.twoFactor.findFirst({
-    select: { id: true, secret: true },
-    where: { userId, verified: true },
-  });
+  const existing = await db.orm.public.TwoFactor
+    .select("id", "secret")
+    .where({ userId, verified: true })
+    .first();
 
   if (existing !== null) {
     const decrypted = await settle(
@@ -193,10 +188,9 @@ const ensureDevAdminTotp = async (userId: bigint) => {
     );
 
     if (decrypted.ok && decrypted.value.length > 0) {
-      await db.user.update({
-        data: { twoFactorEnabled: true },
-        where: { id: userId },
-      });
+      await db.orm.public.User
+        .where({ id: userId })
+        .updateFirst({ twoFactorEnabled: true });
 
       return decrypted.value;
     }
@@ -218,33 +212,29 @@ const ensureDevAdminTotp = async (userId: bigint) => {
   }
 
   if (existing === null) {
-    await db.twoFactor.create({
-      data: {
-        backupCodes: encrypted.value.backupCodes,
-        failedVerificationCount: 0,
-        lockedUntil: null,
-        secret: encrypted.value.secret,
-        userId,
-        verified: true,
-      },
+    await db.orm.public.TwoFactor.create({
+      backupCodes: encrypted.value.backupCodes,
+      failedVerificationCount: 0,
+      lockedUntil: null,
+      secret: encrypted.value.secret,
+      userId,
+      verified: true,
     });
   } else {
-    await db.twoFactor.update({
-      data: {
+    await db.orm.public.TwoFactor
+      .where({ id: existing.id })
+      .updateFirst({
         backupCodes: encrypted.value.backupCodes,
         failedVerificationCount: 0,
         lockedUntil: null,
         secret: encrypted.value.secret,
         verified: true,
-      },
-      where: { id: existing.id },
-    });
+      });
   }
 
-  await db.user.update({
-    data: { twoFactorEnabled: true },
-    where: { id: userId },
-  });
+  await db.orm.public.User
+    .where({ id: userId })
+    .updateFirst({ twoFactorEnabled: true });
 
   return DEV_ADMIN_TOTP_SECRET;
 };
@@ -405,10 +395,10 @@ const redirectToMfaChallenge = async (input: {
 }) => {
   const target = await settle(
     async () =>
-      await db.user.findUnique({
-        select: { role: true },
-        where: { email: input.loginEmail.toLowerCase() },
-      })
+      await db.orm.public.User
+        .select("role")
+        .where({ email: input.loginEmail.toLowerCase() })
+        .first()
   );
 
   if (!target.ok || target.value === null) {
@@ -449,10 +439,10 @@ const completeAdminEnrollment = async (input: {
 }) => {
   const existing = await settle(
     async () =>
-      await db.twoFactor.findFirst({
-        select: { id: true },
-        where: { userId: BigInt(input.userId), verified: true },
-      })
+      await db.orm.public.TwoFactor
+        .select("id")
+        .where({ userId: BigInt(input.userId), verified: true })
+        .first()
   );
 
   if (!existing.ok || existing.value !== null) {
@@ -719,10 +709,10 @@ export const actions = {
 
     const loadedTarget = await settle(
       async () =>
-        await db.user.findUnique({
-          select: { email: true, id: true, role: true },
-          where: { slug },
-        })
+        await db.orm.public.User
+          .select("email", "id", "role")
+          .where({ slug })
+          .first()
     );
 
     if (!loadedTarget.ok || loadedTarget.value === null) {

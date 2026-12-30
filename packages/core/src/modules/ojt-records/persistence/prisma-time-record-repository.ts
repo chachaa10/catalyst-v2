@@ -1,7 +1,16 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
+import type { Database, DatabaseClient as PrismaDatabaseClient } from "@catalyst-v2/db";
+import type {
+  Collection,
+  CollectionRowOf,
+  DefaultCollectionTypeState,
+  HasRow,
+  HasTypeState,
+} from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import type { ResultType } from "@prisma/orm-postgres/components/runtime";
+import type { PostgresClient } from "@prisma/orm-postgres/runtime";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   ojtRecordsConflictError,
@@ -42,7 +51,6 @@ import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { Effect, Result } from "effect";
 
 import {
@@ -60,7 +68,27 @@ import {
 import { asOjtRecordsError } from "./persistence-errors";
 import { assertRecordingAllowedOnDates } from "./work-record-guards";
 
-type TransactionClient = DatabaseClient;
+type TransactionClient = PrismaDatabaseClient;
+
+type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+type Contract = DbContract<Database>;
+
+type IncludeRefinement<Model extends string> = Pick<
+  Collection<Contract, Model>,
+  "select" | "include" | "orderBy" | "limit" | "where"
+> &
+  HasRow<CollectionRowOf<Collection<Contract, Model>>> &
+  HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
+
+const dateOf = (value: Date | string) => (typeof value === "string" ? new Date(value) : value);
+
+const dateTextOf = (value: Date | string) =>
+  typeof value === "string" ? value : utcToDateOnly(value);
+
+const withWorkDate = <T extends { workDate: Date | string }>(row: T) => ({
+  ...row,
+  workDate: dateOf(row.workDate),
+});
 
 const conflictError = ojtRecordsConflictError;
 const notFoundError = ojtRecordsNotFoundError;
@@ -68,14 +96,12 @@ const validationError = ojtRecordsValidationError;
 
 type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
 
-const decode = <A>(
-  reason: OjtRecordsDatabaseReason,
-  result: Result.Result<A, RowDecodeError>
-) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+const decode = <A>(reason: OjtRecordsDatabaseReason, result: Result.Result<A, RowDecodeError>) =>
+  liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
 
 const dbResultCall = <A>(
   reason: OjtRecordsDatabaseReason,
-  run: () => Promise<Result.Result<A, RowDecodeError>>
+  run: () => Promise<Result.Result<A, RowDecodeError>>,
 ) =>
   Effect.gen(function* dbResultCallEffect() {
     const result = yield* Effect.tryPromise({
@@ -87,8 +113,8 @@ const dbResultCall = <A>(
   });
 
 const runOnClient = async <A>(
-  client: DatabaseClient,
-  run: (tx: DatabaseClient) => Promise<A>
+  client: PrismaDatabaseClient,
+  run: (tx: PrismaDatabaseClient) => Promise<A>,
 ) => await run(client);
 
 const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
@@ -108,49 +134,62 @@ const hasActiveAdviserAssignment = async (
     programId: bigint;
     sectionId: bigint | null;
     termId: bigint | null;
-  }
+  },
 ) => {
   if (input.termId === null) {
     return false;
   }
 
-  const row = await tx.adviserAssignment.findFirst({
-    select: { id: true },
-    where: {
-      adviser: { archivedAt: null, role: "adviser", status: "active" },
+  const { sectionId, termId } = input;
+
+  const row = await tx.orm.public.AdviserAssignment.select("id")
+    .where({
       adviserId: input.adviserId,
       programId: input.programId,
       revokedAt: null,
       status: "active",
-      term: { archivedAt: null },
-      termId: input.termId,
-      ...(input.sectionId === null
-        ? { sectionId: null }
-        : { OR: [{ sectionId: input.sectionId }, { sectionId: null }] }),
-    },
-  });
+      termId,
+    })
+    .where((assignment) =>
+      assignment.adviser.some((adviser) =>
+        and(
+          adviser.archivedAt.eq(null),
+          adviser.role.eq("adviser"),
+          adviser.status.eq("active")
+        )
+      )
+    )
+    .where((assignment) => assignment.term.some((term) => term.archivedAt.eq(null)))
+    .with((query) =>
+      sectionId === null
+        ? query.where((assignment) => assignment.sectionId.eq(null))
+        : query.where((assignment) =>
+            or(assignment.sectionId.eq(sectionId), assignment.sectionId.eq(null))
+          )
+    )
+    .first();
 
   return row !== null;
 };
 
-const timeRecordLocked = (status: string) =>
-  conflictError("time_record_locked", { status });
+const timeRecordLocked = (status: string) => conflictError("time_record_locked", { status });
 
-const placementSelect = {
-  dailyLimitMinutesSnapshot: true,
-  adviser: { select: { name: true } },
-  adviserId: true,
-  company: { select: { registeredName: true } },
-  companyId: true,
-  id: true,
-  officialCompletionDate: true,
-  officialStartDate: true,
-  positionTitle: true,
-  schedule: true,
-  slug: true,
-  status: true,
-  studentId: true,
-} as const;
+const placementQuery = (client: PrismaDatabaseClient) =>
+  client.orm.public.Placement.select(
+    "adviserId",
+    "companyId",
+    "dailyLimitMinutesSnapshot",
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "positionTitle",
+    "schedule",
+    "slug",
+    "status",
+    "studentId",
+  )
+    .include("adviser")
+    .include("company");
 
 interface PlacementRecord {
   adviser: { name: string | null } | null;
@@ -158,8 +197,8 @@ interface PlacementRecord {
   company: { registeredName: string };
   companyId: bigint;
   id: bigint;
-  officialCompletionDate: Date | null;
-  officialStartDate: Date | null;
+  officialCompletionDate: string | null;
+  officialStartDate: string | null;
   positionTitle: string;
   schedule: string | null;
   slug: string;
@@ -167,27 +206,30 @@ interface PlacementRecord {
   studentId: bigint;
 }
 
+const placementRecordOf = (row: PlacementRecord) => ({
+  ...row,
+  officialCompletionDate:
+    row.officialCompletionDate === null ? null : dateOf(row.officialCompletionDate),
+  officialStartDate: row.officialStartDate === null ? null : dateOf(row.officialStartDate),
+});
+
 const placementViewOf = (rowInput: PlacementRecord) =>
   Result.map(
-    decodeRowResult(timePlacementRecordSchema, rowInput),
+    decodeRowResult(timePlacementRecordSchema, placementRecordOf(rowInput)),
     (row) =>
       ({
         adviserName: row.adviser?.name ?? null,
         companyName: row.company.registeredName,
         id: String(row.id),
         officialCompletionDate:
-          row.officialCompletionDate === null
-            ? null
-            : utcToDateOnly(row.officialCompletionDate),
+          row.officialCompletionDate === null ? null : utcToDateOnly(row.officialCompletionDate),
         officialStartDate:
-          row.officialStartDate === null
-            ? null
-            : utcToDateOnly(row.officialStartDate),
+          row.officialStartDate === null ? null : utcToDateOnly(row.officialStartDate),
         positionTitle: row.positionTitle,
         schedule: row.schedule,
         slug: row.slug,
         status: row.status,
-      }) satisfies TimePlacementView
+      }) satisfies TimePlacementView,
   );
 
 const dateTimeFor = (date: string, minute: number) =>
@@ -204,27 +246,25 @@ const recordRowOf = (rowInput: {
   timeIn: Date;
   timeOut: Date;
   updatedAt: Date;
-  workDate: Date;
+  workDate: Date | string;
 }) =>
   Result.map(
-    decodeRowResult(timeRecordRowSchema, rowInput),
+    decodeRowResult(timeRecordRowSchema, withWorkDate(rowInput)),
     (row) =>
       ({
         breakMinutes: row.breakMinutes,
         excessMinutes: 0,
         renderedMinutes: row.renderedMinutes ?? 0,
         reviewReason: row.reviewReason,
-        reviewedAt:
-          row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
+        reviewedAt: row.reviewedAt === null ? null : row.reviewedAt.toISOString(),
         slug: row.slug,
         status: row.status,
-        submittedAt:
-          row.submittedAt === null ? null : row.submittedAt.toISOString(),
+        submittedAt: row.submittedAt === null ? null : row.submittedAt.toISOString(),
         timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
         timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
         updatedAt: row.updatedAt.toISOString(),
         workDate: utcToDateOnly(row.workDate),
-      }) satisfies TimeRecordRowView
+      }) satisfies TimeRecordRowView,
   );
 
 const savedViewOf = (
@@ -235,12 +275,12 @@ const savedViewOf = (
     status: string;
     timeIn: Date;
     timeOut: Date;
-    workDate: Date;
+    workDate: Date | string;
   },
-  day: DayComputation
+  day: DayComputation,
 ) =>
   Result.map(
-    decodeRowResult(savedTimeRecordRowSchema, rowInput),
+    decodeRowResult(savedTimeRecordRowSchema, withWorkDate(rowInput)),
     (row) =>
       ({
         breakMinutes: row.breakMinutes,
@@ -252,7 +292,7 @@ const savedViewOf = (
         timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
         timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
         workDate: utcToDateOnly(row.workDate),
-      }) satisfies SavedTimeRecordView
+      }) satisfies SavedTimeRecordView,
   );
 
 const appendDayExplanations = (
@@ -264,7 +304,7 @@ const appendDayExplanations = (
     excessExplanation: string;
     offScheduleExplanation: string;
     slug: string;
-  }
+  },
 ) => {
   if (input.day.excessMinutes > 0 && input.excessExplanation.length > 0) {
     events.audits.push({
@@ -304,25 +344,20 @@ const validateNewDay = async (
   tx: TransactionClient,
   studentId: bigint,
   placementId: bigint,
-  day: DayComputation
+  day: DayComputation,
 ) => {
   const workDate = dateOnlyToUtc(day.date);
 
-  const existingRow = await tx.timeRecord.findFirst({
-    select: { workDate: true },
-    where: {
-      placementId,
-      status: { not: "voided" },
-      studentId,
-      workDate,
-    },
-  });
+  const existingRow = await tx.orm.public.TimeRecord.select("workDate")
+    .where({ placementId, studentId, workDate: dateTextOf(workDate) })
+    .where((record) => record.status.neq("voided"))
+    .first();
 
   if (existingRow === null) {
     return Result.succeed(null);
   }
 
-  const decoded = decodeRowResult(workDateRowSchema, existingRow);
+  const decoded = decodeRowResult(workDateRowSchema, withWorkDate(existingRow));
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -340,7 +375,7 @@ const validateNewDays = async (
   studentId: bigint,
   placementId: bigint,
   days: readonly DayComputation[],
-  index: number
+  index: number,
 ) => {
   const day = days[index];
 
@@ -363,32 +398,29 @@ const createDayRecord = async (
   placementId: bigint,
   input: TimeSaveInput,
   day: DayComputation,
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
-  const rowInput = await tx.timeRecord.create({
-    data: {
-      breakMinutes: day.breakMinutes,
-      placementId,
-      renderedMinutes: day.renderedMinutes,
-      slug: randomUUID(),
-      status: "draft",
-      studentId,
-      timeIn: dateTimeFor(day.date, day.timeInMinutes),
-      timeOut: dateTimeFor(day.date, day.timeOutMinutes),
-      workDate: dateOnlyToUtc(day.date),
-    },
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      slug: true,
-      status: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
+  const rowInput = await tx.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "renderedMinutes",
+    "slug",
+    "status",
+    "timeIn",
+    "timeOut",
+    "workDate",
+  ).create({
+    breakMinutes: day.breakMinutes,
+    placementId,
+    renderedMinutes: day.renderedMinutes,
+    slug: randomUUID(),
+    status: "draft",
+    studentId,
+    timeIn: dateTimeFor(day.date, day.timeInMinutes),
+    timeOut: dateTimeFor(day.date, day.timeOutMinutes),
+    workDate: day.date,
   });
 
-  const decoded = decodeRowResult(savedTimeRecordRowSchema, rowInput);
+  const decoded = decodeRowResult(savedTimeRecordRowSchema, withWorkDate(rowInput));
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -428,7 +460,7 @@ const createSavedDays = async (
   input: TimeSaveInput,
   saved: SavedTimeRecordView[],
   index: number,
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
   const day = input.days[index];
 
@@ -436,14 +468,7 @@ const createSavedDays = async (
     return Result.succeed(saved);
   }
 
-  const recordResult = await createDayRecord(
-    tx,
-    studentId,
-    placementId,
-    input,
-    day,
-    events
-  );
+  const recordResult = await createDayRecord(tx, studentId, placementId, input, day, events);
 
   if (Result.isFailure(recordResult)) {
     return Result.fail(recordResult.failure);
@@ -451,15 +476,7 @@ const createSavedDays = async (
 
   saved.push(recordResult.success);
 
-  return await createSavedDays(
-    tx,
-    studentId,
-    placementId,
-    input,
-    saved,
-    index + 1,
-    events
-  );
+  return await createSavedDays(tx, studentId, placementId, input, saved, index + 1, events);
 };
 
 const writeCreatedDays = async (
@@ -467,15 +484,9 @@ const writeCreatedDays = async (
   studentId: bigint,
   placementId: bigint,
   input: TimeSaveInput,
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
-  const validated = await validateNewDays(
-    tx,
-    studentId,
-    placementId,
-    input.days,
-    0
-  );
+  const validated = await validateNewDays(tx, studentId, placementId, input.days, 0);
 
   if (Result.isFailure(validated)) {
     return Result.fail(validated.failure);
@@ -483,15 +494,7 @@ const writeCreatedDays = async (
 
   const saved: SavedTimeRecordView[] = [];
 
-  return await createSavedDays(
-    tx,
-    studentId,
-    placementId,
-    input,
-    saved,
-    0,
-    events
-  );
+  return await createSavedDays(tx, studentId, placementId, input, saved, 0, events);
 };
 
 const updateExistingTimeRecordOnClient = async (
@@ -500,32 +503,27 @@ const updateExistingTimeRecordOnClient = async (
   entryId: string,
   placementId: bigint,
   studentId: bigint,
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
-  const ownedRow = await tx.timeRecord.findFirst({
-    select: {
-      breakMinutes: true,
-      id: true,
-      renderedMinutes: true,
-      slug: true,
-      status: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
-    where: {
-      placementId,
-      slug: entryId,
-      status: { not: "voided" },
-      studentId,
-    },
-  });
+  const ownedRow = await tx.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "id",
+    "renderedMinutes",
+    "slug",
+    "status",
+    "timeIn",
+    "timeOut",
+    "workDate",
+  )
+    .where({ placementId, slug: entryId, studentId })
+    .where((record) => record.status.neq("voided"))
+    .first();
 
   if (ownedRow === null) {
     throw notFoundError("time_record");
   }
 
-  const ownedDecoded = decodeRowResult(ownedTimeRecordRowSchema, ownedRow);
+  const ownedDecoded = decodeRowResult(ownedTimeRecordRowSchema, withWorkDate(ownedRow));
 
   if (Result.isFailure(ownedDecoded)) {
     return Result.fail(ownedDecoded.failure);
@@ -552,16 +550,11 @@ const updateExistingTimeRecordOnClient = async (
     throw validationError("time_overnight_edit");
   }
 
-  const duplicate = await tx.timeRecord.findFirst({
-    select: { slug: true },
-    where: {
-      id: { not: owned.id },
-      placementId,
-      status: { not: "voided" },
-      studentId,
-      workDate: dateOnlyToUtc(day.date),
-    },
-  });
+  const duplicate = await tx.orm.public.TimeRecord.select("slug")
+    .where({ placementId, studentId, workDate: day.date })
+    .where((record) => record.id.neq(owned.id))
+    .where((record) => record.status.neq("voided"))
+    .first();
 
   if (duplicate !== null) {
     const duplicateDecoded = decodeRowResult(slugRowSchema, duplicate);
@@ -573,27 +566,21 @@ const updateExistingTimeRecordOnClient = async (
     throw conflictError("time_date_taken");
   }
 
-  const updatedRow = await tx.timeRecord.update({
-    data: {
+  const updatedRow = await tx.orm.public.TimeRecord.where({ id: owned.id })
+    .select("breakMinutes", "renderedMinutes", "slug", "status", "timeIn", "timeOut", "workDate")
+    .updateFirst({
       breakMinutes: day.breakMinutes,
       renderedMinutes: day.renderedMinutes,
       timeIn: dateTimeFor(day.date, day.timeInMinutes),
       timeOut: dateTimeFor(day.date, day.timeOutMinutes),
-      workDate: dateOnlyToUtc(day.date),
-    },
-    select: {
-      breakMinutes: true,
-      renderedMinutes: true,
-      slug: true,
-      status: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
-    where: { id: owned.id },
-  });
+      workDate: day.date,
+    });
 
-  const updatedDecoded = decodeRowResult(savedTimeRecordRowSchema, updatedRow);
+  if (updatedRow === null) {
+    throw notFoundError("time_record");
+  }
+
+  const updatedDecoded = decodeRowResult(savedTimeRecordRowSchema, withWorkDate(updatedRow));
 
   if (Result.isFailure(updatedDecoded)) {
     return Result.fail(updatedDecoded.failure);
@@ -643,23 +630,18 @@ const updateExistingTimeRecordOnClient = async (
 const saveRecordOnClient = async (
   tx: TransactionClient,
   input: TimeSaveInput,
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placementId = requireBigInt(
-    input.placementId,
-    "placement_record_missing"
-  );
+  const placementId = requireBigInt(input.placementId, "placement_record_missing");
 
-  const placementRow = await tx.placement.findFirst({
-    select: placementSelect,
-    where: {
-      id: placementId,
-      status: { in: ["pending_requirements", "pending_deployment", "active"] },
-      studentId,
-    },
-  });
+  const placementRow = await placementQuery(tx)
+    .where({ id: placementId, studentId })
+    .where((placement) =>
+      placement.status.in(["pending_requirements", "pending_deployment", "active"]),
+    )
+    .first();
 
   if (placementRow === null) {
     throw conflictError("time_placement_inactive");
@@ -672,7 +654,7 @@ const saveRecordOnClient = async (
 
   const placementDecoded = decodeRowResult(
     timePlacementRecordSchema,
-    placementRow
+    placementRecordOf(placementRow),
   );
 
   if (Result.isFailure(placementDecoded)) {
@@ -696,7 +678,7 @@ const saveRecordOnClient = async (
         };
 
         return outcome;
-      }
+      },
     );
   }
 
@@ -706,15 +688,11 @@ const saveRecordOnClient = async (
     input.entryId,
     placement.id,
     studentId,
-    events
+    events,
   );
 };
 
-const editableSubmitOwnerOrThrow = (owned: {
-  id: bigint;
-  status: string;
-  workDate: Date;
-}) => {
+const editableSubmitOwnerOrThrow = (owned: { id: bigint; status: string; workDate: Date }) => {
   if (isEditableTimeRecordStatus(owned.status)) {
     return owned;
   }
@@ -729,30 +707,21 @@ const editableSubmitOwnerOrThrow = (owned: {
 const voidRecordImpl = async (
   db: Database,
   input: Parameters<TimeRecordRepositoryContract["voidRecord"]>[0],
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const ownedRow = await tx.timeRecord.findFirst({
-    select: {
-      id: true,
-      slug: true,
-      status: true,
-      workDate: true,
-    },
-    where: {
-      slug: input.slug,
-      status: { not: "voided" },
-      studentId,
-    },
-  });
+  const ownedRow = await tx.orm.public.TimeRecord.select("id", "slug", "status", "workDate")
+    .where({ slug: input.slug, studentId })
+    .where((record) => record.status.neq("voided"))
+    .first();
 
   if (ownedRow === null) {
     throw notFoundError("time_record");
   }
 
-  const ownedDecoded = decodeRowResult(timeOwnedActionRowSchema, ownedRow);
+  const ownedDecoded = decodeRowResult(timeOwnedActionRowSchema, withWorkDate(ownedRow));
 
   if (Result.isFailure(ownedDecoded)) {
     return Result.fail(ownedDecoded.failure);
@@ -764,13 +733,15 @@ const voidRecordImpl = async (
     throw timeRecordLocked(owned.status);
   }
 
-  const updatedRow = await tx.timeRecord.update({
-    data: { status: "voided" },
-    select: { slug: true, status: true, workDate: true },
-    where: { id: owned.id },
-  });
+  const updatedRow = await tx.orm.public.TimeRecord.where({ id: owned.id })
+    .select("slug", "status", "workDate")
+    .updateFirst({ status: "voided" });
 
-  const updatedDecoded = decodeRowResult(timeVoidedRowSchema, updatedRow);
+  if (updatedRow === null) {
+    throw notFoundError("time_record");
+  }
+
+  const updatedDecoded = decodeRowResult(timeVoidedRowSchema, withWorkDate(updatedRow));
 
   if (Result.isFailure(updatedDecoded)) {
     return Result.fail(updatedDecoded.failure);
@@ -799,30 +770,21 @@ const voidRecordImpl = async (
 const submitRecordImpl = async (
   db: Database,
   input: Parameters<TimeRecordRepositoryContract["submitRecord"]>[0],
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const ownedRow = await tx.timeRecord.findFirst({
-    select: {
-      id: true,
-      slug: true,
-      status: true,
-      workDate: true,
-    },
-    where: {
-      slug: input.slug,
-      status: { not: "voided" },
-      studentId,
-    },
-  });
+  const ownedRow = await tx.orm.public.TimeRecord.select("id", "slug", "status", "workDate")
+    .where({ slug: input.slug, studentId })
+    .where((record) => record.status.neq("voided"))
+    .first();
 
   if (ownedRow === null) {
     throw notFoundError("time_record");
   }
 
-  const ownedDecoded = decodeRowResult(timeOwnedActionRowSchema, ownedRow);
+  const ownedDecoded = decodeRowResult(timeOwnedActionRowSchema, withWorkDate(ownedRow));
 
   if (Result.isFailure(ownedDecoded)) {
     return Result.fail(ownedDecoded.failure);
@@ -830,10 +792,9 @@ const submitRecordImpl = async (
 
   const owned = editableSubmitOwnerOrThrow(ownedDecoded.success);
 
-  const placementRecord = await tx.timeRecord.findFirst({
-    select: { placementId: true },
-    where: { id: owned.id },
-  });
+  const placementRecord = await tx.orm.public.TimeRecord.select("placementId")
+    .where({ id: owned.id })
+    .first();
 
   if (placementRecord !== null) {
     await assertRecordingAllowedOnDates(tx, {
@@ -844,18 +805,15 @@ const submitRecordImpl = async (
 
   const submittedAt = new Date();
 
-  const updatedRow = await tx.timeRecord.update({
-    data: { status: "submitted", submittedAt },
-    select: {
-      slug: true,
-      status: true,
-      submittedAt: true,
-      workDate: true,
-    },
-    where: { id: owned.id },
-  });
+  const updatedRow = await tx.orm.public.TimeRecord.where({ id: owned.id })
+    .select("slug", "status", "submittedAt", "workDate")
+    .updateFirst({ status: "submitted", submittedAt });
 
-  const updatedDecoded = decodeRowResult(timeActionRowSchema, updatedRow);
+  if (updatedRow === null) {
+    throw notFoundError("time_record");
+  }
+
+  const updatedDecoded = decodeRowResult(timeActionRowSchema, withWorkDate(updatedRow));
 
   if (Result.isFailure(updatedDecoded)) {
     return Result.fail(updatedDecoded.failure);
@@ -876,57 +834,44 @@ const submitRecordImpl = async (
   return Result.succeed({
     slug: updated.slug,
     status: updated.status,
-    submittedAt:
-      updated.submittedAt === null ? null : updated.submittedAt.toISOString(),
+    submittedAt: updated.submittedAt === null ? null : updated.submittedAt.toISOString(),
     workDate: utcToDateOnly(updated.workDate),
   });
 };
 
-const reviewSelect = {
-  breakMinutes: true,
-  id: true,
-  placement: {
-    select: {
-      adviserId: true,
-      enrollment: { select: { termId: true } },
-      id: true,
-      programId: true,
-      section: { select: { termId: true } },
-      sectionId: true,
-      slug: true,
-      status: true,
-      student: { select: { email: true, id: true, name: true } },
-    },
-  },
-  renderedMinutes: true,
-  reviewReason: true,
-  reviewedAt: true,
-  slug: true,
-  status: true,
-  submittedAt: true,
-  timeIn: true,
-  timeOut: true,
-  updatedAt: true,
-  workDate: true,
-} as const;
+const reviewRecordRowFields = [
+  "breakMinutes",
+  "renderedMinutes",
+  "reviewReason",
+  "reviewedAt",
+  "slug",
+  "status",
+  "submittedAt",
+  "timeIn",
+  "timeOut",
+  "updatedAt",
+  "workDate",
+] as const;
 
-const reviewRecordRowSelect = {
-  breakMinutes: true,
-  renderedMinutes: true,
-  reviewReason: true,
-  reviewedAt: true,
-  slug: true,
-  status: true,
-  submittedAt: true,
-  timeIn: true,
-  timeOut: true,
-  updatedAt: true,
-  workDate: true,
-} as const;
+const reviewQuery = (client: PrismaDatabaseClient) =>
+  client.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "id",
+    "renderedMinutes",
+    "reviewReason",
+    "reviewedAt",
+    "slug",
+    "status",
+    "submittedAt",
+    "timeIn",
+    "timeOut",
+    "updatedAt",
+    "workDate",
+  ).include("placement", (placement: IncludeRefinement<"Placement">) =>
+    placement.include("enrollment").include("section").include("student"),
+  );
 
-type ReviewRecord = Prisma.TimeRecordGetPayload<{
-  select: typeof reviewSelect;
-}>;
+type ReviewRecord = ResultType<ReturnType<typeof reviewQuery>>;
 
 interface ReviewValues {
   readonly breakMinutes: number;
@@ -940,11 +885,7 @@ interface ReviewValues {
 const hasCorrectionValue = <A>(value: A | null | undefined): value is A =>
   value !== undefined && value !== null;
 
-const parseCorrectionTime = (
-  value: string,
-  kind: "in" | "out",
-  workDateText: string
-) => {
+const parseCorrectionTime = (value: string, kind: "in" | "out", workDateText: string) => {
   const trimmed = value.trim();
 
   if (/^\d{4}-\d{2}-\d{2}T/u.test(trimmed)) {
@@ -961,9 +902,7 @@ const parseCorrectionTime = (
     }
   }
 
-  throw validationError(
-    kind === "in" ? "time_start_invalid" : "time_end_invalid"
-  );
+  throw validationError(kind === "in" ? "time_start_invalid" : "time_end_invalid");
 };
 
 const correctionTimeRange = (input: {
@@ -993,9 +932,7 @@ const correctionTimeRange = (input: {
   };
 };
 
-const correctionChangesRendered = (
-  correction: TimeReviewCorrectionInput | null
-) =>
+const correctionChangesRendered = (correction: TimeReviewCorrectionInput | null) =>
   correction !== null &&
   (hasCorrectionValue(correction.breakMinutes) ||
     hasCorrectionValue(correction.renderedMinutes) ||
@@ -1013,7 +950,7 @@ const correctedRenderedMinutes = (input: {
 }) => {
   const durationMinutes = Math.max(
     0,
-    Math.round((input.timeOut.getTime() - input.timeIn.getTime()) / 60_000)
+    Math.round((input.timeOut.getTime() - input.timeIn.getTime()) / 60_000),
   );
 
   if (input.breakMinutes >= durationMinutes && durationMinutes > 0) {
@@ -1035,7 +972,7 @@ const correctedRenderedMinutes = (input: {
 
 const correctedStatus = (
   current: TimeRecordStatus,
-  correction: TimeReviewCorrectionInput | null
+  correction: TimeReviewCorrectionInput | null,
 ) => {
   const requested = correction?.status;
 
@@ -1058,8 +995,10 @@ const shiftedWorkDateValues = (input: {
 }) => {
   const { correction, record, timeIn, timeOut } = input;
 
+  const recordWorkDate = dateOf(record.workDate);
+
   if (!hasCorrectionValue(correction.workDate)) {
-    return { timeIn, timeOut, workDate: record.workDate };
+    return { timeIn, timeOut, workDate: recordWorkDate };
   }
 
   if (!isValidDateOnly(correction.workDate)) {
@@ -1067,31 +1006,24 @@ const shiftedWorkDateValues = (input: {
   }
 
   const workDate = dateOnlyToUtc(correction.workDate);
-  const delta = workDate.getTime() - record.workDate.getTime();
+  const delta = workDate.getTime() - recordWorkDate.getTime();
 
   return {
-    timeIn: hasCorrectionValue(correction.timeIn)
-      ? timeIn
-      : new Date(timeIn.getTime() + delta),
-    timeOut: hasCorrectionValue(correction.timeOut)
-      ? timeOut
-      : new Date(timeOut.getTime() + delta),
+    timeIn: hasCorrectionValue(correction.timeIn) ? timeIn : new Date(timeIn.getTime() + delta),
+    timeOut: hasCorrectionValue(correction.timeOut) ? timeOut : new Date(timeOut.getTime() + delta),
     workDate,
   };
 };
 
-const reviewValuesOf = (
-  record: ReviewRecord,
-  correction: TimeReviewCorrectionInput | null
-) => {
+const reviewValuesOf = (record: ReviewRecord, correction: TimeReviewCorrectionInput | null) => {
   const {
     breakMinutes: recordBreakMinutes,
     renderedMinutes: recordRenderedMinutes,
     status: recordStatus,
     timeIn: recordTimeIn,
     timeOut: recordTimeOut,
-    workDate: recordWorkDate,
   } = record;
+  const recordWorkDate = dateOf(record.workDate);
 
   let workDate = recordWorkDate;
   let timeIn = recordTimeIn;
@@ -1105,11 +1037,7 @@ const reviewValuesOf = (
       timeOut,
     });
 
-    const {
-      timeIn: shiftedTimeIn,
-      timeOut: shiftedTimeOut,
-      workDate: shiftedWorkDate,
-    } = shifted;
+    const { timeIn: shiftedTimeIn, timeOut: shiftedTimeOut, workDate: shiftedWorkDate } = shifted;
 
     workDate = shiftedWorkDate;
     timeIn = shiftedTimeIn;
@@ -1212,10 +1140,7 @@ const reviewNoticeFor = (input: {
     return {
       template: studentNoticeTemplates.requirementReturned,
       variables: {
-        reason:
-          input.reason.length > 0
-            ? input.reason
-            : "Review the returned time record.",
+        reason: input.reason.length > 0 ? input.reason : "Review the returned time record.",
         requirementName: input.requirementName,
       },
     };
@@ -1235,18 +1160,18 @@ const reviewedRecordFor = async (
   input: {
     actorId: bigint;
     slug: string;
-  }
+  },
 ) => {
-  const record = await tx.timeRecord.findUnique({
-    select: reviewSelect,
-    where: { slug: input.slug },
-  });
-
-  if (record === null || record.placement.adviserId !== input.actorId) {
+  const record = await reviewQuery(tx).where({ slug: input.slug }).first();
+  if (record === null) {
     throw notFoundError("time_record");
   }
 
-  const { placement } = record;
+  const placement = record.placement;
+
+  if (placement === null || placement.adviserId !== input.actorId) {
+    throw notFoundError("time_record");
+  }
 
   const assigned = await hasActiveAdviserAssignment(tx, {
     adviserId: input.actorId,
@@ -1265,7 +1190,7 @@ const reviewedRecordFor = async (
 const reviewRecordImpl = async (
   db: Database,
   input: Parameters<TimeRecordRepositoryContract["reviewRecord"]>[0],
-  events: RecordedEvents
+  events: RecordedEvents,
 ) => {
   const tx = db;
   const actorId = requireBigInt(input.actor.userId, "student_record_missing");
@@ -1274,6 +1199,11 @@ const reviewRecordImpl = async (
     actorId,
     slug: input.slug,
   });
+  const placement = record.placement;
+
+  if (placement === null) {
+    throw notFoundError("time_record");
+  }
 
   if (record.status === "voided") {
     throw timeRecordLocked(record.status);
@@ -1308,8 +1238,9 @@ const reviewRecordImpl = async (
 
   const now = new Date();
 
-  const updatedRow = await tx.timeRecord.update({
-    data: {
+  const updatedRow = await tx.orm.public.TimeRecord.where({ id: record.id })
+    .select(...reviewRecordRowFields)
+    .updateFirst({
       breakMinutes: values.breakMinutes,
       renderedMinutes: values.renderedMinutes,
       reviewReason,
@@ -1318,11 +1249,12 @@ const reviewRecordImpl = async (
       status,
       timeIn: values.timeIn,
       timeOut: values.timeOut,
-      workDate: values.workDate,
-    },
-    select: reviewRecordRowSelect,
-    where: { id: record.id },
-  });
+      workDate: dateTextOf(values.workDate),
+    });
+
+  if (updatedRow === null) {
+    throw notFoundError("time_record");
+  }
 
   const updatedView = recordRowOf(updatedRow);
 
@@ -1331,6 +1263,10 @@ const reviewRecordImpl = async (
   }
 
   const workDateText = utcToDateOnly(values.workDate);
+
+  if (placement.student === null) {
+    throw notFoundError("time_record");
+  }
 
   events.audits.push({
     action: reviewActionFor(input.decision),
@@ -1362,8 +1298,8 @@ const reviewRecordImpl = async (
 
   events.notices.push({
     recipient: {
-      email: record.placement.student.email,
-      userId: String(record.placement.student.id),
+      email: placement.student.email,
+      userId: String(placement.student.id),
     },
     relatedId: record.slug,
     relatedType: "time_record",
@@ -1374,27 +1310,26 @@ const reviewRecordImpl = async (
   return Result.succeed({
     auditEvents: events.audits,
     noticeEvents: events.notices,
-    placementId: record.placement.slug,
+    placementId: placement.slug,
     record: updatedView.success,
   });
 };
 
 const readContextImpl = async (
   db: Database,
-  input: Parameters<TimeRecordRepositoryContract["readContext"]>[0]
+  input: Parameters<TimeRecordRepositoryContract["readContext"]>[0],
 ) => {
   const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placementRow = await db.placement.findFirst({
-    orderBy: { confirmedAt: "desc" },
-    select: placementSelect,
-    where: { studentId },
-  });
+  const placementRow = await placementQuery(db)
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .where({ studentId })
+    .first();
 
   const placementResult =
     placementRow === null
       ? Result.succeed(null)
-      : decodeRowResult(timePlacementRecordSchema, placementRow);
+      : decodeRowResult(timePlacementRecordSchema, placementRecordOf(placementRow));
 
   if (Result.isFailure(placementResult)) {
     return Result.fail(placementResult.failure);
@@ -1402,34 +1337,26 @@ const readContextImpl = async (
 
   const placement = placementResult.success;
 
-  const dailyLimitMinutes =
-    placementRow?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
+  const dailyLimitMinutes = placementRow?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
 
-  const latestWhere: Prisma.TimeRecordWhereInput = {
-    status: { not: "voided" },
-    studentId,
-  };
-
-  const scopedLatestWhere =
-    placement === null
-      ? latestWhere
-      : { ...latestWhere, placementId: placement.id };
-
-  const latestRow = await db.timeRecord.findFirst({
-    orderBy: [{ workDate: "desc" }, { timeIn: "desc" }],
-    select: {
-      breakMinutes: true,
-      timeIn: true,
-      timeOut: true,
-      workDate: true,
-    },
-    where: scopedLatestWhere,
-  });
+  const latestRow = await db.orm.public.TimeRecord.select(
+    "breakMinutes",
+    "timeIn",
+    "timeOut",
+    "workDate",
+  )
+    .orderBy([(record) => record.workDate.desc(), (record) => record.timeIn.desc()])
+    .where({ studentId })
+    .where((record) => record.status.neq("voided"))
+    .with(
+      (query) => placement !== null && query.where((record) => record.placementId.eq(placement.id)),
+    )
+    .first();
 
   const latestResult =
     latestRow === null
       ? Result.succeed(null)
-      : decodeRowResult(latestTimeRecordRowSchema, latestRow);
+      : decodeRowResult(latestTimeRecordRowSchema, withWorkDate(latestRow));
 
   if (Result.isFailure(latestResult)) {
     return Result.fail(latestResult.failure);
@@ -1438,9 +1365,7 @@ const readContextImpl = async (
   const latest = latestResult.success;
 
   const placementViewResult =
-    placementRow === null
-      ? Result.succeed(null)
-      : placementViewOf(placementRow);
+    placementRow === null ? Result.succeed(null) : placementViewOf(placementRow);
 
   return Result.map(
     Result.all({ view: placementViewResult }),
@@ -1457,7 +1382,7 @@ const readContextImpl = async (
                 workDate: utcToDateOnly(latest.workDate),
               },
         placement: view,
-      }) satisfies TimeContextRead
+      }) satisfies TimeContextRead,
   );
 };
 
@@ -1465,117 +1390,85 @@ const buildPrismaTimeRecordRepository = (db: Database) =>
   ({
     listPlacementRecords: (input) =>
       dbResultCall("read_time_records", async () => {
-        const placementId = requireBigInt(
-          input.placementId,
-          "placement_record_missing"
-        );
+        const placementId = requireBigInt(input.placementId, "placement_record_missing");
 
-        const placement = await db.placement.findUnique({
-          select: { dailyLimitMinutesSnapshot: true },
-          where: { id: placementId },
-        });
+        const placement = await db.orm.public.Placement.select("dailyLimitMinutesSnapshot")
+          .where({ id: placementId })
+          .first();
 
-        const dailyLimitMinutes =
-          placement?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
+        const dailyLimitMinutes = placement?.dailyLimitMinutesSnapshot ?? defaultDailyLimitMinutes;
 
-        const rows = await db.timeRecord.findMany({
-          orderBy: [{ workDate: "desc" }, { timeIn: "desc" }],
-          select: {
-            breakMinutes: true,
-            renderedMinutes: true,
-            reviewReason: true,
-            reviewedAt: true,
-            slug: true,
-            status: true,
-            submittedAt: true,
-            timeIn: true,
-            timeOut: true,
-            updatedAt: true,
-            workDate: true,
-          },
-          take: 200,
-          where: {
-            placementId,
-            status: { not: "voided" },
-          },
-        });
+        const rows = await db.orm.public.TimeRecord.select(
+          "breakMinutes",
+          "renderedMinutes",
+          "reviewReason",
+          "reviewedAt",
+          "slug",
+          "status",
+          "submittedAt",
+          "timeIn",
+          "timeOut",
+          "updatedAt",
+          "workDate",
+        )
+          .orderBy([(record) => record.workDate.desc(), (record) => record.timeIn.desc()])
+          .where({ placementId })
+          .where((record) => record.status.neq("voided"))
+          .limit(200)
+          .all();
 
         return Result.map(Result.all(rows.map(recordRowOf)), (records) =>
           records.map((record) => ({
             ...record,
-            excessMinutes: Math.max(
-              0,
-              record.renderedMinutes - dailyLimitMinutes
-            ),
-          }))
+            excessMinutes: Math.max(0, record.renderedMinutes - dailyLimitMinutes),
+          })),
         );
       }),
 
     listWeek: (input) =>
       dbResultCall("read_time_records", async () => {
-        const studentId = requireBigInt(
-          input.actorId,
-          "student_record_missing"
-        );
+        const studentId = requireBigInt(input.actorId, "student_record_missing");
 
-        const placementId = requireBigInt(
-          input.placementId,
-          "placement_record_missing"
-        );
+        const placementId = requireBigInt(input.placementId, "placement_record_missing");
 
-        const rows = await db.timeRecord.findMany({
-          orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-          select: {
-            breakMinutes: true,
-            renderedMinutes: true,
-            reviewReason: true,
-            reviewedAt: true,
-            slug: true,
-            status: true,
-            submittedAt: true,
-            timeIn: true,
-            timeOut: true,
-            updatedAt: true,
-            workDate: true,
-          },
-          where: {
-            placementId,
-            status: { not: "voided" },
-            studentId,
-            workDate: {
-              gte: dateOnlyToUtc(input.weekStart),
-              lte: dateOnlyToUtc(input.weekEnd),
-            },
-          },
-        });
+        const rows = await db.orm.public.TimeRecord.select(
+          "breakMinutes",
+          "renderedMinutes",
+          "reviewReason",
+          "reviewedAt",
+          "slug",
+          "status",
+          "submittedAt",
+          "timeIn",
+          "timeOut",
+          "updatedAt",
+          "workDate",
+        )
+          .orderBy([(record) => record.workDate.asc(), (record) => record.timeIn.asc()])
+          .where({ placementId, studentId })
+          .where((record) => record.status.neq("voided"))
+          .where((record) => record.workDate.gte(input.weekStart))
+          .where((record) => record.workDate.lte(input.weekEnd))
+          .all();
 
         return Result.all(rows.map(recordRowOf));
       }),
 
     readContext: (input) =>
-      dbResultCall(
-        "read_time_records",
-        async () => await readContextImpl(db, input)
-      ),
+      dbResultCall("read_time_records", async () => await readContextImpl(db, input)),
     reviewRecord: (input) =>
       dbResultCall("save_time_record", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(
-          await reviewRecordImpl(db, input, events),
-          (outcome) => outcome
-        );
+        return Result.map(await reviewRecordImpl(db, input, events), (outcome) => outcome);
       }),
     saveRecord: (input) =>
       dbResultCall<TimeSaveResult>("save_time_record", async () => {
         const events = createRecordedEvents();
 
         return Result.map(
-          await runOnClient(
-            db,
-            async (tx) => await saveRecordOnClient(tx, input, events)
-          ),
-          (outcome) => ({ ...outcome, auditEvents: events.audits })
+          await runOnClient(db, async (tx) => await saveRecordOnClient(tx, input, events)),
+          (outcome) => ({ ...outcome, auditEvents: events.audits }),
         );
       }),
 
@@ -1583,19 +1476,19 @@ const buildPrismaTimeRecordRepository = (db: Database) =>
       dbResultCall("submit_time_record", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(
-          await submitRecordImpl(db, input, events),
-          (outcome) => ({ ...outcome, auditEvents: events.audits })
-        );
+        return Result.map(await submitRecordImpl(db, input, events), (outcome) => ({
+          ...outcome,
+          auditEvents: events.audits,
+        }));
       }),
     voidRecord: (input) =>
       dbResultCall("discard_time_record", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(
-          await voidRecordImpl(db, input, events),
-          (outcome) => ({ ...outcome, auditEvents: events.audits })
-        );
+        return Result.map(await voidRecordImpl(db, input, events), (outcome) => ({
+          ...outcome,
+          auditEvents: events.audits,
+        }));
       }),
   }) satisfies TimeRecordRepositoryContract;
 

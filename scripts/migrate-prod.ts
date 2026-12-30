@@ -13,11 +13,33 @@ const { host, url } = resolveProdDatabaseUrl(command, [
 
 console.log(`Applying migrations to ${host}.`);
 
-const result = spawnSync("bunx", ["prisma", "migrate", "deploy"], {
+const preBaseline = spawnSync("bun", ["scripts/apply-pre-baseline.ts"], {
   cwd: dbDir,
   env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },
   shell: process.platform === "win32",
   stdio: "inherit",
 });
 
-process.exit(result.status ?? 1);
+if (preBaseline.status !== 0) {
+  process.exit(preBaseline.status);
+}
+
+const result = spawnSync("bunx", ["prisma", "db", "migrate"], {
+  cwd: dbDir,
+  env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },
+  shell: process.platform === "win32",
+  stdio: "inherit",
+});
+
+if (result.status !== 0) {
+  process.exit(result.status);
+}
+
+const handSql = spawnSync("bun", ["scripts/apply-hand-sql.ts"], {
+  cwd: dbDir,
+  env: { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url },
+  shell: process.platform === "win32",
+  stdio: "inherit",
+});
+
+process.exit(handSql.status ?? 1);

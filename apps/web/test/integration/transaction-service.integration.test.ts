@@ -16,131 +16,112 @@ const seedDueOffer = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@acme.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Acme Transaction Co",
-      slug: "acme",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@acme.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Acme Transaction Co",
+    slug: "acme",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const employer = await db.user.create({
-    data: {
-      email: "employer@test.local",
-      givenName: "Evan",
-      institutionId: institution,
-      name: "Evan Employer",
-      role: "company_representative",
-      slug: "employer-1",
-      status: "active",
-      surname: "Company Representative",
-    },
+  const employer = await db.orm.public.User.create({
+    email: "employer@test.local",
+    givenName: "Evan",
+    institutionId: institution,
+    name: "Evan Employer",
+    role: "company_representative",
+    slug: "employer-1",
+    status: "active",
+    surname: "Company Representative",
   });
 
-  const student = await db.user.create({
-    data: {
-      email: "student-51@test.local",
-      givenName: "Olga",
-      institutionId: institution,
-      name: "Olga Offered",
-      role: "student",
-      slug: "student-51",
-      status: "active",
-      surname: "Offered",
-    },
+  const student = await db.orm.public.User.create({
+    email: "student-51@test.local",
+    givenName: "Olga",
+    institutionId: institution,
+    name: "Olga Offered",
+    role: "student",
+    slug: "student-51",
+    status: "active",
+    surname: "Offered",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20260051", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20260051",
+    userId: student.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "enrollment-51",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "enrollment-51",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const posting = await db.posting.create({
-    data: {
-      availableSlots: 2,
-      companyId: company.id,
-      createdById: employer.id,
-      deadline: new Date("2026-12-31"),
-      description: "OJT developer training",
-      location: "Cebu City",
-      positionTitle: "OJT Developer",
-      slug: "posting-1",
-      status: "published",
-      workArrangement: "onsite",
-    },
+  const posting = await db.orm.public.Posting.create({
+    availableSlots: 2,
+    companyId: company.id,
+    createdById: employer.id,
+    deadline: "2026-12-31",
+    description: "OJT developer training",
+    location: "Cebu City",
+    positionTitle: "OJT Developer",
+    slug: "posting-1",
+    status: "published",
+    workArrangement: "onsite",
   });
 
-  const application = await db.application.create({
-    data: {
-      enrollmentId: enrollment.id,
-      postingId: posting.id,
-      slug: "application-due",
-      status: "offered",
-      studentId: student.id,
-    },
+  const application = await db.orm.public.Application.create({
+    enrollmentId: enrollment.id,
+    postingId: posting.id,
+    slug: "application-due",
+    status: "offered",
+    studentId: student.id,
   });
 
-  const offer = await db.offer.create({
-    data: {
-      applicationId: application.id,
-      expiresAt: new Date("2026-01-01T00:00:00.000Z"),
-      offeredById: employer.id,
-      slug: "offer-due",
-      status: "pending",
-    },
+  const offer = await db.orm.public.Offer.create({
+    applicationId: application.id,
+    expiresAt: new Date("2026-01-01T00:00:00.000Z"),
+    offeredById: employer.id,
+    slug: "offer-due",
+    status: "pending",
   });
 
   return { actor, application, institutionId, offer, student };
@@ -171,33 +152,31 @@ describe("the scoped transaction service", () => {
         expireOffers({ actor: seeded.actor, now: "2026-06-01T00:00:00.000Z" })
       );
 
-      const application = await db.application.findUniqueOrThrow({
-        where: { slug: seeded.application.slug },
-      });
+      const application = await db.orm.public.Application.where({
+        slug: seeded.application.slug,
+      }).firstOrThrow();
 
-      const offer = await db.offer.findUniqueOrThrow({
-        where: { slug: seeded.offer.slug },
-      });
+      const offer = await db.orm.public.Offer.where({
+        slug: seeded.offer.slug,
+      }).firstOrThrow();
 
-      const auditRows = await db.auditLog.findMany({
-        select: { action: true, actorRole: true, entitySlug: true },
-        where: { action: "offer.expire" },
-      });
+      const auditRows = await db.orm.public.AuditLog.where({
+        action: "offer.expire",
+      })
+        .select("action", "actorRole", "entitySlug")
+        .all();
 
-      const notifications = await db.notification.findMany({
-        select: {
-          recipientId: true,
-          subjectSlug: true,
-          subjectType: true,
-          title: true,
-        },
-        where: { subjectSlug: seeded.offer.slug },
-      });
+      const notifications = await db.orm.public.Notification.where({
+        subjectSlug: seeded.offer.slug,
+      })
+        .select("recipientId", "subjectSlug", "subjectType", "title")
+        .all();
 
-      const jobs = await db.job.findMany({
-        select: { jobType: true, status: true },
-        where: { subjectType: "notification" },
-      });
+      const jobs = await db.orm.public.Job.where({
+        subjectType: "notification",
+      })
+        .select("jobType", "status")
+        .all();
 
       expect({
         applicationStatus: application.status,
@@ -278,25 +257,31 @@ describe("the scoped transaction service", () => {
         )
       );
 
-      const application = await db.application.findUniqueOrThrow({
-        where: { slug: seeded.application.slug },
-      });
+      const application = await db.orm.public.Application.where({
+        slug: seeded.application.slug,
+      }).firstOrThrow();
 
-      const offer = await db.offer.findUniqueOrThrow({
-        where: { slug: seeded.offer.slug },
-      });
+      const offer = await db.orm.public.Offer.where({
+        slug: seeded.offer.slug,
+      }).firstOrThrow();
 
-      const auditCount = await db.auditLog.count({
-        where: { action: "offer.expire" },
-      });
+      const auditCount = await db.orm.public.AuditLog.where({
+        action: "offer.expire",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const notificationCount = await db.notification.count({
-        where: { subjectSlug: seeded.offer.slug },
-      });
+      const notificationCount = await db.orm.public.Notification.where({
+        subjectSlug: seeded.offer.slug,
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-      const jobCount = await db.job.count({
-        where: { subjectType: "notification" },
-      });
+      const jobCount = await db.orm.public.Job.where({
+        subjectType: "notification",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         applicationStatus: application.status,
@@ -331,19 +316,20 @@ describe("the scoped transaction service", () => {
         })
       );
 
-      const application = await db.application.findUniqueOrThrow({
-        where: { slug: seeded.application.slug },
-      });
+      const application = await db.orm.public.Application.where({
+        slug: seeded.application.slug,
+      }).firstOrThrow();
 
-      const offer = await db.offer.findUniqueOrThrow({
-        where: { slug: seeded.offer.slug },
-      });
+      const offer = await db.orm.public.Offer.where({
+        slug: seeded.offer.slug,
+      }).firstOrThrow();
 
-      const auditRows = await db.auditLog.findMany({
-        orderBy: { action: "asc" },
-        select: { action: true, entitySlug: true },
-        where: { action: { in: ["application.withdraw", "offer.withdraw"] } },
-      });
+      const auditRows = await db.orm.public.AuditLog.where((x) =>
+        x.action.in(["application.withdraw", "offer.withdraw"])
+      )
+        .select("action", "entitySlug")
+        .orderBy((x) => x.action.asc())
+        .all();
 
       expect({
         applicationStatus: application.status,
@@ -389,17 +375,19 @@ describe("the scoped transaction service", () => {
         )
       );
 
-      const application = await db.application.findUniqueOrThrow({
-        where: { slug: seeded.application.slug },
-      });
+      const application = await db.orm.public.Application.where({
+        slug: seeded.application.slug,
+      }).firstOrThrow();
 
-      const offer = await db.offer.findUniqueOrThrow({
-        where: { slug: seeded.offer.slug },
-      });
+      const offer = await db.orm.public.Offer.where({
+        slug: seeded.offer.slug,
+      }).firstOrThrow();
 
-      const auditCount = await db.auditLog.count({
-        where: { action: "application.withdraw" },
-      });
+      const auditCount = await db.orm.public.AuditLog.where({
+        action: "application.withdraw",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         applicationStatus: application.status,
@@ -432,20 +420,17 @@ describe("the scoped transaction service", () => {
         })
       );
 
-      const notifications = await db.notification.findMany({
-        select: {
-          notificationType: true,
-          recipientId: true,
-          subjectType: true,
-          title: true,
-        },
-        where: { recipientId: BigInt(actor.userId) },
-      });
+      const notifications = await db.orm.public.Notification.where({
+        recipientId: BigInt(actor.userId),
+      })
+        .select("notificationType", "recipientId", "subjectType", "title")
+        .all();
 
-      const jobs = await db.job.findMany({
-        select: { jobType: true, subjectType: true },
-        where: { subjectType: "notification" },
-      });
+      const jobs = await db.orm.public.Job.where({
+        subjectType: "notification",
+      })
+        .select("jobType", "subjectType")
+        .all();
 
       expect({
         jobs,
@@ -489,8 +474,12 @@ describe("the scoped transaction service", () => {
         )
       );
 
-      const notificationCount = await db.notification.count();
-      const jobCount = await db.job.count();
+      const notificationCount = await db.orm.public.Notification.aggregate(
+        (a) => ({ total: a.count() })
+      ).then((r) => r.total);
+      const jobCount = await db.orm.public.Job.aggregate((a) => ({
+        total: a.count(),
+      })).then((r) => r.total);
 
       expect({
         failureTag: failure?._tag,

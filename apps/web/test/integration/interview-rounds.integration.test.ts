@@ -136,17 +136,15 @@ const seedWorld = async (db: Database) => {
     slug: string,
     role: "company_representative" | "student"
   ) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@interview.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@interview.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const repA = await makeUser("interview-rep-a", "company_representative");
@@ -158,39 +156,36 @@ const seedWorld = async (db: Database) => {
   await Promise.all(
     [student1, student2, student3].map(
       async (student, index) =>
-        await db.studentProfile.create({
-          data: { studentId: `2026300${index}`, userId: student.id },
+        await db.orm.public.StudentProfile.create({
+          studentId: `2026300${index}`,
+          userId: student.id,
         })
     )
   );
 
   const makeCompany = async (slug: string, name: string, rep: typeof repA) => {
-    const company = await db.company.create({
-      data: {
-        address: "Manila",
-        contactEmail: rep.email,
-        contactPhone: "1234567",
-        employerUserId: rep.id,
-        industry: "Technology",
-        institutionId: institution,
-        registeredName: name,
-        slug,
-        source: "employer_registered",
-        status: "verified",
-      },
+    const company = await db.orm.public.Company.create({
+      address: "Manila",
+      contactEmail: rep.email,
+      contactPhone: "1234567",
+      employerUserId: rep.id,
+      industry: "Technology",
+      institutionId: institution,
+      registeredName: name,
+      slug,
+      source: "employer_registered",
+      status: "verified",
     });
 
-    await db.companyRepresentative.create({
-      data: {
-        companyId: company.id,
-        email: rep.email,
-        fullName: rep.name,
-        isAuthorizedRepresentative: true,
-        jobTitle: "Director",
-        slug: `${slug}-representative`,
-        status: "active",
-        userId: rep.id,
-      },
+    await db.orm.public.CompanyRepresentative.create({
+      companyId: company.id,
+      email: rep.email,
+      fullName: rep.name,
+      isAuthorizedRepresentative: true,
+      jobTitle: "Director",
+      slug: `${slug}-representative`,
+      status: "active",
+      userId: rep.id,
     });
 
     return company;
@@ -199,41 +194,35 @@ const seedWorld = async (db: Database) => {
   const companyA = await makeCompany("interview-company-a", "Alpha Labs", repA);
   const companyB = await makeCompany("interview-company-b", "Beta Works", repB);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "INTERVIEW-2026-1",
-      endDate: addMillis(now, hours(24 * 180)),
-      institutionId: institution,
-      name: "Interview Term",
-      semester: "first",
-      slug: "interview-term",
-      startDate: addMillis(now, -hours(24 * 30)),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "INTERVIEW-2026-1",
+    endDate: addMillis(now, hours(24 * 180)),
+    institutionId: institution,
+    name: "Interview Term",
+    semester: "first",
+    slug: "interview-term",
+    startDate: addMillis(now, -hours(24 * 30)),
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "interview-bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "interview-bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "interview-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "interview-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
   const enrollments = new Map<string, bigint>();
@@ -241,15 +230,13 @@ const seedWorld = async (db: Database) => {
   const createdEnrollments = await Promise.all(
     [student1, student2, student3].map(
       async (student, index) =>
-        await db.enrollment.create({
-          data: {
-            programId: program.id,
-            sectionId: section.id,
-            slug: `interview-enrollment-${index}`,
-            studentId: student.id,
-            termId: term.id,
-            yearLevel: 3,
-          },
+        await db.orm.public.Enrollment.create({
+          programId: program.id,
+          sectionId: section.id,
+          slug: `interview-enrollment-${index}`,
+          studentId: student.id,
+          termId: term.id,
+          yearLevel: 3,
         })
     )
   );
@@ -274,25 +261,21 @@ const seedWorld = async (db: Database) => {
     workArrangement: "onsite" as const,
   };
 
-  const postingA = await db.posting.create({
-    data: {
-      ...postingBase,
-      companyId: companyA.id,
-      positionTitle: "Developer Intern",
-      slug: "interview-posting-a",
-      status: "published",
-    },
+  const postingA = await db.orm.public.Posting.create({
+    ...postingBase,
+    companyId: companyA.id,
+    positionTitle: "Developer Intern",
+    slug: "interview-posting-a",
+    status: "published",
   });
 
-  const postingB = await db.posting.create({
-    data: {
-      ...postingBase,
-      companyId: companyB.id,
-      createdById: repB.id,
-      positionTitle: "Support Intern",
-      slug: "interview-posting-b",
-      status: "published",
-    },
+  const postingB = await db.orm.public.Posting.create({
+    ...postingBase,
+    companyId: companyB.id,
+    createdById: repB.id,
+    positionTitle: "Support Intern",
+    slug: "interview-posting-b",
+    status: "published",
   });
 
   const makeApplication = async (input: {
@@ -301,14 +284,12 @@ const seedWorld = async (db: Database) => {
     status: "submitted" | "under_review" | "shortlisted" | "offered";
     studentId: bigint;
   }) =>
-    await db.application.create({
-      data: {
-        enrollmentId: enrollments.get(String(input.studentId)) ?? null,
-        postingId: input.postingId,
-        slug: input.slug,
-        status: input.status,
-        studentId: input.studentId,
-      },
+    await db.orm.public.Application.create({
+      enrollmentId: enrollments.get(String(input.studentId)) ?? null,
+      postingId: input.postingId,
+      slug: input.slug,
+      status: input.status,
+      studentId: input.studentId,
     });
 
   const appA1 = await makeApplication({
@@ -428,25 +409,22 @@ describe("interview rounds", () => {
             })
           )
         );
-        await db.user.update({
-          where: { id: world.student1.id },
-          data: { banned: true },
+        await db.orm.public.User.where({ id: world.student1.id }).updateFirst({
+          banned: true,
         });
         await run(relayEmailJobs({ now: new Date(at(24)) }));
 
-        const reminders = await db.notification.findMany({
-          where: {
-            slug: { startsWith: "interview-reminder-" },
-            subjectSlug: world.appA1.slug,
-          },
-        });
+        const reminders = await db.orm.public.Notification.where((x) =>
+          x.slug.like(`interview-reminder-%`)
+        )
+          .where({ subjectSlug: world.appA1.slug })
+          .all();
 
         assert.equal(reminders.length, 1);
         assert.notEqual(reminders[0]?.recipientId, world.student1.id);
         assert.equal(delivered.length, 1);
-        await db.user.update({
-          where: { id: world.student1.id },
-          data: { banned: false },
+        await db.orm.public.User.where({ id: world.student1.id }).updateFirst({
+          banned: false,
         });
         await run(relayEmailJobs({ now: new Date(at(49)) }));
         assert.equal(delivered.length, 1);
@@ -462,15 +440,15 @@ describe("interview rounds", () => {
         );
 
         const savedRescheduleRequest =
-          await db.interviewRescheduleRequest.findFirstOrThrow({
-            where: { interviewId: BigInt(round.id ?? "0") },
-          });
+          await db.orm.public.InterviewRescheduleRequest.where({
+            interviewId: BigInt(round.id ?? "0"),
+          }).firstOrThrow();
 
         assert.equal(savedRescheduleRequest.status, "cancelled");
 
-        const savedRound = await db.interviewRound.findUniqueOrThrow({
-          where: { id: BigInt(round.id ?? "0") },
-        });
+        const savedRound = await db.orm.public.InterviewRound.where({
+          id: BigInt(round.id ?? "0"),
+        }).firstOrThrow();
 
         assert.equal(savedRound.cancelledAt, null);
       },
@@ -519,23 +497,20 @@ describe("interview rounds", () => {
       });
       assert.equal(round.scheduledAt, "2027-06-03T01:00:00.000Z");
 
-      const stored = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.appA1.id },
-      });
+      const stored = await db.orm.public.InterviewRound.where({
+        applicationId: world.appA1.id,
+      }).firstOrThrow();
 
       assert.equal(
         stored.originalStartsAt.toISOString(),
         "2027-06-03T01:00:00.000Z"
       );
 
-      const jobs = await db.job.findMany({
-        orderBy: { nextAttemptAt: "asc" },
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appA1.slug}:`,
-          },
-        },
-      });
+      const jobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appA1.slug}:%`)
+      )
+        .orderBy((x) => x.nextAttemptAt.asc())
+        .all();
 
       assert.equal(jobs.length, 4);
       assert.deepEqual(
@@ -635,13 +610,9 @@ describe("interview rounds", () => {
 
       assert.ok(shortNotice.interviews?.[0]);
 
-      const shortJobs = await db.job.findMany({
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appB2.slug}:`,
-          },
-        },
-      });
+      const shortJobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appB2.slug}:%`)
+      ).all();
 
       assert.equal(shortJobs.length, 2);
       assert.ok(
@@ -662,13 +633,9 @@ describe("interview rounds", () => {
         )
       );
 
-      const boundaryJobs = await db.job.findMany({
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appA3.slug}:`,
-          },
-        },
-      });
+      const boundaryJobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appA3.slug}:%`)
+      ).all();
 
       assert.equal(boundaryJobs.length, 4);
 
@@ -688,17 +655,14 @@ describe("interview rounds", () => {
       const elapsedNew = elapsed.interviews?.[1];
       assert.ok(elapsedNew);
 
-      const elapsedRound = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.appB2.id, roundNumber: 2 },
-      });
+      const elapsedRound = await db.orm.public.InterviewRound.where({
+        applicationId: world.appB2.id,
+        roundNumber: 2,
+      }).firstOrThrow();
 
-      const elapsedJobs = await db.job.findMany({
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appB2.slug}:${elapsedRound.slug}:`,
-          },
-        },
-      });
+      const elapsedJobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appB2.slug}:${elapsedRound.slug}:%`)
+      ).all();
 
       assert.equal(elapsedJobs.length, 0);
     });
@@ -746,13 +710,13 @@ describe("interview rounds", () => {
 
       assert.equal(roundOf(confirmedAgain).confirmed, true);
       assert.equal(
-        await db.auditLog.count({
-          where: {
-            action: "application.interview_confirm",
-            entitySlug: world.appA1.slug,
-            entityType: "application",
-          },
-        }),
+        await db.orm.public.AuditLog.where({
+          action: "application.interview_confirm",
+          entitySlug: world.appA1.slug,
+          entityType: "application",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
 
@@ -775,22 +739,17 @@ describe("interview rounds", () => {
       assert.equal(requestAt(roundOf(requested), 0).status, "pending");
       assert.equal(requestAt(roundOf(requested), 0).proposedStartsAt, proposed);
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.appA1.slug}:`,
-            },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`interview-reminder:${world.appA1.slug}:%`)
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         4
       );
       assert.notEqual(
-        await db.notification.findFirst({
-          where: {
-            recipientId: world.repA.id,
-            title: { contains: "Reschedule requested" },
-          },
-        }),
+        await db.orm.public.Notification.where({ recipientId: world.repA.id })
+          .where((x) => x.title.like(`%Reschedule requested%`))
+          .first(),
         null
       );
 
@@ -829,14 +788,11 @@ describe("interview rounds", () => {
       assert.equal(roundOf(approved).pendingReschedule, false);
       assert.equal(requestAt(roundOf(approved), 0).status, "approved");
 
-      const approvedJobs = await db.job.findMany({
-        orderBy: { nextAttemptAt: "asc" },
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appA1.slug}:`,
-          },
-        },
-      });
+      const approvedJobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appA1.slug}:%`)
+      )
+        .orderBy((x) => x.nextAttemptAt.asc())
+        .all();
 
       assert.equal(approvedJobs.length, 4);
       assert.deepEqual(
@@ -848,21 +804,17 @@ describe("interview rounds", () => {
         [isoAt(base, hours(48)), isoAt(base, hours(71))]
       );
       assert.notEqual(
-        await db.notification.findFirst({
-          where: {
-            recipientId: world.student1.id,
-            title: { contains: "Interview reschedule approved" },
-          },
-        }),
+        await db.orm.public.Notification.where({
+          recipientId: world.student1.id,
+        })
+          .where((x) => x.title.like(`%Interview reschedule approved%`))
+          .first(),
         null
       );
       assert.notEqual(
-        await db.notification.findFirst({
-          where: {
-            recipientId: world.repA.id,
-            title: { contains: "Interview reschedule approved" },
-          },
-        }),
+        await db.orm.public.Notification.where({ recipientId: world.repA.id })
+          .where((x) => x.title.like(`%Interview reschedule approved%`))
+          .first(),
         null
       );
 
@@ -974,12 +926,11 @@ describe("interview rounds", () => {
         "declined"
       );
       assert.notEqual(
-        await db.notification.findFirst({
-          where: {
-            recipientId: world.student1.id,
-            title: { contains: "Interview reschedule declined" },
-          },
-        }),
+        await db.orm.public.Notification.where({
+          recipientId: world.student1.id,
+        })
+          .where((x) => x.title.like(`%Interview reschedule declined%`))
+          .first(),
         null
       );
 
@@ -1015,13 +966,11 @@ describe("interview rounds", () => {
       assert.equal(roundOf(cancelled).cancelled, true);
       assert.equal(roundOf(cancelled).cancelKind, "representative");
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.appA1.slug}:`,
-            },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`interview-reminder:${world.appA1.slug}:%`)
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -1075,8 +1024,8 @@ describe("interview rounds", () => {
       assert.equal(roundOf(completed).confirmed, false);
       assert.equal(completed.status, "submitted");
       assert.equal(
-        await db.application
-          .findUniqueOrThrow({ where: { id: world.appA1.id } })
+        await db.orm.public.Application.where({ id: world.appA1.id })
+          .firstOrThrow()
           .then((row) => row.status),
         "submitted"
       );
@@ -1229,10 +1178,11 @@ describe("interview rounds", () => {
         )
       );
 
-      const rounds = await db.interviewRound.findMany({
-        orderBy: { roundNumber: "asc" },
-        where: { applicationId: world.appA1.id },
-      });
+      const rounds = await db.orm.public.InterviewRound.where({
+        applicationId: world.appA1.id,
+      })
+        .orderBy((x) => x.roundNumber.asc())
+        .all();
 
       assert.equal(rounds.length, 2);
       assert.equal(rounds[0]?.cancelledAt, null);
@@ -1240,29 +1190,27 @@ describe("interview rounds", () => {
       assert.notEqual(rounds[1]?.cancelledAt, null);
       assert.equal(rounds[1]?.cancelKind, "withdrawal");
       assert.equal(
-        await db.interviewRescheduleRequest.count({
-          where: {
-            interviewId: BigInt(futureRound.id ?? "0"),
-            status: "cancelled",
-          },
-        }),
+        await db.orm.public.InterviewRescheduleRequest.where({
+          interviewId: BigInt(futureRound.id ?? "0"),
+          status: "cancelled",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.appA1.slug}:`,
-            },
-            status: { in: ["pending", "retry"] },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`interview-reminder:${world.appA1.slug}:%`)
+        )
+          .where((x) => x.status.in(["pending", "retry"]))
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
-      const studentCancellationNotices = await db.notification.findMany({
-        where: { recipientId: world.student1.id },
-      });
+      const studentCancellationNotices = await db.orm.public.Notification.where(
+        { recipientId: world.student1.id }
+      ).all();
 
       assert.ok(
         studentCancellationNotices.some((notice) =>
@@ -1270,9 +1218,10 @@ describe("interview rounds", () => {
         )
       );
 
-      const representativeCancellationNotices = await db.notification.findMany({
-        where: { recipientId: world.repA.id },
-      });
+      const representativeCancellationNotices =
+        await db.orm.public.Notification.where({
+          recipientId: world.repA.id,
+        }).all();
 
       assert.ok(
         representativeCancellationNotices.some((notice) =>
@@ -1325,27 +1274,28 @@ describe("interview rounds", () => {
         )
       );
 
-      const rejectedRound = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.appA2.id },
-      });
+      const rejectedRound = await db.orm.public.InterviewRound.where({
+        applicationId: world.appA2.id,
+      }).firstOrThrow();
 
       assert.notEqual(rejectedRound.cancelledAt, null);
       assert.equal(rejectedRound.cancelKind, "rejection");
       assert.equal(
-        await db.interviewRescheduleRequest.count({
-          where: { interviewId: rejectedRound.id, status: "cancelled" },
-        }),
+        await db.orm.public.InterviewRescheduleRequest.where({
+          interviewId: rejectedRound.id,
+          status: "cancelled",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.appA2.slug}:`,
-            },
-            status: { in: ["pending", "retry"] },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`interview-reminder:${world.appA2.slug}:%`)
+        )
+          .where((x) => x.status.in(["pending", "retry"]))
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -1409,35 +1359,31 @@ describe("interview rounds", () => {
         1
       );
 
-      const closedApp = await db.application.findUniqueOrThrow({
-        where: { id: world.appB1.id },
-      });
+      const closedApp = await db.orm.public.Application.where({
+        id: world.appB1.id,
+      }).firstOrThrow();
 
       assert.equal(closedApp.status, "closed");
 
-      const cancelledB = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.appB1.id },
-      });
+      const cancelledB = await db.orm.public.InterviewRound.where({
+        applicationId: world.appB1.id,
+      }).firstOrThrow();
 
       assert.equal(cancelledB.cancelKind, "competing_closure");
       assert.equal(
-        await db.job.count({
-          where: {
-            idempotencyKey: {
-              startsWith: `interview-reminder:${world.appB1.slug}:`,
-            },
-            status: { in: ["pending", "retry"] },
-          },
-        }),
+        await db.orm.public.Job.where((x) =>
+          x.idempotencyKey.like(`interview-reminder:${world.appB1.slug}:%`)
+        )
+          .where((x) => x.status.in(["pending", "retry"]))
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
-      const closingNotices = await db.notification.findMany({
-        where: {
-          recipientId: world.student1.id,
-          subjectSlug: world.appB1.slug,
-        },
-      });
+      const closingNotices = await db.orm.public.Notification.where({
+        recipientId: world.student1.id,
+        subjectSlug: world.appB1.slug,
+      }).all();
 
       const studentNotice = closingNotices.find((notice) =>
         /cancelled/iu.test(notice.title)
@@ -1450,9 +1396,9 @@ describe("interview rounds", () => {
         false
       );
 
-      const repBNotices = await db.notification.findMany({
-        where: { recipientId: world.repB.id },
-      });
+      const repBNotices = await db.orm.public.Notification.where({
+        recipientId: world.repB.id,
+      }).all();
 
       assert.ok(repBNotices.some((notice) => /cancelled/iu.test(notice.title)));
 
@@ -1478,20 +1424,18 @@ describe("interview rounds", () => {
         )
       );
 
-      const a3Round = await db.interviewRound.findFirstOrThrow({
-        where: { applicationId: world.appA3.id },
-      });
+      const a3Round = await db.orm.public.InterviewRound.where({
+        applicationId: world.appA3.id,
+      }).firstOrThrow();
 
       assert.equal(a3Round.cancelledAt, null);
 
-      const a3Jobs = await db.job.count({
-        where: {
-          idempotencyKey: {
-            startsWith: `interview-reminder:${world.appA3.slug}:`,
-          },
-          status: "pending",
-        },
-      });
+      const a3Jobs = await db.orm.public.Job.where((x) =>
+        x.idempotencyKey.like(`interview-reminder:${world.appA3.slug}:%`)
+      )
+        .where({ status: "pending" })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.ok(a3Jobs > 0);
     });

@@ -4,8 +4,8 @@ import { promisify } from "node:util";
 
 import { deriveDisplayName } from "@db/index";
 import type { Database } from "@db/index";
-
-import type { Prisma } from "../generated/client";
+import type { JsonValue } from "@prisma/orm-framework/contract/types";
+import { and, not, or } from "@prisma/orm-postgres/orm-client";
 
 const scryptAsync = promisify<string, string, number, ScryptOptions, Buffer>(
   scrypt
@@ -27,9 +27,10 @@ const hashPassword = async (password: string) => {
 const SEED_PASSWORD = "Qwert1234";
 
 const date = (value: string) => new Date(`${value}T00:00:00.000Z`);
+const day = (value: string) => value;
 const timestamp = (value: string) => new Date(value);
 
-const json = (value: unknown) => value as Prisma.InputJsonValue;
+const json = (value: unknown) => value as JsonValue;
 
 const weekdayDates = (start: string, end: string) => {
   const dates: string[] = [];
@@ -217,16 +218,17 @@ const weekSummary = (
   `Recorded the assigned ${role} tasks at ${company} for week ${weekNumber}. Completed daily logs, coordinated with the supervisor, and submitted the signed weekly accomplishment report. Skills developed: ${skills}.`;
 
 export const seedScenario = async (prisma: Database) => {
-  const institution = await prisma.institution.findUniqueOrThrow({
-    where: { slug: "main" },
-  });
+  const institution = await prisma.orm.public.Institution.where({
+    slug: "main",
+  }).firstOrThrow();
 
-  const programs = await prisma.program.findMany({
-    where: { archivedAt: null, institutionId: institution.id },
-  });
+  const programs = await prisma.orm.public.Program.where({
+    archivedAt: null,
+    institutionId: institution.id,
+  }).all();
 
-  const programBySlug = new Map(
-    programs.map((program) => [program.slug, program])
+  const programBySlug = new Map<string, (typeof programs)[number]>(
+    programs.map((program) => [String(program.slug), program])
   );
 
   const bsis = programBySlug.get("bsis");
@@ -238,25 +240,25 @@ export const seedScenario = async (prisma: Database) => {
     throw new Error("Required academic programs are missing.");
   }
 
-  const term = await prisma.academicTerm.findUniqueOrThrow({
-    where: { slug: "seed-term" },
-  });
+  const term = await prisma.orm.public.AcademicTerm.where({
+    slug: "seed-term",
+  }).firstOrThrow();
 
-  const section = await prisma.section.findUniqueOrThrow({
-    where: { slug: "seed-section-bsis" },
-  });
+  const section = await prisma.orm.public.Section.where({
+    slug: "seed-section-bsis",
+  }).firstOrThrow();
 
-  const termsPolicy = await prisma.policyDocument.findUniqueOrThrow({
-    where: { slug: "terms-and-conditions-v1" },
-  });
+  const termsPolicy = await prisma.orm.public.PolicyDocument.where({
+    slug: "terms-and-conditions-v1",
+  }).firstOrThrow();
 
-  const privacyPolicy = await prisma.policyDocument.findUniqueOrThrow({
-    where: { slug: "data-privacy-notice-v1" },
-  });
+  const privacyPolicy = await prisma.orm.public.PolicyDocument.where({
+    slug: "data-privacy-notice-v1",
+  }).firstOrThrow();
 
-  const admin = await prisma.user.findUniqueOrThrow({
-    where: { slug: "seed-admin" },
-  });
+  const admin = await prisma.orm.public.User.where({
+    slug: "seed-admin",
+  }).firstOrThrow();
 
   const skillsSeed: readonly (readonly [string, string])[] = [
     ["data-analysis", "Data analysis"],
@@ -280,15 +282,17 @@ export const seedScenario = async (prisma: Database) => {
   const skills = await Promise.all(
     skillsSeed.map(
       async ([slug, name]) =>
-        await prisma.skill.upsert({
-          where: { slug },
+        await prisma.orm.public.Skill.upsert({
           create: { archivedAt: null, name, slug },
           update: { archivedAt: null, name },
+          conflictOn: ["slug"],
         })
     )
   );
 
-  const skillBySlug = new Map(skills.map((skill) => [skill.slug, skill]));
+  const skillBySlug = new Map<string, (typeof skills)[number]>(
+    skills.map((skill) => [String(skill.slug), skill])
+  );
 
   const passwordHash = await hashPassword(SEED_PASSWORD);
 
@@ -324,7 +328,7 @@ export const seedScenario = async (prisma: Database) => {
 
     const fields = {
       address: data.address ?? null,
-      birthday: data.birthday === undefined ? null : date(data.birthday),
+      birthday: data.birthday === undefined ? null : day(data.birthday),
       email: data.email,
       emailVerified: true,
       gender: data.gender ?? null,
@@ -342,19 +346,13 @@ export const seedScenario = async (prisma: Database) => {
         : { institutionId: data.institutionId }),
     };
 
-    const user = await prisma.user.upsert({
-      where: { slug: data.slug },
+    const user = await prisma.orm.public.User.upsert({
       create: { slug: data.slug, ...fields },
       update: fields,
+      conflictOn: ["slug"],
     });
 
-    await prisma.account.upsert({
-      where: {
-        providerId_accountId: {
-          accountId: String(user.id),
-          providerId: "credential",
-        },
-      },
+    await prisma.orm.public.Account.upsert({
       create: {
         accountId: String(user.id),
         password: passwordHash,
@@ -362,16 +360,10 @@ export const seedScenario = async (prisma: Database) => {
         userId: user.id,
       },
       update: { password: passwordHash },
+      conflictOn: ["providerId", "accountId"],
     });
 
-    await prisma.policyAcceptance.upsert({
-      where: {
-        userId_termsPolicyId_privacyPolicyId: {
-          privacyPolicyId: privacyPolicy.id,
-          termsPolicyId: termsPolicy.id,
-          userId: user.id,
-        },
-      },
+    await prisma.orm.public.PolicyAcceptance.upsert({
       create: {
         acceptedAt: timestamp("2026-06-03T02:00:00.000Z"),
         ipAddress: "127.0.0.1",
@@ -381,17 +373,18 @@ export const seedScenario = async (prisma: Database) => {
         userAgent: "Catalyst seed setup",
       },
       update: {},
+      conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
     });
 
     if (data.employeeId !== undefined && data.staffSlug !== undefined) {
-      await prisma.staffProfile.upsert({
-        where: { userId: user.id },
+      await prisma.orm.public.StaffProfile.upsert({
         create: {
           employeeId: data.employeeId,
           slug: data.staffSlug,
           userId: user.id,
         },
         update: { employeeId: data.employeeId },
+        conflictOn: ["userId"],
       });
     }
 
@@ -408,8 +401,7 @@ export const seedScenario = async (prisma: Database) => {
       140_000 + ((data.filename.length * 3911) % 520_000)
     );
 
-    return await prisma.file.upsert({
-      where: { slug: data.slug },
+    return await prisma.orm.public.File.upsert({
       create: {
         checksumSha256: createHash("sha256").update(data.slug).digest("hex"),
         mimeType: data.filename.endsWith(".docx")
@@ -429,6 +421,7 @@ export const seedScenario = async (prisma: Database) => {
         uploadedById: data.uploadedById,
         visibility: data.visibility ?? "private",
       },
+      conflictOn: ["slug"],
     });
   };
 
@@ -676,8 +669,7 @@ export const seedScenario = async (prisma: Database) => {
 
     resumeFiles.set(entry.user.id, resume.id);
 
-    await prisma.studentProfile.upsert({
-      where: { userId: entry.user.id },
+    await prisma.orm.public.StudentProfile.upsert({
       create: {
         bio: entry.bio,
         preferredLocations: entry.preferredLocations,
@@ -691,6 +683,7 @@ export const seedScenario = async (prisma: Database) => {
         resumeFileId: resume.id,
         studentId: entry.studentId,
       },
+      conflictOn: ["userId"],
     });
   }
 
@@ -758,12 +751,10 @@ export const seedScenario = async (prisma: Database) => {
         throw new Error(`Scenario skill missing: ${slug}`);
       }
 
-      await prisma.studentSkill.upsert({
-        where: {
-          studentId_skillId: { skillId: skill.id, studentId: entry.user.id },
-        },
+      await prisma.orm.public.StudentSkill.upsert({
         create: { skillId: skill.id, studentId: entry.user.id },
         update: {},
+        conflictOn: ["studentId", "skillId"],
       });
     }
   }
@@ -875,12 +866,11 @@ export const seedScenario = async (prisma: Database) => {
 
   const companies = new Map<
     string,
-    Awaited<ReturnType<typeof prisma.company.upsert>>
+    Awaited<ReturnType<typeof prisma.orm.public.Company.upsert>>
   >();
 
   for (const seed of companySeeds) {
-    const company = await prisma.company.upsert({
-      where: { slug: seed.slug },
+    const company = await prisma.orm.public.Company.upsert({
       create: {
         address: seed.address,
         assignedManagerId: auditor.id,
@@ -920,15 +910,16 @@ export const seedScenario = async (prisma: Database) => {
         verifiedById: seed.verifiedBy?.id ?? null,
         website: seed.website,
       },
+      conflictOn: ["slug"],
     });
 
     companies.set(seed.slug, company);
 
     for (const address of seed.branchAddresses) {
-      await prisma.companyBranch.upsert({
-        where: { companyId_address: { address, companyId: company.id } },
+      await prisma.orm.public.CompanyBranch.upsert({
         create: { address, companyId: company.id },
         update: {},
+        conflictOn: ["companyId", "address"],
       });
     }
   }
@@ -1009,8 +1000,7 @@ export const seedScenario = async (prisma: Database) => {
   for (const rep of repSeeds) {
     const company = companyData(rep.companySlug);
 
-    await prisma.companyRepresentative.upsert({
-      where: { slug: rep.slug },
+    await prisma.orm.public.CompanyRepresentative.upsert({
       create: {
         companyId: company.id,
         email: rep.email,
@@ -1032,6 +1022,7 @@ export const seedScenario = async (prisma: Database) => {
         status: "active",
         userId: rep.user?.id ?? null,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -1208,8 +1199,7 @@ export const seedScenario = async (prisma: Database) => {
       uploadedById: doc.uploadedById,
     });
 
-    await prisma.companyDocument.upsert({
-      where: { slug: `scenario-company-doc-${index + 1}` },
+    await prisma.orm.public.CompanyDocument.upsert({
       create: {
         companyId: company.id,
         documentType: doc.type,
@@ -1226,6 +1216,7 @@ export const seedScenario = async (prisma: Database) => {
         status: doc.status,
         versionNo: 1,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -1278,8 +1269,7 @@ export const seedScenario = async (prisma: Database) => {
   for (const review of reviewSeeds) {
     const company = companyData(review.companySlug);
 
-    await prisma.companyVerificationReview.upsert({
-      where: { slug: review.slug },
+    await prisma.orm.public.CompanyVerificationReview.upsert({
       create: {
         companyId: company.id,
         createdAt: review.createdAt,
@@ -1297,6 +1287,7 @@ export const seedScenario = async (prisma: Database) => {
         reason: review.reason,
         reviewerId: review.reviewerId,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -1306,25 +1297,21 @@ export const seedScenario = async (prisma: Database) => {
     reference: string;
     text: string;
   }) => {
-    const existing = await prisma.verificationEvent.findFirst({
-      where: {
-        action: input.action,
-        actorId: input.actorId,
-        reference: input.reference,
-      },
-    });
+    const existing = await prisma.orm.public.VerificationEvent.where({
+      action: input.action,
+      actorId: input.actorId,
+      reference: input.reference,
+    }).first();
 
     if (existing === null) {
-      await prisma.verificationEvent.create({
-        data: {
-          action: input.action,
-          actorId: input.actorId,
-          newValues: {
-            status: input.action === "submit" ? "submitted" : input.action,
-          },
-          reference: input.reference,
-          text: input.text,
+      await prisma.orm.public.VerificationEvent.create({
+        action: input.action,
+        actorId: input.actorId,
+        newValues: {
+          status: input.action === "submit" ? "submitted" : input.action,
         },
+        reference: input.reference,
+        text: input.text,
       });
     }
   };
@@ -1413,8 +1400,7 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const request of verificationSeeds) {
-    await prisma.verificationRequest.upsert({
-      where: { reference: request.reference },
+    await prisma.orm.public.VerificationRequest.upsert({
       create: {
         activityAt: request.activityAt,
         applicantId: request.applicantId,
@@ -1448,6 +1434,7 @@ export const seedScenario = async (prisma: Database) => {
         province: request.province,
         status: request.status,
       },
+      conflictOn: ["reference"],
     });
 
     await ensureVerificationEvent({
@@ -1509,14 +1496,7 @@ export const seedScenario = async (prisma: Database) => {
 
   for (const rule of evidenceRules) {
     evidenceRuleList.push(
-      await prisma.evidenceRule.upsert({
-        where: {
-          institutionId_name_version: {
-            institutionId: institution.id,
-            name: rule.name,
-            version: 1,
-          },
-        },
+      await prisma.orm.public.EvidenceRule.upsert({
         create: {
           actorId: admin.id,
           alternatives: rule.alternatives,
@@ -1537,6 +1517,7 @@ export const seedScenario = async (prisma: Database) => {
           instructions: rule.instructions,
           justification: rule.justification,
         },
+        conflictOn: ["institutionId", "name", "version"],
       })
     );
   }
@@ -1550,8 +1531,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "scenario-company",
         name: ruleForPermit.name,
         rule: ruleForPermit,
-        expiry: date("2027-06-30"),
-        submitted: date("2026-06-12"),
+        expiry: day("2027-06-30"),
+        submitted: day("2026-06-12"),
         pending: false,
         reference: "EV-PDSI-2026-001",
         status: "approved",
@@ -1562,8 +1543,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "scenario-company",
         name: ruleForRegistration.name,
         rule: ruleForRegistration,
-        expiry: null as Date | null,
-        submitted: date("2026-06-12"),
+        expiry: null as string | null,
+        submitted: day("2026-06-12"),
         pending: false,
         reference: "EV-PDSI-2026-002",
         status: "approved",
@@ -1574,8 +1555,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "northstar-logistics",
         name: ruleForPermit.name,
         rule: ruleForPermit,
-        expiry: date("2027-03-31"),
-        submitted: date("2026-06-24"),
+        expiry: day("2027-03-31"),
+        submitted: day("2026-06-24"),
         pending: false,
         reference: "EV-NLFC-2026-001",
         status: "approved",
@@ -1586,8 +1567,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "northstar-logistics",
         name: ruleForRegistration.name,
         rule: ruleForRegistration,
-        expiry: null as Date | null,
-        submitted: date("2026-06-24"),
+        expiry: null as string | null,
+        submitted: day("2026-06-24"),
         pending: false,
         reference: "EV-NLFC-2026-002",
         status: "approved",
@@ -1598,8 +1579,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "santos-cruz-associates",
         name: ruleForPermit.name,
         rule: ruleForPermit,
-        expiry: date("2027-01-31"),
-        submitted: date("2026-12-19"),
+        expiry: day("2027-01-31"),
+        submitted: day("2026-12-19"),
         pending: true,
         reference: "EV-SCCA-2026-001",
         status: "submitted",
@@ -1610,8 +1591,8 @@ export const seedScenario = async (prisma: Database) => {
         companySlug: "greenfield-foods",
         name: ruleForPermit.name,
         rule: ruleForPermit,
-        expiry: date("2027-05-31"),
-        submitted: date("2026-07-06"),
+        expiry: day("2027-05-31"),
+        submitted: day("2026-07-06"),
         pending: false,
         reference: "EV-GFMC-2026-001",
         status: "rejected",
@@ -1623,8 +1604,7 @@ export const seedScenario = async (prisma: Database) => {
     for (const item of obligationSeeds) {
       const company = companyData(item.companySlug);
 
-      const obligation = await prisma.evidenceObligation.upsert({
-        where: { companyId_name: { companyId: company.id, name: item.name } },
+      const obligation = await prisma.orm.public.EvidenceObligation.upsert({
         create: {
           companyId: company.id,
           corrections: item.corrections,
@@ -1653,12 +1633,10 @@ export const seedScenario = async (prisma: Database) => {
           submitted: item.submitted,
           version: 1,
         },
+        conflictOn: ["companyId", "name"],
       });
 
-      await prisma.evidenceVersion.upsert({
-        where: {
-          reference_revision: { reference: item.reference, revision: 1 },
-        },
+      await prisma.orm.public.EvidenceVersion.upsert({
         create: {
           decidedAt:
             item.status === "submitted"
@@ -1682,6 +1660,7 @@ export const seedScenario = async (prisma: Database) => {
           image: item.image,
           status: item.status,
         },
+        conflictOn: ["reference", "revision"],
       });
     }
   }
@@ -1701,12 +1680,12 @@ export const seedScenario = async (prisma: Database) => {
     "narrative-report",
   ];
 
-  const requirements = await prisma.requirement.findMany({
-    where: { slug: { in: requirementSlugs } },
-  });
+  const requirements = await prisma.orm.public.Requirement.where((r) =>
+    r.slug.in(requirementSlugs)
+  ).all();
 
-  const requirementBySlug = new Map(
-    requirements.map((requirement) => [requirement.slug, requirement])
+  const requirementBySlug = new Map<string, (typeof requirements)[number]>(
+    requirements.map((requirement) => [String(requirement.slug), requirement])
   );
 
   for (const slug of requirementSlugs) {
@@ -1728,13 +1707,7 @@ export const seedScenario = async (prisma: Database) => {
       uploadedById: admin.id,
     });
 
-    await prisma.requirementTemplate.upsert({
-      where: {
-        requirementId_versionNo: {
-          requirementId: requirement.id,
-          versionNo: 1,
-        },
-      },
+    await prisma.orm.public.RequirementTemplate.upsert({
       create: {
         fileId: file.id,
         requirementId: requirement.id,
@@ -1747,6 +1720,7 @@ export const seedScenario = async (prisma: Database) => {
         uploadedById: admin.id,
         slug: `scenario-template-${slug}-v1`,
       },
+      conflictOn: ["requirementId", "versionNo"],
     });
   }
 
@@ -1771,22 +1745,102 @@ export const seedScenario = async (prisma: Database) => {
       programs: ["bsis", "bsa", "bsais"] as const,
       preferredSkills: ["documentation", "team-coordination"] as const,
       roles: [
-        ["Junior Data Analyst Intern", "Data Operations and Reporting", "validate branch data and prepare weekly dashboards", "data-analysis"],
-        ["Quality Assurance Assistant Intern", "Product Quality", "test releases and write clear defect reports", "quality-checks"],
-        ["Business Intelligence Intern", "Data Operations and Reporting", "build summary reports and document reporting metrics", "reporting"],
-        ["Cloud Operations Intern", "Cloud Operations", "assist with deployment checklists and service monitoring", "technical-support"],
-        ["IT Support Intern", "Client Support", "triage support tickets and document fixes", "technical-support"],
-        ["Software Documentation Intern", "Product Quality", "write release notes and user guides", "documentation"],
-        ["UX Research Intern", "Product Design", "prepare interview notes and usability summaries", "presentation"],
-        ["Reporting Analyst Intern", "Data Operations and Reporting", "maintain weekly reporting packs for retail clients", "spreadsheet-tools"],
-        ["Database Assistant Intern", "Data Operations and Reporting", "check records and prepare simple queries", "database-basics"],
-        ["Client Operations Intern", "Client Support", "coordinate onboarding tasks and client updates", "communication"],
-        ["Product Operations Intern", "Product Quality", "track release schedules and team actions", "scheduling"],
-        ["Data Quality Intern", "Data Operations and Reporting", "review duplicate and missing entries", "quality-checks"],
-        ["Automation Assistant Intern", "Cloud Operations", "document workflow steps and test scripts", "process-improvement"],
-        ["Junior Frontend Intern", "Product Design", "assemble interface components from approved designs", "technical-support"],
-        ["Records and Reporting Intern", "Client Support", "organize project files and prepare summaries", "records-management"],
-        ["IT Inventory Intern", "Cloud Operations", "track equipment and update inventory records", "records-management"],
+        [
+          "Junior Data Analyst Intern",
+          "Data Operations and Reporting",
+          "validate branch data and prepare weekly dashboards",
+          "data-analysis",
+        ],
+        [
+          "Quality Assurance Assistant Intern",
+          "Product Quality",
+          "test releases and write clear defect reports",
+          "quality-checks",
+        ],
+        [
+          "Business Intelligence Intern",
+          "Data Operations and Reporting",
+          "build summary reports and document reporting metrics",
+          "reporting",
+        ],
+        [
+          "Cloud Operations Intern",
+          "Cloud Operations",
+          "assist with deployment checklists and service monitoring",
+          "technical-support",
+        ],
+        [
+          "IT Support Intern",
+          "Client Support",
+          "triage support tickets and document fixes",
+          "technical-support",
+        ],
+        [
+          "Software Documentation Intern",
+          "Product Quality",
+          "write release notes and user guides",
+          "documentation",
+        ],
+        [
+          "UX Research Intern",
+          "Product Design",
+          "prepare interview notes and usability summaries",
+          "presentation",
+        ],
+        [
+          "Reporting Analyst Intern",
+          "Data Operations and Reporting",
+          "maintain weekly reporting packs for retail clients",
+          "spreadsheet-tools",
+        ],
+        [
+          "Database Assistant Intern",
+          "Data Operations and Reporting",
+          "check records and prepare simple queries",
+          "database-basics",
+        ],
+        [
+          "Client Operations Intern",
+          "Client Support",
+          "coordinate onboarding tasks and client updates",
+          "communication",
+        ],
+        [
+          "Product Operations Intern",
+          "Product Quality",
+          "track release schedules and team actions",
+          "scheduling",
+        ],
+        [
+          "Data Quality Intern",
+          "Data Operations and Reporting",
+          "review duplicate and missing entries",
+          "quality-checks",
+        ],
+        [
+          "Automation Assistant Intern",
+          "Cloud Operations",
+          "document workflow steps and test scripts",
+          "process-improvement",
+        ],
+        [
+          "Junior Frontend Intern",
+          "Product Design",
+          "assemble interface components from approved designs",
+          "technical-support",
+        ],
+        [
+          "Records and Reporting Intern",
+          "Client Support",
+          "organize project files and prepare summaries",
+          "records-management",
+        ],
+        [
+          "IT Inventory Intern",
+          "Cloud Operations",
+          "track equipment and update inventory records",
+          "records-management",
+        ],
       ] as const,
     },
     {
@@ -1803,22 +1857,102 @@ export const seedScenario = async (prisma: Database) => {
       programs: ["bsba", "bsais", "bsis"] as const,
       preferredSkills: ["scheduling", "records-management"] as const,
       roles: [
-        ["Logistics Operations Intern", "Dispatch and Operations", "coordinate daily dispatch tasks and route records", "scheduling"],
-        ["Dispatch Coordination Intern", "Dispatch and Operations", "check delivery manifests and update dispatch boards", "team-coordination"],
-        ["Warehouse Records Intern", "Warehouse Administration", "organize warehouse files and record stock movements", "records-management"],
-        ["Fleet Scheduling Intern", "Fleet Operations", "prepare vehicle schedules and route assignments", "scheduling"],
-        ["Supply Chain Analyst Intern", "Operations Planning", "summarize shipment data and delivery exceptions", "data-analysis"],
-        ["Shipment Documentation Intern", "Freight Documentation", "prepare proof-of-delivery packets and receipts", "documentation"],
-        ["Inventory Control Intern", "Warehouse Administration", "check stock counts and update inventory sheets", "spreadsheet-tools"],
-        ["Route Planning Intern", "Fleet Operations", "review route coverage and suggest process improvements", "process-improvement"],
-        ["Procurement Assistant Intern", "Procurement", "follow up supplier documents and internal requests", "communication"],
-        ["Distribution Support Intern", "Dispatch and Operations", "coordinate handoffs between warehouse and delivery teams", "team-coordination"],
-        ["Freight Billing Intern", "Finance Operations", "match delivery records with billing summaries", "spreadsheet-tools"],
-        ["Transport Compliance Intern", "Compliance and Safety", "organize permits and vehicle compliance records", "records-management"],
-        ["Customer Service Intern", "Client Care", "answer routine delivery status inquiries", "customer-service"],
-        ["Operations Reporting Intern", "Operations Planning", "prepare weekly operations summaries", "reporting"],
-        ["Delivery Coordination Intern", "Dispatch and Operations", "track active deliveries and update clients", "scheduling"],
-        ["Logistics Quality Intern", "Compliance and Safety", "check dispatch documents for completeness", "quality-checks"],
+        [
+          "Logistics Operations Intern",
+          "Dispatch and Operations",
+          "coordinate daily dispatch tasks and route records",
+          "scheduling",
+        ],
+        [
+          "Dispatch Coordination Intern",
+          "Dispatch and Operations",
+          "check delivery manifests and update dispatch boards",
+          "team-coordination",
+        ],
+        [
+          "Warehouse Records Intern",
+          "Warehouse Administration",
+          "organize warehouse files and record stock movements",
+          "records-management",
+        ],
+        [
+          "Fleet Scheduling Intern",
+          "Fleet Operations",
+          "prepare vehicle schedules and route assignments",
+          "scheduling",
+        ],
+        [
+          "Supply Chain Analyst Intern",
+          "Operations Planning",
+          "summarize shipment data and delivery exceptions",
+          "data-analysis",
+        ],
+        [
+          "Shipment Documentation Intern",
+          "Freight Documentation",
+          "prepare proof-of-delivery packets and receipts",
+          "documentation",
+        ],
+        [
+          "Inventory Control Intern",
+          "Warehouse Administration",
+          "check stock counts and update inventory sheets",
+          "spreadsheet-tools",
+        ],
+        [
+          "Route Planning Intern",
+          "Fleet Operations",
+          "review route coverage and suggest process improvements",
+          "process-improvement",
+        ],
+        [
+          "Procurement Assistant Intern",
+          "Procurement",
+          "follow up supplier documents and internal requests",
+          "communication",
+        ],
+        [
+          "Distribution Support Intern",
+          "Dispatch and Operations",
+          "coordinate handoffs between warehouse and delivery teams",
+          "team-coordination",
+        ],
+        [
+          "Freight Billing Intern",
+          "Finance Operations",
+          "match delivery records with billing summaries",
+          "spreadsheet-tools",
+        ],
+        [
+          "Transport Compliance Intern",
+          "Compliance and Safety",
+          "organize permits and vehicle compliance records",
+          "records-management",
+        ],
+        [
+          "Customer Service Intern",
+          "Client Care",
+          "answer routine delivery status inquiries",
+          "customer-service",
+        ],
+        [
+          "Operations Reporting Intern",
+          "Operations Planning",
+          "prepare weekly operations summaries",
+          "reporting",
+        ],
+        [
+          "Delivery Coordination Intern",
+          "Dispatch and Operations",
+          "track active deliveries and update clients",
+          "scheduling",
+        ],
+        [
+          "Logistics Quality Intern",
+          "Compliance and Safety",
+          "check dispatch documents for completeness",
+          "quality-checks",
+        ],
       ] as const,
     },
     {
@@ -1835,22 +1969,102 @@ export const seedScenario = async (prisma: Database) => {
       programs: ["bsis", "bsais"] as const,
       preferredSkills: ["records-management", "documentation"] as const,
       roles: [
-        ["Health Information Systems Intern", "Medical Records and Health Information", "encode and check patient record summaries", "patient-records"],
-        ["Medical Records Intern", "Medical Records and Health Information", "organize and file patient records", "records-management"],
-        ["Patient Services Intern", "Patient Experience", "assist patients with routine inquiries and directions", "customer-service"],
-        ["Health Data Analyst Intern", "Medical Records and Health Information", "prepare weekly census and service summaries", "data-analysis"],
-        ["Clinic Operations Intern", "Outpatient Operations", "coordinate clinic schedules and daily queues", "scheduling"],
-        ["Community Health Program Intern", "Community Health", "support health program logistics and outreach", "communication"],
-        ["Billing and Claims Intern", "Finance and Billing", "check billing summaries and document supporting forms", "spreadsheet-tools"],
-        ["Medical Coding Intern", "Medical Records and Health Information", "review coding worksheets for completeness", "quality-checks"],
-        ["Records Quality Intern", "Medical Records and Health Information", "check scanned forms for missing details", "quality-checks"],
-        ["Front Desk Operations Intern", "Patient Experience", "help with patient registration and front desk records", "customer-service"],
-        ["Pharmacy Inventory Intern", "Pharmacy Services", "track stock cards and expiry monitoring sheets", "records-management"],
-        ["Diagnostic Services Intern", "Diagnostic Services", "coordinate diagnostic appointment schedules", "scheduling"],
-        ["Nutrition Program Intern", "Community Health", "prepare program attendance and activity summaries", "reporting"],
-        ["Health Communications Intern", "Community Health", "prepare clear health information materials", "presentation"],
-        ["Patient Scheduling Intern", "Patient Experience", "assist with appointment scheduling and reminders", "scheduling"],
-        ["Clinical Documentation Intern", "Medical Records and Health Information", "format and encode clinical documentation records", "documentation"],
+        [
+          "Health Information Systems Intern",
+          "Medical Records and Health Information",
+          "encode and check patient record summaries",
+          "patient-records",
+        ],
+        [
+          "Medical Records Intern",
+          "Medical Records and Health Information",
+          "organize and file patient records",
+          "records-management",
+        ],
+        [
+          "Patient Services Intern",
+          "Patient Experience",
+          "assist patients with routine inquiries and directions",
+          "customer-service",
+        ],
+        [
+          "Health Data Analyst Intern",
+          "Medical Records and Health Information",
+          "prepare weekly census and service summaries",
+          "data-analysis",
+        ],
+        [
+          "Clinic Operations Intern",
+          "Outpatient Operations",
+          "coordinate clinic schedules and daily queues",
+          "scheduling",
+        ],
+        [
+          "Community Health Program Intern",
+          "Community Health",
+          "support health program logistics and outreach",
+          "communication",
+        ],
+        [
+          "Billing and Claims Intern",
+          "Finance and Billing",
+          "check billing summaries and document supporting forms",
+          "spreadsheet-tools",
+        ],
+        [
+          "Medical Coding Intern",
+          "Medical Records and Health Information",
+          "review coding worksheets for completeness",
+          "quality-checks",
+        ],
+        [
+          "Records Quality Intern",
+          "Medical Records and Health Information",
+          "check scanned forms for missing details",
+          "quality-checks",
+        ],
+        [
+          "Front Desk Operations Intern",
+          "Patient Experience",
+          "help with patient registration and front desk records",
+          "customer-service",
+        ],
+        [
+          "Pharmacy Inventory Intern",
+          "Pharmacy Services",
+          "track stock cards and expiry monitoring sheets",
+          "records-management",
+        ],
+        [
+          "Diagnostic Services Intern",
+          "Diagnostic Services",
+          "coordinate diagnostic appointment schedules",
+          "scheduling",
+        ],
+        [
+          "Nutrition Program Intern",
+          "Community Health",
+          "prepare program attendance and activity summaries",
+          "reporting",
+        ],
+        [
+          "Health Communications Intern",
+          "Community Health",
+          "prepare clear health information materials",
+          "presentation",
+        ],
+        [
+          "Patient Scheduling Intern",
+          "Patient Experience",
+          "assist with appointment scheduling and reminders",
+          "scheduling",
+        ],
+        [
+          "Clinical Documentation Intern",
+          "Medical Records and Health Information",
+          "format and encode clinical documentation records",
+          "documentation",
+        ],
       ] as const,
     },
   ] as const;
@@ -1879,8 +2093,10 @@ export const seedScenario = async (prisma: Database) => {
       const index = extraPostingGroups
         .slice(0, groupIndex)
         .reduce((total, entry) => total + entry.roles.length, roleIndex);
-      const deadlineKey = extraDeadlines[index % extraDeadlines.length] ?? "2027-03-15";
-      const deadline = date(deadlineKey);
+      const deadlineKey =
+        extraDeadlines[index % extraDeadlines.length] ?? "2027-03-15";
+      const deadlineDate = date(deadlineKey);
+      const deadline = deadlineKey;
       const allowanceCategory =
         index % 7 === 0
           ? ("without_allowance" as const)
@@ -1906,14 +2122,15 @@ export const seedScenario = async (prisma: Database) => {
             : null,
         availableSlots: (index % 5) + 1,
         deadline,
-        expectedStartDate: new Date(deadline.getTime() + 12 * 86_400_000),
+        expectedStartDate: new Date(deadlineDate.getTime() + 12 * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
         status: "published" as const,
         reviewerId: auditor.id,
-        publishedAt:
-          timestamp(
-            extraPublishedAt[index % extraPublishedAt.length] ??
-              "2026-12-02T02:00:00.000Z"
-          ),
+        publishedAt: timestamp(
+          extraPublishedAt[index % extraPublishedAt.length] ??
+            "2026-12-02T02:00:00.000Z"
+        ),
         reviewReason: null,
         programs: group.programs,
         skills: [
@@ -1944,8 +2161,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "with_allowance" as const,
       allowanceCentavos: 200_000n,
       availableSlots: 5,
-      deadline: date("2027-01-31"),
-      expectedStartDate: date("2027-02-01"),
+      deadline: day("2027-01-31"),
+      expectedStartDate: day("2027-02-01"),
       status: "published" as const,
       reviewerId: auditor.id,
       publishedAt: timestamp("2026-06-20T02:00:00.000Z"),
@@ -1976,8 +2193,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "with_allowance" as const,
       allowanceCentavos: 180_000n,
       availableSlots: 3,
-      deadline: date("2027-01-15"),
-      expectedStartDate: date("2027-01-18"),
+      deadline: day("2027-01-15"),
+      expectedStartDate: day("2027-01-18"),
       status: "published" as const,
       reviewerId: auditor.id,
       publishedAt: timestamp("2026-10-15T02:00:00.000Z"),
@@ -2007,8 +2224,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "without_allowance" as const,
       allowanceCentavos: null as bigint | null,
       availableSlots: 2,
-      deadline: date("2027-02-15"),
-      expectedStartDate: date("2027-02-16"),
+      deadline: day("2027-02-15"),
+      expectedStartDate: day("2027-02-16"),
       status: "pending_review" as const,
       reviewerId: null as bigint | null,
       publishedAt: null as Date | null,
@@ -2037,8 +2254,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "with_allowance" as const,
       allowanceCentavos: 150_000n,
       availableSlots: 4,
-      deadline: date("2027-01-20"),
-      expectedStartDate: date("2027-01-25"),
+      deadline: day("2027-01-20"),
+      expectedStartDate: day("2027-01-25"),
       status: "published" as const,
       reviewerId: auditor.id,
       publishedAt: timestamp("2026-09-01T02:00:00.000Z"),
@@ -2069,8 +2286,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "to_be_discussed" as const,
       allowanceCentavos: null as bigint | null,
       availableSlots: 3,
-      deadline: date("2027-01-25"),
-      expectedStartDate: date("2027-02-01"),
+      deadline: day("2027-01-25"),
+      expectedStartDate: day("2027-02-01"),
       status: "published" as const,
       reviewerId: auditor.id,
       publishedAt: timestamp("2026-09-10T02:00:00.000Z"),
@@ -2101,8 +2318,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "with_allowance" as const,
       allowanceCentavos: 120_000n,
       availableSlots: 2,
-      deadline: date("2027-02-10"),
-      expectedStartDate: date("2027-02-15"),
+      deadline: day("2027-02-10"),
+      expectedStartDate: day("2027-02-15"),
       status: "pending_review" as const,
       reviewerId: null as bigint | null,
       publishedAt: null as Date | null,
@@ -2131,8 +2348,8 @@ export const seedScenario = async (prisma: Database) => {
       allowanceCategory: "to_be_discussed" as const,
       allowanceCentavos: null as bigint | null,
       availableSlots: 2,
-      deadline: date("2027-02-15"),
-      expectedStartDate: date("2027-02-16"),
+      deadline: day("2027-02-15"),
+      expectedStartDate: day("2027-02-16"),
       status: "needs_revision" as const,
       reviewerId: auditor.id,
       publishedAt: null as Date | null,
@@ -2149,14 +2366,13 @@ export const seedScenario = async (prisma: Database) => {
 
   const postings = new Map<
     string,
-    Awaited<ReturnType<typeof prisma.posting.upsert>>
+    Awaited<ReturnType<typeof prisma.orm.public.Posting.upsert>>
   >();
 
   for (const seed of postingSeeds) {
     const company = companyData(seed.companySlug);
 
-    const posting = await prisma.posting.upsert({
-      where: { slug: seed.slug },
+    const posting = await prisma.orm.public.Posting.upsert({
       create: {
         allowanceCategory: seed.allowanceCategory,
         allowanceCentavos: seed.allowanceCentavos,
@@ -2219,6 +2435,7 @@ export const seedScenario = async (prisma: Database) => {
         status: seed.status,
         workArrangement: "onsite",
       },
+      conflictOn: ["slug"],
     });
 
     postings.set(seed.slug, posting);
@@ -2230,12 +2447,10 @@ export const seedScenario = async (prisma: Database) => {
         throw new Error(`Posting program missing: ${programSlug}`);
       }
 
-      await prisma.postingProgram.upsert({
-        where: {
-          postingId_programId: { postingId: posting.id, programId: program.id },
-        },
+      await prisma.orm.public.PostingProgram.upsert({
         create: { postingId: posting.id, programId: program.id },
         update: {},
+        conflictOn: ["postingId", "programId"],
       });
     }
 
@@ -2246,12 +2461,10 @@ export const seedScenario = async (prisma: Database) => {
         throw new Error(`Posting skill missing: ${skillSlug}`);
       }
 
-      await prisma.postingSkill.upsert({
-        where: {
-          postingId_skillId: { postingId: posting.id, skillId: skill.id },
-        },
+      await prisma.orm.public.PostingSkill.upsert({
         create: { postingId: posting.id, skillId: skill.id, skillType },
         update: { skillType },
+        conflictOn: ["postingId", "skillId"],
       });
     }
   }
@@ -2267,10 +2480,7 @@ export const seedScenario = async (prisma: Database) => {
   };
 
   for (const entry of studentUsers) {
-    await prisma.enrollment.upsert({
-      where: {
-        studentId_termId: { studentId: entry.user.id, termId: term.id },
-      },
+    await prisma.orm.public.Enrollment.upsert({
       create: {
         programId: bsis.id,
         sectionId: section.id,
@@ -2286,22 +2496,21 @@ export const seedScenario = async (prisma: Database) => {
         status: "enrolled",
         yearLevel: 4,
       },
+      conflictOn: ["studentId", "termId"],
     });
   }
 
   const enrollments = new Map(
     (
-      await prisma.enrollment.findMany({
-        where: {
-          termId: term.id,
-          studentId: { in: studentUsers.map((entry) => entry.user.id) },
-        },
-      })
+      await prisma.orm.public.Enrollment.where({ termId: term.id })
+        .where((e) =>
+          e.studentId.in(studentUsers.map((entry) => entry.user.id))
+        )
+        .all()
     ).map((enrollment) => [enrollment.studentId, enrollment])
   );
 
-  await prisma.adviserAssignment.upsert({
-    where: { slug: "scenario-adviser-assignment" },
+  await prisma.orm.public.AdviserAssignment.upsert({
     create: {
       adviserId: adviser.id,
       assignedById: admin.id,
@@ -2320,6 +2529,7 @@ export const seedScenario = async (prisma: Database) => {
       termId: term.id,
       yearLevel: 4,
     },
+    conflictOn: ["slug"],
   });
 
   const enrollmentOf = (studentId: bigint) => {
@@ -2462,7 +2672,7 @@ export const seedScenario = async (prisma: Database) => {
 
   const applications = new Map<
     string,
-    Awaited<ReturnType<typeof prisma.application.upsert>>
+    Awaited<ReturnType<typeof prisma.orm.public.Application.upsert>>
   >();
 
   for (const seed of applicationSeeds) {
@@ -2475,8 +2685,7 @@ export const seedScenario = async (prisma: Database) => {
       throw new Error("Scenario application document missing.");
     }
 
-    const application = await prisma.application.upsert({
-      where: { slug: seed.slug },
+    const application = await prisma.orm.public.Application.upsert({
       create: {
         acknowledgedAt: new Date(seed.appliedAt.getTime() - 60_000),
         acknowledgmentText:
@@ -2526,6 +2735,7 @@ export const seedScenario = async (prisma: Database) => {
             ? (seed.decidedAt ?? seed.appliedAt)
             : null,
       },
+      conflictOn: ["slug"],
     });
 
     applications.set(seed.slug, application);
@@ -2547,8 +2757,7 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: employer1.id,
   });
 
-  await prisma.offer.upsert({
-    where: { slug: "scenario-offer-maria" },
+  await prisma.orm.public.Offer.upsert({
     create: {
       acceptedBranchId: null,
       applicationId: applicationData("scenario-application-maria-data").id,
@@ -2574,6 +2783,7 @@ export const seedScenario = async (prisma: Database) => {
         "We are pleased to offer you the Junior Data Analyst Intern position. Please confirm your acceptance before the deadline so we can prepare your onboarding schedule.",
       status: "accepted",
     },
+    conflictOn: ["slug"],
   });
 
   const offerFileJuan = await upsertFile({
@@ -2582,8 +2792,7 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: employer2.id,
   });
 
-  const juanOffer = await prisma.offer.upsert({
-    where: { slug: "scenario-offer-juan" },
+  const juanOffer = await prisma.orm.public.Offer.upsert({
     create: {
       applicationId: applicationData("scenario-application-juan-logistics").id,
       companyPdfFileId: offerFileJuan.id,
@@ -2605,10 +2814,10 @@ export const seedScenario = async (prisma: Database) => {
         "We are pleased to offer you the Logistics Operations Intern position at our Marilao office. Please review the terms and respond before the deadline.",
       status: "pending",
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.offerExtensionRequest.upsert({
-    where: { slug: "scenario-offer-extension-juan" },
+  await prisma.orm.public.OfferExtensionRequest.upsert({
     create: {
       applicationId: applicationData("scenario-application-juan-logistics").id,
       createdAt: timestamp("2026-12-28T02:00:00.000Z"),
@@ -2626,6 +2835,7 @@ export const seedScenario = async (prisma: Database) => {
         "I am waiting for the release of my scholarship clearance and would like to confirm my schedule with my adviser before accepting.",
       status: "pending",
     },
+    conflictOn: ["slug"],
   });
 
   const offerFileBeatrice = await upsertFile({
@@ -2634,8 +2844,7 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: employer3.id,
   });
 
-  await prisma.offer.upsert({
-    where: { slug: "scenario-offer-beatrice" },
+  await prisma.orm.public.Offer.upsert({
     create: {
       applicationId: applicationData("scenario-application-beatrice-health").id,
       companyPdfFileId: offerFileBeatrice.id,
@@ -2660,6 +2869,7 @@ export const seedScenario = async (prisma: Database) => {
         "We are pleased to offer you the Health Information Systems Intern position in our Medical Records office. Please confirm your acceptance so we can arrange your records orientation.",
       status: "accepted",
     },
+    conflictOn: ["slug"],
   });
 
   const offerFileCarlos = await upsertFile({
@@ -2668,8 +2878,7 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: employer2.id,
   });
 
-  await prisma.offer.upsert({
-    where: { slug: "scenario-offer-carlos" },
+  await prisma.orm.public.Offer.upsert({
     create: {
       applicationId: applicationData("scenario-application-carlos-logistics")
         .id,
@@ -2696,10 +2905,10 @@ export const seedScenario = async (prisma: Database) => {
         "We are pleased to offer you the Logistics Operations Intern position. Please report to the Marilao dispatch office on your confirmed start date.",
       status: "accepted",
     },
+    conflictOn: ["slug"],
   });
 
-  const juanInterview = await prisma.interviewRound.upsert({
-    where: { slug: "scenario-interview-juan-data" },
+  const juanInterview = await prisma.orm.public.InterviewRound.upsert({
     create: {
       applicationId: applicationData("scenario-application-juan-data").id,
       createdById: employer1.id,
@@ -2733,10 +2942,10 @@ export const seedScenario = async (prisma: Database) => {
       startsAt: timestamp("2027-01-06T01:00:00.000Z"),
       title: "Data Operations Panel Interview",
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.interviewRescheduleRequest.upsert({
-    where: { slug: "scenario-reschedule-juan" },
+  await prisma.orm.public.InterviewRescheduleRequest.upsert({
     create: {
       applicationId: applicationData("scenario-application-juan-data").id,
       interviewId: juanInterview.id,
@@ -2756,10 +2965,10 @@ export const seedScenario = async (prisma: Database) => {
         "I have a capstone project defense on January 6 and would like to request a move to January 8 at the same time.",
       status: "pending",
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.interviewRound.upsert({
-    where: { slug: "scenario-interview-student6-qa" },
+  await prisma.orm.public.InterviewRound.upsert({
     create: {
       applicationId: applicationData("scenario-application-student6-qa").id,
       createdById: employer1.id,
@@ -2779,6 +2988,7 @@ export const seedScenario = async (prisma: Database) => {
     update: {
       startsAt: timestamp("2027-01-07T06:00:00.000Z"),
     },
+    conflictOn: ["slug"],
   });
 
   const externalProof = await upsertFile({
@@ -2787,14 +2997,13 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: student5.id,
   });
 
-  await prisma.externalPlacementRequest.upsert({
-    where: { slug: "scenario-external-student5" },
+  await prisma.orm.public.ExternalPlacementRequest.upsert({
     create: {
       companyId: companyData("northstar-logistics").id,
       companyReviewStatus: "pending",
       enrollmentId: enrollmentOf(student5.id).id,
-      expectedEndDate: date("2027-04-16"),
-      expectedStartDate: date("2027-01-18"),
+      expectedEndDate: day("2027-04-16"),
+      expectedStartDate: day("2027-01-18"),
       positionTitle: "Supply Chain Assistant (External)",
       proofOfAcceptanceFileId: externalProof.id,
       responsibilities:
@@ -2815,8 +3024,8 @@ export const seedScenario = async (prisma: Database) => {
       companyId: companyData("northstar-logistics").id,
       companyReviewStatus: "pending",
       enrollmentId: enrollmentOf(student5.id).id,
-      expectedEndDate: date("2027-04-16"),
-      expectedStartDate: date("2027-01-18"),
+      expectedEndDate: day("2027-04-16"),
+      expectedStartDate: day("2027-01-18"),
       positionTitle: "Supply Chain Assistant (External)",
       proofOfAcceptanceFileId: externalProof.id,
       responsibilities:
@@ -2831,6 +3040,7 @@ export const seedScenario = async (prisma: Database) => {
       workArrangement: "onsite",
       workLocation: "Km. 34 MacArthur Highway, Marilao, Bulacan",
     },
+    conflictOn: ["slug"],
   });
 
   const placementSeeds = [
@@ -2848,8 +3058,8 @@ export const seedScenario = async (prisma: Database) => {
       supervisorContact: "+63 917 555 0111",
       status: "active" as const,
       confirmedAt: timestamp("2026-10-07T03:30:00.000Z"),
-      officialStartDate: date("2026-11-03"),
-      officialCompletionDate: date("2027-02-12"),
+      officialStartDate: day("2026-11-03"),
+      officialCompletionDate: day("2027-02-12"),
       deployedAt: timestamp("2026-11-03T00:30:00.000Z"),
       createdAt: timestamp("2026-10-07T03:30:00.000Z"),
       pefUnlockedAt: null as Date | null,
@@ -2869,8 +3079,8 @@ export const seedScenario = async (prisma: Database) => {
       supervisorContact: "+63 917 555 0121",
       status: "active" as const,
       confirmedAt: timestamp("2026-10-18T02:30:00.000Z"),
-      officialStartDate: date("2026-11-10"),
-      officialCompletionDate: date("2027-02-19"),
+      officialStartDate: day("2026-11-10"),
+      officialCompletionDate: day("2027-02-19"),
       deployedAt: timestamp("2026-11-10T00:30:00.000Z"),
       createdAt: timestamp("2026-10-18T02:30:00.000Z"),
       pefUnlockedAt: null as Date | null,
@@ -2890,8 +3100,8 @@ export const seedScenario = async (prisma: Database) => {
       supervisorContact: "+63 917 555 0112",
       status: "pending_completion_review" as const,
       confirmedAt: timestamp("2026-05-22T02:30:00.000Z"),
-      officialStartDate: date("2026-06-01"),
-      officialCompletionDate: date("2026-09-15"),
+      officialStartDate: day("2026-06-01"),
+      officialCompletionDate: day("2026-09-15"),
       deployedAt: timestamp("2026-06-01T00:30:00.000Z"),
       createdAt: timestamp("2026-05-22T02:30:00.000Z"),
       pefUnlockedAt: timestamp("2026-07-13T02:00:00.000Z"),
@@ -2902,15 +3112,14 @@ export const seedScenario = async (prisma: Database) => {
 
   const placements = new Map<
     string,
-    Awaited<ReturnType<typeof prisma.placement.upsert>>
+    Awaited<ReturnType<typeof prisma.orm.public.Placement.upsert>>
   >();
 
   for (const seed of placementSeeds) {
     const enrollment = enrollmentOf(seed.student.id);
     const posting = postingData(seed.postingSlug);
 
-    const placement = await prisma.placement.upsert({
-      where: { slug: seed.slug },
+    const placement = await prisma.orm.public.Placement.upsert({
       create: {
         adviserId: adviser.id,
         applicationId: applicationData(seed.applicationSlug).id,
@@ -2973,6 +3182,7 @@ export const seedScenario = async (prisma: Database) => {
         workArrangement: "onsite",
         workLocation: seed.workLocation,
       },
+      conflictOn: ["slug"],
     });
 
     placements.set(seed.slug, placement);
@@ -3011,20 +3221,19 @@ export const seedScenario = async (prisma: Database) => {
 
   const agreements = new Map<
     string,
-    Awaited<ReturnType<typeof prisma.moaSharedAgreement.upsert>>
+    Awaited<ReturnType<typeof prisma.orm.public.MoaSharedAgreement.upsert>>
   >();
 
   for (const seed of agreementSeeds) {
     const company = companyData(seed.companySlug);
 
-    const agreement = await prisma.moaSharedAgreement.upsert({
-      where: { slug: seed.slug },
+    const agreement = await prisma.orm.public.MoaSharedAgreement.upsert({
       create: {
         agreementReference: seed.ref,
         companyId: company.id,
-        coveredFrom: date("2026-06-01"),
+        coveredFrom: day("2026-06-01"),
         coveredProgramId: bsis.id,
-        coveredUntil: date("2027-05-31"),
+        coveredUntil: day("2027-05-31"),
         documentId: seed.file?.id ?? null,
         isActive: true,
         notarized: true,
@@ -3035,15 +3244,16 @@ export const seedScenario = async (prisma: Database) => {
       update: {
         agreementReference: seed.ref,
         companyId: company.id,
-        coveredFrom: date("2026-06-01"),
+        coveredFrom: day("2026-06-01"),
         coveredProgramId: bsis.id,
-        coveredUntil: date("2027-05-31"),
+        coveredUntil: day("2027-05-31"),
         documentId: seed.file?.id ?? null,
         isActive: true,
         notarized: true,
         notes:
           "Notarized institutional MOA covering BSIS internship deployments for academic year 2026-2027.",
       },
+      conflictOn: ["slug"],
     });
 
     agreements.set(seed.slug, agreement);
@@ -3054,24 +3264,24 @@ export const seedScenario = async (prisma: Database) => {
       slug: "scenario-moa-coverage-maria",
       placementSlug: "scenario-placement-maria",
       agreementSlug: "scenario-moa-shared-primera",
-      from: date("2026-11-03"),
-      until: date("2027-02-12"),
+      from: day("2026-11-03"),
+      until: day("2027-02-12"),
       ref: "MOA-LCC-PDSI-2026-2027-001",
     },
     {
       slug: "scenario-moa-coverage-beatrice",
       placementSlug: "scenario-placement-beatrice",
       agreementSlug: "scenario-moa-shared-medical",
-      from: date("2026-11-10"),
-      until: date("2027-02-19"),
+      from: day("2026-11-10"),
+      until: day("2027-02-19"),
       ref: "MOA-LCC-BCMC-2026-2027-002",
     },
     {
       slug: "scenario-moa-coverage-carlos",
       placementSlug: "scenario-placement-carlos",
       agreementSlug: "scenario-moa-shared-northstar",
-      from: date("2026-06-01"),
-      until: date("2026-09-15"),
+      from: day("2026-06-01"),
+      until: day("2026-09-15"),
       ref: "MOA-LCC-NLFC-2026-2027-004",
     },
   ];
@@ -3084,8 +3294,7 @@ export const seedScenario = async (prisma: Database) => {
       throw new Error(`Scenario agreement missing: ${seed.agreementSlug}`);
     }
 
-    await prisma.placementMoaCoverage.upsert({
-      where: { slug: seed.slug },
+    await prisma.orm.public.PlacementMoaCoverage.upsert({
       create: {
         agreementReference: seed.ref,
         companyId: placement.companyId,
@@ -3118,6 +3327,7 @@ export const seedScenario = async (prisma: Database) => {
         verifiedAt: timestamp("2026-10-30T02:00:00.000Z"),
         verifiedById: adviser.id,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -3143,7 +3353,7 @@ export const seedScenario = async (prisma: Database) => {
     reviewFeedback?: string;
     submittedAt?: Date;
     reviewedAt?: Date;
-    dueDate?: Date;
+    dueDate?: string;
   }) => {
     const placement = placementData(input.placementSlug);
     const requirement = requirementBySlug.get(input.requirementSlug);
@@ -3167,8 +3377,7 @@ export const seedScenario = async (prisma: Database) => {
 
     const versionNo = input.versionNo ?? 1;
 
-    const submission = await prisma.documentSubmission.upsert({
-      where: { slug: input.slug },
+    const submission = await prisma.orm.public.DocumentSubmission.upsert({
       create: {
         dueDate: input.dueDate ?? null,
         placementId: placement.id,
@@ -3190,19 +3399,20 @@ export const seedScenario = async (prisma: Database) => {
         status: input.status,
         submittedAt: input.submittedAt ?? null,
       },
+      conflictOn: ["slug"],
     });
 
     if (fileId === null) {
-      await prisma.documentSubmission.update({
-        where: { id: submission.id },
-        data: { approvedVersionId: null },
+      await prisma.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({
+        approvedVersionId: null,
       });
 
       return submission;
     }
 
-    const version = await prisma.documentSubmissionVersion.upsert({
-      where: { slug: `${input.slug}-v${versionNo}` },
+    const version = await prisma.orm.public.DocumentSubmissionVersion.upsert({
       create: {
         createdAt: input.submittedAt ?? timestamp("2026-10-20T02:00:00.000Z"),
         fileId,
@@ -3222,13 +3432,15 @@ export const seedScenario = async (prisma: Database) => {
         uploadedById: input.uploadedById,
         versionNo,
       },
+      conflictOn: ["slug"],
     });
 
     const approvedVersionId = input.status === "approved" ? version.id : null;
 
-    return await prisma.documentSubmission.update({
-      where: { id: submission.id },
-      data: { approvedVersionId },
+    return await prisma.orm.public.DocumentSubmission.where({
+      id: submission.id,
+    }).updateFirst({
+      approvedVersionId,
     });
   };
 
@@ -3251,21 +3463,21 @@ export const seedScenario = async (prisma: Database) => {
       student: student1,
       submittedAt: timestamp("2026-10-20T02:00:00.000Z"),
       reviewedAt: timestamp("2026-10-23T02:00:00.000Z"),
-      dueDate: date("2026-10-30"),
+      dueDate: day("2026-10-30"),
     },
     {
       placementSlug: "scenario-placement-beatrice",
       student: student3,
       submittedAt: timestamp("2026-10-30T02:00:00.000Z"),
       reviewedAt: timestamp("2026-11-03T02:00:00.000Z"),
-      dueDate: date("2026-11-06"),
+      dueDate: day("2026-11-06"),
     },
     {
       placementSlug: "scenario-placement-carlos",
       student: student4,
       submittedAt: timestamp("2026-05-25T02:00:00.000Z"),
       reviewedAt: timestamp("2026-05-28T02:00:00.000Z"),
-      dueDate: date("2026-05-29"),
+      dueDate: day("2026-05-29"),
     },
   ];
 
@@ -3294,7 +3506,7 @@ export const seedScenario = async (prisma: Database) => {
   }
 
   await upsertSubmission({
-    dueDate: date("2026-12-05"),
+    dueDate: day("2026-12-05"),
     fileSlug: "scenario-doc-maria-ledger-week4",
     filename: "Daily-Activity-Ledger-Week4-Santos.pdf",
     placementSlug: "scenario-placement-maria",
@@ -3308,7 +3520,7 @@ export const seedScenario = async (prisma: Database) => {
   });
 
   await upsertSubmission({
-    dueDate: date("2026-12-02"),
+    dueDate: day("2026-12-02"),
     fileSlug: "scenario-doc-maria-war-week4",
     filename: "Weekly-Accomplishment-Report-Week4-Santos.pdf",
     placementSlug: "scenario-placement-maria",
@@ -3322,7 +3534,7 @@ export const seedScenario = async (prisma: Database) => {
   });
 
   await upsertSubmission({
-    dueDate: date("2026-12-15"),
+    dueDate: day("2026-12-15"),
     fileSlug: "scenario-doc-carlos-narrative-v1",
     filename: "Narrative-Report-Carlos-Ramos-v1.pdf",
     placementSlug: "scenario-placement-carlos",
@@ -3340,8 +3552,7 @@ export const seedScenario = async (prisma: Database) => {
     versionNo: 2,
   });
 
-  await prisma.documentSubmissionVersion.upsert({
-    where: { slug: "scenario-submission-carlos-narrative-v1" },
+  await prisma.orm.public.DocumentSubmissionVersion.upsert({
     create: {
       createdAt: timestamp("2026-12-02T02:00:00.000Z"),
       fileId: (
@@ -3354,47 +3565,43 @@ export const seedScenario = async (prisma: Database) => {
       isCurrent: false,
       slug: "scenario-submission-carlos-narrative-v1",
       submissionId: (
-        await prisma.documentSubmission.findUniqueOrThrow({
-          where: { slug: "scenario-submission-carlos-narrative" },
-        })
+        await prisma.orm.public.DocumentSubmission.where({
+          slug: "scenario-submission-carlos-narrative",
+        }).firstOrThrow()
       ).id,
       submissionNotes: "Initial narrative report submitted for review.",
       uploadedById: student4.id,
       versionNo: 1,
     },
     update: { isCurrent: false },
+    conflictOn: ["slug"],
   });
 
-  const narrativeSubmission = await prisma.documentSubmission.findUniqueOrThrow(
-    {
-      where: { slug: "scenario-submission-carlos-narrative" },
-    }
-  );
+  const narrativeSubmission = await prisma.orm.public.DocumentSubmission.where({
+    slug: "scenario-submission-carlos-narrative",
+  }).firstOrThrow();
 
-  const existingNarrativeReview = await prisma.narrativeReview.findFirst({
-    where: {
+  const existingNarrativeReview = await prisma.orm.public.NarrativeReview.where(
+    {
       placementId: narrativeSubmission.placementId,
       action: "return",
       revision: 1,
-    },
-  });
+    }
+  ).first();
 
   if (existingNarrativeReview === null) {
-    await prisma.narrativeReview.create({
-      data: {
-        action: "return",
-        adviserId: adviser.id,
-        feedback:
-          "Please add a summary of your dispatch documentation tasks and attach the supervisor sign-off.",
-        placementId: narrativeSubmission.placementId,
-        reviewedAt: timestamp("2026-12-10T02:00:00.000Z"),
-        revision: 1,
-      },
+    await prisma.orm.public.NarrativeReview.create({
+      action: "return",
+      adviserId: adviser.id,
+      feedback:
+        "Please add a summary of your dispatch documentation tasks and attach the supervisor sign-off.",
+      placementId: narrativeSubmission.placementId,
+      reviewedAt: timestamp("2026-12-10T02:00:00.000Z"),
+      revision: 1,
     });
   }
 
-  await prisma.placementLedger.upsert({
-    where: { slug: "scenario-ledger-maria" },
+  await prisma.orm.public.PlacementLedger.upsert({
     create: {
       departmentPeriods: json([
         {
@@ -3435,10 +3642,10 @@ export const seedScenario = async (prisma: Database) => {
         "Supervisor: Marco Antonio Reyes. Intern pass: PDSI-INT-2026-014. Workstation: Data Lab 3F.",
       updatedById: adviser.id,
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.placementLedger.upsert({
-    where: { slug: "scenario-ledger-beatrice" },
+  await prisma.orm.public.PlacementLedger.upsert({
     create: {
       departmentPeriods: json([
         {
@@ -3479,10 +3686,10 @@ export const seedScenario = async (prisma: Database) => {
         "Supervisor: Dr. Ramon Salazar. Intern badge: BCMC-2026-042.",
       updatedById: adviser.id,
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.placementLedger.upsert({
-    where: { slug: "scenario-ledger-carlos" },
+  await prisma.orm.public.PlacementLedger.upsert({
     create: {
       departmentPeriods: json([
         {
@@ -3537,24 +3744,24 @@ export const seedScenario = async (prisma: Database) => {
       slug: "scenario-ledger-carlos",
       updatedById: adviser.id,
     },
+    conflictOn: ["slug"],
   });
 
   const mariaPlacement = placementData("scenario-placement-maria");
   const beatricePlacement = placementData("scenario-placement-beatrice");
   const carlosPlacement = placementData("scenario-placement-carlos");
 
-  await prisma.placementHold.upsert({
-    where: { slug: "scenario-hold-maria-typhoon" },
+  await prisma.orm.public.PlacementHold.upsert({
     create: {
       createdById: adviser.id,
-      endsOn: date("2026-11-16"),
+      endsOn: day("2026-11-16"),
       reason: "Typhoon signal number 2 suspension ordered by the school.",
       releasedAt: timestamp("2026-11-17T00:30:00.000Z"),
       releasedById: adviser.id,
       releaseReason: "Classes and office work resumed.",
       slug: "scenario-hold-maria-typhoon",
       source: "school",
-      startsOn: date("2026-11-16"),
+      startsOn: day("2026-11-16"),
       status: "released",
       placementId: mariaPlacement.id,
     },
@@ -3562,18 +3769,18 @@ export const seedScenario = async (prisma: Database) => {
       releaseReason: "Classes and office work resumed.",
       status: "released",
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.placementHold.upsert({
-    where: { slug: "scenario-hold-maria-newyear" },
+  await prisma.orm.public.PlacementHold.upsert({
     create: {
       createdById: employer1.id,
-      endsOn: date("2027-01-01"),
+      endsOn: day("2027-01-01"),
       reason:
         "New Year company shutdown. No interns are required to report on these dates.",
       slug: "scenario-hold-maria-newyear",
       source: "company",
-      startsOn: date("2026-12-31"),
+      startsOn: day("2026-12-31"),
       status: "active",
       placementId: mariaPlacement.id,
     },
@@ -3582,6 +3789,7 @@ export const seedScenario = async (prisma: Database) => {
         "New Year company shutdown. No interns are required to report on these dates.",
       status: "active",
     },
+    conflictOn: ["slug"],
   });
 
   const overtimeFile = await upsertFile({
@@ -3590,13 +3798,12 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: student1.id,
   });
 
-  await prisma.overtimeAuthorization.upsert({
-    where: { slug: "scenario-overtime-maria-december" },
+  await prisma.orm.public.OvertimeAuthorization.upsert({
     create: {
       conditions:
         "Required for the December 5 inventory reconciliation with the accounting team. Maximum of four hours.",
-      coveredFrom: date("2026-12-05"),
-      coveredUntil: date("2026-12-05"),
+      coveredFrom: day("2026-12-05"),
+      coveredUntil: day("2026-12-05"),
       decidedAt: null,
       decidedById: null,
       decisionReason: null,
@@ -3611,14 +3818,15 @@ export const seedScenario = async (prisma: Database) => {
     update: {
       conditions:
         "Required for the December 5 inventory reconciliation with the accounting team. Maximum of four hours.",
-      coveredFrom: date("2026-12-05"),
-      coveredUntil: date("2026-12-05"),
+      coveredFrom: day("2026-12-05"),
+      coveredUntil: day("2026-12-05"),
       documentId: overtimeFile.id,
       maxMinutes: 240,
       placementId: mariaPlacement.id,
       status: "pending",
       studentId: student1.id,
     },
+    conflictOn: ["slug"],
   });
 
   const upsertWorkDay = async (input: {
@@ -3645,13 +3853,12 @@ export const seedScenario = async (prisma: Database) => {
     const submittedAt = timestamp(`${input.workDate}T10:00:00.000Z`);
     const reviewedAt = timestamp(`${input.workDate}T23:30:00.000Z`);
 
-    const journal = await prisma.dailyJournal.upsert({
-      where: { slug: journalSlug },
+    const journal = await prisma.orm.public.DailyJournal.upsert({
       create: {
         accomplishments: task[0],
         concerns: task[2],
         createdAt: timestamp(`${input.workDate}T09:30:00.000Z`),
-        journalDate: date(input.workDate),
+        journalDate: day(input.workDate),
         placementId: input.placementId,
         skillsDeveloped: task[1],
         slug: journalSlug,
@@ -3665,10 +3872,10 @@ export const seedScenario = async (prisma: Database) => {
         skillsDeveloped: task[1],
         status: "saved",
       },
+      conflictOn: ["slug"],
     });
 
-    const timeRecord = await prisma.timeRecord.upsert({
-      where: { slug: timeSlug },
+    const timeRecord = await prisma.orm.public.TimeRecord.upsert({
       create: {
         breakMinutes: 60,
         createdAt: submittedAt,
@@ -3686,7 +3893,7 @@ export const seedScenario = async (prisma: Database) => {
         timeIn,
         timeOut,
         updatedAt: reviewedAt,
-        workDate: date(input.workDate),
+        workDate: day(input.workDate),
       },
       update: {
         breakMinutes: 60,
@@ -3700,8 +3907,9 @@ export const seedScenario = async (prisma: Database) => {
         supportingEvidenceFileId: input.fileId ?? null,
         timeIn,
         timeOut,
-        workDate: date(input.workDate),
+        workDate: day(input.workDate),
       },
+      conflictOn: ["slug"],
     });
 
     return { journal, timeRecord };
@@ -3803,12 +4011,11 @@ export const seedScenario = async (prisma: Database) => {
         throw new Error("Scenario logistics task missing.");
       }
 
-      const journal = await prisma.dailyJournal.upsert({
-        where: { slug: journalSlug },
+      const journal = await prisma.orm.public.DailyJournal.upsert({
         create: {
           accomplishments: task[0],
           concerns: task[2],
-          journalDate: date(workDate),
+          journalDate: day(workDate),
           placementId: carlosPlacement.id,
           skillsDeveloped: task[1],
           slug: journalSlug,
@@ -3816,10 +4023,10 @@ export const seedScenario = async (prisma: Database) => {
           studentId: student4.id,
         },
         update: { accomplishments: task[0], skillsDeveloped: task[1] },
+        conflictOn: ["slug"],
       });
 
-      await prisma.timeRecord.upsert({
-        where: { slug: timeSlug },
+      await prisma.orm.public.TimeRecord.upsert({
         create: {
           breakMinutes: 0,
           journalId: journal.id,
@@ -3833,15 +4040,16 @@ export const seedScenario = async (prisma: Database) => {
           submittedAt: timestamp(`${workDate}T04:30:00.000Z`),
           timeIn: timestamp(`${workDate}T00:00:00.000Z`),
           timeOut: timestamp(`${workDate}T04:00:00.000Z`),
-          workDate: date(workDate),
+          workDate: day(workDate),
         },
         update: {
           renderedMinutes: 240,
           status: "approved",
           timeIn: timestamp(`${workDate}T00:00:00.000Z`),
           timeOut: timestamp(`${workDate}T04:00:00.000Z`),
-          workDate: date(workDate),
+          workDate: day(workDate),
         },
+        conflictOn: ["slug"],
       });
     }
   }
@@ -3873,8 +4081,7 @@ export const seedScenario = async (prisma: Database) => {
           })
         : null;
 
-    const report = await prisma.weeklyReport.upsert({
-      where: { slug: input.slug },
+    const report = await prisma.orm.public.WeeklyReport.upsert({
       create: {
         placementId: placement.id,
         reviewFeedback: input.reviewFeedback ?? null,
@@ -3887,8 +4094,8 @@ export const seedScenario = async (prisma: Database) => {
         submittedAt: input.submittedAt ?? null,
         supportingFileId: file?.id ?? null,
         summary: input.summary,
-        weekEndDate: date(input.weekEnd),
-        weekStartDate: date(input.weekStart),
+        weekEndDate: day(input.weekEnd),
+        weekStartDate: day(input.weekStart),
       },
       update: {
         reviewFeedback: input.reviewFeedback ?? null,
@@ -3899,9 +4106,10 @@ export const seedScenario = async (prisma: Database) => {
         submittedAt: input.submittedAt ?? null,
         supportingFileId: file?.id ?? null,
         summary: input.summary,
-        weekEndDate: date(input.weekEnd),
-        weekStartDate: date(input.weekStart),
+        weekEndDate: day(input.weekEnd),
+        weekStartDate: day(input.weekStart),
       },
+      conflictOn: ["slug"],
     });
 
     if (
@@ -3909,8 +4117,7 @@ export const seedScenario = async (prisma: Database) => {
       input.submittedAt !== undefined &&
       input.status !== "draft"
     ) {
-      await prisma.weeklyReportVersion.upsert({
-        where: { reportId_revision: { reportId: report.id, revision: 1 } },
+      await prisma.orm.public.WeeklyReportVersion.upsert({
         create: {
           contentSha256: createHash("sha256").update(input.slug).digest("hex"),
           dayStatuses: json([]),
@@ -3931,6 +4138,7 @@ export const seedScenario = async (prisma: Database) => {
           fileId: file.id,
           summary: input.summary,
         },
+        conflictOn: ["reportId", "revision"],
       });
     }
 
@@ -4172,8 +4380,7 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const event of pefEvents) {
-    await prisma.pefEvent.upsert({
-      where: { slug: event.slug },
+    await prisma.orm.public.PefEvent.upsert({
       create: {
         createdAt: event.createdAt,
         feedback: event.feedback,
@@ -4191,6 +4398,7 @@ export const seedScenario = async (prisma: Database) => {
         score: event.score,
         storageKey: event.storageKey,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -4243,12 +4451,11 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   const announcements: Awaited<
-    ReturnType<typeof prisma.announcement.upsert>
+    ReturnType<typeof prisma.orm.public.Announcement.upsert>
   >[] = [];
 
   for (const seed of announcementSeeds) {
-    const announcement = await prisma.announcement.upsert({
-      where: { slug: seed.slug },
+    const announcement = await prisma.orm.public.Announcement.upsert({
       create: {
         audienceResolved: true,
         authorId: seed.authorId,
@@ -4281,6 +4488,7 @@ export const seedScenario = async (prisma: Database) => {
         title: seed.title,
         yearLevel: seed.yearLevel,
       },
+      conflictOn: ["slug"],
     });
 
     announcements.push(announcement);
@@ -4291,13 +4499,7 @@ export const seedScenario = async (prisma: Database) => {
 
   if (orientation !== undefined) {
     for (const entry of studentUsers.slice(0, 4)) {
-      await prisma.announcementReceipt.upsert({
-        where: {
-          announcementId_userId: {
-            announcementId: orientation.id,
-            userId: entry.user.id,
-          },
-        },
+      await prisma.orm.public.AnnouncementReceipt.upsert({
         create: {
           acknowledgedAt:
             entry.user.id === student1.id
@@ -4308,19 +4510,14 @@ export const seedScenario = async (prisma: Database) => {
           userId: entry.user.id,
         },
         update: {},
+        conflictOn: ["announcementId", "userId"],
       });
     }
   }
 
   if (warReminder !== undefined) {
     for (const entry of studentUsers) {
-      await prisma.announcementReceipt.upsert({
-        where: {
-          announcementId_userId: {
-            announcementId: warReminder.id,
-            userId: entry.user.id,
-          },
-        },
+      await prisma.orm.public.AnnouncementReceipt.upsert({
         create: {
           acknowledgedAt: null,
           announcementId: warReminder.id,
@@ -4331,6 +4528,7 @@ export const seedScenario = async (prisma: Database) => {
           userId: entry.user.id,
         },
         update: {},
+        conflictOn: ["announcementId", "userId"],
       });
     }
   }
@@ -4579,8 +4777,7 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const notice of notificationSeeds) {
-    await prisma.notification.upsert({
-      where: { slug: notice.slug },
+    await prisma.orm.public.Notification.upsert({
       create: {
         body: notice.body,
         createdAt: notice.createdAt,
@@ -4605,6 +4802,7 @@ export const seedScenario = async (prisma: Database) => {
           : null,
         title: notice.title,
       },
+      conflictOn: ["slug"],
     });
   }
 
@@ -4645,9 +4843,9 @@ export const seedScenario = async (prisma: Database) => {
       slug: "scenario-thread-maria-adviser",
       subjectType: "weekly_report" as const,
       subjectId: (
-        await prisma.weeklyReport.findUniqueOrThrow({
-          where: { slug: "scenario-war-maria-week4" },
-        })
+        await prisma.orm.public.WeeklyReport.where({
+          slug: "scenario-war-maria-week4",
+        }).firstOrThrow()
       ).id,
       subjectSlug: "scenario-war-maria-week4",
       title: "Week 4 weekly accomplishment report",
@@ -4700,8 +4898,7 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const threadSeed of threadSeeds) {
-    const thread = await prisma.communicationThread.upsert({
-      where: { slug: threadSeed.slug },
+    const thread = await prisma.orm.public.CommunicationThread.upsert({
       create: {
         createdById: threadSeed.createdById,
         slug: threadSeed.slug,
@@ -4717,25 +4914,23 @@ export const seedScenario = async (prisma: Database) => {
         subjectSlug: threadSeed.subjectSlug,
         title: threadSeed.title,
       },
+      conflictOn: ["slug"],
     });
 
     for (const participant of threadSeed.participants) {
-      await prisma.threadParticipant.upsert({
-        where: {
-          threadId_userId: { threadId: thread.id, userId: participant.userId },
-        },
+      await prisma.orm.public.ThreadParticipant.upsert({
         create: {
           participantRole: participant.role,
           threadId: thread.id,
           userId: participant.userId,
         },
         update: { participantRole: participant.role },
+        conflictOn: ["threadId", "userId"],
       });
     }
 
     for (const message of threadSeed.messages) {
-      await prisma.threadMessage.upsert({
-        where: { slug: message.slug },
+      await prisma.orm.public.ThreadMessage.upsert({
         create: {
           body: message.body,
           createdAt: message.createdAt,
@@ -4744,38 +4939,29 @@ export const seedScenario = async (prisma: Database) => {
           threadId: thread.id,
         },
         update: { body: message.body },
+        conflictOn: ["slug"],
       });
     }
   }
 
-  await prisma.studentBookmark.upsert({
-    where: {
-      studentId_postingId: {
-        postingId: postingData("scenario-posting-logistics").id,
-        studentId: student2.id,
-      },
-    },
+  await prisma.orm.public.StudentBookmark.upsert({
     create: {
       createdAt: timestamp("2026-09-08T02:00:00.000Z"),
       postingId: postingData("scenario-posting-logistics").id,
       studentId: student2.id,
     },
     update: {},
+    conflictOn: ["studentId", "postingId"],
   });
 
-  await prisma.studentBookmark.upsert({
-    where: {
-      studentId_postingId: {
-        postingId: postingData("scenario-posting-qa").id,
-        studentId: student1.id,
-      },
-    },
+  await prisma.orm.public.StudentBookmark.upsert({
     create: {
       createdAt: timestamp("2026-10-16T02:00:00.000Z"),
       postingId: postingData("scenario-posting-qa").id,
       studentId: student1.id,
     },
     update: {},
+    conflictOn: ["studentId", "postingId"],
   });
 
   const savedSearchSeeds = [
@@ -4805,19 +4991,18 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const saved of savedSearchSeeds) {
-    const existing = await prisma.studentSavedSearch.findFirst({
-      where: { name: saved.name, studentId: saved.studentId },
-    });
+    const existing = await prisma.orm.public.StudentSavedSearch.where({
+      name: saved.name,
+      studentId: saved.studentId,
+    }).first();
 
     if (existing === null) {
-      await prisma.studentSavedSearch.create({
-        data: {
-          createdAt: timestamp("2026-10-20T02:00:00.000Z"),
-          filters: saved.filters,
-          name: saved.name,
-          studentId: saved.studentId,
-          updatedAt: timestamp("2026-10-20T02:00:00.000Z"),
-        },
+      await prisma.orm.public.StudentSavedSearch.create({
+        createdAt: timestamp("2026-10-20T02:00:00.000Z"),
+        filters: saved.filters,
+        name: saved.name,
+        studentId: saved.studentId,
+        updatedAt: timestamp("2026-10-20T02:00:00.000Z"),
       });
     }
   }
@@ -4828,8 +5013,7 @@ export const seedScenario = async (prisma: Database) => {
     uploadedById: student1.id,
   });
 
-  await prisma.accountCorrectionRequest.upsert({
-    where: { slug: "scenario-correction-maria-birthday" },
+  await prisma.orm.public.AccountCorrectionRequest.upsert({
     create: {
       createdAt: timestamp("2026-12-10T02:00:00.000Z"),
       evidenceFileId: correctionEvidence.id,
@@ -4849,10 +5033,10 @@ export const seedScenario = async (prisma: Database) => {
         "The month and day of my birth date were swapped in my student record. My birth certificate shows March 15, 2004.",
       status: "pending",
     },
+    conflictOn: ["slug"],
   });
 
-  await prisma.privacyRequest.upsert({
-    where: { slug: "scenario-privacy-juan-access" },
+  await prisma.orm.public.PrivacyRequest.upsert({
     create: {
       createdAt: timestamp("2026-12-12T03:00:00.000Z"),
       description:
@@ -4869,6 +5053,7 @@ export const seedScenario = async (prisma: Database) => {
       handlerId: admin.id,
       status: "under_review",
     },
+    conflictOn: ["slug"],
   });
 
   const auditSeeds = [
@@ -4928,9 +5113,9 @@ export const seedScenario = async (prisma: Database) => {
       actorRole: "adviser",
       entityType: "weekly_report",
       entityId: (
-        await prisma.weeklyReport.findUniqueOrThrow({
-          where: { slug: "scenario-war-maria-week1" },
-        })
+        await prisma.orm.public.WeeklyReport.where({
+          slug: "scenario-war-maria-week1",
+        }).firstOrThrow()
       ).id,
       entitySlug: "scenario-war-maria-week1",
       newValues: json({ status: "approved" }),
@@ -4939,26 +5124,22 @@ export const seedScenario = async (prisma: Database) => {
   ];
 
   for (const audit of auditSeeds) {
-    const existing = await prisma.auditLog.findFirst({
-      where: {
-        action: audit.action,
-        entitySlug: audit.entitySlug,
-        entityType: audit.entityType,
-      },
-    });
+    const existing = await prisma.orm.public.AuditLog.where({
+      action: audit.action,
+      entitySlug: audit.entitySlug,
+      entityType: audit.entityType,
+    }).first();
 
     if (existing === null) {
-      await prisma.auditLog.create({
-        data: {
-          action: audit.action,
-          actorId: audit.actorId,
-          actorRole: audit.actorRole,
-          createdAt: audit.createdAt,
-          entityId: audit.entityId,
-          entitySlug: audit.entitySlug,
-          entityType: audit.entityType,
-          newValues: audit.newValues,
-        },
+      await prisma.orm.public.AuditLog.create({
+        action: audit.action,
+        actorId: audit.actorId,
+        actorRole: audit.actorRole,
+        createdAt: audit.createdAt,
+        entityId: audit.entityId,
+        entitySlug: audit.entitySlug,
+        entityType: audit.entityType,
+        newValues: audit.newValues,
       });
     }
   }
@@ -4990,13 +5171,12 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
     "scenario-placement-carlos",
   ];
 
-  const placements = await prisma.placement.findMany({
-    where: { slug: { in: placementSlugs } },
-    include: {
-      enrollment: true,
-      student: { select: { id: true, name: true, surname: true } },
-    },
-  });
+  const placements = await prisma.orm.public.Placement.where((p) =>
+    p.slug.in(placementSlugs)
+  )
+    .include("enrollment")
+    .include("student", (s) => s.select("id", "name", "surname"))
+    .all();
 
   for (const placement of placements) {
     const { enrollment } = placement;
@@ -5005,50 +5185,35 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
       continue;
     }
 
-    const requirements = await prisma.requirement.findMany({
-      where: {
-        AND: [
-          {
-            isCurrent: true,
-            isRequired: true,
-            stage: "pre_deployment",
-            status: "active",
-          },
-          {
-            OR: [{ scopeTermId: null }, { scopeTermId: enrollment.termId }],
-          },
-          {
-            OR: [
-              { scopeProgramId: null },
-              { scopeProgramId: enrollment.programId },
-            ],
-          },
-          {
-            OR: [
-              { scopeYearLevel: null },
-              { scopeYearLevel: enrollment.yearLevel },
-            ],
-          },
-          enrollment.sectionId === null
-            ? { scopeSectionId: null }
-            : {
-                OR: [
-                  { scopeSectionId: null },
-                  { scopeSectionId: enrollment.sectionId },
-                ],
-              },
-          {
-            NOT: {
-              slug: { startsWith: "clearance-folder-" },
-            },
-          },
-        ],
-      },
-    });
+    const requirements = await prisma.orm.public.Requirement.where((r) =>
+      and(
+        r.isCurrent.eq(true),
+        r.isRequired.eq(true),
+        r.stage.eq("pre_deployment"),
+        r.status.eq("active"),
+        or(r.scopeTermId.eq(null), r.scopeTermId.eq(enrollment.termId)),
+        or(
+          r.scopeProgramId.eq(null),
+          r.scopeProgramId.eq(enrollment.programId)
+        ),
+        or(
+          r.scopeYearLevel.eq(null),
+          r.scopeYearLevel.eq(enrollment.yearLevel)
+        ),
+        enrollment.sectionId === null
+          ? r.scopeSectionId.eq(null)
+          : or(
+              r.scopeSectionId.eq(null),
+              r.scopeSectionId.eq(enrollment.sectionId)
+            ),
+        not(r.slug.like("clearance-folder-%"))
+      )
+    ).all();
 
-    const existing = await prisma.documentSubmission.findMany({
-      where: { placementId: placement.id, studentId: placement.studentId },
-    });
+    const existing = await prisma.orm.public.DocumentSubmission.where({
+      placementId: placement.id,
+      studentId: placement.studentId,
+    }).all();
 
     const submissionByRequirement = new Map(
       existing.map((submission) => [submission.requirementId, submission])
@@ -5069,12 +5234,11 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
       const slug = `scenario-clearance-${placement.slug}-${requirement.slug}`;
       const fileSlug = `scenario-clearance-file-${placement.slug}-${requirement.slug}`;
 
-      const file = await prisma.file.upsert({
-        where: { slug: fileSlug },
+      const file = await prisma.orm.public.File.upsert({
         create: {
           checksumSha256: createHash("sha256").update(fileSlug).digest("hex"),
           mimeType: "application/pdf",
-          originalFilename: `${requirement.name.replaceAll(/[^A-Za-z0-9]+/gu, "-")}-${placement.student.surname}.pdf`,
+          originalFilename: `${requirement.name.replaceAll(/[^A-Za-z0-9]+/gu, "-")}-${placement.student?.surname ?? ""}.pdf`,
           scanStatus: "clean",
           sizeBytes: 196_400n,
           slug: fileSlug,
@@ -5085,12 +5249,12 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
         update: {
           scanStatus: "clean",
         },
+        conflictOn: ["slug"],
       });
 
-      const submission = await prisma.documentSubmission.upsert({
-        where: { slug },
+      const submission = await prisma.orm.public.DocumentSubmission.upsert({
         create: {
-          dueDate: date("2026-10-30"),
+          dueDate: day("2026-10-30"),
           placementId: placement.id,
           requirementId: requirement.id,
           reviewFeedback: "Reviewed and approved for deployment clearance.",
@@ -5106,10 +5270,10 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
           status: "approved",
           submittedAt: timestamp("2026-10-20T02:00:00.000Z"),
         },
+        conflictOn: ["slug"],
       });
 
-      const version = await prisma.documentSubmissionVersion.upsert({
-        where: { slug: `${slug}-v1` },
+      const version = await prisma.orm.public.DocumentSubmissionVersion.upsert({
         create: {
           createdAt: timestamp("2026-10-20T02:00:00.000Z"),
           fileId: file.id,
@@ -5126,11 +5290,13 @@ export const syncScenarioRequirementSubmissions = async (prisma: Database) => {
           submissionId: submission.id,
           uploadedById: placement.studentId,
         },
+        conflictOn: ["slug"],
       });
 
-      await prisma.documentSubmission.update({
-        where: { id: submission.id },
-        data: { approvedVersionId: version.id },
+      await prisma.orm.public.DocumentSubmission.where({
+        id: submission.id,
+      }).updateFirst({
+        approvedVersionId: version.id,
       });
     }
   }

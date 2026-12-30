@@ -15,6 +15,7 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
+import { all } from "../orm-client";
 import { Effect, ManagedRuntime } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
@@ -48,49 +49,43 @@ const seedAuthorityWorld = async (db: Database, prefix: string) => {
     key: string,
     role: "auditor" | "company_representative"
   ) =>
-    await db.user.create({
-      data: {
-        email: `${prefix}-${key}@authority.test`,
-        givenName: key,
-        institutionId: institution,
-        name: `${key} Authority`,
-        role,
-        slug: `${prefix}-${key}`,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${prefix}-${key}@authority.test`,
+      givenName: key,
+      institutionId: institution,
+      name: `${key} Authority`,
+      role,
+      slug: `${prefix}-${key}`,
+      status: "active",
+      surname: "User",
     });
 
   const auditor = await makeUser("auditor", "auditor");
   const outgoing = await makeUser("outgoing", "company_representative");
   const incoming = await makeUser("incoming", "company_representative");
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: outgoing.email,
-      contactPhone: "12345",
-      employerUserId: outgoing.id,
-      industry: "Retail",
-      institutionId: institution,
-      registeredName: `${prefix} Authority Company`,
-      slug: `${prefix}-authority-company`,
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: outgoing.email,
+    contactPhone: "12345",
+    employerUserId: outgoing.id,
+    industry: "Retail",
+    institutionId: institution,
+    registeredName: `${prefix} Authority Company`,
+    slug: `${prefix}-authority-company`,
+    source: "employer_registered",
+    status: "verified",
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: outgoing.email,
-      fullName: outgoing.name,
-      isAuthorizedRepresentative: true,
-      jobTitle: "Director",
-      slug: `${prefix}-outgoing-representative`,
-      status: "active",
-      userId: outgoing.id,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: outgoing.email,
+    fullName: outgoing.name,
+    isAuthorizedRepresentative: true,
+    jobTitle: "Director",
+    slug: `${prefix}-outgoing-representative`,
+    status: "active",
+    userId: outgoing.id,
   });
 
   return {
@@ -139,21 +134,21 @@ describe("authority workflow audit, notices and decisions", () => {
 
       assert.ok(proof !== null);
 
-      const emailJobs = await db.job.findMany({
-        where: { subjectType: "authority_email_verification" },
-      });
+      const emailJobs = await db.orm.public.Job.where({
+        subjectType: "authority_email_verification",
+      }).all();
 
       assert.equal(emailJobs.length, 1);
       assert.equal(emailJobs[0]?.jobType, "email_notification");
       assert.ok(JSON.stringify(emailJobs[0]?.payload).includes(proof));
 
-      const issueAudits = await db.auditLog.count({
-        where: {
-          action: "verification.authority.issue_email_code",
-          entityId: world.company.id,
-          entityType: "company",
-        },
-      });
+      const issueAudits = await db.orm.public.AuditLog.where({
+        action: "verification.authority.issue_email_code",
+        entityId: world.company.id,
+        entityType: "company",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(issueAudits, 1);
 
@@ -167,13 +162,11 @@ describe("authority workflow audit, notices and decisions", () => {
 
       assert.ok(reference.length > 0);
 
-      const submitAudit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "verification.replacement.submit",
-          entityId: world.company.id,
-          entityType: "company",
-        },
-      });
+      const submitAudit = await db.orm.public.AuditLog.where({
+        action: "verification.replacement.submit",
+        entityId: world.company.id,
+        entityType: "company",
+      }).firstOrThrow();
 
       assert.equal(submitAudit.actorId, world.incoming.id);
       assert.partialDeepStrictEqual(submitAudit.previousValues, {
@@ -188,9 +181,9 @@ describe("authority workflow audit, notices and decisions", () => {
         status: "submitted",
       });
 
-      const submitEvent = await db.verificationEvent.findFirstOrThrow({
-        where: { action: "submit", reference },
-      });
+      const submitEvent = await db.orm.public.VerificationEvent.where({
+        action: "submit",
+      }).firstOrThrow();
 
       assert.partialDeepStrictEqual(submitEvent.previousValues, {
         employerUserId: String(world.outgoing.id),
@@ -201,22 +194,20 @@ describe("authority workflow audit, notices and decisions", () => {
         status: "submitted",
       });
 
-      const requestNotices = await db.notification.findMany({
-        where: {
-          recipientId: world.outgoing.id,
-          subjectSlug: reference,
-        },
-      });
+      const requestNotices = await db.orm.public.Notification.where({
+        recipientId: world.outgoing.id,
+        subjectSlug: reference,
+      }).all();
 
       assert.equal(requestNotices.length, 1);
       assert.equal(requestNotices[0]?.subjectType, "verification_request");
 
-      const requestNoticeJobs = await db.job.count({
-        where: {
-          subjectId: requestNotices[0]?.id,
-          subjectType: "notification",
-        },
-      });
+      const requestNoticeJobs = await db.orm.public.Job.where({
+        subjectId: requestNotices[0]?.id,
+        subjectType: "notification",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(requestNoticeJobs, 1);
 
@@ -242,13 +233,11 @@ describe("authority workflow audit, notices and decisions", () => {
 
       assert.equal(approved, true);
 
-      const decisionAudit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "verification.authority.approve",
-          entityId: world.company.id,
-          entityType: "company",
-        },
-      });
+      const decisionAudit = await db.orm.public.AuditLog.where({
+        action: "verification.authority.approve",
+        entityId: world.company.id,
+        entityType: "company",
+      }).firstOrThrow();
 
       assert.equal(decisionAudit.actorId, world.auditor.id);
       assert.partialDeepStrictEqual(decisionAudit.previousValues, {
@@ -264,9 +253,9 @@ describe("authority workflow audit, notices and decisions", () => {
         to: String(world.incoming.id),
       });
 
-      const decisionEvent = await db.verificationEvent.findFirstOrThrow({
-        where: { action: "approve", reference },
-      });
+      const decisionEvent = await db.orm.public.VerificationEvent.where({
+        action: "approve",
+      }).firstOrThrow();
 
       assert.partialDeepStrictEqual(decisionEvent.previousValues, {
         field: "authority",
@@ -280,39 +269,37 @@ describe("authority workflow audit, notices and decisions", () => {
         to: String(world.incoming.id),
       });
 
-      const applicantNotices = await db.notification.findMany({
-        where: {
-          recipientId: world.incoming.id,
-          subjectSlug: reference,
-        },
-      });
+      const applicantNotices = await db.orm.public.Notification.where({
+        recipientId: world.incoming.id,
+        subjectSlug: reference,
+      }).all();
 
       assert.ok(applicantNotices.length > 0);
 
-      const decisionJobs = await db.job.count({
-        where: {
-          subjectId: { in: applicantNotices.map((row) => row.id) },
-          subjectType: "notification",
-        },
-      });
+      const decisionJobs = await db.orm.public.Job.where((x) =>
+        x.subjectId.in(applicantNotices.map((row) => row.id))
+      )
+        .where({ subjectType: "notification" })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       assert.equal(decisionJobs, applicantNotices.length);
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
       assert.equal(company.employerUserId, world.incoming.id);
 
       assert.equal(
-        await db.companyRepresentative.count({
-          where: {
-            companyId: world.company.id,
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: world.incoming.id,
-          },
-        }),
+        await db.orm.public.CompanyRepresentative.where({
+          companyId: world.company.id,
+          isAuthorizedRepresentative: true,
+          status: "active",
+          userId: world.incoming.id,
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
     });
@@ -363,9 +350,7 @@ describe("authority workflow audit, notices and decisions", () => {
       assert.equal(invalidCategory, false);
 
       const pendingAfterInvalid =
-        await db.verificationRequest.findUniqueOrThrow({
-          where: { reference },
-        });
+        await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
       assert.equal(pendingAfterInvalid.status, "reviewing");
 
@@ -381,19 +366,17 @@ describe("authority workflow audit, notices and decisions", () => {
 
       assert.equal(rejected, true);
 
-      const desk = await db.registrationDesk.findUniqueOrThrow({
-        where: { applicantId: world.incoming.id },
-      });
+      const desk = await db.orm.public.RegistrationDesk.where({
+        applicantId: world.incoming.id,
+      }).firstOrThrow();
 
       assert.equal(desk.blocked, true);
 
-      const rejectAudit = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "verification.authority.reject",
-          entityId: world.company.id,
-          entityType: "company",
-        },
-      });
+      const rejectAudit = await db.orm.public.AuditLog.where({
+        action: "verification.authority.reject",
+        entityId: world.company.id,
+        entityType: "company",
+      }).firstOrThrow();
 
       assert.partialDeepStrictEqual(rejectAudit.previousValues, {
         status: "reviewing",
@@ -405,9 +388,9 @@ describe("authority workflow audit, notices and decisions", () => {
         status: "rejected",
       });
 
-      const rejectEvent = await db.verificationEvent.findFirstOrThrow({
-        where: { action: "reject", reference },
-      });
+      const rejectEvent = await db.orm.public.VerificationEvent.where({
+        action: "reject",
+      }).firstOrThrow();
 
       assert.partialDeepStrictEqual(rejectEvent.newValues, {
         category: "Suspected fraud",
@@ -421,19 +404,19 @@ describe("authority workflow audit, notices and decisions", () => {
 
       assert.equal(nextAttempt, null);
 
-      const deskAfter = await db.registrationDesk.findUniqueOrThrow({
-        where: { applicantId: world.incoming.id },
-      });
+      const deskAfter = await db.orm.public.RegistrationDesk.where({
+        applicantId: world.incoming.id,
+      }).firstOrThrow();
 
       assert.equal(deskAfter.blocked, true);
       assert.equal(
-        await db.verificationRequest.count({
-          where: {
-            applicantId: world.incoming.id,
-            completedAt: null,
-            kind: { in: ["claim", "replacement", "change"] },
-          },
-        }),
+        await db.orm.public.VerificationRequest.where({
+          applicantId: world.incoming.id,
+          completedAt: null,
+        })
+          .where((x) => x.kind.in(["claim", "replacement", "change"]))
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
     });
@@ -443,35 +426,31 @@ describe("authority workflow audit, notices and decisions", () => {
     await withTestDatabase(async ({ db, run }) => {
       const world = await seedAuthorityWorld(db, "authority-queue");
 
-      await db.verificationRequest.create({
-        data: {
-          applicantId: world.outgoing.id,
-          city: "Cebu City",
-          companyName: world.company.registeredName,
-          completedAt: new Date(),
-          duplicates: [],
-          industry: "Retail",
-          institutionId: world.institution,
-          kind: "registration",
-          missing: [],
-          organizationType: "Corporation",
-          province: "Cebu",
-          reference: "authority-queue-profile",
-          status: "approved",
-        },
+      await db.orm.public.VerificationRequest.create({
+        applicantId: world.outgoing.id,
+        city: "Cebu City",
+        companyName: world.company.registeredName,
+        completedAt: new Date(),
+        duplicates: [],
+        industry: "Retail",
+        institutionId: world.institution,
+        kind: "registration",
+        missing: [],
+        organizationType: "Corporation",
+        province: "Cebu",
+        reference: "authority-queue-profile",
+        status: "approved",
       });
 
-      await db.registrationVersion.create({
-        data: {
-          companyId: world.company.id,
-          payload: JSON.stringify({
-            city: "Cebu City",
-            organizationType: "Corporation",
-            province: "Cebu",
-          }),
-          reference: "authority-queue-profile",
-          revision: 1,
-        },
+      await db.orm.public.RegistrationVersion.create({
+        companyId: world.company.id,
+        payload: JSON.stringify({
+          city: "Cebu City",
+          organizationType: "Corporation",
+          province: "Cebu",
+        }),
+        reference: "authority-queue-profile",
+        revision: 1,
       });
 
       const reference =
@@ -542,17 +521,16 @@ describe("authority request archive race", () => {
         ),
       ]);
 
-      const companyAfter = await client.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const companyAfter = await client.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
-      const pendingRequests = await client.verificationRequest.count({
-        where: {
-          completedAt: null,
-          institutionId: world.institution,
-          kind: { in: ["claim", "replacement", "change"] },
-        },
-      });
+      const pendingRequests = await client.orm.public.VerificationRequest.where(
+        { completedAt: null, institutionId: world.institution }
+      )
+        .where((x) => x.kind.in(["claim", "replacement", "change"]))
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const archived = companyAfter.archivedAt !== null;
 
@@ -564,7 +542,7 @@ describe("authority request archive race", () => {
     } finally {
       await truncateTestDatabase(client);
       await runtime.dispose();
-      await client.$disconnect();
+      await client.close();
     }
   });
 });

@@ -41,6 +41,7 @@
   "dependencies": {
     "@catalyst-v2/auth": "workspace:*",
     "@catalyst-v2/db": "workspace:*",
+    "@prisma/orm-postgres": "catalog:",
     "effect": "catalog:",
     "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",

@@ -1,4 +1,7 @@
-import type { Prisma, VerificationState } from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { and } from "@prisma/orm-postgres/orm-client";
+import type { ResultType } from "@prisma/orm-postgres/components/runtime";
+
 import type {
   AuditInput,
   AuditMetadata,
@@ -17,17 +20,26 @@ import type {
   WorkflowResult,
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import type { Actor } from "@core/shared/actor";
-import type { DatabaseClient } from "@core/shared/transaction";
-
 import { readEvidenceReminders } from "./workflow-evidence-sweep";
 
 const day = 86_400_000;
 
 const active = { banned: false, status: "active" } as const;
 
-type RequestRow = NonNullable<
-  Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
->;
+type VerificationState =
+  | "submitted"
+  | "reviewing"
+  | "revision"
+  | "resubmitted"
+  | "approved"
+  | "rejected"
+  | "withdrawn";
+
+const verificationRequests = (db: DatabaseClient) =>
+  db.orm.public.VerificationRequest;
+
+type RequestRow = ResultType<ReturnType<typeof verificationRequests>>;
+
 
 interface QueuePerson {
   readonly email: string;
@@ -36,14 +48,14 @@ interface QueuePerson {
 }
 
 const principal = async (db: DatabaseClient, actor: Actor) =>
-  await db.user.findFirst({
-    select: { id: true, institutionId: true },
-    where: {
+  await db.orm.public.User.select("id", "institutionId")
+    .where({
       ...active,
       id: BigInt(actor.userId),
       role: actor.role,
-    },
-  });
+    })
+    .first();
+
 
 const eventRecipients = (
   row: { applicantId: bigint; ownerId: bigint | null },
@@ -76,11 +88,11 @@ const contactsFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
     return [] satisfies QueuePerson[];
   }
 
-  const rows = await db.user.findMany({
-    orderBy: { id: "asc" },
-    select: { email: true, id: true, role: true },
-    where: { id: { in: [...new Set(ids)] } },
-  });
+  const rows = await db.orm.public.User.select("email", "id", "role")
+    .where((u) => u.id.in([...new Set(ids)]))
+    .orderBy((u) => u.id.asc())
+    .all();
+
 
   return rows satisfies QueuePerson[];
 };
@@ -119,20 +131,21 @@ const noticeEventsFor = async (
 };
 
 const companyIdForRequest = async (db: DatabaseClient, reference: string) => {
-  const version = await db.registrationVersion.findFirst({
-    orderBy: { revision: "desc" },
-    select: { companyId: true },
-    where: { reference },
-  });
+  const version = await db.orm.public.RegistrationVersion
+    .select("companyId")
+    .where({ reference })
+    .orderBy((v) => v.revision.desc())
+    .first();
 
   if (version !== null) {
     return version.companyId;
   }
 
-  const obligation = await db.evidenceObligation.findUnique({
-    select: { companyId: true },
-    where: { reference },
-  });
+  const obligation = await db.orm.public.EvidenceObligation
+    .select("companyId")
+    .where({ reference })
+    .first();
+
 
   return obligation?.companyId ?? null;
 };
@@ -179,26 +192,24 @@ const record = async (
     text?: string | undefined;
   }
 ) => {
-  const event = await db.verificationEvent.create({
-    data: {
-      action: input.action,
-      actorId: input.actorId,
-      newValues: {
-        ownerId: ownerText(input.ownerId),
-        status: input.status,
-      },
-      ownerId: input.ownerId,
-      previousOwner: row.ownerId,
-      previousValues: {
-        ownerId: ownerText(row.ownerId),
-        status: row.status,
-      },
-      reason: input.text ?? null,
-      reference: row.reference,
-      text: input.text ?? null,
+  const event = await db.orm.public.VerificationEvent.select("id").create({
+    action: input.action,
+    actorId: input.actorId,
+    newValues: {
+      ownerId: ownerText(input.ownerId),
+      status: input.status,
     },
-    select: { id: true },
+    ownerId: input.ownerId,
+    previousOwner: row.ownerId,
+    previousValues: {
+      ownerId: ownerText(row.ownerId),
+      status: row.status,
+    },
+    reason: input.text ?? null,
+    reference: row.reference,
+    text: input.text ?? null,
   });
+
 
   return event;
 };
@@ -265,15 +276,15 @@ export const transition = async (
   const userId = BigInt(actor.userId);
 
   const available = async (id: bigint) =>
-    await db.user.findFirst({
-      select: { id: true },
-      where: {
+    await db.orm.public.User.select("id")
+      .where({
         ...active,
         id,
         institutionId: row.institutionId,
         role: "auditor",
-      },
-    });
+      })
+      .first();
+
 
   if (action === "reassign") {
     if (
@@ -335,10 +346,10 @@ const dedicatedReview = async (
   }
 
   if (row.kind === "renewal") {
-    const item = await db.evidenceObligation.findUnique({
-      select: { id: true },
-      where: { reference: row.reference },
-    });
+    const item = await db.orm.public.EvidenceObligation.select("id")
+      .where({ reference: row.reference })
+      .first();
+
 
     return item !== null;
   }
@@ -351,10 +362,10 @@ const dedicatedReview = async (
     return false;
   }
 
-  const version = await db.registrationVersion.findFirst({
-    select: { id: true },
-    where: { reference: row.reference },
-  });
+  const version = await db.orm.public.RegistrationVersion.select("id")
+    .where({ reference: row.reference })
+    .first();
+
 
   return version !== null;
 };
@@ -375,8 +386,8 @@ const updateData = (input: {
   resubmittedAt:
     input.action === "resubmit" ? input.now : input.row.resubmittedAt,
   status: input.status,
-  version: { increment: 1 },
 });
+
 
 const emptyUpdate = () =>
   ({
@@ -400,13 +411,14 @@ export const updateVerification = async (
     return emptyUpdate();
   }
 
-  const row = await db.verificationRequest.findFirst({
-    where: {
+  const row = await db.orm.public.VerificationRequest
+    .where({
       completedAt: null,
       institutionId: user.institutionId,
       reference: command.reference,
-    },
-  });
+    })
+    .first();
+
 
   if (!row || (await dedicatedReview(db, row, command.action))) {
     return emptyUpdate();
@@ -420,12 +432,15 @@ export const updateVerification = async (
 
   const { ownerId, status } = next;
 
-  const changed = await db.verificationRequest.updateMany({
-    data: updateData({ action: command.action, now, ownerId, row, status }),
-    where: { id: row.id, version: row.version },
-  });
+  const changed = await db.orm.public.VerificationRequest
+    .where({ id: row.id, version: row.version })
+    .updateAndCount((x, { fns }) => ({
+      ...updateData({ action: command.action, now, ownerId, row, status }),
+      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
+    }));
 
-  if (!changed.count) {
+  if (changed === 0) {
+
     return emptyUpdate();
   }
 
@@ -473,18 +488,18 @@ const sweepRow = async (db: DatabaseClient, row: RequestRow, now: Date) => {
   const ownerId = release ? null : row.ownerId;
   const status: VerificationState = release ? "submitted" : row.status;
 
-  const result = await db.verificationRequest.updateMany({
-    data: {
+  const result = await db.orm.public.VerificationRequest
+    .where({ id: row.id, version: row.version })
+    .updateAndCount((x, { fns }) => ({
       activityAt: release ? null : row.activityAt,
       ownerId,
       reminded: !release,
       status,
-      version: { increment: 1 },
-    },
-    where: { id: row.id, version: row.version },
-  });
+      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
+    }));
 
-  if (!result.count) {
+  if (result === 0) {
+
     return null;
   }
 
@@ -516,15 +531,13 @@ const sweepRow = async (db: DatabaseClient, row: RequestRow, now: Date) => {
 export const sweepVerification = async (db: DatabaseClient, now: Date) => {
   const reminders = await readEvidenceReminders(db, now);
 
-  const due = await db.verificationRequest.findMany({
-    orderBy: { id: "asc" },
-    where: {
-      activityAt: { lte: new Date(now.getTime() - 4 * day) },
-      completedAt: null,
-      ownerId: { not: null },
-      status: { not: "revision" },
-    },
-  });
+  const due = await db.orm.public.VerificationRequest
+    .where({ completedAt: null })
+    .where((r) => r.activityAt.lte(new Date(now.getTime() - 4 * day)))
+    .where((r) => and(r.ownerId.isNotNull(), r.status.neq("revision")))
+    .orderBy((r) => r.id.asc())
+    .all();
+
 
   const auditEvents: AuditInput[] = [...reminders.auditEvents];
   const noticeEvents: VerificationNoticeEvent[] = [...reminders.noticeEvents];
@@ -556,66 +569,42 @@ export const submitVerification = async (
   db: DatabaseClient,
   input: SubmitVerificationInput
 ) => {
-  const applicant = await db.user.findFirst({
-    select: { id: true },
-    where: {
+  const applicant = await db.orm.public.User.select("id")
+    .where({
       ...active,
       id: BigInt(input.applicantId),
       institutionId: BigInt(input.institutionId),
-    },
-  });
+    })
+    .first();
+
 
   if (!applicant) {
     return false;
   }
 
-  await db.verificationRequest.create({
-    data: {
-      applicantId: applicant.id,
-      city: input.city,
-      companyName: input.companyName,
-      duplicates: [...input.duplicates],
-      events: {
-        create: {
-          action: "submit",
-          actorId: applicant.id,
-          newValues: { status: "submitted" },
-          previousValues: {},
-        },
-      },
-      industry: input.industry,
-      institutionId: BigInt(input.institutionId),
-      kind: input.kind,
-      missing: input.required.filter((item) => !input.provided.includes(item)),
-      organizationType: input.organizationType,
-      province: input.province,
-      reference: input.reference,
-    },
+  await db.orm.public.VerificationRequest.create({
+    applicantId: applicant.id,
+    city: input.city,
+    companyName: input.companyName,
+    duplicates: [...input.duplicates],
+    events: (e) =>
+      e.create({
+        action: "submit",
+        actorId: applicant.id,
+        newValues: { status: "submitted" },
+        previousValues: {},
+      }),
+    industry: input.industry,
+    institutionId: BigInt(input.institutionId),
+    kind: input.kind,
+    missing: input.required.filter((item) => !input.provided.includes(item)),
+    organizationType: input.organizationType,
+    province: input.province,
+    reference: input.reference,
   });
 
+
   return true;
-};
-
-const queueWhere = (filters: VerificationQueueFilters, start: number) => {
-  const where: Prisma.VerificationRequestWhereInput = {};
-
-  if (filters.kind !== undefined) {
-    where.kind = filters.kind;
-  }
-
-  if (filters.status !== undefined) {
-    where.status = filters.status;
-  }
-
-  if (filters.assigned !== undefined) {
-    where.ownerId = BigInt(filters.assigned);
-  }
-
-  if (filters.date !== undefined) {
-    where.submittedAt = { gte: new Date(start), lt: new Date(start + day) };
-  }
-
-  return where;
 };
 
 const queueRowView = (
@@ -623,10 +612,10 @@ const queueRowView = (
     city: string;
     companyName: string;
     completedAt: Date | null;
-    duplicates: string[];
+    duplicates: readonly (string | null)[] | null;
     industry: string;
     kind: VerificationQueueKind;
-    missing: string[];
+    missing: readonly (string | null)[] | null;
     organizationType: string;
     ownerId: bigint | null;
     province: string;
@@ -645,13 +634,15 @@ const queueRowView = (
     companyName: row.companyName,
     duplicates: [
       ...new Set([
-        ...row.duplicates,
-        ...(duplicateNames.get(row.reference) ?? []),
+        ...(row.duplicates?.filter((item): item is string => item !== null) ??
+          []),
+        ...(duplicateNames.get(String(row.reference)) ?? []),
       ]),
     ],
     industry: row.industry,
     kind: row.kind,
-    missing: row.missing,
+    missing:
+      row.missing?.filter((item): item is string => item !== null) ?? [],
     myStatus: row.ownerId === userId ? row.status : null,
     organizationType: row.organizationType,
     province: row.province,
@@ -686,59 +677,71 @@ export const verificationQueue = async (
   const { institutionId } = user;
   const mine = { completedAt: null, institutionId, ownerId: user.id };
 
-  const view =
-    filters.view ??
-    ((await db.verificationRequest.count({ where: mine })) > 0
-      ? "mine"
-      : "unassigned");
+  const { kind, status: statusFilter, assigned, date } = filters;
+
+  const mineCount = await db.orm.public.VerificationRequest
+    .where(mine)
+    .aggregate((a) => ({ total: a.count() }));
+
+  const view: VerificationQueueView["view"] =
+    filters.view ?? (mineCount.total > 0 ? "mine" : "unassigned");
 
   const start =
-    filters.date === undefined
-      ? 0
-      : Date.parse(`${filters.date}T00:00:00+08:00`);
+    date === undefined ? 0 : Date.parse(`${date}T00:00:00+08:00`);
 
-  const views = {
-    all: {},
-    completed: { completedAt: { not: null } },
-    mine,
-    resubmitted: { status: "resubmitted" },
-    revision: { status: "revision" },
-    unassigned: {
-      completedAt: null,
-      ownerId: null,
-      status: { not: "revision" },
-    },
-  } as const;
+  const auditors = await db.orm.public.User.select("id", "name")
+    .where({ ...active, institutionId, role: "auditor" })
+    .orderBy((u) => u.name.asc())
+    .all();
 
-  const auditors = await db.user.findMany({
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
-    where: { ...active, institutionId, role: "auditor" },
-  });
+  const rows = await db.orm.public.VerificationRequest.select(
+    "city",
+    "companyName",
+    "completedAt",
+    "duplicates",
+    "industry",
+    "kind",
+    "missing",
+    "organizationType",
+    "ownerId",
+    "province",
+    "reference",
+    "status",
+    "submittedAt"
+  )
+    .where({ institutionId })
+    .with((q) => {
+      switch (view) {
+        case "completed":
+          return q.where((r) => r.completedAt.isNotNull());
+        case "mine":
+          return q.where(mine);
+        case "resubmitted":
+          return q.where({ status: "resubmitted" });
+        case "revision":
+          return q.where({ status: "revision" });
+        case "unassigned":
+          return q.where({ completedAt: null, ownerId: null })
+            .where((r) => r.status.neq("revision"));
+        case "all":
+          return q;
+      }
+    })
+    .with((q) => kind !== undefined && q.where({ kind }))
+    .with((q) => statusFilter !== undefined && q.where({ status: statusFilter }))
+    .with((q) => assigned !== undefined && q.where({ ownerId: BigInt(assigned) }))
+    .with((q) =>
+      date !== undefined &&
+      q.where((r) =>
+        and(
+          r.submittedAt.gte(new Date(start)),
+          r.submittedAt.lt(new Date(start + day))
+        )
+      )
+    )
+    .orderBy([(r) => r.submittedAt.asc(), (r) => r.id.asc()])
+    .all();
 
-  const rows = await db.verificationRequest.findMany({
-    orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
-    select: {
-      city: true,
-      companyName: true,
-      completedAt: true,
-      duplicates: true,
-      industry: true,
-      kind: true,
-      missing: true,
-      organizationType: true,
-      ownerId: true,
-      province: true,
-      reference: true,
-      status: true,
-      submittedAt: true,
-    },
-    where: {
-      institutionId,
-      AND: [views[view]],
-      ...queueWhere(filters, start),
-    },
-  });
 
   const duplicateNames = await readDuplicateNames(
     db,
@@ -753,19 +756,6 @@ export const verificationQueue = async (
     rows: rows.map((row) => queueRowView(row, user.id, duplicateNames, now)),
     view,
   } satisfies VerificationQueueView;
-};
-
-const searchWhere = (institutionId: bigint, search: string) => {
-  const base = { completedAt: null, institutionId };
-
-  if (search === "") {
-    return base;
-  }
-
-  return {
-    ...base,
-    companyName: { contains: search, mode: "insensitive" as const },
-  };
 };
 
 export const adminVerificationAssignments = async (
@@ -784,22 +774,24 @@ export const adminVerificationAssignments = async (
   const { institutionId } = admin;
   const search = input.search ?? "";
 
-  const auditors = await db.user.findMany({
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
-    where: { ...active, institutionId, role: "auditor" },
-  });
+  const auditors = await db.orm.public.User.select("id", "name")
+    .where({ ...active, institutionId, role: "auditor" })
+    .orderBy((u) => u.name.asc())
+    .all();
 
-  const requests = await db.verificationRequest.findMany({
-    orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
-    select: {
-      companyName: true,
-      ownerId: true,
-      reference: true,
-      status: true,
-    },
-    where: searchWhere(institutionId, search),
-  });
+  const requests = await db.orm.public.VerificationRequest.select(
+    "companyName",
+    "ownerId",
+    "reference",
+    "status"
+  )
+    .where({ completedAt: null, institutionId })
+    .with((q) =>
+      search !== "" && q.where((r) => r.companyName.ilike(`%${search}%`))
+    )
+    .orderBy([(r) => r.submittedAt.asc(), (r) => r.id.asc()])
+    .all();
+
 
   const ownerIds = [
     ...new Set(
@@ -812,10 +804,10 @@ export const adminVerificationAssignments = async (
   const owners =
     ownerIds.length === 0
       ? []
-      : await db.user.findMany({
-          select: { id: true, name: true },
-          where: { id: { in: ownerIds } },
-        });
+      : await db.orm.public.User.select("id", "name")
+          .where((u) => u.id.in(ownerIds))
+          .all();
+
 
   const ownerNames = new Map(owners.map((owner) => [owner.id, owner.name]));
 
@@ -842,10 +834,9 @@ export const isVerificationEvidence = async (
   db: DatabaseClient,
   storageKey: string
 ) => {
-  const evidence = await db.companyDocument.findFirst({
-    select: { id: true },
-    where: { file: { storageKey } },
-  });
+  const evidence = await db.orm.public.CompanyDocument.select("id")
+    .where((d) => d.file.some((f) => f.storageKey.eq(storageKey)))
+    .first();
 
   return evidence !== null;
 };

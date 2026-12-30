@@ -71,17 +71,15 @@ const seedAdviser = async (
   slug: string,
   name: string
 ) =>
-  await db.user.create({
-    data: {
-      email: `${slug}@test.local`,
-      givenName: name,
-      institutionId: BigInt(institutionId),
-      name,
-      role: "adviser",
-      slug,
-      status: "active",
-      surname: "Adviser",
-    },
+  await db.orm.public.User.create({
+    email: `${slug}@test.local`,
+    givenName: name,
+    institutionId: BigInt(institutionId),
+    name,
+    role: "adviser",
+    slug,
+    status: "active",
+    surname: "Adviser",
   });
 
 describe("sections, section courses, and course and program settings through the academics facade", () => {
@@ -106,10 +104,9 @@ describe("sections, section courses, and course and program settings through the
         termCode: term.code,
       });
 
-      const stored = await db.section.findFirst({
-        select: { yearLevel: true },
-        where: { slug: created.id },
-      });
+      const stored = await db.orm.public.Section.where({ slug: created.id })
+        .select("yearLevel")
+        .first();
 
       expect(stored?.yearLevel).toBe(3);
 
@@ -149,12 +146,9 @@ describe("sections, section courses, and course and program settings through the
 
       await makeBsceSection(run, actor, term.code);
 
-      await db.program.update({
-        data: {
-          abbreviation: "BSCE",
-          name: "Bachelor of Science in Civil Engineering",
-        },
-        where: { slug: "bsce" },
+      await db.orm.public.Program.where({ slug: "bsce" }).updateFirst({
+        abbreviation: "BSCE",
+        name: "Bachelor of Science in Civil Engineering",
       });
 
       await run(
@@ -166,10 +160,9 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
-      const program = await db.program.findUniqueOrThrow({
-        select: { abbreviation: true, name: true },
-        where: { slug: "bsce" },
-      });
+      const program = await db.orm.public.Program.where({ slug: "bsce" })
+        .select("abbreviation", "name")
+        .firstOrThrow();
 
       expect(program).toStrictEqual({
         abbreviation: "BSCE",
@@ -383,17 +376,17 @@ describe("sections, section courses, and course and program settings through the
         })
       );
 
-      const storedAssignment = await db.adviserAssignment.findUnique({
-        where: { slug: created.id },
-      });
+      const storedAssignment = await db.orm.public.AdviserAssignment.where({
+        slug: created.id,
+      }).first();
 
-      const storedProgram = await db.program.findFirst({
-        where: { slug: "bsce" },
-      });
+      const storedProgram = await db.orm.public.Program.where({
+        slug: "bsce",
+      }).first();
 
-      const storedTerm = await db.academicTerm.findFirst({
-        where: { slug: term.code },
-      });
+      const storedTerm = await db.orm.public.AcademicTerm.where({
+        slug: term.code,
+      }).first();
 
       expect({
         adviserId: created.adviserId,

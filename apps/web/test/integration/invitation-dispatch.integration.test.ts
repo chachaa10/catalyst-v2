@@ -10,6 +10,7 @@ import {
   relayEmailJobs,
 } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
+import { all } from "../orm-client";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -22,32 +23,28 @@ const seedNoticeJob = async (
   recipientId: string,
   input: { nextAttemptAt?: Date | null; slug: string; template: string }
 ) => {
-  const notification = await db.notification.create({
-    data: {
-      body: "Notice body",
-      notificationType:
-        input.template === "student_announcement" ? "announcement" : "deadline",
-      recipientId: BigInt(recipientId),
-      slug: input.slug,
-      title: `Notice ${input.slug}`,
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: "Notice body",
+    notificationType:
+      input.template === "student_announcement" ? "announcement" : "deadline",
+    recipientId: BigInt(recipientId),
+    slug: input.slug,
+    title: `Notice ${input.slug}`,
   });
 
-  return await db.job.create({
-    data: {
-      idempotencyKey: `notification:${input.slug}`,
-      jobType: "email_notification",
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      payload: {
-        recipientEmail: "recipient@test.local",
-        template: input.template,
-        variables: {},
-      },
-      status: "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  return await db.orm.public.Job.create({
+    idempotencyKey: `notification:${input.slug}`,
+    jobType: "email_notification",
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    payload: {
+      recipientEmail: "recipient@test.local",
+      template: input.template,
+      variables: {},
     },
+    status: "pending",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 };
 
@@ -109,11 +106,11 @@ describe("invitation dispatch and restart", () => {
         await dispatch(resumedAt, "accepted"),
       ]).toStrictEqual(["quota", "accepted", "idle"]);
 
-      const jobs = await db.job.findMany({
-        where: { subjectType: "activation" },
-      });
+      const jobs = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).all();
 
-      const user = await db.user.findUniqueOrThrow({ where: { email } });
+      const user = await db.orm.public.User.where(all()).firstOrThrow();
 
       expect({
         jobStates: jobs.map(({ attempts, status }) => ({ attempts, status })),
@@ -170,9 +167,9 @@ describe("invitation dispatch and restart", () => {
         "transient"
       );
 
-      const retryJob = await db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const retryJob = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       expect(retryJob.status).toBe("retry");
 
@@ -230,9 +227,9 @@ describe("invitation dispatch and restart", () => {
         })
       );
 
-      const job = await db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       const dispatch = (now: Date) =>
         dispatchInvitation({
@@ -348,11 +345,11 @@ describe("invitation dispatch and restart", () => {
         })
       );
 
-      const user = await db.user.findUniqueOrThrow({ where: { email } });
+      const user = await db.orm.public.User.where(all()).firstOrThrow();
 
-      const job = await db.job.findFirstOrThrow({
-        where: { subjectType: "activation" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectType: "activation",
+      }).firstOrThrow();
 
       expect(stale).toBe("quota");
       expect(user.invitationTokenExpiresAt).toStrictEqual(expiresAt);
@@ -393,16 +390,14 @@ describe("invitation dispatch and restart", () => {
           slug: "cross-urgent",
           template: "admin_data_request",
         });
-        await db.job.create({
-          data: {
-            idempotencyKey: "otp:cross-class",
-            jobType: "email_notification",
-            nextAttemptAt: now,
-            payload: { code: "123456", recipientEmail: "otp@test.local" },
-            status: "pending",
-            subjectId: BigInt(actor.userId),
-            subjectType: "otp",
-          },
+        await db.orm.public.Job.create({
+          idempotencyKey: "otp:cross-class",
+          jobType: "email_notification",
+          nextAttemptAt: now,
+          payload: { code: "123456", recipientEmail: "otp@test.local" },
+          status: "pending",
+          subjectId: BigInt(actor.userId),
+          subjectType: "otp",
         });
 
         const dispatch = (at: Date) =>
@@ -513,10 +508,9 @@ describe("invitation dispatch and restart", () => {
       const next = await run(dispatch("accepted"));
       const replay = await run(dispatch("accepted"));
 
-      const jobs = await db.job.findMany({
-        orderBy: { id: "asc" },
-        where: { subjectType: "activation" },
-      });
+      const jobs = await db.orm.public.Job.where({ subjectType: "activation" })
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect({
         ambiguous,

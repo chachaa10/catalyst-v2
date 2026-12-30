@@ -1,6 +1,7 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { all } from "../orm-client";
 
 import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -189,15 +190,17 @@ test("student submits a signed overtime letter", async ({ page }) => {
   });
 
   try {
-    const placement = await db.placement.findUniqueOrThrow({
-      select: { id: true },
-      where: { slug: placementSlug },
-    });
+    const placement = await db.orm.public.Placement.where({
+      slug: placementSlug,
+    })
+      .select("id")
+      .firstOrThrow();
 
-    const letters = await db.overtimeAuthorization.findMany({
-      select: { coveredFrom: true, maxMinutes: true, status: true },
-      where: { placementId: placement.id },
-    });
+    const letters = await db.orm.public.OvertimeAuthorization.where({
+      placementId: placement.id,
+    })
+      .select("coveredFrom", "maxMinutes", "status")
+      .all();
 
     expect(letters).toHaveLength(2);
     expect(
@@ -209,7 +212,7 @@ test("student submits a signed overtime letter", async ({ page }) => {
       )
     ).toHaveLength(1);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 });
 
@@ -358,11 +361,11 @@ test("adviser records physical delivery and student prepares final evidence at t
     DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
   });
 
-  await db.placement.update({
-    where: { slug: placementSlug },
-    data: { officialCompletionDate: null, requiredHoursSnapshot: 16 },
+  await db.orm.public.Placement.where({ slug: placementSlug }).updateFirst({
+    officialCompletionDate: null,
+    requiredHoursSnapshot: 16,
   });
-  await db.$disconnect();
+  await db.close();
   await signInAsAdviser(page);
   await gotoSettled(page, `/adviser/placements/${placementSlug}`);
   await expect(page.getByLabel("Certified hours")).toBeVisible();
@@ -484,42 +487,37 @@ test("adviser records physical delivery and student prepares final evidence at t
     adviser.getByText("Physical Apprentice Ledger approved.")
   ).toBeVisible();
 
-  const current = await db.placement.findUniqueOrThrow({
-    where: { slug: placementSlug },
-  });
+  const current = await db.orm.public.Placement.where({
+    slug: placementSlug,
+  }).firstOrThrow();
 
   const placementId = current.id;
-  await db.timeRecord.deleteMany({ where: { placementId, status: "draft" } });
-  await db.placementHold.deleteMany({ where: { placementId } });
-  await db.overtimeAuthorization.updateMany({
-    where: { placementId },
-    data: { status: "denied" },
+  await db.orm.public.TimeRecord.where({ status: "draft" }).deleteAll();
+  await db.orm.public.PlacementHold.where(all()).deleteAll();
+  await db.orm.public.OvertimeAuthorization.where(all()).updateAndCount({
+    status: "denied",
   });
 
-  const moa = await db.requirement.findUniqueOrThrow({
-    where: { slug: "moa-e2e-student-workrecords" },
+  const moa = await db.orm.public.Requirement.where({
+    slug: "moa-e2e-student-workrecords",
+  }).firstOrThrow();
+
+  await db.orm.public.DocumentSubmission.create({
+    placementId,
+    studentId: current.studentId,
+    slug: "completion-moa",
+    requirementId: moa.id,
+    status: "waived",
   });
 
-  await db.documentSubmission.create({
-    data: {
-      placementId,
-      studentId: current.studentId,
-      slug: "completion-moa",
-      requirementId: moa.id,
-      status: "waived",
-    },
-  });
-
-  const war = await db.weeklyReport.create({
-    data: {
-      placementId,
-      studentId: current.studentId,
-      slug: "complete-war",
-      weekStartDate: new Date("2026-11-01"),
-      weekEndDate: new Date("2026-11-07"),
-      summary: "Verified work",
-      status: "approved",
-    },
+  const war = await db.orm.public.WeeklyReport.create({
+    placementId,
+    studentId: current.studentId,
+    slug: "complete-war",
+    weekStartDate: "2026-11-01",
+    weekEndDate: "2026-11-07",
+    summary: "Verified work",
+    status: "approved",
   });
 
   await gotoSettled(adviser, "/adviser/placements");
@@ -537,9 +535,8 @@ test("adviser records physical delivery and student prepares final evidence at t
   ).toBeVisible();
 
   const response = await db.$transaction(async (tx) => {
-    await tx.weeklyReport.update({
-      where: { id: war.id },
-      data: { status: "needs_revision" },
+    await tx.orm.public.WeeklyReport.where({ id: war.id }).updateFirst({
+      status: "needs_revision",
     });
 
     const attempt = adviser.request.post(`${completionPath}?/review`, {
@@ -552,9 +549,8 @@ test("adviser records physical delivery and student prepares final evidence at t
 
   const rejected = await response.attempt;
   expect(rejected.status()).toBe(409);
-  await db.weeklyReport.update({
-    where: { id: war.id },
-    data: { status: "approved" },
+  await db.orm.public.WeeklyReport.where({ id: war.id }).updateFirst({
+    status: "approved",
   });
   await adviser.getByRole("checkbox").click();
   await adviser.getByRole("button", { name: "Mark as Completed" }).click();
@@ -565,7 +561,7 @@ test("adviser records physical delivery and student prepares final evidence at t
   await expect(
     student.getByText(/Official completion date:/u).first()
   ).toBeVisible();
-  await db.$disconnect();
+  await db.close();
   await student.close();
 });
 
@@ -581,16 +577,14 @@ test("graduate retains read-only records until account expiry", async ({
     DATABASE_URL: guardE2eDatabase(e2eDatabaseUrl()),
   });
 
-  const placement = await db.placement.update({
-    where: { slug: placementSlug },
-    data: { status: "completed", completedAt: new Date() },
-  });
+  const placement = await db.orm.public.Placement.where({
+    slug: placementSlug,
+  }).updateFirst({ status: "completed", completedAt: new Date() });
 
   const where = { studentId: placement.studentId };
-  await db.enrollment.updateMany({
-    where,
-    data: { status: "graduated", graduationDate: new Date() },
-  });
+  await db.orm.public.Enrollment
+        .where(where)
+        .updateAndCount({ status: "graduated", graduationDate: new Date() });
 
   await signInWithMfa(page, {
     email: "graduate@catalyst.seed",
@@ -619,8 +613,7 @@ test("graduate retains read-only records until account expiry", async ({
 
   expect(mutation.status()).toBe(403);
 
-  const resume = await db.file.upsert({
-    where: { slug: "graduate-resume" },
+  const resume = await db.orm.public.File.upsert({
     create: {
       slug: "graduate-resume",
       mimeType: "application/pdf",
@@ -631,12 +624,12 @@ test("graduate retains read-only records until account expiry", async ({
       uploadedById: placement.studentId,
     },
     update: { uploadedById: placement.studentId },
+    conflictOn: ["slug"],
   });
 
-  await db.studentProfile.update({
-    where: { userId: placement.studentId },
-    data: { resumeFileId: resume.id },
-  });
+  await db.orm.public.StudentProfile.where({
+    userId: placement.studentId,
+  }).updateFirst({ resumeFileId: resume.id });
 
   const own = await page.request.get("/student/files/graduate-resume", {
     maxRedirects: 0,
@@ -661,10 +654,9 @@ test("graduate retains read-only records until account expiry", async ({
   await expect(
     page.getByText("Graduate access", { exact: true })
   ).toBeVisible();
-  await db.enrollment.updateMany({
-    where,
-    data: { graduationDate: new Date("2020-08-31") },
-  });
+  await db.orm.public.Enrollment
+        .where(where)
+        .updateAndCount({ graduationDate: "2020-08-31" });
   await page.goto("/student/records");
   await expect(page).toHaveURL(/\/login/u);
 
@@ -684,5 +676,5 @@ test("graduate retains read-only records until account expiry", async ({
   );
 
   expect(expiredFile.status()).toBe(404);
-  await db.$disconnect();
+  await db.close();
 });

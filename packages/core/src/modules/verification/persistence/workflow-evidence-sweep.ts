@@ -1,19 +1,21 @@
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { VerificationNoticeEvent } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import {
+  evidenceDateFromInput,
   evidenceDateKey,
   evidenceReminderDayFor,
   evidenceToday,
 } from "@core/modules/verification/domain/evidence";
-import type { DatabaseClient } from "@core/shared/transaction";
+import type { DatabaseClient } from "@catalyst-v2/db";
 
 export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
   const today = evidenceToday(now);
 
-  const obligations = await db.evidenceObligation.findMany({
-    select: { companyId: true, expiry: true, id: true, ruleId: true },
-    where: { expiry: { not: null }, required: true },
-  });
+  const obligations = await db.orm.public.EvidenceObligation
+    .select("companyId", "expiry", "id", "ruleId")
+    .where({ required: true })
+    .where((o) => o.expiry.isNotNull())
+    .all();
 
   if (obligations.length === 0) {
     return { auditEvents: [], noticeEvents: [] };
@@ -23,28 +25,19 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
   const ruleIds = [...new Set(obligations.map((item) => item.ruleId))];
 
   const [companies, rules] = await Promise.all([
-    db.company.findMany({
-      select: {
-        companyRepresentatives: {
-          orderBy: { createdAt: "asc" },
-          select: { userId: true },
-          take: 1,
-          where: {
-            isAuthorizedRepresentative: true,
-            status: "active",
-            userId: { not: null },
-          },
-        },
-        employerUserId: true,
-        id: true,
-        registeredName: true,
-      },
-      where: { id: { in: companyIds } },
-    }),
-    db.evidenceRule.findMany({
-      select: { id: true, name: true, version: true },
-      where: { id: { in: ruleIds } },
-    }),
+    db.orm.public.Company.select("employerUserId", "id", "registeredName")
+      .include("companyRepresentatives", (r) =>
+        r.select("userId")
+          .where({ isAuthorizedRepresentative: true, status: "active" })
+          .where((r) => r.userId.isNotNull())
+          .orderBy((r) => r.createdAt.asc())
+          .limit(1)
+      )
+      .where((c) => c.id.in(companyIds))
+      .all(),
+    db.orm.public.EvidenceRule.select("id", "name", "version")
+      .where((r) => r.id.in(ruleIds))
+      .all(),
   ]);
 
   const companyById = new Map(companies.map((item) => [item.id, item]));
@@ -57,7 +50,13 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
       return [];
     }
 
-    const days = evidenceReminderDayFor(expiry, today);
+    const expiryDate = evidenceDateFromInput(expiry);
+
+    if (expiryDate === null) {
+      return [];
+    }
+
+    const days = evidenceReminderDayFor(expiryDate, today);
 
     if (days === null) {
       return [];
@@ -73,7 +72,7 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
     }
 
     const rule = ruleById.get(item.ruleId);
-    const expiryKey = evidenceDateKey(expiry);
+    const expiryKey = evidenceDateKey(expiryDate);
     const dedupeKey = `evidence-reminder-${String(item.id)}-${expiryKey}-${String(days)}-${String(recipient)}`;
 
     return [
@@ -96,22 +95,20 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
     return { auditEvents: [], noticeEvents: [] };
   }
 
-  const existing = await db.notification.findMany({
-    select: { slug: true },
-    where: { slug: { in: draft.map((item) => item.dedupeKey) } },
-  });
+  const existing = await db.orm.public.Notification.select("slug")
+    .where((n) => n.slug.in(draft.map((item) => item.dedupeKey)))
+    .all();
 
-  const existingSlugs = new Set(existing.map((row) => row.slug));
+  const existingSlugs = new Set(existing.map((row) => String(row.slug)));
   const fresh = draft.filter((item) => !existingSlugs.has(item.dedupeKey));
 
   if (fresh.length === 0) {
     return { auditEvents: [], noticeEvents: [] };
   }
 
-  const recipients = await db.user.findMany({
-    select: { email: true, id: true, role: true },
-    where: { id: { in: [...new Set(fresh.map((item) => item.recipientId))] } },
-  });
+  const recipients = await db.orm.public.User.select("email", "id", "role")
+    .where((u) => u.id.in([...new Set(fresh.map((item) => item.recipientId))]))
+    .all();
 
   const recipientById = new Map(
     recipients.map((recipient) => [recipient.id, recipient])

@@ -16,6 +16,7 @@ import {
   studentNoticeRecordPath,
 } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
+import { or } from "../orm-client";
 import { error, isHttpError } from "@sveltejs/kit";
 import type { Effect } from "effect";
 import { createRequestLogger } from "evlog";
@@ -75,9 +76,9 @@ vi.mock(import(specs.services), () => ({
           return null;
         }
 
-        const user = await db.user.findUnique({
-          where: { id: BigInt(userId) },
-        });
+        const user = await db.orm.public.User.where({
+          id: BigInt(userId),
+        }).first();
 
         if (user === null) {
           return null;
@@ -111,9 +112,8 @@ vi.mock(import(specs.services), () => ({
           return { status: false };
         }
 
-        await db.user.update({
-          data: { name: body.name },
-          where: { id: BigInt(userId) },
+        await db.orm.public.User.where({ id: BigInt(userId) }).updateFirst({
+          name: body.name,
         });
 
         return { status: true };
@@ -139,9 +139,7 @@ vi.mock(import(specs.adminServer), () => ({
       error(401, "Unauthorized");
     }
 
-    const user = await db.user.findUnique({
-      where: { id: BigInt(userId) },
-    });
+    const user = await db.orm.public.User.where({ id: BigInt(userId) }).first();
 
     if (user === null || !user.emailVerified) {
       error(401, "Unauthorized");
@@ -274,18 +272,16 @@ const createUser = async (
     slug: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: `${input.slug}@test.local`,
-      emailVerified: input.emailVerified ?? true,
-      givenName: "Boundary",
-      institutionId: BigInt(institutionId),
-      name: `${input.slug} user`,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: "User",
-    },
+  await db.orm.public.User.create({
+    email: `${input.slug}@test.local`,
+    emailVerified: input.emailVerified ?? true,
+    givenName: "Boundary",
+    institutionId: BigInt(institutionId),
+    name: `${input.slug} user`,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: "User",
   });
 
 const routeSession = (
@@ -590,42 +586,36 @@ describe("identity and access boundaries", () => {
         slug: "queue-file-auditor",
       });
 
-      const file = await db.file.create({
-        data: {
-          mimeType: "application/pdf",
-          originalFilename: "proof.pdf",
-          scanStatus: "clean",
-          sizeBytes: 1024n,
-          slug: "queue-file",
-          storageKey: "test/private.pdf",
-          uploadedById: auditor.id,
-        },
+      const file = await db.orm.public.File.create({
+        mimeType: "application/pdf",
+        originalFilename: "proof.pdf",
+        scanStatus: "clean",
+        sizeBytes: 1024n,
+        slug: "queue-file",
+        storageKey: "test/private.pdf",
+        uploadedById: auditor.id,
       });
 
-      const company = await db.company.create({
-        data: {
-          address: "Test address",
-          contactEmail: "host@example.org",
-          contactPhone: "123",
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Test company",
-          slug: "file-company",
-          source: "employer_registered",
-          status: "pending_verification",
-          submittedById: auditor.id,
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Test address",
+        contactEmail: "host@example.org",
+        contactPhone: "123",
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Test company",
+        slug: "file-company",
+        source: "employer_registered",
+        status: "pending_verification",
+        submittedById: auditor.id,
       });
 
-      await db.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType: "registration",
-          fileId: file.id,
-          slug: "queue-document",
-          status: "submitted",
-          versionNo: 1,
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: company.id,
+        documentType: "registration",
+        fileId: file.id,
+        slug: "queue-document",
+        status: "submitted",
+        versionNo: 1,
       });
       const id = String(auditor.id);
       const token = tokenFor(id, "auditor");
@@ -934,9 +924,8 @@ describe("identity and access boundaries", () => {
         status: 404,
       });
 
-      await db.user.update({
-        data: { role: "auditor" },
-        where: { id: student.id },
+      await db.orm.public.User.where({ id: student.id }).updateFirst({
+        role: "auditor",
       });
 
       const changedRole = await run(getActor({ userId: studentId }));
@@ -974,12 +963,10 @@ describe("identity and access boundaries", () => {
         slug: "revoked-adviser",
       });
 
-      await db.session.create({
-        data: {
-          expiresAt: new Date("2030-01-01T00:00:00.000Z"),
-          token: "revoked-session-token",
-          userId: revokedUser.id,
-        },
+      await db.orm.public.Session.create({
+        expiresAt: new Date("2030-01-01T00:00:00.000Z"),
+        token: "revoked-session-token",
+        userId: revokedUser.id,
       });
 
       await run(
@@ -990,9 +977,11 @@ describe("identity and access boundaries", () => {
         })
       );
 
-      const revokedSessionCount = await db.session.count({
-        where: { userId: revokedUser.id },
-      });
+      const revokedSessionCount = await db.orm.public.Session.where({
+        userId: revokedUser.id,
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       const revokedStatus = await handlerStatus(
         async () =>
@@ -1050,9 +1039,8 @@ describe("identity and access boundaries", () => {
 
       expect(missingExportStatus).toBe(401);
 
-      await db.user.update({
-        data: { role: "auditor" },
-        where: { id: student.id },
+      await db.orm.public.User.where({ id: student.id }).updateFirst({
+        role: "auditor",
       });
 
       const changedActor = await run(getActor({ userId: studentId }));
@@ -1095,32 +1083,30 @@ describe("identity and access boundaries", () => {
 
       const expiresAt = new Date("2030-01-01T00:00:00.000Z");
 
-      await db.session.createMany({
-        data: [
-          {
-            expiresAt,
-            token: "target-own-session",
-            userId: target.id,
-          },
-          {
-            expiresAt,
-            impersonatedById: BigInt(adminActor.userId),
-            token: "target-impersonated-session",
-            userId: target.id,
-          },
-          {
-            expiresAt,
-            impersonatedById: target.id,
-            token: "target-outgoing-impersonation",
-            userId: other.id,
-          },
-          {
-            expiresAt,
-            token: "unrelated-session",
-            userId: other.id,
-          },
-        ],
-      });
+      await db.orm.public.Session.createAll([
+        {
+          expiresAt,
+          token: "target-own-session",
+          userId: target.id,
+        },
+        {
+          expiresAt,
+          impersonatedById: BigInt(adminActor.userId),
+          token: "target-impersonated-session",
+          userId: target.id,
+        },
+        {
+          expiresAt,
+          impersonatedById: target.id,
+          token: "target-outgoing-impersonation",
+          userId: other.id,
+        },
+        {
+          expiresAt,
+          token: "unrelated-session",
+          userId: other.id,
+        },
+      ]);
 
       await run(
         deactivateAccount({
@@ -1131,14 +1117,16 @@ describe("identity and access boundaries", () => {
       );
 
       expect({
-        remainingTargetSessions: await db.session.count({
-          where: {
-            OR: [{ impersonatedById: target.id }, { userId: target.id }],
-          },
-        }),
-        unrelatedSessions: await db.session.count({
-          where: { token: "unrelated-session" },
-        }),
+        remainingTargetSessions: await db.orm.public.Session.where((x) =>
+          or(x.impersonatedById.eq(target.id), x.userId.eq(target.id))
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        unrelatedSessions: await db.orm.public.Session.where({
+          token: "unrelated-session",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
       }).toStrictEqual({
         remainingTargetSessions: 0,
         unrelatedSessions: 1,
@@ -1150,10 +1138,9 @@ describe("identity and access boundaries", () => {
     await withHarness(async ({ db }) => {
       const { actor: adminActor, institutionId } = await seedAdmin(db);
 
-      await db.user.update({
-        data: { emailVerified: true },
-        where: { id: BigInt(adminActor.userId) },
-      });
+      await db.orm.public.User.where({
+        id: BigInt(adminActor.userId),
+      }).updateFirst({ emailVerified: true });
 
       const adviser = await createUser(db, institutionId, {
         role: "adviser",
@@ -1433,9 +1420,9 @@ describe("identity and access boundaries", () => {
 
       await Promise.all(
         otherCases.map(async (entry) => {
-          const before = await db.user.findUniqueOrThrow({
-            where: { id: BigInt(entry.userId) },
-          });
+          const before = await db.orm.public.User.where({
+            id: BigInt(entry.userId),
+          }).firstOrThrow();
 
           const nextName = `Updated ${entry.expectedRole}`;
           const form = new FormData();
@@ -1459,9 +1446,9 @@ describe("identity and access boundaries", () => {
             url,
           });
 
-          const updated = await db.user.findUniqueOrThrow({
-            where: { id: BigInt(entry.userId) },
-          });
+          const updated = await db.orm.public.User.where({
+            id: BigInt(entry.userId),
+          }).firstOrThrow();
 
           const currentSession = routeSession(entry.userId, true, {
             email: updated.email,

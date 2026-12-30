@@ -57,7 +57,7 @@ interface TransactionState<E> {
 }
 
 const isRepositoryDatabase = (db: DatabaseClient): db is Database =>
-  db.user !== undefined;
+  "transaction" in db;
 
 const isStringProperty = (property: string | symbol): property is string =>
   typeof property === "string";
@@ -146,7 +146,7 @@ export const withTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             transient: true,
           }),
         try: async () =>
-          await db.$transaction(async (tx) => {
+          await db.transaction(async (tx) => {
             const exit = await Effect.runPromiseExitWith(
               Context.add(
                 context,

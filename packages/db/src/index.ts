@@ -1,5 +1,8 @@
-import { PrismaClient } from "@catalyst-v2/db/generated";
-import { PrismaPg } from "@prisma/adapter-pg";
+import postgres from "@prisma/orm-postgres/runtime";
+import { contractFromJson } from "@prisma/orm-postgres/static";
+
+import type { Contract } from "../prisma/generated8/contract.d.js";
+import contractJson from "../prisma/generated8/contract.json" with { type: "json" };
 
 import type { DatabaseConfig } from "./config";
 import { normalizeSslMode } from "./connection-string";
@@ -17,12 +20,19 @@ export const pointsToLocalDatabase = (url: string) => {
   return LOCAL_HOSTS.has(new URL(url).hostname);
 };
 
+export const contract = contractFromJson<Contract>(contractJson);
+
 export const createPrismaClient = (env: DatabaseConfig) =>
-  new PrismaClient({
-    adapter: new PrismaPg(normalizeSslMode(env.DATABASE_URL)),
+  postgres({
+    contract,
+    url: normalizeSslMode(env.DATABASE_URL),
   });
 
 export type Database = ReturnType<typeof createPrismaClient>;
+export type DatabaseClient = Pick<
+  Database,
+  "orm" | "sql" | "raw" | "query" | "execute"
+>;
 
 export * from "./full-name";
 

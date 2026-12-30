@@ -40,7 +40,8 @@ const removeOrphanUser = async (userId: string) => {
   await runServerEffect(
     Effect.tryPromise({
       catch: (cause) => new OrphanUserRemovalFailure({ cause }),
-      try: async () => await db.user.delete({ where: { id: BigInt(userId) } }),
+      try: async () =>
+        await db.orm.public.User.where({ id: BigInt(userId) }).deleteFirst(),
     })
   );
 };
@@ -51,10 +52,10 @@ const recordSignupTerms = async (input: {
 }) => {
   const user = await settle(
     async () =>
-      await db.user.findUnique({
-        select: { slug: true },
-        where: { id: BigInt(input.userId) },
-      })
+      await db.orm.public.User
+        .select("slug")
+        .where({ id: BigInt(input.userId) })
+        .first()
   );
 
   if (!user.ok || user.value === null) {
@@ -157,9 +158,11 @@ export const actions = {
 
     const existingUser = await settle(
       async () =>
-        await db.user.findFirst({
-          where: { email: { equals: values.email, mode: "insensitive" } },
-        })
+        await db.orm.public.User
+          .where((user) =>
+            user.email.ilike(values.email.replaceAll(/[%_\\]/gu, "\\$&"))
+          )
+          .first()
     );
 
     if (!existingUser.ok) {
@@ -257,13 +260,12 @@ export const actions = {
 
     const activated = await settle(
       async () =>
-        await db.user.update({
-          data: { status: "active" },
-          where: { id: BigInt(userId) },
-        })
+        await db.orm.public.User
+          .where({ id: BigInt(userId) })
+          .updateFirst({ status: "active" })
     );
 
-    if (!activated.ok) {
+    if (!activated.ok || activated.value === null) {
       await removeOrphanUser(userId);
 
       return fail(503, {

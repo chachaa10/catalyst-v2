@@ -18,7 +18,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await db.$disconnect();
+  await db.close();
 });
 
 test("Auditor compares possible duplicates and confirms a duplicate without merging", async ({
@@ -37,53 +37,47 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
     throw new Error("Missing role fixture");
   }
 
-  const auditorUser = await db.user.findUniqueOrThrow({
-    where: { slug: auditor.slug },
-  });
+  const auditorUser = await db.orm.public.User.where({
+    slug: auditor.slug,
+  }).firstOrThrow();
 
-  const existingRepUser = await db.user.findUniqueOrThrow({
-    where: { slug: existingRep.slug },
-  });
+  const existingRepUser = await db.orm.public.User.where({
+    slug: existingRep.slug,
+  }).firstOrThrow();
 
   const password = "RoleEmployer1234!";
   const emailDomain = `m${suffix}.example`;
   const repEmail = `duplicate.rep.${suffix}@${emailDomain}`;
 
-  const rep = await db.user.create({
-    data: {
-      archivedAt: null,
-      banned: false,
-      birthday: new Date("2003-04-05"),
-      email: repEmail,
-      emailVerified: true,
-      gender: "Female",
-      givenName: "Duplicate",
-      institutionId: seeded.institution.id,
-      mustChangePassword: false,
-      name: "Duplicate Representative",
-      phoneNumber: "09171234567",
-      role: "company_representative",
-      slug: `e2e-duplicate-rep-${suffix}`,
-      status: "active",
-      surname: "Representative",
-      termsPolicyId: seeded.termsPolicy.id,
-    },
+  const rep = await db.orm.public.User.create({
+    archivedAt: null,
+    banned: false,
+    birthday: "2003-04-05",
+    email: repEmail,
+    emailVerified: true,
+    gender: "Female",
+    givenName: "Duplicate",
+    institutionId: seeded.institution.id,
+    mustChangePassword: false,
+    name: "Duplicate Representative",
+    phoneNumber: "09171234567",
+    role: "company_representative",
+    slug: `e2e-duplicate-rep-${suffix}`,
+    status: "active",
+    surname: "Representative",
+    termsPolicyId: seeded.termsPolicy.id,
   });
 
-  await db.account.create({
-    data: {
-      accountId: String(rep.id),
-      password: await hashPassword(password),
-      providerId: "credential",
-      userId: rep.id,
-    },
+  await db.orm.public.Account.create({
+    accountId: String(rep.id),
+    password: await hashPassword(password),
+    providerId: "credential",
+    userId: rep.id,
   });
-  await db.policyAcceptance.create({
-    data: {
-      privacyPolicyId: seeded.privacyPolicy.id,
-      termsPolicyId: seeded.termsPolicy.id,
-      userId: rep.id,
-    },
+  await db.orm.public.PolicyAcceptance.create({
+    privacyPolicyId: seeded.privacyPolicy.id,
+    termsPolicyId: seeded.termsPolicy.id,
+    userId: rep.id,
   });
 
   const existingName = `Cedar Works ${suffix}`;
@@ -91,69 +85,59 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   const existingRegistrationReference = `REG-E2E-CEDAR-${suffix}`;
   const duplicateAddress = `11 Duplicate Road ${suffix}`;
 
-  const existing = await db.company.create({
-    data: {
-      address: duplicateAddress,
-      contactEmail: `cedar-${suffix}@${emailDomain}`,
-      contactPhone: "09170000001",
-      industry: "Design",
-      institutionId: seeded.institution.id,
-      registeredName: existingName,
-      registrationNumber: existingRegistration,
-      slug: `e2e-duplicate-cedar-${suffix}`,
-      source: "employer_registered",
-      status: "verified",
-      submittedById: existingRepUser.id,
-      verifiedAt: new Date(),
-      verifiedById: auditorUser.id,
-    },
+  const existing = await db.orm.public.Company.create({
+    address: duplicateAddress,
+    contactEmail: `cedar-${suffix}@${emailDomain}`,
+    contactPhone: "09170000001",
+    industry: "Design",
+    institutionId: seeded.institution.id,
+    registeredName: existingName,
+    registrationNumber: existingRegistration,
+    slug: `e2e-duplicate-cedar-${suffix}`,
+    source: "employer_registered",
+    status: "verified",
+    submittedById: existingRepUser.id,
+    verifiedAt: new Date(),
+    verifiedById: auditorUser.id,
   });
 
-  await db.companyBranch.createMany({
-    data: [
-      { address: "East Branch", companyId: existing.id },
-      { address: "West Branch", companyId: existing.id },
-    ],
+  await db.orm.public.CompanyBranch.createAll([
+    { address: "East Branch", companyId: existing.id },
+    { address: "West Branch", companyId: existing.id },
+  ]);
+  await db.orm.public.VerificationRequest.create({
+    applicantId: existingRepUser.id,
+    city: "Manila",
+    companyName: existingName,
+    completedAt: new Date(),
+    duplicates: [],
+    industry: "Design",
+    institutionId: seeded.institution.id,
+    kind: "registration",
+    missing: [],
+    organizationType: "Corporation",
+    ownerId: auditorUser.id,
+    province: "Metro Manila",
+    reference: existingRegistrationReference,
+    status: "approved",
   });
-  await db.verificationRequest.create({
-    data: {
-      applicantId: existingRepUser.id,
-      city: "Manila",
+  await db.orm.public.RegistrationVersion.create({
+    companyId: existing.id,
+    payload: JSON.stringify({
+      address: existing.address,
+      branches: "East Branch\nWest Branch",
       companyName: existingName,
-      completedAt: new Date(),
-      duplicates: [],
-      industry: "Design",
-      institutionId: seeded.institution.id,
-      kind: "registration",
-      missing: [],
-      organizationType: "Corporation",
-      ownerId: auditorUser.id,
-      province: "Metro Manila",
-      reference: existingRegistrationReference,
-      status: "approved",
-    },
+      registrationNumber: existingRegistration,
+    }),
+    reference: existingRegistrationReference,
+    revision: 1,
   });
-  await db.registrationVersion.create({
-    data: {
-      companyId: existing.id,
-      payload: JSON.stringify({
-        address: existing.address,
-        branches: "East Branch\nWest Branch",
-        companyName: existingName,
-        registrationNumber: existingRegistration,
-      }),
-      reference: existingRegistrationReference,
-      revision: 1,
-    },
-  });
-  await db.verificationEvent.create({
-    data: {
-      action: "approve",
-      actorId: auditorUser.id,
-      ownerId: auditorUser.id,
-      reference: existingRegistrationReference,
-      text: JSON.stringify({ message: "Approved" }),
-    },
+  await db.orm.public.VerificationEvent.create({
+    action: "approve",
+    actorId: auditorUser.id,
+    ownerId: auditorUser.id,
+    reference: existingRegistrationReference,
+    text: JSON.stringify({ message: "Approved" }),
   });
 
   const ownName = `Maple Studio ${suffix}`;
@@ -230,25 +214,26 @@ test("Auditor compares possible duplicates and confirms a duplicate without merg
   ).toBeVisible();
   await expect(reviewer.getByText("Confirmed duplicate")).toBeVisible();
 
-  const duplicateCompany = await db.company.findFirstOrThrow({
-    where: { registeredName: ownName, institutionId: seeded.institution.id },
-  });
+  const duplicateCompany = await db.orm.public.Company.where({
+    registeredName: ownName,
+    institutionId: seeded.institution.id,
+  }).firstOrThrow();
 
-  const duplicateVersion = await db.registrationVersion.findFirstOrThrow({
-    where: { companyId: duplicateCompany.id },
-    orderBy: { id: "desc" },
-  });
+  const duplicateVersion = await db.orm.public.RegistrationVersion.where({
+    companyId: duplicateCompany.id,
+  })
+    .orderBy((x) => x.id.desc())
+    .firstOrThrow();
 
   const [originalCompany, audit] = await Promise.all([
-    db.company.findUniqueOrThrow({ where: { id: existing.id } }),
-    db.auditLog.findFirst({
-      where: {
-        action: "company.duplicate.confirm",
-        entitySlug: duplicateVersion.reference,
-        reason: "Same address",
-      },
-      orderBy: { id: "desc" },
-    }),
+    db.orm.public.Company.where({ id: existing.id }).firstOrThrow(),
+    db.orm.public.AuditLog.where({
+      action: "company.duplicate.confirm",
+      entitySlug: duplicateVersion.reference,
+      reason: "Same address",
+    })
+      .orderBy((x) => x.id.desc())
+      .first(),
   ]);
 
   expect(originalCompany.status).toBe("verified");

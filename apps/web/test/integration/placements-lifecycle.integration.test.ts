@@ -43,55 +43,47 @@ const seedBase = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@acme.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Acme Placement Co",
-      slug: "acme",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@acme.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Acme Placement Co",
+    slug: "acme",
+    source: "employer_registered",
+    status: "verified",
   });
 
   return {
@@ -121,16 +113,14 @@ const makeUser = async (
     slug: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      institutionId: base.institutionId,
-      name: input.name,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      ...splitName(input.name),
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    institutionId: base.institutionId,
+    name: input.name,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    ...splitName(input.name),
   });
 
 const actorFor = (
@@ -169,15 +159,13 @@ const makeAdviser = async (
   });
 
   if (input.assigned ?? true) {
-    await db.adviserAssignment.create({
-      data: {
-        adviserId: user.id,
-        assignedById: base.adminId,
-        programId: base.programId,
-        sectionId: base.sectionId,
-        slug: `assignment-${input.slug}`,
-        termId: base.termId,
-      },
+    await db.orm.public.AdviserAssignment.create({
+      adviserId: user.id,
+      assignedById: base.adminId,
+      programId: base.programId,
+      sectionId: base.sectionId,
+      slug: `assignment-${input.slug}`,
+      termId: base.termId,
     });
   }
 
@@ -210,19 +198,18 @@ const makeStudent = async (
     slug: `student-${input.n}`,
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentCode, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: `enrollment-${input.n}`,
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: `enrollment-${input.n}`,
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: 3,
   });
 
   return {
@@ -243,22 +230,20 @@ const makePlacement = async (
     student: SeededStudent;
   }
 ) =>
-  await db.placement.create({
-    data: {
-      adviserId: input.adviserId ?? null,
-      companyId: base.companyId,
-      confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
-      enrollmentId: input.student.enrollmentId,
-      officialStartDate: new Date("2026-08-17"),
-      positionTitle: "OJT Intern",
-      programId: base.programId,
-      requiredHoursSnapshot: 300,
-      sectionId: base.sectionId,
-      slug: input.slug,
-      source: input.source ?? "internal",
-      status: input.status,
-      studentId: input.student.id,
-    },
+  await db.orm.public.Placement.create({
+    adviserId: input.adviserId ?? null,
+    companyId: base.companyId,
+    confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
+    enrollmentId: input.student.enrollmentId,
+    officialStartDate: "2026-08-17",
+    positionTitle: "OJT Intern",
+    programId: base.programId,
+    requiredHoursSnapshot: 300,
+    sectionId: base.sectionId,
+    slug: input.slug,
+    source: input.source ?? "internal",
+    status: input.status,
+    studentId: input.student.id,
   });
 
 const makeFile = async (
@@ -270,16 +255,14 @@ const makeFile = async (
     uploaderId: bigint;
   }
 ) =>
-  await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: input.fileName,
-      scanStatus: input.scanStatus ?? "clean",
-      sizeBytes: 2048n,
-      slug: input.slug,
-      storageKey: `test/${input.slug}.pdf`,
-      uploadedById: input.uploaderId,
-    },
+  await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: input.fileName,
+    scanStatus: input.scanStatus ?? "clean",
+    sizeBytes: 2048n,
+    slug: input.slug,
+    storageKey: `test/${input.slug}.pdf`,
+    uploadedById: input.uploaderId,
   });
 
 const seedFolderFiles = async (

@@ -26,13 +26,15 @@ describe("account profile display name", () => {
         )
       );
 
-      const user = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(actor.userId) },
-      });
+      const user = await db.orm.public.User.where({
+        id: BigInt(actor.userId),
+      }).firstOrThrow();
 
-      const audits = await db.auditLog.count({
-        where: { action: "account.profile.update" },
-      });
+      const audits = (
+        await db.orm.public.AuditLog.where({
+          action: "account.profile.update",
+        }).aggregate((a) => ({ total: a.count() }))
+      ).total;
 
       expect({
         audits,
@@ -53,17 +55,15 @@ describe("account profile display name", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { institutionId } = await seedAdmin(db);
 
-      const adviser = await db.user.create({
-        data: {
-          email: "pat-adviser@test.local",
-          givenName: "Pat",
-          institutionId: BigInt(institutionId),
-          name: "Pat Adviser",
-          role: "adviser",
-          slug: "pat-adviser",
-          status: "active",
-          surname: "Adviser",
-        },
+      const adviser = await db.orm.public.User.create({
+        email: "pat-adviser@test.local",
+        givenName: "Pat",
+        institutionId: BigInt(institutionId),
+        name: "Pat Adviser",
+        role: "adviser",
+        slug: "pat-adviser",
+        status: "active",
+        surname: "Adviser",
       });
 
       const current = await run(getActor({ userId: String(adviser.id) }));
@@ -80,14 +80,15 @@ describe("account profile display name", () => {
         updateDisplayName({ actor: current, name: "Renamed Adviser" })
       );
 
-      const user = await db.user.findUniqueOrThrow({
-        where: { id: adviser.id },
-      });
+      const user = await db.orm.public.User.where({
+        id: adviser.id,
+      }).firstOrThrow();
 
-      const audits = await db.auditLog.findMany({
-        select: { action: true, actorId: true, entityId: true },
-        where: { action: "account.profile.update" },
-      });
+      const audits = await db.orm.public.AuditLog.where({
+        action: "account.profile.update",
+      })
+        .select("action", "actorId", "entityId")
+        .all();
 
       expect({
         audits: audits.map((audit) => ({

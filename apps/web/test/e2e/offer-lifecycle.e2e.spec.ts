@@ -1,5 +1,6 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
+import { or } from "../orm-client";
 
 import {
   APPLICATION_E2E_POSTING_SLUG,
@@ -21,34 +22,31 @@ for (const source of ["external", "internal"]) {
     const db = createPrismaClient({ DATABASE_URL: url });
 
     try {
-      const posting = await db.posting.findUniqueOrThrow({
-        where: { slug: APPLICATION_E2E_POSTING_SLUG },
-      });
+      const posting = await db.orm.public.Posting.where({
+        slug: APPLICATION_E2E_POSTING_SLUG,
+      }).firstOrThrow();
 
-      const student = await db.user.findUniqueOrThrow({
-        where: { slug: "e2e-role-student" },
-      });
+      const student = await db.orm.public.User.where({
+        slug: "e2e-role-student",
+      }).firstOrThrow();
 
-      const representative = await db.user.findUniqueOrThrow({
-        where: { slug: "e2e-application-representative" },
-      });
+      const representative = await db.orm.public.User.where({
+        slug: "e2e-application-representative",
+      }).firstOrThrow();
 
-      const enrollment = await db.enrollment.findFirstOrThrow({
-        orderBy: { enrolledAt: "desc" },
-        where: { studentId: student.id },
-      });
+      const enrollment = await db.orm.public.Enrollment.where({
+        studentId: student.id,
+      })
+        .orderBy((x) => x.enrolledAt.desc())
+        .firstOrThrow();
 
-      const branch = await db.postingBranch.findFirstOrThrow({
-        where: { postingId: posting.id },
-      });
+      const branch = await db.orm.public.PostingBranch.where({
+        postingId: posting.id,
+      }).firstOrThrow();
 
-      const policies = await db.policyDocument.findMany({
-        where: {
-          slug: {
-            in: ["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"],
-          },
-        },
-      });
+      const policies = await db.orm.public.PolicyDocument.where((x) =>
+        x.slug.in(["e2e-terms-and-conditions-v1", "e2e-data-privacy-notice-v1"])
+      ).all();
 
       const termsPolicy = policies.find(
         (policy) => policy.slug === "e2e-terms-and-conditions-v1"
@@ -65,40 +63,32 @@ for (const source of ["external", "internal"]) {
       await Promise.all(
         [representative, student].map(
           async (user) =>
-            await db.policyAcceptance.upsert({
+            await db.orm.public.PolicyAcceptance.upsert({
               create: {
                 privacyPolicyId: privacyPolicy.id,
                 termsPolicyId: termsPolicy.id,
                 userId: user.id,
               },
               update: {},
-              where: {
-                userId_termsPolicyId_privacyPolicyId: {
-                  privacyPolicyId: privacyPolicy.id,
-                  termsPolicyId: termsPolicy.id,
-                  userId: user.id,
-                },
-              },
+              conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
             })
         )
       );
 
       const now = new Date();
 
-      await db.application.create({
-        data: {
-          acknowledgedAt: now,
-          acknowledgmentText: "I agree to share my application.",
-          acknowledgmentVersion: "1",
-          appliedAt: now,
-          branchId: branch.id,
-          coverNote: "Browser offer candidate message.",
-          enrollmentId: enrollment.id,
-          postingId: posting.id,
-          slug: applicationSlug,
-          status: "submitted",
-          studentId: student.id,
-        },
+      await db.orm.public.Application.create({
+        acknowledgedAt: now,
+        acknowledgmentText: "I agree to share my application.",
+        acknowledgmentVersion: "1",
+        appliedAt: now,
+        branchId: branch.id,
+        coverNote: "Browser offer candidate message.",
+        enrollmentId: enrollment.id,
+        postingId: posting.id,
+        slug: applicationSlug,
+        status: "submitted",
+        studentId: student.id,
       });
 
       const representativeCookie = await createSignedSessionCookie(
@@ -124,9 +114,9 @@ for (const source of ["external", "internal"]) {
         page.getByText("Offer version 1", { exact: true })
       ).toBeVisible();
 
-      const offer = await db.offer.findFirstOrThrow({
-        where: { application: { slug: applicationSlug } },
-      });
+      const offer = await db.orm.public.Offer.where((x) =>
+        x.application.some((r) => r.slug.eq(applicationSlug))
+      ).firstOrThrow();
 
       await page.context().clearCookies();
       await page.context().addCookies([{ ...studentCookie, url: baseURL }]);
@@ -160,42 +150,36 @@ for (const source of ["external", "internal"]) {
         page.getByText(/Approved extension request/u).first()
       ).toBeVisible();
 
-      const assignment = await db.adviserAssignment.findFirstOrThrow({
-        where: {
-          sectionId: enrollment.sectionId,
-          termId: enrollment.termId,
-          status: "active",
-        },
+      const assignment = await db.orm.public.AdviserAssignment.where({
+        sectionId: enrollment.sectionId,
+        termId: enrollment.termId,
+        status: "active",
+      }).firstOrThrow();
+
+      const proof = await db.orm.public.File.create({
+        slug: "e2e-review-proof",
+        storageKey: "e2e/review-proof.pdf",
+        mimeType: "application/pdf",
+        originalFilename: "proof.pdf",
+        uploadedById: student.id,
+        scanStatus: "clean",
+        sizeBytes: 300n,
       });
 
-      const proof = await db.file.create({
-        data: {
-          slug: "e2e-review-proof",
-          storageKey: "e2e/review-proof.pdf",
-          mimeType: "application/pdf",
-          originalFilename: "proof.pdf",
-          uploadedById: student.id,
-          scanStatus: "clean",
-          sizeBytes: 300n,
-        },
-      });
-
-      const request = await db.externalPlacementRequest.create({
-        data: {
-          studentId: student.id,
-          enrollmentId: enrollment.id,
-          slug: "e2e-external-review",
-          companyId: posting.companyId,
-          companyReviewStatus: "not_required",
-          submittedAt: new Date(),
-          status: "submitted",
-          positionTitle: "External designer",
-          workLocation: "Manila",
-          schedule: "Weekdays",
-          supervisorName: "Alex Supervisor",
-          supervisorContact: "supervisor@example.org",
-          proofOfAcceptanceFileId: proof.id,
-        },
+      const request = await db.orm.public.ExternalPlacementRequest.create({
+        studentId: student.id,
+        enrollmentId: enrollment.id,
+        slug: "e2e-external-review",
+        companyId: posting.companyId,
+        companyReviewStatus: "not_required",
+        submittedAt: new Date(),
+        status: "submitted",
+        positionTitle: "External designer",
+        workLocation: "Manila",
+        schedule: "Weekdays",
+        supervisorName: "Alex Supervisor",
+        supervisorContact: "supervisor@example.org",
+        proofOfAcceptanceFileId: proof.id,
       });
 
       const adviserCookie = await createSignedSessionCookie(
@@ -250,9 +234,9 @@ for (const source of ["external", "internal"]) {
         ).toBeVisible();
       }
 
-      const placement = await db.placement.findFirstOrThrow({
-        where: { studentId: student.id },
-      });
+      const placement = await db.orm.public.Placement.where({
+        studentId: student.id,
+      }).firstOrThrow();
 
       expect(placement).toMatchObject({
         source,
@@ -261,22 +245,20 @@ for (const source of ["external", "internal"]) {
         deployedAt: null,
       });
     } finally {
-      await db.placement.deleteMany({
-        where: {
-          OR: [
-            { externalRequest: { slug: "e2e-external-review" } },
-            { application: { slug: applicationSlug } },
-          ],
-        },
-      });
-      await db.externalPlacementRequest.deleteMany({
-        where: { slug: "e2e-external-review" },
-      });
-      await db.file.deleteMany({ where: { slug: "e2e-review-proof" } });
-      await db.offer.deleteMany({
-        where: { application: { slug: applicationSlug } },
-      });
-      await db.$disconnect();
+      await db.orm.public.Placement.where((x) =>
+        or(
+          x.externalRequest.some((r) => r.slug.eq("e2e-external-review")),
+          x.application.some((r) => r.slug.eq(applicationSlug))
+        )
+      ).deleteAll();
+      await db.orm.public.ExternalPlacementRequest.where({
+        slug: "e2e-external-review",
+      }).deleteAll();
+      await db.orm.public.File.where({ slug: "e2e-review-proof" }).deleteAll();
+      await db.orm.public.Offer.where((x) =>
+        x.application.some((r) => r.slug.eq(applicationSlug))
+      ).deleteAll();
+      await db.close();
     }
   });
 }

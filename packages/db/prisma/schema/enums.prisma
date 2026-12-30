@@ -25,12 +25,12 @@ enum ApplicationStatus {
   under_review   @map("under_review")
   shortlisted    @map("shortlisted")
   offered        @map("offered")
-  offer_accepted @map("offer_accepted")
-  offer_declined @map("offer_declined")
   rejected       @map("rejected")
   withdrawn      @map("withdrawn")
   closed         @map("closed")
   expired        @map("expired")
+  offer_accepted @map("offer_accepted")
+  offer_declined @map("offer_declined")
 }
 
 enum CompanyDocumentStatus {
@@ -130,13 +130,13 @@ enum JobStatus {
 }
 
 enum JobType {
-  posting_deadline       @map("posting_deadline")
-  offer_reminder         @map("offer_reminder")
   email_notification     @map("email_notification")
   file_scan              @map("file_scan")
   export_generation      @map("export_generation")
   storage_reconciliation @map("storage_reconciliation")
   retention_purge        @map("retention_purge")
+  posting_deadline       @map("posting_deadline")
+  offer_reminder         @map("offer_reminder")
 }
 
 enum JournalStatus {
@@ -148,7 +148,6 @@ enum NotificationType {
   account_activation   @map("account_activation")
   correction_request   @map("correction_request")
   company_verification @map("company_verification")
-  company_suspension   @map("company_suspension")
   employer_claim       @map("employer_claim")
   posting_review       @map("posting_review")
   application          @map("application")
@@ -156,13 +155,14 @@ enum NotificationType {
   external_placement   @map("external_placement")
   document_review      @map("document_review")
   time_record_review   @map("time_record_review")
-  weekly_report_review @map("weekly_report_review")
   deadline             @map("deadline")
   announcement         @map("announcement")
   deployment           @map("deployment")
   termination          @map("termination")
   completion           @map("completion")
   new_message          @map("new_message")
+  company_suspension   @map("company_suspension")
+  weekly_report_review @map("weekly_report_review")
 }
 
 enum OfferStatus {
@@ -332,13 +332,13 @@ enum ThreadSubjectType {
   company_verification       @map("company_verification")
   internship_application     @map("internship_application")
   time_record                @map("time_record")
-  weekly_report              @map("weekly_report")
   account_correction         @map("account_correction")
   company_complaint          @map("company_complaint")
   placement_request          @map("placement_request")
   external_placement_request @map("external_placement_request")
   employer_claim             @map("employer_claim")
   posting                    @map("posting")
+  weekly_report              @map("weekly_report")
   announcement               @map("announcement")
 }
 

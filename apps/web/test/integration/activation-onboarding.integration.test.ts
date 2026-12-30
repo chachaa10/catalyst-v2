@@ -107,29 +107,25 @@ const seedPolicies = async (
   const suffix = `${input.version}-${input.createdAt.getTime()}`;
 
   const [terms, privacy] = await Promise.all([
-    db.policyDocument.create({
-      data: {
-        createdAt: input.createdAt,
-        effectiveAt: input.effectiveAt,
-        inlineBody: "These policy terms apply to every account.",
-        isCurrent: true,
-        policyType: "terms_and_conditions",
-        slug: `terms-${suffix}`,
-        title: `Terms ${input.version}`,
-        version: input.version,
-      },
+    db.orm.public.PolicyDocument.create({
+      createdAt: input.createdAt,
+      effectiveAt: input.effectiveAt,
+      inlineBody: "These policy terms apply to every account.",
+      isCurrent: true,
+      policyType: "terms_and_conditions",
+      slug: `terms-${suffix}`,
+      title: `Terms ${input.version}`,
+      version: input.version,
     }),
-    db.policyDocument.create({
-      data: {
-        createdAt: input.createdAt,
-        effectiveAt: input.effectiveAt,
-        inlineBody: "These privacy terms apply to every account.",
-        isCurrent: true,
-        policyType: "data_privacy_notice",
-        slug: `privacy-${suffix}`,
-        title: `Privacy ${input.version}`,
-        version: input.version,
-      },
+    db.orm.public.PolicyDocument.create({
+      createdAt: input.createdAt,
+      effectiveAt: input.effectiveAt,
+      inlineBody: "These privacy terms apply to every account.",
+      isCurrent: true,
+      policyType: "data_privacy_notice",
+      slug: `privacy-${suffix}`,
+      title: `Privacy ${input.version}`,
+      version: input.version,
     }),
   ]);
 
@@ -202,22 +198,21 @@ const captureRedirect = async (run: () => ReturnType<SignUpAction>) => {
 };
 
 const seedPendingStudent = async (db: Database, institutionId: string) => {
-  const user = await db.user.create({
-    data: {
-      email: "activation.student@test.local",
-      givenName: "Activation",
-      institutionId: BigInt(institutionId),
-      mustChangePassword: true,
-      name: "Activation Student",
-      role: "student",
-      slug: "activation-student",
-      status: "pending_activation",
-      surname: "Student",
-    },
+  const user = await db.orm.public.User.create({
+    email: "activation.student@test.local",
+    givenName: "Activation",
+    institutionId: BigInt(institutionId),
+    mustChangePassword: true,
+    name: "Activation Student",
+    role: "student",
+    slug: "activation-student",
+    status: "pending_activation",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20261230", userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20261230",
+    userId: user.id,
   });
 
   return user;
@@ -234,14 +229,12 @@ describe("Activation and onboarding", () => {
       const { institutionId } = await seedAdmin(db);
       const user = await seedPendingStudent(db, institutionId);
 
-      await db.job.create({
-        data: {
-          idempotencyKey: `activation:${String(user.id)}`,
-          jobType: "email_notification",
-          nextAttemptAt: null,
-          subjectId: user.id,
-          subjectType: "activation",
-        },
+      await db.orm.public.Job.create({
+        idempotencyKey: `activation:${String(user.id)}`,
+        jobType: "email_notification",
+        nextAttemptAt: null,
+        subjectId: user.id,
+        subjectType: "activation",
       });
 
       const now = new Date("2030-05-01T12:00:00.000Z");
@@ -277,7 +270,9 @@ describe("Activation and onboarding", () => {
         sentCount: 1,
       });
       await expect(
-        db.account.count({ where: { userId: user.id } })
+        db.orm.public.Account.where({ userId: user.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total)
       ).resolves.toBe(0);
 
       const credentials = {
@@ -293,16 +288,15 @@ describe("Activation and onboarding", () => {
         repeated: false,
       });
 
-      const stored = await db.user.findUniqueOrThrow({
-        select: {
-          emailVerified: true,
-          invitationTokenExpiresAt: true,
-          invitationTokenHash: true,
-          mustChangePassword: true,
-          status: true,
-        },
-        where: { id: user.id },
-      });
+      const stored = await db.orm.public.User.where({ id: user.id })
+        .select(
+          "emailVerified",
+          "invitationTokenExpiresAt",
+          "invitationTokenHash",
+          "mustChangePassword",
+          "status"
+        )
+        .firstOrThrow();
 
       expect(stored).toStrictEqual({
         emailVerified: true,
@@ -376,14 +370,11 @@ describe("Activation and onboarding", () => {
         )
       ).resolves.toBeTruthy();
 
-      const stored = await db.user.findUniqueOrThrow({
-        select: {
-          emailVerified: true,
-          mustChangePassword: true,
-          status: true,
-        },
-        where: { email: "activation.adviser@test.local" },
-      });
+      const stored = await db.orm.public.User.where({
+        email: "activation.adviser@test.local",
+      })
+        .select("emailVerified", "mustChangePassword", "status")
+        .firstOrThrow();
 
       expect(stored).toStrictEqual({
         emailVerified: true,
@@ -429,51 +420,55 @@ describe("Activation and onboarding", () => {
         status: 303,
       });
 
-      const user = await db.user.findUniqueOrThrow({
-        select: {
-          emailVerified: true,
-          givenName: true,
-          id: true,
-          role: true,
-          status: true,
-          surname: true,
-          termsPolicyId: true,
-        },
-        where: { email: "maria.santos@cebuharbor.test" },
-      });
+      const user = await db.orm.public.User.where({
+        email: "maria.santos@cebuharbor.test",
+      })
+        .select(
+          "emailVerified",
+          "givenName",
+          "id",
+          "role",
+          "status",
+          "surname",
+          "termsPolicyId"
+        )
+        .firstOrThrow();
 
-      const company = await db.company.findFirstOrThrow({
-        select: {
-          address: true,
-          contactEmail: true,
-          employerUserId: true,
-          id: true,
-          industry: true,
-          registeredName: true,
-          source: true,
-          status: true,
-        },
-        where: { employerUserId: user.id },
-      });
+      const company = await db.orm.public.Company.where({
+        employerUserId: user.id,
+      })
+        .select(
+          "address",
+          "contactEmail",
+          "employerUserId",
+          "id",
+          "industry",
+          "registeredName",
+          "source",
+          "status"
+        )
+        .firstOrThrow();
 
-      const representative = await db.companyRepresentative.findFirstOrThrow({
-        select: { companyId: true, email: true, fullName: true, userId: true },
-        where: { userId: user.id },
-      });
+      const representative = await db.orm.public.CompanyRepresentative.where({
+        userId: user.id,
+      })
+        .select("companyId", "email", "fullName", "userId")
+        .firstOrThrow();
 
-      const policyAcceptance = await db.policyAcceptance.findFirst({
-        select: { privacyPolicyId: true, termsPolicyId: true },
-        where: {
-          privacyPolicyId: privacy.id,
-          termsPolicyId: terms.id,
-          userId: user.id,
-        },
-      });
+      const policyAcceptance = await db.orm.public.PolicyAcceptance.where({
+        privacyPolicyId: privacy.id,
+        termsPolicyId: terms.id,
+        userId: user.id,
+      })
+        .select("privacyPolicyId", "termsPolicyId")
+        .first();
 
-      const account = await db.account.findFirst({
-        select: { providerId: true },
-        where: { providerId: "credential", userId: user.id },
-      });
+      const account = await db.orm.public.Account.where({
+        providerId: "credential",
+        userId: user.id,
+      })
+        .select("providerId")
+        .first();
 
       expect({
         account,
@@ -534,14 +529,13 @@ describe("Activation and onboarding", () => {
       const { institutionId } = await seedAdmin(db);
       const user = await seedPendingStudent(db, institutionId);
 
-      await db.user.update({
-        data: { status: "active" },
-        where: { id: user.id },
+      await db.orm.public.User.where({ id: user.id }).updateFirst({
+        status: "active",
       });
 
-      const institution = await db.institution.findUniqueOrThrow({
-        where: { id: BigInt(institutionId) },
-      });
+      const institution = await db.orm.public.Institution.where({
+        id: BigInt(institutionId),
+      }).firstOrThrow();
 
       const actor = {
         assignmentId: user.slug,
@@ -586,14 +580,13 @@ describe("Activation and onboarding", () => {
       const { institutionId } = await seedAdmin(db);
       const user = await seedPendingStudent(db, institutionId);
 
-      await db.user.update({
-        data: { status: "active" },
-        where: { id: user.id },
+      await db.orm.public.User.where({ id: user.id }).updateFirst({
+        status: "active",
       });
 
-      const institution = await db.institution.findUniqueOrThrow({
-        where: { id: BigInt(institutionId) },
-      });
+      const institution = await db.orm.public.Institution.where({
+        id: BigInt(institutionId),
+      }).firstOrThrow();
 
       const actor = {
         assignmentId: user.slug,
@@ -637,14 +630,13 @@ describe("Activation and onboarding", () => {
       const { institutionId } = await seedAdmin(db);
       const user = await seedPendingStudent(db, institutionId);
 
-      await db.user.update({
-        data: { status: "active" },
-        where: { id: user.id },
+      await db.orm.public.User.where({ id: user.id }).updateFirst({
+        status: "active",
       });
 
-      const institution = await db.institution.findUniqueOrThrow({
-        where: { id: BigInt(institutionId) },
-      });
+      const institution = await db.orm.public.Institution.where({
+        id: BigInt(institutionId),
+      }).firstOrThrow();
 
       const actor = {
         assignmentId: user.slug,
@@ -754,10 +746,9 @@ describe("Activation and onboarding", () => {
         version: "2.0",
       });
 
-      await db.policyDocument.updateMany({
-        data: { isCurrent: false },
-        where: { id: { in: [first.terms.id, first.privacy.id] } },
-      });
+      await db.orm.public.PolicyDocument.where((x) =>
+        x.id.in([first.terms.id, first.privacy.id])
+      ).updateAndCount({ isCurrent: false });
 
       const pending = await run(termsAcknowledgement(actor.userId));
 
@@ -793,13 +784,13 @@ describe("Activation and onboarding", () => {
 
       expect({ passes: after.passes }).toStrictEqual({ passes: true });
       await expect(
-        db.policyAcceptance.count({
-          where: {
-            privacyPolicyId: second.privacy.id,
-            termsPolicyId: second.terms.id,
-            userId: BigInt(actor.userId),
-          },
+        db.orm.public.PolicyAcceptance.where({
+          privacyPolicyId: second.privacy.id,
+          termsPolicyId: second.terms.id,
+          userId: BigInt(actor.userId),
         })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total)
       ).resolves.toBe(1);
     });
   });

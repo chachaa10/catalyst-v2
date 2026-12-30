@@ -21,8 +21,8 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { Schema } from "effect";
-import { Result } from "effect";
+import { and, or } from "@prisma/orm-postgres/orm-client";
+import { Result, Schema } from "effect";
 
 import {
   attemptSummaryFor,
@@ -72,9 +72,9 @@ import {
   ongoingApplicationStatuses,
   ongoingPlacementFor,
   slugOrIdWhere,
-  studentApplicationSelect,
-  studentOfferWithPostingSelect,
-  studentPostingSelect,
+  studentApplicationFragment,
+  studentOfferFragment,
+  studentPostingFragment,
 } from "./student-shared";
 import type {
   StudentApplicationRecord,
@@ -96,17 +96,21 @@ const studentIdOf = (actor: Actor) => {
   return studentId;
 };
 
-const auditSelect = {
-  action: true,
-  actor: { select: { name: true } },
-  actorId: true,
-  actorRole: true,
-  createdAt: true,
-  entitySlug: true,
-  id: true,
-  newValues: true,
-  reason: true,
-} as const;
+const auditFragment = (client: TransactionClient) =>
+  client.orm.public.AuditLog.fragment((audit) =>
+    audit
+      .select(
+        "action",
+        "actorId",
+        "actorRole",
+        "createdAt",
+        "entitySlug",
+        "id",
+        "newValues",
+        "reason"
+      )
+      .include("actor", (actor) => actor.select("name"))
+  );
 
 const listUploadAuditTypes = async (
   client: TransactionClient,
@@ -116,24 +120,24 @@ const listUploadAuditTypes = async (
     return Result.succeed(new Map<string, string>());
   }
 
-  const audits = await client.auditLog.findMany({
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: { entityId: true, entitySlug: true, newValues: true },
-    where: {
-      action: "document.upload",
-      entityType: "file",
-      OR: [
-        { entityId: { in: files.map((file) => file.id) } },
-        { entitySlug: { in: files.map((file) => file.slug) } },
-      ],
-    },
-  });
+  const fileIds = files.map((file) => file.id);
+  const fileSlugs = files.map((file) => file.slug);
+
+  const audits = await client.orm.public.AuditLog.select(
+    "entityId",
+    "entitySlug",
+    "newValues"
+  )
+    .where({ action: "document.upload", entityType: "file" })
+    .where((x) => or(x.entityId.in(fileIds), x.entitySlug.in(fileSlugs)))
+    .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const byId = new Map(files.map((file) => [String(file.id), file.slug]));
   const types = new Map<string, string>();
 
   for (const auditInput of audits) {
-    const decoded = decodeRowResult(uploadAuditRowSchema, auditInput);
+    const decoded = Schema.decodeUnknownResult(uploadAuditRowSchema)(auditInput);
 
     if (Result.isFailure(decoded)) {
       return Result.fail(decoded.failure);
@@ -163,24 +167,22 @@ export const loadStudentDocuments = async (
 ) => {
   const studentId = studentIdOf(actor);
 
-  const profile = await client.studentProfile.findUnique({
-    select: { resumeFileId: true },
-    where: { userId: studentId },
-  });
+  const profile = await client.orm.public.StudentProfile.select("resumeFileId")
+    .where({ userId: studentId })
+    .first();
 
-  const fileRows = await client.file.findMany({
-    orderBy: { createdAt: "desc" },
-    select: {
-      createdAt: true,
-      id: true,
-      originalFilename: true,
-      scanStatus: true,
-      sizeBytes: true,
-      slug: true,
-      uploadedById: true,
-    },
-    where: { uploadedById: studentId },
-  });
+  const fileRows = await client.orm.public.File.select(
+    "createdAt",
+    "id",
+    "originalFilename",
+    "scanStatus",
+    "sizeBytes",
+    "slug",
+    "uploadedById"
+  )
+    .where({ uploadedById: studentId })
+    .orderBy((x) => x.createdAt.desc())
+    .all();
 
   const decodedFiles = Result.all(
     fileRows.map((row) => decodeRowResult(studentDocumentFileRowSchema, row))
@@ -279,14 +281,13 @@ const reapplyStateFor = async (
     };
   }
 
-  const existing = await client.application.findFirst({
-    select: { id: true },
-    where: {
+  const existing = await client.orm.public.Application.select("id")
+    .where({
       postingId: input.record.posting.id,
-      status: { in: ongoingApplicationStatuses },
       studentId: input.studentId,
-    },
-  });
+    })
+    .where((x) => x.status.in([...ongoingApplicationStatuses]))
+    .first();
 
   return reapplyAvailabilityOutcomeFor({
     existingApplication: existing !== null,
@@ -418,25 +419,24 @@ const fallbackInterviewDataFor = async (
   client: TransactionClient,
   missingSlugs: readonly string[]
 ) => {
-  const rowInputs = await client.auditLog.findMany({
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    select: auditSelect,
-    where: {
-      action: {
-        in: [
-          "application.interview",
-          "application.interview_cancel",
-          "application.interview_confirm",
-          "application.interview_reschedule_request",
-        ],
-      },
-      entitySlug: { in: [...missingSlugs] },
-      entityType: "application",
-    },
-  });
+  const rowInputs = await client.orm.public.AuditLog.with(
+    auditFragment(client)
+  )
+    .where((x) =>
+      x.action.in([
+        "application.interview",
+        "application.interview_cancel",
+        "application.interview_confirm",
+        "application.interview_reschedule_request",
+      ])
+    )
+    .where((x) => x.entitySlug.in([...missingSlugs]))
+    .where({ entityType: "application" })
+    .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+    .all();
 
   const decodedRows = Result.all(
-    rowInputs.map((row) => decodeRowResult(auditWithActorSchema, row))
+    rowInputs.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
   );
 
   if (Result.isFailure(decodedRows)) {
@@ -544,15 +544,16 @@ export const loadStudentApplicationList = async (
   const studentId = studentIdOf(actor);
   const now = new Date();
 
-  const recordInputs = await client.application.findMany({
-    orderBy: { appliedAt: "desc" },
-    select: studentApplicationSelect,
-    where: { studentId },
-  });
+  const recordInputs = await client.orm.public.Application.with(
+    studentApplicationFragment(client)
+  )
+    .where({ studentId })
+    .orderBy((x) => x.appliedAt.desc())
+    .all();
 
   const decodedRecords = Result.all(
     recordInputs.map((row) =>
-      decodeRowResult(studentApplicationRecordSchema, row)
+      Schema.decodeUnknownResult(studentApplicationRecordSchema)(row)
     )
   );
 
@@ -616,17 +617,18 @@ export const loadStudentApplicationDetail = async (
   const studentId = studentIdOf(actor);
   const now = new Date();
 
-  const recordInput = await client.application.findFirst({
-    select: studentApplicationSelect,
-    where: { ...slugOrIdWhere(applicationId), studentId },
-  });
+  const recordInput = await client.orm.public.Application.with(
+    studentApplicationFragment(client)
+  )
+    .where(slugOrIdWhere(applicationId))
+    .where({ studentId })
+    .first();
 
   if (recordInput === null) {
     throw applicationNotFoundError("application");
   }
 
-  const decodedRecord = decodeRowResult(
-    studentApplicationRecordSchema,
+  const decodedRecord = Schema.decodeUnknownResult(studentApplicationRecordSchema)(
     recordInput
   );
 
@@ -645,23 +647,22 @@ export const loadStudentApplicationDetail = async (
   ] = await Promise.all([
     activeEnrollmentFor(client, studentId),
     ongoingPlacementFor(client, studentId),
-    client.auditLog.findMany({
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: auditSelect,
-      where: {
-        OR: [
-          { entitySlug: record.slug, entityType: "application" },
-          { entityId: record.id, entityType: "application" },
-        ],
-      },
-    }),
+    client.orm.public.AuditLog.with(auditFragment(client))
+      .where((x) =>
+        and(
+          x.entityType.eq("application"),
+          or(x.entitySlug.eq(record.slug), x.entityId.eq(record.id))
+        )
+      )
+      .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+      .all(),
     offerSlugs.length === 0
       ? Promise.resolve([])
-      : client.auditLog.findMany({
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: auditSelect,
-          where: { entitySlug: { in: offerSlugs }, entityType: "offer" },
-        }),
+      : client.orm.public.AuditLog.with(auditFragment(client))
+          .where({ entityType: "offer" })
+          .where((x) => x.entitySlug.in(offerSlugs))
+          .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+          .all(),
   ]);
 
   if (Result.isFailure(decodedEnrollment)) {
@@ -677,7 +678,7 @@ export const loadStudentApplicationDetail = async (
 
   const decodedApplicationAudits = Result.all(
     applicationAuditInputs.map((row) =>
-      decodeRowResult(auditWithActorSchema, row)
+      Schema.decodeUnknownResult(auditWithActorSchema)(row)
     )
   );
 
@@ -686,7 +687,7 @@ export const loadStudentApplicationDetail = async (
   }
 
   const decodedOfferAudits = Result.all(
-    offerAuditInputs.map((row) => decodeRowResult(auditWithActorSchema, row))
+    offerAuditInputs.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
   );
 
   if (Result.isFailure(decodedOfferAudits)) {
@@ -755,15 +756,16 @@ export const loadStudentApplyContext = async (
   const studentId = studentIdOf(actor);
   const now = new Date();
 
-  const postingInput = await client.posting.findFirst({
-    select: studentPostingSelect,
-    where: slugOrIdWhere(postingId),
-  });
+  const postingInput = await client.orm.public.Posting.with(
+    studentPostingFragment(client)
+  )
+    .where(slugOrIdWhere(postingId))
+    .first();
 
   const decodedPosting =
     postingInput === null
       ? Result.succeed(null)
-      : decodeRowResult(studentPostingRecordSchema, postingInput);
+      : Schema.decodeUnknownResult(studentPostingRecordSchema)(postingInput);
 
   if (Result.isFailure(decodedPosting)) {
     return Result.fail(decodedPosting.failure);
@@ -788,43 +790,30 @@ export const loadStudentApplyContext = async (
     decodedDraft,
     endorsementRequired,
   ] = await Promise.all([
-    client.user.findUnique({
-      select: {
-        email: true,
-        name: true,
-        phoneNumber: true,
-      },
-      where: { id: studentId },
-    }),
-    client.studentProfile.findUnique({
-      select: { studentId: true },
-      where: { userId: studentId },
-    }),
+    client.orm.public.User.select("email", "name", "phoneNumber")
+      .where({ id: studentId })
+      .first(),
+    client.orm.public.StudentProfile.select("studentId")
+      .where({ userId: studentId })
+      .first(),
     activeEnrollmentFor(client, studentId),
     latestEnrollmentFor(client, studentId),
-    client.studentSkill.findMany({
-      select: { skill: { select: { name: true, slug: true } } },
-      where: { skill: { archivedAt: null }, studentId },
-    }),
+    client.orm.public.StudentSkill.select("skillId")
+      .include("skill", (skill) => skill.select("name", "slug"))
+      .where((x) => x.skill.some((skill) => skill.archivedAt.isNull()))
+      .where({ studentId })
+      .all(),
     ongoingPlacementFor(client, studentId),
-    client.application.findFirst({
-      orderBy: { appliedAt: "desc" },
-      select: { slug: true },
-      where: {
-        postingId: posting.id,
-        status: { in: ongoingApplicationStatuses },
-        studentId,
-      },
-    }),
-    client.application.findFirst({
-      orderBy: { appliedAt: "desc" },
-      select: { slug: true, status: true },
-      where: {
-        postingId: posting.id,
-        status: { in: ["rejected", "withdrawn"] },
-        studentId,
-      },
-    }),
+    client.orm.public.Application.select("slug")
+      .where({ postingId: posting.id, studentId })
+      .where((x) => x.status.in([...ongoingApplicationStatuses]))
+      .orderBy((x) => x.appliedAt.desc())
+      .first(),
+    client.orm.public.Application.select("slug", "status")
+      .where({ postingId: posting.id, studentId })
+      .where((x) => x.status.in(["rejected", "withdrawn"]))
+      .orderBy((x) => x.appliedAt.desc())
+      .first(),
     loadStudentDocuments(client, actor),
     loadStudentApplicationDraft(client, {
       postingId: String(posting.id),
@@ -870,7 +859,9 @@ export const loadStudentApplyContext = async (
     posting,
     priorAttempt,
     profile,
-    skillRows,
+    skillRows: skillRows
+      .filter((row) => row.skill !== null)
+      .map((row) => ({ skill: row.skill })),
     user,
   });
 };
@@ -1030,25 +1021,24 @@ export const loadStudentApplicationDocument = async (
 ) => {
   const studentId = studentIdOf(actor);
 
-  const recordInput = await client.application.findFirst({
-    select: {
-      documentsSnapshot: true,
-      id: true,
-      resumeFile: { select: { slug: true } },
-      slug: true,
-      studentId: true,
-    },
-    where: { ...slugOrIdWhere(input.applicationId), studentId },
-  });
+  const recordInput = await client.orm.public.Application.select(
+    "documentsSnapshot",
+    "id",
+    "slug",
+    "studentId"
+  )
+    .include("resumeFile", (file) => file.select("slug"))
+    .where(slugOrIdWhere(input.applicationId))
+    .where({ studentId })
+    .first();
 
   if (recordInput === null) {
     throw applicationNotFoundError("document");
   }
 
-  const decodedRecord = decodeRowResult(
-    studentApplicationDocumentRowSchema,
-    recordInput
-  );
+  const decodedRecord = Schema.decodeUnknownResult(
+    studentApplicationDocumentRowSchema
+  )(recordInput);
 
   if (Result.isFailure(decodedRecord)) {
     return Result.fail(decodedRecord.failure);
@@ -1056,20 +1046,19 @@ export const loadStudentApplicationDocument = async (
 
   const record = decodedRecord.success;
 
-  const submitRowInput = await client.auditLog.findFirst({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { newValues: true },
-    where: {
+  const submitRowInput = await client.orm.public.AuditLog.select("newValues")
+    .where({
       action: "application.submit",
       entitySlug: record.slug,
       entityType: "application",
-    },
-  });
+    })
+    .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+    .first();
 
   const decodedSubmitRow =
     submitRowInput === null
       ? Result.succeed(null)
-      : decodeRowResult(auditNewValuesRowSchema, submitRowInput);
+      : Schema.decodeUnknownResult(auditNewValuesRowSchema)(submitRowInput);
 
   if (Result.isFailure(decodedSubmitRow)) {
     return Result.fail(decodedSubmitRow.failure);
@@ -1099,15 +1088,14 @@ export const loadStudentApplicationDocument = async (
     throw applicationNotFoundError("document");
   }
 
-  const fileInput = await client.file.findUnique({
-    select: {
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      storageKey: true,
-    },
-    where: { slug: input.documentId },
-  });
+  const fileInput = await client.orm.public.File.select(
+    "mimeType",
+    "originalFilename",
+    "scanStatus",
+    "storageKey"
+  )
+    .where({ slug: input.documentId })
+    .first();
 
   if (fileInput === null) {
     throw applicationNotFoundError("document");
@@ -1137,13 +1125,14 @@ export const loadStudentOffers = async (
 ) => {
   const studentId = studentIdOf(actor);
 
-  const offerInputs = await client.offer.findMany({
-    select: studentOfferWithPostingSelect,
-    where: { application: { studentId } },
-  });
+  const offerInputs = await client.orm.public.Offer.with(
+    studentOfferFragment(client)
+  )
+    .where((x) => x.application.some((application) => application.studentId.eq(studentId)))
+    .all();
 
   const decodedOffers = Result.all(
-    offerInputs.map((row) => decodeRowResult(studentOfferRecordSchema, row))
+    offerInputs.map((row) => Schema.decodeUnknownResult(studentOfferRecordSchema)(row))
   );
 
   if (Result.isFailure(decodedOffers)) {
@@ -1167,16 +1156,19 @@ export const loadStudentOfferDetail = async (
 ) => {
   const studentId = studentIdOf(actor);
 
-  const offerInput = await client.offer.findFirst({
-    select: studentOfferWithPostingSelect,
-    where: slugOrIdWhere(offerId),
-  });
+  const offerInput = await client.orm.public.Offer.with(
+    studentOfferFragment(client)
+  )
+    .where(slugOrIdWhere(offerId))
+    .first();
 
   if (offerInput === null) {
     throw applicationNotFoundError("offer");
   }
 
-  const decodedOffer = decodeRowResult(studentOfferRecordSchema, offerInput);
+  const decodedOffer = Schema.decodeUnknownResult(studentOfferRecordSchema)(
+    offerInput
+  );
 
   if (Result.isFailure(decodedOffer)) {
     return Result.fail(decodedOffer.failure);
@@ -1188,14 +1180,15 @@ export const loadStudentOfferDetail = async (
     throw applicationNotFoundError("offer");
   }
 
-  const historyInputs = await client.offer.findMany({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: studentOfferWithPostingSelect,
-    where: { applicationId: offer.applicationId },
-  });
+  const historyInputs = await client.orm.public.Offer.with(
+    studentOfferFragment(client)
+  )
+    .where({ applicationId: offer.applicationId })
+    .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+    .all();
 
   const history = historyInputs.flatMap((row) => {
-    const decoded = decodeRowResult(studentOfferRecordSchema, row);
+    const decoded = Schema.decodeUnknownResult(studentOfferRecordSchema)(row);
 
     return Result.isSuccess(decoded) ? [decoded.success] : [];
   });
@@ -1226,13 +1219,14 @@ export const loadOfferComparison = async (
     return Result.succeed([] satisfies StudentOfferRow[]);
   }
 
-  const offerInputs = await client.offer.findMany({
-    select: studentOfferWithPostingSelect,
-    where: { application: { studentId } },
-  });
+  const offerInputs = await client.orm.public.Offer.with(
+    studentOfferFragment(client)
+  )
+    .where((x) => x.application.some((application) => application.studentId.eq(studentId)))
+    .all();
 
   const decodedOffers = Result.all(
-    offerInputs.map((row) => decodeRowResult(studentOfferRecordSchema, row))
+    offerInputs.map((row) => Schema.decodeUnknownResult(studentOfferRecordSchema)(row))
   );
 
   if (Result.isFailure(decodedOffers)) {

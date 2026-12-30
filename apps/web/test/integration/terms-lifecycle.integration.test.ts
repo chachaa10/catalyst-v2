@@ -100,7 +100,11 @@ describe("term lifecycle through the academics facade", () => {
         message:
           "Create the term as planned, then configure its cohorts before activation.",
       });
-      await expect(db.academicTerm.count()).resolves.toBe(0);
+      await expect(
+        db.orm.public.AcademicTerm.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total)
+      ).resolves.toBe(0);
     });
   });
 

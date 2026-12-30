@@ -1,6 +1,7 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { or } from "../orm-client";
 
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
@@ -27,7 +28,7 @@ const seedPostingTakedownFixture = async () => {
   const representativeFields = {
     archivedAt: null,
     banned: false,
-    birthday: new Date("2003-04-05"),
+    birthday: "2003-04-05",
     email: "takedown.representative@catalyst.seed",
     emailVerified: true,
     gender: "Female",
@@ -42,58 +43,37 @@ const seedPostingTakedownFixture = async () => {
     termsPolicyId: seeded.termsPolicy.id,
   };
 
-  const representative = await db.user.upsert({
-    where: { slug: "e2e-takedown-rep" },
+  const representative = await db.orm.public.User.upsert({
     create: { slug: "e2e-takedown-rep", ...representativeFields },
     update: representativeFields,
+    conflictOn: ["slug"],
   });
 
-  await db.policyAcceptance.upsert({
-    where: {
-      userId_termsPolicyId_privacyPolicyId: {
-        privacyPolicyId: seeded.privacyPolicy.id,
-        termsPolicyId: seeded.termsPolicy.id,
-        userId: representative.id,
-      },
-    },
+  await db.orm.public.PolicyAcceptance.upsert({
     create: {
       privacyPolicyId: seeded.privacyPolicy.id,
       termsPolicyId: seeded.termsPolicy.id,
       userId: representative.id,
     },
     update: {},
+    conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
   });
 
-  await db.auditLog.deleteMany({
-    where: {
-      OR: [
-        { entitySlug: postingSlug },
-        { entitySlug: { startsWith: "e2e-takedown-" } },
-      ],
-    },
-  });
-  await db.notification.deleteMany({
-    where: {
-      OR: [
-        { subjectSlug: postingSlug },
-        { subjectSlug: { startsWith: "e2e-takedown-" } },
-      ],
-    },
-  });
-  await db.job.deleteMany({
-    where: { subjectSlug: { startsWith: "e2e-takedown-" } },
-  });
-  await db.application.deleteMany({ where: { slug: applicationSlug } });
+  await db.orm.public.AuditLog.where((x) =>
+    or(x.entitySlug.eq(postingSlug), x.entitySlug.like(`e2e-takedown-%`))
+  ).deleteAll();
+  await db.orm.public.Notification.where((x) =>
+    or(
+      x.subjectSlug.eq(postingSlug),
+      x.subjectSlug.like(`e2e-takedown-%`)
+    )
+  ).deleteAll();
+  await db.orm.public.Job.where((x) =>
+    x.subjectSlug.like(`e2e-takedown-%`)
+  ).deleteAll();
+  await db.orm.public.Application.where({ slug: applicationSlug }).deleteAll();
 
-  const company = await db.company.upsert({
-    where: { slug: "e2e-takedown-company" },
-    update: {
-      archivedAt: null,
-      employerUserId: representative.id,
-      institutionId: seeded.institution.id,
-      registeredName: "E2E Takedown Company",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.upsert({
     create: {
       address: "Manila",
       contactEmail: representative.email,
@@ -106,26 +86,25 @@ const seedPostingTakedownFixture = async () => {
       source: "employer_registered",
       status: "verified",
     },
+    update: {
+      archivedAt: null,
+      employerUserId: representative.id,
+      institutionId: seeded.institution.id,
+      registeredName: "E2E Takedown Company",
+      status: "verified",
+    },
+    conflictOn: ["slug"],
   });
 
-  await db.companyBranch.createMany({
-    data: [
+  await db.orm.public.CompanyBranch.createAll(
+    [
       { address: "Manila", companyId: company.id },
       { address: "Quezon City", companyId: company.id },
     ],
-    skipDuplicates: true,
-  });
+    { onConflict: "skip" }
+  );
 
-  await db.companyRepresentative.upsert({
-    where: { slug: "e2e-takedown-representative" },
-    update: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId: representative.id,
-    },
+  await db.orm.public.CompanyRepresentative.upsert({
     create: {
       companyId: company.id,
       email: representative.email,
@@ -136,29 +115,35 @@ const seedPostingTakedownFixture = async () => {
       status: "active",
       userId: representative.id,
     },
+    update: {
+      companyId: company.id,
+      email: representative.email,
+      fullName: representative.name,
+      isAuthorizedRepresentative: true,
+      status: "active",
+      userId: representative.id,
+    },
+    conflictOn: ["slug"],
   });
 
   const term =
-    (await db.academicTerm.findFirst({
-      where: { institutionId: seeded.institution.id, status: "active" },
-    })) ??
-    (await db.academicTerm.create({
-      data: {
-        academicYear: "2098-2099",
-        code: "E2E-TAKEDOWN-2098",
-        endDate: addDays(180),
-        institutionId: seeded.institution.id,
-        name: "E2E Takedown Term",
-        semester: "second",
-        slug: "e2e-takedown-term",
-        startDate: addDays(-30),
-        status: "active",
-      },
+    (await db.orm.public.AcademicTerm.where({
+      institutionId: seeded.institution.id,
+      status: "active",
+    }).first()) ??
+    (await db.orm.public.AcademicTerm.create({
+      academicYear: "2098-2099",
+      code: "E2E-TAKEDOWN-2098",
+      endDate: addDays(180),
+      institutionId: seeded.institution.id,
+      name: "E2E Takedown Term",
+      semester: "second",
+      slug: "e2e-takedown-term",
+      startDate: addDays(-30),
+      status: "active",
     }));
 
-  const program = await db.program.upsert({
-    where: { slug: "e2e-takedown-bsit" },
-    update: { archivedAt: null },
+  const program = await db.orm.public.Program.upsert({
     create: {
       abbreviation: "BSIT",
       institutionId: seeded.institution.id,
@@ -168,11 +153,11 @@ const seedPostingTakedownFixture = async () => {
       slug: "e2e-takedown-bsit",
       totalYearLevels: 4,
     },
+    update: { archivedAt: null },
+    conflictOn: ["slug"],
   });
 
-  const section = await db.section.upsert({
-    where: { slug: "e2e-takedown-bsit-3a" },
-    update: { programId: program.id, termId: term.id },
+  const section = await db.orm.public.Section.upsert({
     create: {
       generatedName: "BSIT 3-A",
       programId: program.id,
@@ -181,17 +166,17 @@ const seedPostingTakedownFixture = async () => {
       termId: term.id,
       yearLevel: 3,
     },
+    update: { programId: program.id, termId: term.id },
+    conflictOn: ["slug"],
   });
 
-  await db.studentProfile.upsert({
-    where: { userId: student.id },
-    update: { studentId: "20261220" },
+  await db.orm.public.StudentProfile.upsert({
     create: { studentId: "20261220", userId: student.id },
+    update: { studentId: "20261220" },
+    conflictOn: ["userId"],
   });
 
-  const enrollment = await db.enrollment.upsert({
-    where: { slug: "e2e-takedown-enrollment" },
-    update: { programId: program.id, sectionId: section.id, termId: term.id },
+  const enrollment = await db.orm.public.Enrollment.upsert({
     create: {
       programId: program.id,
       sectionId: section.id,
@@ -200,10 +185,26 @@ const seedPostingTakedownFixture = async () => {
       termId: term.id,
       yearLevel: 3,
     },
+    update: { programId: program.id, sectionId: section.id, termId: term.id },
+    conflictOn: ["slug"],
   });
 
-  const posting = await db.posting.upsert({
-    where: { slug: postingSlug },
+  const posting = await db.orm.public.Posting.upsert({
+    create: {
+      availableSlots: 3,
+      companyId: company.id,
+      createdById: representative.id,
+      deadline: addDays(30),
+      description: "Build and test software applications with the team.",
+      eligibleAllPrograms: true,
+      expectedStartDate: addDays(35),
+      location: "Manila",
+      positionTitle: "E2E Takedown Posting",
+      publishedAt: now,
+      slug: postingSlug,
+      status: "published",
+      workArrangement: "onsite",
+    },
     update: {
       archivedAt: null,
       availableSlots: 3,
@@ -228,36 +229,23 @@ const seedPostingTakedownFixture = async () => {
       takedownStatus: null,
       takenDownById: null,
     },
-    create: {
-      availableSlots: 3,
-      companyId: company.id,
-      createdById: representative.id,
-      deadline: addDays(30),
-      description: "Build and test software applications with the team.",
-      eligibleAllPrograms: true,
-      expectedStartDate: addDays(35),
-      location: "Manila",
-      positionTitle: "E2E Takedown Posting",
-      publishedAt: now,
-      slug: postingSlug,
-      status: "published",
-      workArrangement: "onsite",
-    },
+    conflictOn: ["slug"],
   });
 
-  await db.postingProgram.deleteMany({ where: { postingId: posting.id } });
-  await db.postingProgram.create({
-    data: { postingId: posting.id, programId: program.id },
+  await db.orm.public.PostingProgram.where({
+    postingId: posting.id,
+  }).deleteAll();
+  await db.orm.public.PostingProgram.create({
+    postingId: posting.id,
+    programId: program.id,
   });
 
-  await db.application.create({
-    data: {
-      enrollmentId: enrollment.id,
-      postingId: posting.id,
-      slug: applicationSlug,
-      status: "submitted",
-      studentId: student.id,
-    },
+  await db.orm.public.Application.create({
+    enrollmentId: enrollment.id,
+    postingId: posting.id,
+    slug: applicationSlug,
+    status: "submitted",
+    studentId: student.id,
   });
 
   return { auditor, db, representative, student };
@@ -455,7 +443,7 @@ test("Auditor takes down a posting and the representative corrects and republish
     await auditorPage.close();
     await repPage.close();
     await studentPage.close();
-    await db.$disconnect();
+    await db.close();
   }
 });
 
@@ -506,7 +494,7 @@ test("mobile Auditor can take down a posting from the review page", async ({
     await expect(page.getByText("Misleading information")).toBeVisible();
   } finally {
     await context.close();
-    await db.$disconnect();
+    await db.close();
   }
 });
 
@@ -523,13 +511,13 @@ test("a representative cancels a schedule and publishes registered branches afte
     await signInWithCookie(repPage, db, representative.id);
     await signInWithCookie(studentPage, db, student.id);
 
-    await db.skill.upsert({
+    await db.orm.public.Skill.upsert({
       create: {
         name: "Release testing",
         slug: "branch-publication-release-testing",
       },
       update: { archivedAt: null },
-      where: { slug: "branch-publication-release-testing" },
+      conflictOn: ["slug"],
     });
     await repPage.goto("/company-representative/postings/new");
     await repPage
@@ -606,14 +594,12 @@ test("a representative cancels a schedule and publishes registered branches afte
     await repPage.getByRole("button", { name: "Preview posting" }).click();
     await schedule();
 
-    const { companyId } = await db.posting.update({
-      data: { publicationAt: new Date(Date.now() - 60_000) },
-      where: { slug: publishedSlug },
-    });
+    const { companyId } = await db.orm.public.Posting.where({
+      slug: publishedSlug,
+    }).updateFirst({ publicationAt: new Date(Date.now() - 60_000) });
 
-    await db.company.update({
-      data: { status: "suspended" },
-      where: { id: companyId },
+    await db.orm.public.Company.where({ id: companyId }).updateFirst({
+      status: "suspended",
     });
 
     const worker = await repPage.request.post("/api/internal/email-worker", {
@@ -623,9 +609,8 @@ test("a representative cancels a schedule and publishes registered branches afte
     });
 
     expect(worker.ok()).toBe(true);
-    await db.company.update({
-      data: { status: "verified" },
-      where: { id: companyId },
+    await db.orm.public.Company.where({ id: companyId }).updateFirst({
+      status: "verified",
     });
 
     const failedLink = await studentPage.goto(studentUrl);
@@ -672,13 +657,14 @@ test("a representative cancels a schedule and publishes registered branches afte
       )
     ).toBeVisible();
 
-    const manila = await db.postingBranch.findFirstOrThrow({
-      where: { posting: { slug: publishedSlug }, target: 3 },
-    });
+    const manila = await db.orm.public.PostingBranch.where((x) =>
+      x.posting.some((r) => r.slug.eq(publishedSlug))
+    )
+      .where({ target: 3 })
+      .firstOrThrow();
 
-    await db.postingBranch.update({
-      where: { id: manila.id },
-      data: { targetReachedAt: new Date() },
+    await db.orm.public.PostingBranch.where({ id: manila.id }).updateFirst({
+      targetReachedAt: new Date(),
     });
     await repPage.reload();
     await repPage
@@ -695,6 +681,6 @@ test("a representative cancels a schedule and publishes registered branches afte
   } finally {
     await repPage.close();
     await studentPage.close();
-    await db.$disconnect();
+    await db.close();
   }
 });

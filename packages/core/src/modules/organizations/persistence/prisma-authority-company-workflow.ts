@@ -11,26 +11,25 @@ import type {
   AuthorityCompanyWorkflowContract,
 } from "@core/modules/organizations/application/ports/authority-company-workflow";
 import { toBigIntId } from "@core/shared/keys";
-import type { DatabaseClient } from "@core/shared/transaction";
+import type { Database } from "@catalyst-v2/db";
 import { withActiveDatabase } from "@core/shared/transaction";
+import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Effect } from "effect";
 
-const eligible = {
-  archivedAt: null,
-  mergedIntoId: null,
-  status: "verified",
-  suspendedAt: null,
-} as const;
+type DatabaseClient = Pick<
+  Database,
+  "orm" | "sql" | "raw" | "query" | "execute"
+>;
 
-const hostSelect = {
-  address: true,
-  employerUserId: true,
-  id: true,
-  industry: true,
-  recordVersion: true,
-  registeredName: true,
-  slug: true,
-} as const;
+const eligibleCompany = (q: ReturnType<DatabaseClient["orm"]["public"]["Company"]["where"]> | DatabaseClient["orm"]["public"]["Company"]) =>
+  q.where((x) =>
+    and(
+      x.archivedAt.isNull(),
+      x.mergedIntoId.isNull(),
+      x.status.eq("verified"),
+      x.suspendedAt.isNull()
+    )
+  );
 
 const asOrganizationsError = (
   cause: unknown,
@@ -99,18 +98,17 @@ const findOwnedCompanyImpl = async (
   }
 
   if (input.institutionId === null) {
-    const company = await db.company.findFirst({
-      orderBy: { id: "asc" },
-      select: {
-        address: true,
-        id: true,
-        institutionId: true,
-        registeredName: true,
-        slug: true,
-        status: true,
-      },
-      where: { employerUserId: userId },
-    });
+    const company = await db.orm.public.Company.select(
+      "address",
+      "id",
+      "institutionId",
+      "registeredName",
+      "slug",
+      "status"
+    )
+      .where({ employerUserId: userId })
+      .orderBy((x) => x.id.asc())
+      .first();
 
     return company === null ? null : summaryOf(company);
   }
@@ -121,18 +119,17 @@ const findOwnedCompanyImpl = async (
     return null;
   }
 
-  const company = await db.company.findFirst({
-    orderBy: { id: "asc" },
-    select: {
-      address: true,
-      id: true,
-      institutionId: true,
-      registeredName: true,
-      slug: true,
-      status: true,
-    },
-    where: { employerUserId: userId, institutionId },
-  });
+  const company = await db.orm.public.Company.select(
+    "address",
+    "id",
+    "institutionId",
+    "registeredName",
+    "slug",
+    "status"
+  )
+    .where({ employerUserId: userId, institutionId })
+    .orderBy((x) => x.id.asc())
+    .first();
 
   return company === null ? null : summaryOf(company);
 };
@@ -147,22 +144,24 @@ const searchVerifiedHostsImpl = async (
     return [];
   }
 
-  const baseWhere = {
-    ...eligible,
-    institutionId,
-    registeredName: { contains: input.query, mode: "insensitive" as const },
-  };
+  const query = input.query;
 
-  const where = input.unrepresentedOnly
-    ? { ...baseWhere, employerUserId: null }
-    : baseWhere;
-
-  const hosts = await db.company.findMany({
-    orderBy: { registeredName: "asc" },
-    select: hostSelect,
-    take: 20,
-    where,
-  });
+  const hosts = await eligibleCompany(db.orm.public.Company)
+    .select(
+      "address",
+      "employerUserId",
+      "id",
+      "industry",
+      "recordVersion",
+      "registeredName",
+      "slug"
+    )
+    .where({ institutionId })
+    .with((q) => query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`)))
+    .with((q) => input.unrepresentedOnly && q.where({ employerUserId: null }))
+    .orderBy((x) => x.registeredName.asc())
+    .limit(20)
+    .all();
 
   return hosts.map(hostOf);
 };
@@ -178,16 +177,24 @@ const findVerifiedHostByIdImpl = async (
     return null;
   }
 
-  const host = await db.company.findFirst({
-    select: hostSelect,
-    where: { ...eligible, id: companyId, institutionId },
-  });
+  const host = await eligibleCompany(db.orm.public.Company)
+    .select(
+      "address",
+      "employerUserId",
+      "id",
+      "industry",
+      "recordVersion",
+      "registeredName",
+      "slug"
+    )
+    .where({ id: companyId, institutionId })
+    .first();
 
   return host === null ? null : hostOf(host);
 };
 
 const lockHost = async (db: DatabaseClient, companyId: bigint) => {
-  await db.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} FOR UPDATE`;
+  await db.orm.public.Company.where({ id: companyId }).forUpdate().first();
 };
 
 const lockVerifiedHostBySlugImpl = async (
@@ -200,10 +207,10 @@ const lockVerifiedHostBySlugImpl = async (
     return null;
   }
 
-  const candidate = await db.company.findFirst({
-    select: { id: true },
-    where: { ...eligible, institutionId, slug: input.slug },
-  });
+  const candidate = await eligibleCompany(db.orm.public.Company)
+    .select("id")
+    .where({ institutionId, slug: input.slug })
+    .first();
 
   if (candidate === null) {
     return null;
@@ -211,10 +218,18 @@ const lockVerifiedHostBySlugImpl = async (
 
   await lockHost(db, candidate.id);
 
-  const host = await db.company.findFirst({
-    select: hostSelect,
-    where: { ...eligible, id: candidate.id, institutionId },
-  });
+  const host = await eligibleCompany(db.orm.public.Company)
+    .select(
+      "address",
+      "employerUserId",
+      "id",
+      "industry",
+      "recordVersion",
+      "registeredName",
+      "slug"
+    )
+    .where({ id: candidate.id, institutionId })
+    .first();
 
   return host === null ? null : hostOf(host);
 };
@@ -232,10 +247,18 @@ const lockVerifiedHostByIdImpl = async (
 
   await lockHost(db, companyId);
 
-  const host = await db.company.findFirst({
-    select: hostSelect,
-    where: { ...eligible, id: companyId, institutionId },
-  });
+  const host = await eligibleCompany(db.orm.public.Company)
+    .select(
+      "address",
+      "employerUserId",
+      "id",
+      "industry",
+      "recordVersion",
+      "registeredName",
+      "slug"
+    )
+    .where({ id: companyId, institutionId })
+    .first();
 
   return host === null ? null : hostOf(host);
 };
@@ -250,14 +273,13 @@ const findActiveAuthorizedRepresentativeForUserImpl = async (
     return false;
   }
 
-  const representative = await db.companyRepresentative.findFirst({
-    select: { id: true },
-    where: {
+  const representative = await db.orm.public.CompanyRepresentative.select("id")
+    .where({
       isAuthorizedRepresentative: true,
       status: "active",
       userId,
-    },
-  });
+    })
+    .first();
 
   return representative !== null;
 };
@@ -273,15 +295,17 @@ const findAuthorityRepresentativeImpl = async (
     return null;
   }
 
-  const representative = await db.companyRepresentative.findFirst({
-    select: { fullName: true, jobTitle: true },
-    where: {
+  const representative = await db.orm.public.CompanyRepresentative.select(
+    "fullName",
+    "jobTitle"
+  )
+    .where({
       companyId,
       isAuthorizedRepresentative: true,
       status: "active",
       userId,
-    },
-  });
+    })
+    .first();
 
   return representative === null
     ? null
@@ -302,14 +326,11 @@ const hasOtherEmployerCompanyImpl = async (
     return false;
   }
 
-  const other = await db.company.findFirst({
-    select: { id: true },
-    where: {
-      employerUserId: userId,
-      id: { not: companyId },
-      status: { not: "draft" },
-    },
-  });
+  const other = await db.orm.public.Company.select("id")
+    .where({ employerUserId: userId })
+    .where((x) => x.id.neq(companyId))
+    .where((x) => x.status.neq("draft"))
+    .first();
 
   return other !== null;
 };
@@ -325,15 +346,14 @@ const hasAuthorizedRepresentativeElsewhereImpl = async (
     return false;
   }
 
-  const representative = await db.companyRepresentative.findFirst({
-    select: { id: true },
-    where: {
-      companyId: { not: companyId },
+  const representative = await db.orm.public.CompanyRepresentative.select("id")
+    .where({
       isAuthorizedRepresentative: true,
       status: "active",
       userId,
-    },
-  });
+    })
+    .where((x) => x.companyId.neq(companyId))
+    .first();
 
   return representative !== null;
 };
@@ -343,10 +363,9 @@ const detachDraftsImpl = async (
   applicantId: bigint,
   now: Date
 ) => {
-  const drafts = await db.company.findMany({
-    select: { id: true },
-    where: { employerUserId: applicantId, status: "draft" },
-  });
+  const drafts = await db.orm.public.Company.select("id")
+    .where({ employerUserId: applicantId, status: "draft" })
+    .all();
 
   const draftIds = drafts.map((draft) => draft.id);
 
@@ -354,22 +373,18 @@ const detachDraftsImpl = async (
     return;
   }
 
-  await db.company.updateMany({
-    data: { employerUserId: null },
-    where: { id: { in: draftIds }, status: "draft" },
-  });
-  await db.companyRepresentative.updateMany({
-    data: {
+  await db.orm.public.Company.where((x) => x.id.in(draftIds))
+    .where({ status: "draft" })
+    .updateAndCount({ employerUserId: null });
+  await db.orm.public.CompanyRepresentative.where((x) =>
+    x.companyId.in(draftIds)
+  )
+    .where({ status: "active", userId: applicantId })
+    .updateAndCount({
       isAuthorizedRepresentative: false,
       status: "replaced",
       validTo: now,
-    },
-    where: {
-      companyId: { in: draftIds },
-      status: "active",
-      userId: applicantId,
-    },
-  });
+    });
 };
 
 const replaceCompanyRepresentativeImpl = async (
@@ -398,52 +413,55 @@ const replaceCompanyRepresentativeImpl = async (
 
   await detachDraftsImpl(db, applicantId, input.now);
 
-  const scopes = [
-    { companyId, isAuthorizedRepresentative: true, status: "active" as const },
-    ...(previousId === null
-      ? []
-      : [
-          { companyId, status: "active" as const, userId: previousId },
-          {
-            isAuthorizedRepresentative: true,
-            status: "active" as const,
-            userId: previousId,
-          },
-        ]),
-  ];
-
-  await db.companyRepresentative.updateMany({
-    data: {
-      isAuthorizedRepresentative: false,
-      status: "replaced",
-      validTo: input.now,
-    },
-    where: { OR: scopes },
+  await db.orm.public.CompanyRepresentative.where((x) =>
+    or(
+      and(
+        x.companyId.eq(companyId),
+        x.isAuthorizedRepresentative.eq(true),
+        x.status.eq("active")
+      ),
+      ...(previousId === null
+        ? []
+        : [
+            and(
+              x.companyId.eq(companyId),
+              x.status.eq("active"),
+              x.userId.eq(previousId)
+            ),
+            and(
+              x.isAuthorizedRepresentative.eq(true),
+              x.status.eq("active"),
+              x.userId.eq(previousId)
+            ),
+          ])
+    )
+  ).updateAndCount({
+    isAuthorizedRepresentative: false,
+    status: "replaced",
+    validTo: input.now,
   });
 
-  await db.companyRepresentative.create({
-    data: {
-      companyId,
-      email: input.applicantEmail.slice(0, 254),
-      fullName: input.applicantName.slice(0, 150),
-      isAuthorizedRepresentative: true,
-      slug: randomUUID(),
-      status: "active",
-      userId: applicantId,
-      validFrom: input.now,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId,
+    email: input.applicantEmail.slice(0, 254),
+    fullName: input.applicantName.slice(0, 150),
+    isAuthorizedRepresentative: true,
+    slug: randomUUID(),
+    status: "active",
+    userId: applicantId,
+    validFrom: input.now,
   });
 
-  await db.employerClaim.updateMany({
-    data: { status: "cancelled" },
-    where: { companyId, status: "approved" },
-  });
+  await db.orm.public.EmployerClaim.where({
+    companyId,
+    status: "approved",
+  }).updateAndCount({ status: "cancelled" });
 
   if (previousId !== null) {
-    await db.employerClaim.updateMany({
-      data: { status: "cancelled" },
-      where: { claimantId: previousId, status: "approved" },
-    });
+    await db.orm.public.EmployerClaim.where({
+      claimantId: previousId,
+      status: "approved",
+    }).updateAndCount({ status: "cancelled" });
   }
 
   return true;
@@ -460,17 +478,15 @@ const assignCompanyEmployerImpl = async (
     return false;
   }
 
-  const updated = await db.company.updateMany({
-    data: {
+  const updated = await db.orm.public.Company.where({ id: companyId })
+    .updateAndCount((c, { fns }) => ({
       employerUserId: userId,
-      recordVersion: { increment: 1 },
+      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
       vacantAt: null,
       vacancyReason: null,
-    },
-    where: { id: companyId },
-  });
+    }));
 
-  return updated.count === 1;
+  return updated === 1;
 };
 
 const completeCompanyAuthorityChangeImpl = async (
@@ -483,36 +499,35 @@ const completeCompanyAuthorityChangeImpl = async (
     return false;
   }
 
-  if (input.address !== undefined) {
-    const updated = await db.company.updateMany({
-      data: {
-        address: input.address,
-        recordVersion: { increment: 1 },
-      },
-      where: { id: companyId },
-    });
+  const address = input.address;
+  const registeredName = input.registeredName;
 
-    return updated.count === 1;
+  if (address !== undefined) {
+    const updated = await db.orm.public.Company.where({ id: companyId })
+      .updateAndCount((c, { fns }) => ({
+        address,
+        recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+      }));
+
+    return updated === 1;
   }
 
-  if (input.registeredName !== undefined) {
-    const updated = await db.company.updateMany({
-      data: {
-        recordVersion: { increment: 1 },
-        registeredName: input.registeredName,
-      },
-      where: { id: companyId },
-    });
+  if (registeredName !== undefined) {
+    const updated = await db.orm.public.Company.where({ id: companyId })
+      .updateAndCount((c, { fns }) => ({
+        recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+        registeredName,
+      }));
 
-    return updated.count === 1;
+    return updated === 1;
   }
 
-  const updated = await db.company.updateMany({
-    data: { recordVersion: { increment: 1 } },
-    where: { id: companyId },
-  });
+  const updated = await db.orm.public.Company.where({ id: companyId })
+    .updateAndCount((c, { fns }) => ({
+      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+    }));
 
-  return updated.count === 1;
+  return updated === 1;
 };
 
 const changeRepresentativeFullNameImpl = async (
@@ -526,17 +541,14 @@ const changeRepresentativeFullNameImpl = async (
     return false;
   }
 
-  const updated = await db.companyRepresentative.updateMany({
-    data: { fullName: input.fullName },
-    where: {
-      companyId,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId,
-    },
-  });
+  const updated = await db.orm.public.CompanyRepresentative.where({
+    companyId,
+    isAuthorizedRepresentative: true,
+    status: "active",
+    userId,
+  }).updateAndCount({ fullName: input.fullName });
 
-  return updated.count > 0;
+  return updated > 0;
 };
 
 const changeRepresentativeJobTitleImpl = async (
@@ -550,17 +562,14 @@ const changeRepresentativeJobTitleImpl = async (
     return false;
   }
 
-  const updated = await db.companyRepresentative.updateMany({
-    data: { jobTitle: input.jobTitle },
-    where: {
-      companyId,
-      isAuthorizedRepresentative: true,
-      status: "active",
-      userId,
-    },
-  });
+  const updated = await db.orm.public.CompanyRepresentative.where({
+    companyId,
+    isAuthorizedRepresentative: true,
+    status: "active",
+    userId,
+  }).updateAndCount({ jobTitle: input.jobTitle });
 
-  return updated.count > 0;
+  return updated > 0;
 };
 
 const changeRepresentativeEmailImpl = async (
@@ -574,12 +583,11 @@ const changeRepresentativeEmailImpl = async (
     return 0;
   }
 
-  const updated = await db.companyRepresentative.updateMany({
-    data: { email: input.email },
-    where: { companyId, status: "active", userId },
-  });
-
-  return updated.count;
+  return await db.orm.public.CompanyRepresentative.where({
+    companyId,
+    status: "active",
+    userId,
+  }).updateAndCount({ email: input.email });
 };
 
 const databaseCall = <A>(

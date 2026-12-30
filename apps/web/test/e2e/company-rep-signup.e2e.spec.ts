@@ -14,25 +14,28 @@ test("a company representative self-registers, verifies email and reaches the ro
   const url = guardE2eDatabase(e2eDatabaseUrl());
   const db = createPrismaClient({ DATABASE_URL: url });
 
-  const terms = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: "e2e-terms-and-conditions-v1" },
-  });
+  const terms = await db.orm.public.PolicyDocument.where({
+    slug: "e2e-terms-and-conditions-v1",
+  }).firstOrThrow();
 
-  const privacy = await db.policyDocument.findUniqueOrThrow({
-    where: { slug: "e2e-data-privacy-notice-v1" },
-  });
+  const privacy = await db.orm.public.PolicyDocument.where({
+    slug: "e2e-data-privacy-notice-v1",
+  }).firstOrThrow();
 
-  const existing = await db.user.findUnique({
-    select: { id: true },
-    where: { email: REP_EMAIL },
-  });
+  const existing = await db.orm.public.User.where({ email: REP_EMAIL })
+    .select("id")
+    .first();
 
   if (existing !== null) {
-    await db.company.deleteMany({ where: { employerUserId: existing.id } });
-    await db.policyAcceptance.deleteMany({ where: { userId: existing.id } });
-    await db.account.deleteMany({ where: { userId: existing.id } });
-    await db.session.deleteMany({ where: { userId: existing.id } });
-    await db.user.delete({ where: { id: existing.id } });
+    await db.orm.public.Company.where({
+      employerUserId: existing.id,
+    }).deleteAll();
+    await db.orm.public.PolicyAcceptance.where({
+      userId: existing.id,
+    }).deleteAll();
+    await db.orm.public.Account.where({ userId: existing.id }).deleteAll();
+    await db.orm.public.Session.where({ userId: existing.id }).deleteAll();
+    await db.orm.public.User.where({ id: existing.id }).deleteFirst();
   }
 
   await page.goto("/sign-up/company-representative", {
@@ -59,18 +62,17 @@ test("a company representative self-registers, verifies email and reaches the ro
     .click();
   await page.waitForURL(/\/login\?verify=1$/u);
 
-  const user = await db.user.findUniqueOrThrow({
-    select: {
-      emailVerified: true,
-      givenName: true,
-      id: true,
-      role: true,
-      status: true,
-      surname: true,
-      termsPolicyId: true,
-    },
-    where: { email: REP_EMAIL },
-  });
+  const user = await db.orm.public.User.where({ email: REP_EMAIL })
+    .select(
+      "emailVerified",
+      "givenName",
+      "id",
+      "role",
+      "status",
+      "surname",
+      "termsPolicyId"
+    )
+    .firstOrThrow();
 
   expect({
     emailVerified: user.emailVerified,
@@ -88,18 +90,17 @@ test("a company representative self-registers, verifies email and reaches the ro
     termsPolicyId: terms.id,
   });
 
-  const company = await db.company.findFirstOrThrow({
-    select: {
-      address: true,
-      employerUserId: true,
-      id: true,
-      industry: true,
-      registeredName: true,
-      source: true,
-      status: true,
-    },
-    where: { employerUserId: user.id },
-  });
+  const company = await db.orm.public.Company.where({ employerUserId: user.id })
+    .select(
+      "address",
+      "employerUserId",
+      "id",
+      "industry",
+      "registeredName",
+      "source",
+      "status"
+    )
+    .firstOrThrow();
 
   expect({
     address: company.address,
@@ -117,10 +118,11 @@ test("a company representative self-registers, verifies email and reaches the ro
     status: "draft",
   });
 
-  const representative = await db.companyRepresentative.findFirstOrThrow({
-    select: { companyId: true, email: true, fullName: true, userId: true },
-    where: { userId: user.id },
-  });
+  const representative = await db.orm.public.CompanyRepresentative.where({
+    userId: user.id,
+  })
+    .select("companyId", "email", "fullName", "userId")
+    .firstOrThrow();
 
   expect(representative).toStrictEqual({
     companyId: company.id,
@@ -129,13 +131,13 @@ test("a company representative self-registers, verifies email and reaches the ro
     userId: user.id,
   });
 
-  const acceptanceCount = await db.policyAcceptance.count({
-    where: {
-      privacyPolicyId: privacy.id,
-      termsPolicyId: terms.id,
-      userId: user.id,
-    },
-  });
+  const acceptanceCount = await db.orm.public.PolicyAcceptance.where({
+    privacyPolicyId: privacy.id,
+    termsPolicyId: terms.id,
+    userId: user.id,
+  })
+    .aggregate((a) => ({ total: a.count() }))
+    .then((r) => r.total);
 
   expect(acceptanceCount).toBe(1);
 
@@ -157,10 +159,9 @@ test("a company representative self-registers, verifies email and reaches the ro
 
   expect(verified.ok()).toBe(true);
 
-  const verifiedUser = await db.user.findUniqueOrThrow({
-    select: { emailVerified: true, status: true },
-    where: { id: user.id },
-  });
+  const verifiedUser = await db.orm.public.User.where({ id: user.id })
+    .select("emailVerified", "status")
+    .firstOrThrow();
 
   expect(verifiedUser).toStrictEqual({
     emailVerified: true,
@@ -179,5 +180,5 @@ test("a company representative self-registers, verifies email and reaches the ro
     })
   ).toBeVisible();
 
-  await db.$disconnect();
+  await db.close();
 });

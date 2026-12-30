@@ -41,21 +41,15 @@ const auditorFor = async (
     surname: input.surname,
   };
 
-  const user = await db.user.upsert({
-    where: { slug: input.slug },
+  const user = await db.orm.public.User.upsert({
     create: { slug: input.slug, ...fields },
     update: fields,
+    conflictOn: ["slug"],
   });
 
   const passwordHash = await hashPassword(CONTINUITY_PASSWORD);
 
-  await db.account.upsert({
-    where: {
-      providerId_accountId: {
-        accountId: String(user.id),
-        providerId: "credential",
-      },
-    },
+  await db.orm.public.Account.upsert({
     create: {
       accountId: String(user.id),
       password: passwordHash,
@@ -63,25 +57,19 @@ const auditorFor = async (
       userId: user.id,
     },
     update: { password: passwordHash },
+    conflictOn: ["providerId", "accountId"],
   });
-  await db.policyAcceptance.upsert({
-    where: {
-      userId_termsPolicyId_privacyPolicyId: {
-        privacyPolicyId: seeded.privacyPolicy.id,
-        termsPolicyId: seeded.termsPolicy.id,
-        userId: user.id,
-      },
-    },
+  await db.orm.public.PolicyAcceptance.upsert({
     create: {
       privacyPolicyId: seeded.privacyPolicy.id,
       termsPolicyId: seeded.termsPolicy.id,
       userId: user.id,
     },
     update: {},
+    conflictOn: ["userId", "termsPolicyId", "privacyPolicyId"],
   });
-  await db.user.update({
-    data: { termsPolicyId: seeded.termsPolicy.id },
-    where: { id: user.id },
+  await db.orm.public.User.where({ id: user.id }).updateFirst({
+    termsPolicyId: seeded.termsPolicy.id,
   });
 
   return {
@@ -116,16 +104,16 @@ export const seedAuditorContinuityFixture = async (databaseUrl: string) => {
       surname: "Auditor",
     });
 
-    const admin = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-admin" },
-    });
+    const admin = await db.orm.public.User.where({
+      slug: "e2e-admin",
+    }).firstOrThrow();
 
-    const student = await db.user.findUniqueOrThrow({
-      where: { slug: "e2e-role-student" },
-    });
+    const student = await db.orm.public.User.where({
+      slug: "e2e-role-student",
+    }).firstOrThrow();
 
     return { admin, leaving, remaining, seeded, student };
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };

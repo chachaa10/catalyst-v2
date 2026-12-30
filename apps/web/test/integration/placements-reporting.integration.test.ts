@@ -36,6 +36,7 @@ import {
   listAssignedCorrections,
 } from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
+import { all } from "../orm-client";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
@@ -61,55 +62,47 @@ const seedBase = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@acme.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Acme Ending Co",
-      slug: "acme",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@acme.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Acme Ending Co",
+    slug: "acme",
+    source: "employer_registered",
+    status: "verified",
   });
 
   return {
@@ -134,17 +127,15 @@ const makeUser = async (
     slug: string;
   }
 ) =>
-  await db.user.create({
-    data: {
-      email: input.email,
-      givenName: input.name.split(" ")[0] ?? input.name,
-      institutionId: base.institutionId,
-      name: input.name,
-      role: input.role,
-      slug: input.slug,
-      status: "active",
-      surname: input.name.split(" ").at(-1) ?? input.name,
-    },
+  await db.orm.public.User.create({
+    email: input.email,
+    givenName: input.name.split(" ")[0] ?? input.name,
+    institutionId: base.institutionId,
+    name: input.name,
+    role: input.role,
+    slug: input.slug,
+    status: "active",
+    surname: input.name.split(" ").at(-1) ?? input.name,
   });
 
 const actorFor = (
@@ -178,19 +169,18 @@ const makeStudent = async (
     slug: `student-${input.n}`,
   });
 
-  await db.studentProfile.create({
-    data: { studentId: input.studentCode, userId: user.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: input.studentCode,
+    userId: user.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: base.programId,
-      sectionId: base.sectionId,
-      slug: `enrollment-${input.n}`,
-      studentId: user.id,
-      termId: base.termId,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: base.programId,
+    sectionId: base.sectionId,
+    slug: `enrollment-${input.n}`,
+    studentId: user.id,
+    termId: base.termId,
+    yearLevel: 3,
   });
 
   return {
@@ -216,23 +206,21 @@ const makePlacement = async (
     student: SeededStudent;
   }
 ) =>
-  await db.placement.create({
-    data: {
-      adviserId: input.adviserId ?? null,
-      companyId: input.companyId ?? base.companyId,
-      confirmedAt: input.confirmedAt ?? new Date("2026-08-20T00:00:00.000Z"),
-      enrollmentId: input.student.enrollmentId,
-      officialCompletionDate: input.officialCompletionDate ?? null,
-      officialStartDate: new Date("2026-08-17"),
-      positionTitle: "OJT Intern",
-      programId: base.programId,
-      requiredHoursSnapshot: 300,
-      sectionId: base.sectionId,
-      slug: input.slug,
-      source: "internal",
-      status: input.status,
-      studentId: input.student.id,
-    },
+  await db.orm.public.Placement.create({
+    adviserId: input.adviserId ?? null,
+    companyId: input.companyId ?? base.companyId,
+    confirmedAt: input.confirmedAt ?? new Date("2026-08-20T00:00:00.000Z"),
+    enrollmentId: input.student.enrollmentId,
+    officialCompletionDate: input.officialCompletionDate ?? null,
+    officialStartDate: "2026-08-17",
+    positionTitle: "OJT Intern",
+    programId: base.programId,
+    requiredHoursSnapshot: 300,
+    sectionId: base.sectionId,
+    slug: input.slug,
+    source: "internal",
+    status: input.status,
+    studentId: input.student.id,
   });
 
 describe("placements through the placements facade", () => {
@@ -291,29 +279,25 @@ describe("placements through the placements facade", () => {
 
       const actor = actorFor(base, adviser, "adviser");
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: adviser.id,
-          assignedById: BigInt(base.actor.userId),
-          programId: base.programId,
-          slug: "assigned-adviser-assignment",
-          status: "active",
-          termId: base.termId,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: adviser.id,
+        assignedById: BigInt(base.actor.userId),
+        programId: base.programId,
+        slug: "assigned-adviser-assignment",
+        status: "active",
+        termId: base.termId,
       });
 
-      const farCompany = await db.company.create({
-        data: {
-          address: "Makati",
-          contactEmail: "hr@far.test",
-          contactPhone: "02-123-4567",
-          industry: "Software",
-          institutionId: base.institutionId,
-          registeredName: "Far Future Co",
-          slug: "far-future",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const farCompany = await db.orm.public.Company.create({
+        address: "Makati",
+        contactEmail: "hr@far.test",
+        contactPhone: "02-123-4567",
+        industry: "Software",
+        institutionId: base.institutionId,
+        registeredName: "Far Future Co",
+        slug: "far-future",
+        source: "employer_registered",
+        status: "verified",
       });
 
       const endingStudent = await makeStudent(db, base, {
@@ -336,7 +320,7 @@ describe("placements through the placements facade", () => {
 
       await makePlacement(db, base, {
         adviserId: adviser.id,
-        officialCompletionDate: new Date(now.getTime() + 5 * dayMs),
+        officialCompletionDate: new Date(now.getTime() + 5 * dayMs).toISOString().slice(0, 10),
         slug: "placement-ending-soon",
         status: "active",
         student: endingStudent,
@@ -345,7 +329,7 @@ describe("placements through the placements facade", () => {
       await makePlacement(db, base, {
         adviserId: adviser.id,
         companyId: farCompany.id,
-        officialCompletionDate: new Date(now.getTime() + 90 * dayMs),
+        officialCompletionDate: new Date(now.getTime() + 90 * dayMs).toISOString().slice(0, 10),
         slug: "placement-far-future",
         status: "active",
         student: farStudent,
@@ -353,7 +337,7 @@ describe("placements through the placements facade", () => {
 
       await makePlacement(db, base, {
         adviserId: adviser.id,
-        officialCompletionDate: new Date(now.getTime() + 2 * dayMs),
+        officialCompletionDate: new Date(now.getTime() + 2 * dayMs).toISOString().slice(0, 10),
         slug: "placement-completed-soon",
         status: "completed",
         student: doneStudent,
@@ -417,41 +401,35 @@ describe("placements through the placements facade", () => {
         role: "company_representative",
       });
 
-      const file = await db.file.create({
-        data: {
-          slug: "proof-private",
-          storageKey: "proof-private",
-          originalFilename: "proof.pdf",
-          mimeType: "application/pdf",
-          sizeBytes: 20n,
-          uploadedById: student.id,
-        },
+      const file = await db.orm.public.File.create({
+        slug: "proof-private",
+        storageKey: "proof-private",
+        originalFilename: "proof.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 20n,
+        uploadedById: student.id,
       });
 
-      const request = await db.externalPlacementRequest.create({
-        data: {
-          slug: "private-proposal",
-          studentId: student.id,
-          companyId: base.companyId,
-          proofOfAcceptanceFileId: file.id,
-          positionTitle: "Designer",
-          status: "confirmed",
-          companyReviewStatus: "approved",
-        },
+      const request = await db.orm.public.ExternalPlacementRequest.create({
+        slug: "private-proposal",
+        studentId: student.id,
+        companyId: base.companyId,
+        proofOfAcceptanceFileId: file.id,
+        positionTitle: "Designer",
+        status: "confirmed",
+        companyReviewStatus: "approved",
       });
 
-      const placement = await db.placement.create({
-        data: {
-          companyId: base.companyId,
-          externalRequestId: request.id,
-          source: "external",
-          studentId: student.id,
-          programId: base.programId,
-          slug: "private-placement",
-          positionTitle: "Designer",
-          requiredHoursSnapshot: 300,
-          status: "active",
-        },
+      const placement = await db.orm.public.Placement.create({
+        companyId: base.companyId,
+        externalRequestId: request.id,
+        source: "external",
+        studentId: student.id,
+        programId: base.programId,
+        slug: "private-placement",
+        positionTitle: "Designer",
+        requiredHoursSnapshot: 300,
+        status: "active",
       });
 
       const actor = {
@@ -486,9 +464,8 @@ describe("placements through the placements facade", () => {
       };
 
       const beforeClaim = await read();
-      await db.company.update({
-        where: { id: base.companyId },
-        data: { employerUserId: rep.id },
+      await db.orm.public.Company.where({ id: base.companyId }).updateFirst({
+        employerUserId: rep.id,
       });
       const afterClaim = await read();
       const claimedList = await run(listCompanyPlacements({ actor }));
@@ -500,9 +477,8 @@ describe("placements through the placements facade", () => {
         role: "company_representative",
       });
 
-      await db.company.update({
-        where: { id: base.companyId },
-        data: { employerUserId: successor.id },
+      await db.orm.public.Company.where({ id: base.companyId }).updateFirst({
+        employerUserId: successor.id,
       });
 
       const replacement = {
@@ -580,7 +556,7 @@ describe("placements through the placements facade", () => {
       });
 
       const ending = await makePlacement(db, base, {
-        officialCompletionDate: new Date(now.getTime() + 5 * dayMs),
+        officialCompletionDate: new Date(now.getTime() + 5 * dayMs).toISOString().slice(0, 10),
         slug: "placement-ending-soon",
         status: "active",
         student: endingStudent,
@@ -951,76 +927,66 @@ describe("home jobs through the applications and notifications facades", () => {
         studentCode: "20260052",
       });
 
-      const posting = await db.posting.create({
-        data: {
-          availableSlots: 2,
-          companyId: base.companyId,
-          createdById: employer.id,
-          deadline: new Date("2026-12-31"),
-          description: "OJT developer training",
-          location: "Cebu City",
-          positionTitle: "OJT Developer",
-          slug: "posting-1",
-          status: "published",
-          workArrangement: "onsite",
-        },
+      const posting = await db.orm.public.Posting.create({
+        availableSlots: 2,
+        companyId: base.companyId,
+        createdById: employer.id,
+        deadline: "2026-12-31",
+        description: "OJT developer training",
+        location: "Cebu City",
+        positionTitle: "OJT Developer",
+        slug: "posting-1",
+        status: "published",
+        workArrangement: "onsite",
       });
 
-      const dueApplication = await db.application.create({
-        data: {
-          enrollmentId: dueStudent.enrollmentId,
-          postingId: posting.id,
-          slug: "application-due",
-          status: "offered",
-          studentId: dueStudent.id,
-        },
+      const dueApplication = await db.orm.public.Application.create({
+        enrollmentId: dueStudent.enrollmentId,
+        postingId: posting.id,
+        slug: "application-due",
+        status: "offered",
+        studentId: dueStudent.id,
       });
 
-      const openApplication = await db.application.create({
-        data: {
-          enrollmentId: openStudent.enrollmentId,
-          postingId: posting.id,
-          slug: "application-open",
-          status: "offered",
-          studentId: openStudent.id,
-        },
+      const openApplication = await db.orm.public.Application.create({
+        enrollmentId: openStudent.enrollmentId,
+        postingId: posting.id,
+        slug: "application-open",
+        status: "offered",
+        studentId: openStudent.id,
       });
 
-      const dueOffer = await db.offer.create({
-        data: {
-          applicationId: dueApplication.id,
-          expiresAt: new Date("2026-01-01T00:00:00.000Z"),
-          offeredById: employer.id,
-          slug: "offer-due",
-          status: "pending",
-        },
+      const dueOffer = await db.orm.public.Offer.create({
+        applicationId: dueApplication.id,
+        expiresAt: new Date("2026-01-01T00:00:00.000Z"),
+        offeredById: employer.id,
+        slug: "offer-due",
+        status: "pending",
       });
 
-      const openOffer = await db.offer.create({
-        data: {
-          applicationId: openApplication.id,
-          expiresAt: new Date("2027-01-01T00:00:00.000Z"),
-          offeredById: employer.id,
-          slug: "offer-open",
-          status: "pending",
-        },
+      const openOffer = await db.orm.public.Offer.create({
+        applicationId: openApplication.id,
+        expiresAt: new Date("2027-01-01T00:00:00.000Z"),
+        offeredById: employer.id,
+        slug: "offer-open",
+        status: "pending",
       });
 
       const result = await run(
         expireOffers({ actor: base.actor, now: "2026-06-01T00:00:00.000Z" })
       );
 
-      const storedDue = await db.offer.findUniqueOrThrow({
-        where: { slug: dueOffer.slug },
-      });
+      const storedDue = await db.orm.public.Offer.where({
+        slug: dueOffer.slug,
+      }).firstOrThrow();
 
-      const storedApplication = await db.application.findUniqueOrThrow({
-        where: { slug: dueApplication.slug },
-      });
+      const storedApplication = await db.orm.public.Application.where({
+        slug: dueApplication.slug,
+      }).firstOrThrow();
 
-      const storedOpen = await db.offer.findUniqueOrThrow({
-        where: { slug: openOffer.slug },
-      });
+      const storedOpen = await db.orm.public.Offer.where({
+        slug: openOffer.slug,
+      }).firstOrThrow();
 
       expect({
         applicationStatus: storedApplication.status,
@@ -1055,31 +1021,27 @@ describe("home jobs through the applications and notifications facades", () => {
         studentCode: "20260061",
       });
 
-      const notification = await db.notification.create({
-        data: {
-          body: "Queued body text",
-          notificationType: "deadline",
-          recipientId: student.id,
-          slug: "notice-queued-1",
-          title: "Queued subject",
-        },
+      const notification = await db.orm.public.Notification.create({
+        body: "Queued body text",
+        notificationType: "deadline",
+        recipientId: student.id,
+        slug: "notice-queued-1",
+        title: "Queued subject",
       });
 
-      await db.job.create({
-        data: {
-          attempts: 0,
-          idempotencyKey: "notification:notice-queued-1",
-          jobType: "email_notification",
-          payload: {
-            recipientEmail: "student-61@test.local",
-            template: "admin_data_request",
-            variables: {},
-          },
-          status: "pending",
-          subjectId: notification.id,
-          subjectSlug: notification.slug,
-          subjectType: "notification",
+      await db.orm.public.Job.create({
+        attempts: 0,
+        idempotencyKey: "notification:notice-queued-1",
+        jobType: "email_notification",
+        payload: {
+          recipientEmail: "student-61@test.local",
+          template: "admin_data_request",
+          variables: {},
         },
+        status: "pending",
+        subjectId: notification.id,
+        subjectSlug: notification.slug,
+        subjectType: "notification",
       });
 
       const sentMessages: { subject: string; text: string; to: string }[] = [];
@@ -1104,9 +1066,9 @@ describe("home jobs through the applications and notifications facades", () => {
 
       const row = sent.find((notice) => notice.id === "notice-queued-1");
 
-      const job = await db.job.findFirstOrThrow({
-        where: { subjectId: notification.id },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectId: notification.id,
+      }).firstOrThrow();
 
       expect({
         job: {
@@ -1162,14 +1124,12 @@ describe("reports through the reporting facade", () => {
         studentCode: "20260088",
       });
 
-      await db.privacyRequest.create({
-        data: {
-          description: "Legacy privacy intake",
-          requestType: "access",
-          requesterId: student.id,
-          slug: "legacy-privacy-home",
-          status: "pending",
-        },
+      await db.orm.public.PrivacyRequest.create({
+        description: "Legacy privacy intake",
+        requestType: "access",
+        requesterId: student.id,
+        slug: "legacy-privacy-home",
+        status: "pending",
       });
 
       const home = await run(
@@ -1208,9 +1168,8 @@ describe("reports through the reporting facade", () => {
         email: "pending@test.local",
       });
 
-      await db.user.update({
-        where: { id: user.id },
-        data: { status: "pending_activation" },
+      await db.orm.public.User.where({ id: user.id }).updateFirst({
+        status: "pending_activation",
       });
 
       const activation = {
@@ -1219,20 +1178,19 @@ describe("reports through the reporting facade", () => {
         subjectId: user.id,
       };
 
-      await db.job.create({ data: { ...activation, status: "failed" } });
-      await db.systemSetting.create({
-        data: { settingKey: "health.open_incidents", settingValue: ["backup"] },
+      await db.orm.public.Job.create({ ...activation, status: "failed" });
+      await db.orm.public.SystemSetting.create({
+        settingKey: "health.open_incidents",
+        settingValue: ["backup"],
       });
-      await db.accountCorrectionRequest.create({
-        data: {
-          proposedChanges: { givenName: "Ana" },
-          reason: "Name correction",
-          recordVersion: 1,
-          requesterId: adviser.id,
-          reviewerId: base.adminId,
-          slug: "queue-correction",
-          targetUserId: adviser.id,
-        },
+      await db.orm.public.AccountCorrectionRequest.create({
+        proposedChanges: { givenName: "Ana" },
+        reason: "Name correction",
+        recordVersion: 1,
+        requesterId: adviser.id,
+        reviewerId: base.adminId,
+        slug: "queue-correction",
+        targetUserId: adviser.id,
       });
 
       const home = async () =>
@@ -1276,18 +1234,16 @@ describe("reports through the reporting facade", () => {
           expect.objectContaining({ href: "/admin/system-health", value: 1 }),
         ])
       );
-      await db.adviserAssignment.create({
-        data: {
-          slug: "new-coverage",
-          programId: base.programId,
-          termId: base.termId,
-          assignedById: base.adminId,
-          adviserId: adviser.id,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        slug: "new-coverage",
+        programId: base.programId,
+        termId: base.termId,
+        assignedById: base.adminId,
+        adviserId: adviser.id,
       });
-      await db.job.create({ data: { ...activation, status: "pending" } });
-      await db.systemSetting.deleteMany();
-      await db.accountCorrectionRequest.deleteMany();
+      await db.orm.public.Job.create({ ...activation, status: "pending" });
+      await db.orm.public.SystemSetting.where(all()).deleteAll();
+      await db.orm.public.AccountCorrectionRequest.where(all()).deleteAll();
       const refreshed = await home();
       expect(refreshed.cards.filter((card) => card.value > 0)).toStrictEqual(
         []
@@ -1323,21 +1279,18 @@ describe("reports through the reporting facade", () => {
         status: "active",
       });
 
-      const moved = await db.section.create({
-        data: {
-          generatedName: "BSIT 3-B",
-          programId: base.programId,
-          sectionIdentifier: "B",
-          slug: "bsit-3b",
-          termId: base.termId,
-          yearLevel: 3,
-        },
+      const moved = await db.orm.public.Section.create({
+        generatedName: "BSIT 3-B",
+        programId: base.programId,
+        sectionIdentifier: "B",
+        slug: "bsit-3b",
+        termId: base.termId,
+        yearLevel: 3,
       });
 
-      await db.enrollment.update({
-        where: { id: student.enrollmentId },
-        data: { sectionId: moved.id },
-      });
+      await db.orm.public.Enrollment.where({
+        id: student.enrollmentId,
+      }).updateFirst({ sectionId: moved.id });
 
       await makePlacement(db, base, {
         student,
@@ -1351,9 +1304,9 @@ describe("reports through the reporting facade", () => {
         status: "active",
       });
 
-      await db.placement.update({
-        where: { id: external.id },
-        data: { source: "external", officialStartDate: null },
+      await db.orm.public.Placement.where({ id: external.id }).updateFirst({
+        source: "external",
+        officialStartDate: null,
       });
       const now = new Date();
       const home = (actor: Actor) => readAdminHome({ actor, now });
@@ -1364,9 +1317,9 @@ describe("reports through the reporting facade", () => {
         deployed: 1,
         completed: 0,
       });
-      await db.placement.update({
-        where: { id: first.id },
-        data: { status: "completed", completedAt: new Date() },
+      await db.orm.public.Placement.where({ id: first.id }).updateFirst({
+        status: "completed",
+        completedAt: new Date(),
       });
       const after = await run(home(base.actor));
       expect(after.cohort).toStrictEqual({

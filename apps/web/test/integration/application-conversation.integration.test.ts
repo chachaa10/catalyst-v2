@@ -63,17 +63,15 @@ const seedConversationWorld = async (db: Database) => {
     slug: string,
     role: "company_representative" | "student"
   ) =>
-    await db.user.create({
-      data: {
-        email: `${slug}@conversation.test`,
-        givenName: "Test",
-        institutionId: institution,
-        name: slug,
-        role,
-        slug,
-        status: "active",
-        surname: "User",
-      },
+    await db.orm.public.User.create({
+      email: `${slug}@conversation.test`,
+      givenName: "Test",
+      institutionId: institution,
+      name: slug,
+      role,
+      slug,
+      status: "active",
+      surname: "User",
     });
 
   const student = await makeUser("conversation-student", "student");
@@ -94,155 +92,133 @@ const seedConversationWorld = async (db: Database) => {
     "company_representative"
   );
 
-  const resumeFile = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "resume.pdf",
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: "conversation-resume",
-      storageKey: `files/2026/06/${randomUUID()}`,
-      uploadedById: student.id,
-    },
+  const resumeFile = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "resume.pdf",
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: "conversation-resume",
+    storageKey: `files/2026/06/${randomUUID()}`,
+    uploadedById: student.id,
   });
 
-  await db.studentProfile.createMany({
-    data: [
+  await db.orm.public.StudentProfile.createAll([
+    {
+      resumeFileId: resumeFile.id,
+      studentId: "20263001",
+      userId: student.id,
+    },
+    { studentId: "20263002", userId: otherStudent.id },
+  ]);
+
+  const company = await db.orm.public.Company.create({
+    address: "Manila",
+    contactEmail: representative.email,
+    contactPhone: "02-8123-4567",
+    employerUserId: representative.id,
+    industry: "Technology",
+    institutionId: institution,
+    registeredName: "Conversation Test Company",
+    slug: "conversation-test-company",
+    source: "employer_registered",
+    status: "verified",
+  });
+
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: company.id,
+    email: representative.email,
+    fullName: representative.name,
+    isAuthorizedRepresentative: true,
+    slug: "conversation-representative-member",
+    status: "active",
+    userId: representative.id,
+  });
+
+  const otherCompany = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: otherRepresentative.email,
+    contactPhone: "02-8123-9999",
+    employerUserId: otherRepresentative.id,
+    industry: "Finance",
+    institutionId: institution,
+    registeredName: "Other Conversation Company",
+    slug: "other-conversation-company",
+    source: "employer_registered",
+    status: "verified",
+  });
+
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: otherCompany.id,
+    email: otherRepresentative.email,
+    fullName: otherRepresentative.name,
+    isAuthorizedRepresentative: true,
+    slug: "conversation-other-representative-member",
+    status: "active",
+    userId: otherRepresentative.id,
+  });
+
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1-conversation",
+    endDate: addDays(now, 180),
+    institutionId: institution,
+    name: "2026-2027 Conversation Term",
+    semester: "first",
+    slug: "conversation-term",
+    startDate: addDays(now, -30),
+    status: "active",
+  });
+
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "conversation-bsit",
+    totalYearLevels: 4,
+  });
+
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "conversation-bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
+  });
+
+  await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "conversation-enrollment",
+    status: "enrolled",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
+  });
+
+  const posting = await db.orm.public.Posting.create({
+    allowReapply: true,
+    applicationRequirements: [
       {
-        resumeFileId: resumeFile.id,
-        studentId: "20263001",
-        userId: student.id,
+        instructions: "Upload a short portfolio PDF.",
+        key: "portfolio",
+        label: "Portfolio",
       },
-      { studentId: "20263002", userId: otherStudent.id },
     ],
-  });
-
-  const company = await db.company.create({
-    data: {
-      address: "Manila",
-      contactEmail: representative.email,
-      contactPhone: "02-8123-4567",
-      employerUserId: representative.id,
-      industry: "Technology",
-      institutionId: institution,
-      registeredName: "Conversation Test Company",
-      slug: "conversation-test-company",
-      source: "employer_registered",
-      status: "verified",
-    },
-  });
-
-  await db.companyRepresentative.create({
-    data: {
-      companyId: company.id,
-      email: representative.email,
-      fullName: representative.name,
-      isAuthorizedRepresentative: true,
-      slug: "conversation-representative-member",
-      status: "active",
-      userId: representative.id,
-    },
-  });
-
-  const otherCompany = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: otherRepresentative.email,
-      contactPhone: "02-8123-9999",
-      employerUserId: otherRepresentative.id,
-      industry: "Finance",
-      institutionId: institution,
-      registeredName: "Other Conversation Company",
-      slug: "other-conversation-company",
-      source: "employer_registered",
-      status: "verified",
-    },
-  });
-
-  await db.companyRepresentative.create({
-    data: {
-      companyId: otherCompany.id,
-      email: otherRepresentative.email,
-      fullName: otherRepresentative.name,
-      isAuthorizedRepresentative: true,
-      slug: "conversation-other-representative-member",
-      status: "active",
-      userId: otherRepresentative.id,
-    },
-  });
-
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1-conversation",
-      endDate: addDays(now, 180),
-      institutionId: institution,
-      name: "2026-2027 Conversation Term",
-      semester: "first",
-      slug: "conversation-term",
-      startDate: addDays(now, -30),
-      status: "active",
-    },
-  });
-
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "conversation-bsit",
-      totalYearLevels: 4,
-    },
-  });
-
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "conversation-bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
-  });
-
-  await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "conversation-enrollment",
-      status: "enrolled",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
-  });
-
-  const posting = await db.posting.create({
-    data: {
-      allowReapply: true,
-      applicationRequirements: [
-        {
-          instructions: "Upload a short portfolio PDF.",
-          key: "portfolio",
-          label: "Portfolio",
-        },
-      ],
-      availableSlots: 4,
-      companyId: company.id,
-      createdById: representative.id,
-      deadline: addDays(now, 400),
-      description: "Build and test software applications with the team.",
-      eligibleAllPrograms: true,
-      location: "Manila",
-      positionTitle: "OJT Developer",
-      publishedAt: now,
-      slug: "conversation-posting",
-      status: "published",
-      workArrangement: "onsite",
-    },
+    availableSlots: 4,
+    companyId: company.id,
+    createdById: representative.id,
+    deadline: addDays(now, 400),
+    description: "Build and test software applications with the team.",
+    eligibleAllPrograms: true,
+    location: "Manila",
+    positionTitle: "OJT Developer",
+    publishedAt: now,
+    slug: "conversation-posting",
+    status: "published",
+    workArrangement: "onsite",
   });
 
   const createApplication = async (
@@ -262,62 +238,52 @@ const seedConversationWorld = async (db: Database) => {
       studentId?: bigint;
     } = {}
   ) =>
-    await db.application.create({
-      data: {
-        acknowledgmentText: "I agree to share my application.",
-        acknowledgmentVersion: "1",
-        acknowledgedAt: now,
-        appliedAt: now,
-        documentsSnapshot: {
-          entries: [
-            {
-              documentId: resumeFile.slug,
-              fileName: resumeFile.originalFilename,
-              key: "resume",
-              kind: "resume",
-              label: "Resume",
-              requirementKey: null,
-              uploadedAt: now.toISOString(),
-            },
-          ],
-        },
-        postingId: posting.id,
-        resumeFileId: resumeFile.id,
-        slug,
-        status: input.status ?? "submitted",
-        studentId: input.studentId ?? student.id,
+    await db.orm.public.Application.create({
+      acknowledgmentText: "I agree to share my application.",
+      acknowledgmentVersion: "1",
+      acknowledgedAt: now,
+      appliedAt: now,
+      documentsSnapshot: {
+        entries: [
+          {
+            documentId: resumeFile.slug,
+            fileName: resumeFile.originalFilename,
+            key: "resume",
+            kind: "resume",
+            label: "Resume",
+            requirementKey: null,
+            uploadedAt: now.toISOString(),
+          },
+        ],
       },
+      postingId: posting.id,
+      resumeFileId: resumeFile.id,
+      slug,
+      status: input.status ?? "submitted",
+      studentId: input.studentId ?? student.id,
     });
 
   const replaceRepresentative = async () => {
-    await db.company.update({
-      data: {
-        employerUserId: incomingRepresentative.id,
-        vacantAt: null,
-      },
-      where: { id: company.id },
+    await db.orm.public.Company.where({ id: company.id }).updateFirst({
+      employerUserId: incomingRepresentative.id,
+      vacantAt: null,
     });
-    await db.companyRepresentative.updateMany({
-      data: {
-        isAuthorizedRepresentative: false,
-        status: "replaced",
-        validTo: now,
-      },
-      where: {
-        companyId: company.id,
-        userId: representative.id,
-      },
+    await db.orm.public.CompanyRepresentative.where({
+      companyId: company.id,
+      userId: representative.id,
+    }).updateAndCount({
+      isAuthorizedRepresentative: false,
+      status: "replaced",
+      validTo: now,
     });
-    await db.companyRepresentative.create({
-      data: {
-        companyId: company.id,
-        email: incomingRepresentative.email,
-        fullName: incomingRepresentative.name,
-        isAuthorizedRepresentative: true,
-        slug: "conversation-incoming-representative-member",
-        status: "active",
-        userId: incomingRepresentative.id,
-      },
+    await db.orm.public.CompanyRepresentative.create({
+      companyId: company.id,
+      email: incomingRepresentative.email,
+      fullName: incomingRepresentative.name,
+      isAuthorizedRepresentative: true,
+      slug: "conversation-incoming-representative-member",
+      status: "active",
+      userId: incomingRepresentative.id,
     });
   };
 
@@ -460,12 +426,10 @@ describe("application conversations", () => {
         world.now
       );
 
-      const threads = await db.communicationThread.findMany({
-        where: {
-          subjectId: application.id,
-          subjectType: "internship_application",
-        },
-      });
+      const threads = await db.orm.public.CommunicationThread.where({
+        subjectId: application.id,
+        subjectType: "internship_application",
+      }).all();
 
       expect(threads).toHaveLength(1);
 
@@ -575,9 +539,8 @@ describe("application conversations", () => {
         world.now
       );
 
-      await db.application.update({
-        data: { status: "rejected" },
-        where: { id: first.id },
+      await db.orm.public.Application.where({ id: first.id }).updateFirst({
+        status: "rejected",
       });
 
       const second = await world.createApplication("conversation-attempt-two");
@@ -589,12 +552,11 @@ describe("application conversations", () => {
         world.now
       );
 
-      const threads = await db.communicationThread.findMany({
-        where: {
-          subjectId: { in: [first.id, second.id] },
-          subjectType: "internship_application",
-        },
-      });
+      const threads = await db.orm.public.CommunicationThread.where((x) =>
+        x.subjectId.in([first.id, second.id])
+      )
+        .where({ subjectType: "internship_application" })
+        .all();
 
       expect({
         different: firstSlug !== secondSlug,
@@ -750,12 +712,11 @@ describe("application conversations", () => {
         })
       );
 
-      const oldParticipant = await db.threadParticipant.findFirst({
-        where: {
-          thread: { slug: threadSlug },
-          userId: world.representative.id,
-        },
-      });
+      const oldParticipant = await db.orm.public.ThreadParticipant.where((x) =>
+        x.thread.some((r) => r.slug.eq(threadSlug))
+      )
+        .where({ userId: world.representative.id })
+        .first();
 
       expect({
         oldParticipant: oldParticipant !== null,
@@ -773,9 +734,9 @@ describe("application conversations", () => {
         incomingParticipantListed: true,
       });
 
-      await db.company.update({
-        data: { employerUserId: null, vacantAt: world.now },
-        where: { id: world.company.id },
+      await db.orm.public.Company.where({ id: world.company.id }).updateFirst({
+        employerUserId: null,
+        vacantAt: world.now,
       });
 
       const vacancyRepresentativeRead = await run(
@@ -847,10 +808,9 @@ describe("application conversations", () => {
       const statuses = ["rejected", "withdrawn", "closed", "expired"] as const;
 
       const summaryResult = async (status: (typeof statuses)[number]) => {
-        await db.application.update({
-          data: { status },
-          where: { id: application.id },
-        });
+        await db.orm.public.Application.where({
+          id: application.id,
+        }).updateFirst({ status });
 
         const representativeRead = await run(
           outcomeOf(
@@ -944,13 +904,11 @@ describe("application conversations", () => {
         }))
       );
 
-      await db.application.update({
-        data: { status: "submitted" },
-        where: { id: application.id },
-      });
-      await db.posting.update({
-        data: { takedownStatus: "taken_down" },
-        where: { id: world.posting.id },
+      await db.orm.public.Application.where({ id: application.id }).updateFirst(
+        { status: "submitted" }
+      );
+      await db.orm.public.Posting.where({ id: world.posting.id }).updateFirst({
+        takedownStatus: "taken_down",
       });
 
       const takedownRepresentative = await run(
@@ -1042,9 +1000,9 @@ describe("application conversations", () => {
         )
       );
 
-      const fileRow = await db.file.findUniqueOrThrow({
-        where: { slug: attachment.id },
-      });
+      const fileRow = await db.orm.public.File.where({
+        slug: attachment.id,
+      }).firstOrThrow();
 
       const representativeStoredFile = await run(
         checkStoredFileAccess({
@@ -1074,9 +1032,8 @@ describe("application conversations", () => {
         wrongRepresentativeStoredFile: false,
       });
 
-      await db.file.update({
-        data: { scanStatus: "infected" },
-        where: { id: fileRow.id },
+      await db.orm.public.File.where({ id: fileRow.id }).updateFirst({
+        scanStatus: "infected",
       });
 
       const infectedAttachment = await run(
@@ -1153,9 +1110,9 @@ describe("application conversations", () => {
         listStudentDocuments({ actor: world.studentActor })
       );
 
-      const storedApplication = await db.application.findUniqueOrThrow({
-        where: { id: application.id },
-      });
+      const storedApplication = await db.orm.public.Application.where({
+        id: application.id,
+      }).firstOrThrow();
 
       const portfolioBefore = beforePreview.documents.find(
         (document) => document.requirement.key === "portfolio"
@@ -1236,20 +1193,21 @@ describe("application conversations", () => {
         })
       );
 
-      const representativeNotices = await db.notification.findMany({
-        where: { recipientId: world.representative.id },
-      });
+      const representativeNotices = await db.orm.public.Notification.where({
+        recipientId: world.representative.id,
+      }).all();
 
-      const studentNotices = await db.notification.findMany({
-        where: { recipientId: world.student.id },
-      });
+      const studentNotices = await db.orm.public.Notification.where({
+        recipientId: world.student.id,
+      }).all();
 
-      const representativeJobs = await db.job.findMany({
-        where: {
-          subjectType: "notification",
-          subjectId: { in: representativeNotices.map((notice) => notice.id) },
-        },
-      });
+      const representativeJobs = await db.orm.public.Job.where({
+        subjectType: "notification",
+      })
+        .where((x) =>
+          x.subjectId.in(representativeNotices.map((notice) => notice.id))
+        )
+        .all();
 
       const [notice] = representativeNotices;
 
@@ -1290,9 +1248,9 @@ describe("application conversations", () => {
         })
       );
 
-      const studentNotice = await db.notification.findFirstOrThrow({
-        where: { recipientId: world.student.id },
-      });
+      const studentNotice = await db.orm.public.Notification.where({
+        recipientId: world.student.id,
+      }).firstOrThrow();
 
       expect({
         title: studentNotice.title,
@@ -1334,11 +1292,9 @@ describe("application conversations", () => {
           world.now
         );
 
-        await db.systemSetting.create({
-          data: {
-            settingKey: "notifications.message_email_enabled",
-            settingValue: false,
-          },
+        await db.orm.public.SystemSetting.create({
+          settingKey: "notifications.message_email_enabled",
+          settingValue: false,
         });
 
         await run(
@@ -1352,23 +1308,20 @@ describe("application conversations", () => {
           })
         );
 
-        const firstNotice = await db.notification.findFirstOrThrow({
-          where: { recipientId: world.representative.id },
-        });
+        const firstNotice = await db.orm.public.Notification.where({
+          recipientId: world.representative.id,
+        }).firstOrThrow();
 
-        const firstJobs = await db.job.findMany({
-          where: {
-            subjectId: firstNotice.id,
-            subjectType: "notification",
-          },
-        });
+        const firstJobs = await db.orm.public.Job.where({
+          subjectId: firstNotice.id,
+          subjectType: "notification",
+        }).all();
 
         expect(firstJobs).toHaveLength(0);
 
-        await db.systemSetting.update({
-          data: { settingValue: true },
-          where: { settingKey: "notifications.message_email_enabled" },
-        });
+        await db.orm.public.SystemSetting.where({
+          settingKey: "notifications.message_email_enabled",
+        }).updateFirst({ settingValue: true });
 
         await run(
           sendInboxMessage({
@@ -1384,21 +1337,19 @@ describe("application conversations", () => {
         await world.replaceRepresentative();
         await run(relayDueNotices({ now: new Date(Date.now() + 60_000) }));
 
-        const latestNotice = await db.notification.findFirstOrThrow({
-          orderBy: { id: "desc" },
-          where: {
-            recipientId: world.representative.id,
-            subjectSlug: application.slug,
-          },
-        });
+        const latestNotice = await db.orm.public.Notification.where({
+          recipientId: world.representative.id,
+          subjectSlug: application.slug,
+        })
+          .orderBy((x) => x.id.desc())
+          .firstOrThrow();
 
-        const staleJob = await db.job.findFirstOrThrow({
-          orderBy: { id: "desc" },
-          where: {
-            subjectId: latestNotice.id,
-            subjectType: "notification",
-          },
-        });
+        const staleJob = await db.orm.public.Job.where({
+          subjectId: latestNotice.id,
+          subjectType: "notification",
+        })
+          .orderBy((x) => x.id.desc())
+          .firstOrThrow();
 
         expect({
           outgoingEmailSent: sentEmails.includes(world.representative.email),

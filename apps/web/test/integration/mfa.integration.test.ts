@@ -4,6 +4,7 @@ import {
   mfaEnrollmentToken,
 } from "@catalyst-v2/auth";
 import type { Database } from "@catalyst-v2/db";
+import { all } from "../orm-client";
 import type { APIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { Result, Schema } from "effect";
@@ -55,33 +56,29 @@ const seedCredentialUser = async (
       | "student";
   }
 ) => {
-  const institution = await db.institution.upsert({
+  const institution = await db.orm.public.Institution.upsert({
     create: { name: "MFA Test School", slug: "mfa-test" },
     update: {},
-    where: { slug: "mfa-test" },
+    conflictOn: ["slug"],
   });
 
-  const user = await db.user.create({
-    data: {
-      email: input.email,
-      emailVerified: true,
-      givenName: "MFA",
-      institutionId: institution.id,
-      name: input.name,
-      role: input.role,
-      slug: `mfa-${input.role}`,
-      status: "active",
-      surname: "Test",
-    },
+  const user = await db.orm.public.User.create({
+    email: input.email,
+    emailVerified: true,
+    givenName: "MFA",
+    institutionId: institution.id,
+    name: input.name,
+    role: input.role,
+    slug: `mfa-${input.role}`,
+    status: "active",
+    surname: "Test",
   });
 
-  await db.account.create({
-    data: {
-      accountId: String(user.id),
-      password: await hashPassword(input.password),
-      providerId: "credential",
-      userId: user.id,
-    },
+  await db.orm.public.Account.create({
+    accountId: String(user.id),
+    password: await hashPassword(input.password),
+    providerId: "credential",
+    userId: user.id,
   });
 
   return user;
@@ -141,7 +138,7 @@ const expectTokenPresent = (token: string) => {
 };
 
 const expectStoredTwoFactorEnabled = async (db: Database, email: string) => {
-  const stored = await db.user.findUniqueOrThrow({ where: { email } });
+  const stored = await db.orm.public.User.where(all()).firstOrThrow();
 
   expect(stored.twoFactorEnabled).toBeTruthy();
 };
@@ -348,9 +345,9 @@ describe("mandatory multi-factor authentication", () => {
           })
           .catch(errorCodeOf);
 
-        const stored = await db.user.findUniqueOrThrow({
-          where: { email: credentials.email },
-        });
+        const stored = await db.orm.public.User.where({
+          email: credentials.email,
+        }).firstOrThrow();
 
         expect({
           activeSessionCookie,
@@ -524,12 +521,10 @@ describe("mandatory multi-factor authentication", () => {
 
       const setupToken = "b".repeat(64);
 
-      await db.verification.create({
-        data: {
-          expiresAt: new Date(Date.now() + 10 * 60 * 1000),
-          identifier: `catalyst-mfa-setup:${setupToken}`,
-          value: "encrypted-setup-payload",
-        },
+      await db.orm.public.Verification.create({
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+        identifier: `catalyst-mfa-setup:${setupToken}`,
+        value: "encrypted-setup-payload",
       });
 
       await expectResolvedWith(
@@ -539,20 +534,22 @@ describe("mandatory multi-factor authentication", () => {
         }
       );
 
-      await db.verification.deleteMany({
-        where: { identifier: `catalyst-mfa-setup:${setupToken}` },
-      });
+      await db.orm.public.Verification.where({
+        identifier: `catalyst-mfa-setup:${setupToken}`,
+      }).deleteAll();
 
       await expectResolvedNull(
         auth.api.getSession({ headers: pendingSession })
       );
 
-      const stored = await db.user.findUniqueOrThrow({
-        where: { email: account.admin.email },
-      });
+      const stored = await db.orm.public.User.where({
+        email: account.admin.email,
+      }).firstOrThrow();
 
       await expect(
-        db.session.count({ where: { userId: stored.id } })
+        db.orm.public.Session.where({ userId: stored.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total)
       ).resolves.toBe(0);
       expect(stored.twoFactorEnabled).toBeFalsy();
 
@@ -660,13 +657,12 @@ describe("mandatory multi-factor authentication", () => {
         user: { email: credentials.email },
       });
 
-      const user = await db.user.findUniqueOrThrow({
-        where: { email: credentials.email },
-      });
+      const user = await db.orm.public.User.where({
+        email: credentials.email,
+      }).firstOrThrow();
 
-      await db.session.updateMany({
-        data: { createdAt: new Date(Date.now() - 20 * 60 * 1000) },
-        where: { userId: user.id },
+      await db.orm.public.Session.where({ userId: user.id }).updateAndCount({
+        createdAt: new Date(Date.now() - 20 * 60 * 1000),
       });
 
       await expectRejectedWith(auth.api.listSessions({ headers: first }), {
@@ -814,14 +810,13 @@ describe("mandatory multi-factor authentication", () => {
 
       expectTokenPresent(firstSessionToken);
 
-      const adminUser = await db.user.findUniqueOrThrow({
-        where: { email: account.admin.email },
-      });
+      const adminUser = await db.orm.public.User.where({
+        email: account.admin.email,
+      }).firstOrThrow();
 
-      await db.session.updateMany({
-        data: { createdAt: new Date(Date.now() - 20 * 60 * 1000) },
-        where: { userId: adminUser.id },
-      });
+      await db.orm.public.Session.where({
+        userId: adminUser.id,
+      }).updateAndCount({ createdAt: new Date(Date.now() - 20 * 60 * 1000) });
 
       await expectRejectedWith(
         auth.api.listSessions({ headers: secondSessionHeaders }),

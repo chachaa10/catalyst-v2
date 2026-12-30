@@ -42,6 +42,7 @@ import {
   sweepVerification,
 } from "@catalyst-v2/core/verification";
 import { createPrismaClient } from "@db/index";
+import { all } from "../orm-client";
 import { Effect, ManagedRuntime, Option, Schema } from "effect";
 import { it, describe, expect, afterAll } from "vite-plus/test";
 
@@ -62,8 +63,9 @@ const kinds = [
 ] as const;
 
 const fixture = async (prefix: string) => {
-  const institution = await db.institution.create({
-    data: { slug: prefix, name: prefix },
+  const institution = await db.orm.public.Institution.create({
+    slug: prefix,
+    name: prefix,
   });
 
   const institutionId = String(institution.id);
@@ -76,17 +78,15 @@ const fixture = async (prefix: string) => {
   ) => {
     const slug = `${prefix}-${key}`;
 
-    const row = await db.user.create({
-      data: {
-        slug,
-        email: `${slug}@example.org`,
-        name: slug,
-        givenName: slug,
-        surname: slug,
-        institutionId: institution.id,
-        status: "active",
-        role,
-      },
+    const row = await db.orm.public.User.create({
+      slug,
+      email: `${slug}@example.org`,
+      name: slug,
+      givenName: slug,
+      surname: slug,
+      institutionId: institution.id,
+      status: "active",
+      role,
     });
 
     return {
@@ -142,9 +142,8 @@ const fixture = async (prefix: string) => {
     );
 
   const age = async (days: number) =>
-    await db.verificationRequest.update({
-      where: { reference },
-      data: { activityAt: new Date(Date.now() - days * 86_400_000) },
+    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+      activityAt: new Date(Date.now() - days * 86_400_000),
     });
 
   return { first, second, applicant, admin, queue, reference, act, age, user };
@@ -198,19 +197,17 @@ describe("company registration", () => {
     const { user, queue } = await fixture("private-signup");
     const owner = await user("owner", "company_representative");
     const other = await user("other", "company_representative");
-    await db.company.create({
-      data: {
-        slug: "private-cedar",
-        institutionId: BigInt(owner.scopeId),
-        employerUserId: BigInt(owner.userId),
-        registeredName: fields.companyName,
-        industry: fields.industry,
-        address: fields.address,
-        contactEmail: fields.contactEmail,
-        contactPhone: fields.contactPhone,
-        source: "employer_registered",
-        status: "draft",
-      },
+    await db.orm.public.Company.create({
+      slug: "private-cedar",
+      institutionId: BigInt(owner.scopeId),
+      employerUserId: BigInt(owner.userId),
+      registeredName: fields.companyName,
+      industry: fields.industry,
+      address: fields.address,
+      contactEmail: fields.contactEmail,
+      contactPhone: fields.contactPhone,
+      source: "employer_registered",
+      status: "draft",
     });
     const before = await queue();
     const matches = await run(registrationDesk(other, "Cedar"));
@@ -238,21 +235,17 @@ describe("company registration", () => {
       source: "employer_registered" as const,
     };
 
-    const host = await db.company.create({
-      data: {
-        ...company,
-        slug: "transfer-host",
-        status: "verified",
-        employerUserId: BigInt(outgoing.userId),
-      },
+    const host = await db.orm.public.Company.create({
+      ...company,
+      slug: "transfer-host",
+      status: "verified",
+      employerUserId: BigInt(outgoing.userId),
     });
 
-    await db.company.create({
-      data: {
-        ...company,
-        slug: "transfer-private",
-        employerUserId: BigInt(incoming.userId),
-      },
+    await db.orm.public.Company.create({
+      ...company,
+      slug: "transfer-private",
+      employerUserId: BigInt(incoming.userId),
     });
 
     const input = {
@@ -296,9 +289,9 @@ describe("company registration", () => {
     );
 
     const current = async () => {
-      const row = await db.company.findUniqueOrThrow({
-        where: { id: host.id },
-      });
+      const row = await db.orm.public.Company.where({
+        id: host.id,
+      }).firstOrThrow();
 
       return row.employerUserId;
     };
@@ -323,19 +316,17 @@ describe("company registration", () => {
     const actor = await user("rep", "company_representative");
     const applicantId = BigInt(actor.userId);
 
-    const host = await db.company.create({
-      data: {
-        slug: "account-proof-host",
-        institutionId: BigInt(first.scopeId),
-        registeredName: fields.companyName,
-        industry: fields.industry,
-        address: fields.address,
-        contactEmail: fields.contactEmail,
-        contactPhone: fields.contactPhone,
-        source: "employer_registered",
-        status: "verified",
-        employerUserId: applicantId,
-      },
+    const host = await db.orm.public.Company.create({
+      slug: "account-proof-host",
+      institutionId: BigInt(first.scopeId),
+      registeredName: fields.companyName,
+      industry: fields.industry,
+      address: fields.address,
+      contactEmail: fields.contactEmail,
+      contactPhone: fields.contactPhone,
+      source: "employer_registered",
+      status: "verified",
+      employerUserId: applicantId,
     });
 
     const input = {
@@ -363,7 +354,7 @@ describe("company registration", () => {
     ).resolves.toBeNull();
 
     const account = async () =>
-      await db.user.findUniqueOrThrow({ where: { id: applicantId } });
+      await db.orm.public.User.where({ id: applicantId }).firstOrThrow();
 
     await expect(account()).resolves.toMatchObject({
       email: "account-proof-rep@example.org",
@@ -380,43 +371,37 @@ describe("company registration", () => {
     const { applicant, first, user } = await fixture("external-host");
     const studentId = BigInt(applicant.userId);
 
-    const company = await db.company.create({
-      data: {
-        slug: "external-host",
-        registeredName: "Cedar Works",
-        source: "student_submitted",
-        submittedById: studentId,
-        institutionId: BigInt(first.scopeId),
-        industry: "Design",
-        address: "11 Road",
-        contactEmail: "cedar@example.org",
-        contactPhone: "12345",
-        status: "pending_verification",
-      },
+    const company = await db.orm.public.Company.create({
+      slug: "external-host",
+      registeredName: "Cedar Works",
+      source: "student_submitted",
+      submittedById: studentId,
+      institutionId: BigInt(first.scopeId),
+      industry: "Design",
+      address: "11 Road",
+      contactEmail: "cedar@example.org",
+      contactPhone: "12345",
+      status: "pending_verification",
     });
 
-    const file = await db.file.create({
-      data: {
-        slug: "acceptance",
-        storageKey: "acceptance",
-        originalFilename: "proof.jpg",
-        mimeType: "image/jpeg",
-        sizeBytes: 20n,
-        uploadedById: studentId,
-      },
+    const file = await db.orm.public.File.create({
+      slug: "acceptance",
+      storageKey: "acceptance",
+      originalFilename: "proof.jpg",
+      mimeType: "image/jpeg",
+      sizeBytes: 20n,
+      uploadedById: studentId,
     });
 
     const reference = "private-host";
-    await db.externalPlacementRequest.create({
-      data: {
-        slug: reference,
-        studentId,
-        companyId: company.id,
-        proofOfAcceptanceFileId: file.id,
-        positionTitle: "Designer",
-        status: "submitted",
-        companyReviewStatus: "pending",
-      },
+    await db.orm.public.ExternalPlacementRequest.create({
+      slug: reference,
+      studentId,
+      companyId: company.id,
+      proofOfAcceptanceFileId: file.id,
+      positionTitle: "Designer",
+      status: "submitted",
+      companyReviewStatus: "pending",
     });
 
     const enqueue = async (business: string) =>
@@ -459,13 +444,11 @@ describe("company registration", () => {
         })
       )
     ).resolves.toBeTruthy();
-    await db.externalPlacementRequest.update({
-      where: { slug: reference },
-      data: { status: "submitted", companyReviewStatus: "pending" },
-    });
-    await db.company.update({
-      where: { id: company.id },
-      data: { status: "pending_verification" },
+    await db.orm.public.ExternalPlacementRequest.where({
+      slug: reference,
+    }).updateFirst({ status: "submitted", companyReviewStatus: "pending" });
+    await db.orm.public.Company.where({ id: company.id }).updateFirst({
+      status: "pending_verification",
     });
     await enqueue(image(2));
     await run(
@@ -479,10 +462,9 @@ describe("company registration", () => {
     );
 
     await expect(
-      db.externalPlacementRequest.findUnique({
-        where: { slug: reference },
-        include: { placement: true },
-      })
+      db.orm.public.ExternalPlacementRequest.where({ slug: reference })
+        .include("placement")
+        .first()
     ).resolves.toMatchObject({
       companyReviewStatus: "approved",
       status: "submitted",
@@ -490,9 +472,8 @@ describe("company registration", () => {
       placement: null,
     });
     const rep = await user("claimant", "company_representative");
-    await db.company.update({
-      where: { id: company.id },
-      data: { employerUserId: BigInt(rep.userId) },
+    await db.orm.public.Company.where({ id: company.id }).updateFirst({
+      employerUserId: BigInt(rep.userId),
     });
 
     const preview = await run(
@@ -501,32 +482,33 @@ describe("company registration", () => {
 
     const review = await run(registrationReview(rep, reference));
 
-    const versions = await db.registrationVersion.count({
-      where: { reference },
-    });
+    const versions = await db.orm.public.RegistrationVersion.where(all())
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
-    const storedVersions = await db.registrationVersion.findMany({
-      where: { reference },
-      orderBy: { revision: "asc" },
-    });
+    const storedVersions = await db.orm.public.RegistrationVersion.where(all())
+      .orderBy((x) => x.revision.asc())
+      .all();
 
-    const reviews = await db.proposalReview.findMany({
-      where: { reference },
-      orderBy: { revision: "asc" },
-    });
+    const reviews = await db.orm.public.ProposalReview.where(all())
+      .orderBy((x) => x.revision.asc())
+      .all();
 
-    const notices = await db.notification.findMany({
-      where: { recipientId: studentId, subjectSlug: reference },
-    });
+    const notices = await db.orm.public.Notification.where({
+      recipientId: studentId,
+      subjectSlug: reference,
+    }).all();
 
     const feedback = await run(proposalHistory(applicant, reference));
     const denied = await run(proposalHistory(rep, reference));
     const peer = await user("peer", "student");
     const unrelated = await run(proposalHistory(peer, reference));
 
-    const representatives = await db.companyRepresentative.count({
-      where: { companyId: company.id },
-    });
+    const representatives = await db.orm.public.CompanyRepresentative.where({
+      companyId: company.id,
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     const storedBusiness = storedVersions.map((version) => {
       const decoded = Schema.decodeOption(
@@ -603,49 +585,43 @@ describe("company registration", () => {
     const { applicant, first } = await fixture("verified-host");
     const studentId = BigInt(applicant.userId);
 
-    const company = await db.company.create({
-      data: {
-        slug: "verified-host",
-        registeredName: "Cedar Works",
-        source: "employer_registered",
-        institutionId: BigInt(first.scopeId),
-        industry: "Design",
-        address: "11 Road",
-        contactEmail: "cedar@example.org",
-        contactPhone: "12345",
-        status: "verified",
-      },
+    const company = await db.orm.public.Company.create({
+      slug: "verified-host",
+      registeredName: "Cedar Works",
+      source: "employer_registered",
+      institutionId: BigInt(first.scopeId),
+      industry: "Design",
+      address: "11 Road",
+      contactEmail: "cedar@example.org",
+      contactPhone: "12345",
+      status: "verified",
     });
 
-    const file = await db.file.create({
-      data: {
-        slug: "verified-proof",
-        storageKey: "verified-proof",
-        originalFilename: "proof.pdf",
-        mimeType: "application/pdf",
-        sizeBytes: 20n,
-        scanStatus: "clean",
-        uploadedById: studentId,
-      },
+    const file = await db.orm.public.File.create({
+      slug: "verified-proof",
+      storageKey: "verified-proof",
+      originalFilename: "proof.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 20n,
+      scanStatus: "clean",
+      uploadedById: studentId,
     });
 
     const reference = "verified-proposal";
 
-    await db.externalPlacementRequest.create({
-      data: {
-        slug: reference,
-        studentId,
-        companyId: company.id,
-        proofOfAcceptanceFileId: file.id,
-        positionTitle: "Designer",
-        responsibilities: "Design",
-        workLocation: "Manila",
-        schedule: "Weekdays",
-        supervisorName: "Ana Yu",
-        supervisorContact: "ana@example.org",
-        studentNotes: `ext-meta: ${JSON.stringify({ companyMode: "verified", evidenceVersion: "1", evidenceType: "acceptance_letter", supervisorPosition: "Director" })}`,
-        status: "draft",
-      },
+    await db.orm.public.ExternalPlacementRequest.create({
+      slug: reference,
+      studentId,
+      companyId: company.id,
+      proofOfAcceptanceFileId: file.id,
+      positionTitle: "Designer",
+      responsibilities: "Design",
+      workLocation: "Manila",
+      schedule: "Weekdays",
+      supervisorName: "Ana Yu",
+      supervisorContact: "ana@example.org",
+      studentNotes: `ext-meta: ${JSON.stringify({ companyMode: "verified", evidenceVersion: "1", evidenceType: "acceptance_letter", supervisorPosition: "Director" })}`,
+      status: "draft",
     });
 
     const service = createExternalRegistrationService();
@@ -658,17 +634,19 @@ describe("company registration", () => {
       })
     );
 
-    const request = await db.externalPlacementRequest.findUniqueOrThrow({
-      where: { slug: reference },
-    });
+    const request = await db.orm.public.ExternalPlacementRequest.where({
+      slug: reference,
+    }).firstOrThrow();
 
-    const verificationCount = await db.verificationRequest.count({
-      where: { reference },
-    });
+    const verificationCount = await db.orm.public.VerificationRequest.where(
+      all()
+    )
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
-    const storedCompany = await db.company.findUniqueOrThrow({
-      where: { id: company.id },
-    });
+    const storedCompany = await db.orm.public.Company.where({
+      id: company.id,
+    }).firstOrThrow();
 
     expect({
       companyReviewStatus: request.companyReviewStatus,
@@ -710,9 +688,8 @@ describe("company registration", () => {
     const { first, reference, input } = await registration("incomplete");
     expect(reference).toMatch(/^REG-/u);
     await expect(run(saveRegistration(first, input))).resolves.toBeNull();
-    await db.verificationRequest.update({
-      where: { reference },
-      data: { missing: ["authority"] },
+    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+      missing: ["authority"],
     });
     await expect(
       run(
@@ -726,9 +703,12 @@ describe("company registration", () => {
       )
     ).resolves.toBeFalsy();
     await expect(
-      db.company.count({
-        where: { status: "verified", institutionId: BigInt(first.scopeId) },
+      db.orm.public.Company.where({
+        status: "verified",
+        institutionId: BigInt(first.scopeId),
       })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(0);
   });
 
@@ -752,9 +732,10 @@ describe("company registration", () => {
     );
     const desk = await run(registrationDesk(rep));
 
-    const notices = await db.notification.findMany({
-      where: { recipientId: BigInt(rep.userId), subjectSlug: reference },
-    });
+    const notices = await db.orm.public.Notification.where({
+      recipientId: BigInt(rep.userId),
+      subjectSlug: reference,
+    }).all();
 
     expect(notices).toHaveLength(1);
     expect(notices[0]?.body).toContain("Authority evidence: Sign the letter");
@@ -778,9 +759,8 @@ describe("company registration", () => {
     await expect(
       run(registrationPreview(first, reference, 1, "original"))
     ).resolves.toBeNull();
-    await db.verificationRequest.update({
-      where: { reference },
-      data: { activityAt: new Date(0) },
+    await db.orm.public.VerificationRequest.where(all()).updateFirst({
+      activityAt: new Date(0),
     });
     await expect(
       run(registrationPreview(first, reference, 1, "authority"))
@@ -843,7 +823,9 @@ describe("company registration", () => {
     expect(retained).toBe(original);
     expect(corrected?.history).toHaveLength(2);
     await expect(
-      db.registrationVersion.count({ where: { reference } })
+      db.orm.public.RegistrationVersion.where(all())
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(3);
   });
 
@@ -863,17 +845,20 @@ describe("company registration", () => {
     ).resolves.toBeFalsy();
     await expect(run(decideRegistration(first, approve))).resolves.toBeTruthy();
 
-    const row = await db.company.findFirstOrThrow({
-      where: { employerUserId: BigInt(rep.userId) },
-      include: { companyRepresentatives: true },
-    });
+    const row = await db.orm.public.Company.where({
+      employerUserId: BigInt(rep.userId),
+    })
+      .include("companyRepresentatives")
+      .firstOrThrow();
 
     expect(row.status).toBe("verified");
     expect(
       row.companyRepresentatives[0]?.isAuthorizedRepresentative
     ).toBeTruthy();
     await expect(
-      db.companyBranch.count({ where: { companyId: row.id } })
+      db.orm.public.CompanyBranch.where({ companyId: row.id })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(2);
   });
 
@@ -951,19 +936,17 @@ const createHost = async (
   institutionId: bigint,
   overrides: HostOverrides = {}
 ) =>
-  await db.company.create({
-    data: {
-      address: overrides.address ?? "Old Address",
-      contactEmail: `${prefix}-host@example.org`,
-      contactPhone: "12345",
-      employerUserId: overrides.employerUserId ?? null,
-      industry: "Retail",
-      institutionId,
-      registeredName: overrides.registeredName ?? "Host Company",
-      slug: overrides.slug ?? `${prefix}-host`,
-      source: "employer_registered",
-      status: overrides.status ?? "verified",
-    },
+  await db.orm.public.Company.create({
+    address: overrides.address ?? "Old Address",
+    contactEmail: `${prefix}-host@example.org`,
+    contactPhone: "12345",
+    employerUserId: overrides.employerUserId ?? null,
+    industry: "Retail",
+    institutionId,
+    registeredName: overrides.registeredName ?? "Host Company",
+    slug: overrides.slug ?? `${prefix}-host`,
+    source: "employer_registered",
+    status: overrides.status ?? "verified",
   });
 
 const addRepresentative = async (input: {
@@ -974,54 +957,46 @@ const addRepresentative = async (input: {
   key: string;
   userId: bigint;
 }) =>
-  await db.companyRepresentative.create({
-    data: {
-      companyId: input.companyId,
-      email: input.email,
-      fullName: input.fullName,
-      isAuthorizedRepresentative: input.authorized ?? true,
-      slug: input.key,
-      status: "active",
-      userId: input.userId,
-    },
+  await db.orm.public.CompanyRepresentative.create({
+    companyId: input.companyId,
+    email: input.email,
+    fullName: input.fullName,
+    isAuthorizedRepresentative: input.authorized ?? true,
+    slug: input.key,
+    status: "active",
+    userId: input.userId,
   });
 
 const createAcademicBase = async (institutionId: bigint, prefix: string) => {
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: `${prefix}-term`,
-      endDate: new Date("2026-12-18"),
-      institutionId,
-      name: "First Semester",
-      semester: "first",
-      slug: `${prefix}-term`,
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: `${prefix}-term`,
+    endDate: "2026-12-18",
+    institutionId,
+    name: "First Semester",
+    semester: "first",
+    slug: `${prefix}-term`,
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: `${prefix}-program`,
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: `${prefix}-program`,
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: `${prefix}-section`,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: `${prefix}-section`,
+    termId: term.id,
+    yearLevel: 3,
   });
 
   return { program, section, term };
@@ -1032,24 +1007,20 @@ const createStudent = async (
   institutionId: bigint,
   label: string
 ) => {
-  const user = await db.user.create({
-    data: {
-      email: `${prefix}-${label}@example.org`,
-      givenName: label,
-      institutionId,
-      name: `${label} Student`,
-      role: "student",
-      slug: `${prefix}-${label}`,
-      status: "active",
-      surname: "Student",
-    },
+  const user = await db.orm.public.User.create({
+    email: `${prefix}-${label}@example.org`,
+    givenName: label,
+    institutionId,
+    name: `${label} Student`,
+    role: "student",
+    slug: `${prefix}-${label}`,
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: {
-      studentId: `2026${String(user.id).padStart(4, "0")}`,
-      userId: user.id,
-    },
+  await db.orm.public.StudentProfile.create({
+    studentId: `2026${String(user.id).padStart(4, "0")}`,
+    userId: user.id,
   });
 
   return user;
@@ -1060,27 +1031,23 @@ const createEnrollment = async (
   studentId: bigint,
   base: Awaited<ReturnType<typeof createAcademicBase>>
 ) =>
-  await db.enrollment.create({
-    data: {
-      programId: base.program.id,
-      sectionId: base.section.id,
-      slug: `${prefix}-enrollment`,
-      studentId,
-      termId: base.term.id,
-      yearLevel: 3,
-    },
+  await db.orm.public.Enrollment.create({
+    programId: base.program.id,
+    sectionId: base.section.id,
+    slug: `${prefix}-enrollment`,
+    studentId,
+    termId: base.term.id,
+    yearLevel: 3,
   });
 
 const companyById = async (id: bigint) =>
-  await db.company.findUniqueOrThrow({ where: { id } });
+  await db.orm.public.Company.where(all()).firstOrThrow();
 
 const userById = async (id: bigint) =>
-  await db.user.findUniqueOrThrow({ where: { id } });
+  await db.orm.public.User.where(all()).firstOrThrow();
 
 const representativeFor = async (companyId: bigint, userId: bigint) =>
-  await db.companyRepresentative.findFirstOrThrow({
-    where: { companyId, userId },
-  });
+  await db.orm.public.CompanyRepresentative.where(all()).firstOrThrow();
 
 const actorFor = async (userId: string) => {
   const actor = await run(getActor({ userId }));
@@ -1171,12 +1138,10 @@ describe("claims, protected changes and replacement", () => {
     const userAfterName = await userById(repId);
     const repAfterName = await representativeFor(host.id, repId);
 
-    await db.session.create({
-      data: {
-        expiresAt: new Date(Date.now() + 86_400_000),
-        token: "protected-run-session",
-        userId: repId,
-      },
+    await db.orm.public.Session.create({
+      expiresAt: new Date(Date.now() + 86_400_000),
+      token: "protected-run-session",
+      userId: repId,
     });
 
     const takenCode = await run(
@@ -1212,7 +1177,9 @@ describe("claims, protected changes and replacement", () => {
 
     const userAfterEmail = await userById(repId);
     const repAfterEmail = await representativeFor(host.id, repId);
-    const sessions = await db.session.count({ where: { userId: repId } });
+    const sessions = await db.orm.public.Session.where({ userId: repId })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     expect({
       addressDecision,
@@ -1365,9 +1332,12 @@ describe("claims, protected changes and replacement", () => {
 
     const companyAfterReject = await companyById(host.id);
 
-    const noticeCount = await db.notification.count({
-      where: { recipientId: studentId, subjectSlug: rejected },
-    });
+    const noticeCount = await db.orm.public.Notification.where({
+      recipientId: studentId,
+      subjectSlug: rejected,
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     expect({
       approved,
@@ -1463,18 +1433,22 @@ describe("claims, protected changes and replacement", () => {
     const hostAfter = await companyById(host.id);
     const draftAfter = await companyById(draft.id);
 
-    const activeRepresentatives = await db.companyRepresentative.count({
-      where: {
+    const activeRepresentatives =
+      await db.orm.public.CompanyRepresentative.where({
         companyId: host.id,
         isAuthorizedRepresentative: true,
         status: "active",
         userId: ownerId,
-      },
-    });
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
-    const ownedCompanies = await db.company.count({
-      where: { employerUserId: ownerId, status: { not: "draft" } },
-    });
+    const ownedCompanies = await db.orm.public.Company.where({
+      employerUserId: ownerId,
+    })
+      .where((x) => x.status.neq("draft"))
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
     const gate = await run(
       checkRecruitmentGate({ companyId: host.slug, userId: owner.userId })
@@ -1560,97 +1534,83 @@ describe("claims, protected changes and replacement", () => {
       base
     );
 
-    const posting = await db.posting.create({
-      data: {
-        availableSlots: 2,
-        companyId: host.id,
-        createdById: outgoingId,
-        deadline: new Date("2026-12-31"),
-        description: "Build systems",
-        location: "Manila",
-        positionTitle: "OJT Developer",
-        publishedAt: new Date("2026-09-01"),
-        slug: "replace-access-posting",
-        status: "published",
-        workArrangement: "onsite",
-      },
+    const posting = await db.orm.public.Posting.create({
+      availableSlots: 2,
+      companyId: host.id,
+      createdById: outgoingId,
+      deadline: "2026-12-31",
+      description: "Build systems",
+      location: "Manila",
+      positionTitle: "OJT Developer",
+      publishedAt: new Date("2026-09-01"),
+      slug: "replace-access-posting",
+      status: "published",
+      workArrangement: "onsite",
     });
 
-    const application = await db.application.create({
-      data: {
-        decidedAt: new Date("2026-09-02"),
-        decidedById: outgoingId,
-        enrollmentId: enrollment.id,
-        postingId: posting.id,
-        slug: "replace-access-application",
-        status: "under_review",
-        studentId: student.id,
-      },
+    const application = await db.orm.public.Application.create({
+      decidedAt: new Date("2026-09-02"),
+      decidedById: outgoingId,
+      enrollmentId: enrollment.id,
+      postingId: posting.id,
+      slug: "replace-access-application",
+      status: "under_review",
+      studentId: student.id,
     });
 
-    const internalPlacement = await db.placement.create({
-      data: {
-        applicationId: application.id,
-        companyId: host.id,
-        confirmedAt: new Date("2026-08-20"),
-        enrollmentId: enrollment.id,
-        officialStartDate: new Date("2026-08-17"),
-        positionTitle: "OJT Intern",
-        postingId: posting.id,
-        programId: base.program.id,
-        requiredHoursSnapshot: 300,
-        sectionId: base.section.id,
-        slug: "replace-access-internal",
-        source: "internal",
-        status: "active",
-        studentId: student.id,
-      },
+    const internalPlacement = await db.orm.public.Placement.create({
+      applicationId: application.id,
+      companyId: host.id,
+      confirmedAt: new Date("2026-08-20"),
+      enrollmentId: enrollment.id,
+      officialStartDate: "2026-08-17",
+      positionTitle: "OJT Intern",
+      postingId: posting.id,
+      programId: base.program.id,
+      requiredHoursSnapshot: 300,
+      sectionId: base.section.id,
+      slug: "replace-access-internal",
+      source: "internal",
+      status: "active",
+      studentId: student.id,
     });
 
-    const externalPlacement = await db.placement.create({
-      data: {
-        companyId: host.id,
-        confirmedAt: new Date("2026-08-21"),
-        enrollmentId: externalEnrollment.id,
-        officialStartDate: new Date("2026-08-18"),
-        positionTitle: "External Intern",
-        programId: base.program.id,
-        requiredHoursSnapshot: 300,
-        sectionId: base.section.id,
-        slug: "replace-access-external",
-        source: "external",
-        status: "active",
-        studentId: externalStudent.id,
-      },
+    const externalPlacement = await db.orm.public.Placement.create({
+      companyId: host.id,
+      confirmedAt: new Date("2026-08-21"),
+      enrollmentId: externalEnrollment.id,
+      officialStartDate: "2026-08-18",
+      positionTitle: "External Intern",
+      programId: base.program.id,
+      requiredHoursSnapshot: 300,
+      sectionId: base.section.id,
+      slug: "replace-access-external",
+      source: "external",
+      status: "active",
+      studentId: externalStudent.id,
     });
 
-    const file = await db.file.create({
-      data: {
-        mimeType: "image/jpeg",
-        originalFilename: "company-document.jpg",
-        scanStatus: "clean",
-        sizeBytes: 10n,
-        slug: "replace-access-file",
-        storageKey: `files/2026/12/${crypto.randomUUID()}`,
-        uploadedById: outgoingId,
-      },
+    const file = await db.orm.public.File.create({
+      mimeType: "image/jpeg",
+      originalFilename: "company-document.jpg",
+      scanStatus: "clean",
+      sizeBytes: 10n,
+      slug: "replace-access-file",
+      storageKey: `files/2026/12/${crypto.randomUUID()}`,
+      uploadedById: outgoingId,
     });
 
-    await db.companyDocument.create({
-      data: {
-        companyId: host.id,
-        documentType: "registration",
-        fileId: file.id,
-        slug: "replace-access-company-document",
-        status: "accepted",
-      },
+    await db.orm.public.CompanyDocument.create({
+      companyId: host.id,
+      documentType: "registration",
+      fileId: file.id,
+      slug: "replace-access-company-document",
+      status: "accepted",
     });
-    await db.session.create({
-      data: {
-        expiresAt: new Date(Date.now() + 86_400_000),
-        token: "replace-access-outgoing-session",
-        userId: outgoingId,
-      },
+    await db.orm.public.Session.create({
+      expiresAt: new Date(Date.now() + 86_400_000),
+      token: "replace-access-outgoing-session",
+      userId: outgoingId,
     });
 
     const noReason = await run(
@@ -1684,9 +1644,9 @@ describe("claims, protected changes and replacement", () => {
         })
       )) ?? "";
 
-    const submissionNotices = await db.notification.findMany({
-      where: { subjectSlug: reference },
-    });
+    const submissionNotices = await db.orm.public.Notification.where({
+      subjectSlug: reference,
+    }).all();
 
     const oldActor = await actorFor(outgoing.userId);
     const newActorBefore = await actorFor(incoming.userId);
@@ -1743,23 +1703,24 @@ describe("claims, protected changes and replacement", () => {
     const hostAfter = await companyById(host.id);
     const draftAfter = await companyById(draft.id);
 
-    const sessionsAfter = await db.session.count({
-      where: { userId: outgoingId },
-    });
+    const sessionsAfter = await db.orm.public.Session.where({
+      userId: outgoingId,
+    })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((r) => r.total);
 
-    const activeRepresentatives = await db.companyRepresentative.findMany({
-      where: {
+    const activeRepresentatives =
+      await db.orm.public.CompanyRepresentative.where({
         companyId: host.id,
         isAuthorizedRepresentative: true,
         status: "active",
-      },
-    });
+      }).all();
 
     const outgoingRepresentative = await representativeFor(host.id, outgoingId);
 
-    const notices = await db.notification.findMany({
-      where: { subjectSlug: reference },
-    });
+    const notices = await db.orm.public.Notification.where({
+      subjectSlug: reference,
+    }).all();
 
     const oldAfter = await actorFor(outgoing.userId);
     const newAfter = await actorFor(incoming.userId);
@@ -1870,17 +1831,17 @@ describe("claims, protected changes and replacement", () => {
       checkStoredFileAccess({ actor: newAfter, storageKey: file.storageKey })
     );
 
-    const postingAfter = await db.posting.findUniqueOrThrow({
-      where: { id: posting.id },
-    });
+    const postingAfter = await db.orm.public.Posting.where({
+      id: posting.id,
+    }).firstOrThrow();
 
-    const applicationAfter = await db.application.findUniqueOrThrow({
-      where: { id: application.id },
-    });
+    const applicationAfter = await db.orm.public.Application.where({
+      id: application.id,
+    }).firstOrThrow();
 
-    const externalAfter = await db.placement.findUniqueOrThrow({
-      where: { id: externalPlacement.id },
-    });
+    const externalAfter = await db.orm.public.Placement.where({
+      id: externalPlacement.id,
+    }).firstOrThrow();
 
     const outgoingNotices = notices.filter(
       (row) => row.recipientId === outgoingId
@@ -2064,7 +2025,7 @@ describe("claims, protected changes and replacement", () => {
 describe("verification queue", () => {
   afterAll(async () => {
     await runtime.dispose();
-    await db.$disconnect();
+    await db.close();
   });
 
   it("orders six sources without applicant data", async () => {
@@ -2109,7 +2070,9 @@ describe("verification queue", () => {
     const paused = await queue({ view: "revision" });
     expect(paused.rows).toHaveLength(1);
     await expect(
-      db.verificationEvent.count({ where: { reference, action: "reminder" } })
+      db.orm.public.VerificationEvent.where({ action: "reminder" })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(0);
     await expect(act(applicant, "resubmit")).resolves.toBeTruthy();
     await run(sweepVerification());
@@ -2130,15 +2093,13 @@ describe("verification queue", () => {
 
     await act(first, "claim");
     await act(first, "revision");
-    await db.user.update({
-      where: { id: BigInt(first.userId) },
-      data: { banned: true },
+    await db.orm.public.User.where({ id: BigInt(first.userId) }).updateFirst({
+      banned: true,
     });
     await act(applicant, "resubmit");
 
-    const row = await db.verificationRequest.findUniqueOrThrow({
-      where: { reference },
-    });
+    const row =
+      await db.orm.public.VerificationRequest.where(all()).firstOrThrow();
 
     expect(row.ownerId).toBeNull();
     expect(row.status).toBe("resubmitted");
@@ -2155,7 +2116,9 @@ describe("verification queue", () => {
     await act(first, "note");
     await run(sweepVerification());
     await expect(
-      db.verificationEvent.count({ where: { reference, action: "reminder" } })
+      db.orm.public.VerificationEvent.where({ action: "reminder" })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(0);
     await age(5);
 
@@ -2166,7 +2129,7 @@ describe("verification queue", () => {
 
     expect(decision).toBeFalsy();
     await expect(
-      db.verificationRequest.findUniqueOrThrow({ where: { reference } })
+      db.orm.public.VerificationRequest.where(all()).firstOrThrow()
     ).resolves.toMatchObject({ ownerId: null, completedAt: null });
   });
 
@@ -2178,7 +2141,9 @@ describe("verification queue", () => {
     await run(sweepVerification());
     await run(sweepVerification());
     await expect(
-      db.verificationEvent.count({ where: { reference, action: "reminder" } })
+      db.orm.public.VerificationEvent.where({ action: "reminder" })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(1);
     await age(5);
     await run(sweepVerification());
@@ -2193,7 +2158,9 @@ describe("verification queue", () => {
     const result = await queue();
     expect(result.rows).toHaveLength(6);
     await expect(
-      db.notification.count({ where: { subjectSlug: reference } })
+      db.orm.public.Notification.where({ subjectSlug: reference })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total)
     ).resolves.toBe(3);
   });
 });

@@ -1,7 +1,5 @@
-import type {
-  CompanyStatus as DbCompanyStatus,
-  Prisma,
-} from "@catalyst-v2/db/generated";
+import type { DatabaseClient } from "@catalyst-v2/db";
+
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerOption,
@@ -29,8 +27,8 @@ import {
   decodeRowResult,
   liftRowResult,
 } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
+
 import { DateTime, Effect, Result } from "effect";
 import type { Schema } from "effect";
 
@@ -55,6 +53,16 @@ const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
   Result.getOrThrow(decodeRowResult(schema, row));
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
+
+type DbCompanyStatus = "draft"
+  | "pending_verification"
+  | "needs_revision"
+  | "verified"
+  | "rejected"
+  | "suspended"
+  | "inactive"
+  | "archived";
+
 
 const asVerificationError = (
   cause: unknown,
@@ -159,10 +167,10 @@ const namesForReviewers = async (
     return new Map<string, string>();
   }
 
-  const rows = await db.user.findMany({
-    select: { id: true, name: true },
-    where: { id: { in: [...ids] } },
-  });
+  const rows = await db.orm.public.User.select("id", "name")
+    .where((u) => u.id.in([...ids]))
+    .all();
+
 
   return new Map(
     rows
@@ -247,33 +255,37 @@ const assignedManagerIdOf = (managerId: string) => {
 };
 
 const managerNameFor = async (
-  db: Pick<DatabaseClient, "user">,
+  db: DatabaseClient,
   managerId: string
 ) => {
+
   const numericId = toBigIntId(managerId);
 
   if (numericId === null) {
     return null;
   }
 
-  const manager = await db.user.findUnique({
-    select: { name: true },
-    where: { id: numericId },
-  });
+  const manager = await db.orm.public.User.select("name")
+    .where({ id: numericId })
+    .first();
+
 
   return manager === null ? null : decode(nameRowSchema, manager).name;
 };
 
 const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
-  const rowInput = await db.auditLog.findFirst({
-    orderBy: { createdAt: "desc" },
-    select: { actorId: true, createdAt: true },
-    where: {
+  const rowInput = await db.orm.public.AuditLog.select(
+    "actorId",
+    "createdAt"
+  )
+    .where({
       action: "case.reopen",
       entitySlug: companySlug,
       entityType: "company",
-    },
-  });
+    })
+    .orderBy((a) => a.createdAt.desc())
+    .first();
+
 
   if (rowInput === null) {
     return { reopenedAt: null, reopenedById: null };
@@ -321,24 +333,6 @@ const transientDetail = async (
   };
 };
 
-const caseWhereFor = (query: {
-  search: string;
-  status?: VerificationStatus;
-}) => {
-  const search = query.search.trim();
-  const where: Prisma.CompanyWhereInput = {};
-
-  if (query.status !== undefined) {
-    where.status = { in: [...companyStatusesFor(query.status)] };
-  }
-
-  if (search !== "") {
-    where.registeredName = { contains: search, mode: "insensitive" };
-  }
-
-  return where;
-};
-
 const visibleCaseRows = (
   derived: readonly DerivedCase[],
   managerId: string | undefined,
@@ -373,12 +367,12 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.company.update({
-                data: { assignedManagerId },
-                select: companyFactsSelect,
-                where: { id: company.id },
-              })
+              await db.orm.public.Company
+                .select(...companyFactsSelect)
+                .where({ id: company.id })
+                .updateFirst({ assignedManagerId })
             );
+
 
             return audited(
               await transientDetail(
@@ -409,16 +403,14 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         const companyRows = yield* Effect.tryPromise({
           catch: () => verificationDatabaseError(reason),
           try: async () =>
-            await db.company.findMany({
-              orderBy: { createdAt: "asc" },
-              select: companyFactsSelect,
-              where: {
-                archivedAt: null,
-                status: {
-                  in: ["draft", "pending_verification", "needs_revision"],
-                },
-              },
-            }),
+            await db.orm.public.Company.select(...companyFactsSelect)
+              .where({ archivedAt: null })
+              .where((c) =>
+                c.status.in(["draft", "pending_verification", "needs_revision"])
+              )
+              .orderBy((c) => c.createdAt.asc())
+              .all(),
+
         });
 
         const companies = yield* liftRowResult(
@@ -476,15 +468,15 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
       const rows = yield* Effect.tryPromise({
         catch: () => verificationDatabaseError(reason),
         try: async () =>
-          await db.user.findMany({
-            orderBy: { name: "asc" },
-            select: { id: true, name: true },
-            where: {
+          await db.orm.public.User.select("id", "name")
+            .where({
               archivedAt: null,
               role: "auditor",
               status: "active",
-            },
-          }),
+            })
+            .orderBy((u) => u.name.asc())
+            .all(),
+
       });
 
       return yield* Effect.forEach(
@@ -516,12 +508,23 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         return yield* Effect.tryPromise({
           catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
-            const companyRows = await db.company.findMany({
-              orderBy: { createdAt: "desc" },
-              select: companyFactsSelect,
-              take: 100,
-              where: caseWhereFor(query),
-            });
+            const { company_managerId: _managerId, status, search: rawSearch } =
+              query;
+            const search = rawSearch.trim();
+
+            const companyRows = await db.orm.public.Company
+              .select(...companyFactsSelect)
+              .with((q) =>
+                status !== undefined &&
+                q.where((c) => c.status.in([...companyStatusesFor(status)]))
+              )
+              .with((q) =>
+                search !== "" && q.where((c) => c.registeredName.ilike(`%${search}%`))
+              )
+              .orderBy((c) => c.createdAt.desc())
+              .limit(100)
+              .all();
+
 
             const companies = companyRows.map((row) =>
               decode(companyFactsSchema, row)
@@ -574,11 +577,10 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.company.update({
-                data: { assignedManagerId },
-                select: companyFactsSelect,
-                where: { id: company.id },
-              })
+              await db.orm.public.Company
+                .select(...companyFactsSelect)
+                .where({ id: company.id })
+                .updateFirst({ assignedManagerId })
             );
 
             return audited(
@@ -627,11 +629,13 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.company.update({
-                data: { status: "pending_verification", statusReason: null },
-                select: companyFactsSelect,
-                where: { id: company.id },
-              })
+              await db.orm.public.Company
+                .select(...companyFactsSelect)
+                .where({ id: company.id })
+                .updateFirst({
+                  status: "pending_verification",
+                  statusReason: null,
+                })
             );
 
             const now = new Date();
