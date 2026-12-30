@@ -92,6 +92,7 @@ const { default: ResetPasswordPage } =
   await import("../../src/routes/(auth)/reset-password/+page.svelte");
 
 interface LoginPageData {
+  devLogin: null;
   reset: boolean;
   verify: boolean;
 }
@@ -124,7 +125,11 @@ interface ResetFormData {
     | undefined;
 }
 
-const loginData: LoginPageData = { reset: false, verify: false };
+const loginData: LoginPageData = {
+  devLogin: null,
+  reset: false,
+  verify: false,
+};
 
 const resetData: ResetPageData = { assisted: false, token: "a-token" };
 

@@ -7,6 +7,7 @@
 	import { Button } from "#lib/components/ui/button/index.js";
 	import { Field, FieldError, FieldLabel } from "#lib/components/ui/field/index.js";
 	import { Input } from "#lib/components/ui/input/index.js";
+	import * as Select from "#lib/components/ui/select/index.js";
 	import { tick, untrack } from "svelte";
 
 	import AuthAlert from "#lib/auth/auth-alert.svelte";
@@ -25,6 +26,15 @@
 
 	let submitting = $state(false);
 	let verifying = $state(false);
+	let devSubmitting = $state(false);
+	const initialDevLogin = untrack(() => data.devLogin);
+	const initialDevRole = initialDevLogin?.roles[0]?.value ?? "";
+	let devRole = $state(initialDevRole);
+
+	let devAccount = $state(
+		initialDevLogin?.accounts.find((account) => account.role === initialDevRole)?.slug ?? ""
+	);
+
 	let emailValue = $state(untrack(() => form?.email ?? ""));
 	let passwordValue = $state("");
 	let enrollmentCode = $state("");
@@ -32,6 +42,23 @@
 
 	const enrollment = $derived(form?.enrollment);
 	const enrollmentError = $derived(form?.errors?.code);
+	const devRoles = $derived(data.devLogin?.roles ?? []);
+
+	const devAccounts = $derived(
+		(data.devLogin?.accounts ?? []).filter((account) => account.role === devRole)
+	);
+
+	const devAccountItems = $derived(
+		devAccounts.map((account) => ({
+			label: `${account.name} · ${account.email}`,
+			value: account.slug,
+		}))
+	);
+
+	const handleDevRoleChange = (nextRole: string) => {
+		devAccount =
+			(data.devLogin?.accounts ?? []).find((account) => account.role === nextRole)?.slug ?? "";
+	};
 
 	const currentValues: Record<string, string> = $derived({ email: emailValue, password: passwordValue });
 
@@ -168,6 +195,98 @@
 			</a>
 		</div>
 	{:else}
+		{#if data.devLogin && devRoles.length > 0}
+			<div class="rounded-lg border border-border bg-muted/40 p-4">
+				<div class="mb-4">
+					<p class="text-sm font-medium">Development quick sign-in</p>
+					<p class="text-sm text-muted-foreground">
+						Choose a role and a seeded account. This panel appears only in
+						development.
+					</p>
+				</div>
+				<form
+					method="POST"
+					action="?/devSignIn"
+					class="flex flex-col gap-3"
+					use:enhance={() => {
+						devSubmitting = true;
+
+						return async ({ update }) => {
+							devSubmitting = false;
+							await update();
+						};
+					}}
+				>
+					<Field>
+						<FieldLabel for="dev-role">Role</FieldLabel>
+						<Select.Root
+							type="single"
+							items={[...devRoles]}
+							bind:value={devRole}
+							onValueChange={handleDevRoleChange}
+						>
+							<Select.Trigger id="dev-role" class="min-h-10 w-full">
+								<Select.Value placeholder="Choose a role" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each devRoles as role (role.value)}
+										<Select.Item value={role.value} label={role.label}>
+											{role.label}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+					</Field>
+
+					<Field>
+						<FieldLabel for="dev-account">Account</FieldLabel>
+						<Select.Root
+							type="single"
+							name="account"
+							required
+							items={devAccountItems}
+							bind:value={devAccount}
+						>
+							<Select.Trigger id="dev-account" class="min-h-10 w-full">
+								<Select.Value placeholder="Choose an account" />
+							</Select.Trigger>
+							<Select.Content>
+								<Select.Group>
+									{#each devAccounts as account (account.slug)}
+										<Select.Item
+											value={account.slug}
+											label={`${account.name} · ${account.email}`}
+										>
+											{account.name} · {account.email}
+										</Select.Item>
+									{/each}
+								</Select.Group>
+							</Select.Content>
+						</Select.Root>
+					</Field>
+
+					<Button
+						type="submit"
+						disabled={devSubmitting || devAccount === ""}
+						aria-busy={devSubmitting}
+						class="h-11 w-full text-base"
+					>
+						{devSubmitting ? "Signing in…" : "Sign in as selected account"}
+					</Button>
+				</form>
+			</div>
+
+			<div class="my-5 flex items-center gap-3">
+				<div class="h-px flex-1 bg-border"></div>
+				<span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+					Or sign in manually
+				</span>
+				<div class="h-px flex-1 bg-border"></div>
+			</div>
+		{/if}
+
 		<form
 			novalidate
 			method="POST"

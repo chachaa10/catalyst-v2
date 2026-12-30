@@ -561,15 +561,15 @@ SELECT
   (ARRAY['Maria Santos','Juan Reyes','Ana Garcia','Jose Mendoza','Rosa Torres','Carlo Flores','Liza Ramos','Ramon Aquino'])[((src.i - 1) % 8) + 1],
   'supervisor' || src.i || '@demo.invalid',
   src.required_hours,
-  CASE WHEN src.status IN ('completed','terminated','cancelled') THEN (src.i % 5) * 60 ELSE 0 END,
+  CASE WHEN src.status IN ('pending_completion_review','terminated','cancelled') THEN (src.i % 5) * 60 ELSE 0 END,
   src.status,
   TIMESTAMP WITH TIME ZONE '2026-09-01 09:00:00+08' + ((src.i % 15) * interval '1 day'),
   src.start_date,
   src.completion_date,
   CASE WHEN src.status = 'cancelled' THEN NULL ELSE TIMESTAMP WITH TIME ZONE '2026-09-03 09:00:00+08' + ((src.i % 15) * interval '1 day') END,
-  CASE WHEN src.status = 'completed' THEN (src.completion_date::timestamp) + interval '1 day' ELSE NULL END,
+  CASE WHEN src.status = 'pending_completion_review' THEN (src.completion_date::timestamp) + interval '1 day' ELSE NULL END,
   CASE
-    WHEN src.status = 'completed' THEN (src.completion_date::timestamp) + interval '1 day'
+    WHEN src.status = 'pending_completion_review' THEN (src.completion_date::timestamp) + interval '1 day'
     WHEN src.status = 'terminated' THEN TIMESTAMP WITH TIME ZONE '2026-10-03 09:00:00+08' + ((src.i % 15) * interval '1 day')
     WHEN src.status = 'cancelled' THEN TIMESTAMP WITH TIME ZONE '2026-09-02 09:00:00+08' + ((src.i % 15) * interval '1 day')
     ELSE NULL
@@ -577,13 +577,13 @@ SELECT
   CASE
     WHEN src.status = 'terminated' THEN 'Placement terminated after review of attendance and supervision reports.'
     WHEN src.status = 'cancelled' THEN 'Placement cancelled before deployment.'
-    WHEN src.status = 'completed' THEN 'Required internship hours completed.'
+    WHEN src.status = 'pending_completion_review' THEN 'Required internship hours completed.'
     ELSE NULL
   END,
   TIMESTAMP WITH TIME ZONE '2026-09-01 09:00:00+08' + ((src.i % 15) * interval '1 day'),
   CASE
     WHEN src.status = 'cancelled' THEN TIMESTAMP WITH TIME ZONE '2026-09-02 09:00:00+08' + ((src.i % 15) * interval '1 day')
-    WHEN src.status = 'completed' THEN (src.completion_date::timestamp) + interval '2 days'
+    WHEN src.status = 'pending_completion_review' THEN (src.completion_date::timestamp) + interval '2 days'
     WHEN src.status = 'terminated' THEN TIMESTAMP WITH TIME ZONE '2026-10-04 09:00:00+08' + ((src.i % 15) * interval '1 day')
     ELSE TIMESTAMP WITH TIME ZONE '2026-12-07 09:00:00+08' + ((src.i % 6) * interval '1 day')
   END
@@ -604,7 +604,7 @@ FROM (
     program.required_hours_default AS required_hours,
     CASE
       WHEN gs.i % 25 = 0 THEN 'cancelled'::"PlacementStatus"
-      ELSE (ARRAY['active','active','active','active','active','pending_completion_review','completed','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1]
+      ELSE (ARRAY['active','active','active','active','active','pending_completion_review','pending_completion_review','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1]
     END AS status,
     CASE
       WHEN gs.i % 25 = 0 THEN NULL
@@ -612,8 +612,8 @@ FROM (
     END AS start_date,
     CASE
       WHEN gs.i % 25 = 0 THEN NULL
-      WHEN (ARRAY['active','active','active','active','active','pending_completion_review','completed','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1] IN ('active','inactive','pending_completion_review') THEN (DATE '2026-12-14' + ((gs.i % 14) * interval '1 day'))::date
-      WHEN (ARRAY['active','active','active','active','active','pending_completion_review','completed','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1] = 'completed' THEN (DATE '2026-10-18' + ((gs.i % 15) * interval '1 day'))::date
+      WHEN (ARRAY['active','active','active','active','active','pending_completion_review','pending_completion_review','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1] IN ('active','inactive','pending_completion_review') THEN (DATE '2026-12-14' + ((gs.i % 14) * interval '1 day'))::date
+      WHEN (ARRAY['active','active','active','active','active','pending_completion_review','pending_completion_review','active','terminated','inactive']::"PlacementStatus"[])[(gs.i % 10) + 1] = 'pending_completion_review' THEN (DATE '2026-10-18' + ((gs.i % 15) * interval '1 day'))::date
       ELSE (DATE '2026-12-02' + ((gs.i % 15) * interval '1 day'))::date
     END AS completion_date
   FROM generate_series(1, 200) AS gs(i)

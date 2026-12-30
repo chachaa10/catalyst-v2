@@ -7,11 +7,14 @@ The scenario seed and the development admin use the local seed password `Qwert12
 ## Seed accounts
 
 - Admin: `catalyst.jobportal@gmail.com`. The seed creates a credential only in development. See [deployment and handover](../plans/legacy-identity-inventory.md) for production. See `seedGovernance` in [seed-governance.ts](../../packages/db/prisma/seed-parts/seed-governance.ts).
-- Scenario adviser: `adviser.scenario@catalyst.seed`.
-- Scenario company representative: `employer.scenario@catalyst.seed`.
-- Scenario students: `student.scenario@catalyst.seed` and `student2.scenario@catalyst.seed`.
+- Adviser: `adviser1@example.com`.
+- Auditor: `auditor1@example.com`.
+- Company representatives: `employer1@example.com` to `employer5@example.com`. `employer1@example.com` is the primary demo representative at Primera Digital Solutions Inc.
+- Students: `student1@example.com` to `student6@example.com`. `student1@example.com` is the active data analyst intern, `student2@example.com` has a pending offer and interview, `student3@example.com` is on an active health information placement, and `student4@example.com` is on a placement awaiting completion review.
 
 The system adviser (`adviser@catalyst.seed`) has no credential. Do not try to sign in with that account.
+
+In development, `/login` shows a Development quick sign-in panel. Pick a role and a seeded account, then press Sign in as selected account. The panel is hidden outside development. The server completes the seeded account MFA challenge automatically in development.
 
 ## Browser check
 

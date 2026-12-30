@@ -245,7 +245,7 @@ FROM (
     END AS user_slug,
     CASE
       WHEN g.p > 100 THEN CASE WHEN (CASE WHEN g.p <= 100 THEN g.p ELSE g.p - 100 END) % 3 = 2 THEN 'admin' ELSE 'adviser' END
-      ELSE CASE WHEN (CASE WHEN g.p <= 100 THEN g.p ELSE g.p - 100 END) % 3 = 2 THEN 'employer' ELSE 'student' END
+      ELSE CASE WHEN (CASE WHEN g.p <= 100 THEN g.p ELSE g.p - 100 END) % 3 = 2 THEN 'company_representative' ELSE 'student' END
     END AS role_text,
     timestamptz '2026-06-15 09:00:00+00' + make_interval(days => ((((CASE WHEN g.p <= 100 THEN g.p ELSE g.p - 100 END) * 2) % 100) + CASE WHEN g.p > 100 THEN 1 ELSE 0 END), hours => ((CASE WHEN g.p <= 100 THEN g.p ELSE g.p - 100 END) % 6)) AS joined_at
   FROM generate_series(1, 200) AS g(p)

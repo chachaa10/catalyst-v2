@@ -13,7 +13,10 @@ import { createAppLayer } from "../../core/src/layers";
 import { deployAdmin } from "../../core/src/modules/identity/identity.public";
 import { seedAcademics } from "./seed-parts/seed-academics";
 import { seedGovernance } from "./seed-parts/seed-governance";
-import { seedScenario } from "./seed-parts/seed-scenario";
+import {
+  seedScenario,
+  syncScenarioRequirementSubmissions,
+} from "./seed-parts/seed-scenario";
 import {
   failOnPartialDemo,
   isDemoComplete,
@@ -340,7 +343,7 @@ const main = async () => {
   if (!isProduction) {
     const scenario = await seedScenario(db);
     log(
-      `Development scenario: adviser ${scenario.adviser.slug}, employer ${scenario.employer.slug}, students ${scenario.student.slug} + ${scenario.student2.slug}, company ${scenario.company.slug}, posting ${scenario.posting.slug}`
+      `Development scenario: adviser ${scenario.adviser.slug}, auditor ${scenario.auditor.slug}, employer ${scenario.employer.slug}, students ${scenario.student.slug} to ${scenario.student6.slug}, company ${scenario.company.slug}, posting ${scenario.posting.slug}`
     );
   }
 
@@ -355,40 +358,49 @@ const seedBase = Effect.tryPromise({
   },
 });
 
+const syncScenarioDocuments = Effect.tryPromise({
+  catch: seedFailed,
+  try: async () => {
+    await syncScenarioRequirementSubmissions(db);
+  },
+});
+
 const program = Effect.gen(function* seedProgram() {
   if (!volumeTarget) {
     yield* seedBase;
+
+    if (!isProduction) {
+      yield* syncScenarioDocuments;
+    }
 
     return;
   }
 
   const state = yield* readSeedState(db, seedFailed);
 
-  if (isDemoComplete(state.demo)) {
-    log(
-      "Demo volume already present (500 students, 200 placements). Skipping the base seed and the demo volume."
-    );
-
-    return;
-  }
-
   yield* failOnPartialDemo(state.demo, seedFailed);
 
-  if (state.baseComplete) {
-    log(
-      "Existing base seed is complete. Reusing it and applying only the demo volume."
-    );
-  } else {
-    yield* seedBase;
+  if (!state.baseComplete) {
+    log("Applying the base seed before the demo volume.");
   }
 
-  const outcome = yield* seedVolume(db, seedFailed);
+  yield* seedBase;
 
-  log(
-    outcome === "skipped"
-      ? "Demo volume already present. Skipped."
-      : "Demo volume seeded: 500 students, 200 placements."
-  );
+  if (isDemoComplete(state.demo)) {
+    log(
+      "Demo volume already present (500 students, 200 placements). Reusing it."
+    );
+  } else {
+    const outcome = yield* seedVolume(db, seedFailed);
+
+    log(
+      outcome === "skipped"
+        ? "Demo volume already present. Skipped."
+        : "Demo volume seeded: 500 students, 200 placements."
+    );
+  }
+
+  yield* syncScenarioDocuments;
 });
 
 const exit = await Effect.runPromiseExit(

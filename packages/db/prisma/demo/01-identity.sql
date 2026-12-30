@@ -89,7 +89,7 @@ SELECT
   lower(src.given_name) || '.' || lower(replace(src.surname, ' ', '')) || (200 + src.i)::text || '@demo.invalid',
   src.i % 10 <> 0,
   NULL,
-  'employer'::"UserRole",
+  'company_representative'::"UserRole",
   FALSE,
   NULL,
   NULL,
