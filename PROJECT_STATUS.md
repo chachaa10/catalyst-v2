@@ -13,7 +13,7 @@ The [checklist](IMPLEMENTATION_CHECKLIST.md) records Phases 2, 3, 4, 6 and 7 as 
 ### Automated evidence on the candidate
 
 - All 21 [readiness](apps/web/test/school-readiness.test.ts) and [policy](packages/core/src/modules/identity/domain/test/terms-policy.test.ts) unit tests passed.
-- The 12 [isolation, file access and concurrency tests](docs/reviews/phase-8-cross-role.md) and the [recovery test](apps/web/test/integration/recovery-rehearsal.integration.test.ts) passed. Recovery took 8.452 seconds after the injected failure. One institution, three users, one file and 61 completed migrations reconciled. The SHA-256 matched the earlier report. The owner regained access and another student remained blocked.
+- The 12 [isolation, file access and concurrency tests](docs/reviews/phase-8-cross-role.md) and the recovery test passed. Recovery took 8.452 seconds after the injected failure. One institution, three users, one file and 61 completed migrations reconciled. The SHA-256 matched the earlier report. The owner regained access and another student remained blocked.
 - The uncached Worker build and Wrangler dry run passed with a 19.45 MiB upload estimate against a 64 MiB limit and 394 static assets. No hosted deployment was attempted.
 - The initial [cross-role run](docs/reviews/phase-8-cross-role.md) passed 15 of 16 checks. The external host confirmation stayed disabled. [Test revision 7e6178d6](https://github.com/chachaa10/catalyst-v2/commit/7e6178d6) waited for the form to settle and checked the Auditor selection. All 16 scenarios then passed with two workers and no retries. Application code stayed unchanged. The cause of the first failure remains unconfirmed.
 

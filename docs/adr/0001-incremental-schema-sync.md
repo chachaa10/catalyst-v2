@@ -1,13 +1,13 @@
 # ADR 0001: Incremental schema sync onto the existing migration chain
 
-- **Status:** Accepted (Phase 1 spec freeze, 2026-12-11)
+- **Status:** Superseded by Prisma ORM 8 (2026-12-31). The legacy migration chain and its Prisma 7 schema were removed; use `packages/db/prisma/migrations8/app`, `pre-baseline.sql` and `hand-sql.sql` instead.
 - **Frozen spec:** [`docs/requirements/`](../requirements/), copied from `catalyst-design`. The files were later pruned of duplicated and superseded sections for readability. Git history keeps the full original copy.
 
 ## Context
 
 The canonical spec (`catalyst.dbml`: 56 tables, 48 enums, 163 refs; `views.sql`: 25 views) differs from the Prisma schema (55 models, 47 enums) by one missing `jobs` table, 3 missing `institution_id` FKs, enum drift, extra `notifications.email_*` columns and `student_profiles.preferred_work_arrangement`, and absent SQL-only partial uniques.
 
-The repository has a finalized 18-migration chain in `packages/db/prisma/migrations/`, including hand-appended raw SQL for partial uniques and a `btree_gist` exclusion constraint. Prisma cannot regenerate that SQL from `schema.prisma` alone.
+The historical repository had a finalized 18-migration chain in `packages/db/prisma/migrations/`, including hand-appended raw SQL for partial uniques and a `btree_gist` exclusion constraint. That chain was removed when the repository moved to Prisma ORM 8.
 
 ## Decision
 
