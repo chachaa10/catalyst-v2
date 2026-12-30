@@ -6,7 +6,6 @@ export default [
       "**/node_modules/**",
       "**/generated/**",
       "**/.svelte-kit/**",
-      "**/.vercel/**",
       "**/dist/**",
       "test-results/**",
       "oxlint/**",
