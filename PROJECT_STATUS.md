@@ -19,7 +19,7 @@ The [checklist](IMPLEMENTATION_CHECKLIST.md) records Phases 2, 3, 4, 6 and 7 as 
 
 ### Manual evidence and owners
 
-The initial review lacked manual approval, physical-device inspection and hosted recovery. A [later Neon drill](docs/reviews/phase-8-recovery.md#hosted-database-check-on-30-december-2026) recovered one synthetic row. A [follow-up drill](docs/reviews/phase-8-recovery.md#daily-snapshots-and-remote-r2-drill) restored a synthetic R2 file and set up daily Neon snapshots on the operator machine. The first automatic run remains unverified. Full recovery remains open. The following owners are proposed roles. The school must confirm appointments.
+The initial review lacked manual approval, physical-device inspection and hosted recovery. A [later Neon drill](docs/reviews/phase-8-recovery.md#hosted-database-check-on-30-december-2026) recovered one synthetic row. A [follow-up drill](docs/reviews/phase-8-recovery.md#daily-snapshots-and-remote-r2-drill) restored a synthetic R2 file and set up daily Neon snapshots on the operator machine. Recovery work is deferred. The local snapshot timer was disabled before its first automatic run. The following owners are proposed roles. The school must confirm appointments.
 
 | Owner | Evidence still required |
 | --- | --- |

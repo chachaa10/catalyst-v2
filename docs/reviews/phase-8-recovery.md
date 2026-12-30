@@ -48,7 +48,9 @@ This drill measures recovery of one committed row. It cannot establish applicati
 
 On 30 December 2026 Neon rejected native scheduling for this project. Codex created production snapshot `catalyst-daily-20261230` at 04:26:57 UTC with 30-day expiry. Neon reports a recovery timestamp of 28 December at 02:56:38 UTC. Confirm source freshness before claiming the 24-hour objective.
 
-The operator machine now runs the user timer `catalyst-neon-daily.timer` at 02:00 Asia/Manila with catch-up after downtime. It uses the signed-in Neon CLI and a 30-day expiry. A manual service run detected the existing snapshot and skipped duplication. Check `systemctl --user list-timers catalyst-neon-daily.timer`, `journalctl --user -u catalyst-neon-daily.service` and the Neon snapshot list after the next run. This depends on machine availability, CLI access and snapshot quota. The timer lives outside the checkout. Native scheduling remains empty.
+Recovery work was deferred on 30 December 2026. The operator disabled the timer before its first automatic run and retained the existing snapshot with its original expiry. The following configuration is inactive.
+
+The operator machine was configured to run the user timer `catalyst-neon-daily.timer` at 02:00 Asia/Manila with catch-up after downtime. It uses the signed-in Neon CLI and a 30-day expiry. A manual service run detected the existing snapshot and skipped duplication. Check `systemctl --user list-timers catalyst-neon-daily.timer`, `journalctl --user -u catalyst-neon-daily.service` and the Neon snapshot list after the next run. This depends on machine availability, CLI access and snapshot quota. The timer lives outside the checkout. Native scheduling remains empty.
 
 Codex uploaded a unique 55-byte synthetic text object to the remote application bucket, downloaded a temporary backup, deleted the object and confirmed a missing key. Restoring from that copy produced SHA-256 `8bdc4352a5f646c68a61f0a80836ca16908609f423c65a89afeb256142b76e66`, matching the original. A second delete and read confirmed cleanup. The full drill took 14.855 seconds. No existing file was changed.
 
