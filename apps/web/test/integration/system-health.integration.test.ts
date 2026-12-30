@@ -120,10 +120,18 @@ describe("Admin system health", () => {
   it("keeps zero mail counts when storage metadata is unavailable", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
-      await db.$executeRaw`SAVEPOINT storage_outage`;
-      await db.$executeRaw`ALTER TABLE files RENAME TO unavailable_files`;
+      await db.execute(
+        db.raw.sql`SAVEPOINT storage_outage`.affectedCount().build()
+      );
+      await db.execute(
+        db.raw.sql`ALTER TABLE files RENAME TO unavailable_files`
+          .affectedCount()
+          .build()
+      );
       const result = await run(readSystemHealth(actor));
-      await db.$executeRaw`ROLLBACK TO SAVEPOINT storage_outage`;
+      await db.execute(
+        db.raw.sql`ROLLBACK TO SAVEPOINT storage_outage`.affectedCount().build()
+      );
       expect(result).toMatchObject({
         database: "Connected",
         queued: 0,

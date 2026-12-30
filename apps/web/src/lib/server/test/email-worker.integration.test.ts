@@ -149,34 +149,30 @@ const seedNoticeJob = async (
     template: string;
   }
 ) => {
-  const notification = await db.notification.create({
-    data: {
-      body: "Notice body",
-      notificationType:
-        input.template === "student_announcement" ? "announcement" : "deadline",
-      recipientId: BigInt(recipientId),
-      slug: input.slug,
-      title: `Notice ${input.slug}`,
-    },
+  const notification = await db.orm.public.Notification.create({
+    body: "Notice body",
+    notificationType:
+      input.template === "student_announcement" ? "announcement" : "deadline",
+    recipientId: BigInt(recipientId),
+    slug: input.slug,
+    title: `Notice ${input.slug}`,
   });
 
-  return await db.job.create({
-    data: {
-      attempts: input.attempts ?? 0,
-      idempotencyKey: `notification:${input.slug}`,
-      jobType: "email_notification",
-      leaseExpiresAt: input.leaseExpiresAt ?? null,
-      nextAttemptAt: input.nextAttemptAt ?? null,
-      payload: {
-        recipientEmail: "recipient@test.local",
-        template: input.template,
-        variables: {},
-      },
-      status: input.status ?? "pending",
-      subjectId: notification.id,
-      subjectSlug: notification.slug,
-      subjectType: "notification",
+  return await db.orm.public.Job.create({
+    attempts: input.attempts ?? 0,
+    idempotencyKey: `notification:${input.slug}`,
+    jobType: "email_notification",
+    leaseExpiresAt: input.leaseExpiresAt ?? null,
+    nextAttemptAt: input.nextAttemptAt ?? null,
+    payload: {
+      recipientEmail: "recipient@test.local",
+      template: input.template,
+      variables: {},
     },
+    status: input.status ?? "pending",
+    subjectId: notification.id,
+    subjectSlug: notification.slug,
+    subjectType: "notification",
   });
 };
 
@@ -218,19 +214,17 @@ describe("durable email worker", () => {
         template: "admin_data_request",
       });
 
-      const recovery = await db.job.create({
-        data: {
-          idempotencyKey: "recovery:worker-test",
-          jobType: "email_notification",
-          nextAttemptAt: now,
-          payload: {
-            recipientEmail: "recovery@test.local",
-            temporaryPassword: "TempPass123!",
-          },
-          status: "pending",
-          subjectId: BigInt(actor.userId),
-          subjectType: "assisted_recovery",
+      const recovery = await db.orm.public.Job.create({
+        idempotencyKey: "recovery:worker-test",
+        jobType: "email_notification",
+        nextAttemptAt: now,
+        payload: {
+          recipientEmail: "recovery@test.local",
+          temporaryPassword: "TempPass123!",
         },
+        status: "pending",
+        subjectId: BigInt(actor.userId),
+        subjectType: "assisted_recovery",
       });
 
       const result = await runEmailWorker({ now });
@@ -268,13 +262,13 @@ describe("durable email worker", () => {
         },
       ]);
 
-      const recoveryJob = await db.job.findUniqueOrThrow({
-        where: { id: recovery.id },
-      });
+      const recoveryJob = await db.orm.public.Job.where({
+        id: recovery.id,
+      }).firstOrThrow();
 
-      const jobs = await db.job.findMany({
-        where: { jobType: "email_notification" },
-      });
+      const jobs = await db.orm.public.Job.where({
+        jobType: "email_notification",
+      }).all();
 
       expect({
         allCompleted: jobs.every((job) => job.status === "completed"),
@@ -347,17 +341,17 @@ describe("durable email worker", () => {
       });
       expect(harness.events).toHaveLength(1);
 
-      const staleJob = await db.job.findUniqueOrThrow({
-        where: { id: stale.id },
-      });
+      const staleJob = await db.orm.public.Job.where({
+        id: stale.id,
+      }).firstOrThrow();
 
-      const exhaustedJob = await db.job.findUniqueOrThrow({
-        where: { id: exhausted.id },
-      });
+      const exhaustedJob = await db.orm.public.Job.where({
+        id: exhausted.id,
+      }).firstOrThrow();
 
-      const activeJob = await db.job.findUniqueOrThrow({
-        where: { id: active.id },
-      });
+      const activeJob = await db.orm.public.Job.where({
+        id: active.id,
+      }).firstOrThrow();
 
       expect({
         active: {
@@ -394,21 +388,20 @@ describe("durable email worker", () => {
     await withHarness(async ({ db }) => {
       const { actor, institutionId } = await seedAdmin(db);
 
-      const student = await db.user.create({
-        data: {
-          email: "queued-student@test.local",
-          givenName: "Queued",
-          institutionId: BigInt(institutionId),
-          name: "Queued Student",
-          role: "student",
-          slug: "queued-student",
-          status: "pending_activation",
-          surname: "Student",
-        },
+      const student = await db.orm.public.User.create({
+        email: "queued-student@test.local",
+        givenName: "Queued",
+        institutionId: BigInt(institutionId),
+        name: "Queued Student",
+        role: "student",
+        slug: "queued-student",
+        status: "pending_activation",
+        surname: "Student",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20300001", userId: student.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20300001",
+        userId: student.id,
       });
 
       const result = await createStudentAccountsWithMail(actor, [
@@ -422,9 +415,10 @@ describe("durable email worker", () => {
       });
       expect(harness.events).toStrictEqual([]);
 
-      const job = await db.job.findFirst({
-        where: { subjectId: student.id, subjectType: "activation" },
-      });
+      const job = await db.orm.public.Job.where({
+        subjectId: student.id,
+        subjectType: "activation",
+      }).first();
 
       expect(job).toMatchObject({
         status: "pending",
@@ -465,11 +459,9 @@ describe("durable email worker", () => {
         template: "admin_data_request",
       });
 
-      await db.systemSetting.create({
-        data: {
-          settingKey: "backup.last_failure_at",
-          settingValue: "2025-01-01T00:00:00Z",
-        },
+      await db.orm.public.SystemSetting.create({
+        settingKey: "backup.last_failure_at",
+        settingValue: "2025-01-01T00:00:00Z",
       });
 
       const unauthorized = await workerRoute.POST({
@@ -479,7 +471,11 @@ describe("durable email worker", () => {
       });
 
       const alerts = { subjectType: "system_health", subjectSlug: "backup" };
-      await expect(db.notification.count({ where: alerts })).resolves.toBe(0);
+      await expect(
+        db.orm.public.Notification.where(alerts).aggregate((a) => ({
+          total: a.count(),
+        }))
+      ).resolves.toStrictEqual({ total: 0 });
 
       const authorized = await workerRoute.POST({
         request: new Request("http://localhost/api/internal/email-worker", {
@@ -491,7 +487,11 @@ describe("durable email worker", () => {
       });
 
       expect({
-        alerts: await db.notification.count({ where: alerts }),
+        alerts: (
+          await db.orm.public.Notification.where(alerts).aggregate((a) => ({
+            total: a.count(),
+          }))
+        ).total,
         events: harness.events.length,
         unauthorizedStatus: unauthorized.status,
         authorizedStatus: authorized.status,

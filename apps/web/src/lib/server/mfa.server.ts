@@ -383,8 +383,7 @@ export const readMfaOverview = async (input: {
   const row =
     userId === null
       ? null
-      : await input.database.orm.public.TwoFactor
-          .select("id")
+      : await input.database.orm.public.TwoFactor.select("id")
           .where({ userId, verified: true })
           .first();
 

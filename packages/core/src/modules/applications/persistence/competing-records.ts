@@ -1,7 +1,6 @@
-import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/generated";
-import { Schema } from "effect";
+import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
 import type { ApplicationAuditEvent } from "@core/modules/applications/application/ports/applications-ports";
-import { Result } from "effect";
+import { Schema, Result } from "effect";
 
 import {
   competingApplicationRowSchema,
@@ -70,7 +69,9 @@ export const closeCompetingRecordsFor = async (
               .include("posting", (posting) =>
                 posting
                   .select("positionTitle")
-                  .include("company", (company) => company.select("registeredName"))
+                  .include("company", (company) =>
+                    company.select("registeredName")
+                  )
               )
           )
           .where((x) => x.applicationId.in(competingIds))

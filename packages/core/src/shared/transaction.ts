@@ -1,12 +1,11 @@
-import type { Database } from "@catalyst-v2/db";
+import type { Database, DatabaseClient } from "@catalyst-v2/db";
+
+export type { DatabaseClient };
+
 import type { Cause } from "effect";
 import { Context, Data, Effect, Exit, Option } from "effect";
 
 import { DatabaseService } from "./database";
-
-export type DatabaseClient = Parameters<
-  Parameters<Database["$transaction"]>[0]
->[0];
 
 export interface TransactionHandle {
   readonly active: boolean;

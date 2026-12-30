@@ -7,7 +7,7 @@ import { makeSignature } from "better-auth/crypto";
 import {
   DEV_ACCOUNT_ORDER,
   devLoginAvailable,
-  devRoleAlias
+  devRoleAlias,
 } from "#lib/server/dev-login.server.ts";
 import { roleHomeFor } from "#lib/server/role-guard.ts";
 import { settle } from "#lib/settle.ts";
@@ -22,9 +22,9 @@ const plain = (status: number, message: string) =>
   new Response(message, {
     headers: {
       "cache-control": "no-store",
-      "content-type": "text/plain; charset=utf-8"
+      "content-type": "text/plain; charset=utf-8",
     },
-    status
+    status,
   });
 
 const safeNext = (value: string | null) => {
@@ -40,7 +40,7 @@ const safeNext = (value: string | null) => {
     trimmed.startsWith("//") ||
     trimmed.startsWith("/login") ||
     trimmed.includes("\\") ||
-    /[\u0000-\u001f\u007f]/u.test(trimmed)
+    /[\u0000-\u001F\u007F]/u.test(trimmed)
   ) {
     return null;
   }
@@ -62,11 +62,18 @@ const accountAlias = (value: string) => {
 
 const resolveAccount = async (account: string) => {
   const normalized = account.trim().toLowerCase();
-  const users = await db.orm.public.User
-    .select("email", "emailVerified", "id", "role", "slug")
+
+  const users = await db.orm.public.User.select(
+    "email",
+    "emailVerified",
+    "id",
+    "role",
+    "slug"
+  )
     .where({ archivedAt: null, status: "active" })
     .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
     .all();
+
   const bySlug = new Map(users.map((user) => [String(user.slug), user]));
 
   for (const entry of DEV_ACCOUNT_ORDER) {
@@ -99,6 +106,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 
   const roleParam = url.searchParams.get("role");
   const accountParam = url.searchParams.get("account");
+
   const requestedRole =
     roleParam === null || roleParam.trim() === ""
       ? null
@@ -123,7 +131,12 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
     ) {
       target = null;
     }
-  } else if (requestedRole !== null) {
+  } else if (requestedRole === null) {
+    return plain(
+      400,
+      "Choose a role or account. Example: /login/agent?role=student&next=/student/postings"
+    );
+  } else {
     const entry = DEV_ACCOUNT_ORDER.find(
       (candidate) => candidate.role === requestedRole
     );
@@ -131,11 +144,6 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
     if (entry !== undefined) {
       target = await resolveAccount(entry.slug);
     }
-  } else {
-    return plain(
-      400,
-      "Choose a role or account. Example: /login/agent?role=student&next=/student/postings"
-    );
   }
 
   if (target === null) {
@@ -145,15 +153,20 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
     );
   }
 
-  if (target.emailVerified !== true) {
+  if (!target.emailVerified) {
     return plain(403, "This development account is not email verified.");
   }
 
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+
   const created = await settle(
     async () =>
-      await db.orm.public.Session.create({ expiresAt, token, userId: target.id })
+      await db.orm.public.Session.create({
+        expiresAt,
+        token,
+        userId: target.id,
+      })
   );
 
   if (!created.ok) {
@@ -178,9 +191,12 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
       maxAge: SESSION_TTL_SECONDS,
       path: "/",
       sameSite: "lax",
-      secure
+      secure,
     }
   );
 
-  redirect(303, safeNext(url.searchParams.get("next")) ?? roleHomeFor(target.role));
+  redirect(
+    303,
+    safeNext(url.searchParams.get("next")) ?? roleHomeFor(target.role)
+  );
 };

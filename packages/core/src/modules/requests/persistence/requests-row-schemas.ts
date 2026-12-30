@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { jsonObjectRowSchema } from "@core/shared/persistence-row";
 import { Predicate, Schema } from "effect";
 
@@ -95,8 +94,8 @@ export const threadRowSchema = Schema.Struct({
   subjectType: threadSubjectTypeSchema,
 });
 
-const jsonValueSchema = Schema.declare<Prisma.JsonValue>(
-  (value): value is Prisma.JsonValue =>
+const jsonValueSchema = Schema.declare<unknown>(
+  (value): value is unknown =>
     value === null ||
     typeof value === "string" ||
     typeof value === "number" ||

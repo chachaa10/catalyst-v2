@@ -13,8 +13,7 @@ const findSystemActor = withActiveDatabase((db) =>
   Effect.tryPromise({
     catch: (cause) => new SystemActorReadError({ cause }),
     try: async () =>
-      await db.orm.public.User
-        .select("id")
+      await db.orm.public.User.select("id")
         .where({ role: "admin", status: "active" })
         .first(),
   })

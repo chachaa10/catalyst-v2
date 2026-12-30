@@ -52,8 +52,7 @@ const recordSignupTerms = async (input: {
 }) => {
   const user = await settle(
     async () =>
-      await db.orm.public.User
-        .select("slug")
+      await db.orm.public.User.select("slug")
         .where({ id: BigInt(input.userId) })
         .first()
   );
@@ -158,11 +157,9 @@ export const actions = {
 
     const existingUser = await settle(
       async () =>
-        await db.orm.public.User
-          .where((user) =>
-            user.email.ilike(values.email.replaceAll(/[%_\\]/gu, "\\$&"))
-          )
-          .first()
+        await db.orm.public.User.where((user) =>
+          user.email.ilike(values.email.replaceAll(/[%_\\]/gu, "\\$&"))
+        ).first()
     );
 
     if (!existingUser.ok) {
@@ -260,9 +257,9 @@ export const actions = {
 
     const activated = await settle(
       async () =>
-        await db.orm.public.User
-          .where({ id: BigInt(userId) })
-          .updateFirst({ status: "active" })
+        await db.orm.public.User.where({ id: BigInt(userId) }).updateFirst({
+          status: "active",
+        })
     );
 
     if (!activated.ok || activated.value === null) {

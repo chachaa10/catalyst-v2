@@ -115,12 +115,12 @@ const seedOfferWorld = async (
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "2026-1-offer",
-    endDate: addDays(now, 180),
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
     institutionId: institution,
     name: "2026-2027 Offer Term",
     semester: "first",
     slug: "2026-1-offer",
-    startDate: addDays(now, -30),
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
     status: "active",
   });
 
@@ -169,37 +169,37 @@ const seedOfferWorld = async (
     })
   );
 
-  const draftPosting = await db.orm.public.Posting
-                             .include('branches')
-                             .create({
-      allowanceCategory: "with_allowance",
-      allowanceCentavos: 50_000n,
-      availableSlots: (input?.manilaTarget ?? 1) + 2,
-      branchBased: true,
-      branches: {
-        create: [
-          { locationId: manilaLocation.id, target: input?.manilaTarget ?? 1 },
-          { locationId: cebuLocation.id, target: 2 },
-        ],
-      },
-      companyId: company.id,
-      createdById: representative.id,
-      deadline: addDays(now, 30),
-      description: "Build and test software applications with the team.",
-      eligibleAllPrograms: true,
-      location: "Manila, Cebu City",
-      positionTitle: "OJT Software Developer",
-      responsibilities: "Write code and review changes with a mentor.",
-      schedule: "Monday to Friday, 8 AM to 5 PM",
-      slug: "offer-posting",
-      status: "draft",
-      workArrangement: "onsite",
-    });
+  const draftPosting = await db.orm.public.Posting.include("branches").create({
+    allowanceCategory: "with_allowance",
+    allowanceCentavos: 50_000n,
+    availableSlots: (input?.manilaTarget ?? 1) + 2,
+    branchBased: true,
+    branches: (branches) =>
+      branches.create([
+        { locationId: manilaLocation.id, target: input?.manilaTarget ?? 1 },
+        { locationId: cebuLocation.id, target: 2 },
+      ]),
+    companyId: company.id,
+    createdById: representative.id,
+    deadline: addDays(now, 30).toISOString().slice(0, 10),
+    description: "Build and test software applications with the team.",
+    eligibleAllPrograms: true,
+    location: "Manila, Cebu City",
+    positionTitle: "OJT Software Developer",
+    responsibilities: "Write code and review changes with a mentor.",
+    schedule: "Monday to Friday, 8 AM to 5 PM",
+    slug: "offer-posting",
+    status: "draft",
+    workArrangement: "onsite",
+  });
 
-  const posting = await db.orm.public.Posting
-                        .where({ id: draftPosting.id })
-                        .include('branches')
-                        .updateFirst({ publishedAt: now, status: "published" });
+  const posting = await db.orm.public.Posting.where({ id: draftPosting.id })
+    .include("branches")
+    .updateFirst({ publishedAt: now, status: "published" });
+
+  if (posting === null) {
+    throw new Error("Missing published posting");
+  }
 
   const manilaBranch = posting.branches.find(
     (branch) => branch.locationId === manilaLocation.id
@@ -280,30 +280,32 @@ const createBranchPosting = async (
   world: OfferWorld,
   slug: string
 ) => {
-  const draftPosting = await db.orm.public.Posting
-                             .include('branches')
-                             .create({
-      availableSlots: 1,
-      branchBased: true,
-      branches: {
-        create: [{ locationId: world.manilaBranch.locationId, target: 1 }],
-      },
-      companyId: world.company.id,
-      createdById: world.representative.id,
-      deadline: addDays(new Date(), 30),
-      description: "Support role for comparison testing.",
-      eligibleAllPrograms: true,
-      location: "Manila",
-      positionTitle: `Role ${slug}`,
-      slug,
-      status: "draft",
-      workArrangement: "onsite",
-    });
+  const draftPosting = await db.orm.public.Posting.include("branches").create({
+    availableSlots: 1,
+    branchBased: true,
+    branches: (branches) =>
+      branches.create([
+        { locationId: world.manilaBranch.locationId, target: 1 },
+      ]),
+    companyId: world.company.id,
+    createdById: world.representative.id,
+    deadline: addDays(new Date(), 30).toISOString().slice(0, 10),
+    description: "Support role for comparison testing.",
+    eligibleAllPrograms: true,
+    location: "Manila",
+    positionTitle: `Role ${slug}`,
+    slug,
+    status: "draft",
+    workArrangement: "onsite",
+  });
 
-  const posting = await db.orm.public.Posting
-                        .where({ id: draftPosting.id })
-                        .include('branches')
-                        .updateFirst({ publishedAt: new Date(), status: "published" });
+  const posting = await db.orm.public.Posting.where({ id: draftPosting.id })
+    .include("branches")
+    .updateFirst({ publishedAt: new Date(), status: "published" });
+
+  if (posting === null) {
+    throw new Error("Missing published posting");
+  }
 
   const [branch] = posting.branches;
   const student = studentAt(world, 0);
@@ -456,7 +458,12 @@ describe("internship offer lifecycle", () => {
           lockedAt: new Date(),
           createdById: BigInt(world.adminActor.userId),
         });
-        await db.$executeRaw`ALTER TABLE notifications ADD CONSTRAINT reject_confirmation CHECK (subject_type <> 'placement')`;
+        await db.execute(
+          db.raw
+            .sql`ALTER TABLE notifications ADD CONSTRAINT reject_confirmation CHECK (subject_type <> 'placement')`
+            .affectedCount()
+            .build()
+        );
 
         try {
           await assert.rejects(win());
@@ -489,12 +496,22 @@ describe("internship offer lifecycle", () => {
             0
           );
         } finally {
-          await db.$executeRaw`ALTER TABLE notifications DROP CONSTRAINT reject_confirmation`;
+          await db.execute(
+            db.raw
+              .sql`ALTER TABLE notifications DROP CONSTRAINT reject_confirmation`
+              .affectedCount()
+              .build()
+          );
         }
 
-        const [winningResponse, losingResponse] = await db.$transaction(
+        const [winningResponse, losingResponse] = await db.transaction(
           async (tx) => {
-            await tx.$queryRaw`SELECT id FROM users WHERE id=${user.id} FOR UPDATE`;
+            await tx.query(
+              tx.raw
+                .sql`SELECT id FROM "users" WHERE "id" = ${user.id} FOR UPDATE`
+                .returnsRow({ id: tx.sql.public.users.columns.id })
+                .build()
+            );
 
             const waitForLocks: (
               count: number,
@@ -504,15 +521,22 @@ describe("internship offer lifecycle", () => {
                 assert.fail("Confirmation did not reach the student lock");
               }
 
-              const [row] = await tx.$queryRaw<
-                { blocked: bigint }[]
-              >`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%users%FOR UPDATE%'`;
+              const [row] = await tx.query(
+                tx.raw
+                  .sql`SELECT count(*) AS blocked FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%users%FOR UPDATE%'`
+                  .returnsRow({ blocked: "pg/int8@1" })
+                  .build()
+              );
 
               if (Number(row?.blocked) >= count) {
                 return;
               }
 
-              await tx.$queryRaw`SELECT 1 FROM pg_stat_clear_snapshot()`;
+              await tx.execute(
+                tx.raw.sql`SELECT 1 FROM pg_stat_clear_snapshot()`
+                  .affectedCount()
+                  .build()
+              );
 
               await waitForLocks(count, attempt + 1);
             };

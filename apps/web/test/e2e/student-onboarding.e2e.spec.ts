@@ -100,7 +100,7 @@ test("student deep links require missing identity details after policy acceptanc
     .firstOrThrow();
 
   expect({
-    birthday: saved.birthday?.toISOString().slice(0, 10),
+    birthday: saved.birthday,
     gender: saved.gender,
     phoneNumber: saved.phoneNumber,
   }).toStrictEqual({

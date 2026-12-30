@@ -15,10 +15,10 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
 import { createPrismaClient } from "@db/index";
-import { all } from "../orm-client";
 import { Effect, ManagedRuntime } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 import { truncateTestDatabase } from "./truncate";

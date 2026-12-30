@@ -1,3 +1,5 @@
+import type { DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   findDuplicateCandidates,
@@ -24,9 +26,6 @@ import {
 } from "@core/modules/verification/application/verification-errors";
 import { registrationSubmissionSchema } from "@core/modules/verification/verification.contract";
 import type { Actor } from "@core/shared/actor";
-import type { DatabaseClient } from "@catalyst-v2/db";
-import { and } from "@prisma/orm-postgres/orm-client";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
 import { Effect, Option, Schema } from "effect";
 
 import { principal, transaction, transition } from "./workflow-support";
@@ -45,7 +44,8 @@ const lockVerificationSubmissions = async (
   const key = String(institutionId);
 
   await db.execute(
-    db.raw.sql`SELECT pg_advisory_xact_lock(hashtext('verification-submissions'), hashtext(${key}))`
+    db.raw
+      .sql`SELECT pg_advisory_xact_lock(hashtext('verification-submissions'), hashtext(${key}))`
       .affectedCount()
       .build()
   );
@@ -145,8 +145,7 @@ export const proposalHistory = (actor: Actor, reference: string) =>
       return [];
     }
 
-    const events = await db.orm.public.VerificationEvent
-      .where({ reference })
+    const events = await db.orm.public.VerificationEvent.where({ reference })
       .where((e) =>
         and(
           e.request.some({
@@ -194,14 +193,17 @@ export const withdrawProposal = async (
   applicantId: bigint,
   reference: string
 ) => {
-  const result = await db.orm.public.VerificationRequest
-    .where({ reference, kind: "proposal", applicantId, completedAt: null })
-    .updateAndCount((x, { fns }) => ({
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-      completedAt: new Date(),
-      status: "withdrawn",
-      activityAt: null,
-    }));
+  const result = await db.orm.public.VerificationRequest.where({
+    reference,
+    kind: "proposal",
+    applicantId,
+    completedAt: null,
+  }).updateAndCount((x, { fns }) => ({
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+    completedAt: new Date(),
+    status: "withdrawn",
+    activityAt: null,
+  }));
 
   if (result > 0) {
     await db.orm.public.VerificationEvent.create({
@@ -223,9 +225,9 @@ const proposalApplicant = async (db: DatabaseClient, actor: Actor) => {
     return null;
   }
 
-  const desk = await db.orm.public.RegistrationDesk
-    .where({ applicantId: student.id })
-    .first();
+  const desk = await db.orm.public.RegistrationDesk.where({
+    applicantId: student.id,
+  }).first();
 
   if (desk?.blocked === true) {
     return null;
@@ -241,16 +243,15 @@ const lockProposalCompany = async (
   companyId: bigint,
   reference: string
 ) => {
-  const company = await db.orm.public.Company
-    .where({
-      archivedAt: null,
-      employerUserId: null,
-      id: companyId,
-      institutionId,
-      source: "student_submitted",
-      status: "pending_verification",
-      submittedById: applicantId,
-    })
+  const company = await db.orm.public.Company.where({
+    archivedAt: null,
+    employerUserId: null,
+    id: companyId,
+    institutionId,
+    source: "student_submitted",
+    status: "pending_verification",
+    submittedById: applicantId,
+  })
     .where((c) =>
       c.externalPlacementRequests.some({
         companyReviewStatus: "pending",
@@ -267,13 +268,11 @@ const lockProposalCompany = async (
 
   await db.orm.public.Company.where({ id: company.id }).forUpdate().first();
 
-  return await db.orm.public.Company
-    .where({
-      archivedAt: null,
-      id: company.id,
-      status: "pending_verification",
-    })
-    .first();
+  return await db.orm.public.Company.where({
+    archivedAt: null,
+    id: company.id,
+    status: "pending_verification",
+  }).first();
 };
 
 const proposalFieldsFor = (
@@ -350,16 +349,17 @@ const proposalRequestFor = async (
     return { ok: false as const };
   }
 
-  await db.orm.public.VerificationRequest
-    .where({ reference, version: current.version })
-    .updateFirst((x, { fns }) => ({
-      ...details,
-      ...next,
-      activityAt: next.ownerId === null ? null : now,
-      reminded: false,
-      resubmittedAt: now,
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  await db.orm.public.VerificationRequest.where({
+    reference,
+    version: current.version,
+  }).updateFirst((x, { fns }) => ({
+    ...details,
+    ...next,
+    activityAt: next.ownerId === null ? null : now,
+    reminded: false,
+    resubmittedAt: now,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   const noticeEvents: VerificationNoticeEvent[] = [];
 
@@ -451,14 +451,16 @@ const proposalPrepared = async (
 ) => {
   const prior = await versionFor(db, reference);
 
-  const current = await db.orm.public.VerificationRequest
-    .where({ reference })
-    .first();
+  const current = await db.orm.public.VerificationRequest.where({
+    reference,
+  }).first();
 
   const previous = read(prior?.payload);
 
-  const feedback = await db.orm.public.VerificationEvent
-    .where({ action: "revision", reference })
+  const feedback = await db.orm.public.VerificationEvent.where({
+    action: "revision",
+    reference,
+  })
     .orderBy((e) => e.id.desc())
     .first();
 
@@ -646,8 +648,7 @@ const representative = async (db: DatabaseClient, actor: Actor) => {
     return null;
   }
 
-  const company = await db.orm.public.Company
-    .where({ employerUserId: user.id })
+  const company = await db.orm.public.Company.where({ employerUserId: user.id })
     .with((q) =>
       user.institutionId === null
         ? q
@@ -687,10 +688,14 @@ const latest = async (
   applicantId: bigint,
   institutionId: bigint
 ) =>
-  await db.orm.public.VerificationRequest
-    .where({ applicantId, institutionId, kind: "registration" })
+  await db.orm.public.VerificationRequest.where({
+    applicantId,
+    institutionId,
+    kind: "registration",
+  })
     .include("events", (e) =>
-      e.select("text", "action", "createdAt")
+      e
+        .select("text", "action", "createdAt")
         .where((e) => e.action.in(["revision", "approve", "reject"]))
         .orderBy((e) => e.id.asc())
     )
@@ -698,8 +703,7 @@ const latest = async (
     .first();
 
 const versionFor = async (db: DatabaseClient, reference: string) =>
-  await db.orm.public.RegistrationVersion
-    .where({ reference })
+  await db.orm.public.RegistrationVersion.where({ reference })
     .orderBy((v) => v.revision.desc())
     .first();
 
@@ -715,9 +719,9 @@ export const registrationDesk = (actor: Actor, query = "") =>
     const request = await latest(db, applicantId, institutionId);
     const version = request ? await versionFor(db, request.reference) : null;
 
-    const desk = await db.orm.public.RegistrationDesk
-      .where({ applicantId })
-      .first();
+    const desk = await db.orm.public.RegistrationDesk.where({
+      applicantId,
+    }).first();
 
     const search = query.trim().slice(0, 255);
     const candidates = await matches(db, institutionId, search);
@@ -873,11 +877,13 @@ const versionCompany = async (
 
   await db.orm.public.Company.where({ id: company.id }).forUpdate().first();
 
-  const updatedCompany = await db.orm.public.Company
-    .where({ archivedAt: null, id: company.id })
+  const updatedCompany = await db.orm.public.Company.where({
+    archivedAt: null,
+    id: company.id,
+  })
     .where((c) => c.status.neq("archived"))
     .updateAndCount((x, { fns }) => ({
-      recordVersion: fns.raw`${x.recordVersion} + 1`.returns('pg/int4@1'),
+      recordVersion: fns.raw`${x.recordVersion} + 1`.returns("pg/int4@1"),
       status: "pending_verification",
     }));
 
@@ -931,16 +937,17 @@ const versionRequestFor = async (
     return { ok: false as const };
   }
 
-  const changed = await db.orm.public.VerificationRequest
-    .where({ id: current.id, version: current.version })
-    .updateAndCount((x, { fns }) => ({
-      ...details,
-      ...next,
-      activityAt: next.ownerId === null ? null : now,
-      reminded: false,
-      resubmittedAt: now,
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const changed = await db.orm.public.VerificationRequest.where({
+    id: current.id,
+    version: current.version,
+  }).updateAndCount((x, { fns }) => ({
+    ...details,
+    ...next,
+    activityAt: next.ownerId === null ? null : now,
+    reminded: false,
+    resubmittedAt: now,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (changed === 0) {
     return { ok: false as const };
@@ -1100,9 +1107,9 @@ const submitVersion = async (
     matched: candidates,
     reference,
   });
-  await db.orm.public.RegistrationDesk
-    .where({ applicantId })
-    .updateFirst({ draft: null });
+  await db.orm.public.RegistrationDesk.where({ applicantId }).updateFirst({
+    draft: null,
+  });
 
   return {
     auditEvents: [
@@ -1189,9 +1196,9 @@ const saveRegistrationRecord = async (
   }
 
   if (command.draft === true) {
-    await db.orm.public.RegistrationDesk
-      .where({ applicantId })
-      .updateFirst({ draft: JSON.stringify(fields) });
+    await db.orm.public.RegistrationDesk.where({ applicantId }).updateFirst({
+      draft: JSON.stringify(fields),
+    });
 
     return { auditEvents: [], noticeEvents: [], value: "draft" };
   }
@@ -1263,13 +1270,12 @@ const owned = async (db: DatabaseClient, actor: Actor, reference: string) => {
     return null;
   }
 
-  const row = await db.orm.public.VerificationRequest
-    .where({
-      reference,
-      institutionId: user.institutionId,
-      ownerId: user.id,
-      completedAt: null,
-    })
+  const row = await db.orm.public.VerificationRequest.where({
+    reference,
+    institutionId: user.institutionId,
+    ownerId: user.id,
+    completedAt: null,
+  })
     .where((r) =>
       and(
         r.kind.in(["registration", "proposal"]),
@@ -1310,8 +1316,10 @@ export const registrationReview = (actor: Actor, reference: string) =>
 
     const { row, fields, version } = context;
 
-    const events = await db.orm.public.VerificationEvent
-      .where({ reference, action: "revision" })
+    const events = await db.orm.public.VerificationEvent.where({
+      reference,
+      action: "revision",
+    })
       .orderBy((e) => e.id.asc())
       .all();
 
@@ -1360,9 +1368,10 @@ const resolveDuplicateContext = async (
 
   const candidateCompanyId = BigInt(input.candidateCompanyId);
 
-  const duplicate = await db.orm.public.CompanyDuplicateReview
-    .where({ candidateCompanyId, reference: input.reference })
-    .first();
+  const duplicate = await db.orm.public.CompanyDuplicateReview.where({
+    candidateCompanyId,
+    reference: input.reference,
+  }).first();
 
   if (!duplicate || duplicate.companyId !== context.version.companyId) {
     return null;
@@ -1438,14 +1447,14 @@ export const resolveDuplicate = (input: {
     const reasonValue = reason.length > 0 ? reason : null;
     const actorId = BigInt(actor.userId);
 
-    await db.orm.public.CompanyDuplicateReview
-      .where({ id: duplicate.id })
-      .updateFirst({
-        reason: reasonValue,
-        resolvedAt: input.now,
-        resolvedById: actorId,
-        status: input.status,
-      });
+    await db.orm.public.CompanyDuplicateReview.where({
+      id: duplicate.id,
+    }).updateFirst({
+      reason: reasonValue,
+      resolvedAt: input.now,
+      resolvedById: actorId,
+      status: input.status,
+    });
 
     const notificationRecipient =
       input.status === "confirmed"
@@ -1535,19 +1544,21 @@ const approveCompany = async (
     jobTitle = "",
   } = fields;
 
-  await db.orm.public.Company.where({ id: companyId, recordVersion })
-    .updateFirst((x, { fns }) => ({
-      registeredName: companyName,
-      registrationNumber,
-      address,
-      industry,
-      contactEmail,
-      contactPhone,
-      status: "verified",
-      verifiedAt: now,
-      verifiedById: actorId,
-      recordVersion: fns.raw`${x.recordVersion} + 1`.returns('pg/int4@1'),
-    }));
+  await db.orm.public.Company.where({
+    id: companyId,
+    recordVersion,
+  }).updateFirst((x, { fns }) => ({
+    registeredName: companyName,
+    registrationNumber,
+    address,
+    industry,
+    contactEmail,
+    contactPhone,
+    status: "verified",
+    verifiedAt: now,
+    verifiedById: actorId,
+    recordVersion: fns.raw`${x.recordVersion} + 1`.returns("pg/int4@1"),
+  }));
   await db.orm.public.CompanyBranch.createAndCount(
     branches(fields).map((location) => ({
       companyId,
@@ -1555,9 +1566,10 @@ const approveCompany = async (
     }))
   );
 
-  const rep = await db.orm.public.CompanyRepresentative
-    .where({ companyId, userId: applicantId })
-    .first();
+  const rep = await db.orm.public.CompanyRepresentative.where({
+    companyId,
+    userId: applicantId,
+  }).first();
 
   const data = {
     fullName,
@@ -1568,9 +1580,9 @@ const approveCompany = async (
   };
 
   return rep
-    ? await db.orm.public.CompanyRepresentative
-        .where({ id: rep.id })
-        .updateFirst(data)
+    ? await db.orm.public.CompanyRepresentative.where({
+        id: rep.id,
+      }).updateFirst(data)
     : await db.orm.public.CompanyRepresentative.create({
         ...data,
         slug: crypto.randomUUID(),
@@ -1695,8 +1707,7 @@ const decisionTargets = async (
     reference: string;
   }
 ) => {
-  const company = await db.orm.public.Company
-    .where({ archivedAt: null })
+  const company = await db.orm.public.Company.where({ archivedAt: null })
     .with((q) =>
       input.proposal
         ? q
@@ -1732,14 +1743,12 @@ const decisionTargets = async (
     )
     .first();
 
-  const user = await db.orm.public.User
-    .where({
-      banned: false,
-      id: input.applicantId,
-      role: input.proposal ? "student" : "company_representative",
-      status: "active",
-    })
-    .first();
+  const user = await db.orm.public.User.where({
+    banned: false,
+    id: input.applicantId,
+    role: input.proposal ? "student" : "company_representative",
+    status: "active",
+  }).first();
 
   return company === null || user === null ? null : { company, user };
 };
@@ -1829,32 +1838,28 @@ const applyProposalDecision = async (
     revision: input.revision,
     source: input.source,
   });
-  await db.orm.public.ExternalPlacementRequest
-    .where({
-      companyId,
-      companyReviewStatus: "pending",
-      slug: input.reference,
-      status: "submitted",
-      studentId: applicantId,
-    })
-    .updateFirst({
-      ...status,
-      managerReviewReason: input.reason.length > 0 ? input.reason : null,
-      reviewedByManagerId: actorId,
-    });
-  await db.orm.public.Company
-    .where({
-      employerUserId: null,
-      id: companyId,
-      recordVersion: input.company.recordVersion,
-      status: "pending_verification",
-    })
-    .updateFirst((x, { fns }) => ({
-      recordVersion: fns.raw`${x.recordVersion} + 1`.returns('pg/int4@1'),
-      status: proposalCompanyStatus[action],
-      verifiedAt: action === "approve" ? input.now : null,
-      verifiedById: action === "approve" ? actorId : null,
-    }));
+  await db.orm.public.ExternalPlacementRequest.where({
+    companyId,
+    companyReviewStatus: "pending",
+    slug: input.reference,
+    status: "submitted",
+    studentId: applicantId,
+  }).updateFirst({
+    ...status,
+    managerReviewReason: input.reason.length > 0 ? input.reason : null,
+    reviewedByManagerId: actorId,
+  });
+  await db.orm.public.Company.where({
+    employerUserId: null,
+    id: companyId,
+    recordVersion: input.company.recordVersion,
+    status: "pending_verification",
+  }).updateFirst((x, { fns }) => ({
+    recordVersion: fns.raw`${x.recordVersion} + 1`.returns("pg/int4@1"),
+    status: proposalCompanyStatus[action],
+    verifiedAt: action === "approve" ? input.now : null,
+    verifiedById: action === "approve" ? actorId : null,
+  }));
 
   if (action === "approve") {
     await db.orm.public.CompanyBranch.createAndCount(
@@ -1964,12 +1969,13 @@ const applyRegistrationDecision = async (
       organizationType: input.fields["organizationType"] ?? "",
     });
   } else {
-    await db.orm.public.Company
-      .where({ id: companyId, recordVersion: input.companyRecordVersion })
-      .updateFirst((x, { fns }) => ({
-        recordVersion: fns.raw`${x.recordVersion} + 1`.returns('pg/int4@1'),
-        status: action === "revision" ? "needs_revision" : "rejected",
-      }));
+    await db.orm.public.Company.where({
+      id: companyId,
+      recordVersion: input.companyRecordVersion,
+    }).updateFirst((x, { fns }) => ({
+      recordVersion: fns.raw`${x.recordVersion} + 1`.returns("pg/int4@1"),
+      status: action === "revision" ? "needs_revision" : "rejected",
+    }));
 
     if (input.blocked) {
       await db.orm.public.RegistrationDesk.upsert({
@@ -2144,15 +2150,16 @@ const advanceDecisionRequest = async (
     return null;
   }
 
-  const changed = await db.orm.public.VerificationRequest
-    .where({ id: row.id, version: row.version })
-    .updateAndCount((x, { fns }) => ({
-      ...next,
-      activityAt: null,
-      completedAt: action === "revision" ? null : now,
-      reminded: false,
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const changed = await db.orm.public.VerificationRequest.where({
+    id: row.id,
+    version: row.version,
+  }).updateAndCount((x, { fns }) => ({
+    ...next,
+    activityAt: null,
+    completedAt: action === "revision" ? null : now,
+    reminded: false,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   return changed > 0 ? next : null;
 };

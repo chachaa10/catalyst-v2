@@ -23,11 +23,10 @@ import {
   savePublicationDraft,
 } from "@catalyst-v2/core/internships";
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
-import { or } from "../orm-client";
 import { Effect, Predicate } from "effect";
 import { afterAll, describe, it } from "vite-plus/test";
 
+import { or } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -51,7 +50,7 @@ const itemAt = <T>(items: readonly T[], index: number) => {
   return value;
 };
 
-const jsonStringField = (value: Prisma.JsonValue, key: string) => {
+const jsonStringField = (value: unknown, key: string) => {
   if (!Predicate.isObject(value)) {
     return null;
   }
@@ -166,13 +165,11 @@ const seedWorld = async (db: Database) => {
     userId: otherRepresentative.id,
   });
 
-  const branches = await db.companyBranch.createManyAndReturn({
-    data: [
-      { address: "Manila", companyId: company.id },
-      { address: "Cebu City", companyId: company.id },
-      { address: "Cebu City", companyId: otherCompany.id },
-    ],
-  });
+  const branches = await db.orm.public.CompanyBranch.createAll([
+    { address: "Manila", companyId: company.id },
+    { address: "Cebu City", companyId: company.id },
+    { address: "Cebu City", companyId: otherCompany.id },
+  ]);
 
   const manilaBranch = branches.find((branch) => branch.address === "Manila");
 
@@ -188,12 +185,12 @@ const seedWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "2026-1-review",
-    endDate: addDays(now, 180),
+    endDate: dateOf(addDays(now, 180)),
     institutionId: institution,
     name: "2026-2027 Review Term",
     semester: "first",
     slug: "2026-1-review",
-    startDate: addDays(now, -30),
+    startDate: dateOf(addDays(now, -30)),
     status: "active",
   });
 
@@ -237,13 +234,11 @@ const seedWorld = async (db: Database) => {
     enrollments.set(String(created.userId), created.enrollment.id);
   }
 
-  const skills = await db.skill.createManyAndReturn({
-    data: [
-      { name: "React", slug: "review-react" },
-      { name: "Node", slug: "review-node" },
-      { name: "Python", slug: "review-python" },
-    ],
-  });
+  const skills = await db.orm.public.Skill.createAll([
+    { name: "React", slug: "review-react" },
+    { name: "Node", slug: "review-node" },
+    { name: "Python", slug: "review-python" },
+  ]);
 
   const reactSkill = skills.find((skill) => skill.slug === "review-react");
   const nodeSkill = skills.find((skill) => skill.slug === "review-node");

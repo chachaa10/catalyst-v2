@@ -1,5 +1,4 @@
 import type { DatabaseClient } from "@catalyst-v2/db";
-
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   CompanyManagerOption,
@@ -28,7 +27,6 @@ import {
   liftRowResult,
 } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-
 import { DateTime, Effect, Result } from "effect";
 import type { Schema } from "effect";
 
@@ -54,7 +52,8 @@ const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
 
 type VerificationRepositoryPort = typeof VerificationRepositoryKey.Service;
 
-type DbCompanyStatus = "draft"
+type DbCompanyStatus =
+  | "draft"
   | "pending_verification"
   | "needs_revision"
   | "verified"
@@ -62,7 +61,6 @@ type DbCompanyStatus = "draft"
   | "suspended"
   | "inactive"
   | "archived";
-
 
 const asVerificationError = (
   cause: unknown,
@@ -171,7 +169,6 @@ const namesForReviewers = async (
     .where((u) => u.id.in([...ids]))
     .all();
 
-
   return new Map(
     rows
       .map((row) => decode(userIdNameRowSchema, row))
@@ -254,11 +251,7 @@ const assignedManagerIdOf = (managerId: string) => {
   return assignedManagerId;
 };
 
-const managerNameFor = async (
-  db: DatabaseClient,
-  managerId: string
-) => {
-
+const managerNameFor = async (db: DatabaseClient, managerId: string) => {
   const numericId = toBigIntId(managerId);
 
   if (numericId === null) {
@@ -269,15 +262,11 @@ const managerNameFor = async (
     .where({ id: numericId })
     .first();
 
-
   return manager === null ? null : decode(nameRowSchema, manager).name;
 };
 
 const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
-  const rowInput = await db.orm.public.AuditLog.select(
-    "actorId",
-    "createdAt"
-  )
+  const rowInput = await db.orm.public.AuditLog.select("actorId", "createdAt")
     .where({
       action: "case.reopen",
       entitySlug: companySlug,
@@ -285,7 +274,6 @@ const latestReopenExtra = async (db: ReviewClient, companySlug: string) => {
     })
     .orderBy((a) => a.createdAt.desc())
     .first();
-
 
   if (rowInput === null) {
     return { reopenedAt: null, reopenedById: null };
@@ -367,12 +355,10 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.orm.public.Company
-                .select(...companyFactsSelect)
+              await db.orm.public.Company.select(...companyFactsSelect)
                 .where({ id: company.id })
                 .updateFirst({ assignedManagerId })
             );
-
 
             return audited(
               await transientDetail(
@@ -410,7 +396,6 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
               )
               .orderBy((c) => c.createdAt.asc())
               .all(),
-
         });
 
         const companies = yield* liftRowResult(
@@ -476,7 +461,6 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
             })
             .orderBy((u) => u.name.asc())
             .all(),
-
       });
 
       return yield* Effect.forEach(
@@ -508,23 +492,30 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
         return yield* Effect.tryPromise({
           catch: () => verificationDatabaseError("could_not_read_cases"),
           try: async () => {
-            const { company_managerId: _managerId, status, search: rawSearch } =
-              query;
+            const {
+              company_managerId: _managerId,
+              status,
+              search: rawSearch,
+            } = query;
+
             const search = rawSearch.trim();
 
-            const companyRows = await db.orm.public.Company
-              .select(...companyFactsSelect)
-              .with((q) =>
-                status !== undefined &&
-                q.where((c) => c.status.in([...companyStatusesFor(status)]))
+            const companyRows = await db.orm.public.Company.select(
+              ...companyFactsSelect
+            )
+              .with(
+                (q) =>
+                  status !== undefined &&
+                  q.where((c) => c.status.in([...companyStatusesFor(status)]))
               )
-              .with((q) =>
-                search !== "" && q.where((c) => c.registeredName.ilike(`%${search}%`))
+              .with(
+                (q) =>
+                  search !== "" &&
+                  q.where((c) => c.registeredName.ilike(`%${search}%`))
               )
               .orderBy((c) => c.createdAt.desc())
               .limit(100)
               .all();
-
 
             const companies = companyRows.map((row) =>
               decode(companyFactsSchema, row)
@@ -577,8 +568,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.orm.public.Company
-                .select(...companyFactsSelect)
+              await db.orm.public.Company.select(...companyFactsSelect)
                 .where({ id: company.id })
                 .updateFirst({ assignedManagerId })
             );
@@ -629,8 +619,7 @@ const createVerificationRepositoryFor = (db: DatabaseClient) =>
 
             const updated = decode(
               companyFactsSchema,
-              await db.orm.public.Company
-                .select(...companyFactsSelect)
+              await db.orm.public.Company.select(...companyFactsSelect)
                 .where({ id: company.id })
                 .updateFirst({
                   status: "pending_verification",

@@ -1,3 +1,4 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type {
   CompanyManagerReviewDetail,
   RecruitmentReviewRepository as RecruitmentReviewRepositoryKey,
@@ -5,8 +6,6 @@ import type {
 } from "@core/modules/verification/application/ports/recruitment-review-repository";
 import { verificationDatabaseError } from "@core/modules/verification/application/verification-errors";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@catalyst-v2/db";
-
 import { Effect, Result } from "effect";
 import type { Schema } from "effect";
 
@@ -66,7 +65,6 @@ const namesFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
     .where((u) => u.id.in(unique))
     .all();
 
-
   return new Map(
     rows
       .map((row) => decode(userIdNameRowSchema, row))
@@ -99,7 +97,6 @@ const buildRepresentativeRow = async (
     .where({ companyId: company.id, documentType: "proof_of_authority" })
     .orderBy((d) => d.versionNo.desc())
     .first();
-
 
   const latestProof =
     latestProofRow === null
@@ -142,7 +139,6 @@ const buildCompanyRow = async (
     .where({ companyId: company.id, documentType: "registration" })
     .orderBy((d) => d.versionNo.desc())
     .first();
-
 
   const latestDoc =
     latestDocRow === null
@@ -200,11 +196,10 @@ const evidenceFor = async (db: DatabaseClient, subject: RecruitmentSubject) => {
 
   const documents = documentRows
     .filter(
-      (row): row is typeof row & { file: NonNullable<typeof row["file"]> } =>
+      (row): row is typeof row & { file: NonNullable<(typeof row)["file"]> } =>
         row.file !== null
     )
     .map((row) => decode(representativeDocumentRowSchema, row));
-
 
   return documents
     .filter((document) => {
@@ -257,11 +252,10 @@ const documentHistory = async (
 
   const documents = documentRows
     .filter(
-      (row): row is typeof row & { file: NonNullable<typeof row["file"]> } =>
+      (row): row is typeof row & { file: NonNullable<(typeof row)["file"]> } =>
         row.file !== null
     )
     .map((row) => decode(documentHistoryRowSchema, row));
-
 
   for (const document of documents) {
     history.push({
@@ -309,7 +303,6 @@ const companyReviewHistory = async (
     .orderBy((r) => r.createdAt.asc())
     .all();
 
-
   const reviews = reviewRows.map((row) => decode(reviewHistoryRowSchema, row));
 
   return reviews.map((review) => ({
@@ -346,7 +339,6 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
     .where({ id: ownerId })
     .first();
 
-
   const owner =
     ownerRow === null ? null : decode(ownerIdentityRowSchema, ownerRow);
 
@@ -357,12 +349,12 @@ const ownerIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
 };
 
 const companyIdentity = async (db: DatabaseClient, subject: CompanySubject) => {
-  const representativeRow = await db.orm.public.CompanyRepresentative
-    .select(...representativeFactsSelect)
+  const representativeRow = await db.orm.public.CompanyRepresentative.select(
+    ...representativeFactsSelect
+  )
     .where({ companyId: subject.company.id, status: "active" })
     .orderBy((r) => r.createdAt.asc())
     .first();
-
 
   const representative =
     representativeRow === null
@@ -404,7 +396,6 @@ const assigned = async (
     .where({ id: ownerId, status: "active", role: "auditor", banned: false })
     .first();
 
-
   if (!owner || owner.institutionId === null) {
     return false;
   }
@@ -418,7 +409,6 @@ const assigned = async (
     })
     .where((r) => r.activityAt.gt(new Date(Date.now() - 5 * 86_400_000)))
     .first();
-
 
   return entry !== null;
 };

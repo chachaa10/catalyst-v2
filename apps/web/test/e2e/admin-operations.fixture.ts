@@ -12,6 +12,7 @@ export const OPS_PAGER_COUNT = OPS_PAGER_PAGE_SIZE + 1;
 
 const opsAdviserAssignmentSlug = "ops-adviser-assignment";
 const opsStart = new Date("2026-06-01T00:00:00.000Z");
+const opsStartDate = "2026-06-01";
 
 type FixtureScope = "ops" | "retired-routes" | "session";
 
@@ -148,7 +149,7 @@ export const seedAdminOperationsFixture = async (
       create: {
         mimeType: "application/pdf",
         originalFilename: `${scope}-proof-of-acceptance.pdf`,
-        sizeBytes: 1024,
+        sizeBytes: 1024n,
         slug: key("proof-of-acceptance"),
         storageKey: `seed/${scope}/proof-of-acceptance.pdf`,
         uploadedById: admin.id,
@@ -301,7 +302,7 @@ export const seedAdminOperationsFixture = async (
       enrollmentId: enrollment.id,
       externalRequestId: externalRequest.id,
       officialCompletionDate: null,
-      officialStartDate: opsStart,
+      officialStartDate: opsStartDate,
       positionTitle: "Ops OJT Intern",
       postingId: null,
       programId: program.id,
@@ -507,7 +508,7 @@ export const seedOpsPagerPlacements = async (databaseUrl: string) => {
             companyId: company.id,
             confirmedAt,
             externalRequestId: externalRequest.id,
-            officialStartDate: opsStart,
+            officialStartDate: opsStartDate,
             positionTitle: "Ops Pager Intern",
             postingId: null,
             programId: program.id,
@@ -526,7 +527,7 @@ export const seedOpsPagerPlacements = async (databaseUrl: string) => {
             companyId: company.id,
             confirmedAt,
             externalRequestId: externalRequest.id,
-            officialStartDate: opsStart,
+            officialStartDate: opsStartDate,
             positionTitle: "Ops Pager Intern",
             postingId: null,
             programId: program.id,

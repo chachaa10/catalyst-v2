@@ -1,4 +1,4 @@
-import { or } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@catalyst-v2/db";
 import type { DocumentOwnerQuery } from "@core/modules/documents/application/ports/documents-repository";
 import type { DocumentType } from "@core/modules/documents/domain/file-policy";
 import { toBigIntId } from "@core/shared/keys";
@@ -24,8 +24,7 @@ const studentProfileFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const profile = await db.orm.public.StudentProfile
-    .select("userId")
+  const profile = await db.orm.public.StudentProfile.select("userId")
     .where({ userId })
     .first();
 
@@ -48,12 +47,12 @@ const studentPlacementFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const placement = await db.orm.public.Placement
-    .select("slug")
-    .where((p) =>
-      p.slug.eq(ownerSlug)
-      && p.status.notIn(["cancelled", "completed", "terminated"])
-      && p.studentId.eq(userId)
+  const placement = await db.orm.public.Placement.select("slug")
+    .where(
+      (p) =>
+        p.slug.eq(ownerSlug) &&
+        p.status.notIn(["cancelled", "completed", "terminated"]) &&
+        p.studentId.eq(userId)
     )
     .first();
 
@@ -76,8 +75,7 @@ const adviserTemplateFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const template = await db.orm.public.RequirementTemplate
-    .select("slug")
+  const template = await db.orm.public.RequirementTemplate.select("slug")
     .where({ slug: ownerSlug, uploadedById: userId })
     .first();
 
@@ -100,12 +98,15 @@ const adviserSectionCourseTemplateFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const assignment = await db.orm.public.AdviserAssignment
-    .select("slug")
-    .where((a) =>
-      a.adviserId.eq(userId)
-      && or(a.slug.eq(ownerSlug), a.section.some((s) => s.slug.eq(ownerSlug)))
-      && a.status.eq("active")
+  const assignment = await db.orm.public.AdviserAssignment.select("slug")
+    .where(
+      (a) =>
+        a.adviserId.eq(userId) &&
+        or(
+          a.slug.eq(ownerSlug),
+          a.section.some((s) => s.slug.eq(ownerSlug))
+        ) &&
+        a.status.eq("active")
     )
     .first();
 
@@ -121,21 +122,22 @@ const employerCompanyFile: OwnerLookup = async (db, input) => {
 
   const ownerSlug = input.ownerId;
 
-  const company = await db.orm.public.Company
-    .select("slug")
-    .where((c) =>
-      c.archivedAt.eq(null)
-      && c.companyRepresentatives.some((rep) =>
-        rep.isAuthorizedRepresentative.eq(true)
-        && rep.status.eq("active")
-        && rep.userId.eq(userId)
-      )
-      && or(
-        c.employerUserId.eq(userId),
-        c.employerClaims.some((claim) =>
-          claim.claimantId.eq(userId) && claim.status.eq("approved")
+  const company = await db.orm.public.Company.select("slug")
+    .where(
+      (c) =>
+        c.archivedAt.eq(null) &&
+        c.companyRepresentatives.some(
+          (rep) =>
+            rep.isAuthorizedRepresentative.eq(true) &&
+            rep.status.eq("active") &&
+            rep.userId.eq(userId)
+        ) &&
+        or(
+          c.employerUserId.eq(userId),
+          c.employerClaims.some((claim) =>
+            and(claim.claimantId.eq(userId), claim.status.eq("approved"))
+          )
         )
-      )
     )
     .with((q) => hasText(ownerSlug) && q.where((c) => c.slug.eq(ownerSlug)))
     .first();
@@ -155,26 +157,28 @@ const representativeApplicationFile: OwnerLookup = async (db, input) => {
     return Result.succeed(null);
   }
 
-  const application = await db.orm.public.Application
-    .select("slug")
-    .where((a) =>
-      a.slug.eq(ownerSlug)
-      && a.status.notIn(["rejected", "withdrawn", "closed"])
-      && a.posting.some((posting) =>
-        posting.company.some((company) =>
-          company.companyRepresentatives.some((rep) =>
-            rep.isAuthorizedRepresentative.eq(true)
-            && rep.status.eq("active")
-            && rep.userId.eq(userId)
-          )
-          && or(
-            company.employerUserId.eq(userId),
-            company.employerClaims.some((claim) =>
-              claim.claimantId.eq(userId) && claim.status.eq("approved")
-            )
+  const application = await db.orm.public.Application.select("slug")
+    .where(
+      (a) =>
+        a.slug.eq(ownerSlug) &&
+        a.status.notIn(["rejected", "withdrawn", "closed"]) &&
+        a.posting.some((posting) =>
+          posting.company.some(
+            (company) =>
+              company.companyRepresentatives.some(
+                (rep) =>
+                  rep.isAuthorizedRepresentative.eq(true) &&
+                  rep.status.eq("active") &&
+                  rep.userId.eq(userId)
+              ) &&
+              or(
+                company.employerUserId.eq(userId),
+                company.employerClaims.some((claim) =>
+                  and(claim.claimantId.eq(userId), claim.status.eq("approved"))
+                )
+              )
           )
         )
-      )
     )
     .first();
 

@@ -1,3 +1,4 @@
+import { or } from "@catalyst-v2/db";
 import { notificationNotFoundError } from "@core/modules/notifications/application/notification-errors";
 import type { StudentNoticesRepositoryContract } from "@core/modules/notifications/application/ports/student-notices-repository";
 import {
@@ -32,18 +33,18 @@ const decode = <A>(
   result: Result.Result<A, RowDecodeError>
 ) => liftRowResult(result, (cause) => asNotificationError(cause, reason));
 
-const notificationSelect = {
-  body: true,
-  createdAt: true,
-  id: true,
-  isRead: true,
-  notificationType: true,
-  readAt: true,
-  slug: true,
-  subjectSlug: true,
-  subjectType: true,
-  title: true,
-} as const;
+const notificationSelect = [
+  "body",
+  "createdAt",
+  "id",
+  "isRead",
+  "notificationType",
+  "readAt",
+  "slug",
+  "subjectSlug",
+  "subjectType",
+  "title",
+] as const;
 
 const listStudentNotificationsImpl = (
   db: DatabaseClient,
@@ -59,11 +60,13 @@ const listStudentNotificationsImpl = (
     const rows = yield* dbCall(
       "read_notifications",
       async () =>
-        await db.notification.findMany({
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          select: notificationSelect,
-          where: { recipientId: userId },
-        })
+        await db.orm.public.Notification.select(...notificationSelect)
+          .where({ recipientId: userId })
+          .orderBy([
+            (notification) => notification.createdAt.desc(),
+            (notification) => notification.id.desc(),
+          ])
+          .all()
     );
 
     return yield* decode(
@@ -78,18 +81,20 @@ const findOwnedNotification = async (
 ) => {
   const numericId = toBigIntId(input.noticeId);
 
-  const where =
-    numericId === null
-      ? { recipientId: input.userId, slug: input.noticeId }
-      : {
-          OR: [{ id: numericId }, { slug: input.noticeId }],
-          recipientId: input.userId,
-        };
-
-  return await db.notification.findFirst({
-    select: notificationSelect,
-    where,
+  const query = db.orm.public.Notification.select(...notificationSelect).where({
+    recipientId: input.userId,
   });
+
+  return numericId === null
+    ? await query.where({ slug: input.noticeId }).first()
+    : await query
+        .where((notification) =>
+          or(
+            notification.id.eq(numericId),
+            notification.slug.eq(input.noticeId)
+          )
+        )
+        .first();
 };
 
 const markStudentNotificationReadImpl = (
@@ -128,12 +133,14 @@ const markStudentNotificationReadImpl = (
     const updated = yield* Effect.tryPromise({
       catch: (cause) => asNotificationError(cause, "mark_notification_read"),
       try: async () =>
-        await db.notification.update({
-          data: { isRead: true, readAt: input.now },
-          select: notificationSelect,
-          where: { id: current.id },
-        }),
+        await db.orm.public.Notification.where({ id: current.id })
+          .select(...notificationSelect)
+          .updateFirst({ isRead: true, readAt: input.now }),
     });
+
+    if (updated === null) {
+      return yield* notificationNotFoundError("notification");
+    }
 
     const notification = yield* decode(
       "mark_notification_read",
@@ -165,19 +172,22 @@ const markStudentNotificationsReadImpl = (
         return parsed === null ? [] : [parsed];
       });
 
-      const scope =
-        noticeIds.length === 0
-          ? {}
-          : {
-              OR: [{ slug: { in: slugIds } }, { id: { in: numericIds } }],
-            };
-
-      const result = await db.notification.updateMany({
-        data: { isRead: true, readAt: input.now },
-        where: { ...scope, isRead: false, recipientId: userId },
+      const base = db.orm.public.Notification.where({
+        isRead: false,
+        recipientId: userId,
       });
 
-      return result.count;
+      const scoped =
+        noticeIds.length === 0
+          ? base
+          : base.where((notification) =>
+              or(notification.slug.in(slugIds), notification.id.in(numericIds))
+            );
+
+      return await scoped.updateAndCount({
+        isRead: true,
+        readAt: input.now,
+      });
     },
   });
 
@@ -189,117 +199,149 @@ type NoticeRecordChecker = (input: {
 
 const noticeRecordExistsByType = {
   placement: async ({ actorId, db, subjectSlug }) =>
-    (await db.placement.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.Placement.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   weekly_report: async ({ actorId, db, subjectSlug }) =>
-    (await db.weeklyReport.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.WeeklyReport.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   external_placement: async ({ actorId, db, subjectSlug }) =>
-    (await db.externalPlacementRequest.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.ExternalPlacementRequest.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   external_placement_request: async ({ actorId, db, subjectSlug }) =>
-    (await db.externalPlacementRequest.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.ExternalPlacementRequest.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   company_complaint: async ({ actorId, db, subjectSlug }) =>
-    (await db.companyComplaint.findFirst({
-      select: { id: true },
-      where: { complainantId: actorId, slug: subjectSlug },
-    })) !== null,
+    (await db.orm.public.CompanyComplaint.where({
+      complainantId: actorId,
+      slug: subjectSlug,
+    })
+      .select("id")
+      .first()) !== null,
   account_correction: async ({ actorId, db, subjectSlug }) =>
-    (await db.accountCorrectionRequest.findFirst({
-      select: { id: true },
-      where: {
-        OR: [{ requesterId: actorId }, { targetUserId: actorId }],
-        slug: subjectSlug,
-      },
-    })) !== null,
+    (await db.orm.public.AccountCorrectionRequest.where({ slug: subjectSlug })
+      .where((request) =>
+        or(request.requesterId.eq(actorId), request.targetUserId.eq(actorId))
+      )
+      .select("id")
+      .first()) !== null,
   account_correction_request: async ({ actorId, db, subjectSlug }) =>
-    (await db.accountCorrectionRequest.findFirst({
-      select: { id: true },
-      where: {
-        OR: [{ requesterId: actorId }, { targetUserId: actorId }],
-        slug: subjectSlug,
-      },
-    })) !== null,
+    (await db.orm.public.AccountCorrectionRequest.where({ slug: subjectSlug })
+      .where((request) =>
+        or(request.requesterId.eq(actorId), request.targetUserId.eq(actorId))
+      )
+      .select("id")
+      .first()) !== null,
   announcement: async ({ actorId, db, subjectSlug }) =>
-    (await db.announcement.findFirst({
-      select: { id: true },
-      where: {
-        slug: subjectSlug,
-        OR: [
-          { audienceResolved: false },
-          { announcementReceipts: { some: { userId: actorId } } },
-        ],
-        status: { in: ["published", "archived"] },
-      },
-    })) !== null,
+    (await db.orm.public.Announcement.where({ slug: subjectSlug })
+      .where((announcement) =>
+        or(
+          announcement.status.in(["published", "archived"]),
+          announcement.audienceResolved.eq(false),
+          announcement.announcementReceipts.some((receipt) =>
+            receipt.userId.eq(actorId)
+          )
+        )
+      )
+      .select("id")
+      .first()) !== null,
   application: async ({ actorId, db, subjectSlug }) =>
-    (await db.application.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.Application.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   internship_application: async ({ actorId, db, subjectSlug }) =>
-    (await db.application.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.Application.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
   offer: async ({ actorId, db, subjectSlug }) =>
-    (await db.offer.findFirst({
-      select: { id: true },
-      where: {
-        application: { studentId: actorId },
-        slug: subjectSlug,
-      },
-    })) !== null,
+    (await db.orm.public.Offer.where({ slug: subjectSlug })
+      .where((offer) =>
+        offer.application.some((application) =>
+          application.studentId.eq(actorId)
+        )
+      )
+      .select("id")
+      .first()) !== null,
   requirement: async ({ actorId, db, subjectSlug }) => {
-    const requirement = await db.requirement.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, status: "active" },
-    });
+    const requirement = await db.orm.public.Requirement.where({
+      slug: subjectSlug,
+      status: "active",
+    })
+      .select("id")
+      .first();
 
     if (requirement !== null) {
       return true;
     }
 
-    const submission = await db.documentSubmission.findFirst({
-      select: { id: true },
-      where: {
-        OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
-        slug: subjectSlug,
-      },
-    });
+    const submission = await db.orm.public.DocumentSubmission.where({
+      slug: subjectSlug,
+    })
+      .where((submission) =>
+        or(
+          submission.placement.some((placement) =>
+            placement.studentId.eq(actorId)
+          ),
+          submission.studentId.eq(actorId)
+        )
+      )
+      .select("id")
+      .first();
 
     return submission !== null;
   },
   document_submission: async ({ actorId, db, subjectSlug }) =>
-    (await db.documentSubmission.findFirst({
-      select: { id: true },
-      where: {
-        OR: [{ placement: { studentId: actorId } }, { studentId: actorId }],
-        slug: subjectSlug,
-      },
-    })) !== null,
+    (await db.orm.public.DocumentSubmission.where({ slug: subjectSlug })
+      .where((submission) =>
+        or(
+          submission.placement.some((placement) =>
+            placement.studentId.eq(actorId)
+          ),
+          submission.studentId.eq(actorId)
+        )
+      )
+      .select("id")
+      .first()) !== null,
   placement_request: async ({ actorId, db, subjectSlug }) =>
-    (await db.placementChangeRequest.findFirst({
-      select: { id: true },
-      where: {
-        OR: [{ placement: { studentId: actorId } }, { requestedById: actorId }],
-        slug: subjectSlug,
-      },
-    })) !== null,
+    (await db.orm.public.PlacementChangeRequest.where({ slug: subjectSlug })
+      .where((request) =>
+        or(
+          request.placement.some((placement) =>
+            placement.studentId.eq(actorId)
+          ),
+          request.requestedById.eq(actorId)
+        )
+      )
+      .select("id")
+      .first()) !== null,
   time_record: async ({ actorId, db, subjectSlug }) =>
-    (await db.timeRecord.findFirst({
-      select: { id: true },
-      where: { slug: subjectSlug, studentId: actorId },
-    })) !== null,
+    (await db.orm.public.TimeRecord.where({
+      slug: subjectSlug,
+      studentId: actorId,
+    })
+      .select("id")
+      .first()) !== null,
 } satisfies Record<string, NoticeRecordChecker>;
 
 const noticeRecordCheckers = new Map<string, NoticeRecordChecker>(

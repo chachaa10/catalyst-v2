@@ -1,10 +1,9 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { Predicate } from "effect";
 
-type JsonInput = Prisma.JsonValue | null | undefined;
+type JsonInput = unknown | null | undefined;
 
 const asRecord = (value: JsonInput) =>
-  (Predicate.isObject(value) ? value : {}) satisfies Prisma.JsonObject;
+  (Predicate.isObject(value) ? value : {}) satisfies Record<string, unknown>;
 
 export const dateOnly = (value: Date | null | undefined) =>
   value === null || value === undefined
@@ -16,7 +15,7 @@ export const metadataOf = (value: JsonInput) => {
     return null;
   }
 
-  const result: Prisma.JsonObject = {};
+  const result: Record<string, unknown> = {};
 
   for (const [key, entry] of Object.entries(value)) {
     if (key !== "outcome") {
@@ -27,17 +26,25 @@ export const metadataOf = (value: JsonInput) => {
   return result;
 };
 
-export const stringField = (record: Prisma.JsonObject | null, key: string) => {
+export const stringField = (
+  record: Record<string, unknown> | null,
+  key: string
+) => {
   const value = record?.[key];
 
   return Predicate.isString(value) ? value : null;
 };
 
-export const numberField = (record: Prisma.JsonObject | null, key: string) => {
+export const numberField = (
+  record: Record<string, unknown> | null,
+  key: string
+) => {
   const value = record?.[key];
 
   return Predicate.isNumber(value) ? value : null;
 };
 
-export const nestedRecord = (record: Prisma.JsonObject | null, key: string) =>
-  asRecord(record?.[key]);
+export const nestedRecord = (
+  record: Record<string, unknown> | null,
+  key: string
+) => asRecord(record?.[key]);

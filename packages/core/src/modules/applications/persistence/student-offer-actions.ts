@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/enums";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -24,7 +25,6 @@ import type { InternalPlacement } from "@core/modules/placements/placements.publ
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Result, Schema } from "effect";
 
 import {
@@ -528,17 +528,18 @@ const outstandingExternalRequestsFor = async (
     studentId: bigint;
   }
 ) => {
-  const outstandingRequestInputs = await tx.orm.public.ExternalPlacementRequest.select(
-    "id",
-    "positionTitle",
-    "slug",
-    "status"
-  )
-    .include("company", (company) => company.select("registeredName"))
-    .where((x) => x.status.in([...outstandingExternalRequestStatuses]))
-    .where({ studentId: input.studentId })
-    .orderBy((x) => x.createdAt.desc())
-    .all();
+  const outstandingRequestInputs =
+    await tx.orm.public.ExternalPlacementRequest.select(
+      "id",
+      "positionTitle",
+      "slug",
+      "status"
+    )
+      .include("company", (company) => company.select("registeredName"))
+      .where((x) => x.status.in([...outstandingExternalRequestStatuses]))
+      .where({ studentId: input.studentId })
+      .orderBy((x) => x.createdAt.desc())
+      .all();
 
   const decodedRequests = Result.all(
     outstandingRequestInputs.map((row) =>
@@ -622,7 +623,9 @@ const lockedOfferPostingIdFor = async (
 
   await tx.orm.public.Posting.where({
     id: initial.application.postingId,
-  }).forUpdate().first();
+  })
+    .forUpdate()
+    .first();
 
   return Result.succeed(initial.application.postingId);
 };

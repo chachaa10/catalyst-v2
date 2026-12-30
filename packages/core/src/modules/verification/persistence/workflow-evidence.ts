@@ -1,5 +1,5 @@
 import type { DatabaseClient } from "@catalyst-v2/db";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { evidenceRendition } from "@core/modules/verification/application/image-preview";
 import type {
@@ -208,8 +208,11 @@ const companyRequestFields = async (
     return null;
   }
 
-  const requests = await db.orm.public.VerificationRequest
-    .select("city", "organizationType", "province")
+  const requests = await db.orm.public.VerificationRequest.select(
+    "city",
+    "organizationType",
+    "province"
+  )
     .where((r) => r.organizationType.neq(""))
     .where((r) => r.reference.in([...references]))
     .orderBy((r) => r.id.desc())
@@ -227,8 +230,10 @@ const queueFieldsForCompany = async (
   address: string,
   fallback: string
 ) => {
-  const versions = await db.orm.public.RegistrationVersion
-    .select("payload", "reference")
+  const versions = await db.orm.public.RegistrationVersion.select(
+    "payload",
+    "reference"
+  )
     .where({ companyId })
     .orderBy((v) => v.id.desc())
     .limit(40)
@@ -311,7 +316,9 @@ const scope = async (db: DatabaseClient, actor: Actor) => {
   const companies = await db.orm.public.Company.select(...companySelect)
     .where({ archivedAt: null })
     .with((q) =>
-      user.institutionId === null ? q : q.where({ institutionId: user.institutionId })
+      user.institutionId === null
+        ? q
+        : q.where({ institutionId: user.institutionId })
     )
     .where((c) =>
       and(
@@ -451,8 +458,10 @@ const ownedRenewalReferences = async (db: DatabaseClient, context: Scope) => {
 
 const rulesForInstitution = async (db: DatabaseClient, context: Scope) =>
   context.audit
-    ? await db.orm.public.EvidenceRule
-        .orderBy([(r) => r.name.asc(), (r) => r.version.desc()])
+    ? await db.orm.public.EvidenceRule.orderBy([
+        (r) => r.name.asc(),
+        (r) => r.version.desc(),
+      ])
         .where({ institutionId: context.institutionId })
         .all()
     : [];
@@ -492,8 +501,10 @@ export const readEvidenceDesk = async (
     return null;
   }
 
-  const obligations = await db.orm.public.EvidenceObligation
-    .include("company", (c) => c.select("registeredName"))
+  const obligations = await db.orm.public.EvidenceObligation.include(
+    "company",
+    (c) => c.select("registeredName")
+  )
     .include("rule")
     .where((o) =>
       o.companyId.in(context.companies.map((company) => company.id))
@@ -528,7 +539,8 @@ export const readEvidenceDesk = async (
     buildDeskItem({
       audit: context.audit,
       item,
-      owned: item.reference !== null && ownedReferences.has(String(item.reference)),
+      owned:
+        item.reference !== null && ownedReferences.has(String(item.reference)),
       today,
       versions: groupedVersions.get(item.id) ?? [],
     })
@@ -567,14 +579,13 @@ const ownedReviewAccess = async (
     return null;
   }
 
-  const request = await db.orm.public.VerificationRequest
-    .where({
-      completedAt: null,
-      institutionId: user.institutionId,
-      kind: "renewal",
-      ownerId: user.id,
-      reference,
-    })
+  const request = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+    institutionId: user.institutionId,
+    kind: "renewal",
+    ownerId: user.id,
+    reference,
+  })
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .first();
 
@@ -605,8 +616,10 @@ export const readEvidenceReview = async (
     return null;
   }
 
-  const obligation = await db.orm.public.EvidenceObligation
-    .include("company", (c) => c.select("registeredName"))
+  const obligation = await db.orm.public.EvidenceObligation.include(
+    "company",
+    (c) => c.select("registeredName")
+  )
     .include("rule")
     .where({ pending: true, reference })
     .first();
@@ -615,8 +628,11 @@ export const readEvidenceReview = async (
     return null;
   }
 
-  const version = await db.orm.public.EvidenceVersion
-    .where({ obligationId: obligation.id, reference, status: "submitted" })
+  const version = await db.orm.public.EvidenceVersion.where({
+    obligationId: obligation.id,
+    reference,
+    status: "submitted",
+  })
     .orderBy((v) => v.revision.desc())
     .first();
 
@@ -748,8 +764,9 @@ const representativeFor = async (db: DatabaseClient, company: CompanyScope) => {
     return company.employerUserId;
   }
 
-  const representative = await db.orm.public.CompanyRepresentative
-    .select("userId")
+  const representative = await db.orm.public.CompanyRepresentative.select(
+    "userId"
+  )
     .where({
       companyId: company.id,
       isAuthorizedRepresentative: true,
@@ -777,9 +794,10 @@ const complianceTarget = async (
     (item) => item.id === BigInt(value.companyId)
   );
 
-  const rule = await db.orm.public.EvidenceRule
-    .where({ id: BigInt(value.ruleId), institutionId: context.institutionId })
-    .first();
+  const rule = await db.orm.public.EvidenceRule.where({
+    id: BigInt(value.ruleId),
+    institutionId: context.institutionId,
+  }).first();
 
   if (!company || !rule) {
     return null;
@@ -791,9 +809,10 @@ const complianceTarget = async (
     return null;
   }
 
-  const existing = await db.orm.public.EvidenceObligation
-    .where({ companyId: company.id, name: rule.name })
-    .first();
+  const existing = await db.orm.public.EvidenceObligation.where({
+    companyId: company.id,
+    name: rule.name,
+  }).first();
 
   if (existing !== null && existing.pending) {
     return null;
@@ -927,8 +946,7 @@ const submissionTarget = async (
     return null;
   }
 
-  const item = await db.orm.public.EvidenceObligation
-    .include("rule")
+  const item = await db.orm.public.EvidenceObligation.include("rule")
     .where({ id: BigInt(value.id) })
     .first();
 
@@ -947,15 +965,13 @@ const submissionTarget = async (
   const request =
     item.reference === null
       ? null
-      : await db.orm.public.VerificationRequest
-          .where({
-            completedAt: null,
-            institutionId: company.institutionId,
-            kind: "renewal",
-            reference: item.reference,
-            status: "revision",
-          })
-          .first();
+      : await db.orm.public.VerificationRequest.where({
+          completedAt: null,
+          institutionId: company.institutionId,
+          kind: "renewal",
+          reference: item.reference,
+          status: "revision",
+        }).first();
 
   if (item.reference !== null && !request) {
     return null;
@@ -1046,15 +1062,16 @@ const prepareSubmission = async (
       ? `REN-${crypto.randomUUID()}`
       : target.request.reference;
 
-  const changed = await db.orm.public.EvidenceObligation
-    .where({ id: target.item.id, version: target.item.version })
-    .updateAndCount((x, { fns }) => ({
-      feedback: null,
-      pending: true,
-      reference,
-      submitted: evidenceDateKey(today),
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const changed = await db.orm.public.EvidenceObligation.where({
+    id: target.item.id,
+    version: target.item.version,
+  }).updateAndCount((x, { fns }) => ({
+    feedback: null,
+    pending: true,
+    reference,
+    submitted: evidenceDateKey(today),
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (changed === 0) {
     return null;
@@ -1109,15 +1126,16 @@ const submitRenewalRequest = async (
   const { request } = target;
   const next = prepared.nextResubmit;
 
-  const updated = await db.orm.public.VerificationRequest
-    .where({ id: request.id, version: request.version })
-    .updateAndCount((x, { fns }) => ({
-      ...next,
-      activityAt: next.ownerId === null ? null : prepared.now,
-      reminded: false,
-      resubmittedAt: prepared.now,
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const updated = await db.orm.public.VerificationRequest.where({
+    id: request.id,
+    version: request.version,
+  }).updateAndCount((x, { fns }) => ({
+    ...next,
+    activityAt: next.ownerId === null ? null : prepared.now,
+    reminded: false,
+    resubmittedAt: prepared.now,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (updated === 0) {
     const noticeEvents: VerificationNoticeEvent[] = [];
@@ -1289,8 +1307,7 @@ const decisionTarget = async (
     return null;
   }
 
-  const item = await db.orm.public.EvidenceObligation
-    .include("rule")
+  const item = await db.orm.public.EvidenceObligation.include("rule")
     .where({ id: BigInt(value.id) })
     .first();
 
@@ -1307,14 +1324,13 @@ const decisionTarget = async (
     return null;
   }
 
-  const request = await db.orm.public.VerificationRequest
-    .where({
-      completedAt: null,
-      institutionId: context.institutionId,
-      kind: "renewal",
-      ownerId: context.user.id,
-      reference: item.reference,
-    })
+  const request = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+    institutionId: context.institutionId,
+    kind: "renewal",
+    ownerId: context.user.id,
+    reference: item.reference,
+  })
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .first();
 
@@ -1322,14 +1338,12 @@ const decisionTarget = async (
     return null;
   }
 
-  const version = await db.orm.public.EvidenceVersion
-    .where({
-      obligationId: item.id,
-      reference: item.reference,
-      revision: value.submissionRevision,
-      status: "submitted",
-    })
-    .first();
+  const version = await db.orm.public.EvidenceVersion.where({
+    obligationId: item.id,
+    reference: item.reference,
+    revision: value.submissionRevision,
+    status: "submitted",
+  }).first();
 
   return !version || version.ruleId !== item.ruleId
     ? null
@@ -1452,17 +1466,31 @@ const decisionVersionStatus = (action: EvidenceDecisionInput["action"]) => {
   return "returned";
 };
 
-const decisionRequestData = (
-  next: { ownerId: bigint | null; status: VerificationState },
-  action: EvidenceDecisionInput["action"],
-  now: Date
-) => (x: { version: number }, { fns }: { fns: { raw: (strings: TemplateStringsArray, ...values: unknown[]) => { returns: (codec: string) => number } } }) => ({
-  ...next,
-  activityAt: action === "approve" ? now : null,
-  completedAt: action === "approve" || action === "reject" ? now : null,
-  reminded: false,
-  version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-});
+const decisionRequestData =
+  (
+    next: { ownerId: bigint | null; status: VerificationState },
+    action: EvidenceDecisionInput["action"],
+    now: Date
+  ) =>
+  (
+    x: { version: number },
+    {
+      fns,
+    }: {
+      fns: {
+        raw: (
+          strings: TemplateStringsArray,
+          ...values: unknown[]
+        ) => { returns: (codec: string) => number };
+      };
+    }
+  ) => ({
+    ...next,
+    activityAt: action === "approve" ? now : null,
+    completedAt: action === "approve" || action === "reject" ? now : null,
+    reminded: false,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  });
 
 const applyDecision = async (
   db: DatabaseClient,
@@ -1491,29 +1519,29 @@ const applyDecision = async (
     return null;
   }
 
-  const requestUpdate = await db.orm.public.VerificationRequest
-    .where({
-      id: request.id,
-      ownerId: context.user.id,
-      version: request.version,
-    })
+  const requestUpdate = await db.orm.public.VerificationRequest.where({
+    id: request.id,
+    ownerId: context.user.id,
+    version: request.version,
+  })
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .updateAndCount((x, { fns }) => ({
       ...decisionRequestData(next, value.action, now),
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
+      version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
     }));
 
   if (requestUpdate === 0) {
     return null;
   }
 
-  const versionUpdate = await db.orm.public.EvidenceVersion
-    .where({ id: version.id, status: "submitted" })
-    .updateAndCount({
-      decidedAt: now,
-      feedback: value.action === "revision" ? feedback : null,
-      status: decisionVersionStatus(value.action),
-    });
+  const versionUpdate = await db.orm.public.EvidenceVersion.where({
+    id: version.id,
+    status: "submitted",
+  }).updateAndCount({
+    decidedAt: now,
+    feedback: value.action === "revision" ? feedback : null,
+    status: decisionVersionStatus(value.action),
+  });
 
   if (versionUpdate === 0) {
     return null;
@@ -1521,12 +1549,13 @@ const applyDecision = async (
 
   const returned = evidenceReturnState(obligationFacts(item), today);
 
-  const changed = await db.orm.public.EvidenceObligation
-    .where({ id: item.id, version: item.version })
-    .updateAndCount((x, { fns }) => ({
-      ...obligationUpdateFor(value, version, returned, feedback),
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const changed = await db.orm.public.EvidenceObligation.where({
+    id: item.id,
+    version: item.version,
+  }).updateAndCount((x, { fns }) => ({
+    ...obligationUpdateFor(value, version, returned, feedback),
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (changed === 0) {
     return null;
@@ -1591,8 +1620,10 @@ const restorationCandidateFor = async (
     return null;
   }
 
-  const obligations = await db.orm.public.EvidenceObligation
-    .select("expiry", "required")
+  const obligations = await db.orm.public.EvidenceObligation.select(
+    "expiry",
+    "required"
+  )
     .include("rule", (r) => r.select("trackExpiry"))
     .where({ companyId: company.id })
     .all();
@@ -1933,14 +1964,13 @@ export const readEvidencePreview = async (
     return null;
   }
 
-  const request = await db.orm.public.VerificationRequest
-    .where({
-      completedAt: null,
-      institutionId: user.institutionId,
-      kind: "renewal",
-      ownerId: user.id,
-      reference,
-    })
+  const request = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+    institutionId: user.institutionId,
+    kind: "renewal",
+    ownerId: user.id,
+    reference,
+  })
     .where((r) => r.status.in(["reviewing", "resubmitted"]))
     .first();
 

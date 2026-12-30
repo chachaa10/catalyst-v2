@@ -1,11 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { and, or } from "@prisma/orm-postgres/orm-client";
-
 import type { Database } from "@catalyst-v2/db";
-import { consumeRateLimit, parseFullName, RATE_LIMITS } from "@catalyst-v2/db";
+import {
+  consumeRateLimit,
+  parseFullName,
+  RATE_LIMITS,
+  and,
+  or,
+} from "@catalyst-v2/db";
 import { betterAuth } from "better-auth";
-import { createPrisma8Adapter } from "./prisma8-adapter.js";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import {
@@ -21,6 +24,7 @@ import {
 
 import { expiredGraduation } from "./graduate-access";
 import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "./password-policy.js";
+import { createPrisma8Adapter } from "./prisma8-adapter.js";
 
 export type AuthEmailKind =
   | "password-reset"
@@ -207,16 +211,15 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         Effect.flatMap((now) =>
           Effect.tryPromise(
             async () =>
-              await database.orm.public.User.where(
-                (user) =>
-                  and(
-                    user.id.eq(id),
-                    user.role.eq("student"),
-                    or(
-                      user.status.in(["deactivated", "archived"]),
-                      user.enrollments.some(expiredGraduation(now))
-                    )
+              await database.orm.public.User.where((user) =>
+                and(
+                  user.id.eq(id),
+                  user.role.eq("student"),
+                  or(
+                    user.status.in(["deactivated", "archived"]),
+                    user.enrollments.some(expiredGraduation(now))
                   )
+                )
               )
                 .select("id")
                 .first()
@@ -251,7 +254,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       return null;
     }
 
-    const verification = await database.orm.public.Verification.where({ identifier: token })
+    const verification = await database.orm.public.Verification.where({
+      identifier: token,
+    })
       .orderBy((row) => row.id.desc())
       .select("expiresAt", "value")
       .first();
@@ -264,7 +269,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
       return null;
     }
 
-    return await database.orm.public.User.where({ id: BigInt(verification.value) })
+    return await database.orm.public.User.where({
+      id: BigInt(verification.value),
+    })
       .select("email", "id", "role")
       .first();
   };
@@ -315,7 +322,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           await Effect.runPromise(
             Effect.tryPromise(
               async () =>
-                await database.orm.public.Session.where({ userId: user.id }).deleteAndCount()
+                await database.orm.public.Session.where({
+                  userId: user.id,
+                }).deleteAndCount()
             )
           );
 
@@ -333,12 +342,11 @@ export const createAuth = (env: AuthConfig, database: Database) => {
           .select("id")
           .first();
 
-        const setup = await database.orm.public.Verification.where(
-          (row) =>
-            and(
-              row.expiresAt.gt(new Date()),
-              row.identifier.like(`${MFA_SETUP_IDENTIFIER_PREFIX}%`)
-            )
+        const setup = await database.orm.public.Verification.where((row) =>
+          and(
+            row.expiresAt.gt(new Date()),
+            row.identifier.like(`${MFA_SETUP_IDENTIFIER_PREFIX}%`)
+          )
         )
           .select("id")
           .first();
@@ -365,7 +373,9 @@ export const createAuth = (env: AuthConfig, database: Database) => {
         const email = body.value.email.toLowerCase();
 
         const user = await database.orm.public.User.where({ email })
-          .include("twoFactors", (rows) => rows.where({ verified: true }).select("verified"))
+          .include("twoFactors", (rows) =>
+            rows.where({ verified: true }).select("verified")
+          )
           .first();
 
         if (user === null) {

@@ -84,15 +84,13 @@ describe("term detail activation", () => {
       bridge.actor = actor;
       bridge.run = run;
 
-      const program = await db.program.create({
-        data: {
-          abbreviation: "BSIS",
-          institutionId: BigInt(institutionId),
-          name: "Synthetic Information Systems",
-          ojtStartYear: 4,
-          slug: "bsis",
-          totalYearLevels: 4,
-        },
+      const program = await db.orm.public.Program.create({
+        abbreviation: "BSIS",
+        institutionId: BigInt(institutionId),
+        name: "Synthetic Information Systems",
+        ojtStartYear: 4,
+        slug: "bsis",
+        totalYearLevels: 4,
       });
 
       const term = await run(
@@ -121,14 +119,17 @@ describe("term detail activation", () => {
         status: 307,
       });
 
-      const row = await db.programCohortSettings.findFirstOrThrow({
-        include: { term: { select: { status: true } } },
-        where: { term: { slug: term.id }, programId: program.id },
-      });
+      const row = await db.orm.public.ProgramCohortSettings.include(
+        "term",
+        (term) => term.select("status")
+      )
+        .where({ programId: program.id })
+        .where((x) => x.term.some((t) => t.slug.eq(term.id)))
+        .firstOrThrow();
 
       expect({
         locked: row.lockedAt !== null,
-        termStatus: row.term.status,
+        termStatus: row.term?.status ?? null,
       }).toStrictEqual({
         locked: true,
         termStatus: "active",

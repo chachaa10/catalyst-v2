@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import type { NoticeOutboxEvent } from "@core/modules/notifications/application/ports/notice-outbox-repository";
 import type { NoticeDeliveryJob } from "@core/modules/notifications/application/ports/notice-relay-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
@@ -35,7 +34,7 @@ export interface JobRowRecord {
   idempotencyKey: string | null;
   lastError: string | null;
   leaseExpiresAt: Date | null;
-  payload: Prisma.JsonValue;
+  payload: unknown;
   status: string;
 }
 
@@ -43,7 +42,7 @@ export interface JobRowWithSubject extends JobRowRecord {
   subjectId: bigint;
 }
 
-type JsonInput = Prisma.JsonValue | undefined;
+type JsonInput = unknown | undefined;
 
 export const variablesOfJobPayload = (payload: JsonInput) =>
   Result.map(decodeRowResult(jobPayloadSchema, payload), (decoded) => ({

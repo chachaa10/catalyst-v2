@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { devLoginAvailable } from "./dev-login.server.ts";
 
-describe("devLoginAvailable", () => {
+describe(devLoginAvailable, () => {
   it("allows the dev server in development", () => {
     expect(devLoginAvailable(true, "development")).toBe(true);
   });

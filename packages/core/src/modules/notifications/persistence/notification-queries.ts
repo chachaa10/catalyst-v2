@@ -1,24 +1,21 @@
-import type { DatabaseClient } from "@catalyst-v2/db";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import type { DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import { toBigIntId } from "@core/shared/keys";
 
 export const notificationQuery = (client: DatabaseClient) =>
-  client.orm.public.Notification
-    .select(
-      "body",
-      "createdAt",
-      "id",
-      "isRead",
-      "notificationType",
-      "readAt",
-      "recipientId",
-      "slug",
-      "subjectSlug",
-      "subjectType",
-      "title"
-    )
-    .include("recipient", (recipient) => recipient.select("email"));
+  client.orm.public.Notification.select(
+    "body",
+    "createdAt",
+    "id",
+    "isRead",
+    "notificationType",
+    "readAt",
+    "recipientId",
+    "slug",
+    "subjectSlug",
+    "subjectType",
+    "title"
+  ).include("recipient", (recipient) => recipient.select("email"));
 
 type NotificationQueryRow = ResultType<ReturnType<typeof notificationQuery>>;
 
@@ -143,7 +140,10 @@ export const jobsByNotification = async (
     const key = String(job.subjectId);
 
     if (!byNotification.has(key)) {
-      byNotification.set(key, { ...toJobRecord(job), subjectId: job.subjectId });
+      byNotification.set(key, {
+        ...toJobRecord(job),
+        subjectId: job.subjectId,
+      });
     }
   }
 

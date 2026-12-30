@@ -138,10 +138,6 @@ export default defineConfig({
   resolve: {
     alias: {
       ...aliases,
-      "@catalyst-v2/db/generated": path.resolve(
-        import.meta.dirname,
-        "../../packages/db/prisma/generated-cloudflare/client.ts"
-      ),
     },
   },
   server: {

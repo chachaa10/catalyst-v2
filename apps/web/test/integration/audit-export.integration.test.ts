@@ -24,13 +24,15 @@ describe("Audit exports", () => {
         entitySlug: "synthetic",
       });
 
-      await db.$executeRaw`SAVEPOINT rewrite`;
+      await db.execute(db.raw.sql`SAVEPOINT rewrite`.affectedCount().build());
       await expect(
         db.orm.public.AuditLog.where({ id: original.id }).updateFirst({
           action: "changed",
         })
       ).rejects.toThrow(/Audit events cannot be rewritten/u);
-      await db.$executeRaw`ROLLBACK TO SAVEPOINT rewrite`;
+      await db.execute(
+        db.raw.sql`ROLLBACK TO SAVEPOINT rewrite`.affectedCount().build()
+      );
       await run(
         recordAuditEvent({
           actorId: actor.userId,
@@ -42,9 +44,11 @@ describe("Audit exports", () => {
           outcome: "done",
         })
       );
+
       const rows = await db.orm.public.AuditLog.orderBy((x) =>
         x.id.asc()
       ).all();
+
       expect(rows.map((row) => row.action)).toStrictEqual([
         "file.read",
         "audit.correction",

@@ -1,3 +1,4 @@
+import type { ResultType } from "@catalyst-v2/db";
 import type { AuditOutcome } from "@core/modules/verification/application/audit-outcome";
 import type {
   VerificationCommandInput,
@@ -27,19 +28,19 @@ export const transaction = <A>(work: (db: DatabaseClient) => Promise<A>) =>
 
 export const active = { banned: false, status: "active" } as const;
 
+const verificationRequests = (db: DatabaseClient) =>
+  db.orm.public.VerificationRequest;
+
+type RequestRow = ResultType<ReturnType<typeof verificationRequests>>;
+
 export const principal = async (db: DatabaseClient, actor: Actor) =>
-  await db.user.findFirst({
-    where: {
+  await db.orm.public.User.select("email", "id", "institutionId", "role")
+    .where({
       ...active,
       id: BigInt(actor.userId),
       role: actor.role,
-    },
-    select: { email: true, id: true, institutionId: true, role: true },
-  });
-
-type RequestRow = NonNullable<
-  Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
->;
+    })
+    .first();
 
 const day = 86_400_000;
 
@@ -105,15 +106,14 @@ export const transition = async (
   const userId = BigInt(actor.userId);
 
   const available = async (id: bigint) =>
-    await db.user.findFirst({
-      select: { id: true },
-      where: {
+    await db.orm.public.User.select("id")
+      .where({
         ...active,
         id,
         institutionId: row.institutionId,
         role: "auditor",
-      },
-    });
+      })
+      .first();
 
   if (action === "reassign") {
     if (

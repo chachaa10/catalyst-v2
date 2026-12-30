@@ -167,7 +167,9 @@ export const seedApplicationE2eFixture = async (databaseUrl: string) => {
       x.posting.some((r) => r.slug.eq(APPLICATION_E2E_POSTING_SLUG))
     ).deleteAll();
 
-    const deadline = new Date(now.getTime() + 30 * 86_400_000);
+    const deadline = new Date(now.getTime() + 30 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
 
     const existing = await db.orm.public.Posting.where({
       slug: APPLICATION_E2E_POSTING_SLUG,
@@ -177,41 +179,37 @@ export const seedApplicationE2eFixture = async (databaseUrl: string) => {
 
     const posting =
       existing === null
-        ? await db.orm.public.Posting
-                .select('id')
-                .create({
-              allowanceCategory: "with_allowance",
-              allowReapply: true,
-              applicationRequirements: [
-                {
-                  instructions: "Upload a short portfolio PDF.",
-                  key: "portfolio",
-                  label: "Portfolio",
-                },
-              ],
-              availableSlots: 4,
-              branchBased: true,
-              branches: {
-                create: [
-                  { locationId: manila.id, target: 2 },
-                  { locationId: cebu.id, target: 2 },
-                ],
+        ? await db.orm.public.Posting.select("id").create({
+            allowanceCategory: "with_allowance",
+            allowReapply: true,
+            applicationRequirements: [
+              {
+                instructions: "Upload a short portfolio PDF.",
+                key: "portfolio",
+                label: "Portfolio",
               },
-              companyId: company.id,
-              createdById: representative.id,
-              deadline,
-              department: "Engineering",
-              description:
-                "Build and test software applications with the team.",
-              eligibleAllPrograms: true,
-              location: "Manila, Cebu City",
-              positionTitle: "E2E Application Role",
-              qualifications: "Junior or senior standing.",
-              responsibilities: "Write code and review changes with a mentor.",
-              slug: APPLICATION_E2E_POSTING_SLUG,
-              status: "draft",
-              workArrangement: "onsite",
-            })
+            ],
+            availableSlots: 4,
+            branchBased: true,
+            branches: (r) =>
+              r.create([
+                { locationId: manila.id, target: 2 },
+                { locationId: cebu.id, target: 2 },
+              ]),
+            companyId: company.id,
+            createdById: representative.id,
+            deadline,
+            department: "Engineering",
+            description: "Build and test software applications with the team.",
+            eligibleAllPrograms: true,
+            location: "Manila, Cebu City",
+            positionTitle: "E2E Application Role",
+            qualifications: "Junior or senior standing.",
+            responsibilities: "Write code and review changes with a mentor.",
+            slug: APPLICATION_E2E_POSTING_SLUG,
+            status: "draft",
+            workArrangement: "onsite",
+          })
         : { id: existing.id };
 
     await db.orm.public.Posting.where({ id: posting.id }).updateFirst({

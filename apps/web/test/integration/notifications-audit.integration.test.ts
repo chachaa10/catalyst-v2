@@ -1,4 +1,3 @@
-import { all } from "../orm-client";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   listFailedNotices,
@@ -19,6 +18,7 @@ import {
 import type { Database } from "@catalyst-v2/db";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -177,8 +177,9 @@ describe("notification audit writes replayed by use cases", () => {
       await run(publish(admin, false));
 
       const notifications = (
-        await db.orm.public.Notification.where({ recipientId: studentId })
-          .aggregate((a) => ({ total: a.count() }))
+        await db.orm.public.Notification.where({
+          recipientId: studentId,
+        }).aggregate((a) => ({ total: a.count() }))
       ).total;
 
       const jobsBeforeEmail = (
@@ -300,13 +301,13 @@ describe("notification audit writes replayed by use cases", () => {
       );
       const publishAt = new Date(Date.now() + 60_000);
       await run(publishBroadcast({ ...input, publishAt }));
-      await db.orm.public.AdviserAssignment
-            .where(all())
-            .updateAndCount({ revokedAt: new Date() });
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        revokedAt: new Date(),
+      });
       await run(dispatchBroadcasts(publishAt));
-      await db.orm.public.AdviserAssignment
-            .where(all())
-            .updateAndCount({ revokedAt: null });
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        revokedAt: null,
+      });
       const options = await run(broadcastOptions(actor));
       expect(options.posts).toContainEqual(
         expect.objectContaining({ edited: true, title: "Updated schedule" })
@@ -336,13 +337,13 @@ describe("notification audit writes replayed by use cases", () => {
         audience: "school",
       };
 
-      await db.orm.public.Enrollment
-            .where(all())
-            .updateAndCount({ status: "inactive" });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "inactive",
+      });
       const earlier = await run(publishBroadcast(input));
-      await db.orm.public.Enrollment
-            .where(all())
-            .updateAndCount({ status: "enrolled" });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "enrolled",
+      });
 
       const denied = await run(
         outcomeOf(
@@ -372,9 +373,9 @@ describe("notification audit writes replayed by use cases", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
       const publishAt = new Date(Date.now() + 60_000);
-      await db.orm.public.Enrollment
-            .where(all())
-            .updateAndCount({ status: "inactive" });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "inactive",
+      });
 
       const scheduled = await run(
         publishBroadcast({
@@ -387,9 +388,9 @@ describe("notification audit writes replayed by use cases", () => {
         })
       );
 
-      await db.orm.public.Enrollment
-            .where(all())
-            .updateAndCount({ status: "enrolled" });
+      await db.orm.public.Enrollment.where(all()).updateAndCount({
+        status: "enrolled",
+      });
       await run(dispatchBroadcasts(new Date(publishAt.getTime() - 1)));
 
       const hidden = await run(
@@ -493,6 +494,7 @@ describe("notification audit writes replayed by use cases", () => {
 
       const { termId, programId } =
         await db.orm.public.Enrollment.firstOrThrow();
+
       await db.orm.public.AdviserAssignment.create({
         slug: "mentor-assignment",
         adviserId: mentor.id,
@@ -500,9 +502,12 @@ describe("notification audit writes replayed by use cases", () => {
         termId,
         programId,
       });
-      await db.orm.public.Announcement
-            .where(all())
-            .updateAndCount({ authorId: mentor.id, scopeType: "program", termId, programId });
+      await db.orm.public.Announcement.where(all()).updateAndCount({
+        authorId: mentor.id,
+        scopeType: "program",
+        termId,
+        programId,
+      });
 
       const started = await run(
         startOrResumeInboxThread({

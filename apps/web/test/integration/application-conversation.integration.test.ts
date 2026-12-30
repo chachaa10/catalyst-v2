@@ -160,12 +160,12 @@ const seedConversationWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "2026-1-conversation",
-    endDate: addDays(now, 180),
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
     institutionId: institution,
     name: "2026-2027 Conversation Term",
     semester: "first",
     slug: "conversation-term",
-    startDate: addDays(now, -30),
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
     status: "active",
   });
 
@@ -210,7 +210,7 @@ const seedConversationWorld = async (db: Database) => {
     availableSlots: 4,
     companyId: company.id,
     createdById: representative.id,
-    deadline: addDays(now, 400),
+    deadline: addDays(now, 400).toISOString().slice(0, 10),
     description: "Build and test software applications with the team.",
     eligibleAllPrograms: true,
     location: "Manila",

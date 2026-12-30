@@ -1,3 +1,4 @@
+import { and, or } from "@catalyst-v2/db";
 import type {
   ApplicationAttemptSummary,
   ApplicationDetail,
@@ -6,17 +7,17 @@ import type {
 import { employerAccessRevoked } from "@core/modules/applications/domain/application-policy";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Result, Schema } from "effect";
 
 import {
   attemptSummaryFor,
   applicationOutcomeOf,
+  decodeApplicationRecordResult,
   timelineEventFor,
   toDetail,
 } from "./application-row-mappers";
 import type {
-  ApplicationRecord,
+  ApplicationRecordInput,
   AuditWithActor,
 } from "./application-row-mappers";
 import {
@@ -37,7 +38,7 @@ export interface AttemptContext {
 }
 
 interface AttemptSource {
-  posting?: { id: bigint } | undefined;
+  posting?: { id: bigint } | null | undefined;
   postingId?: bigint | undefined;
   slug: string;
   studentId: bigint;
@@ -120,7 +121,7 @@ const brieferEvent = (event: StudentApplicationEvent, revoked: boolean) =>
 
 export const applicationTimelineFor = async (
   db: TransactionClient,
-  record: ApplicationRecord
+  record: ApplicationRecordInput
 ) => {
   const offerSlugs = record.offers.map((offer) => offer.slug);
 
@@ -185,15 +186,23 @@ export const applicationTimelineFor = async (
 
 export const employerDetailFor = async (
   db: TransactionClient,
-  record: ApplicationRecord,
+  record: ApplicationRecordInput,
   context?: {
     attemptNumber?: number | undefined;
     previousAttempts?: readonly ApplicationAttemptSummary[] | undefined;
   }
 ) => {
+  const decoded = decodeApplicationRecordResult(record);
+
+  if (Result.isFailure(decoded)) {
+    return Result.fail(decoded.failure);
+  }
+
+  const application = decoded.success;
+
   const attemptContext =
     context?.attemptNumber === undefined
-      ? await attemptContextFor(db, record)
+      ? await attemptContextFor(db, application)
       : Result.succeed({
           attemptNumber: context.attemptNumber,
           previousAttempts: context.previousAttempts ?? [],
@@ -203,7 +212,7 @@ export const employerDetailFor = async (
     return Result.fail(attemptContext.failure);
   }
 
-  const timeline = await applicationTimelineFor(db, record);
+  const timeline = await applicationTimelineFor(db, application);
 
   if (Result.isFailure(timeline)) {
     return Result.fail(timeline.failure);
@@ -211,7 +220,7 @@ export const employerDetailFor = async (
 
   const interviewRecords = await loadInterviewRecordsForApplication(
     db,
-    record.id
+    application.id
   );
 
   if (Result.isFailure(interviewRecords)) {
@@ -220,9 +229,9 @@ export const employerDetailFor = async (
 
   const interviews = await summariesWithWarnings(db, {
     application: {
-      id: record.id,
-      posting: { companyId: record.posting.companyId },
-      studentId: record.studentId,
+      id: application.id,
+      posting: { companyId: application.posting.companyId },
+      studentId: application.studentId,
     },
     records: interviewRecords.success,
   });
@@ -239,7 +248,7 @@ export const employerDetailFor = async (
           (summary) => summary.id === String(primaryRecord.id)
         ) ?? interviewSummaryOf(primaryRecord));
 
-  return toDetail(record, {
+  return toDetail(application, {
     attemptNumber: attemptContext.success.attemptNumber,
     interview: primary,
     interviews,
@@ -250,7 +259,7 @@ export const employerDetailFor = async (
 };
 
 export const employerDetailFromContext = (
-  record: ApplicationRecord,
+  record: ApplicationRecordInput,
   attemptContext: AttemptContext,
   timeline: readonly StudentApplicationEvent[]
 ) =>

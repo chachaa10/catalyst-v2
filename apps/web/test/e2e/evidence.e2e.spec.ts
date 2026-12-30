@@ -2,9 +2,9 @@ import { fileURLToPath } from "node:url";
 
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
-import { all } from "../orm-client";
 import { hashPassword } from "better-auth/crypto";
 
+import { all } from "../orm-client";
 import { signInWithMfa } from "./admin.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { e2eDatabaseUrl, guardE2eDatabase } from "./env";

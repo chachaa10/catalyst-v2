@@ -17,10 +17,10 @@ import {
   verificationQueue,
 } from "@catalyst-v2/core/verification";
 import type { Database } from "@catalyst-v2/db";
-import { all, or } from "../orm-client";
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all, or } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,

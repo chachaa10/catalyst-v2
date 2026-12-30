@@ -12,12 +12,11 @@ export const cancelOfferReminderJobs = async (
   tx: TransactionClient,
   offerSlug: string
 ) => {
-  await tx.job.deleteMany({
-    where: {
-      idempotencyKey: { startsWith: offerReminderJobPrefix(offerSlug) },
-      status: { in: [...inactiveReminderStatuses] },
-    },
-  });
+  await tx.orm.public.Job.where((job) =>
+    job.idempotencyKey.like(`${offerReminderJobPrefix(offerSlug)}%`)
+  )
+    .where((job) => job.status.in([...inactiveReminderStatuses]))
+    .deleteAndCount();
 };
 
 export const scheduleOfferReminders = async (
@@ -45,7 +44,7 @@ export const scheduleOfferReminders = async (
         offerSlug: input.offerSlug,
       });
 
-      await tx.job.upsert({
+      await tx.orm.public.Job.upsert({
         create: {
           idempotencyKey: key,
           jobType: "offer_reminder",
@@ -71,7 +70,7 @@ export const scheduleOfferReminders = async (
           nextAttemptAt: reminder.runAt,
           status: "pending",
         },
-        where: { idempotencyKey: key },
+        conflictOn: ["idempotencyKey"],
       });
     })
   );

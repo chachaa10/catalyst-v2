@@ -93,8 +93,11 @@ const recipientAuthorizedImpl = async (
     return false;
   }
 
-  const notification = await db.orm.public.Notification
-    .select("recipientId", "subjectSlug", "subjectType")
+  const notification = await db.orm.public.Notification.select(
+    "recipientId",
+    "subjectSlug",
+    "subjectType"
+  )
     .where({ id: notificationId })
     .first();
 
@@ -145,11 +148,13 @@ export const createPrismaNoticeRelayRepository = () =>
           const notifications = yield* Effect.tryPromise({
             catch: (cause) => asNotificationError(cause, "read_notice_queue"),
             try: async () =>
-              (await notificationQuery(db)
-                .where((notification) =>
-                  notification.id.in(jobs.map((job) => job.subjectId))
-                )
-                .all()).map(toNotificationRecord),
+              (
+                await notificationQuery(db)
+                  .where((notification) =>
+                    notification.id.in(jobs.map((job) => job.subjectId))
+                  )
+                  .all()
+              ).map(toNotificationRecord),
           });
 
           const byId = new Map(

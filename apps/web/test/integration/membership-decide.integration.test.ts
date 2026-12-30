@@ -27,17 +27,15 @@ const seedUser = async (
   });
 
 const seedAuditor = async (db: Database, institutionId: string) => {
-  const auditor = await db.user.create({
-    data: {
-      email: "membership-decide-auditor@test.local",
-      givenName: "Audit",
-      institutionId: BigInt(institutionId),
-      name: "Audit Reviewer",
-      role: "auditor",
-      slug: "membership-decide-auditor",
-      status: "active",
-      surname: "Reviewer",
-    },
+  const auditor = await db.orm.public.User.create({
+    email: "membership-decide-auditor@test.local",
+    givenName: "Audit",
+    institutionId: BigInt(institutionId),
+    name: "Audit Reviewer",
+    role: "auditor",
+    slug: "membership-decide-auditor",
+    status: "active",
+    surname: "Reviewer",
   });
 
   return {

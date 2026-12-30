@@ -1,3 +1,4 @@
+import { all, and, not, or } from "@catalyst-v2/db";
 import { auditDatabaseError } from "@core/modules/audit/application/audit-errors";
 import type { AuditRepositoryContract } from "@core/modules/audit/application/ports/audit-repository";
 import type { AdminAuditVisibility } from "@core/modules/audit/domain/admin-audit";
@@ -12,7 +13,6 @@ import { isNumericId, toBigIntId } from "@core/shared/keys";
 import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result, Schema } from "effect";
-import { all, and, not, or } from "@prisma/orm-postgres/orm-client";
 
 import { toAuditRow } from "./audit-row-mappers";
 import type { AuditRowSource } from "./audit-row-mappers";
@@ -72,16 +72,12 @@ export const appendAuditRow = async (
   await client.orm.public.AuditLog.create(auditDataFor(input));
 };
 
-const actorNameFor = async (
-  db: DatabaseClient,
-  actorId: bigint | null
-) => {
+const actorNameFor = async (db: DatabaseClient, actorId: bigint | null) => {
   if (actorId === null) {
     return null;
   }
 
-  const actor = await db.orm.public.User
-    .select("name")
+  const actor = await db.orm.public.User.select("name")
     .where({ id: actorId })
     .first();
 
@@ -99,8 +95,7 @@ const actorNamesFor = async (
     return names;
   }
 
-  const actors = await db.orm.public.User
-    .select("id", "name")
+  const actors = await db.orm.public.User.select("id", "name")
     .where((u) => u.id.in(ids))
     .all();
 
@@ -185,38 +180,74 @@ const listAuditRows = (
   }
 ) =>
   Effect.gen(function* listAuditRowsEffect() {
-    const { action, actorId, targetType, targetId, from, to, outcome, allRows, limit, page } = filter;
+    const {
+      action,
+      actorId,
+      targetType,
+      targetId,
+      from,
+      to,
+      outcome,
+      allRows,
+      limit,
+      page,
+    } = filter;
+
     const outcomeFilter = hasText(outcome) ? outcome : null;
 
     const offset = (page - 1) * limit;
     const paginate = outcomeFilter === null && allRows !== true;
 
-    const adminVisibility = filter.adminVisibility;
+    const { adminVisibility } = filter;
 
-    const base = db.orm.public.AuditLog
-      .with((q) => hasText(action) && q.where((a) => a.action.eq(action)))
-      .with((q) => hasText(actorId) && q.where((a) => a.actorId.eq(toBigIntId(actorId) ?? -1n)))
-      .with((q) => hasText(targetType) && q.where((a) => a.entityType.eq(targetType)))
-      .with((q) => hasText(targetId) && (isNumericId(targetId)
-        ? q.where((a) => a.entityId.eq(toBigIntId(targetId)))
-        : q.where((a) => a.entitySlug.eq(targetId))))
-      .with((q) => hasText(from) && q.where((a) => a.createdAt.gte(new Date(from))))
-      .with((q) => hasText(to) && q.where((a) => a.createdAt.lte(inclusiveEnd(to))))
+    const base = db.orm.public.AuditLog.with(
+      (q) => hasText(action) && q.where((a) => a.action.eq(action))
+    )
+      .with(
+        (q) =>
+          hasText(actorId) &&
+          q.where((a) => a.actorId.eq(toBigIntId(actorId) ?? -1n))
+      )
+      .with(
+        (q) =>
+          hasText(targetType) && q.where((a) => a.entityType.eq(targetType))
+      )
+      .with(
+        (q) =>
+          hasText(targetId) &&
+          (isNumericId(targetId)
+            ? q.where((a) => a.entityId.eq(toBigIntId(targetId)))
+            : q.where((a) => a.entitySlug.eq(targetId)))
+      )
+      .with(
+        (q) => hasText(from) && q.where((a) => a.createdAt.gte(new Date(from)))
+      )
+      .with(
+        (q) => hasText(to) && q.where((a) => a.createdAt.lte(inclusiveEnd(to)))
+      )
       .with((q) => {
         if (adminVisibility === undefined) {
           return false;
         }
 
         const targetTypes = [...adminVisibility.targetTypes];
+
         const hiddenPrefixes = adminVisibility.hiddenActionPrefixes.map(
           (prefix) => `${prefix}%`
         );
 
         return q.where((a, { fns }) => {
-          const denied = fns.raw`${a.newValues} ->> 'outcome' = 'denied'`.returns("pg/bool@1");
-          const notHidden = hiddenPrefixes.length === 0
-            ? all()
-            : not(or(...hiddenPrefixes.map((prefix) => a.action.like(prefix))));
+          const denied =
+            fns.raw`${a.newValues} ->> 'outcome' = 'denied'`.returns(
+              "pg/bool@1"
+            );
+
+          const notHidden =
+            hiddenPrefixes.length === 0
+              ? all()
+              : not(
+                  or(...hiddenPrefixes.map((prefix) => a.action.like(prefix)))
+                );
 
           return and(
             or(a.entityType.in(targetTypes), denied),
@@ -306,9 +337,9 @@ export const createPrismaAuditRepository = () =>
         Effect.tryPromise({
           catch: (cause) => auditDatabaseError("archive_audit_rows", cause),
           try: async () =>
-            await db.orm.public.AuditLog
-              .where((a) => a.createdAt.lt(cutoff))
-              .deleteAndCount(),
+            await db.orm.public.AuditLog.where((a) =>
+              a.createdAt.lt(cutoff)
+            ).deleteAndCount(),
         })
       ),
 
@@ -322,13 +353,13 @@ export const createPrismaAuditRepository = () =>
           const rows = yield* Effect.tryPromise({
             catch: (cause) => auditDatabaseError("read_audit_target", cause),
             try: async () =>
-              await db.orm.public.AuditLog
-                .where((a) =>
-                  a.entityType.eq(input.targetType)
-                  && (numeric === null
+              await db.orm.public.AuditLog.where(
+                (a) =>
+                  a.entityType.eq(input.targetType) &&
+                  (numeric === null
                     ? a.entitySlug.eq(input.targetId)
                     : a.entityId.eq(numeric))
-                )
+              )
                 .orderBy((a) => a.createdAt.desc())
                 .limit(200)
                 .all(),

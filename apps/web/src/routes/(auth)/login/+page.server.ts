@@ -14,7 +14,7 @@ import {
   DEV_ACCOUNT_ORDER,
   DEV_ROLE_LABELS,
   DEV_ROLE_ORDER,
-  devLoginAvailable
+  devLoginAvailable,
 } from "#lib/server/dev-login.server.ts";
 import { runServerEffect } from "#lib/server/effect-result.server.ts";
 import {
@@ -101,8 +101,7 @@ const devLoginData = async () => {
     return null;
   }
 
-  const users = await db.orm.public.User
-    .select("email", "name", "role", "slug")
+  const users = await db.orm.public.User.select("email", "name", "role", "slug")
     .where({ archivedAt: null, status: "active" })
     .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
     .all();
@@ -161,8 +160,7 @@ const twoFactorChallengeOf = (headers: Headers) => {
 };
 
 const devEmailOtpForChallenge = async (challenge: string) => {
-  const row = await db.orm.public.Verification
-    .select("value")
+  const row = await db.orm.public.Verification.select("value")
     .where({ identifier: `2fa-otp-${challenge}` })
     .where((entry) => entry.expiresAt.gt(new Date()))
     .first();
@@ -173,8 +171,7 @@ const devEmailOtpForChallenge = async (challenge: string) => {
 };
 
 const ensureDevAdminTotp = async (userId: bigint) => {
-  const existing = await db.orm.public.TwoFactor
-    .select("id", "secret")
+  const existing = await db.orm.public.TwoFactor.select("id", "secret")
     .where({ userId, verified: true })
     .first();
 
@@ -188,9 +185,9 @@ const ensureDevAdminTotp = async (userId: bigint) => {
     );
 
     if (decrypted.ok && decrypted.value.length > 0) {
-      await db.orm.public.User
-        .where({ id: userId })
-        .updateFirst({ twoFactorEnabled: true });
+      await db.orm.public.User.where({ id: userId }).updateFirst({
+        twoFactorEnabled: true,
+      });
 
       return decrypted.value;
     }
@@ -221,20 +218,18 @@ const ensureDevAdminTotp = async (userId: bigint) => {
       verified: true,
     });
   } else {
-    await db.orm.public.TwoFactor
-      .where({ id: existing.id })
-      .updateFirst({
-        backupCodes: encrypted.value.backupCodes,
-        failedVerificationCount: 0,
-        lockedUntil: null,
-        secret: encrypted.value.secret,
-        verified: true,
-      });
+    await db.orm.public.TwoFactor.where({ id: existing.id }).updateFirst({
+      backupCodes: encrypted.value.backupCodes,
+      failedVerificationCount: 0,
+      lockedUntil: null,
+      secret: encrypted.value.secret,
+      verified: true,
+    });
   }
 
-  await db.orm.public.User
-    .where({ id: userId })
-    .updateFirst({ twoFactorEnabled: true });
+  await db.orm.public.User.where({ id: userId }).updateFirst({
+    twoFactorEnabled: true,
+  });
 
   return DEV_ADMIN_TOTP_SECRET;
 };
@@ -395,8 +390,7 @@ const redirectToMfaChallenge = async (input: {
 }) => {
   const target = await settle(
     async () =>
-      await db.orm.public.User
-        .select("role")
+      await db.orm.public.User.select("role")
         .where({ email: input.loginEmail.toLowerCase() })
         .first()
   );
@@ -439,8 +433,7 @@ const completeAdminEnrollment = async (input: {
 }) => {
   const existing = await settle(
     async () =>
-      await db.orm.public.TwoFactor
-        .select("id")
+      await db.orm.public.TwoFactor.select("id")
         .where({ userId: BigInt(input.userId), verified: true })
         .first()
   );
@@ -709,8 +702,7 @@ export const actions = {
 
     const loadedTarget = await settle(
       async () =>
-        await db.orm.public.User
-          .select("email", "id", "role")
+        await db.orm.public.User.select("email", "id", "role")
           .where({ slug })
           .first()
     );

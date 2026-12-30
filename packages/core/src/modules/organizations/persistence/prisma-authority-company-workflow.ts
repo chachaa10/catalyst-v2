@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { Database } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type { OrganizationsDatabaseReason } from "@core/modules/organizations/application/organizations-errors";
 import {
   isOrganizationsError,
@@ -11,9 +13,7 @@ import type {
   AuthorityCompanyWorkflowContract,
 } from "@core/modules/organizations/application/ports/authority-company-workflow";
 import { toBigIntId } from "@core/shared/keys";
-import type { Database } from "@catalyst-v2/db";
 import { withActiveDatabase } from "@core/shared/transaction";
-import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Effect } from "effect";
 
 type DatabaseClient = Pick<
@@ -21,7 +21,11 @@ type DatabaseClient = Pick<
   "orm" | "sql" | "raw" | "query" | "execute"
 >;
 
-const eligibleCompany = (q: ReturnType<DatabaseClient["orm"]["public"]["Company"]["where"]> | DatabaseClient["orm"]["public"]["Company"]) =>
+const eligibleCompany = (
+  q:
+    | ReturnType<DatabaseClient["orm"]["public"]["Company"]["where"]>
+    | DatabaseClient["orm"]["public"]["Company"]
+) =>
   q.where((x) =>
     and(
       x.archivedAt.isNull(),
@@ -144,7 +148,7 @@ const searchVerifiedHostsImpl = async (
     return [];
   }
 
-  const query = input.query;
+  const { query } = input;
 
   const hosts = await eligibleCompany(db.orm.public.Company)
     .select(
@@ -157,7 +161,10 @@ const searchVerifiedHostsImpl = async (
       "slug"
     )
     .where({ institutionId })
-    .with((q) => query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`)))
+    .with(
+      (q) =>
+        query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`))
+    )
     .with((q) => input.unrepresentedOnly && q.where({ employerUserId: null }))
     .orderBy((x) => x.registeredName.asc())
     .limit(20)
@@ -478,13 +485,14 @@ const assignCompanyEmployerImpl = async (
     return false;
   }
 
-  const updated = await db.orm.public.Company.where({ id: companyId })
-    .updateAndCount((c, { fns }) => ({
-      employerUserId: userId,
-      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
-      vacantAt: null,
-      vacancyReason: null,
-    }));
+  const updated = await db.orm.public.Company.where({
+    id: companyId,
+  }).updateAndCount((c, { fns }) => ({
+    employerUserId: userId,
+    recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+    vacantAt: null,
+    vacancyReason: null,
+  }));
 
   return updated === 1;
 };
@@ -499,33 +507,36 @@ const completeCompanyAuthorityChangeImpl = async (
     return false;
   }
 
-  const address = input.address;
-  const registeredName = input.registeredName;
+  const { address } = input;
+  const { registeredName } = input;
 
   if (address !== undefined) {
-    const updated = await db.orm.public.Company.where({ id: companyId })
-      .updateAndCount((c, { fns }) => ({
-        address,
-        recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
-      }));
+    const updated = await db.orm.public.Company.where({
+      id: companyId,
+    }).updateAndCount((c, { fns }) => ({
+      address,
+      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+    }));
 
     return updated === 1;
   }
 
   if (registeredName !== undefined) {
-    const updated = await db.orm.public.Company.where({ id: companyId })
-      .updateAndCount((c, { fns }) => ({
-        recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
-        registeredName,
-      }));
+    const updated = await db.orm.public.Company.where({
+      id: companyId,
+    }).updateAndCount((c, { fns }) => ({
+      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+      registeredName,
+    }));
 
     return updated === 1;
   }
 
-  const updated = await db.orm.public.Company.where({ id: companyId })
-    .updateAndCount((c, { fns }) => ({
-      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
-    }));
+  const updated = await db.orm.public.Company.where({
+    id: companyId,
+  }).updateAndCount((c, { fns }) => ({
+    recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
+  }));
 
   return updated === 1;
 };

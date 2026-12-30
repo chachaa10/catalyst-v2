@@ -29,7 +29,12 @@ export const inIdentityAdminLimitTransaction = <A, R>(
           Effect.tryPromise({
             catch: (cause) => identityDatabaseError(reason, cause),
             try: async () => {
-              await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('catalyst-identity-admin-limit'), hashtext('active-admins'))`;
+              await db.execute(
+                db.raw
+                  .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-identity-admin-limit'), hashtext('active-admins'))`
+                  .affectedCount()
+                  .build()
+              );
             },
           })
         );

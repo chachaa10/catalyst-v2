@@ -1,7 +1,7 @@
-import type {
-  PlacementStatus as DbPlacementStatus,
-  Prisma,
-} from "@catalyst-v2/db/generated";
+import { all, and, or } from "@catalyst-v2/db";
+import type { Condition, ModelAccessor } from "@catalyst-v2/db";
+import type { PlacementStatus as DbPlacementStatus } from "@catalyst-v2/db/enums";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   AdminQueueSnapshot,
@@ -104,10 +104,21 @@ const hasText = (value: string | null | undefined): value is string =>
 const isoDate = (value: Date | null | undefined) =>
   value ? value.toISOString() : null;
 
-const isoDay = (value: Date | null | undefined) =>
-  value ? value.toISOString().slice(0, 10) : null;
+const isoDay = (value: Date | string | null | undefined) =>
+  value
+    ? typeof value === "string"
+      ? value
+      : value.toISOString().slice(0, 10)
+    : null;
 
-const isoDayOrEmpty = (value: Date | null | undefined) => isoDay(value) ?? "";
+const isoDayOrEmpty = (value: string | null | undefined) => value ?? "";
+
+const dayString = (value: Date) => value.toISOString().slice(0, 10);
+
+const dayStart = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+const dayDate = (value: string | null) =>
+  value === null ? null : dayStart(value);
 
 const capitalise = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
@@ -151,19 +162,63 @@ const maxIso = (values: readonly (Date | null)[]) => {
   return isoDate(latest);
 };
 
-const archivedWhere = (range: DateRange | undefined) => {
-  const filter: Prisma.DateTimeNullableFilter = { not: null };
+type ConditionFor<A> = (x: A) => Condition<Contract>;
 
-  if (range?.gte !== undefined) {
-    filter.gte = range.gte;
-  }
+type PlacementAccessor = ModelAccessor<Contract, "Placement", "public">;
 
-  if (range?.lte !== undefined) {
-    filter.lte = range.lte;
-  }
+type CompanyAccessor = ModelAccessor<Contract, "Company", "public">;
 
-  return filter;
+type PostingAccessor = ModelAccessor<Contract, "Posting", "public">;
+
+type AuditLogAccessor = ModelAccessor<Contract, "AuditLog", "public">;
+
+type AdviserAssignmentAccessor = ModelAccessor<
+  Contract,
+  "AdviserAssignment",
+  "public"
+>;
+
+type PlacementWhere = ConditionFor<PlacementAccessor>;
+
+type CompanyWhere = ConditionFor<CompanyAccessor>;
+
+type PostingWhere = ConditionFor<PostingAccessor>;
+
+type AuditLogWhere = ConditionFor<AuditLogAccessor>;
+
+interface ArchivedAtField {
+  readonly isNotNull: () => Condition<Contract>;
+  readonly gte: (value: Date) => Condition<Contract>;
+  readonly lte: (value: Date) => Condition<Contract>;
+}
+
+const combine = (
+  ...conditions: readonly (Condition<Contract> | undefined)[]
+): Condition<Contract> => {
+  const present = conditions.filter(
+    (condition): condition is Condition<Contract> => condition !== undefined
+  );
+
+  return present.length === 0 ? all() : and(...present);
 };
+
+const extendWhere =
+  <A>(
+    where: ConditionFor<A>,
+    extend: (x: A) => Condition<Contract> | undefined
+  ): ConditionFor<A> =>
+  (x) =>
+    combine(where(x), extend(x));
+
+const archivedWhere = (
+  range: DateRange | undefined,
+  archivedAt: ArchivedAtField
+) =>
+  combine(
+    archivedAt.isNotNull(),
+    range?.gte === undefined ? undefined : archivedAt.gte(range.gte),
+    range?.lte === undefined ? undefined : archivedAt.lte(range.lte)
+  );
 
 const resolveProgramId = async (db: Db, value: string | null | undefined) => {
   if (!hasText(value)) {
@@ -174,10 +229,9 @@ const resolveProgramId = async (db: Db, value: string | null | undefined) => {
     return Result.succeed<bigint | null>(BigInt(value));
   }
 
-  const program = await db.program.findFirst({
-    select: { id: true },
-    where: { slug: value },
-  });
+  const program = await db.orm.public.Program.where({ slug: value })
+    .select("id")
+    .first();
 
   return program === null
     ? Result.succeed<bigint | null>(-1n)
@@ -193,10 +247,9 @@ const resolveCompanyId = async (db: Db, value: string | null | undefined) => {
     return Result.succeed<bigint | null>(BigInt(value));
   }
 
-  const company = await db.company.findFirst({
-    select: { id: true },
-    where: { slug: value },
-  });
+  const company = await db.orm.public.Company.where({ slug: value })
+    .select("id")
+    .first();
 
   return company === null
     ? Result.succeed<bigint | null>(-1n)
@@ -212,10 +265,9 @@ const resolveTermId = async (db: Db, value: string | null | undefined) => {
     return Result.succeed<bigint | null>(BigInt(value));
   }
 
-  const term = await db.academicTerm.findFirst({
-    select: { id: true },
-    where: { slug: value },
-  });
+  const term = await db.orm.public.AcademicTerm.where({ slug: value })
+    .select("id")
+    .first();
 
   return term === null
     ? Result.succeed<bigint | null>(-1n)
@@ -231,10 +283,9 @@ const resolveSectionId = async (db: Db, value: string | null | undefined) => {
     return Result.succeed<bigint | null>(BigInt(value));
   }
 
-  const section = await db.section.findFirst({
-    select: { id: true },
-    where: { slug: value },
-  });
+  const section = await db.orm.public.Section.where({ slug: value })
+    .select("id")
+    .first();
 
   return section === null
     ? Result.succeed<bigint | null>(-1n)
@@ -252,10 +303,9 @@ const resolveUserId = async (db: Db, value: string | null | undefined) => {
     return Result.succeed<bigint | null>(numeric);
   }
 
-  const user = await db.user.findFirst({
-    select: { id: true },
-    where: { slug: value },
-  });
+  const user = await db.orm.public.User.where({ slug: value })
+    .select("id")
+    .first();
 
   return user === null
     ? Result.succeed<bigint | null>(-1n)
@@ -263,10 +313,9 @@ const resolveUserId = async (db: Db, value: string | null | undefined) => {
 };
 
 const activeTermId = async (db: Db) => {
-  const term = await db.academicTerm.findFirst({
-    select: { id: true },
-    where: { status: "active" },
-  });
+  const term = await db.orm.public.AcademicTerm.where({ status: "active" })
+    .select("id")
+    .first();
 
   return term === null
     ? Result.succeed<bigint | null>(null)
@@ -288,56 +337,56 @@ const termIdFor = async (
   return await activeTermId(db);
 };
 
-const withTerm = (where: Prisma.PlacementWhereInput, termId: bigint | null) => {
-  if (termId !== null) {
-    where.enrollment = { is: { termId } };
-  }
-
-  return where;
-};
+const withTerm = (
+  where: PlacementWhere,
+  termId: bigint | null
+): PlacementWhere =>
+  extendWhere(where, (x) =>
+    termId === null ? undefined : x.enrollment.some((e) => e.termId.eq(termId))
+  );
 
 const withProgram = (
-  where: Prisma.PlacementWhereInput,
+  where: PlacementWhere,
   programId: bigint | null
-) => {
-  if (programId !== null) {
-    where.programId = programId;
-  }
-
-  return where;
-};
+): PlacementWhere =>
+  extendWhere(where, (x) =>
+    programId === null ? undefined : x.programId.eq(programId)
+  );
 
 const termWindowFor = async (db: Db, termId: bigint | null) => {
   if (termId === null || termId === -1n) {
     return Result.succeed(null);
   }
 
-  const term = await db.academicTerm.findUnique({
-    select: { endDate: true, startDate: true },
-    where: { id: termId },
-  });
+  const term = await db.orm.public.AcademicTerm.where({ id: termId })
+    .select("endDate", "startDate")
+    .first();
 
   if (term === null) {
     return Result.succeed(null);
   }
 
-  return Result.map(decodeRowResult(termWindowRowSchema, term), (decoded) => ({
-    endsAt: decoded.endDate,
-    startsAt: decoded.startDate,
-  }));
+  return Result.map(
+    decodeRowResult(termWindowRowSchema, {
+      endDate: dayStart(term.endDate),
+      startDate: dayStart(term.startDate),
+    }),
+    (decoded) => ({
+      endsAt: decoded.endDate,
+      startsAt: decoded.startDate,
+    })
+  );
 };
 
-const overrideWhere = (window: { endsAt: Date; startsAt: Date } | null) => {
-  const where: Prisma.AuditLogWhereInput = {
-    action: { in: [...overrideActionKeys] },
-  };
-
-  if (window !== null) {
-    where.createdAt = { gte: window.startsAt, lte: window.endsAt };
-  }
-
-  return where;
-};
+const overrideWhere =
+  (window: { endsAt: Date; startsAt: Date } | null): AuditLogWhere =>
+  (x) =>
+    combine(
+      x.action.in([...overrideActionKeys]),
+      window === null
+        ? undefined
+        : and(x.createdAt.gte(window.startsAt), x.createdAt.lte(window.endsAt))
+    );
 
 const accreditationStatusFor = (status: string) => {
   if (status === "verified") {
@@ -491,40 +540,30 @@ const readOjtAggregateData = async (
   }
 
   const { programId, termId } = resolved.success;
-  const where: Prisma.PlacementWhereInput = {};
-  withProgram(where, programId);
-  withTerm(where, termId);
+  let where: PlacementWhere = () => all();
+  where = withProgram(where, programId);
+  where = withTerm(where, termId);
 
   const statuses = dbPlacementStatusesFor(filter.status);
 
   if (statuses !== null) {
-    where.status = { in: [...statuses] };
+    where = extendWhere(where, (x) => x.status.in([...statuses]));
   }
 
-  const placementRows = await db.placement.findMany({
-    select: {
-      enrollment: {
-        select: {
-          term: {
-            select: { academicYear: true, semester: true, slug: true },
-          },
-        },
-      },
-      program: {
-        select: {
-          abbreviation: true,
-          requiredHoursDefault: true,
-          slug: true,
-        },
-      },
-      status: true,
-      timeRecords: {
-        select: { renderedMinutes: true },
-        where: { status: "approved" },
-      },
-    },
-    where,
-  });
+  const placementRows = await db.orm.public.Placement.where(where)
+    .include("enrollment", (enrollment) =>
+      enrollment.include("term", (term) =>
+        term.select("academicYear", "semester", "slug")
+      )
+    )
+    .include("program", (program) =>
+      program.select("abbreviation", "requiredHoursDefault", "slug")
+    )
+    .include("timeRecords", (record) =>
+      record.select("renderedMinutes").where({ status: "approved" })
+    )
+    .select("status")
+    .all();
 
   const placements = Result.all(
     placementRows.map((row) => decodeRowResult(ojtPlacementSchema, row))
@@ -573,36 +612,31 @@ const studentProgressWhere = async (
   }
 
   const { adviserId, companyId, programId, sectionId } = resolved.success;
-  const where: Prisma.PlacementWhereInput = {};
-  withTerm(where, termId);
-  withProgram(where, programId);
-
-  if (adviserId !== null) {
-    where.adviserId = adviserId;
-  }
-
-  if (companyId !== null) {
-    where.companyId = companyId;
-  }
-
-  if (filter.internalOnly === true) {
-    where.externalRequestId = null;
-    where.source = "internal";
-  }
-
-  if (sectionId !== null) {
-    where.sectionId = sectionId;
-  }
-
   const statuses = completionDbStatusesFor(filter.status);
 
-  if (statuses !== null) {
-    where.status = { in: [...statuses] };
-  }
-
-  if (range !== undefined) {
-    where.officialCompletionDate = range;
-  }
+  let where: PlacementWhere = () => all();
+  where = withTerm(where, termId);
+  where = withProgram(where, programId);
+  where = extendWhere(where, (x) =>
+    combine(
+      adviserId === null ? undefined : x.adviserId.eq(adviserId),
+      companyId === null ? undefined : x.companyId.eq(companyId),
+      filter.internalOnly === true ? x.externalRequestId.eq(null) : undefined,
+      filter.internalOnly === true ? x.source.eq("internal") : undefined,
+      sectionId === null ? undefined : x.sectionId.eq(sectionId),
+      statuses === null ? undefined : x.status.in([...statuses]),
+      range === undefined
+        ? undefined
+        : and(
+            ...(range.gte === undefined
+              ? []
+              : [x.officialCompletionDate.gte(dayString(range.gte))]),
+            ...(range.lte === undefined
+              ? []
+              : [x.officialCompletionDate.lte(dayString(range.lte))])
+          )
+    )
+  );
 
   return Result.succeed(where);
 };
@@ -685,36 +719,31 @@ const listStudentProgressData = async (db: Db, filter: ReportFilter) => {
 
   const where = whereResult.success;
 
-  const placements = await db.placement.findMany({
-    include: {
-      company: { select: { registeredName: true } },
-      documentSubmissions: { select: { status: true } },
-      enrollment: {
-        select: {
-          term: { select: { academicYear: true, semester: true } },
-        },
-      },
-      program: { select: { abbreviation: true } },
-      section: { select: { generatedName: true } },
-      student: {
-        select: {
-          name: true,
-          studentProfile: { select: { studentId: true } },
-        },
-      },
-      timeRecords: {
-        select: { renderedMinutes: true },
-        where: { status: "approved" },
-      },
-    },
-    orderBy: { confirmedAt: "desc" },
-    where,
-  });
+  const placements = await db.orm.public.Placement.where(where)
+    .include("company", (r) => r.select("registeredName"))
+    .include("documentSubmissions", (r) => r.select("status"))
+    .include("enrollment", (r) =>
+      r.include("term", (term) => term.select("academicYear", "semester"))
+    )
+    .include("program", (r) => r.select("abbreviation"))
+    .include("section", (r) => r.select("generatedName"))
+    .include("student", (r) =>
+      r.select("name").include("studentProfile", (p) => p.select("studentId"))
+    )
+    .include("timeRecords", (r) =>
+      r.select("renderedMinutes").where({ status: "approved" })
+    )
+    .orderBy((x) => x.confirmedAt.desc())
+    .all();
 
   const rows = Result.map(
     Result.all(
       placements.map((row) =>
-        decodeRowResult(studentProgressPlacementSchema, row)
+        decodeRowResult(studentProgressPlacementSchema, {
+          ...row,
+          officialCompletionDate: dayDate(row.officialCompletionDate),
+          officialStartDate: dayDate(row.officialStartDate),
+        })
       )
     ),
     (decoded) => decoded.map(toStudentProgressRow)
@@ -742,41 +771,35 @@ const listCompanyEngagementData = async (db: Db, filter: ReportFilter) => {
 
   const { companyId, programId, termId } = resolved.success;
 
-  const placementWhere: Prisma.PlacementWhereInput = {};
-  withProgram(placementWhere, programId);
-  withTerm(placementWhere, termId);
+  let placementWhere: PlacementWhere = () => all();
+  placementWhere = withProgram(placementWhere, programId);
+  placementWhere = withTerm(placementWhere, termId);
+  placementWhere = extendWhere(placementWhere, (x) =>
+    filter.internalOnly === true
+      ? and(x.externalRequestId.eq(null), x.source.eq("internal"))
+      : undefined
+  );
 
-  if (filter.internalOnly === true) {
-    placementWhere.externalRequestId = null;
-    placementWhere.source = "internal";
-  }
+  const postingWhere: PostingWhere = (x) =>
+    programId === null
+      ? all()
+      : x.postingPrograms.some((p) => p.programId.eq(programId));
 
-  const postingWhere: Prisma.PostingWhereInput = {};
+  const companyWhere: CompanyWhere = (x) =>
+    companyId === null ? all() : x.id.eq(companyId);
 
-  if (programId !== null) {
-    postingWhere.postingPrograms = { some: { programId } };
-  }
-
-  const where: Prisma.CompanyWhereInput = {};
-
-  if (companyId !== null) {
-    where.id = companyId;
-  }
-
-  const companies = await db.company.findMany({
-    include: {
-      placements: { select: { status: true }, where: placementWhere },
-      postings: {
-        select: {
-          applications: { select: { offers: { select: { id: true } } } },
-          status: true,
-        },
-        where: postingWhere,
-      },
-    },
-    orderBy: { registeredName: "asc" },
-    where,
-  });
+  const companies = await db.orm.public.Company.where(companyWhere)
+    .include("placements", (r) => r.select("status").where(placementWhere))
+    .include("postings", (r) =>
+      r
+        .select("status")
+        .where(postingWhere)
+        .include("applications", (a) =>
+          a.include("offers", (o) => o.select("id"))
+        )
+    )
+    .orderBy((x) => x.registeredName.asc())
+    .all();
 
   const rows = Result.map(
     Result.all(
@@ -860,17 +883,15 @@ const adviserPlacementWhere = async (
   }
 
   const { adviserId, programId, sectionId } = resolved.success;
-  const where: Prisma.PlacementWhereInput = {};
-  withTerm(where, termId);
-  withProgram(where, programId);
-
-  if (adviserId !== null) {
-    where.adviserId = adviserId;
-  }
-
-  if (sectionId !== null) {
-    where.sectionId = sectionId;
-  }
+  let where: PlacementWhere = () => all();
+  where = withTerm(where, termId);
+  where = withProgram(where, programId);
+  where = extendWhere(where, (x) =>
+    combine(
+      adviserId === null ? undefined : x.adviserId.eq(adviserId),
+      sectionId === null ? undefined : x.sectionId.eq(sectionId)
+    )
+  );
 
   return Result.succeed(where);
 };
@@ -953,21 +974,23 @@ const listAdviserWorkloadData = async (db: Db, filter: ReportFilter) => {
 
   const where = whereResult.success;
 
-  const placements = await db.placement.findMany({
-    select: {
-      adviser: { select: { id: true, name: true } },
-      documentSubmissions: { select: { status: true } },
-      section: { select: { generatedName: true, id: true } },
-      status: true,
-      updatedAt: true,
-      weeklyReports: { select: { status: true, weekEndDate: true } },
-    },
-    where,
-  });
+  const placements = await db.orm.public.Placement.where(where)
+    .include("adviser", (r) => r.select("id", "name"))
+    .include("documentSubmissions", (r) => r.select("status"))
+    .include("section", (r) => r.select("generatedName", "id"))
+    .include("weeklyReports", (r) => r.select("status", "weekEndDate"))
+    .select("status", "updatedAt")
+    .all();
 
   const decoded = Result.all(
     placements.map((row) =>
-      decodeRowResult(adviserWorkloadPlacementSchema, row)
+      decodeRowResult(adviserWorkloadPlacementSchema, {
+        ...row,
+        weeklyReports: row.weeklyReports.map((report) => ({
+          ...report,
+          weekEndDate: dayStart(report.weekEndDate),
+        })),
+      })
     )
   );
 
@@ -1104,19 +1127,17 @@ const accreditationWhereFor = async (
   }
 
   const { companyId, companyManagerId, programId } = resolved.success;
-  const placementWhere: Prisma.PlacementWhereInput = {};
-  withTerm(placementWhere, termId);
-  withProgram(placementWhere, programId);
+  let placementWhere: PlacementWhere = () => all();
+  placementWhere = withTerm(placementWhere, termId);
+  placementWhere = withProgram(placementWhere, programId);
 
-  const where: Prisma.CompanyWhereInput = {};
-
-  if (companyId !== null) {
-    where.id = companyId;
-  }
-
-  if (companyManagerId !== null) {
-    where.employerUserId = companyManagerId;
-  }
+  const where: CompanyWhere = (x) =>
+    combine(
+      companyId === null ? undefined : x.id.eq(companyId),
+      companyManagerId === null
+        ? undefined
+        : x.employerUserId.eq(companyManagerId)
+    );
 
   return Result.succeed({ placementWhere, where });
 };
@@ -1140,34 +1161,26 @@ const listAccreditationData = async (db: Db, filter: ReportFilter) => {
 
   const { placementWhere, where } = whereResult.success;
 
-  const companies = await db.company.findMany({
-    include: {
-      companyRepresentatives: {
-        select: { fullName: true },
-        take: 1,
-        where: { status: "active" },
-      },
-      employerUser: { select: { name: true } },
-      placements: {
-        select: {
-          enrollment: {
-            select: {
-              term: {
-                select: { academicYear: true, semester: true, slug: true },
-              },
-            },
-          },
-          program: { select: { abbreviation: true, id: true, slug: true } },
-        },
-        where: placementWhere,
-      },
-      postings: {
-        select: { postingPrograms: { select: { programId: true } } },
-      },
-    },
-    orderBy: { registeredName: "asc" },
-    where,
-  });
+  const companies = await db.orm.public.Company.where(where)
+    .include("companyRepresentatives", (r) =>
+      r.select("fullName").where({ status: "active" }).limit(1)
+    )
+    .include("employerUser", (r) => r.select("name"))
+    .include("placements", (r) =>
+      r
+        .where(placementWhere)
+        .include("enrollment", (e) =>
+          e.include("term", (term) =>
+            term.select("academicYear", "semester", "slug")
+          )
+        )
+        .include("program", (p) => p.select("abbreviation", "id", "slug"))
+    )
+    .include("postings", (r) =>
+      r.include("postingPrograms", (p) => p.select("programId"))
+    )
+    .orderBy((x) => x.registeredName.asc())
+    .all();
 
   const decoded = Result.all(
     companies.map((row) => decodeRowResult(accreditationCompanySchema, row))
@@ -1229,7 +1242,7 @@ const countByTerm = (
 
 const fetchAdminGlobalParts = async (
   db: Db,
-  placementWhere: Prisma.PlacementWhereInput,
+  placementWhere: PlacementWhere,
   termId: bigint | null
 ) => {
   const [
@@ -1239,31 +1252,23 @@ const fetchAdminGlobalParts = async (
     termPlacements,
     updated,
   ] = await Promise.all([
-    db.placement.groupBy({
-      _count: { _all: true },
-      by: ["programId"],
-      where: placementWhere,
-    }),
-    db.company.groupBy({ _count: { _all: true }, by: ["status"] }),
-    db.placement.groupBy({
-      _count: { _all: true },
-      by: ["status"],
-      where: placementWhere,
-    }),
-    db.placement.findMany({
-      select: {
-        enrollment: {
-          select: {
-            term: { select: { academicYear: true, semester: true } },
-          },
-        },
-      },
-      where: placementWhere,
-    }),
-    db.placement.aggregate({
-      _max: { updatedAt: true },
-      where: placementWhere,
-    }),
+    db.orm.public.Placement.where(placementWhere)
+      .groupBy("programId")
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Company.groupBy("status").aggregate((a) => ({
+      total: a.count(),
+    })),
+    db.orm.public.Placement.where(placementWhere)
+      .groupBy("status")
+      .aggregate((a) => ({ total: a.count() })),
+    db.orm.public.Placement.where(placementWhere)
+      .include("enrollment", (e) =>
+        e.include("term", (term) => term.select("academicYear", "semester"))
+      )
+      .all(),
+    db.orm.public.Placement.where(placementWhere).aggregate((a) => ({
+      max: a.max("updatedAt"),
+    })),
   ]);
 
   const windowResult = await termWindowFor(db, termId);
@@ -1272,28 +1277,43 @@ const fetchAdminGlobalParts = async (
     return Result.fail(windowResult.failure);
   }
 
-  const openOverrides = await db.auditLog.count({
-    where: overrideWhere(windowResult.success),
-  });
+  const openOverrides = (
+    await db.orm.public.AuditLog.where(
+      overrideWhere(windowResult.success)
+    ).aggregate((a) => ({ total: a.count() }))
+  ).total;
 
   const decoded = Result.all({
     byCompanyStatus: Result.all(
       byCompanyStatus.map((row) =>
-        decodeRowResult(companyStatusGroupRowSchema, row)
+        decodeRowResult(companyStatusGroupRowSchema, {
+          _count: { _all: row.total },
+          status: row.status,
+        })
       )
     ),
     byPlacementStatus: Result.all(
       byPlacementStatus.map((row) =>
-        decodeRowResult(placementStatusGroupRowSchema, row)
+        decodeRowResult(placementStatusGroupRowSchema, {
+          _count: { _all: row.total },
+          status: row.status,
+        })
       )
     ),
     byProgram: Result.all(
-      byProgram.map((row) => decodeRowResult(programGroupRowSchema, row))
+      byProgram.map((row) =>
+        decodeRowResult(programGroupRowSchema, {
+          _count: { _all: row.total },
+          programId: row.programId,
+        })
+      )
     ),
     termPlacements: Result.all(
       termPlacements.map((row) => decodeRowResult(termPlacementRowSchema, row))
     ),
-    updated: decodeRowResult(updatedAtAggregateRowSchema, updated),
+    updated: decodeRowResult(updatedAtAggregateRowSchema, {
+      _max: { updatedAt: updated.max },
+    }),
   });
 
   if (Result.isFailure(decoded)) {
@@ -1365,9 +1385,9 @@ const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
   }
 
   const { programId, termId } = resolved.success;
-  const placementWhere: Prisma.PlacementWhereInput = {};
-  withProgram(placementWhere, programId);
-  withTerm(placementWhere, termId);
+  let placementWhere: PlacementWhere = () => all();
+  placementWhere = withProgram(placementWhere, programId);
+  placementWhere = withTerm(placementWhere, termId);
   const partsResult = await fetchAdminGlobalParts(db, placementWhere, termId);
 
   if (Result.isFailure(partsResult)) {
@@ -1376,10 +1396,11 @@ const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
 
   const parts = partsResult.success;
 
-  const programs = await db.program.findMany({
-    select: { abbreviation: true, id: true },
-    where: { id: { in: parts.byProgram.map((row) => row.programId) } },
-  });
+  const programs = await db.orm.public.Program.where((x) =>
+    x.id.in(parts.byProgram.map((row) => row.programId))
+  )
+    .select("abbreviation", "id")
+    .all();
 
   const labels = Result.all(
     programs.map((program) => decodeRowResult(programLabelRowSchema, program))
@@ -1401,31 +1422,35 @@ const readAdminGlobalData = async (db: Db, filter: ReportFilter) => {
 
 const toAdminTerm = (termInput: {
   academicYear: string;
-  endDate: Date;
+  endDate: string;
   semester: string;
   slug: string;
-  startDate: Date;
+  startDate: string;
   status: string;
 }) =>
-  Result.map(decodeRowResult(adminTermRowSchema, termInput), (term) => ({
-    code: termCodeFor(term),
-    endsAt: term.endDate.toISOString(),
-    id: term.slug,
-    name: termLabel(term),
-    startsAt: term.startDate.toISOString(),
-    state: term.status,
-  }));
+  Result.map(
+    decodeRowResult(adminTermRowSchema, {
+      ...termInput,
+      endDate: dayStart(termInput.endDate),
+      startDate: dayStart(termInput.startDate),
+    }),
+    (term) => ({
+      code: termCodeFor(term),
+      endsAt: term.endDate.toISOString(),
+      id: term.slug,
+      name: termLabel(term),
+      startsAt: term.startDate.toISOString(),
+      state: term.status,
+    })
+  );
 
 const readCohort = async (db: Db, termId: bigint) => {
-  const rows = await db.enrollment.findMany({
-    where: { termId },
-    select: {
-      studentId: true,
-      placements: {
-        select: { officialStartDate: true, completedAt: true, status: true },
-      },
-    },
-  });
+  const rows = await db.orm.public.Enrollment.where({ termId })
+    .select("studentId")
+    .include("placements", (r) =>
+      r.select("completedAt", "officialStartDate", "status")
+    )
+    .all();
 
   const enrolled = new Set<bigint>();
   const placed = new Set<bigint>();
@@ -1457,12 +1482,13 @@ const readCohort = async (db: Db, termId: bigint) => {
 };
 
 const failedActivationEmails = async (db: Db) => {
-  const latest = await db.job.findMany({
-    where: { jobType: "email_notification", subjectType: "activation" },
-    distinct: ["subjectId"],
-    orderBy: { id: "desc" },
-    select: { subjectId: true, status: true },
-  });
+  const latest = await db.orm.public.Job.where((x) =>
+    and(x.jobType.eq("email_notification"), x.subjectType.eq("activation"))
+  )
+    .orderBy([(x) => x.subjectId.asc(), (x) => x.id.desc()])
+    .distinctOn("subjectId")
+    .select("status", "subjectId")
+    .all();
 
   const ids = latest.flatMap((job) =>
     job.status === "failed" ? [job.subjectId] : []
@@ -1472,69 +1498,75 @@ const failedActivationEmails = async (db: Db) => {
     return [];
   }
 
-  const users = await db.user.findMany({
-    where: {
-      id: { in: ids },
-      archivedAt: null,
-      banned: false,
-      status: "pending_activation",
-      role: { in: ["student", "adviser", "auditor"] },
-      accounts: { none: {} },
-    },
-    select: { email: true },
-    orderBy: { email: "asc" },
-  });
+  const users = await db.orm.public.User.where((x) =>
+    and(
+      x.id.in(ids),
+      x.archivedAt.eq(null),
+      x.banned.eq(false),
+      x.status.eq("pending_activation"),
+      x.role.in(["student", "adviser", "auditor"]),
+      x.accounts.none()
+    )
+  )
+    .select("email")
+    .orderBy((x) => x.email.asc())
+    .all();
 
   return users.map((user) => user.email);
 };
 
 const programsWithoutAdvisers = async (db: Db, termId: bigint) => {
-  const programs = await db.program.findMany({
-    where: {
-      archivedAt: null,
-      status: "active",
-      adviserAssignments: {
-        none: {
-          termId,
-          status: "active",
-          revokedAt: null,
-          sectionId: null,
-          yearLevel: null,
-          adviser: {
-            role: "adviser",
-            archivedAt: null,
-            banned: false,
-            status: "active",
-          },
-        },
-      },
-    },
-    orderBy: { name: "asc" },
-    select: { name: true, abbreviation: true },
-  });
+  const programs = await db.orm.public.Program.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.status.eq("active"),
+      x.adviserAssignments.none((a) =>
+        and(
+          a.termId.eq(termId),
+          a.status.eq("active"),
+          a.revokedAt.eq(null),
+          a.sectionId.eq(null),
+          a.yearLevel.eq(null),
+          a.adviser.some((u) =>
+            and(
+              u.role.eq("adviser"),
+              u.archivedAt.eq(null),
+              u.banned.eq(false),
+              u.status.eq("active")
+            )
+          )
+        )
+      )
+    )
+  )
+    .orderBy((x) => x.name.asc())
+    .select("abbreviation", "name")
+    .all();
 
   return programs.map((program) => `${program.abbreviation} · ${program.name}`);
 };
 
 const readAdminQueueData = async (db: Db, input: { now: Date }) => {
-  const termRow = await db.academicTerm.findFirst({
-    select: {
-      id: true,
-      academicYear: true,
-      endDate: true,
-      semester: true,
-      slug: true,
-      startDate: true,
-      status: true,
-    },
-    where: { status: "active" },
-  });
+  const termRow = await db.orm.public.AcademicTerm.where({ status: "active" })
+    .select(
+      "academicYear",
+      "endDate",
+      "id",
+      "semester",
+      "slug",
+      "startDate",
+      "status"
+    )
+    .first();
 
   const near = new Date(input.now);
   near.setUTCDate(near.getUTCDate() + placementNearEndDays);
 
   const window = termRow
-    ? { endsAt: termRow.endDate, startsAt: termRow.startDate }
+    ? {
+        endsAt: dayStart(termRow.endDate),
+        startsAt: dayStart(termRow.startDate),
+      }
     : null;
 
   const [
@@ -1549,15 +1581,24 @@ const readAdminQueueData = async (db: Db, input: { now: Date }) => {
     termRow ? programsWithoutAdvisers(db, termRow.id) : [],
     failedActivationEmails(db),
     termRow ? readCohort(db, termRow.id) : null,
-    db.company.count({ where: { status: "pending_verification" } }),
-    db.placement.count({
-      where: {
-        officialCompletionDate: { gte: input.now, lte: near },
-        status: { in: ["active", "pending_deployment"] },
-      },
-    }),
-    db.auditLog.count({ where: overrideWhere(window) }),
-    db.job.count({ where: { status: "failed" } }),
+    db.orm.public.Company.where({ status: "pending_verification" })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((result) => result.total),
+    db.orm.public.Placement.where((x) =>
+      and(
+        x.officialCompletionDate.gte(dayString(input.now)),
+        x.officialCompletionDate.lte(dayString(near)),
+        x.status.in(["active", "pending_deployment"])
+      )
+    )
+      .aggregate((a) => ({ total: a.count() }))
+      .then((result) => result.total),
+    db.orm.public.AuditLog.where(overrideWhere(window))
+      .aggregate((a) => ({ total: a.count() }))
+      .then((result) => result.total),
+    db.orm.public.Job.where({ status: "failed" })
+      .aggregate((a) => ({ total: a.count() }))
+      .then((result) => result.total),
   ]);
 
   const counts = {
@@ -1592,26 +1633,21 @@ const archivePlacementsData = async (
   db: Db,
   input: { before: Date; now: Date }
 ) => {
-  const placements = await db.placement.count({
-    where: {
-      OR: [
-        { completedAt: { lte: input.before } },
-        { endedAt: { lte: input.before } },
-        { officialCompletionDate: { lte: input.before } },
-      ],
-      status: { in: [...terminalPlacementStatuses] },
-    },
-  });
+  const placements = (
+    await db.orm.public.Placement.where((x) =>
+      and(
+        or(
+          x.completedAt.lte(input.before),
+          x.endedAt.lte(input.before),
+          x.officialCompletionDate.lte(dayString(input.before))
+        ),
+        x.status.in([...terminalPlacementStatuses])
+      )
+    ).aggregate((a) => ({ total: a.count() }))
+  ).total;
 
   return { documents: 0, placements };
 };
-
-const archiveMeta = {
-  slug: true,
-  archivedAt: true,
-  archivedBy: { select: { name: true } },
-  archiveReason: true,
-} as const;
 
 const appendRecords = <T>(records: readonly T[], append: (row: T) => void) => {
   for (const record of records) {
@@ -1620,8 +1656,10 @@ const appendRecords = <T>(records: readonly T[], append: (row: T) => void) => {
 };
 
 const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
-  const archivedAt = archivedWhere(dateRange(filter.from, filter.to));
-  const where = id === undefined ? { archivedAt } : { archivedAt, slug: id };
+  const range = dateRange(filter.from, filter.to);
+
+  const slugWhere = (slug: { eq: (value: string) => Condition<Contract> }) =>
+    id === undefined ? undefined : slug.eq(id);
 
   const rows: (ArchiveItem & ArchiveRecord)[] = [];
 
@@ -1665,18 +1703,22 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
     !filter.type || filter.type === "all" || filter.type === type;
 
   if (include("term")) {
-    const records = await db.academicTerm.findMany({
-      where,
-      select: {
-        ...archiveMeta,
-        academicYear: true,
-        semester: true,
-        status: true,
-        startDate: true,
-        endDate: true,
-        _count: { select: { sections: true } },
-      },
-    });
+    const records = await db.orm.public.AcademicTerm.where((x) =>
+      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
+    )
+      .select(
+        "academicYear",
+        "archiveReason",
+        "archivedAt",
+        "endDate",
+        "semester",
+        "slug",
+        "startDate",
+        "status"
+      )
+      .include("archivedBy", (r) => r.select("name"))
+      .include("sections", (r) => r.count())
+      .all();
 
     appendRecords(records, (row) => {
       add(
@@ -1692,35 +1734,36 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
           },
           { label: "State", value: capitalise(row.status) },
         ],
-        [{ label: "Sections", value: String(row._count.sections) }]
+        [{ label: "Sections", value: String(row.sections) }]
       );
     });
   }
 
   if (include("section")) {
-    const records = await db.section.findMany({
-      where,
-      select: {
-        ...archiveMeta,
-        generatedName: true,
-        program: { select: { name: true } },
-        term: { select: { name: true } },
-      },
-    });
+    const records = await db.orm.public.Section.where((x) =>
+      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
+    )
+      .select("archiveReason", "archivedAt", "generatedName", "slug")
+      .include("archivedBy", (r) => r.select("name"))
+      .include("program", (r) => r.select("name"))
+      .include("term", (r) => r.select("name"))
+      .all();
 
     appendRecords(records, (row) => {
       add("section", row, row.generatedName, [
-        { label: "Program", value: row.program.name },
-        { label: "Term", value: row.term.name },
+        { label: "Program", value: row.program!.name },
+        { label: "Term", value: row.term!.name },
       ]);
     });
   }
 
   if (include("program") || include("course")) {
-    const records = await db.program.findMany({
-      where,
-      select: { ...archiveMeta, name: true, abbreviation: true },
-    });
+    const records = await db.orm.public.Program.where((x) =>
+      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
+    )
+      .select("abbreviation", "archiveReason", "archivedAt", "name", "slug")
+      .include("archivedBy", (r) => r.select("name"))
+      .all();
 
     appendRecords(records, (row) => {
       add(filter.type === "course" ? "course" : "program", row, row.name, [
@@ -1730,10 +1773,12 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
   }
 
   if (include("announcement")) {
-    const records = await db.announcement.findMany({
-      where,
-      select: { ...archiveMeta, title: true },
-    });
+    const records = await db.orm.public.Announcement.where((x) =>
+      combine(archivedWhere(range, x.archivedAt), slugWhere(x.slug))
+    )
+      .select("archiveReason", "archivedAt", "slug", "title")
+      .include("archivedBy", (r) => r.select("name"))
+      .all();
 
     appendRecords(records, (row) => {
       add("announcement", row, row.title);
@@ -1741,13 +1786,16 @@ const listArchiveData = async (db: Db, filter: ArchiveFilter, id?: string) => {
   }
 
   if (include("student") || include("staff")) {
-    const records = await db.user.findMany({
-      where: {
-        ...where,
-        role: { in: ["student", "adviser", "auditor", "admin"] },
-      },
-      select: { ...archiveMeta, name: true, role: true },
-    });
+    const records = await db.orm.public.User.where((x) =>
+      combine(
+        archivedWhere(range, x.archivedAt),
+        slugWhere(x.slug),
+        x.role.in(["student", "adviser", "auditor", "admin"])
+      )
+    )
+      .select("archiveReason", "archivedAt", "name", "role", "slug")
+      .include("archivedBy", (r) => r.select("name"))
+      .all();
 
     appendRecords(records, (row) => {
       const type = row.role === "student" ? "student" : "staff";
@@ -1801,15 +1849,15 @@ const readArchiveRecordData = async (
 const restoreData = async (db: Db, input: ArchiveRestore) => {
   const actorId = BigInt(input.actorId);
 
-  const admin = await db.user.findFirst({
-    where: {
-      id: actorId,
-      role: "admin",
-      status: "active",
-      banned: false,
-      archivedAt: null,
-    },
-  });
+  const admin = await db.orm.public.User.where((x) =>
+    and(
+      x.id.eq(actorId),
+      x.role.eq("admin"),
+      x.status.eq("active"),
+      x.banned.eq(false),
+      x.archivedAt.eq(null)
+    )
+  ).first();
 
   if (!admin || !isArchiveType(input.type)) {
     return null;
@@ -1825,9 +1873,18 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
     return null;
   }
 
-  const where = { slug: input.id, archivedAt: new Date(input.archivedAt) };
+  const archivedAt = new Date(input.archivedAt);
+
+  const where = (x: {
+    slug: { eq: (v: string) => Condition<Contract> };
+    archivedAt: { eq: (v: Date) => Condition<Contract> };
+  }) => and(x.slug.eq(input.id), x.archivedAt.eq(archivedAt));
+
   const data = { archivedAt: null, archivedById: null, archiveReason: null };
-  const free = { none: { status: "active" as const, revokedAt: null } };
+
+  const free = (a: AdviserAssignmentAccessor) =>
+    and(a.status.eq("active"), a.revokedAt.eq(null));
+
   let count = 0;
 
   switch (input.type) {
@@ -1838,72 +1895,74 @@ const restoreData = async (db: Db, input: ArchiveRestore) => {
           ? ["student" as const]
           : ["adviser" as const, "auditor" as const, "admin" as const];
 
-      ({ count } = await db.user.updateMany({
-        where: {
-          ...where,
-          id: { not: actorId },
-          role: { in: roles },
-          adviserAssignmentsAdviser: free,
-        },
-        data: { ...data, status: "deactivated" },
-      }));
+      count = await db.orm.public.User.where((x) =>
+        and(
+          where(x),
+          x.id.neq(actorId),
+          x.role.in(roles),
+          x.adviserAssignmentsAdviser.none(free)
+        )
+      ).updateAndCount({ ...data, status: "deactivated" });
       break;
     }
 
     case "term": {
-      const term = await db.academicTerm.findFirst({
-        where,
-        select: { status: true },
-      });
+      const term = await db.orm.public.AcademicTerm.where(where)
+        .select("status")
+        .first();
 
       if (!term) {
         return null;
       }
 
-      ({ count } = await db.academicTerm.updateMany({
-        where: { ...where, status: term.status, adviserAssignments: free },
-        data: {
-          ...data,
-          status: term.status === "archived" ? "closed" : term.status,
-          updatedById: actorId,
-        },
-      }));
+      count = await db.orm.public.AcademicTerm.where((x) =>
+        and(where(x), x.status.eq(term.status), x.adviserAssignments.none(free))
+      ).updateAndCount({
+        ...data,
+        status: term.status === "archived" ? "closed" : term.status,
+        updatedById: actorId,
+      });
       break;
     }
 
     case "program":
     case "course": {
-      ({ count } = await db.program.updateMany({
-        where: { ...where, adviserAssignments: free },
-        data: { ...data, status: "inactive" },
-      }));
+      count = await db.orm.public.Program.where((x) =>
+        and(where(x), x.adviserAssignments.none(free))
+      ).updateAndCount({ ...data, status: "inactive" });
       break;
     }
 
     case "section": {
-      ({ count } = await db.section.updateMany({
-        where: {
-          ...where,
-          adviserAssignments: free,
-          program: { archivedAt: null, status: "active" },
-          term: { archivedAt: null, status: { in: ["active", "upcoming"] } },
-        },
-        data: { ...data, status: "active", updatedById: actorId },
-      }));
+      count = await db.orm.public.Section.where((x) =>
+        and(
+          where(x),
+          x.adviserAssignments.none(free),
+          x.program.some((p) =>
+            and(p.archivedAt.eq(null), p.status.eq("active"))
+          ),
+          x.term.some((t) =>
+            and(t.archivedAt.eq(null), t.status.in(["active", "upcoming"]))
+          )
+        )
+      ).updateAndCount({ ...data, status: "active", updatedById: actorId });
       break;
     }
 
     case "announcement": {
-      ({ count } = await db.announcement.updateMany({
-        where: {
-          ...where,
-          OR: [{ termId: null }, { term: { archivedAt: null } }],
-          AND: [
-            { OR: [{ programId: null }, { program: { archivedAt: null } }] },
-          ],
-        },
-        data: { ...data, status: "draft", scheduledAudience: null },
-      }));
+      count = await db.orm.public.Announcement.where((x) =>
+        and(
+          where(x),
+          or(
+            x.termId.eq(null),
+            x.term.some((t) => t.archivedAt.eq(null))
+          ),
+          or(
+            x.programId.eq(null),
+            x.program.some((p) => p.archivedAt.eq(null))
+          )
+        )
+      ).updateAndCount({ ...data, status: "draft", scheduledAudience: null });
       break;
     }
 
@@ -1942,18 +2001,23 @@ const createReportingRepositoryFor = (db: Db) => {
       Effect.tryPromise({
         catch: () => reportingDatabaseError("could_not_read_the_closed_term"),
         try: async () =>
-          await db.academicTerm.findFirst({
-            orderBy: { endDate: "desc" },
-            select: { endDate: true },
-            where: { status: "closed" },
-          }),
+          await db.orm.public.AcademicTerm.where({ status: "closed" })
+            .select("endDate")
+            .orderBy((x) => x.endDate.desc())
+            .first(),
       }),
       (term) =>
         term === null
           ? Effect.succeed(null)
           : Effect.map(
-              decodeRowEffect(endDateRowSchema, term, (cause) =>
-                reportingDatabaseError("could_not_read_the_closed_term", cause)
+              decodeRowEffect(
+                endDateRowSchema,
+                { endDate: dayStart(term.endDate) },
+                (cause) =>
+                  reportingDatabaseError(
+                    "could_not_read_the_closed_term",
+                    cause
+                  )
               ),
               (decoded) => ({ endsAt: decoded.endDate.toISOString() })
             )

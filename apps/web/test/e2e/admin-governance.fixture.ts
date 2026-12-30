@@ -1,6 +1,6 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { all } from "../orm-client";
 
+import { all } from "../orm-client";
 import { guardE2eDatabase } from "./env";
 
 export const GOV_TERM_SLUG = "gov-archived-term";

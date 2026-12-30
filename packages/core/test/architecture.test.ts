@@ -213,8 +213,7 @@ const isServerPackageSource = (source: string) => {
     source === "@catalyst-v2/db" ||
     source.startsWith("@catalyst-v2/db/") ||
     source.startsWith("@db/") ||
-    source.startsWith("@prisma/") ||
-    source === "@prisma/client"
+    source.startsWith("@prisma/")
   ) {
     return true;
   }

@@ -113,24 +113,27 @@ describe("employer sign-up duplicate email", () => {
     await withTestDatabase(async ({ db }) => {
       const { institutionId } = await seedAdmin(db);
 
-      await db.user.create({
-        data: {
-          email: duplicateEmail,
-          givenName: "Dana",
-          institutionId: BigInt(institutionId),
-          name: "Dana Duplicate",
-          role: "company_representative",
-          slug: "duplicate-employer",
-          status: "active",
-          surname: "Duplicate",
-        },
+      await db.orm.public.User.create({
+        email: duplicateEmail,
+        givenName: "Dana",
+        institutionId: BigInt(institutionId),
+        name: "Dana Duplicate",
+        role: "company_representative",
+        slug: "duplicate-employer",
+        status: "active",
+        surname: "Duplicate",
       });
 
       services.db = db;
       services.signUpEmail = syntheticSignUp;
 
-      const usersBefore = await db.user.count();
-      const companiesBefore = await db.company.count();
+      const usersBefore = (
+        await db.orm.public.User.aggregate((a) => ({ total: a.count() }))
+      ).total;
+
+      const companiesBefore = (
+        await db.orm.public.Company.aggregate((a) => ({ total: a.count() }))
+      ).total;
 
       const event: EmployerSignUpEvent = {
         cookies: {
@@ -189,18 +192,29 @@ describe("employer sign-up duplicate email", () => {
         password: undefined,
       });
 
+      const usersAfter = (
+        await db.orm.public.User.aggregate((a) => ({ total: a.count() }))
+      ).total;
+
+      const companiesAfter = (
+        await db.orm.public.Company.aggregate((a) => ({ total: a.count() }))
+      ).total;
+
       expect({
-        companiesCreated: (await db.company.count()) - companiesBefore,
-        usersCreated: (await db.user.count()) - usersBefore,
+        companiesCreated: companiesAfter - companiesBefore,
+        usersCreated: usersAfter - usersBefore,
       }).toStrictEqual({
         companiesCreated: 0,
         usersCreated: 0,
       });
 
-      const matchingUsers = await db.user.findMany({
-        select: { email: true, role: true, slug: true },
-        where: { email: duplicateEmail },
-      });
+      const matchingUsers = await db.orm.public.User.select(
+        "email",
+        "role",
+        "slug"
+      )
+        .where({ email: duplicateEmail })
+        .all();
 
       expect(matchingUsers).toStrictEqual([
         {

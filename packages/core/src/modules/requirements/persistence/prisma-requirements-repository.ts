@@ -1,11 +1,9 @@
-import type { Database } from "@catalyst-v2/db";
 import { randomUUID } from "node:crypto";
 
+import type { Database, Condition, ModelAccessor } from "@catalyst-v2/db";
+import { and, not, or } from "@catalyst-v2/db";
+import type { DocumentSubmissionStatus } from "@catalyst-v2/db/enums";
 import type { Contract } from "@catalyst-v2/db/generated8";
-import type {
-  DocumentSubmissionStatus,
-} from "@catalyst-v2/db/generated";
-import { all, and, not, or, type CollectionRowOf, type Condition, type ModelAccessor } from "@prisma/orm-postgres/orm-client";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { maxFileBytes } from "@core/modules/documents/documents.public";
 import { clearanceEvidenceKinds } from "@core/modules/placements/placements.public";
@@ -84,7 +82,7 @@ import {
   versionNoRowSchema,
 } from "./requirements-row-schemas";
 
-const decode = <A, E>(schema: Schema.Codec<A, E>, row: E) =>
+const decode = <A, E>(schema: Schema.Codec<A, E>, row: unknown) =>
   Result.getOrThrow(decodeRowResult(schema, row));
 
 type TransactionClient = DatabaseClient;
@@ -153,11 +151,13 @@ const hasActiveAdviserPlacementScope = async (
   const ors: AssignmentPredicate[] = [];
 
   if (input.termId !== null) {
+    const { termId } = input;
+
     ors.push((x) =>
       and(
         x.programId.eq(input.programId),
         x.sectionId.eq(null),
-        x.termId.eq(input.termId)
+        x.termId.eq(termId)
       )
     );
   }
@@ -182,15 +182,14 @@ const hasActiveAdviserPlacementScope = async (
     return false;
   }
 
-  const assignment = await client.orm.public.AdviserAssignment
-    .where((x) =>
-      and(
-        x.adviserId.eq(input.actorId),
-        or(...ors),
-        x.revokedAt.eq(null),
-        x.status.eq("active")
-      )
+  const assignment = await client.orm.public.AdviserAssignment.where((x) =>
+    and(
+      x.adviserId.eq(input.actorId),
+      or(...ors.map((predicate) => predicate(x))),
+      x.revokedAt.eq(null),
+      x.status.eq("active")
     )
+  )
     .select("id")
     .first();
 
@@ -202,38 +201,31 @@ const placementTermIdOf = (row: {
   section: { termId: bigint } | null;
 }) => row.enrollment?.termId ?? row.section?.termId ?? null;
 
-const enrollmentSelect = (q: Database["orm"]["public"]["Enrollment"]) => q.select('id', 'programId', 'sectionId', 'termId', 'yearLevel').include('program', (r) => r.select('abbreviation')).include('section', (r) => r.select('generatedName')).include('term', (r) => r.select('name'));
+const enrollmentSelect = (q: Database["orm"]["public"]["Enrollment"]) =>
+  q
+    .select("id", "programId", "sectionId", "termId", "yearLevel")
+    .include("program", (r) => r.select("abbreviation"))
+    .include("section", (r) => r.select("generatedName"))
+    .include("term", (r) => r.select("name"));
 
-const placementSelect = (q: Database["orm"]["public"]["Placement"]) => q.select('carryOverMinutes', 'id', 'pefThresholdHoursSnapshot', 'requiredHoursSnapshot', 'slug', 'status').include('company', (r) => r.select('registeredName')).include('enrollment', (r) => r.with(enrollmentSelect));
-
-const requirementSubmissionsSelect = (
-  q: Database["orm"]["public"]["DocumentSubmission"]
-) =>
+const placementSelect = (q: Database["orm"]["public"]["Placement"]) =>
   q
     .select(
-      "approvedVersionId",
-      "createdAt",
+      "carryOverMinutes",
       "id",
-      "physicalReceivedAt",
-      "physicalReceivedNote",
-      "requirementTemplateId",
-      "reviewFeedback",
-      "reviewedAt",
+      "pefThresholdHoursSnapshot",
+      "requiredHoursSnapshot",
       "slug",
-      "status",
-      "submittedAt"
+      "status"
     )
-    .include("documentSubmissionVersions", (v) =>
-      v
-        .orderBy([(x) => x.versionNo.asc()])
-        .select("createdAt", "id", "isCurrent", "submissionNotes", "versionNo")
-        .include("file", (f) =>
-          f.select("originalFilename", "sizeBytes", "slug")
-        )
-    )
-    .include("physicalReceivedBy", (u) => u.select("name"))
-    .include("requirementTemplate", (t) => t.select("versionNo"))
-    .include("reviewedBy", (u) => u.select("name"));
+    .include("company", (r) => r.select("registeredName"))
+    .include("enrollment", (r) =>
+      r
+        .select("id", "programId", "sectionId", "termId", "yearLevel")
+        .include("program", (e) => e.select("abbreviation"))
+        .include("section", (e) => e.select("generatedName"))
+        .include("term", (e) => e.select("name"))
+    );
 
 const requirementSelect = (q: Database["orm"]["public"]["Requirement"]) =>
   q
@@ -254,8 +246,37 @@ const requirementSelect = (q: Database["orm"]["public"]["Requirement"]) =>
     )
     .include("documentSubmissions", (s) =>
       s
+        .select(
+          "approvedVersionId",
+          "createdAt",
+          "id",
+          "physicalReceivedAt",
+          "physicalReceivedNote",
+          "requirementTemplateId",
+          "reviewFeedback",
+          "reviewedAt",
+          "slug",
+          "status",
+          "submittedAt"
+        )
+        .include("documentSubmissionVersions", (v) =>
+          v
+            .orderBy([(x) => x.versionNo.asc()])
+            .select(
+              "createdAt",
+              "id",
+              "isCurrent",
+              "submissionNotes",
+              "versionNo"
+            )
+            .include("file", (f) =>
+              f.select("originalFilename", "sizeBytes", "slug")
+            )
+        )
+        .include("physicalReceivedBy", (u) => u.select("name"))
+        .include("requirementTemplate", (t) => t.select("versionNo"))
+        .include("reviewedBy", (u) => u.select("name"))
         .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
-        .with(requirementSubmissionsSelect)
     )
     .include("requirementTemplates", (t) =>
       t
@@ -269,41 +290,101 @@ const requirementSelect = (q: Database["orm"]["public"]["Requirement"]) =>
     .include("scopeSection", (s) => s.select("generatedName"))
     .include("scopeTerm", (t) => t.select("code", "name"));
 
-const submissionDetailSelect = (q: Database["orm"]["public"]["DocumentSubmission"]) => q.select('approvedVersionId', 'physicalReceivedAt', 'physicalReceivedById', 'physicalReceivedNote', 'requirementTemplateId', 'id', 'reviewFeedback', 'reviewedAt', 'slug', 'status', 'submittedAt').include('requirementTemplate', (r) => r.select('id', 'versionNo')).include('documentSubmissionVersions', (r) => r.select('createdAt', 'id', 'isCurrent', 'versionNo').include('file', (r) => r.select('mimeType', 'originalFilename', 'scanStatus', 'sizeBytes', 'slug')).orderBy([(x) => x.versionNo.desc()]));
+const submissionDetailSelect = (
+  q: Database["orm"]["public"]["DocumentSubmission"]
+) =>
+  q
+    .select(
+      "approvedVersionId",
+      "physicalReceivedAt",
+      "physicalReceivedById",
+      "physicalReceivedNote",
+      "requirementTemplateId",
+      "id",
+      "reviewFeedback",
+      "reviewedAt",
+      "slug",
+      "status",
+      "submittedAt"
+    )
+    .include("requirementTemplate", (r) => r.select("id", "versionNo"))
+    .include("documentSubmissionVersions", (r) =>
+      r
+        .select("createdAt", "id", "isCurrent", "versionNo")
+        .include("file", (r) =>
+          r.select(
+            "mimeType",
+            "originalFilename",
+            "scanStatus",
+            "sizeBytes",
+            "slug"
+          )
+        )
+        .orderBy([(x) => x.versionNo.desc()])
+    );
 
 const findLatestEnrollment = async (db: DatabaseClient, studentId: bigint) => {
   const row =
-    (await db.orm.public.Enrollment.where((x) => and(x.status.eq("enrolled"), x.studentId.eq(studentId))).with(enrollmentSelect).orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()]).first()) ??
-    (await db.orm.public.Enrollment.where((x) => x.studentId.eq(studentId)).with(enrollmentSelect).orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()]).first());
+    (await db.orm.public.Enrollment.where((x) =>
+      and(x.status.eq("enrolled"), x.studentId.eq(studentId))
+    )
+      .with(enrollmentSelect)
+      .orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()])
+      .first()) ??
+    (await db.orm.public.Enrollment.where((x) => x.studentId.eq(studentId))
+      .with(enrollmentSelect)
+      .orderBy([(x) => x.enrolledAt.desc(), (x) => x.id.desc()])
+      .first());
 
   return row === null ? null : decode(enrollmentRecordSchema, row);
 };
 
 const findCurrentPlacement = async (db: DatabaseClient, studentId: bigint) => {
   const row =
-    (await db.orm.public.Placement.where((x) => and(x.status.in([...ongoingStatuses]), x.studentId.eq(studentId))).with(placementSelect).orderBy([(x) => x.confirmedAt.desc()]).first()) ??
-    (await db.orm.public.Placement.where((x) => and(x.status.in([...terminalStatuses]), x.studentId.eq(studentId))).with(placementSelect).orderBy([(x) => x.confirmedAt.desc()]).first());
+    (await db.orm.public.Placement.where((x) =>
+      and(x.status.in([...ongoingStatuses]), x.studentId.eq(studentId))
+    )
+      .with(placementSelect)
+      .orderBy([(x) => x.confirmedAt.desc()])
+      .first()) ??
+    (await db.orm.public.Placement.where((x) =>
+      and(x.status.in([...terminalStatuses]), x.studentId.eq(studentId))
+    )
+      .with(placementSelect)
+      .orderBy([(x) => x.confirmedAt.desc()])
+      .first());
 
   return row === null ? null : decode(placementRecordSchema, row);
 };
 
-const requirementsWhereFor = (enrollment: {
-  programId: bigint;
-  sectionId: bigint | null;
-  termId: bigint;
-  yearLevel: number;
-}) => (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
-  and(
-    x.isCurrent.eq(true),
-    x.status.eq("active"),
-    not(or(...internalRequirementPrefixes.map((prefix) => x.slug.like(`${prefix}%`)))),
-    or(x.scopeTermId.eq(null), x.scopeTermId.eq(enrollment.termId)),
-    or(x.scopeProgramId.eq(null), x.scopeProgramId.eq(enrollment.programId)),
-    or(x.scopeYearLevel.eq(null), x.scopeYearLevel.eq(enrollment.yearLevel)),
-    enrollment.sectionId === null
-      ? x.scopeSectionId.eq(null)
-      : or(x.scopeSectionId.eq(null), x.scopeSectionId.eq(enrollment.sectionId))
-  );
+const requirementsWhereFor =
+  (enrollment: {
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint;
+    yearLevel: number;
+  }) =>
+  (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
+    and(
+      x.isCurrent.eq(true),
+      x.status.eq("active"),
+      not(
+        or(
+          ...internalRequirementPrefixes.map((prefix) =>
+            x.slug.like(`${prefix}%`)
+          )
+        )
+      ),
+      or(x.scopeTermId.eq(null), x.scopeTermId.eq(enrollment.termId)),
+      or(x.scopeProgramId.eq(null), x.scopeProgramId.eq(enrollment.programId)),
+      or(x.scopeYearLevel.eq(null), x.scopeYearLevel.eq(enrollment.yearLevel)),
+      enrollment.sectionId === null
+        ? x.scopeSectionId.eq(null)
+        : or(
+            x.scopeSectionId.eq(null),
+            x.scopeSectionId.eq(enrollment.sectionId)
+          )
+    );
 
 const readStudentRequirements = async (
   db: DatabaseClient,
@@ -362,10 +443,17 @@ const readStudentRequirements = async (
   const approvedMinutes =
     placement === null
       ? 0
-      : (decode(
-          aggregateMinutesRowSchema,
-          await db.orm.public.TimeRecord.where((x) => and(x.placementId.eq(placement.id), x.status.eq("approved"))).aggregate((a) => ({ sum_renderedMinutes: a.sum('renderedMinutes') }))
-        )._sum.renderedMinutes ?? 0);
+      : (decode(aggregateMinutesRowSchema, {
+          _sum: {
+            renderedMinutes: (
+              await db.orm.public.TimeRecord.where((x) =>
+                and(x.placementId.eq(placement.id), x.status.eq("approved"))
+              ).aggregate((a) => ({
+                sum_renderedMinutes: a.sum("renderedMinutes"),
+              }))
+            ).sum_renderedMinutes,
+          },
+        })._sum.renderedMinutes ?? 0);
 
   const placementFacts =
     placement === null
@@ -382,16 +470,47 @@ const readStudentRequirements = async (
           status: placement.status,
         };
 
-  const records = await db.orm.public.Requirement
-    .where(requirementsWhereFor(enrollmentRecord))
+  const records = await db.orm.public.Requirement.where(
+    requirementsWhereFor(enrollmentRecord)
+  )
     .with(requirementSelect)
     .include("documentSubmissions", (r) =>
       r
-        .where((x) =>
-          x.placementId.eq(placement?.id ?? BigInt(-1))
-          && x.studentId.eq(studentId)
+        .where(
+          (x) =>
+            x.placementId.eq(placement?.id ?? BigInt(-1)) &&
+            x.studentId.eq(studentId)
         )
-        .with(requirementSubmissionsSelect)
+        .select(
+          "approvedVersionId",
+          "createdAt",
+          "id",
+          "physicalReceivedAt",
+          "physicalReceivedNote",
+          "requirementTemplateId",
+          "reviewFeedback",
+          "reviewedAt",
+          "slug",
+          "status",
+          "submittedAt"
+        )
+        .include("documentSubmissionVersions", (v) =>
+          v
+            .orderBy([(x) => x.versionNo.asc()])
+            .select(
+              "createdAt",
+              "id",
+              "isCurrent",
+              "submissionNotes",
+              "versionNo"
+            )
+            .include("file", (f) =>
+              f.select("originalFilename", "sizeBytes", "slug")
+            )
+        )
+        .include("physicalReceivedBy", (u) => u.select("name"))
+        .include("requirementTemplate", (t) => t.select("versionNo"))
+        .include("reviewedBy", (u) => u.select("name"))
         .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
     )
     .orderBy([(x) => x.id.asc()])
@@ -473,32 +592,40 @@ const readStudentRequirements = async (
   return { enrollment, placement: placementFacts, requirements };
 };
 
-const initialRequirementsWhereFor = (input: {
-  includeFinal: boolean;
-  programId: bigint;
-  sectionId: bigint | null;
-  termId: bigint | null;
-  yearLevel: number | null;
-}) => (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
-  and(
-    x.isCurrent.eq(true),
-    x.isRequired.eq(true),
-    input.includeFinal
-      ? x.stage.in(["pre_deployment", "during", "completion"])
-      : x.stage.eq("pre_deployment"),
-    x.status.eq("active"),
-    not(or(...internalRequirementPrefixes.map((prefix) => x.slug.like(`${prefix}%`)))),
-    input.termId === null
-      ? x.scopeTermId.eq(null)
-      : or(x.scopeTermId.eq(null), x.scopeTermId.eq(input.termId)),
-    or(x.scopeProgramId.eq(null), x.scopeProgramId.eq(input.programId)),
-    input.yearLevel === null
-      ? x.scopeYearLevel.eq(null)
-      : or(x.scopeYearLevel.eq(null), x.scopeYearLevel.eq(input.yearLevel)),
-    input.sectionId === null
-      ? x.scopeSectionId.eq(null)
-      : or(x.scopeSectionId.eq(null), x.scopeSectionId.eq(input.sectionId))
-  );
+const initialRequirementsWhereFor =
+  (input: {
+    includeFinal: boolean;
+    programId: bigint;
+    sectionId: bigint | null;
+    termId: bigint | null;
+    yearLevel: number | null;
+  }) =>
+  (x: ModelAccessor<Contract, "Requirement", "public">): Condition<Contract> =>
+    and(
+      x.isCurrent.eq(true),
+      x.isRequired.eq(true),
+      input.includeFinal
+        ? x.stage.in(["pre_deployment", "during", "completion"])
+        : x.stage.eq("pre_deployment"),
+      x.status.eq("active"),
+      not(
+        or(
+          ...internalRequirementPrefixes.map((prefix) =>
+            x.slug.like(`${prefix}%`)
+          )
+        )
+      ),
+      input.termId === null
+        ? x.scopeTermId.eq(null)
+        : or(x.scopeTermId.eq(null), x.scopeTermId.eq(input.termId)),
+      or(x.scopeProgramId.eq(null), x.scopeProgramId.eq(input.programId)),
+      input.yearLevel === null
+        ? x.scopeYearLevel.eq(null)
+        : or(x.scopeYearLevel.eq(null), x.scopeYearLevel.eq(input.yearLevel)),
+      input.sectionId === null
+        ? x.scopeSectionId.eq(null)
+        : or(x.scopeSectionId.eq(null), x.scopeSectionId.eq(input.sectionId))
+    );
 
 const requirementSubmissionSatisfied = (
   requirement: { submissionMode: string },
@@ -561,8 +688,9 @@ const readInitialRequirementsClearanceFor = async (
     return inputs.map(() => false);
   }
 
-  const requirements = await db.orm.public.Requirement
-    .where((x) => or(...valid.map((scope) => initialRequirementsWhereFor(scope)(x))))
+  const requirements = await db.orm.public.Requirement.where((x) =>
+    or(...valid.map((scope) => initialRequirementsWhereFor(scope)(x)))
+  )
     .select(
       "id",
       "stage",
@@ -578,15 +706,14 @@ const readInitialRequirementsClearanceFor = async (
     return inputs.map(() => false);
   }
 
-  const submissions = await db.orm.public.DocumentSubmission
-    .where((x) =>
+  const submissions = await db.orm.public.DocumentSubmission.where(
+    (x) =>
       or(
         ...valid.map(({ placementId, studentId }) =>
           and(x.placementId.eq(placementId), x.studentId.eq(studentId))
         )
-      )
-      && x.requirementId.in(requirements.map((row) => row.id))
-    )
+      ) && x.requirementId.in(requirements.map((row) => row.id))
+  )
     .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
     .select(
       "placementId",
@@ -647,7 +774,11 @@ const resolvePlacement = async (
   tx: TransactionClient,
   input: { placementSlug: string; studentId: bigint }
 ) => {
-  const placement = await tx.orm.public.Placement.where((x) => and(x.slug.eq(input.placementSlug), x.studentId.eq(input.studentId))).select('id', 'slug').first();
+  const placement = await tx.orm.public.Placement.where((x) =>
+    and(x.slug.eq(input.placementSlug), x.studentId.eq(input.studentId))
+  )
+    .select("id", "slug")
+    .first();
 
   if (placement === null) {
     throw requirementsNotFoundError("placement");
@@ -660,7 +791,11 @@ const resolveRequirement = async (
   tx: TransactionClient,
   requirementSlug: string
 ) => {
-  const requirement = await tx.orm.public.Requirement.where((x) => and(x.isCurrent.eq(true), x.slug.eq(requirementSlug), x.status.eq("active"))).select('allowedFileFormats', 'id', 'name', 'slug').first();
+  const requirement = await tx.orm.public.Requirement.where((x) =>
+    and(x.isCurrent.eq(true), x.slug.eq(requirementSlug), x.status.eq("active"))
+  )
+    .select("allowedFileFormats", "id", "name", "slug")
+    .first();
 
   if (requirement === null) {
     throw requirementsNotFoundError("requirement");
@@ -673,7 +808,15 @@ const findLatestApplicableTemplate = async (
   tx: TransactionClient,
   requirementId: bigint
 ) => {
-  const row = await tx.orm.public.RequirementTemplate.where((x) => and(x.file.some((r) => r.scanStatus.eq("clean")), x.requirementId.eq(requirementId))).select('id', 'versionNo').orderBy([(x) => x.versionNo.desc()]).first();
+  const row = await tx.orm.public.RequirementTemplate.where((x) =>
+    and(
+      x.file.some((r) => r.scanStatus.eq("clean")),
+      x.requirementId.eq(requirementId)
+    )
+  )
+    .select("id", "versionNo")
+    .orderBy([(x) => x.versionNo.desc()])
+    .first();
 
   return row === null ? null : decode(templateVersionRowSchema, row);
 };
@@ -704,7 +847,10 @@ const findLatestSubmission = async (
   tx: TransactionClient,
   input: { placementId: bigint; requirementId: bigint; studentId: bigint }
 ) => {
-  const row = await tx.orm.public.DocumentSubmission.where(input).with(submissionDetailSelect).orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()]).first();
+  const row = await tx.orm.public.DocumentSubmission.where(input)
+    .with(submissionDetailSelect)
+    .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+    .first();
 
   return row === null ? null : decode(submissionDetailRowSchema, row);
 };
@@ -722,7 +868,11 @@ const saveDraftTx = async (
 
   const requirement = await resolveRequirement(tx, input.requirementSlug);
 
-  const fileRow = await tx.orm.public.File.where((x) => x.slug.eq(input.fileSlug)).select('id', 'originalFilename', 'scanStatus', 'slug', 'uploadedById').first();
+  const fileRow = await tx.orm.public.File.where((x) =>
+    x.slug.eq(input.fileSlug)
+  )
+    .select("id", "originalFilename", "scanStatus", "slug", "uploadedById")
+    .first();
 
   if (fileRow === null) {
     throw requirementsValidationError("choose_your_uploaded_file_again");
@@ -761,7 +911,16 @@ const saveDraftTx = async (
   if (existing === null) {
     const created = decode(
       idSlugRowSchema,
-      await tx.orm.public.DocumentSubmission.select('id', 'slug').create({ createdAt: input.now, placementId: placement.id, requirementId: requirement.id, requirementTemplateId: pinnedTemplateId, slug: randomUUID(), status: "pending_submission", studentId: actorId, updatedAt: input.now })
+      await tx.orm.public.DocumentSubmission.select("id", "slug").create({
+        createdAt: input.now,
+        placementId: placement.id,
+        requirementId: requirement.id,
+        requirementTemplateId: pinnedTemplateId,
+        slug: randomUUID(),
+        status: "pending_submission",
+        studentId: actorId,
+        updatedAt: input.now,
+      })
     );
 
     submissionId = created.id;
@@ -789,13 +948,31 @@ const saveDraftTx = async (
     previousStatus = existing.status;
     versionNo = (existing.documentSubmissionVersions[0]?.versionNo ?? 0) + 1;
 
-    await tx.orm.public.DocumentSubmissionVersion.where((x) => x.submissionId.eq(submissionId)).updateAndCount({ isCurrent: false });
-    await tx.orm.public.DocumentSubmission.where((x) => x.id.eq(submissionId)).updateFirst({ requirementTemplateId: pinnedTemplateId, status: existing.status === "needs_revision"
-            ? "needs_revision"
-            : "pending_submission", updatedAt: input.now });
+    await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+      x.submissionId.eq(submissionId)
+    ).updateAndCount({ isCurrent: false });
+    await tx.orm.public.DocumentSubmission.where((x) =>
+      x.id.eq(submissionId)
+    ).updateFirst({
+      requirementTemplateId: pinnedTemplateId,
+      status:
+        existing.status === "needs_revision"
+          ? "needs_revision"
+          : "pending_submission",
+      updatedAt: input.now,
+    });
   }
 
-  await tx.orm.public.DocumentSubmissionVersion.create({ createdAt: input.now, fileId: file.id, isCurrent: true, slug: randomUUID(), submissionId: submissionId, submissionNotes: input.notes, uploadedById: actorId, versionNo: versionNo });
+  await tx.orm.public.DocumentSubmissionVersion.create({
+    createdAt: input.now,
+    fileId: file.id,
+    isCurrent: true,
+    slug: randomUUID(),
+    submissionId,
+    submissionNotes: input.notes,
+    uploadedById: actorId,
+    versionNo,
+  });
 
   const auditEvents: AuditInput[] = [
     {
@@ -907,9 +1084,19 @@ const submitRequirementTx = async (
 
   const pinnedTemplateVersion = pinnedTemplate?.versionNo ?? null;
 
-  const updated = await tx.orm.public.DocumentSubmission.where((x) => and(x.id.eq(existing.id), x.status.eq(existing.status))).updateAndCount({ requirementTemplateId: pinnedTemplateId, reviewFeedback: null, reviewedAt: null, reviewedById: null, status: "submitted", submittedAt: input.now, updatedAt: input.now });
+  const updated = await tx.orm.public.DocumentSubmission.where((x) =>
+    and(x.id.eq(existing.id), x.status.eq(existing.status))
+  ).updateAndCount({
+    requirementTemplateId: pinnedTemplateId,
+    reviewFeedback: null,
+    reviewedAt: null,
+    reviewedById: null,
+    status: "submitted",
+    submittedAt: input.now,
+    updatedAt: input.now,
+  });
 
-  if (updated.count !== 1) {
+  if (updated !== 1) {
     throw requirementsConflictError("requirement_already_submitted");
   }
 
@@ -1048,9 +1235,19 @@ const submitFolderItem = async (
 
   const pinnedTemplateVersion = pinnedTemplate?.versionNo ?? null;
 
-  const updated = await tx.orm.public.DocumentSubmission.where((x) => and(x.id.eq(existing.id), x.status.eq(existing.status))).updateAndCount({ requirementTemplateId: pinnedTemplateId, reviewFeedback: null, reviewedAt: null, reviewedById: null, status: "submitted", submittedAt: input.now, updatedAt: input.now });
+  const updated = await tx.orm.public.DocumentSubmission.where((x) =>
+    and(x.id.eq(existing.id), x.status.eq(existing.status))
+  ).updateAndCount({
+    requirementTemplateId: pinnedTemplateId,
+    reviewFeedback: null,
+    reviewedAt: null,
+    reviewedById: null,
+    status: "submitted",
+    submittedAt: input.now,
+    updatedAt: input.now,
+  });
 
-  if (updated.count !== 1) {
+  if (updated !== 1) {
     throw requirementsConflictError("folder_already_submitted");
   }
 
@@ -1157,8 +1354,12 @@ const removeDraftTx = async (
   ) {
     const fileName = latestVersion?.file.originalFilename ?? "draft file";
 
-    await tx.orm.public.DocumentSubmissionVersion.where((x) => x.submissionId.eq(existing.id)).deleteAndCount();
-    await tx.orm.public.DocumentSubmission.where((x) => x.id.eq(existing.id)).deleteFirst();
+    await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+      x.submissionId.eq(existing.id)
+    ).deleteAndCount();
+    await tx.orm.public.DocumentSubmission.where((x) =>
+      x.id.eq(existing.id)
+    ).deleteFirst();
 
     const auditEvents: AuditInput[] = [
       {
@@ -1195,15 +1396,21 @@ const removeDraftTx = async (
       throw requirementsConflictError("revision_file_only_removable");
     }
 
-    await tx.orm.public.DocumentSubmissionVersion.where((x) => x.id.eq(latestVersion.id)).deleteFirst();
+    await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+      x.id.eq(latestVersion.id)
+    ).deleteFirst();
 
     const [, previous] = existing.documentSubmissionVersions;
 
     if (previous !== undefined) {
-      await tx.orm.public.DocumentSubmissionVersion.where((x) => x.id.eq(previous.id)).updateFirst({ isCurrent: true });
+      await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+        x.id.eq(previous.id)
+      ).updateFirst({ isCurrent: true });
     }
 
-    await tx.orm.public.DocumentSubmission.where((x) => x.id.eq(existing.id)).updateFirst({ updatedAt: input.now });
+    await tx.orm.public.DocumentSubmission.where((x) =>
+      x.id.eq(existing.id)
+    ).updateFirst({ updatedAt: input.now });
 
     const auditEvents: AuditInput[] = [
       {
@@ -1239,7 +1446,11 @@ const discardUploadTx = async (
 ) => {
   const actorId = requireActorId(input.actorId);
 
-  const fileRow = await tx.orm.public.File.where((x) => x.slug.eq(input.fileSlug)).select('id', 'uploadedById').first();
+  const fileRow = await tx.orm.public.File.where((x) =>
+    x.slug.eq(input.fileSlug)
+  )
+    .select("id", "uploadedById")
+    .first();
 
   if (fileRow === null) {
     return { removed: false };
@@ -1251,16 +1462,42 @@ const discardUploadTx = async (
     throw requirementsForbiddenError("discard_file_not_owned");
   }
 
-  const deleted = await tx.orm.public.File.where((x) => and(x.id.eq(file.id), x.accountCorrectionRequests.none((r) => true), x.announcementFiles.none((r) => true), x.applications.none((r) => true), x.companies.none((r) => true), x.companyChangeRequests.none((r) => true), x.companyDocuments.none((r) => true), x.documentSubmissionVersions.none((r) => true), x.employerClaims.none((r) => true), x.externalPlacementRequests.none((r) => true), x.requirementTemplates.none((r) => true), x.studentProfiles.none((r) => true), x.threadMessageFiles.none((r) => true), x.timeRecords.none((r) => true), x.weeklyReports.none((r) => true))).deleteAndCount();
+  const deleted = await tx.orm.public.File.where((x) =>
+    and(
+      x.id.eq(file.id),
+      x.accountCorrectionRequests.none(),
+      x.announcementFiles.none(),
+      x.applications.none(),
+      x.companies.none(),
+      x.companyChangeRequests.none(),
+      x.companyDocuments.none(),
+      x.documentSubmissionVersions.none(),
+      x.employerClaims.none(),
+      x.externalPlacementRequests.none(),
+      x.requirementTemplates.none(),
+      x.studentProfiles.none(),
+      x.threadMessageFiles.none(),
+      x.timeRecords.none(),
+      x.weeklyReports.none()
+    )
+  ).deleteAndCount();
 
-  return { removed: deleted.count === 1 };
+  return { removed: deleted === 1 };
 };
 
 const findRequirementTemplateFile = async (
   db: DatabaseClient,
   input: { requirementSlug: string; versionNo: number }
 ) => {
-  const requirementRow = await db.orm.public.Requirement.where((x) => and(x.isCurrent.eq(true), x.slug.eq(input.requirementSlug), x.status.eq("active"))).select('id', 'name', 'slug').first();
+  const requirementRow = await db.orm.public.Requirement.where((x) =>
+    and(
+      x.isCurrent.eq(true),
+      x.slug.eq(input.requirementSlug),
+      x.status.eq("active")
+    )
+  )
+    .select("id", "name", "slug")
+    .first();
 
   if (requirementRow === null) {
     return null;
@@ -1268,7 +1505,14 @@ const findRequirementTemplateFile = async (
 
   const requirement = decode(templateRequirementRowSchema, requirementRow);
 
-  const templateRow = await db.orm.public.RequirementTemplate.where((x) => and(x.requirementId.eq(requirement.id), x.versionNo.eq(input.versionNo))).select('versionNo').include('file', (r) => r.select('originalFilename', 'scanStatus', 'storageKey')).first();
+  const templateRow = await db.orm.public.RequirementTemplate.where((x) =>
+    and(x.requirementId.eq(requirement.id), x.versionNo.eq(input.versionNo))
+  )
+    .select("versionNo")
+    .include("file", (r) =>
+      r.select("originalFilename", "scanStatus", "storageKey")
+    )
+    .first();
 
   if (templateRow === null) {
     return null;
@@ -1290,7 +1534,19 @@ const readUploadFile = async (
   db: DatabaseClient,
   input: { fileSlug: string }
 ) => {
-  const fileRow = await db.orm.public.File.where((x) => x.slug.eq(input.fileSlug)).select('id', 'mimeType', 'originalFilename', 'scanStatus', 'sizeBytes', 'slug', 'uploadedById').first();
+  const fileRow = await db.orm.public.File.where((x) =>
+    x.slug.eq(input.fileSlug)
+  )
+    .select(
+      "id",
+      "mimeType",
+      "originalFilename",
+      "scanStatus",
+      "sizeBytes",
+      "slug",
+      "uploadedById"
+    )
+    .first();
 
   if (fileRow === null) {
     return null;
@@ -1319,10 +1575,20 @@ const requireBigInt = (value: string) => {
   return parsed;
 };
 
-const folderFileSelect = (q: Database["orm"]["public"]["File"]) => q.select('id', 'originalFilename', 'scanStatus', 'sizeBytes', 'slug', 'uploadedById');
+const folderFileSelect = (q: Database["orm"]["public"]["File"]) =>
+  q.select(
+    "id",
+    "originalFilename",
+    "scanStatus",
+    "sizeBytes",
+    "slug",
+    "uploadedById"
+  );
 
 const resolveFolderFile = async (client: TransactionClient, slug: string) => {
-  const file = await client.orm.public.File.where((x) => x.slug.eq(slug)).with(folderFileSelect).first();
+  const file = await client.orm.public.File.where((x) => x.slug.eq(slug))
+    .with(folderFileSelect)
+    .first();
 
   if (file === null) {
     throw requirementsValidationError("folder_file_choose_again");
@@ -1348,16 +1614,29 @@ const requireOwnedCleanFile = async (
   return file;
 };
 
-const folderPlacementSelect = (q: Database["orm"]["public"]["Placement"]) => q.select('id', 'programId', 'sectionId', 'slug').include('enrollment', (r) => r.select('termId'));
+const folderPlacementSelect = (q: Database["orm"]["public"]["Placement"]) =>
+  q
+    .select("id", "programId", "sectionId", "slug")
+    .include("enrollment", (r) => r.select("termId"));
 
-const folderSubmissionSelect = (q: Database["orm"]["public"]["DocumentSubmission"]) => q.select('id', 'slug', 'status', 'submittedAt', 'updatedAt').include('documentSubmissionVersions', (r) => r.select('createdAt', 'id', 'submissionNotes', 'versionNo').include('file', (r) => r.select('originalFilename', 'sizeBytes', 'slug')).orderBy([(x) => x.versionNo.asc()]));
+const folderSubmissionSelect = (
+  q: Database["orm"]["public"]["DocumentSubmission"]
+) =>
+  q
+    .select("id", "slug", "status", "submittedAt", "updatedAt")
+    .include("documentSubmissionVersions", (r) =>
+      r
+        .select("createdAt", "id", "submissionNotes", "versionNo")
+        .include("file", (r) =>
+          r.select("originalFilename", "sizeBytes", "slug")
+        )
+        .orderBy([(x) => x.versionNo.asc()])
+    );
 
-type FolderSubmissionRecord = CollectionRowOf<
-  ReturnType<typeof folderSubmissionSelect>
->;
-
-type FolderVersionRecord =
-  FolderSubmissionRecord["documentSubmissionVersions"][number];
+interface FolderVersionRecord {
+  file: { originalFilename: string; sizeBytes: bigint; slug: string } | null;
+  submissionNotes: string | null;
+}
 
 const paramsOf = (notes: string | null) => new URLSearchParams(notes ?? "");
 
@@ -1383,7 +1662,7 @@ const evidenceOf: (versions: FolderVersionRecord[]) => FolderDraftFileRow[] = (
       kindOf(paramsOf(version.submissionNotes).get("kind")) ??
       clearanceEvidenceKinds[index];
 
-    if (kind === undefined) {
+    if (kind === undefined || version.file === null) {
       return [];
     }
 
@@ -1397,8 +1676,10 @@ const evidenceOf: (versions: FolderVersionRecord[]) => FolderDraftFileRow[] = (
     ];
   });
 
-const revisionGroupsOf = (versions: FolderVersionRecord[]) => {
-  const groups = new Map<number, FolderVersionRecord[]>();
+const revisionGroupsOf = <V extends { submissionNotes: string | null }>(
+  versions: readonly V[]
+) => {
+  const groups = new Map<number, V[]>();
 
   for (const version of versions) {
     const revision = revisionOfNotes(version.submissionNotes);
@@ -1458,9 +1739,16 @@ const appendVersions = async (
     uploadedById: bigint;
   }
 ) => {
-  const latest = await client.orm.public.DocumentSubmissionVersion.where((x) => x.submissionId.eq(input.submissionId)).select('versionNo').orderBy([(x) => x.versionNo.desc()]).first();
+  const latest = await client.orm.public.DocumentSubmissionVersion.where((x) =>
+    x.submissionId.eq(input.submissionId)
+  )
+    .select("versionNo")
+    .orderBy([(x) => x.versionNo.desc()])
+    .first();
 
-  await client.orm.public.DocumentSubmissionVersion.where((x) => x.submissionId.eq(input.submissionId)).updateAndCount({ isCurrent: false });
+  await client.orm.public.DocumentSubmissionVersion.where((x) =>
+    x.submissionId.eq(input.submissionId)
+  ).updateAndCount({ isCurrent: false });
 
   const baseVersion =
     latest === null ? 0 : decode(versionNoRowSchema, latest).versionNo;
@@ -1468,7 +1756,14 @@ const appendVersions = async (
   await Promise.all(
     input.files.map(
       async (file, index) =>
-        await client.orm.public.DocumentSubmissionVersion.create({ fileId: file.fileId, slug: randomUUID(), submissionId: input.submissionId, submissionNotes: notesFor({ ...input.notes, kind: file.kind }), uploadedById: input.uploadedById, versionNo: baseVersion + index + 1 })
+        await client.orm.public.DocumentSubmissionVersion.create({
+          fileId: file.fileId,
+          slug: randomUUID(),
+          submissionId: input.submissionId,
+          submissionNotes: notesFor({ ...input.notes, kind: file.kind }),
+          uploadedById: input.uploadedById,
+          versionNo: baseVersion + index + 1,
+        })
     )
   );
 };
@@ -1484,23 +1779,25 @@ const ensureRequirement = async (
     termId: bigint | null;
   }
 ) => {
-  const existing = await client.orm.public.Requirement.where((x) => x.slug.eq(input.slug)).select('id').first();
+  const existing = await client.orm.public.Requirement.where((x) =>
+    x.slug.eq(input.slug)
+  )
+    .select("id")
+    .first();
 
   if (existing !== null) {
     return decode(idRowSchema, existing);
   }
 
-  const created = await client.orm.public.Requirement
-    .select("id")
-    .create({
-      createdById: input.createdById,
-      name: input.name,
-      slug: input.slug,
-      stage: input.stage,
-      scopeProgramId: input.placement.programId,
-      scopeSectionId: input.placement.sectionId,
-      scopeTermId: input.termId,
-    });
+  const created = await client.orm.public.Requirement.select("id").create({
+    createdById: input.createdById,
+    name: input.name,
+    slug: input.slug,
+    stage: input.stage,
+    scopeProgramId: input.placement.programId,
+    scopeSectionId: input.placement.sectionId,
+    scopeTermId: input.termId,
+  });
 
   return decode(idRowSchema, created);
 };
@@ -1512,7 +1809,15 @@ const findFolderSubmissionFor = async (
   client: TransactionClient,
   input: { placementId: bigint; requirementSlug: string }
 ) => {
-  const record = await client.orm.public.DocumentSubmission.where((x) => and(x.placementId.eq(input.placementId), x.requirement.some((r) => r.slug.eq(input.requirementSlug)))).with(folderSubmissionSelect).orderBy([(x) => x.createdAt.desc()]).first();
+  const record = await client.orm.public.DocumentSubmission.where((x) =>
+    and(
+      x.placementId.eq(input.placementId),
+      x.requirement.some((r) => r.slug.eq(input.requirementSlug))
+    )
+  )
+    .with(folderSubmissionSelect)
+    .orderBy([(x) => x.createdAt.desc()])
+    .first();
 
   return record === null ? null : decode(folderSubmissionRowSchema, record);
 };
@@ -1521,7 +1826,11 @@ const readFolderSubmission = async (
   client: TransactionClient,
   slug: string
 ) => {
-  const record = await client.orm.public.DocumentSubmission.where((x) => x.slug.eq(slug)).with(folderSubmissionSelect).first();
+  const record = await client.orm.public.DocumentSubmission.where((x) =>
+    x.slug.eq(slug)
+  )
+    .with(folderSubmissionSelect)
+    .first();
 
   if (record === null) {
     throw requirementsNotFoundError("submission");
@@ -1534,7 +1843,12 @@ const folderDraftsFor = async (
   client: TransactionClient,
   studentId: bigint
 ) => {
-  const placementRow = await client.orm.public.Placement.where((x) => and(x.status.in([...ongoingStatuses]), x.studentId.eq(studentId))).with(folderPlacementSelect).orderBy([(x) => x.confirmedAt.desc()]).first();
+  const placementRow = await client.orm.public.Placement.where((x) =>
+    and(x.status.in([...ongoingStatuses]), x.studentId.eq(studentId))
+  )
+    .with(folderPlacementSelect)
+    .orderBy([(x) => x.confirmedAt.desc()])
+    .first();
 
   if (placementRow === null) {
     return null;
@@ -1550,5 +1864,981 @@ const folderDraftsFor = async (
   return { placement, submission };
 };
 
-const draftRowOf = (recordInput: FolderSubmissionRecord) =>
+const draftRowOf = (recordInput: unknown) =>
   Result.map(
+    decodeRowResult(folderSubmissionRowSchema, recordInput),
+    (record) => {
+      const groups = revisionGroupsOf(record.documentSubmissionVersions);
+      const latest = groups.at(-1);
+      const [first] = latest?.group ?? [];
+      const params = paramsOf(first?.submissionNotes ?? null);
+      const routeValue = params.get("route");
+
+      const row: FolderDraftRow = {
+        files: latest === undefined ? [] : evidenceOf(latest.group),
+        outsideCompanyAddress: params.get("outsideAddress"),
+        outsideCompanyName: params.get("outsideName"),
+        route:
+          routeValue === "portal" || routeValue === "outside"
+            ? routeValue
+            : null,
+        savedAt: record.updatedAt.toISOString(),
+      };
+
+      return row;
+    }
+  );
+
+const isEmptyDraft = (row: FolderDraftRow) =>
+  row.route === null &&
+  row.outsideCompanyName === null &&
+  row.outsideCompanyAddress === null &&
+  row.files.length === 0;
+
+type FolderDraftSaveInput = Parameters<
+  RequirementsRepositoryContract["saveFolderDraft"]
+>[0];
+
+const saveFolderDraftTx = async (
+  tx: TransactionClient,
+  input: FolderDraftSaveInput
+) => {
+  const studentId = requireBigInt(input.actorId);
+
+  const slots = [
+    {
+      fileKey: "companyAcceptance" as const,
+      kind: "company_acceptance" as const,
+    },
+    {
+      fileKey: "memorandum" as const,
+      kind: "memorandum_of_agreement" as const,
+    },
+    {
+      fileKey: "statementOfCoResponsibility" as const,
+      kind: "statement_of_co_responsibility" as const,
+    },
+  ];
+
+  const files = await Promise.all(
+    slots.flatMap((slot) => {
+      const slug = input.files[slot.fileKey];
+
+      if (slug === null) {
+        return [];
+      }
+
+      return [
+        requireOwnedCleanFile(tx, { slug, uploaderId: studentId }).then(
+          (file) => ({ file, kind: slot.kind })
+        ),
+      ];
+    })
+  );
+
+  const found = await folderDraftsFor(tx, studentId);
+
+  if (found === null) {
+    throw requirementsConflictError("folder_placement_missing");
+  }
+
+  const requirement = await ensureRequirement(tx, {
+    createdById: studentId,
+    name: "Clearance folder",
+    placement: found.placement,
+    slug: clearanceRequirementSlug(found.placement.slug),
+    stage: "pre_deployment",
+    termId: found.placement.enrollment?.termId ?? null,
+  });
+
+  let { submission } = found;
+
+  if (
+    submission !== null &&
+    (submission.status === "approved" ||
+      submission.status === "submitted" ||
+      submission.status === "under_review")
+  ) {
+    throw requirementsConflictError("folder_awaiting_check");
+  }
+
+  submission ??= decode(
+    folderSubmissionRowSchema,
+    await tx.orm.public.DocumentSubmission.with(folderSubmissionSelect).create({
+      placementId: found.placement.id,
+      requirementId: requirement.id,
+      slug: randomUUID(),
+      status: "pending_submission",
+      studentId,
+    })
+  );
+
+  const groups = revisionGroupsOf(submission.documentSubmissionVersions);
+
+  const maxRevision = groups.at(-1)?.revision ?? 0;
+
+  const isDraftOnly = submission.status === "pending_submission";
+  const revision = isDraftOnly ? Math.max(1, maxRevision) : maxRevision + 1;
+
+  if (isDraftOnly) {
+    const staleIds = submission.documentSubmissionVersions
+      .filter(
+        (version) => revisionOfNotes(version.submissionNotes) === revision
+      )
+      .map((version) => version.id);
+
+    if (staleIds.length > 0) {
+      await tx.orm.public.DocumentSubmissionVersion.where((x) =>
+        x.id.in(staleIds)
+      ).deleteAndCount();
+    }
+  }
+
+  await appendVersions(tx, {
+    files: files.map((row) => ({ fileId: row.file.id, kind: row.kind })),
+    notes: {
+      outsideCompanyAddress: input.outsideCompanyAddress,
+      outsideCompanyName: input.outsideCompanyName,
+      revision,
+      route: input.route,
+    },
+    submissionId: submission.id,
+    uploadedById: studentId,
+  });
+
+  return Result.getOrThrow(
+    draftRowOf(await readFolderSubmission(tx, submission.slug))
+  );
+};
+
+const clearanceDecisionForStatus = (status: string) => {
+  if (status === "approved") {
+    return "cleared";
+  }
+
+  if (status === "needs_revision" || status === "rejected") {
+    return "returned";
+  }
+
+  if (status === "submitted" || status === "under_review") {
+    return "in_review";
+  }
+
+  return null;
+};
+
+const readFolderClearanceStateFor = async (
+  db: DatabaseClient,
+  input: { actor: Actor }
+) => {
+  const actorId = toBigIntId(input.actor.userId);
+
+  type PlacementPredicate = (
+    x: ModelAccessor<Contract, "Placement", "public">
+  ) => Condition<Contract>;
+
+  let placementPredicate: PlacementPredicate | null = null;
+
+  if (input.actor.role === "adviser" && actorId !== null) {
+    const assignments = await db.orm.public.AdviserAssignment.where((x) =>
+      and(x.adviserId.eq(actorId), x.revokedAt.eq(null), x.status.eq("active"))
+    )
+      .select("programId", "sectionId", "termId")
+      .all();
+
+    if (assignments.length === 0) {
+      return null;
+    }
+
+    const scopeFilters: PlacementPredicate[] = assignments.flatMap(
+      (assignment) => {
+        const filters: PlacementPredicate[] = [];
+
+        if (assignment.sectionId !== null) {
+          filters.push((x) => x.sectionId.eq(assignment.sectionId));
+        }
+
+        if (assignment.programId !== null) {
+          const { programId } = assignment;
+
+          filters.push((x) =>
+            and(
+              x.programId.eq(programId),
+              or(
+                x.enrollment.some((e) => e.termId.eq(assignment.termId)),
+                and(
+                  x.enrollmentId.eq(null),
+                  x.section.some((s) => s.termId.eq(assignment.termId))
+                )
+              )
+            )
+          );
+        }
+
+        return filters;
+      }
+    );
+
+    if (scopeFilters.length === 0) {
+      return null;
+    }
+
+    placementPredicate = (x) =>
+      and(
+        x.adviserId.eq(actorId),
+        or(...scopeFilters.map((filter) => filter(x)))
+      );
+  } else if (input.actor.role === "student" && actorId !== null) {
+    placementPredicate = (x) => x.studentId.eq(actorId);
+  }
+
+  const recordRow = await db.orm.public.DocumentSubmission.where((x) =>
+    and(
+      x.requirement.some((r) => r.slug.like("clearance-folder%")),
+      ...(placementPredicate === null
+        ? []
+        : [x.placement.some(placementPredicate)])
+    )
+  )
+    .with(folderSubmissionSelect)
+    .orderBy([(x) => x.createdAt.desc()])
+    .first();
+
+  if (recordRow === null) {
+    return null;
+  }
+
+  const record = decode(folderSubmissionRowSchema, recordRow);
+
+  const groups = revisionGroupsOf(record.documentSubmissionVersions);
+  const latest = groups.at(-1);
+  const status = record.status === "approved" ? "cleared" : "pending";
+
+  const state: FolderClearanceState = {
+    latestDecision: clearanceDecisionForStatus(record.status),
+    status,
+    submittedAt:
+      record.submittedAt?.toISOString() ??
+      latest?.group[0]?.createdAt.toISOString() ??
+      null,
+  };
+
+  return state;
+};
+
+const updateRequirementModeTx = async (
+  tx: TransactionClient,
+  input: UpdateRequirementModeInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const requirement = await tx.orm.public.Requirement.where((x) =>
+    and(
+      x.isCurrent.eq(true),
+      x.slug.eq(input.requirementSlug),
+      x.status.eq("active")
+    )
+  )
+    .select(
+      "id",
+      "scopeProgramId",
+      "scopeSectionId",
+      "scopeTermId",
+      "scopeYearLevel",
+      "submissionMode"
+    )
+    .first();
+
+  if (requirement === null || requirement.scopeProgramId === null) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  const assignmentRows = await tx.orm.public.AdviserAssignment.where((x) =>
+    and(x.adviserId.eq(actorId), x.revokedAt.eq(null), x.status.eq("active"))
+  )
+    .select("programId", "sectionId", "termId", "yearLevel")
+    .include("section", (r) => r.select("programId"))
+    .all();
+
+  const assignments = assignmentRows.map((row) =>
+    decode(requirementAdviserScopeSchema, row)
+  );
+
+  const requirementProgramId = requirement.scopeProgramId;
+
+  const allowed = assignments.some((assignment) => {
+    const programId =
+      assignment.programId ?? assignment.section?.programId ?? null;
+
+    if (programId !== requirementProgramId) {
+      return false;
+    }
+
+    if (
+      requirement.scopeTermId !== null &&
+      assignment.termId !== requirement.scopeTermId
+    ) {
+      return false;
+    }
+
+    if (
+      requirement.scopeSectionId !== null &&
+      assignment.sectionId !== null &&
+      assignment.sectionId !== requirement.scopeSectionId
+    ) {
+      return false;
+    }
+
+    return !(
+      requirement.scopeYearLevel !== null &&
+      assignment.yearLevel !== null &&
+      assignment.yearLevel !== requirement.scopeYearLevel
+    );
+  });
+
+  if (!allowed) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  await tx.orm.public.Requirement.where({ id: requirement.id }).updateFirst({
+    updatedById: actorId,
+    submissionMode: input.mode,
+  });
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.mode_update",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: input.mode,
+          previousMode: requirement.submissionMode,
+          requirementSlug: input.requirementSlug,
+        },
+        outcome: "done",
+        targetId: input.requirementSlug,
+        targetType: "requirement",
+      },
+    ],
+    mode: input.mode,
+    requirementSlug: input.requirementSlug,
+  } satisfies UpdateRequirementModeResult;
+};
+
+const adviserPlacementRequirementFor = async (
+  tx: TransactionClient,
+  input: {
+    actorId: bigint;
+    placementSlug: string;
+    requirementSlug: string;
+  }
+) => {
+  const placement = await tx.orm.public.Placement.where((x) =>
+    x.slug.eq(input.placementSlug)
+  )
+    .select("adviserId", "id", "programId", "sectionId", "slug", "studentId")
+    .include("enrollment", (r) => r.select("termId"))
+    .include("section", (r) => r.select("termId"))
+    .include("student", (r) => r.select("email", "id"))
+    .first();
+
+  if (
+    placement === null ||
+    placement.adviserId !== input.actorId ||
+    placement.student === null
+  ) {
+    throw requirementsNotFoundError("placement");
+  }
+
+  const scoped = await hasActiveAdviserPlacementScope(tx, {
+    actorId: input.actorId,
+    programId: placement.programId,
+    sectionId: placement.sectionId,
+    termId: placementTermIdOf(placement),
+  });
+
+  if (!scoped) {
+    throw requirementsNotFoundError("placement");
+  }
+
+  const requirement = await tx.orm.public.Requirement.where((x) =>
+    and(
+      x.isCurrent.eq(true),
+      x.slug.eq(input.requirementSlug),
+      x.status.eq("active")
+    )
+  )
+    .select("id", "name", "slug", "submissionMode")
+    .first();
+
+  if (requirement === null) {
+    throw requirementsNotFoundError("requirement");
+  }
+
+  return {
+    placement: { ...placement, student: placement.student },
+    requirement,
+  };
+};
+
+const physicalReceiptStatus = (
+  mode: string,
+  digitalApproved: boolean,
+  existingStatus: DocumentSubmissionStatus | undefined
+) => {
+  if (mode === "physical" || mode === "either") {
+    return "approved";
+  }
+
+  if (mode === "both" && digitalApproved) {
+    return "approved";
+  }
+
+  return existingStatus ?? "pending_submission";
+};
+
+const recordPhysicalReceiptTx = async (
+  tx: TransactionClient,
+  input: RecordPhysicalReceiptInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const { placement, requirement } = await adviserPlacementRequirementFor(tx, {
+    actorId,
+    placementSlug: input.placementSlug,
+    requirementSlug: input.requirementSlug,
+  });
+
+  if (requirement.submissionMode === "digital") {
+    throw requirementsConflictError("requirement_locked");
+  }
+
+  const existing = await tx.orm.public.DocumentSubmission.where((x) =>
+    and(
+      x.placementId.eq(placement.id),
+      x.requirementId.eq(requirement.id),
+      x.studentId.eq(placement.studentId)
+    )
+  )
+    .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+    .select(
+      "approvedVersionId",
+      "id",
+      "physicalReceivedAt",
+      "requirementTemplateId",
+      "status"
+    )
+    .include("requirementTemplate", (r) => r.select("id", "versionNo"))
+    .first();
+
+  const digitalApproved =
+    existing?.approvedVersionId !== null &&
+    existing?.approvedVersionId !== undefined;
+
+  const mode = requirement.submissionMode;
+
+  const finalStatus = physicalReceiptStatus(
+    mode,
+    digitalApproved,
+    existing?.status
+  );
+
+  const { now } = input;
+
+  const pinnedTemplate = await pinnedTemplateFor(tx, {
+    existing,
+    requirementId: requirement.id,
+  });
+
+  const pinnedTemplateId = pinnedTemplate?.id ?? null;
+
+  const pinnedTemplateVersion = pinnedTemplate?.versionNo ?? null;
+
+  const baseCreateData = {
+    physicalReceivedAt: now,
+    physicalReceivedById: actorId,
+    physicalReceivedNote: input.note,
+    placementId: placement.id,
+    requirementId: requirement.id,
+    requirementTemplateId: pinnedTemplateId,
+    slug: randomUUID(),
+    status: finalStatus,
+    studentId: placement.studentId,
+    updatedAt: now,
+  };
+
+  const createData =
+    finalStatus === "approved"
+      ? { ...baseCreateData, reviewedAt: now, reviewedById: actorId }
+      : baseCreateData;
+
+  const baseUpdateData = {
+    physicalReceivedAt: now,
+    physicalReceivedById: actorId,
+    physicalReceivedNote: input.note,
+    requirementTemplateId: pinnedTemplateId,
+    status: finalStatus,
+    updatedAt: now,
+  };
+
+  const updateData =
+    finalStatus === "approved"
+      ? {
+          ...baseUpdateData,
+          reviewFeedback: null,
+          reviewedAt: now,
+          reviewedById: actorId,
+        }
+      : baseUpdateData;
+
+  const saved =
+    existing === null
+      ? await tx.orm.public.DocumentSubmission.select(
+          "physicalReceivedAt",
+          "slug",
+          "status"
+        ).create(createData)
+      : await tx.orm.public.DocumentSubmission.where({ id: existing.id })
+          .select("physicalReceivedAt", "slug", "status")
+          .updateFirst(updateData);
+
+  if (saved === null || saved.physicalReceivedAt === null) {
+    throw requirementsDatabaseError(
+      "submit_requirement",
+      new Error("missing physical receipt timestamp")
+    );
+  }
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.physical_receipt",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode,
+          note: input.note,
+          previousStatus: existing?.status ?? null,
+          requirementSlug: requirement.slug,
+          requirementTemplateId: pinnedTemplateId?.toString() ?? null,
+          status: saved.status,
+          templateVersionNo: pinnedTemplateVersion,
+        },
+        outcome: "done",
+        targetId: saved.slug,
+        targetType: "document_submission",
+      },
+    ],
+    physicalReceivedAt: saved.physicalReceivedAt.toISOString(),
+    placementSlug: placement.slug,
+    requirementName: requirement.name,
+    status: saved.status,
+    studentEmail: placement.student.email,
+    studentId: String(placement.studentId),
+    submissionSlug: saved.slug,
+  } satisfies RecordPhysicalReceiptResult;
+};
+
+const reviewRequirementTx = async (
+  tx: TransactionClient,
+  input: ReviewRequirementInput
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const { placement, requirement } = await adviserPlacementRequirementFor(tx, {
+    actorId,
+    placementSlug: input.placementSlug,
+    requirementSlug: input.requirementSlug,
+  });
+
+  const existing = await tx.orm.public.DocumentSubmission.where((x) =>
+    and(
+      x.placementId.eq(placement.id),
+      x.requirementId.eq(requirement.id),
+      x.studentId.eq(placement.studentId)
+    )
+  )
+    .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+    .select(
+      "approvedVersionId",
+      "id",
+      "physicalReceivedAt",
+      "reviewFeedback",
+      "status"
+    )
+    .first();
+
+  if (existing === null) {
+    throw requirementsConflictError("no_draft");
+  }
+
+  if (existing.status !== "submitted" && existing.status !== "under_review") {
+    throw requirementsConflictError("submit_not_allowed_status");
+  }
+
+  if (input.decision === "return") {
+    const updated = await tx.orm.public.DocumentSubmission.where({
+      id: existing.id,
+    })
+      .select("slug", "status")
+      .updateFirst({
+        reviewFeedback: input.reason.trim(),
+        reviewedAt: input.now,
+        reviewedById: actorId,
+        status: "needs_revision",
+        updatedAt: input.now,
+      });
+
+    if (updated === null) {
+      throw requirementsDatabaseError(
+        "review_requirement",
+        new Error("submission missing")
+      );
+    }
+
+    return {
+      auditEvents: [
+        {
+          action: "requirement.return",
+          actorId: input.actorId,
+          actorRole: input.actorRole,
+          metadata: {
+            previousFeedback: existing.reviewFeedback,
+            previousStatus: existing.status,
+            requirementSlug: requirement.slug,
+          },
+          outcome: "done",
+          reason: input.reason.trim(),
+          targetId: updated.slug,
+          targetType: "document_submission",
+        },
+      ],
+      placementSlug: placement.slug,
+      requirementName: requirement.name,
+      status: updated.status,
+      studentEmail: placement.student.email,
+      studentId: String(placement.studentId),
+      submissionSlug: updated.slug,
+    } satisfies ReviewRequirementResult;
+  }
+
+  if (requirement.submissionMode === "physical") {
+    throw requirementsConflictError("requirement_locked");
+  }
+
+  const latestVersion = await tx.orm.public.DocumentSubmissionVersion.where(
+    (x) => x.submissionId.eq(existing.id)
+  )
+    .orderBy([(x) => x.versionNo.desc()])
+    .select("createdAt", "id", "versionNo")
+    .first();
+
+  if (latestVersion === null) {
+    throw requirementsValidationError("draft_file_required");
+  }
+
+  const physicalReceived = existing.physicalReceivedAt !== null;
+
+  const satisfied = requirement.submissionMode !== "both" || physicalReceived;
+
+  const nextStatus = satisfied ? "approved" : "under_review";
+
+  const updated = await tx.orm.public.DocumentSubmission.where({
+    id: existing.id,
+  })
+    .select("slug", "status")
+    .updateFirst({
+      approvedVersionId: latestVersion.id,
+      reviewFeedback: null,
+      reviewedAt: input.now,
+      reviewedById: actorId,
+      status: nextStatus,
+      updatedAt: input.now,
+    });
+
+  if (updated === null) {
+    throw requirementsDatabaseError(
+      "review_requirement",
+      new Error("submission missing")
+    );
+  }
+
+  return {
+    auditEvents: [
+      {
+        action: "requirement.approve",
+        actorId: input.actorId,
+        actorRole: input.actorRole,
+        metadata: {
+          mode: requirement.submissionMode,
+          physicalReceived,
+          previousStatus: existing.status,
+          requirementSlug: requirement.slug,
+          versionNo: latestVersion.versionNo,
+        },
+        outcome: "done",
+        targetId: updated.slug,
+        targetType: "document_submission",
+      },
+    ],
+    placementSlug: placement.slug,
+    requirementName: requirement.name,
+    status: updated.status,
+    studentEmail: placement.student.email,
+    studentId: String(placement.studentId),
+    submissionSlug: updated.slug,
+  } satisfies ReviewRequirementResult;
+};
+
+const readAdviserRequirementsFor = async (
+  db: DatabaseClient,
+  input: { actorId: string; placementSlug: string }
+) => {
+  const actorId = requireActorId(input.actorId);
+
+  const placement = await db.orm.public.Placement.where((x) =>
+    x.slug.eq(input.placementSlug)
+  )
+    .select("adviserId", "programId", "sectionId", "slug", "status")
+    .include("company", (r) => r.select("registeredName"))
+    .include("enrollment", (r) => r.select("termId"))
+    .include("section", (r) => r.select("termId"))
+    .include("student", (r) => r.select("id", "name"))
+    .first();
+
+  if (
+    placement === null ||
+    placement.adviserId !== actorId ||
+    placement.student === null ||
+    placement.company === null
+  ) {
+    return null;
+  }
+
+  const scoped = await hasActiveAdviserPlacementScope(db, {
+    actorId,
+    programId: placement.programId,
+    sectionId: placement.sectionId,
+    termId: placementTermIdOf(placement),
+  });
+
+  if (!scoped) {
+    return null;
+  }
+
+  const facts = await readStudentRequirements(db, {
+    userId: String(placement.student.id),
+  });
+
+  return {
+    facts,
+    placement: {
+      companyName: placement.company.registeredName,
+      placementSlug: placement.slug,
+      status: placement.status,
+      studentName: placement.student.name,
+    },
+  };
+};
+
+const runWithClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
+
+const createRequirementsRepositoryFor = (db: DatabaseClient) =>
+  ({
+    deleteFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "delete_folder_draft"),
+        try: async () => {
+          const studentId = requireBigInt(input.actorId);
+
+          const found = await folderDraftsFor(db, studentId);
+
+          if (found === null || found.submission === null) {
+            return { removed: false };
+          }
+
+          if (found.submission.status !== "pending_submission") {
+            return { removed: false };
+          }
+
+          await db.orm.public.DocumentSubmission.where({
+            id: found.submission.id,
+          }).deleteFirst();
+
+          return { removed: true };
+        },
+      }),
+    discardUpload: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "discard_upload"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await discardUploadTx(tx, input)
+          ),
+      }),
+    findRequirementTemplate: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_template"),
+        try: async () => await findRequirementTemplateFile(db, input),
+      }),
+    readAdviserRequirements: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_requirements"),
+        try: async () => await readAdviserRequirementsFor(db, input),
+      }),
+    readInitialRequirementsClearance: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_requirements"),
+        try: async () => await readInitialRequirementsClearanceFor(db, input),
+      }),
+    readFolderClearanceState: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_folder_clearance"),
+        try: async () => await readFolderClearanceStateFor(db, input),
+      }),
+    readFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_folder_draft"),
+        try: async () => {
+          const studentId = requireBigInt(input.actorId);
+
+          const found = await folderDraftsFor(db, studentId);
+
+          if (found === null || found.submission === null) {
+            return null;
+          }
+
+          if (found.submission.status === "approved") {
+            return null;
+          }
+
+          const row = Result.getOrThrow(draftRowOf(found.submission));
+
+          return isEmptyDraft(row) ? null : row;
+        },
+      }),
+    readStudentRequirements: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_requirements"),
+        try: async () => await readStudentRequirements(db, input),
+      }),
+    recordPhysicalReceipt: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "review_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await recordPhysicalReceiptTx(tx, input)
+          ),
+      }),
+    reviewRequirement: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "review_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await reviewRequirementTx(tx, input)
+          ),
+      }),
+    readUploadFile: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "read_upload_file"),
+        try: async () => await readUploadFile(db, input),
+      }),
+    removeDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "remove_draft"),
+        try: async () =>
+          await runWithClient(db, async (tx) => await removeDraftTx(tx, input)),
+      }),
+    saveDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(db, async (tx) => await saveDraftTx(tx, input)),
+      }),
+    saveFolderDraft: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await saveFolderDraftTx(tx, input)
+          ),
+      }),
+    submitFolder: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "submit_folder"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await submitFolderTx(tx, input)
+          ),
+      }),
+    submitRequirement: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "submit_requirement"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await submitRequirementTx(tx, input)
+          ),
+      }),
+    updateRequirementMode: (input) =>
+      Effect.tryPromise({
+        catch: (cause) => asRequirementsError(cause, "save_draft"),
+        try: async () =>
+          await runWithClient(
+            db,
+            async (tx) => await updateRequirementModeTx(tx, input)
+          ),
+      }),
+  }) satisfies RequirementsRepositoryContract;
+
+const runOnRepository = <A, E>(
+  use: (repository: RequirementsRepositoryContract) => Effect.Effect<A, E>
+) => withActiveDatabase((db) => use(createRequirementsRepositoryFor(db)));
+
+export const createPrismaRequirementsRepository = () => {
+  const repository: RequirementsRepositoryContract = {
+    deleteFolderDraft: (input) =>
+      runOnRepository((repo) => repo.deleteFolderDraft(input)),
+    discardUpload: (input) =>
+      runOnRepository((repo) => repo.discardUpload(input)),
+    findRequirementTemplate: (input) =>
+      runOnRepository((repo) => repo.findRequirementTemplate(input)),
+    readAdviserRequirements: (input) =>
+      runOnRepository((repo) => repo.readAdviserRequirements(input)),
+    readInitialRequirementsClearance: (input) =>
+      runOnRepository((repo) => repo.readInitialRequirementsClearance(input)),
+    readFolderClearanceState: (input) =>
+      runOnRepository((repo) => repo.readFolderClearanceState(input)),
+    readFolderDraft: (input) =>
+      runOnRepository((repo) => repo.readFolderDraft(input)),
+    readStudentRequirements: (input) =>
+      runOnRepository((repo) => repo.readStudentRequirements(input)),
+    readUploadFile: (input) =>
+      runOnRepository((repo) => repo.readUploadFile(input)),
+    recordPhysicalReceipt: (input) =>
+      runOnRepository((repo) => repo.recordPhysicalReceipt(input)),
+    reviewRequirement: (input) =>
+      runOnRepository((repo) => repo.reviewRequirement(input)),
+    removeDraft: (input) => runOnRepository((repo) => repo.removeDraft(input)),
+    saveDraft: (input) => runOnRepository((repo) => repo.saveDraft(input)),
+    saveFolderDraft: (input) =>
+      runOnRepository((repo) => repo.saveFolderDraft(input)),
+    submitFolder: (input) =>
+      runOnRepository((repo) => repo.submitFolder(input)),
+    submitRequirement: (input) =>
+      runOnRepository((repo) => repo.submitRequirement(input)),
+    updateRequirementMode: (input) =>
+      runOnRepository((repo) => repo.updateRequirementMode(input)),
+  };
+
+  return repository;
+};

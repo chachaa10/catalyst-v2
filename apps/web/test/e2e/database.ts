@@ -42,11 +42,10 @@ const urlForDatabase = (name: string) => {
 
 const migrationFiles = () => {
   const dir = path.join(repositoryRoot, "packages/db/prisma/migrations8/app");
+
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) =>
-      path.join(dir, entry.name, "migration.ts")
-    )
+    .map((entry) => path.join(dir, entry.name, "migration.ts"))
     .toSorted();
 };
 
@@ -65,6 +64,7 @@ const migrationsHash = () => {
 
   return hash.digest("hex").slice(0, 8);
 };
+
 const templateName = () => `${e2eDatabaseName}_tpl_${migrationsHash()}`;
 
 const assertSafeIdentifier = (name: string) => {
@@ -89,9 +89,13 @@ const templateIsMigrated = (name: string) => {
       urlForDatabase(name),
       "SELECT core_hash FROM prisma.signatures WHERE space = 'app'"
     );
+
     const ref = JSON.parse(
       readFileSync(
-        path.join(repositoryRoot, "packages/db/prisma/migrations8/app/refs/db.json"),
+        path.join(
+          repositoryRoot,
+          "packages/db/prisma/migrations8/app/refs/db.json"
+        ),
         "utf-8"
       )
     ) as { hash: string };
@@ -126,7 +130,12 @@ const dropStaleTemplates = (base: string, keep: string) => {
 const migrate = (name: string) => {
   const url = guardE2eDatabase(urlForDatabase(name));
 
-  const dbEnv = { ...process.env, DATABASE_URL: url, DATABASE_URL_UNPOOLED: url };
+  const dbEnv = {
+    ...process.env,
+    DATABASE_URL: url,
+    DATABASE_URL_UNPOOLED: url,
+  };
+
   const cwd = path.join(repositoryRoot, "packages/db");
 
   execFileSync("bun", ["scripts/apply-pre-baseline.ts"], {

@@ -79,9 +79,9 @@ describe("Graduate access", () => {
       const closed = await run(deactivateExpiredGraduates(cutoff));
       const where = { id: enrollment.id };
 
-      await db.orm.public.Enrollment
-            .where(where)
-            .updateFirst({ status: "graduated" });
+      await db.orm.public.Enrollment.where(where).updateFirst({
+        status: "graduated",
+      });
 
       const missing = await run(missingGraduationDates(seed.actor));
       expect(missing.map((row) => row.slug)).toStrictEqual([enrollment.slug]);
@@ -140,6 +140,7 @@ describe("Graduate access", () => {
       const changed = await run(deactivateExpiredGraduates(cutoff));
       const repeated = await run(deactivateExpiredGraduates(cutoff));
       const after = await run(getActor({ userId: actor.userId }));
+
       const revoked = await db.orm.public.Session.where({ userId: student.id })
         .aggregate((a) => ({ total: a.count() }))
         .then((r) => r.total);

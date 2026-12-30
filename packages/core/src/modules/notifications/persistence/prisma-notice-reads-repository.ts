@@ -1,5 +1,5 @@
 import type { DatabaseClient } from "@catalyst-v2/db";
-import { optionalFilters } from "@prisma/orm-postgres/orm-client";
+import { optionalFilters } from "@catalyst-v2/db";
 import type { NoticeReadsRepositoryContract } from "@core/modules/notifications/application/ports/notice-reads-repository";
 import type { NotificationRow } from "@core/modules/notifications/domain/notification";
 import { selectNoticePage } from "@core/modules/notifications/domain/notification";
@@ -33,12 +33,8 @@ const decode = <A>(
 
 const failedCountImpl = (db: DatabaseClient) =>
   Effect.gen(function* failedCountEffect() {
-    const records = yield* dbCall(
-      "count_failed_notices",
-      async () =>
-        (await notificationQuery(db).limit(1000).all()).map(
-          toNotificationRecord
-        )
+    const records = yield* dbCall("count_failed_notices", async () =>
+      (await notificationQuery(db).limit(1000).all()).map(toNotificationRecord)
     );
 
     const jobs = yield* dbCall(
@@ -69,21 +65,20 @@ const listNotificationsImpl = (
 ) =>
   Effect.gen(function* listNotificationsEffect() {
     const unreadOnly = input.unreadOnly === true ? false : undefined;
+
     const recipientId =
-      input.userId !== null &&
-      input.userId !== undefined &&
-      input.userId !== ""
+      input.userId !== null && input.userId !== undefined && input.userId !== ""
         ? (toBigIntId(input.userId) ?? -1n)
         : undefined;
 
-    const records = yield* dbCall(
-      "read_notices",
-      async () =>
-        (await notificationQuery(db)
+    const records = yield* dbCall("read_notices", async () =>
+      (
+        await notificationQuery(db)
           .orderBy((notification) => notification.createdAt.desc())
           .limit(1000)
           .with(optionalFilters({ isRead: unreadOnly, recipientId }))
-          .all()).map(toNotificationRecord)
+          .all()
+      ).map(toNotificationRecord)
     );
 
     const jobs = yield* dbCall(

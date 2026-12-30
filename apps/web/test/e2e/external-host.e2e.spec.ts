@@ -183,7 +183,8 @@ test("Student proposes an external host and Auditor verifies the business only",
   const request = await db.orm.public.ExternalPlacementRequest.where({
     slug: requestSlug,
   })
-    .include("company", "placement")
+    .include("company")
+    .include("placement")
     .firstOrThrow();
 
   const representatives = await db.orm.public.CompanyRepresentative.where({
@@ -194,7 +195,7 @@ test("Student proposes an external host and Auditor verifies the business only",
 
   expect({
     companyReviewStatus: request.companyReviewStatus,
-    companyStatus: request.company.status,
+    companyStatus: request.company?.status,
     placement: request.placement,
     representatives,
     reviewedByAdviserId: request.reviewedByAdviserId,

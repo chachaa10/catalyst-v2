@@ -1,3 +1,5 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { and } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   DuplicateComparison,
@@ -19,8 +21,6 @@ import {
   splitDuplicateBranches,
 } from "@core/modules/verification/domain/duplicate-review";
 import type { Actor } from "@core/shared/actor";
-import type { DatabaseClient } from "@catalyst-v2/db";
-import { and } from "@prisma/orm-postgres/orm-client";
 
 interface MatchedCompany {
   readonly address: string;
@@ -76,8 +76,7 @@ const findMatchedCompanies = async (
 
   const ids = rows.map((row) => row.id);
 
-  const versions = await db.orm.public.RegistrationVersion
-    .select("companyId")
+  const versions = await db.orm.public.RegistrationVersion.select("companyId")
     .where((v) => v.companyId.in(ids))
     .distinct("companyId")
     .all();
@@ -92,8 +91,10 @@ const findMatchedCompanies = async (
     return [] satisfies MatchedCompany[];
   }
 
-  const branches = await db.orm.public.CompanyBranch
-    .select("address", "companyId")
+  const branches = await db.orm.public.CompanyBranch.select(
+    "address",
+    "companyId"
+  )
     .where((b) => b.companyId.in(eligible.map((row) => row.id)))
     .orderBy((b) => b.id.asc())
     .all();
@@ -221,8 +222,11 @@ const addReciprocalCandidates = async (
 
   const matchedIds = input.matched.map((item) => item.companyId);
 
-  const versions = await db.orm.public.RegistrationVersion
-    .select("companyId", "reference", "revision")
+  const versions = await db.orm.public.RegistrationVersion.select(
+    "companyId",
+    "reference",
+    "revision"
+  )
     .where((v) => v.companyId.in(matchedIds))
     .orderBy((v) => v.revision.desc())
     .all();
@@ -253,8 +257,9 @@ const addReciprocalCandidates = async (
     )
     .all();
 
-  const existingReviews = await db.orm.public.CompanyDuplicateReview
-    .where({ candidateCompanyId: input.actorCompanyId })
+  const existingReviews = await db.orm.public.CompanyDuplicateReview.where({
+    candidateCompanyId: input.actorCompanyId,
+  })
     .where((r) => r.reference.in(references))
     .all();
 
@@ -274,9 +279,9 @@ const addReciprocalCandidates = async (
   await Promise.all(
     reasonUpdates.map(
       async (update) =>
-        await db.orm.public.CompanyDuplicateReview
-          .where({ id: update.id })
-          .updateFirst({ reasons: update.reasons })
+        await db.orm.public.CompanyDuplicateReview.where({
+          id: update.id,
+        }).updateFirst({ reasons: update.reasons })
     )
   );
 
@@ -295,9 +300,9 @@ export const syncDuplicateCandidates = async (
     readonly reference: string;
   }
 ) => {
-  const existing = await db.orm.public.CompanyDuplicateReview
-    .where({ reference: input.reference })
-    .all();
+  const existing = await db.orm.public.CompanyDuplicateReview.where({
+    reference: input.reference,
+  }).all();
 
   const matchedIds = new Set(input.matched.map((item) => item.companyId));
 
@@ -336,9 +341,9 @@ export const syncDuplicateCandidates = async (
   await Promise.all(
     reasonUpdates.map(
       async (update) =>
-        await db.orm.public.CompanyDuplicateReview
-          .where({ id: update.id })
-          .updateFirst({ reasons: update.reasons })
+        await db.orm.public.CompanyDuplicateReview.where({
+          id: update.id,
+        }).updateFirst({ reasons: update.reasons })
     )
   );
 
@@ -352,9 +357,9 @@ export const syncDuplicateCandidates = async (
   );
 
   if (stale.length) {
-    await db.orm.public.CompanyDuplicateReview
-      .where((r) => r.id.in(stale.map((item) => item.id)))
-      .deleteAndCount();
+    await db.orm.public.CompanyDuplicateReview.where((r) =>
+      r.id.in(stale.map((item) => item.id))
+    ).deleteAndCount();
   }
 
   await addReciprocalCandidates(db, {
@@ -366,8 +371,7 @@ export const syncDuplicateCandidates = async (
 };
 
 const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
-  const versions = await db.orm.public.RegistrationVersion
-    .select("reference")
+  const versions = await db.orm.public.RegistrationVersion.select("reference")
     .where({ companyId })
     .distinct("reference")
     .all();
@@ -386,7 +390,8 @@ const readCompanyHistory = async (db: DatabaseClient, companyId: bigint) => {
     "submittedAt"
   )
     .include("events", (e) =>
-      e.select("action", "createdAt")
+      e
+        .select("action", "createdAt")
         .where((e) =>
           e.action.in([
             "submit",
@@ -467,8 +472,10 @@ export const readDuplicateComparison = async (
     readonly reference: string;
   }
 ) => {
-  const reviews = await db.orm.public.CompanyDuplicateReview
-    .where({ reference: input.reference, companyId: input.companyId })
+  const reviews = await db.orm.public.CompanyDuplicateReview.where({
+    reference: input.reference,
+    companyId: input.companyId,
+  })
     .orderBy((r) => r.id.asc())
     .all();
 
@@ -557,7 +564,10 @@ export const readDuplicateComparison = async (
             : (resolvedMap.get(review.resolvedById) ?? null),
         review: {
           ...review,
-          reasons: review.reasons?.filter((reason): reason is string => reason !== null) ?? [],
+          reasons:
+            review.reasons?.filter(
+              (reason): reason is string => reason !== null
+            ) ?? [],
         },
       })
     );
@@ -576,8 +586,10 @@ export const readDuplicateNames = async (
     return result;
   }
 
-  const reviews = await db.orm.public.CompanyDuplicateReview
-    .select("candidateCompanyId", "reference")
+  const reviews = await db.orm.public.CompanyDuplicateReview.select(
+    "candidateCompanyId",
+    "reference"
+  )
     .where((r) => r.reference.in([...references]))
     .orderBy((r) => r.id.asc())
     .all();
@@ -586,8 +598,7 @@ export const readDuplicateNames = async (
     return result;
   }
 
-  const companies = await db.orm.public.Company
-    .select("id", "registeredName")
+  const companies = await db.orm.public.Company.select("id", "registeredName")
     .where((c) =>
       c.id.in([...new Set(reviews.map((item) => item.candidateCompanyId))])
     )
@@ -627,8 +638,7 @@ const principal = async (db: DatabaseClient, actor: Actor) =>
     .first();
 
 const versionFor = async (db: DatabaseClient, reference: string) =>
-  await db.orm.public.RegistrationVersion
-    .where({ reference })
+  await db.orm.public.RegistrationVersion.where({ reference })
     .orderBy((v) => v.revision.desc())
     .first();
 
@@ -658,13 +668,12 @@ const owned = async (
     return null;
   }
 
-  const row = await db.orm.public.VerificationRequest
-    .where({
-      completedAt: null,
-      institutionId: user.institutionId,
-      ownerId: user.id,
-      reference,
-    })
+  const row = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+    institutionId: user.institutionId,
+    ownerId: user.id,
+    reference,
+  })
     .where((r) =>
       and(
         r.kind.in(["registration", "proposal"]),
@@ -708,9 +717,10 @@ const resolveDuplicateContext = async (
 
   const candidateCompanyId = BigInt(input.candidateCompanyId);
 
-  const duplicate = await db.orm.public.CompanyDuplicateReview
-    .where({ candidateCompanyId, reference: input.reference })
-    .first();
+  const duplicate = await db.orm.public.CompanyDuplicateReview.where({
+    candidateCompanyId,
+    reference: input.reference,
+  }).first();
 
   if (!duplicate || duplicate.companyId !== context.version.companyId) {
     return null;
@@ -798,14 +808,14 @@ export const resolveDuplicate = async (
   const reasonValue = reason.length > 0 ? reason : null;
   const actorId = BigInt(actor.userId);
 
-  await db.orm.public.CompanyDuplicateReview
-    .where({ id: duplicate.id })
-    .updateFirst({
-      reason: reasonValue,
-      resolvedAt: input.now,
-      resolvedById: actorId,
-      status: input.status,
-    });
+  await db.orm.public.CompanyDuplicateReview.where({
+    id: duplicate.id,
+  }).updateFirst({
+    reason: reasonValue,
+    resolvedAt: input.now,
+    resolvedById: actorId,
+    status: input.status,
+  });
 
   const notificationRecipient =
     input.status === "confirmed"
@@ -828,7 +838,10 @@ export const resolveDuplicate = async (
       outcome: "done",
       previousValues: {
         candidateCompanyId: String(candidateCompanyId),
-        reasons: duplicate.reasons?.filter((reason): reason is string => reason !== null) ?? [],
+        reasons:
+          duplicate.reasons?.filter(
+            (reason): reason is string => reason !== null
+          ) ?? [],
         status: duplicate.status,
       },
       reason: reasonValue,

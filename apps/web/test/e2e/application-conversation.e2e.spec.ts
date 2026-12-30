@@ -384,7 +384,7 @@ test("only the assigned Adviser can answer a student notice question", async ({
       scopeType: "program",
       slug: "question-notice",
       audienceResolved: true,
-      announcementReceipts: { create: { userId: student.id } },
+      announcementReceipts: (r) => r.create({ userId: student.id }),
       status: "published",
       title: "Logbook check",
     });

@@ -1,5 +1,6 @@
+import { and } from "@catalyst-v2/db";
+import type { Condition } from "@catalyst-v2/db";
 import type { Contract } from "@catalyst-v2/db/generated8";
-import { and, type Condition } from "@prisma/orm-postgres/orm-client";
 
 export const graduationCutoff = (now: Date) => {
   const local = new Date(now.getTime() + 8 * 60 * 60 * 1000);
@@ -25,5 +26,8 @@ export const expiredGraduation = (now: Date) => {
     graduationDate: { lte: (value: string) => Condition<Contract> };
     status: { eq: (value: "graduated") => Condition<Contract> };
   }) =>
-    and(enrollment.status.eq("graduated"), enrollment.graduationDate.lte(cutoff));
+    and(
+      enrollment.status.eq("graduated"),
+      enrollment.graduationDate.lte(cutoff)
+    );
 };

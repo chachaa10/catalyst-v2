@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { DatabaseClient } from "@catalyst-v2/db";
+import { and } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
@@ -22,8 +24,6 @@ import { toBigIntId } from "@core/shared/keys";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@catalyst-v2/db";
-import { and } from "@prisma/orm-postgres/orm-client";
 import { Effect, Result } from "effect";
 
 import {
@@ -83,10 +83,9 @@ const createJobFor = (
   notification: Pick<NotificationRecord, "id" | "slug">,
   input: { template: string; variables: Record<string, string> }
 ) =>
-  dbCall(
-    "create_notice",
-    async () =>
-      toJobRecord(await jobQuery(client).create({
+  dbCall("create_notice", async () =>
+    toJobRecord(
+      await jobQuery(client).create({
         idempotencyKey: `notification:${notification.slug}:${randomUUID()}`,
         jobType: "email_notification",
         nextAttemptAt: new Date(),
@@ -95,7 +94,8 @@ const createJobFor = (
         subjectId: notification.id,
         subjectSlug: notification.slug,
         subjectType: "notification",
-      }))
+      })
+    )
   );
 
 const createNotificationRow = (
@@ -114,20 +114,18 @@ const createNotificationRow = (
       variables: input.variables,
     });
 
-    const notification = yield* dbCall(
-      "create_notice",
-      async () =>
-        toNotificationRecord(
-          await notificationQuery(client).create({
-            body: content.body,
-            notificationType: content.notificationType,
-            recipientId,
-            slug: randomUUID(),
-            subjectSlug: input.relatedId,
-            subjectType: input.relatedType,
-            title: content.title,
-          })
-        )
+    const notification = yield* dbCall("create_notice", async () =>
+      toNotificationRecord(
+        await notificationQuery(client).create({
+          body: content.body,
+          notificationType: content.notificationType,
+          recipientId,
+          slug: randomUUID(),
+          subjectSlug: input.relatedId,
+          subjectType: input.relatedType,
+          title: content.title,
+        })
+      )
     );
 
     if (input.sendEmail !== false) {
@@ -168,25 +166,26 @@ const claimOutboxEventsImpl = (
             FOR UPDATE SKIP LOCKED
           )
           RETURNING "id"
-        `.returnsRow({ id: db.sql.public.jobs.columns.id }).build()
+        `
+          .returnsRow({ id: db.sql.public.jobs.columns.id })
+          .build()
       );
 
       if (claimed.length === 0) {
         return [];
       }
 
-      return await db.orm.public.Job
-        .select(
-          "attempts",
-          "completedAt",
-          "id",
-          "idempotencyKey",
-          "lastError",
-          "leaseExpiresAt",
-          "payload",
-          "status",
-          "subjectId"
-        )
+      return await db.orm.public.Job.select(
+        "attempts",
+        "completedAt",
+        "id",
+        "idempotencyKey",
+        "lastError",
+        "leaseExpiresAt",
+        "payload",
+        "status",
+        "subjectId"
+      )
         .orderBy([(job) => job.createdAt.asc(), (job) => job.id.asc()])
         .limit(input.limit)
         .where((job) => job.id.in(claimed.map((row) => row.id)))
@@ -200,14 +199,14 @@ const claimOutboxEventsImpl = (
       return [] satisfies NoticeOutboxEvent[];
     }
 
-    const notifications = yield* dbCall(
-      "read_notice_queue",
-      async () =>
-        (await notificationQuery(db)
+    const notifications = yield* dbCall("read_notice_queue", async () =>
+      (
+        await notificationQuery(db)
           .where((notification) =>
             notification.id.in(jobs.map((job) => job.subjectId))
           )
-          .all()).map(toNotificationRecord)
+          .all()
+      ).map(toNotificationRecord)
     );
 
     const byId = new Map(notifications.map((row) => [String(row.id), row]));
@@ -239,16 +238,14 @@ const completeOutboxEventImpl = (db: DatabaseClient, id: string) =>
     yield* dbCall(
       "close_notice_event",
       async () =>
-        await db.orm.public.Job
-          .where((job) =>
-            and(
-              job.id.eq(jobId),
-              job.jobType.eq("email_notification"),
-              job.leaseExpiresAt.isNotNull(),
-              job.status.eq("processing")
-            )
+        await db.orm.public.Job.where((job) =>
+          and(
+            job.id.eq(jobId),
+            job.jobType.eq("email_notification"),
+            job.leaseExpiresAt.isNotNull(),
+            job.status.eq("processing")
           )
-          .updateAndCount({ leaseExpiresAt: null, status: "pending" })
+        ).updateAndCount({ leaseExpiresAt: null, status: "pending" })
     );
   });
 
@@ -274,27 +271,27 @@ const createNotificationImpl = (
       "create_notice",
       async () =>
         await db.execute(
-          db.raw.sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-notice-dedupe'), hashtext(${lockKey}))`.affectedCount().build()
+          db.raw
+            .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-notice-dedupe'), hashtext(${lockKey}))`
+            .affectedCount()
+            .build()
         )
     );
 
-    const existing = yield* dbCall(
-      "create_notice",
-      async () => {
-        const row = await notificationQuery(db)
-          .orderBy((notification) => notification.createdAt.desc())
-          .where({
-            body: content.body,
-            recipientId,
-            subjectSlug: input.relatedId,
-            subjectType: input.relatedType,
-            title: content.title,
-          })
-          .first();
+    const existing = yield* dbCall("create_notice", async () => {
+      const row = await notificationQuery(db)
+        .orderBy((notification) => notification.createdAt.desc())
+        .where({
+          body: content.body,
+          recipientId,
+          subjectSlug: input.relatedId,
+          subjectType: input.relatedType,
+          title: content.title,
+        })
+        .first();
 
-        return row === null ? null : toNotificationRecord(row);
-      }
-    );
+      return row === null ? null : toNotificationRecord(row);
+    });
 
     if (existing !== null) {
       const jobs = yield* dbCall(
@@ -391,21 +388,19 @@ const updateDeliveryJob = (
   dbCall(
     "record_notice_delivery",
     async () =>
-      await client.orm.public.Job
-        .where((j) =>
-          and(
-            j.id.eq(job.id),
-            j.leaseExpiresAt.eq(job.leaseExpiresAt),
-            j.status.in(["pending", "processing", "retry"])
-          )
+      await client.orm.public.Job.where((j) =>
+        and(
+          j.id.eq(job.id),
+          j.leaseExpiresAt.eq(job.leaseExpiresAt),
+          j.status.in(["pending", "processing", "retry"])
         )
-        .updateAndCount((j, { fns }) => ({
-          attempts: fns.raw`${j.attempts} + 1`.returns("pg/int4@1"),
-          completedAt: failed ? null : input.now,
-          lastError: failed ? (input.error ?? "unknown") : null,
-          leaseExpiresAt: null,
-          status: failed ? "failed" : "completed",
-        }))
+      ).updateAndCount((j, { fns }) => ({
+        attempts: fns.raw`${j.attempts} + 1`.returns("pg/int4@1"),
+        completedAt: failed ? null : input.now,
+        lastError: failed ? (input.error ?? "unknown") : null,
+        leaseExpiresAt: null,
+        status: failed ? "failed" : "completed",
+      }))
   );
 
 const recordDeliveryImpl = (
@@ -483,20 +478,18 @@ const retryNotificationImpl = (
       })
     );
 
-    const copied = yield* dbCall(
-      "resend_notice",
-      async () =>
-        toNotificationRecord(
-          await notificationQuery(db).create({
-            body: current.body,
-            notificationType: current.notificationType,
-            recipientId: current.recipientId,
-            slug: randomUUID(),
-            subjectSlug: current.subjectSlug,
-            subjectType: current.subjectType,
-            title: current.title,
-          })
-        )
+    const copied = yield* dbCall("resend_notice", async () =>
+      toNotificationRecord(
+        await notificationQuery(db).create({
+          body: current.body,
+          notificationType: current.notificationType,
+          recipientId: current.recipientId,
+          slug: randomUUID(),
+          subjectSlug: current.subjectSlug,
+          subjectType: current.subjectType,
+          title: current.title,
+        })
+      )
     );
 
     yield* createJobFor(db, copied, noticeInput);

@@ -24,9 +24,7 @@ const cacheInputs = [
   "!**/coverage/**",
   "!**/.dev.vars",
   "!**/*.log",
-  "!packages/db/prisma/generated/**",
   "!packages/db/prisma/generated8/**",
-  "!packages/db/prisma/generated-cloudflare/**",
 ];
 
 export default defineConfig({

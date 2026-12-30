@@ -1,13 +1,12 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { Predicate, Schema } from "effect";
 
 const array = <S extends Schema.Constraint>(schema: S) =>
   Schema.mutable(Schema.Array(schema));
 
-const isJsonObject = (value: unknown): value is Prisma.JsonObject =>
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   Predicate.isObject(value);
 
-const jsonObjectSchema = Schema.declare<Prisma.JsonObject>(isJsonObject);
+const jsonObjectSchema = Schema.declare<Record<string, unknown>>(isJsonObject);
 
 export const applicationDatabaseStatusSchema = Schema.Literals([
   "submitted",

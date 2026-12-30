@@ -61,7 +61,7 @@ import {
   submitRequirement,
 } from "@catalyst-v2/core/requirements";
 import type { Database } from "@catalyst-v2/db";
-import type { PlacementStatus } from "@catalyst-v2/db/generated";
+import type { PlacementStatus } from "@catalyst-v2/db/enums";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
@@ -229,17 +229,8 @@ interface PlacementOverrides {
   readonly status?: PlacementStatus;
 }
 
-const officialStartDateOf = (value: string | null | undefined) => {
-  if (value === undefined) {
-    return new Date("2026-11-02T00:00:00.000Z");
-  }
-
-  if (value === null) {
-    return null;
-  }
-
-  return new Date(`${value}T00:00:00.000Z`);
-};
+const officialStartDateOf = (value: string | null | undefined) =>
+  value === undefined ? "2026-11-02" : value;
 
 const makePlacement = async (
   db: Database,
@@ -929,7 +920,7 @@ describe("Phase 6 deployment and work records", () => {
                 renderedMinutes: 480,
                 timeIn,
                 timeOut: new Date(timeIn.getTime() + 28_800_000),
-                workDate: timeIn,
+                workDate: timeIn.toISOString().slice(0, 10),
               };
             })
           );
@@ -1072,13 +1063,14 @@ describe("Phase 6 deployment and work records", () => {
           openPefScan({ ...adviser, scanId: revised.version })
         );
 
-        const stored = await db.file.aggregate({
-          where: { uploadedById: student.id, pefEvent: { isNot: null } },
-          _sum: { sizeBytes: true },
-        });
+        const stored = await db.orm.public.File.where({
+          uploadedById: student.id,
+        })
+          .where((x) => x.pefEvent.some())
+          .aggregate((a) => ({ sizeBytes: a.sumBigInt("sizeBytes") }));
 
         expect([
-          stored._sum.sizeBytes,
+          stored.sizeBytes,
           uploaded.version === uploaded.scans[0]?.id,
           stale.code,
           first,
@@ -1258,13 +1250,11 @@ describe("Phase 6 deployment and work records", () => {
       const adviser = { actor: base.adviser, placementId };
       const scanId = "11111111-1111-4111-8111-111111111111";
 
-      await db.pefEvent.create({
-        data: {
-          kind: "upload",
-          placementId: placement.id,
-          slug: scanId,
-          storageKey: "pef/scope-scan",
-        },
+      await db.orm.public.PefEvent.create({
+        kind: "upload",
+        placementId: placement.id,
+        slug: scanId,
+        storageKey: "pef/scope-scan",
       });
 
       const moaFile = await makeCleanFile(db, {
@@ -1295,9 +1285,9 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const adminUser = await db.user.findUniqueOrThrow({
-        where: { slug: "test-admin" },
-      });
+      const adminUser = await db.orm.public.User.where({
+        slug: "test-admin",
+      }).firstOrThrow();
 
       const admin: Actor = {
         assignmentId: adminUser.slug,
@@ -1369,24 +1359,21 @@ describe("Phase 6 deployment and work records", () => {
         sharedMoa: adminSharedMoa.code,
       };
 
-      const nextTerm = await db.academicTerm.create({
-        data: {
-          academicYear: "2027-2028",
-          code: "2027-1",
-          endDate: new Date("2027-12-18"),
-          institutionId: base.institutionId,
-          name: "2027-2028 First Semester",
-          semester: "first",
-          slug: "2027-1-scope",
-          startDate: new Date("2027-08-16"),
-          status: "upcoming",
-        },
+      const nextTerm = await db.orm.public.AcademicTerm.create({
+        academicYear: "2027-2028",
+        code: "2027-1",
+        endDate: "2027-12-18",
+        institutionId: base.institutionId,
+        name: "2027-2028 First Semester",
+        semester: "first",
+        slug: "2027-1-scope",
+        startDate: "2027-08-16",
+        status: "upcoming",
       });
 
-      await db.adviserAssignment.update({
-        data: { termId: nextTerm.id },
-        where: { slug: "assignment-records" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-records",
+      }).updateFirst({ termId: nextTerm.id });
 
       const staleScope = {
         exportReport: await run(
@@ -1407,10 +1394,9 @@ describe("Phase 6 deployment and work records", () => {
         summary: await run(outcomeOf(readPlacementWorkSummary(adviser))),
       };
 
-      await db.adviserAssignment.update({
-        data: { revokedAt: new Date(), termId: base.termId },
-        where: { slug: "assignment-records" },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        slug: "assignment-records",
+      }).updateFirst({ revokedAt: new Date(), termId: base.termId });
 
       const revoked = {
         moaCoverages: await run(
@@ -3409,9 +3395,7 @@ describe("Phase 6 deployment and work records", () => {
           officialMinutes: withheldSummary.credit.officialMinutes,
         },
         deployedAtPresent: placementAfterWeekOne.deployedAt !== null,
-        officialStartDate:
-          placementAfterWeekOne.officialStartDate?.toISOString().slice(0, 10) ??
-          null,
+        officialStartDate: placementAfterWeekOne.officialStartDate ?? null,
         printedTotalMismatch: {
           code: printedTotalMismatch.code,
           message: printedTotalMismatch.message,
@@ -4511,9 +4495,7 @@ describe("Phase 6 deployment and work records", () => {
 
       expect({
         deployedAtPresent: placementAfterDeploy.deployedAt !== null,
-        officialStartDate:
-          placementAfterDeploy.officialStartDate?.toISOString().slice(0, 10) ??
-          null,
+        officialStartDate: placementAfterDeploy.officialStartDate ?? null,
         placementStatus: placementAfterDeploy.status,
         reopenedStatus: reopened.status,
         reportStatusAfterReopen: reportAfterReopen.status,
@@ -4795,17 +4777,15 @@ describe("Phase 6 deployment and work records", () => {
         })
       );
 
-      const auditorUser = await db.user.create({
-        data: {
-          email: "auditor-status@test.local",
-          givenName: "Ava",
-          institutionId: base.institutionId,
-          name: "Ava Auditor",
-          role: "auditor",
-          slug: "auditor-moa-status",
-          status: "active",
-          surname: "Auditor",
-        },
+      const auditorUser = await db.orm.public.User.create({
+        email: "auditor-status@test.local",
+        givenName: "Ava",
+        institutionId: base.institutionId,
+        name: "Ava Auditor",
+        role: "auditor",
+        slug: "auditor-moa-status",
+        status: "active",
+        surname: "Auditor",
       });
 
       const auditor: Actor = {
@@ -4816,17 +4796,15 @@ describe("Phase 6 deployment and work records", () => {
         userId: String(auditorUser.id),
       };
 
-      const representativeUser = await db.user.create({
-        data: {
-          email: "representative-status@test.local",
-          givenName: "Rina",
-          institutionId: base.institutionId,
-          name: "Rina Representative",
-          role: "company_representative",
-          slug: "representative-moa-status",
-          status: "active",
-          surname: "Representative",
-        },
+      const representativeUser = await db.orm.public.User.create({
+        email: "representative-status@test.local",
+        givenName: "Rina",
+        institutionId: base.institutionId,
+        name: "Rina Representative",
+        role: "company_representative",
+        slug: "representative-moa-status",
+        status: "active",
+        surname: "Representative",
       });
 
       const representative: Actor = {

@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import {
   applicationConflictError,
   applicationValidationError,
@@ -54,10 +53,10 @@ export const offerLetterSnapshotSchema = Schema.Struct({
   version: Schema.Literal("1"),
 });
 
-export const parseOfferTerms = (value: Prisma.JsonValue | null) =>
+export const parseOfferTerms = (value: unknown | null) =>
   Option.getOrNull(Schema.decodeUnknownOption(offerTermsSnapshotSchema)(value));
 
-export const parseOfferLetter = (value: Prisma.JsonValue | null) =>
+export const parseOfferLetter = (value: unknown | null) =>
   Option.getOrNull(
     Schema.decodeUnknownOption(offerLetterSnapshotSchema)(value)
   );

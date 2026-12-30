@@ -1,7 +1,7 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
-import { or } from "../orm-client";
 
+import { or } from "../orm-client";
 import {
   APPLICATION_E2E_POSTING_SLUG,
   seedApplicationE2eFixture,

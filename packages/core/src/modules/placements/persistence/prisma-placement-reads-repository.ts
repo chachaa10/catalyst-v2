@@ -1,17 +1,17 @@
+import type {
+  Database,
+  DatabaseClient,
+  ResultType,
+  Condition,
+  ModelAccessor,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type { Contract } from "@catalyst-v2/db/generated8";
-import type { Database, DatabaseClient } from "@catalyst-v2/db";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import {
-  and,
-  or,
-  type Condition,
-  type ModelAccessor,
-} from "@prisma/orm-postgres/orm-client";
-import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import {
   hoursGate,
   weekNumberFor,
 } from "@core/modules/ojt-records/ojt-records.public";
+import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import type {
   AdviserQueueRead,
   PlacementReadsRepository,
@@ -34,7 +34,8 @@ import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect, pipe, Result, Schema } from "effect";
+import type { Schema } from "effect";
+import { Effect, pipe, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import {
@@ -202,8 +203,12 @@ const aggregatesFor: (
     return Result.succeed(new Map<bigint, PlacementAggregate>());
   }
 
-  const timeRows = await client.orm.public.TimeRecord
-    .select("placementId", "renderedMinutes", "status", "workDate")
+  const timeRows = await client.orm.public.TimeRecord.select(
+    "placementId",
+    "renderedMinutes",
+    "status",
+    "workDate"
+  )
     .where((row) => row.placementId.in(placementIds))
     .all();
 
@@ -220,8 +225,10 @@ const aggregatesFor: (
     return Result.fail(recordsResult.failure);
   }
 
-  const journalRows = await client.orm.public.DailyJournal
-    .select("journalDate", "placementId")
+  const journalRows = await client.orm.public.DailyJournal.select(
+    "journalDate",
+    "placementId"
+  )
     .where((row) => row.placementId.in(placementIds))
     .all();
 
@@ -283,18 +290,17 @@ const weekAggregateOf = (
 };
 
 const weeklyQuery = (client: DatabaseClient) =>
-  client.orm.public.WeeklyReport
-    .select(
-      "createdAt",
-      "reviewFeedback",
-      "reviewedAt",
-      "slug",
-      "status",
-      "submittedAt",
-      "updatedAt",
-      "weekEndDate",
-      "weekStartDate"
-    )
+  client.orm.public.WeeklyReport.select(
+    "createdAt",
+    "reviewFeedback",
+    "reviewedAt",
+    "slug",
+    "status",
+    "submittedAt",
+    "updatedAt",
+    "weekEndDate",
+    "weekStartDate"
+  )
     .orderBy((report) => report.weekStartDate.asc())
     .include("placement", (placement) =>
       placement
@@ -303,12 +309,7 @@ const weeklyQuery = (client: DatabaseClient) =>
         .include("student", (user) => user.select("name"))
     )
     .include("supportingFile", (file) =>
-      file.select(
-        "checksumSha256",
-        "originalFilename",
-        "sizeBytes",
-        "slug"
-      )
+      file.select("checksumSha256", "originalFilename", "sizeBytes", "slug")
     );
 
 type WeeklyRecord = ResultType<ReturnType<typeof weeklyQuery>>;
@@ -328,7 +329,6 @@ type DecodedWeekly = Schema.Schema.Type<typeof weeklyRecordSchema>;
 
 const toWarWeek = (
   record: DecodedWeekly,
-  placementId: bigint,
   placementSlug: string,
   confirmedAt: Date,
   studentName: string,
@@ -353,16 +353,14 @@ const toWarWeek = (
     draft,
     draftDays: null,
     id: record.slug,
-    placementId,
+    placementId: placementSlug,
     returnReason: returned ? record.reviewFeedback : null,
     revision: record.submittedAt === null ? 0 : 1,
     signedFile: fileOf(record.supportingFile),
     status: warWeekStatus({
       draftExists: status === "draft",
       latestStatus:
-        status === "in_review" ||
-        status === "recorded" ||
-        status === "returned"
+        status === "in_review" || status === "recorded" || status === "returned"
           ? status
           : null,
     }),
@@ -403,7 +401,6 @@ const toWarWeeks: (
         records.map((record) =>
           toWarWeek(
             record,
-            record.placement.id,
             record.placement.slug,
             record.placement.confirmedAt,
             record.placement.student.name,
@@ -420,15 +417,14 @@ const toWarWeeks: (
 };
 
 const narrativeQuery = (client: DatabaseClient) =>
-  client.orm.public.DocumentSubmission
-    .select(
-      "createdAt",
-      "reviewFeedback",
-      "reviewedAt",
-      "slug",
-      "status",
-      "submittedAt"
-    )
+  client.orm.public.DocumentSubmission.select(
+    "createdAt",
+    "reviewFeedback",
+    "reviewedAt",
+    "slug",
+    "status",
+    "submittedAt"
+  )
     .orderBy((row) => row.createdAt.asc())
     .include("placement", (placement) =>
       placement
@@ -495,8 +491,7 @@ const approvedMinutesForPlacement: (
   placementId: bigint,
   carryOverMinutes: number
 ) => {
-  const timeRows = await client.orm.public.TimeRecord
-    .select("renderedMinutes")
+  const timeRows = await client.orm.public.TimeRecord.select("renderedMinutes")
     .where({ placementId, status: "approved" })
     .all();
 
@@ -519,8 +514,11 @@ const adviserPlacementWhere = async (
   db: DatabaseClient,
   adviserId: bigint
 ): Promise<Result.Result<PlacementPredicate, RowDecodeError>> => {
-  const rows = await db.orm.public.AdviserAssignment
-    .select("programId", "sectionId", "termId")
+  const rows = await db.orm.public.AdviserAssignment.select(
+    "programId",
+    "sectionId",
+    "termId"
+  )
     .include("section", (section) => section.select("programId", "termId"))
     .where({ adviserId, revokedAt: null, status: "active" })
     .orderBy((row) => row.createdAt.asc())
@@ -570,6 +568,7 @@ const adviserPlacementWhere = async (
           );
   });
 };
+
 const listAdviserPlacementsFor: (
   db: Database,
   adviserId: string
@@ -589,15 +588,14 @@ const listAdviserPlacementsFor: (
     return Result.fail(placementWhereResult.failure);
   }
 
-  const rows = await db.orm.public.Placement
-    .select(
-      "carryOverMinutes",
-      "confirmedAt",
-      "officialStartDate",
-      "requiredHoursSnapshot",
-      "slug",
-      "status"
-    )
+  const rows = await db.orm.public.Placement.select(
+    "carryOverMinutes",
+    "confirmedAt",
+    "officialStartDate",
+    "requiredHoursSnapshot",
+    "slug",
+    "status"
+  )
     .orderBy([(p) => p.status.asc(), (p) => p.confirmedAt.desc()])
     .where(placementWhereResult.success)
     .include("company", (company) => company.select("registeredName"))
@@ -697,8 +695,7 @@ const listAdviserSectionContextsFor: (
     return Result.succeed([]);
   }
 
-  const rows = await db.orm.public.AdviserAssignment
-    .select("slug")
+  const rows = await db.orm.public.AdviserAssignment.select("slug")
     .orderBy((assignment) =>
       assignment.section.generatedName.asc({ nulls: "last" })
     )
@@ -773,12 +770,9 @@ const assignmentsForSections: (
     return Result.succeed([]);
   }
 
-  const rows = await db.orm.public.AdviserAssignment
-    .select("sectionId", "slug")
+  const rows = await db.orm.public.AdviserAssignment.select("sectionId", "slug")
     .orderBy((row) => row.createdAt.asc())
-    .where((row) =>
-      and(row.sectionId.in(sectionIds), row.status.eq("active"))
-    )
+    .where((row) => and(row.sectionId.in(sectionIds), row.status.eq("active")))
     .include("adviser", (user) => user.select("name"))
     .all();
 
@@ -808,19 +802,23 @@ const firstAssignmentBySection = (assignments: SectionAssignment[]) => {
 };
 
 const studentEnrollmentQuery = (client: DatabaseClient) =>
-  client.orm.public.Enrollment.select("sectionId").include("section", (section) =>
-    section
-      .select("generatedName", "slug")
-      .include("program", (program) =>
-        program.select("abbreviation", "name", "requiredHoursDefault")
-      )
-      .include("term", (term) => term.select("slug"))
-      .include("enrollments", (enrollment) =>
-        enrollment.where({ status: "enrolled" }).count()
-      )
+  client.orm.public.Enrollment.select("sectionId").include(
+    "section",
+    (section) =>
+      section
+        .select("generatedName", "slug")
+        .include("program", (program) =>
+          program.select("abbreviation", "name", "requiredHoursDefault")
+        )
+        .include("term", (term) => term.select("slug"))
+        .include("enrollments", (enrollment) =>
+          enrollment.where({ status: "enrolled" }).count()
+        )
   );
 
-type StudentEnrollmentRow = ResultType<ReturnType<typeof studentEnrollmentQuery>>;
+type StudentEnrollmentRow = ResultType<
+  ReturnType<typeof studentEnrollmentQuery>
+>;
 
 const studentContextRow: (
   rowInput: StudentEnrollmentRow,
@@ -865,9 +863,7 @@ const listStudentSectionContextsFor: (
   }
 
   const enrollments = await studentEnrollmentQuery(db)
-    .orderBy((row) =>
-      row.section.generatedName.asc({ nulls: "last" })
-    )
+    .orderBy((row) => row.section.generatedName.asc({ nulls: "last" }))
     .where((row) =>
       and(
         row.sectionId.isNotNull(),
@@ -900,17 +896,16 @@ const listStudentSectionContextsFor: (
 };
 
 const studentPlacementQuery = (client: DatabaseClient) =>
-  client.orm.public.Placement
-    .select(
-      "carryOverMinutes",
-      "confirmedAt",
-      "officialStartDate",
-      "requiredHoursSnapshot",
-      "slug",
-      "source",
-      "status",
-      "supervisorName"
-    )
+  client.orm.public.Placement.select(
+    "carryOverMinutes",
+    "confirmedAt",
+    "officialStartDate",
+    "requiredHoursSnapshot",
+    "slug",
+    "source",
+    "status",
+    "supervisorName"
+  )
     .orderBy((placement) => placement.confirmedAt.desc())
     .include("adviser", (user) => user.select("name"))
     .include("company", (company) => company.select("registeredName"))
@@ -1027,8 +1022,9 @@ const placeWhereFor = async (
 
   return parsed === null
     ? Result.succeed((x) => x.id.eq(-1n))
-    : adviserPlacementWhere(db, parsed);
+    : await adviserPlacementWhere(db, parsed);
 };
+
 const listWarWeeksFor: (
   db: Database,
   input: { adviserId: string | null; placementId: string }
@@ -1239,9 +1235,7 @@ const listNarrativeHistoryFor: (
 
   const recordedMinutes = minutesResult.success;
 
-  return Result.all(
-    recordsInputToNarrative(recordRows, recordedMinutes)
-  );
+  return Result.all(recordsInputToNarrative(recordRows, recordedMinutes));
 };
 
 const recordsInputToNarrative = (
@@ -1272,10 +1266,7 @@ const listAdviserQueueFor: (
 
   const reports = await weeklyQuery(db)
     .where((report) =>
-      and(
-        report.placement.some(placementWhere),
-        report.status.eq("submitted")
-      )
+      and(report.placement.some(placementWhere), report.status.eq("submitted"))
     )
     .orderBy((report) => report.weekStartDate.asc())
     .all();
@@ -1339,37 +1330,27 @@ const listAdviserQueueFor: (
   return Result.flatMap(Result.all(recordedEntries), (entries) => {
     const recordedByPlacement = new Map(entries);
 
-    return Result.map(
-      Result.all(
-        recordsInputToNarrative(
-          narrativeRows,
-          0
-        ).map((narrativeResult, index) =>
-          Result.flatMap(narrativeResult, (narrative) => {
-            const record = narrativeRecords[index];
+    return Result.succeed({
+      narratives: narrativeRecords.map((record) => {
+        const [latest] = record.documentSubmissionVersions;
 
-            if (record === undefined) {
-              return Result.succeed(null);
-            }
-
-            return Result.succeed({
-              ...narrative,
-              recordedMinutes:
-                recordedByPlacement.get(record.placement.id) ?? 0,
-              companyName: record.placement.company.registeredName,
-              placementId: record.placement.slug,
-              studentName: record.placement.student.name,
-            } satisfies NarrativeQueueRow);
-          })
-        )
-      ),
-      (narratives) => ({
-        narratives: narratives.filter(
-          (row): row is NarrativeQueueRow => row !== null
-        ),
-        war: warResult.success,
-      })
-    );
+        return {
+          decidedAt: record.reviewedAt?.toISOString() ?? null,
+          id: record.slug,
+          recordedMinutes: recordedByPlacement.get(record.placement.id) ?? 0,
+          returnReason: record.reviewFeedback,
+          revision: latest?.versionNo ?? 0,
+          signedFile: fileOf(latest?.file) ?? emptyFile,
+          status: narrativeStatusToDomain(record.status),
+          submittedAt: (record.submittedAt ?? record.createdAt).toISOString(),
+          targetMinutes: record.placement.requiredHoursSnapshot * 60,
+          companyName: record.placement.company.registeredName,
+          placementId: record.placement.slug,
+          studentName: record.placement.student.name,
+        } satisfies NarrativeQueueRow;
+      }),
+      war: warResult.success,
+    });
   });
 };
 

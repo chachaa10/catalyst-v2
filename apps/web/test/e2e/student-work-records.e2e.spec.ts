@@ -1,8 +1,8 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { all } from "../orm-client";
 
+import { all } from "../orm-client";
 import { gotoSettled, signInAsAdviser, signInWithMfa } from "./admin.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import {
@@ -208,7 +208,7 @@ test("student submits a signed overtime letter", async ({ page }) => {
         (letter) =>
           letter.status === "pending" &&
           letter.maxMinutes === 90 &&
-          letter.coveredFrom.toISOString().startsWith("2026-11-10")
+          letter.coveredFrom.startsWith("2026-11-10")
       )
     ).toHaveLength(1);
   } finally {
@@ -534,7 +534,7 @@ test("adviser records physical delivery and student prepares final evidence at t
     student.getByText("Pending completion review").first()
   ).toBeVisible();
 
-  const response = await db.$transaction(async (tx) => {
+  const response = await db.transaction(async (tx) => {
     await tx.orm.public.WeeklyReport.where({ id: war.id }).updateFirst({
       status: "needs_revision",
     });
@@ -581,10 +581,15 @@ test("graduate retains read-only records until account expiry", async ({
     slug: placementSlug,
   }).updateFirst({ status: "completed", completedAt: new Date() });
 
+  if (placement === null) {
+    throw new Error("Missing graduate placement.");
+  }
+
   const where = { studentId: placement.studentId };
-  await db.orm.public.Enrollment
-        .where(where)
-        .updateAndCount({ status: "graduated", graduationDate: new Date() });
+  await db.orm.public.Enrollment.where(where).updateAndCount({
+    status: "graduated",
+    graduationDate: new Date().toISOString().slice(0, 10),
+  });
 
   await signInWithMfa(page, {
     email: "graduate@catalyst.seed",
@@ -654,9 +659,9 @@ test("graduate retains read-only records until account expiry", async ({
   await expect(
     page.getByText("Graduate access", { exact: true })
   ).toBeVisible();
-  await db.orm.public.Enrollment
-        .where(where)
-        .updateAndCount({ graduationDate: "2020-08-31" });
+  await db.orm.public.Enrollment.where(where).updateAndCount({
+    graduationDate: "2020-08-31",
+  });
   await page.goto("/student/records");
   await expect(page).toHaveURL(/\/login/u);
 

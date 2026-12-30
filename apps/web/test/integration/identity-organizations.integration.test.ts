@@ -661,14 +661,15 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const afterDeactivate = await db.user.findUniqueOrThrow({
-        select: { banned: true, status: true },
-        where: { id: representative.id },
-      });
+      const afterDeactivate = await db.orm.public.User.where({
+        id: representative.id,
+      })
+        .select("banned", "status")
+        .firstOrThrow();
 
-      await db.user.update({
-        data: { banned: true, status: "deactivated" },
-        where: { id: representative.id },
+      await db.orm.public.User.where({ id: representative.id }).updateFirst({
+        banned: true,
+        status: "deactivated",
       });
 
       const reactivateOutcome = await run(
@@ -677,10 +678,11 @@ describe("identity staff lifecycle", () => {
         )
       );
 
-      const afterReactivate = await db.user.findUniqueOrThrow({
-        select: { banned: true, status: true },
-        where: { id: representative.id },
-      });
+      const afterReactivate = await db.orm.public.User.where({
+        id: representative.id,
+      })
+        .select("banned", "status")
+        .firstOrThrow();
 
       expect({
         afterDeactivate,
@@ -1394,9 +1396,9 @@ describe("verification cases", () => {
         )
       );
 
-      const stored = await db.company.findUniqueOrThrow({
-        where: { id: company.id },
-      });
+      const stored = await db.orm.public.Company.where({
+        id: company.id,
+      }).firstOrThrow();
 
       expect({
         listOutcome,

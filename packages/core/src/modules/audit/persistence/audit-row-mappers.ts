@@ -1,4 +1,3 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import type {
   AuditMetadata,
   AuditMetadataValue,
@@ -17,7 +16,7 @@ export interface AuditRowSource {
   entitySlug: string | null;
   entityType: string;
   id: bigint;
-  newValues: AuditMetadata | Prisma.JsonValue | null;
+  newValues: AuditMetadata | unknown | null;
   reason: string | null;
   requestId: string | null;
 }

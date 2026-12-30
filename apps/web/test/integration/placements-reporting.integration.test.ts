@@ -36,10 +36,10 @@ import {
   listAssignedCorrections,
 } from "@catalyst-v2/core/requests";
 import type { Database } from "@catalyst-v2/db";
-import { all } from "../orm-client";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -200,7 +200,7 @@ const makePlacement = async (
     adviserId?: bigint | null;
     companyId?: bigint;
     confirmedAt?: Date;
-    officialCompletionDate?: Date | null;
+    officialCompletionDate?: string | null;
     slug: string;
     status: "active" | "completed" | "terminated";
     student: SeededStudent;
@@ -320,7 +320,9 @@ describe("placements through the placements facade", () => {
 
       await makePlacement(db, base, {
         adviserId: adviser.id,
-        officialCompletionDate: new Date(now.getTime() + 5 * dayMs).toISOString().slice(0, 10),
+        officialCompletionDate: new Date(now.getTime() + 5 * dayMs)
+          .toISOString()
+          .slice(0, 10),
         slug: "placement-ending-soon",
         status: "active",
         student: endingStudent,
@@ -329,7 +331,9 @@ describe("placements through the placements facade", () => {
       await makePlacement(db, base, {
         adviserId: adviser.id,
         companyId: farCompany.id,
-        officialCompletionDate: new Date(now.getTime() + 90 * dayMs).toISOString().slice(0, 10),
+        officialCompletionDate: new Date(now.getTime() + 90 * dayMs)
+          .toISOString()
+          .slice(0, 10),
         slug: "placement-far-future",
         status: "active",
         student: farStudent,
@@ -337,7 +341,9 @@ describe("placements through the placements facade", () => {
 
       await makePlacement(db, base, {
         adviserId: adviser.id,
-        officialCompletionDate: new Date(now.getTime() + 2 * dayMs).toISOString().slice(0, 10),
+        officialCompletionDate: new Date(now.getTime() + 2 * dayMs)
+          .toISOString()
+          .slice(0, 10),
         slug: "placement-completed-soon",
         status: "completed",
         student: doneStudent,
@@ -556,7 +562,9 @@ describe("placements through the placements facade", () => {
       });
 
       const ending = await makePlacement(db, base, {
-        officialCompletionDate: new Date(now.getTime() + 5 * dayMs).toISOString().slice(0, 10),
+        officialCompletionDate: new Date(now.getTime() + 5 * dayMs)
+          .toISOString()
+          .slice(0, 10),
         slug: "placement-ending-soon",
         status: "active",
         student: endingStudent,

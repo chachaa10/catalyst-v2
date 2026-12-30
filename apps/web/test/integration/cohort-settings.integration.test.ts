@@ -132,7 +132,8 @@ const createPlacementForTerm = async (
     contactEmail: `company-${input.termId}-${student.id}@test.local`,
     contactPhone: "09170000000",
     industry: "Technology",
-    institution: { connect: { id: BigInt(input.institutionId) } },
+    institution: (institution) =>
+      institution.connect({ id: BigInt(input.institutionId) }),
     registeredName: `Test Company ${input.termId}`,
     slug: `company-${input.termId}-${student.id}`,
     source: "student_submitted",
@@ -140,14 +141,14 @@ const createPlacementForTerm = async (
   });
 
   const placement = await db.orm.public.Placement.create({
-    company: { connect: { id: company.id } },
-    enrollment: { connect: { id: enrollment.id } },
+    company: (rel) => rel.connect({ id: company.id }),
+    enrollment: (rel) => rel.connect({ id: enrollment.id }),
     positionTitle: "OJT Trainee",
-    program: { connect: { id: input.programId } },
+    program: (rel) => rel.connect({ id: input.programId }),
     requiredHoursSnapshot: 486,
     slug: `placement-${input.termId}-${student.id}`,
     source: "internal",
-    student: { connect: { id: student.id } },
+    student: (rel) => rel.connect({ id: student.id }),
   });
 
   return placement;
@@ -1181,17 +1182,15 @@ describe("cohort settings, term copying and scheduled transitions", () => {
       const makeRoleActor = async (
         role: "auditor" | "company_representative" | "student"
       ) => {
-        const user = await db.user.create({
-          data: {
-            email: `${role}-cohort@test.local`,
-            givenName: "Rae",
-            institutionId: BigInt(institutionId),
-            name: `Rae ${role}`,
-            role,
-            slug: `${role}-cohort`,
-            status: "active",
-            surname: "Role",
-          },
+        const user = await db.orm.public.User.create({
+          email: `${role}-cohort@test.local`,
+          givenName: "Rae",
+          institutionId: BigInt(institutionId),
+          name: `Rae ${role}`,
+          role,
+          slug: `${role}-cohort`,
+          status: "active",
+          surname: "Role",
         });
 
         return {
@@ -1225,9 +1224,9 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         })
       );
 
-      const termRow = await db.academicTerm.findUniqueOrThrow({
-        where: { slug: term.id },
-      });
+      const termRow = await db.orm.public.AcademicTerm.where({
+        slug: term.id,
+      }).firstOrThrow();
 
       await assignProgramAdviser(db, {
         adviserId: adviser.id,
@@ -1379,10 +1378,9 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         )
       );
 
-      await db.adviserAssignment.updateMany({
-        data: { revokedAt: new Date() },
-        where: { adviserId: adviser.id },
-      });
+      await db.orm.public.AdviserAssignment.where({
+        adviserId: adviser.id,
+      }).updateAndCount({ revokedAt: new Date() });
 
       const revokedGet = await run(
         execute,
@@ -1486,9 +1484,9 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         })
       );
 
-      const termRow = await db.academicTerm.findUniqueOrThrow({
-        where: { slug: term.id },
-      });
+      const termRow = await db.orm.public.AcademicTerm.where({
+        slug: term.id,
+      }).firstOrThrow();
 
       await assignProgramAdviser(db, {
         adviserId: adviser.id,
@@ -1568,9 +1566,9 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         })
       );
 
-      const programRow = await db.program.findUniqueOrThrow({
-        where: { id: program.id },
-      });
+      const programRow = await db.orm.public.Program.where({
+        id: program.id,
+      }).firstOrThrow();
 
       expect({
         adminGlobalTargetMinutes: adminGlobal.ojtTargetMinutes,
@@ -1660,26 +1658,34 @@ describe("cohort settings, term copying and scheduled transitions", () => {
         })
       );
 
-      const results = await db.$transaction(async (blocker) => {
-        const [backend] = await blocker.$queryRaw<
-          { pid: number }[]
-        >`SELECT pg_backend_pid() AS pid`;
+      const results = await db.transaction(async (blocker) => {
+        const [backend] = await blocker.query(
+          blocker.raw.sql`SELECT pg_backend_pid() AS pid`
+            .returnsRow({ pid: "pg/int4@1" })
+            .build()
+        );
 
         const pid = backend?.pid ?? 0;
-        await blocker.$queryRaw`SELECT 1 FROM program_cohort_settings WHERE term_id = ${termId} FOR UPDATE`;
+        await blocker.orm.public.ProgramCohortSettings.where({ termId })
+          .forUpdate()
+          .all();
 
         const waitForBlocked = async (count: number) => {
           await expect
             .poll(async () => {
-              const [row] = await db.$queryRaw<{ count: number }[]>`
-              WITH RECURSIVE blocked(pid) AS (
-                SELECT ${pid}::integer
-                UNION
-                SELECT activity.pid FROM pg_stat_activity activity
-                JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
-                WHERE activity.datname = current_database()
-              )
-              SELECT count(*)::integer - 1 AS count FROM blocked`;
+              const [row] = await db.query(
+                db.raw.sql`
+                WITH RECURSIVE blocked(pid) AS (
+                  SELECT ${pid}::integer
+                  UNION
+                  SELECT activity.pid FROM pg_stat_activity activity
+                  JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
+                  WHERE activity.datname = current_database()
+                )
+                SELECT count(*)::integer - 1 AS count FROM blocked`
+                  .returnsRow({ count: "pg/int4@1" })
+                  .build()
+              );
 
               return row?.count;
             })

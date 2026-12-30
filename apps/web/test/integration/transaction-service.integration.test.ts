@@ -477,6 +477,7 @@ describe("the scoped transaction service", () => {
       const notificationCount = await db.orm.public.Notification.aggregate(
         (a) => ({ total: a.count() })
       ).then((r) => r.total);
+
       const jobCount = await db.orm.public.Job.aggregate((a) => ({
         total: a.count(),
       })).then((r) => r.total);

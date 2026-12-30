@@ -1,5 +1,5 @@
 import type { DatabaseClient } from "@catalyst-v2/db";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import { and, or } from "@catalyst-v2/db";
 import { cancelFutureInterviewsWithClient } from "@core/modules/applications/applications.public";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
@@ -33,8 +33,11 @@ const cancelCompanyInterviews = async (
     now: Date;
   }
 ) => {
-  const applications = await db.orm.public.Application
-    .select("id", "slug", "status")
+  const applications = await db.orm.public.Application.select(
+    "id",
+    "slug",
+    "status"
+  )
     .include("student", (s) => s.select("email", "id", "role"))
     .include("posting", (p) => p.select("positionTitle"))
     .where((a) => a.posting.some((p) => p.companyId.eq(input.companyId)))
@@ -183,8 +186,7 @@ const lockPendingReplacements = async (
   db: DatabaseClient,
   companyId: bigint
 ) => {
-  const versions = await db.orm.public.RegistrationVersion
-    .select("reference")
+  const versions = await db.orm.public.RegistrationVersion.select("reference")
     .where({ companyId, revision: 1 })
     .orderBy((v) => v.reference.asc())
     .all();
@@ -195,8 +197,11 @@ const lockPendingReplacements = async (
     return [];
   }
 
-  const pending = await db.orm.public.VerificationRequest
-    .select("id", "ownerId", "reference")
+  const pending = await db.orm.public.VerificationRequest.select(
+    "id",
+    "ownerId",
+    "reference"
+  )
     .where({ completedAt: null, kind: "replacement" })
     .where((r) => r.reference.in(references))
     .orderBy((r) => r.id.asc())
@@ -206,8 +211,9 @@ const lockPendingReplacements = async (
     return pending;
   }
 
-  await db.orm.public.VerificationRequest
-    .where((r) => r.id.in(pending.map((row) => row.id)))
+  await db.orm.public.VerificationRequest.where((r) =>
+    r.id.in(pending.map((row) => row.id))
+  )
     .orderBy((r) => r.id.asc())
     .forUpdate()
     .all();
@@ -234,13 +240,12 @@ const withdrawPendingReplacements = async (
     return emptyAudits;
   }
 
-  await db.orm.public.VerificationRequest
-    .where({ completedAt: null })
+  await db.orm.public.VerificationRequest.where({ completedAt: null })
     .where((r) => r.id.in(input.pending.map((row) => row.id)))
     .updateAll((x, { fns }) => ({
       completedAt: input.now,
       status: "withdrawn",
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
+      version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
     }));
 
   await Promise.all(
@@ -290,11 +295,10 @@ const candidateCompanyFor = async (
     userId: bigint;
   }
 ) => {
-  const candidate = await db.orm.public.Company
-    .select("id")
+  const candidate = await db.orm.public.Company.select("id")
     .where({ archivedAt: null, mergedIntoId: null })
     .with((q) => {
-      const companyId = input.companyId;
+      const { companyId } = input;
 
       if (companyId === null) {
         return false;
@@ -307,7 +311,7 @@ const candidateCompanyFor = async (
         : q.where((c) => or(c.id.eq(numeric), c.slug.eq(companyId)));
     })
     .with((q) => {
-      const institutionId = input.institutionId;
+      const { institutionId } = input;
 
       if (institutionId === null) {
         return false;
@@ -347,15 +351,14 @@ const currentRepresentativeFor = async (
   companyId: bigint,
   userId: bigint
 ) => {
-  const company = await db.orm.public.Company
-    .select(
-      "employerUserId",
-      "id",
-      "recordVersion",
-      "registeredName",
-      "status",
-      "vacantAt"
-    )
+  const company = await db.orm.public.Company.select(
+    "employerUserId",
+    "id",
+    "recordVersion",
+    "registeredName",
+    "status",
+    "vacantAt"
+  )
     .include("companyRepresentatives", (r) =>
       r
         .select("id", "isAuthorizedRepresentative", "status", "userId")
@@ -470,7 +473,7 @@ const vacate = async (
   await db.orm.public.Company.where({ id: company.id }).updateFirst(
     (c, { fns }) => ({
       employerUserId: null,
-      recordVersion: fns.raw`${c.recordVersion} + 1`.returns('pg/int4@1'),
+      recordVersion: fns.raw`${c.recordVersion} + 1`.returns("pg/int4@1"),
       vacantAt: input.now,
       vacancyReason: reason,
     })
@@ -483,8 +486,10 @@ const vacate = async (
     pending: pendingReplacements,
   });
 
-  await db.orm.public.CompanyRepresentative
-    .where({ companyId: company.id, status: "active" })
+  await db.orm.public.CompanyRepresentative.where({
+    companyId: company.id,
+    status: "active",
+  })
     .where((r) =>
       or(
         r.userId.eq(input.userId),
@@ -497,9 +502,10 @@ const vacate = async (
       validTo: input.now,
     });
 
-  await db.orm.public.EmployerClaim
-    .where({ companyId: company.id, status: "approved" })
-    .updateAll({ status: "cancelled" });
+  await db.orm.public.EmployerClaim.where({
+    companyId: company.id,
+    status: "approved",
+  }).updateAll({ status: "cancelled" });
 
   const vacancyAudit: AuditInput = {
     action: "company.representative_vacancy",

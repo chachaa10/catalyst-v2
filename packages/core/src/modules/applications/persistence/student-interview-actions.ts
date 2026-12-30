@@ -48,10 +48,15 @@ const requireActiveInterviewApplication = async (
 ) => {
   const studentId = studentIdOf(input.actor);
 
-  const applicationInput = await client.application.findFirst({
-    select: { id: true, slug: true, status: true, studentId: true },
-    where: { ...slugOrIdWhere(input.applicationId), studentId },
-  });
+  const applicationInput = await client.orm.public.Application.select(
+    "id",
+    "slug",
+    "status",
+    "studentId"
+  )
+    .where(slugOrIdWhere(input.applicationId))
+    .where({ studentId })
+    .first();
 
   if (applicationInput === null) {
     throw applicationNotFoundError("application");
@@ -72,29 +77,31 @@ const requireActiveInterviewApplication = async (
     throw applicationConflictError("application_not_active");
   }
 
-  const interviewInput = await client.auditLog.findFirst({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { createdAt: true, id: true, newValues: true },
-    where: {
+  const interviewInput = await client.orm.public.AuditLog.select(
+    "createdAt",
+    "id",
+    "newValues"
+  )
+    .where({
       action: "application.interview",
       entitySlug: application.slug,
       entityType: "application",
-    },
-  });
+    })
+    .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+    .first();
 
   if (interviewInput === null) {
     throw applicationConflictError("interview_not_scheduled");
   }
 
-  const cancelInput = await client.auditLog.findFirst({
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true },
-    where: {
+  const cancelInput = await client.orm.public.AuditLog.select("id")
+    .where({
       action: "application.interview_cancel",
       entitySlug: application.slug,
       entityType: "application",
-    },
-  });
+    })
+    .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+    .first();
 
   if (cancelInput !== null && cancelInput.id > interviewInput.id) {
     throw applicationConflictError("interview_cancelled");
@@ -119,15 +126,14 @@ export const confirmStudentInterview = async (
 
     const { application, interview } = required.success;
 
-    const existing = await tx.auditLog.findFirst({
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true },
-      where: {
+    const existing = await tx.orm.public.AuditLog.select("id")
+      .where({
         action: "application.interview_confirm",
         entitySlug: application.slug,
         entityType: "application",
-      },
-    });
+      })
+      .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+      .first();
 
     if (existing !== null && existing.id > interview.id) {
       throw applicationConflictError("interview_attendance_already_confirmed");
@@ -173,15 +179,14 @@ export const requestStudentInterviewReschedule = async (
 
     const { application, interview } = required.success;
 
-    const existing = await tx.auditLog.findFirst({
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true },
-      where: {
+    const existing = await tx.orm.public.AuditLog.select("id")
+      .where({
         action: "application.interview_reschedule_request",
         entitySlug: application.slug,
         entityType: "application",
-      },
-    });
+      })
+      .orderBy([(a) => a.createdAt.desc(), (a) => a.id.desc()])
+      .first();
 
     if (existing !== null && existing.id > interview.id) {
       throw applicationConflictError("interview_reschedule_already_requested");

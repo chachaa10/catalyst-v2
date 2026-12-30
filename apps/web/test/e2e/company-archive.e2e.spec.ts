@@ -1,8 +1,8 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { or } from "../orm-client";
 
+import { or } from "../orm-client";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
@@ -126,7 +126,9 @@ const seedArchiveFixture = async () => {
     companyId: company.id,
     createdAt: activity,
     createdById: representative.id,
-    deadline: new Date(activity.getTime() + 10 * 86_400_000).toISOString().slice(0, 10),
+    deadline: new Date(activity.getTime() + 10 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
     description: "A closed posting that records recent recruitment activity.",
     location: "Manila",
     positionTitle: "Former Opening",
@@ -140,9 +142,13 @@ const seedArchiveFixture = async () => {
     availableSlots: 2,
     companyId: blockedCompany.id,
     createdById: representative.id,
-    deadline: new Date(now.getTime() + 10 * 86_400_000).toISOString().slice(0, 10),
+    deadline: new Date(now.getTime() + 10 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
     description: "An active posting that blocks company archival.",
-    expectedStartDate: new Date(now.getTime() + 20 * 86_400_000).toISOString().slice(0, 10),
+    expectedStartDate: new Date(now.getTime() + 20 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
     location: "Manila",
     positionTitle: "Blocking Opening",
     publishedAt: now,

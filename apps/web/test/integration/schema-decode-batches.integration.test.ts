@@ -238,7 +238,7 @@ describe("schema decode batches persistence", () => {
         companyId: company.id,
         confirmedAt: weekStartDate,
         enrollmentId: enrollment.id,
-        officialStartDate: weekStartDate,
+        officialStartDate: weekStartDate.toISOString().slice(0, 10),
         positionTitle: "OJT Developer",
         programId: program.id,
         requiredHoursSnapshot: 300,
@@ -255,8 +255,8 @@ describe("schema decode batches persistence", () => {
         status: "submitted",
         studentId: student.id,
         summary: "Week summary",
-        weekEndDate,
-        weekStartDate,
+        weekEndDate: weekEndDate.toISOString().slice(0, 10),
+        weekStartDate: weekStartDate.toISOString().slice(0, 10),
       });
 
       await db.orm.public.AuditLog.create({

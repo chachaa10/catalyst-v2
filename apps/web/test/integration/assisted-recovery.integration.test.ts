@@ -3,9 +3,9 @@ import {
   issueRecovery,
   replaceRecoveryPassword,
 } from "@catalyst-v2/core/identity";
-import { all } from "../orm-client";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const cookiePairs = (headers: Headers) =>

@@ -1,8 +1,8 @@
 import { createPrismaClient } from "@catalyst-v2/db";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { or } from "../orm-client";
 
+import { or } from "../orm-client";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { baseURL, e2eDatabaseUrl, guardE2eDatabase } from "./env";
 import { createSignedSessionCookie } from "./session.fixture";
@@ -23,7 +23,9 @@ const seedPostingTakedownFixture = async () => {
 
   const db = createPrismaClient({ DATABASE_URL: url });
   const now = new Date();
-  const addDays = (days: number) => new Date(now.getTime() + days * 86_400_000);
+
+  const addDays = (days: number) =>
+    new Date(now.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 
   const representativeFields = {
     archivedAt: null,
@@ -63,10 +65,7 @@ const seedPostingTakedownFixture = async () => {
     or(x.entitySlug.eq(postingSlug), x.entitySlug.like(`e2e-takedown-%`))
   ).deleteAll();
   await db.orm.public.Notification.where((x) =>
-    or(
-      x.subjectSlug.eq(postingSlug),
-      x.subjectSlug.like(`e2e-takedown-%`)
-    )
+    or(x.subjectSlug.eq(postingSlug), x.subjectSlug.like(`e2e-takedown-%`))
   ).deleteAll();
   await db.orm.public.Job.where((x) =>
     x.subjectSlug.like(`e2e-takedown-%`)
@@ -594,11 +593,15 @@ test("a representative cancels a schedule and publishes registered branches afte
     await repPage.getByRole("button", { name: "Preview posting" }).click();
     await schedule();
 
-    const { companyId } = await db.orm.public.Posting.where({
+    const posting = await db.orm.public.Posting.where({
       slug: publishedSlug,
     }).updateFirst({ publicationAt: new Date(Date.now() - 60_000) });
 
-    await db.orm.public.Company.where({ id: companyId }).updateFirst({
+    if (posting === null) {
+      throw new Error("Missing published posting.");
+    }
+
+    await db.orm.public.Company.where({ id: posting.companyId }).updateFirst({
       status: "suspended",
     });
 
@@ -609,7 +612,7 @@ test("a representative cancels a schedule and publishes registered branches afte
     });
 
     expect(worker.ok()).toBe(true);
-    await db.orm.public.Company.where({ id: companyId }).updateFirst({
+    await db.orm.public.Company.where({ id: posting.companyId }).updateFirst({
       status: "verified",
     });
 

@@ -5,7 +5,7 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./connection-string": "./src/connection-string.ts",
-    "./generated": "./prisma/generated/client.ts",
+    "./enums": "./src/enums.ts",
     "./generated8": "./prisma/generated8/contract.d.ts",
     "./rate-limit": "./src/rate-limit.ts"
   },
@@ -21,8 +21,6 @@
     "check:invariants": "bun scripts/check-db-invariants.ts"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "catalog:",
     "@prisma/orm-family-sql": "catalog:",
     "@prisma/orm-framework": "catalog:",
     "@prisma/orm-postgres": "catalog:",

@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/generated";
+import type { Database, ModelAccessor } from "@catalyst-v2/db";
+import { all, and, or } from "@catalyst-v2/db";
+import { UserRole as DatabaseUserRole } from "@catalyst-v2/db/enums";
 import type {
   CompanyStatus as DbCompanyStatus,
   EmployerClaimStatus,
-} from "@catalyst-v2/db/generated";
-import { all, and, or, type ModelAccessor } from "@prisma/orm-postgres/orm-client";
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
-import type { Models } from "../../../../../db/prisma/generated8/contract.d.js";
+} from "@catalyst-v2/db/enums";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import { activePostingTakedownStatuses } from "@core/modules/internships/internships.public";
 import { adminNoticeTemplates } from "@core/modules/notifications/notifications.public";
@@ -64,6 +62,11 @@ import type { RowDecodeError } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Option, pipe, Predicate, Result, Schema } from "effect";
 
+import type {
+  Contract,
+  Models,
+} from "../../../../../db/prisma/generated8/contract.d.js";
+
 type DatabaseClient = Pick<
   Database,
   "orm" | "sql" | "raw" | "query" | "execute"
@@ -73,7 +76,9 @@ const dateOrNull = (value: string | null | undefined) =>
   value === null || value === undefined ? null : new Date(value);
 
 const dateStringOrNull = (value: Date | null | undefined) =>
-  value === null || value === undefined ? null : value.toISOString().slice(0, 10);
+  value === null || value === undefined
+    ? null
+    : value.toISOString().slice(0, 10);
 
 import {
   accountInstitutionRowSchema,
@@ -182,10 +187,7 @@ const companyRecordSchema8 = Schema.Struct({
   website: Schema.NullOr(Schema.String),
 });
 
-const companyFragment = (
-  db: DatabaseClient,
-  internal: boolean
-) =>
+const companyFragment = (db: DatabaseClient, internal: boolean) =>
   db.orm.public.Company.fragment((company) =>
     company
       .select(
@@ -262,38 +264,38 @@ const toCompanyDetail = (recordInput: unknown) =>
   Result.flatMap(
     Schema.decodeUnknownResult(companyRecordSchema8)(recordInput),
     (record) =>
-    Result.map(toCompanyRow(record), (row) => {
-      const representative =
-        record.companyRepresentatives.find(
-          (item) => item.isAuthorizedRepresentative && item.userId !== null
-        ) ?? null;
+      Result.map(toCompanyRow(record), (row) => {
+        const representative =
+          record.companyRepresentatives.find(
+            (item) => item.isAuthorizedRepresentative && item.userId !== null
+          ) ?? null;
 
-      return {
-        ...row,
-        address: record.address,
-        contactEmail: record.contactEmail,
-        contactName: contactNameFor(record),
-        description: record.description,
-        rejectionReason:
-          companyStatusToDomain(record.status) === "rejected"
-            ? record.statusReason
-            : null,
-        representativeEmail: representative?.email ?? null,
-        representativeName: representative?.fullName ?? null,
-        representativeUserId:
-          representative?.userId === null ||
-          representative?.userId === undefined
-            ? null
-            : String(representative.userId),
-        suspensionReason:
-          companyStatusToDomain(record.status) === "suspended"
-            ? record.statusReason
-            : null,
-        vacantAt: record.vacantAt?.toISOString() ?? null,
-        vacancyReason: record.vacancyReason,
-        website: record.website,
-      } satisfies CompanyDetail;
-    })
+        return {
+          ...row,
+          address: record.address,
+          contactEmail: record.contactEmail,
+          contactName: contactNameFor(record),
+          description: record.description,
+          rejectionReason:
+            companyStatusToDomain(record.status) === "rejected"
+              ? record.statusReason
+              : null,
+          representativeEmail: representative?.email ?? null,
+          representativeName: representative?.fullName ?? null,
+          representativeUserId:
+            representative?.userId === null ||
+            representative?.userId === undefined
+              ? null
+              : String(representative.userId),
+          suspensionReason:
+            companyStatusToDomain(record.status) === "suspended"
+              ? record.statusReason
+              : null,
+          vacantAt: record.vacantAt?.toISOString() ?? null,
+          vacancyReason: record.vacancyReason,
+          website: record.website,
+        } satisfies CompanyDetail;
+      })
   );
 
 const companyWhereFor = (viewer: { role: string; userId: string }) => {
@@ -649,9 +651,7 @@ const requestMembershipInTransaction = async (
     throw organizationsConflictError("membership_claim_pending");
   }
 
-  const active = await tx.orm.public.EmployerClaim.with(
-    claimFragment(tx)
-  )
+  const active = await tx.orm.public.EmployerClaim.with(claimFragment(tx))
     .where({ claimantId, companyId: company.id, status: "approved" })
     .first();
 
@@ -713,9 +713,7 @@ const decideMembershipInTransaction = async (
   tx: DatabaseClient,
   input: Parameters<OrganizationsRepositoryPort["decideMembership"]>[0]
 ) => {
-  const claim = await tx.orm.public.EmployerClaim.with(
-    claimFragment(tx, true)
-  )
+  const claim = await tx.orm.public.EmployerClaim.with(claimFragment(tx, true))
     .where({ slug: input.membershipId })
     .first();
 
@@ -743,13 +741,12 @@ const decideMembershipInTransaction = async (
   const status = membershipDecisionStatus(to, input.decision);
 
   const actorId = toBigIntId(input.actorId);
-  await tx.orm.public.EmployerClaim.where({ id: decodedClaim.id })
-    .updateFirst({
-      decidedAt: new Date(),
-      reviewReason: input.reason.length > 0 ? input.reason : null,
-      reviewerId: actorId,
-      status,
-    });
+  await tx.orm.public.EmployerClaim.where({ id: decodedClaim.id }).updateFirst({
+    decidedAt: new Date(),
+    reviewReason: input.reason.length > 0 ? input.reason : null,
+    reviewerId: actorId,
+    status,
+  });
 
   const updatedResult = Schema.decodeUnknownResult(claimRecordSchema)(
     await tx.orm.public.EmployerClaim.with(claimFragment(tx))
@@ -827,9 +824,7 @@ const lifecycleCompanyFragment = (
   return db.orm.public.Company.fragment((company) =>
     company
       .where((x) =>
-        numeric === null
-          ? x.slug.eq(ref)
-          : or(x.slug.eq(ref), x.id.eq(numeric))
+        numeric === null ? x.slug.eq(ref) : or(x.slug.eq(ref), x.id.eq(numeric))
       )
       .with((q) =>
         institutionId === null
@@ -901,6 +896,7 @@ const organizationTypeFromPayload = (value: unknown) => {
   const fromString = Schema.decodeUnknownOption(
     Schema.fromJsonString(versionPayloadFields)
   )(value);
+
   const parsed = Option.isSome(fromString)
     ? fromString
     : Schema.decodeUnknownOption(versionPayloadFields)(value);
@@ -999,11 +995,7 @@ const recruitmentActivityFor = async (
       )
         .where((x) => x.companyId.in([...companyIds]))
         .all(),
-      db.orm.public.Application.select(
-        "appliedAt",
-        "decidedAt",
-        "updatedAt"
-      )
+      db.orm.public.Application.select("appliedAt", "decidedAt", "updatedAt")
         .include("posting", (posting) => posting.select("companyId"))
         .where((x) =>
           x.posting.some((posting) => posting.companyId.in([...companyIds]))
@@ -1093,9 +1085,7 @@ const blockerFactsForCompany = async (
   db: DatabaseClient,
   company: LifecycleCompany
 ) => {
-  const references = await db.orm.public.RegistrationVersion.select(
-    "reference"
-  )
+  const references = await db.orm.public.RegistrationVersion.select("reference")
     .where({ companyId: company.id })
     .distinct("reference")
     .all();
@@ -1460,9 +1450,7 @@ const lockCompanyForLifecycle: (
 
   await db.orm.public.Company.where({ id: lookup.id }).forUpdate().first();
 
-  const company = await db.orm.public.Company.select(
-    ...lifecycleCompanyFields
-  )
+  const company = await db.orm.public.Company.select(...lifecycleCompanyFields)
     .where({ id: lookup.id })
     .first();
 
@@ -1921,7 +1909,8 @@ const completeEvidenceRestorationRecord = async (
   };
 };
 
-const lifecycleStatusCondition = (status: CompanyLifecycleState) =>
+const lifecycleStatusCondition =
+  (status: CompanyLifecycleState) =>
   (x: ModelAccessor<Contract, "Company", "public">) => {
     if (status === "archived") {
       return or(x.archivedAt.isNotNull(), x.status.eq("archived"));
@@ -1957,19 +1946,20 @@ const listCompanyLifecycleRows = async (
     "verifiedAt"
   )
     .where((x) => x.status.neq("draft"))
-    .with((q) =>
-      status !== undefined && q.where(lifecycleStatusCondition(status))
+    .with(
+      (q) => status !== undefined && q.where(lifecycleStatusCondition(status))
     )
     .with((q) =>
       institutionId === null
         ? undefined
         : institution === null
-          ? q.where((x) =>
-              x.institution.some((i) => i.slug.eq(institutionId))
-            )
+          ? q.where((x) => x.institution.some((i) => i.slug.eq(institutionId)))
           : q.where({ institutionId: institution })
     )
-    .with((q) => query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`)))
+    .with(
+      (q) =>
+        query !== "" && q.where((x) => x.registeredName.ilike(`%${query}%`))
+    )
     .orderBy((x) => x.registeredName.asc())
     .all();
 
@@ -2072,22 +2062,22 @@ const profileUpdateData = (
   profile: CompanyProfileUpdateInput["profile"],
   logoFileId: bigint | null | undefined
 ) => ({
-  ...(profile.contactEmail !== undefined
-    ? { contactEmail: profile.contactEmail }
-    : {}),
-  ...(profile.contactPhone !== undefined
-    ? { contactPhone: profile.contactPhone }
-    : {}),
-  ...(profile.description !== undefined
-    ? {
+  ...(profile.contactEmail === undefined
+    ? {}
+    : { contactEmail: profile.contactEmail }),
+  ...(profile.contactPhone === undefined
+    ? {}
+    : { contactPhone: profile.contactPhone }),
+  ...(profile.description === undefined
+    ? {}
+    : {
         description:
           profile.description.length === 0 ? null : profile.description,
-      }
-    : {}),
-  ...(logoFileId !== undefined ? { logoFileId } : {}),
-  ...(profile.website !== undefined
-    ? { website: profile.website.length === 0 ? null : profile.website }
-    : {}),
+      }),
+  ...(logoFileId === undefined ? {} : { logoFileId }),
+  ...(profile.website === undefined
+    ? {}
+    : { website: profile.website.length === 0 ? null : profile.website }),
 });
 
 const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
@@ -2179,9 +2169,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           catch: (cause) =>
             asOrganizationsError(cause, "update_company_profile"),
           try: async () =>
-            await db.orm.public.Company.with(
-              companyFragment(db, false)
-            )
+            await db.orm.public.Company.with(companyFragment(db, false))
               .where((x) =>
                 numericId === null
                   ? x.slug.eq(input.companyId)
@@ -2223,9 +2211,9 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               .where({ id: record.id })
               .updateFirst((c, { fns }) => ({
                 ...profileUpdateData(input.profile, logoFileId),
-                recordVersion: fns
-                  .raw`${c.recordVersion} + 1`
-                  .returns("pg/int4@1"),
+                recordVersion: fns.raw`${c.recordVersion} + 1`.returns(
+                  "pg/int4@1"
+                ),
               })),
         });
 
@@ -2326,9 +2314,21 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               mergedIntoId: null,
             })
             .where((x) => x.status.neq("draft"))
-            .with((q) => input.search !== "" && q.where((x) => x.registeredName.ilike(`%${input.search}%`)))
-            .with((q) => input.industry !== "" && q.where((x) => x.industry.ilike(`%${input.industry}%`)))
-            .with((q) => input.location !== "" && q.where((x) => x.address.ilike(`%${input.location}%`)))
+            .with(
+              (q) =>
+                input.search !== "" &&
+                q.where((x) => x.registeredName.ilike(`%${input.search}%`))
+            )
+            .with(
+              (q) =>
+                input.industry !== "" &&
+                q.where((x) => x.industry.ilike(`%${input.industry}%`))
+            )
+            .with(
+              (q) =>
+                input.location !== "" &&
+                q.where((x) => x.address.ilike(`%${input.location}%`))
+            )
             .include("companyRepresentatives", (representative) =>
               representative
                 .where((r) =>
@@ -2344,9 +2344,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               review.select("decision")
             )
             .include("companyDocuments", (document) =>
-              document
-                .select("status")
-                .where((x) => x.status.neq("superseded"))
+              document.select("status").where((x) => x.status.neq("superseded"))
             )
             .include("postings", (posting) =>
               posting
@@ -2469,9 +2467,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
             x.company.some((company) => company.slug.eq(input.companyId))
           )
           .include("company", (company) => company.select("registeredName"))
-          .include("enrollment", (enrollment) =>
-            enrollment.select("yearLevel")
-          )
+          .include("enrollment", (enrollment) => enrollment.select("yearLevel"))
           .include("program", (program) => program.select("abbreviation"))
           .include("student", (student) => student.select("name"))
           .orderBy((x) => x.confirmedAt.desc({ nulls: "last" }))
@@ -2528,9 +2524,7 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed([]);
         }
 
-        const rows = await db.orm.public.EmployerClaim.with(
-          claimFragment(db)
-        )
+        const rows = await db.orm.public.EmployerClaim.with(claimFragment(db))
           .where({ claimantId: userId })
           .orderBy((x) => x.createdAt.desc())
           .all();
@@ -2615,7 +2609,10 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
     listCompanies: (query) =>
       dbResultCall("read_companies", async () => {
         const { companyId, search, status } = query;
-        const statuses = status === undefined ? null : companyStatusToDatabase(status);
+
+        const statuses =
+          status === undefined ? null : companyStatusToDatabase(status);
+
         const term = search.trim();
 
         const rows = await db.orm.public.Company.with(
@@ -2623,9 +2620,19 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
         )
           .where(companyWhereFor(query.viewer))
           .where({ archivedAt: null })
-          .with((q) => companyId === undefined ? undefined : q.where({ slug: companyId }))
-          .with((q) => term === "" ? undefined : q.where((x) => x.registeredName.ilike(`%${term}%`)))
-          .with((q) => statuses === null ? undefined : q.where((x) => x.status.in(statuses)))
+          .with((q) =>
+            companyId === undefined ? undefined : q.where({ slug: companyId })
+          )
+          .with((q) =>
+            term === ""
+              ? undefined
+              : q.where((x) => x.registeredName.ilike(`%${term}%`))
+          )
+          .with((q) =>
+            statuses === null
+              ? undefined
+              : q.where((x) => x.status.in(statuses))
+          )
           .orderBy((x) => x.registeredName.asc())
           .all();
 
@@ -2635,14 +2642,13 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
     listMemberships: (query) =>
       dbResultCall("read_memberships", async () => {
         const { companyId } = query;
+
         const statuses =
           query.status === undefined
             ? null
             : membershipStatusToDatabase(query.status);
 
-        const rows = await db.orm.public.EmployerClaim.with(
-          claimFragment(db)
-        )
+        const rows = await db.orm.public.EmployerClaim.with(claimFragment(db))
           .orderBy((x) => x.createdAt.desc())
           .with((q) =>
             companyId === undefined
@@ -2651,7 +2657,11 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
                   x.company.some((company) => company.slug.eq(companyId))
                 )
           )
-          .with((q) => statuses === null ? undefined : q.where((x) => x.status.in(statuses)))
+          .with((q) =>
+            statuses === null
+              ? undefined
+              : q.where((x) => x.status.in(statuses))
+          )
           .all();
 
         const decoded = Result.all(rows.map((row) => toMembershipRow(row)));
@@ -2686,9 +2696,8 @@ const createOrganizationsRepositoryFor = (db: DatabaseClient) =>
               throw organizationsNotFoundError("company");
             }
 
-            const decodedResult = Schema.decodeUnknownResult(
-              companyRecordSchema8
-            )(company);
+            const decodedResult =
+              Schema.decodeUnknownResult(companyRecordSchema8)(company);
 
             if (Result.isFailure(decodedResult)) {
               return Result.fail(decodedResult.failure);

@@ -3,7 +3,6 @@ import { contractFromJson } from "@prisma/orm-postgres/static";
 
 import type { Contract } from "../prisma/generated8/contract.d.js";
 import contractJson from "../prisma/generated8/contract.json" with { type: "json" };
-
 import type { DatabaseConfig } from "./config";
 import { normalizeSslMode } from "./connection-string";
 
@@ -29,10 +28,35 @@ export const createPrismaClient = (env: DatabaseConfig) =>
   });
 
 export type Database = ReturnType<typeof createPrismaClient>;
+
 export type DatabaseClient = Pick<
   Database,
   "orm" | "sql" | "raw" | "query" | "execute"
 >;
+
+export {
+  all,
+  and,
+  not,
+  optionalFilters,
+  or,
+  type Collection,
+  type CollectionRowOf,
+  type Condition,
+  type CreateInput,
+  type DefaultCollectionTypeState,
+  type HasRow,
+  type HasTypeState,
+  type ModelAccessor,
+} from "@prisma/orm-postgres/orm-client";
+
+export type {
+  ResultType,
+  Scalars,
+  Shape,
+} from "@prisma/orm-postgres/components/runtime";
+
+export type { PostgresClient } from "@prisma/orm-postgres/runtime";
 
 export * from "./full-name";
 

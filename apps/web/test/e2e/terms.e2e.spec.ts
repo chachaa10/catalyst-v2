@@ -303,20 +303,19 @@ test.describe("terms", () => {
 
     const targetSetup = async () =>
       await withE2eDatabase(async (db) => {
-        const term = await db.academicTerm.findUniqueOrThrow({
-          select: {
-            _count: {
-              select: {
-                adviserAssignments: true,
-                cohortSettings: true,
-                sections: true,
-              },
-            },
-          },
-          where: { id: targetTerm.id },
-        });
+        const term = await db.orm.public.AcademicTerm.where({
+          id: targetTerm.id,
+        })
+          .include("adviserAssignments", (r) => r.count())
+          .include("cohortSettings", (r) => r.count())
+          .include("sections", (r) => r.count())
+          .firstOrThrow();
 
-        return term._count;
+        return {
+          adviserAssignments: term.adviserAssignments,
+          cohortSettings: term.cohortSettings,
+          sections: term.sections,
+        };
       });
 
     await signInAsAdmin(page);

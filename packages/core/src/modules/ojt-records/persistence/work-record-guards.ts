@@ -1,3 +1,13 @@
+import type {
+  Database,
+  DatabaseClient as PrismaDatabaseClient,
+  Collection,
+  CollectionRowOf,
+  DefaultCollectionTypeState,
+  HasRow,
+  HasTypeState,
+  PostgresClient,
+} from "@catalyst-v2/db";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -8,17 +18,9 @@ import type {
   PlacementHoldFact,
 } from "@core/modules/ojt-records/domain/work-eligibility";
 import { toBigIntId } from "@core/shared/keys";
-import type { Database, DatabaseClient as PrismaDatabaseClient } from "@catalyst-v2/db";
-import type {
-  Collection,
-  CollectionRowOf,
-  DefaultCollectionTypeState,
-  HasRow,
-  HasTypeState,
-} from "@prisma/orm-postgres/orm-client";
-import type { PostgresClient } from "@prisma/orm-postgres/runtime";
 
 type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+
 type Contract = DbContract<Database>;
 
 type IncludeRefinement<Model extends string> = Pick<
@@ -37,7 +39,7 @@ const dateKeyOf = (value: Date | string | null | undefined) =>
 
 export const assertRecordingAllowedOnDates = async (
   client: PrismaDatabaseClient,
-  input: { dates: readonly string[]; placementId: bigint },
+  input: { dates: readonly string[]; placementId: bigint }
 ) => {
   if (input.dates.length === 0) {
     return;
@@ -47,9 +49,11 @@ export const assertRecordingAllowedOnDates = async (
     "id",
     "officialStartDate",
     "programId",
-    "status",
+    "status"
   )
-    .include("branch", (branch: IncludeRefinement<"PostingBranch">) => branch.include("location"))
+    .include("branch", (branch: IncludeRefinement<"PostingBranch">) =>
+      branch.include("location")
+    )
     .include("company")
     .where({ id: input.placementId })
     .first();
@@ -66,11 +70,16 @@ export const assertRecordingAllowedOnDates = async (
     "coveredWorkplace",
     "isActive",
     "notarized",
-    "slug",
+    "slug"
   )
     .where({ isActive: true, placementId: placement.id })
     .all();
-  const holdsQuery = client.orm.public.PlacementHold.select("endsOn", "startsOn", "status")
+
+  const holdsQuery = client.orm.public.PlacementHold.select(
+    "endsOn",
+    "startsOn",
+    "status"
+  )
     .where({ placementId: placement.id, status: "active" })
     .all();
 
@@ -82,13 +91,14 @@ export const assertRecordingAllowedOnDates = async (
       ({
         agreementReference: row.agreementReference,
         coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
-        coveredProgramId: row.coveredProgramId === null ? null : String(row.coveredProgramId),
+        coveredProgramId:
+          row.coveredProgramId === null ? null : String(row.coveredProgramId),
         coveredUntil: dateKeyOf(row.coveredUntil),
         coveredWorkplace: row.coveredWorkplace,
         isActive: row.isActive,
         notarized: row.notarized,
         slug: row.slug,
-      }) satisfies MoaCoverageFact,
+      }) satisfies MoaCoverageFact
   );
 
   const holdFacts = holds.map(
@@ -97,14 +107,15 @@ export const assertRecordingAllowedOnDates = async (
         endsOn: dateKeyOf(row.endsOn),
         startsOn: dateKeyOf(row.startsOn) ?? "",
         status: row.status === "released" ? "released" : "active",
-      }) satisfies PlacementHoldFact,
+      }) satisfies PlacementHoldFact
   );
 
   const officialStartDate = dateKeyOf(placement.officialStartDate);
 
   const scope = {
     programId: String(placement.programId),
-    workplace: placement.branch?.location.address ?? placement.company.registeredName,
+    workplace:
+      placement.branch?.location.address ?? placement.company.registeredName,
   };
 
   for (const date of input.dates) {
@@ -126,7 +137,7 @@ export const assertRecordingAllowedOnDates = async (
 export const placementForStudentSlug = async (
   client: PrismaDatabaseClient,
   actorId: string,
-  slug: string,
+  slug: string
 ) => {
   const studentId = toBigIntId(actorId);
 
@@ -134,7 +145,12 @@ export const placementForStudentSlug = async (
     return null;
   }
 
-  return await client.orm.public.Placement.select("id", "officialStartDate", "slug", "status")
+  return await client.orm.public.Placement.select(
+    "id",
+    "officialStartDate",
+    "slug",
+    "status"
+  )
     .where({ slug, studentId })
     .first();
 };

@@ -4,7 +4,6 @@ import {
   mfaEnrollmentToken,
 } from "@catalyst-v2/auth";
 import type { Database } from "@catalyst-v2/db";
-import { all } from "../orm-client";
 import type { APIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { Result, Schema } from "effect";
@@ -138,7 +137,9 @@ const expectTokenPresent = (token: string) => {
 };
 
 const expectStoredTwoFactorEnabled = async (db: Database, email: string) => {
-  const stored = await db.orm.public.User.where(all()).firstOrThrow();
+  const stored = await db.orm.public.User.where({
+    email,
+  }).firstOrThrow();
 
   expect(stored.twoFactorEnabled).toBeTruthy();
 };

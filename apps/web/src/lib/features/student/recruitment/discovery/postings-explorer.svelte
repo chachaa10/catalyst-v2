@@ -18,10 +18,8 @@
 
 	import type { DiscoveredPosting } from "@catalyst-v2/core/internships";
 
-	import {
-		discoveredPostingWithCopy,
-		type DiscoveredPostingView
-	} from "#lib/features/student/recruitment/shared/application-copy.ts";
+	import { discoveredPostingWithCopy } from '#lib/features/student/recruitment/shared/application-copy.ts';
+import type { DiscoveredPostingView } from '#lib/features/student/recruitment/shared/application-copy.ts';
 
 	import type { ExplorePostingsData } from "./types.ts";
 	import { isPostingsFeedPayload } from "./types.ts";
@@ -52,9 +50,11 @@
 	const activeCount = $derived(activeSecondaryFilterCount(criteria));
 	const anySearch = $derived(hasActiveSearch(criteria));
 	const defaultTab = $derived(data.result.defaultTab);
+
 	const sortLabel = $derived(
 		sortOptions.find((option) => option.value === criteria.sort)?.label ?? "Best match"
 	);
+
 	const pageSize = untrack(() => data.result.pageSize);
 	const startPage = untrack(() => data.result.page);
 
@@ -79,6 +79,7 @@
 
 	const hasNextPage = $derived(currentPage < pageCount);
 	const itemCount = $derived(loadedItems.length + 1);
+
 	const resultSummary = $derived.by(() => {
 		if (totalCount === 0) {
 			return "No results";
@@ -131,6 +132,7 @@
 		}
 
 		const nextPage = currentPage + 1;
+
 		const query = buildPostingsQuery({
 			...criteria,
 			page: nextPage,
@@ -139,6 +141,7 @@
 		});
 
 		loadingMore = true;
+
 		const outcome = await settle(async () => {
 			const response = await fetch(`/student/postings/feed?${query}`, {
 				headers: { accept: "application/json" }
@@ -150,19 +153,22 @@
 
 			return await response.json();
 		});
+
 		loadingMore = false;
 
 		if (!outcome.ok || !isPostingsFeedPayload(outcome.value)) {
 			loadError = "Could not load more internships. Try again.";
+
 			return;
 		}
 
-		const result = outcome.value.result;
+		const {result} = outcome.value;
 
 		if (result.page <= currentPage) {
 			currentPage = result.page;
 			pageCount = result.pageCount;
 			totalCount = result.resultCount;
+
 			return;
 		}
 
@@ -232,6 +238,7 @@
 		}
 
 		selected = discoveredPostingWithCopy(posting);
+
 		const href = buildPostingsHref({
 			...criteria,
 			page: 1,
@@ -251,7 +258,7 @@
 			return -1;
 		}
 
-		const slug = selected.slug;
+		const {slug} = selected;
 
 		return loadedItems.findIndex((item) => item.slug === slug);
 	});

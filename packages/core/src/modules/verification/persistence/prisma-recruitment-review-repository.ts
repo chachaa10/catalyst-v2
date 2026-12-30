@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import type { DatabaseClient } from "@catalyst-v2/db";
-
 import type {
   DecideRequestInput,
   RecruitmentClearance,
@@ -23,13 +22,11 @@ import {
   evidenceRestrictedAt,
   evidenceToday,
 } from "@core/modules/verification/domain/evidence";
-
 import type { RecruitmentSubmissionStatus } from "@core/modules/verification/domain/recruitment-review";
 import { statusForDecision } from "@core/modules/verification/domain/recruitment-review";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import { withActiveDatabase } from "@core/shared/transaction";
-
 import { Effect, Result } from "effect";
 import type { Schema } from "effect";
 
@@ -87,7 +84,6 @@ const reviewerName = async (client: TxClient, reviewerId: bigint | null) => {
     .where({ id: reviewerId })
     .first();
 
-
   return reviewer === null ? null : decode(nameRowSchema, reviewer).name;
 };
 
@@ -99,7 +95,6 @@ const companyRow = async (client: TxClient, company: CompanyFacts) => {
     .where({ companyId: company.id, documentType: "registration" })
     .orderBy((d) => d.versionNo.desc())
     .first();
-
 
   const latestDoc =
     latestDocRow === null
@@ -193,7 +188,6 @@ const requireSubject = async (client: TxClient, requestId: string) => {
     .where({ reference: requestId })
     .first();
 
-
   const subject = await resolveRecruitmentSubject(client, requestId);
 
   if (subject === null || queued !== null) {
@@ -228,7 +222,6 @@ const requireManager = async (client: TxClient, managerId: string) => {
           })
           .first();
 
-
   if (manager === null) {
     throw verificationValidationError("choose_an_company_manager");
   }
@@ -248,7 +241,6 @@ const resolveFiles = async (client: TxClient, input: SubmitEvidenceInput) => {
   )
     .where((f) => f.slug.in([...input.documentIds]))
     .all();
-
 
   const files = fileRows.map((row) => decode(fileRowSchema, row));
 
@@ -288,7 +280,6 @@ const ensureRepresentative = async (
           .where({ id: actorId })
           .first();
 
-
   if (actor === null || actorId === null) {
     throw verificationValidationError("the_submitting_account_is_invalid");
   }
@@ -297,28 +288,25 @@ const ensureRepresentative = async (
 
   return decode(
     representativeCreatedSchema,
-    await client.orm.public.CompanyRepresentative
-      .select(
-        "companyId",
-        "createdAt",
-        "email",
-        "fullName",
-        "id",
-        "isAuthorizedRepresentative",
-        "slug",
-        "status",
-        "updatedAt",
-        "userId"
-      )
-      .create({
-        companyId: company.id,
-        email: decodedActor.email,
-        fullName: decodedActor.name,
-        slug: randomUUID(),
-        userId: actorId,
-      })
+    await client.orm.public.CompanyRepresentative.select(
+      "companyId",
+      "createdAt",
+      "email",
+      "fullName",
+      "id",
+      "isAuthorizedRepresentative",
+      "slug",
+      "status",
+      "updatedAt",
+      "userId"
+    ).create({
+      companyId: company.id,
+      email: decodedActor.email,
+      fullName: decodedActor.name,
+      slug: randomUUID(),
+      userId: actorId,
+    })
   );
-
 };
 
 const linkEvidence = async (
@@ -342,7 +330,6 @@ const linkEvidence = async (
           status: "submitted",
           versionNo: versionNo + index,
         })
-
       );
 
       return created.slug;
@@ -455,8 +442,9 @@ const decideCompany = async (
         }
       : { status: newStatus, statusReason: input.reason };
 
-  await client.orm.public.Company.where({ id: company.id })
-    .updateFirst(companyData);
+  await client.orm.public.Company.where({ id: company.id }).updateFirst(
+    companyData
+  );
   await client.orm.public.CompanyVerificationReview.create({
     companyId: company.id,
     decision: dbDecision,
@@ -466,7 +454,6 @@ const decideCompany = async (
     reviewerId: managerId,
     slug: randomUUID(),
   });
-
 
   return status;
 };
@@ -491,20 +478,20 @@ const decideRepresentative = async (
     );
   }
 
-  await client.orm.public.CompanyRepresentative
-    .where({ id: representative.id })
-    .updateFirst({
-      isAuthorizedRepresentative: input.decision === "approve",
-      status: "active",
-    });
+  await client.orm.public.CompanyRepresentative.where({
+    id: representative.id,
+  }).updateFirst({
+    isAuthorizedRepresentative: input.decision === "approve",
+    status: "active",
+  });
 
   if (proof !== null) {
     const proofStatus = proofDbStatusFor(input.decision);
 
-    await client.orm.public.CompanyDocument.where({ id: proof.id })
-      .updateFirst({ reviewFeedback: input.reason, status: proofStatus });
+    await client.orm.public.CompanyDocument.where({ id: proof.id }).updateFirst(
+      { reviewFeedback: input.reason, status: proofStatus }
+    );
   }
-
 
   return status;
 };
@@ -568,9 +555,9 @@ const applySubmission = async (
     companyData.statusReason = null;
   }
 
-  await client.orm.public.Company.where({ id: company.id })
-    .updateFirst(companyData);
-
+  await client.orm.public.Company.where({ id: company.id }).updateFirst(
+    companyData
+  );
 
   return company.slug;
 };
@@ -579,13 +566,11 @@ const companyRowsFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const companyRows = await db.orm.public.Company
-    .select(...companyFactsSelect)
+  const companyRows = await db.orm.public.Company.select(...companyFactsSelect)
     .where({ archivedAt: null })
     .with((q) => companyId && q.where({ slug: companyId }))
     .orderBy((c) => c.createdAt.asc())
     .all();
-
 
   const companies = companyRows.map((row) => decode(companyFactsSchema, row));
 
@@ -598,25 +583,24 @@ const representativeRowsFor = async (
   db: DatabaseClient,
   companyId: string | null | undefined
 ) => {
-  const representativeRows = await db.orm.public.CompanyRepresentative
-    .select(
-      "companyId",
-      "createdAt",
-      "email",
-      "fullName",
-      "id",
-      "isAuthorizedRepresentative",
-      "slug",
-      "status",
-      "updatedAt",
-      "userId"
-    )
-    .with((q) =>
-      companyId && q.where((r) => r.company.some((c) => c.slug.eq(companyId)))
+  const representativeRows = await db.orm.public.CompanyRepresentative.select(
+    "companyId",
+    "createdAt",
+    "email",
+    "fullName",
+    "id",
+    "isAuthorizedRepresentative",
+    "slug",
+    "status",
+    "updatedAt",
+    "userId"
+  )
+    .with(
+      (q) =>
+        companyId && q.where((r) => r.company.some((c) => c.slug.eq(companyId)))
     )
     .orderBy((r) => r.createdAt.asc())
     .all();
-
 
   const representatives = representativeRows.map((row) =>
     decode(representativeFactsSchema, row)
@@ -624,11 +608,11 @@ const representativeRowsFor = async (
 
   const rows = await Promise.all(
     representatives.map(async (representative) => {
-      const companyRecord = await db.orm.public.Company
-        .select(...companyFactsSelect)
+      const companyRecord = await db.orm.public.Company.select(
+        ...companyFactsSelect
+      )
         .where({ id: representative.companyId })
         .first();
-
 
       const company =
         companyRecord === null
@@ -813,8 +797,9 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           );
 
           if (query.actorRole === "auditor") {
-            const assignments = await db.orm.public.VerificationRequest
-              .select("reference")
+            const assignments = await db.orm.public.VerificationRequest.select(
+              "reference"
+            )
               .where({
                 ownerId: BigInt(query.company_managerId ?? 0),
                 completedAt: null,
@@ -824,7 +809,6 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const owned = new Set(
               assignments.map((entry) => String(entry.reference))
             );
-
 
             return rows.filter((row) => owned.has(row.id));
           }
@@ -847,18 +831,16 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
           const company = await requireCompany(db, input.companyId);
           const membership = await membershipFor(db, company, input.userId);
 
-          const obligations = await db.orm.public.EvidenceObligation
-            .select(
-              "corrections",
-              "expiry",
-              "extensionStart",
-              "pending",
-              "required",
-              "submitted"
-            )
+          const obligations = await db.orm.public.EvidenceObligation.select(
+            "corrections",
+            "expiry",
+            "extensionStart",
+            "pending",
+            "required",
+            "submitted"
+          )
             .where({ companyId: company.id })
             .all();
-
 
           const today = evidenceToday(input.today);
           let representativeReview: RecruitmentSubmissionStatus | null = null;
@@ -906,11 +888,11 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
             const company = await requireCompany(db, input.companyId);
             const membership = await membershipFor(db, company, input.actorId);
 
-            const combined = await db.orm.public.RegistrationVersion
-              .select("id")
+            const combined = await db.orm.public.RegistrationVersion.select(
+              "id"
+            )
               .where({ companyId: company.id })
               .first();
-
 
             assertCanSubmit(input, membership, combined !== null);
 
@@ -940,22 +922,26 @@ const createRecruitmentReviewRepositoryFor = (db: DatabaseClient) =>
                 .firstOrThrow();
 
               const applicantId = BigInt(input.actorId);
-              const inserted = await db.orm.public.VerificationRequest.createAll(
-                [{
-                  reference: requestId,
-                  applicantId,
-                  institutionId: facts.institutionId,
-                  companyName: facts.registeredName,
-                  industry: facts.industry,
-                  organizationType: "Not provided",
-                  city: "Not provided",
-                  province: "Not provided",
-                  kind: "registration",
-                  missing: ["Representative authority"],
-                  duplicates: [],
-                }],
-                { onConflict: "skip", conflictOn: ["reference"] }
-              );
+
+              const inserted =
+                await db.orm.public.VerificationRequest.createAll(
+                  [
+                    {
+                      reference: requestId,
+                      applicantId,
+                      institutionId: facts.institutionId,
+                      companyName: facts.registeredName,
+                      industry: facts.industry,
+                      organizationType: "Not provided",
+                      city: "Not provided",
+                      province: "Not provided",
+                      kind: "registration",
+                      missing: ["Representative authority"],
+                      duplicates: [],
+                    },
+                  ],
+                  { onConflict: "skip", conflictOn: ["reference"] }
+                );
 
               if (inserted.length > 0) {
                 await db.orm.public.VerificationEvent.create({

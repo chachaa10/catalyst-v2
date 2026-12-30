@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database, DatabaseClient as PrismaDatabaseClient } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
 import type {
+  Database,
+  DatabaseClient as PrismaDatabaseClient,
+  ResultType,
   Collection,
   CollectionRowOf,
   DefaultCollectionTypeState,
   HasRow,
   HasTypeState,
-} from "@prisma/orm-postgres/orm-client";
-import { and, or } from "@prisma/orm-postgres/orm-client";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import type { PostgresClient } from "@prisma/orm-postgres/runtime";
+  PostgresClient,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -26,8 +26,14 @@ import type {
   WarSubmitInput,
   WarSubmitResult,
 } from "@core/modules/ojt-records/application/ports/war-repository";
-import { manilaDateOnly, utcToDateOnly } from "@core/modules/ojt-records/domain/time-calendar";
-import { formatClockTime, minutesOfUtcDate } from "@core/modules/ojt-records/domain/time-record";
+import {
+  manilaDateOnly,
+  utcToDateOnly,
+} from "@core/modules/ojt-records/domain/time-calendar";
+import {
+  formatClockTime,
+  minutesOfUtcDate,
+} from "@core/modules/ojt-records/domain/time-record";
 import {
   decodeWarDayStatuses,
   decodeWarDayStatusesJson,
@@ -38,7 +44,8 @@ import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { Effect, Predicate, Result, Schema } from "effect";
+import type { Schema } from "effect";
+import { Effect, Predicate, Result } from "effect";
 
 import {
   idRowSchema,
@@ -58,6 +65,7 @@ import { assertRecordingAllowedOnDates } from "./work-record-guards";
 type TransactionClient = PrismaDatabaseClient;
 
 type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+
 type Contract = DbContract<Database>;
 
 type IncludeRefinement<Model extends string> = Pick<
@@ -67,19 +75,34 @@ type IncludeRefinement<Model extends string> = Pick<
   HasRow<CollectionRowOf<Collection<Contract, Model>>> &
   HasTypeState<DefaultCollectionTypeState> & { readonly modelName: Model };
 
-type JsonValue = null | boolean | number | string | JsonObject | readonly JsonValue[];
-type JsonObject = { readonly [key: string]: JsonValue };
-type WarDayStatusesEncoded = {
-  readonly [date: string]: "absent" | "day_off" | "holiday" | "no_duty" | "worked";
-};
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonObject
+  | readonly JsonValue[];
 
-const writableJsonOf = (value: Prisma.JsonValue | JsonValue): Prisma.JsonValue => {
+interface JsonObject {
+  readonly [key: string]: JsonValue;
+}
+
+interface WarDayStatusesEncoded {
+  readonly [date: string]:
+    | "absent"
+    | "day_off"
+    | "holiday"
+    | "no_duty"
+    | "worked";
+}
+
+const writableJsonOf = (value: unknown | JsonValue): unknown => {
   if (Array.isArray(value)) {
     return value.map(writableJsonOf);
   }
 
   if (value !== null && typeof value === "object") {
-    const result: Prisma.JsonObject = {};
+    const result: Record<string, unknown> = {};
 
     for (const [key, item] of Object.entries(value)) {
       result[key] = writableJsonOf(item);
@@ -91,7 +114,8 @@ const writableJsonOf = (value: Prisma.JsonValue | JsonValue): Prisma.JsonValue =
   return value;
 };
 
-const dateOf = (value: Date | string) => (typeof value === "string" ? new Date(value) : value);
+const dateOf = (value: Date | string) =>
+  typeof value === "string" ? new Date(value) : value;
 
 const dateTextOf = (value: Date | string) =>
   typeof value === "string" ? value : utcToDateOnly(value);
@@ -102,12 +126,14 @@ const validationError = ojtRecordsValidationError;
 
 type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
 
-const decode = <A>(reason: OjtRecordsDatabaseReason, result: Result.Result<A, RowDecodeError>) =>
-  liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+const decode = <A>(
+  reason: OjtRecordsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
 
 const dbResultCall = <A>(
   reason: OjtRecordsDatabaseReason,
-  run: () => Promise<Result.Result<A, RowDecodeError>>,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
 ) =>
   Effect.gen(function* dbResultCallEffect() {
     const result = yield* Effect.tryPromise({
@@ -128,7 +154,13 @@ const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   return parsed;
 };
 
-const fileFields = ["checksumSha256", "id", "originalFilename", "sizeBytes", "slug"] as const;
+const fileFields = [
+  "checksumSha256",
+  "id",
+  "originalFilename",
+  "sizeBytes",
+  "slug",
+] as const;
 
 interface FileRecord {
   checksumSha256: string | null;
@@ -164,7 +196,7 @@ const reportQuery = (client: PrismaDatabaseClient) =>
     "summary",
     "updatedAt",
     "weekEndDate",
-    "weekStartDate",
+    "weekStartDate"
   )
     .include("reviewedBy")
     .include("supportingFile");
@@ -228,13 +260,17 @@ const placementQuery = (client: PrismaDatabaseClient) =>
     "slug",
     "status",
     "studentId",
-    "supervisorName",
+    "supervisorName"
   )
     .include("adviser")
     .include("company")
-    .include("program", (program: IncludeRefinement<"Program">) => program.include("institution"))
+    .include("program", (program: IncludeRefinement<"Program">) =>
+      program.include("institution")
+    )
     .include("section")
-    .include("student", (student: IncludeRefinement<"User">) => student.include("studentProfile"));
+    .include("student", (student: IncludeRefinement<"User">) =>
+      student.include("studentProfile")
+    );
 
 interface PlacementRecord {
   adviser: { name: string | null } | null;
@@ -271,15 +307,26 @@ const placementRecordOf = (row: PlacementRecord) => {
   return {
     ...row,
     officialCompletionDate:
-      row.officialCompletionDate === null ? null : dateOf(row.officialCompletionDate),
-    officialStartDate: row.officialStartDate === null ? null : dateOf(row.officialStartDate),
+      row.officialCompletionDate === null
+        ? null
+        : dateOf(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null ? null : dateOf(row.officialStartDate),
     program: row.program,
     student: row.student,
   };
 };
 
-const endedOnFor = (row: { completedAt: Date | null; endedAt: Date | null; status: string }) => {
-  if (row.status !== "completed" && row.status !== "terminated" && row.status !== "cancelled") {
+const endedOnFor = (row: {
+  completedAt: Date | null;
+  endedAt: Date | null;
+  status: string;
+}) => {
+  if (
+    row.status !== "completed" &&
+    row.status !== "terminated" &&
+    row.status !== "cancelled"
+  ) {
     return null;
   }
 
@@ -289,30 +336,43 @@ const endedOnFor = (row: { completedAt: Date | null; endedAt: Date | null; statu
 };
 
 const placementOf = (rowInput: PlacementRecord) =>
-  Result.map(decodeRowResult(warPlacementRecordSchema, placementRecordOf(rowInput)), (row) => ({
-    adviserName: row.adviser?.name ?? null,
-    companyName: row.company.registeredName,
-    confirmedAt: row.confirmedAt.toISOString(),
-    endedOn: endedOnFor(row),
-    id: row.slug,
-    institutionName: row.program.institution.name,
-    officialCompletionDate:
-      row.officialCompletionDate === null ? null : utcToDateOnly(row.officialCompletionDate),
-    officialStartDate: row.officialStartDate === null ? null : utcToDateOnly(row.officialStartDate),
-    positionTitle: row.positionTitle,
-    programCode: row.program.abbreviation,
-    programName: row.program.name,
-    schedule: row.schedule,
-    sectionName: row.section?.generatedName ?? "",
-    status: row.status,
-    studentId: String(row.studentId),
-    studentName: row.student.name,
-    studentNumber: row.student.studentProfile?.studentId ?? "",
-    supervisorName: row.supervisorName,
-  }));
+  Result.map(
+    decodeRowResult(warPlacementRecordSchema, placementRecordOf(rowInput)),
+    (row) => ({
+      adviserName: row.adviser?.name ?? null,
+      companyName: row.company.registeredName,
+      confirmedAt: row.confirmedAt.toISOString(),
+      endedOn: endedOnFor(row),
+      id: row.slug,
+      institutionName: row.program.institution.name,
+      officialCompletionDate:
+        row.officialCompletionDate === null
+          ? null
+          : utcToDateOnly(row.officialCompletionDate),
+      officialStartDate:
+        row.officialStartDate === null
+          ? null
+          : utcToDateOnly(row.officialStartDate),
+      positionTitle: row.positionTitle,
+      programCode: row.program.abbreviation,
+      programName: row.program.name,
+      schedule: row.schedule,
+      sectionName: row.section?.generatedName ?? "",
+      status: row.status,
+      studentId: String(row.studentId),
+      studentName: row.student.name,
+      studentNumber: row.student.studentProfile?.studentId ?? "",
+      supervisorName: row.supervisorName,
+    })
+  );
 
-const placementIdFor = async (client: TransactionClient | Database, placementSlug: string) => {
-  const row = await client.orm.public.Placement.select("id").where({ slug: placementSlug }).first();
+const placementIdFor = async (
+  client: TransactionClient | Database,
+  placementSlug: string
+) => {
+  const row = await client.orm.public.Placement.select("id")
+    .where({ slug: placementSlug })
+    .first();
 
   if (row === null) {
     throw notFoundError("placement");
@@ -327,7 +387,11 @@ const placementIdFor = async (client: TransactionClient | Database, placementSlu
   return Result.succeed(decoded.success.id);
 };
 
-const ownedPlacementFor = async (tx: TransactionClient, actorId: string, placementSlug: string) => {
+const ownedPlacementFor = async (
+  tx: TransactionClient,
+  actorId: string,
+  placementSlug: string
+) => {
   const studentId = requireBigInt(actorId, "student_record_missing");
 
   const row = await tx.orm.public.Placement.select(
@@ -338,7 +402,7 @@ const ownedPlacementFor = async (tx: TransactionClient, actorId: string, placeme
     "sectionId",
     "slug",
     "status",
-    "studentId",
+    "studentId"
   )
     .where({ slug: placementSlug, studentId })
     .first();
@@ -350,8 +414,11 @@ const ownedPlacementFor = async (tx: TransactionClient, actorId: string, placeme
   const decoded = decodeRowResult(ownedPlacementRowSchema, {
     ...row,
     officialCompletionDate:
-      row.officialCompletionDate === null ? null : dateOf(row.officialCompletionDate),
-    officialStartDate: row.officialStartDate === null ? null : dateOf(row.officialStartDate),
+      row.officialCompletionDate === null
+        ? null
+        : dateOf(row.officialCompletionDate),
+    officialStartDate:
+      row.officialStartDate === null ? null : dateOf(row.officialStartDate),
   });
 
   if (Result.isFailure(decoded)) {
@@ -364,7 +431,7 @@ const ownedPlacementFor = async (tx: TransactionClient, actorId: string, placeme
 const activePlacementFor = async (
   tx: TransactionClient,
   actorId: string,
-  placementSlug: string,
+  placementSlug: string
 ) => {
   const placementResult = await ownedPlacementFor(tx, actorId, placementSlug);
 
@@ -389,7 +456,7 @@ const activePlacementFor = async (
 
 export const assignedWarTemplateId = async (
   tx: TransactionClient,
-  placement: { programId: bigint; sectionId: bigint | null },
+  placement: { programId: bigint; sectionId: bigint | null }
 ) => {
   const { programId, sectionId } = placement;
 
@@ -402,16 +469,26 @@ export const assignedWarTemplateId = async (
           requirement.slug.like("weekly-accomplishment-report%"),
           requirement.status.eq("active"),
           or(
-            ...(sectionId !== null ? [requirement.scopeSectionId.eq(sectionId)] : []),
-            and(requirement.scopeProgramId.eq(programId), requirement.scopeSectionId.isNull()),
-            and(requirement.scopeProgramId.isNull(), requirement.scopeSectionId.isNull()),
-          ),
-        ),
-      ),
+            ...(sectionId === null
+              ? []
+              : [requirement.scopeSectionId.eq(sectionId)]),
+            and(
+              requirement.scopeProgramId.eq(programId),
+              requirement.scopeSectionId.isNull()
+            ),
+            and(
+              requirement.scopeProgramId.isNull(),
+              requirement.scopeSectionId.isNull()
+            )
+          )
+        )
+      )
     )
     .all();
 
-  const decoded = Result.all(rows.map((row) => decodeRowResult(warTemplateRowSchema, row)));
+  const decoded = Result.all(
+    rows.map((row) => decodeRowResult(warTemplateRowSchema, row))
+  );
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -423,11 +500,17 @@ export const assignedWarTemplateId = async (
       scopeSectionId: bigint | null;
     };
   }) => {
-    if (row.requirement.scopeSectionId !== null && row.requirement.scopeSectionId === sectionId) {
+    if (
+      row.requirement.scopeSectionId !== null &&
+      row.requirement.scopeSectionId === sectionId
+    ) {
       return 3;
     }
 
-    if (row.requirement.scopeProgramId !== null && row.requirement.scopeProgramId === programId) {
+    if (
+      row.requirement.scopeProgramId !== null &&
+      row.requirement.scopeProgramId === programId
+    ) {
       return 2;
     }
 
@@ -469,10 +552,10 @@ export const timeRecordRowOf = (rowInput: {
       timeIn: formatClockTime(minutesOfUtcDate(row.timeIn)),
       timeOut: formatClockTime(minutesOfUtcDate(row.timeOut)),
       workDate: utcToDateOnly(row.workDate),
-    }),
+    })
   );
 
-const metaObject = (value: Prisma.JsonValue): Prisma.JsonObject => {
+const metaObject = (value: unknown): Record<string, unknown> => {
   const writable = writableJsonOf(value);
 
   if (!Predicate.isObject(writable) || Array.isArray(writable)) {
@@ -482,19 +565,19 @@ const metaObject = (value: Prisma.JsonValue): Prisma.JsonObject => {
   return writable;
 };
 
-const metaText = (meta: Prisma.JsonObject, key: string) => {
+const metaText = (meta: Record<string, unknown>, key: string) => {
   const value = meta[key];
 
   return Predicate.isString(value) ? value : null;
 };
 
-const metaNumber = (meta: Prisma.JsonObject, key: string) => {
+const metaNumber = (meta: Record<string, unknown>, key: string) => {
   const value = meta[key];
 
   return Predicate.isNumber(value) && Number.isFinite(value) ? value : null;
 };
 
-const metaDays = (meta: Prisma.JsonObject, key: string) => {
+const metaDays = (meta: Record<string, unknown>, key: string) => {
   const value = meta[key];
 
   return Array.isArray(value)
@@ -536,12 +619,12 @@ const historyRowOf = (rowInput: {
         recordedMinutes: metaNumber(meta, "recordedMinutes"),
         revision: metaNumber(meta, "revision"),
       };
-    },
+    }
   );
 
 const submissionRevisionFor = async (
   tx: TransactionClient,
-  existing: { slug: string; submittedAt: Date | null } | null,
+  existing: { slug: string; submittedAt: Date | null } | null
 ) => {
   const priorSubmits =
     existing === null
@@ -554,7 +637,8 @@ const submissionRevisionFor = async (
           }).aggregate((aggregate) => ({ total: aggregate.count() }))
         ).total;
 
-  const submitted = existing?.submittedAt !== null && existing?.submittedAt !== undefined;
+  const submitted =
+    existing?.submittedAt !== null && existing?.submittedAt !== undefined;
 
   return (submitted ? Math.max(1, priorSubmits) : priorSubmits) + 1;
 };
@@ -575,7 +659,9 @@ const jsonDayStatuses = (statuses: WarDayStatusMap | null | undefined) => {
   return value;
 };
 
-const jsonStructuredSnapshot = (snapshot: WarStructuredSnapshot | null | undefined) => {
+const jsonStructuredSnapshot = (
+  snapshot: WarStructuredSnapshot | null | undefined
+) => {
   if (snapshot === null || snapshot === undefined) {
     return null;
   }
@@ -625,7 +711,7 @@ const saveSubmittedReport = async (
   existingId: bigint | null,
   now: Date,
   weekStartDate: string,
-  weekEndDate: string,
+  weekEndDate: string
 ) => {
   const dayStatuses = jsonDayStatuses(input.dayStatuses);
 
@@ -641,7 +727,7 @@ const saveSubmittedReport = async (
             placementId,
             weekEndDate,
             weekStartDate,
-          }),
+          })
         )
       : await reportQuery(tx).where({ id: existingId }).updateFirst(
           buildUpdatedReport({
@@ -650,7 +736,7 @@ const saveSubmittedReport = async (
             input,
             now,
             weekEndDate,
-          }),
+          })
         );
 
   if (savedRow === null) {
@@ -669,20 +755,18 @@ const buildCreatedReport = (input: {
   placementId: bigint;
   weekEndDate: string;
   weekStartDate: string;
-}) => {
-  return {
-    dayStatuses: input.dayStatuses,
-    placementId: input.placementId,
-    slug: randomUUID(),
-    status: "submitted" as const,
-    studentId: input.actorId,
-    submittedAt: input.now,
-    summary: input.input.summary,
-    supportingFileId: input.createdFileId,
-    weekEndDate: input.weekEndDate,
-    weekStartDate: input.weekStartDate,
-  };
-};
+}) => ({
+  dayStatuses: input.dayStatuses,
+  placementId: input.placementId,
+  slug: randomUUID(),
+  status: "submitted" as const,
+  studentId: input.actorId,
+  submittedAt: input.now,
+  summary: input.input.summary,
+  supportingFileId: input.createdFileId,
+  weekEndDate: input.weekEndDate,
+  weekStartDate: input.weekStartDate,
+});
 
 const buildUpdatedReport = (input: {
   createdFileId: bigint;
@@ -690,26 +774,31 @@ const buildUpdatedReport = (input: {
   input: WarSubmitInput;
   now: Date;
   weekEndDate: string;
-}) => {
-  return {
-    dayStatuses: input.dayStatuses,
-    reviewFeedback: null,
-    reviewedAt: null,
-    reviewedById: null,
-    status: "submitted" as const,
-    submittedAt: input.now,
-    summary: input.input.summary,
-    supportingFileId: input.createdFileId,
-    weekEndDate: input.weekEndDate,
-  };
-};
+}) => ({
+  dayStatuses: input.dayStatuses,
+  reviewFeedback: null,
+  reviewedAt: null,
+  reviewedById: null,
+  status: "submitted" as const,
+  submittedAt: input.now,
+  summary: input.input.summary,
+  supportingFileId: input.createdFileId,
+  weekEndDate: input.weekEndDate,
+});
 
-export const latestWarVersionFor = async (tx: TransactionClient, reportId: bigint | null) => {
+export const latestWarVersionFor = async (
+  tx: TransactionClient,
+  reportId: bigint | null
+) => {
   if (reportId === null) {
     return Result.succeed(null);
   }
 
-  const row = await tx.orm.public.WeeklyReportVersion.select("contentSha256", "id", "revision")
+  const row = await tx.orm.public.WeeklyReportVersion.select(
+    "contentSha256",
+    "id",
+    "revision"
+  )
     .orderBy((version) => version.revision.desc())
     .include("file")
     .where({ reportId })
@@ -734,13 +823,15 @@ const revisionFor = async (
     } | null;
     latestVersion: { readonly revision: number } | null;
     unchangedContent: boolean;
-  },
+  }
 ) => {
   if (input.latestVersion === null) {
     return await submissionRevisionFor(tx, input.existing);
   }
 
-  return input.unchangedContent ? input.latestVersion.revision : input.latestVersion.revision + 1;
+  return input.unchangedContent
+    ? input.latestVersion.revision
+    : input.latestVersion.revision + 1;
 };
 
 export const freshSignatureRequired = (input: {
@@ -765,9 +856,12 @@ export const saveWarVersion = async (
     requirementTemplateId: bigint | null;
     revision: number;
     savedReportId: bigint;
-    submit: Pick<WarSubmitInput, "contentHash" | "dayStatuses" | "structuredSnapshot" | "summary">;
+    submit: Pick<
+      WarSubmitInput,
+      "contentHash" | "dayStatuses" | "structuredSnapshot" | "summary"
+    >;
     unchangedContent: boolean;
-  },
+  }
 ) => {
   if (input.unchangedContent && input.latestVersion !== null) {
     await tx.orm.public.WeeklyReportVersion.where({
@@ -807,7 +901,7 @@ const recordWarSubmitAudits = (
     savedSlug: string;
     sizeBytes: number;
     unchangedContent: boolean;
-  },
+  }
 ) => {
   events.audits.push(
     {
@@ -838,19 +932,23 @@ const recordWarSubmitAudits = (
       outcome: "done",
       targetId: input.savedSlug,
       targetType: "weekly_report",
-    },
+    }
   );
 };
 
 const saveDraftImpl = async (
   db: Database,
   input: Parameters<WarRepositoryContract["saveDraft"]>[0],
-  events: RecordedEvents,
+  events: RecordedEvents
 ) => {
   const tx = db;
   const actorId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placementResult = await activePlacementFor(tx, input.actorId, input.placementId);
+  const placementResult = await activePlacementFor(
+    tx,
+    input.actorId,
+    input.placementId
+  );
 
   if (Result.isFailure(placementResult)) {
     return Result.fail(placementResult.failure);
@@ -914,12 +1012,16 @@ const saveDraftImpl = async (
   const savedRow =
     existing === null
       ? await reportQuery(tx).create(
-          dayStatuses === null ? baseCreate : { ...baseCreate, dayStatuses: { ...dayStatuses } },
+          dayStatuses === null
+            ? baseCreate
+            : { ...baseCreate, dayStatuses: { ...dayStatuses } }
         )
       : await reportQuery(tx)
           .where({ id: existing.id })
           .updateFirst(
-            dayStatuses === null ? baseUpdate : { ...baseUpdate, dayStatuses: { ...dayStatuses } },
+            dayStatuses === null
+              ? baseUpdate
+              : { ...baseUpdate, dayStatuses: { ...dayStatuses } }
           );
 
   if (savedRow === null) {
@@ -928,7 +1030,7 @@ const saveDraftImpl = async (
 
   const savedResult = Result.flatMap(
     decodeRowResult(warReportRecordSchema, reportRecordOf(savedRow)),
-    reportViewOf,
+    reportViewOf
   );
 
   if (Result.isFailure(savedResult)) {
@@ -960,12 +1062,16 @@ const saveDraftImpl = async (
 const submitReportImpl = async (
   db: Database,
   input: Parameters<WarRepositoryContract["submitReport"]>[0],
-  events: RecordedEvents,
+  events: RecordedEvents
 ) => {
   const tx = db;
   const actorId = requireBigInt(input.actorId, "student_record_missing");
 
-  const placementResult = await activePlacementFor(tx, input.actorId, input.placementId);
+  const placementResult = await activePlacementFor(
+    tx,
+    input.actorId,
+    input.placementId
+  );
 
   if (Result.isFailure(placementResult)) {
     return Result.fail(placementResult.failure);
@@ -1011,7 +1117,10 @@ const submitReportImpl = async (
     });
   }
 
-  const latestVersionResult = await latestWarVersionFor(tx, existingRow?.id ?? null);
+  const latestVersionResult = await latestWarVersionFor(
+    tx,
+    existingRow?.id ?? null
+  );
 
   if (Result.isFailure(latestVersionResult)) {
     return Result.fail(latestVersionResult.failure);
@@ -1075,7 +1184,7 @@ const submitReportImpl = async (
     existingId,
     now,
     input.weekStart,
-    input.weekEnd,
+    input.weekEnd
   );
 
   if (Result.isFailure(savedResult)) {
@@ -1124,7 +1233,7 @@ const submitReportImpl = async (
         report,
         revision,
         unchangedContent,
-      }) satisfies WarSubmitResult,
+      }) satisfies WarSubmitResult
   );
 };
 
@@ -1133,7 +1242,7 @@ const createSignedFile = async (
   input: {
     actorId: bigint;
     input: WarSubmitInput;
-  },
+  }
 ) => {
   const row = await tx.orm.public.File.select(...fileFields).create({
     checksumSha256: input.input.checksumSha256,
@@ -1166,7 +1275,7 @@ const buildPrismaWarRepository = (db: Database) => {
           "accomplishments",
           "journalDate",
           "slug",
-          "updatedAt",
+          "updatedAt"
         )
           .orderBy((row) => row.journalDate.asc())
           .where({ deletedAt: null, placementId })
@@ -1186,9 +1295,9 @@ const buildPrismaWarRepository = (db: Database) => {
                 entryDate: utcToDateOnly(row.journalDate),
                 id: row.slug,
                 updatedAt: row.updatedAt.toISOString(),
-              }),
-            ),
-          ),
+              })
+            )
+          )
         );
       }),
 
@@ -1203,7 +1312,7 @@ const buildPrismaWarRepository = (db: Database) => {
             "contentSha256",
             "id",
             "revision",
-            "submittedAt",
+            "submittedAt"
           )
             .orderBy((version) => version.revision.asc())
             .include("file")
@@ -1227,7 +1336,7 @@ const buildPrismaWarRepository = (db: Database) => {
                 reason: null,
                 recordedMinutes: null,
                 revision: version.revision,
-              })),
+              }))
             );
           }
         }
@@ -1239,7 +1348,7 @@ const buildPrismaWarRepository = (db: Database) => {
           "entitySlug",
           "id",
           "newValues",
-          "reason",
+          "reason"
         )
           .orderBy([(row) => row.createdAt.asc(), (row) => row.id.asc()])
           .include("actor")
@@ -1272,9 +1381,9 @@ const buildPrismaWarRepository = (db: Database) => {
           rows.map((row) =>
             Result.flatMap(
               decodeRowResult(warReportRecordSchema, reportRecordOf(row)),
-              reportViewOf,
-            ),
-          ),
+              reportViewOf
+            )
+          )
         );
       }),
 
@@ -1287,8 +1396,8 @@ const buildPrismaWarRepository = (db: Database) => {
         }
 
         const placementId = placementIdResult.success;
-        const weekStart = input.weekStart;
-        const weekEnd = input.weekEnd;
+        const { weekStart } = input;
+        const { weekEnd } = input;
 
         const rows = await db.orm.public.TimeRecord.select(
           "breakMinutes",
@@ -1297,7 +1406,7 @@ const buildPrismaWarRepository = (db: Database) => {
           "status",
           "timeIn",
           "timeOut",
-          "workDate",
+          "workDate"
         )
           .orderBy([(row) => row.workDate.asc(), (row) => row.timeIn.asc()])
           .where({ placementId })
@@ -1307,14 +1416,14 @@ const buildPrismaWarRepository = (db: Database) => {
               weekStart !== undefined &&
               weekStart !== null &&
               weekStart.length > 0 &&
-              query.where((row) => row.workDate.gte(weekStart)),
+              query.where((row) => row.workDate.gte(weekStart))
           )
           .with(
             (query) =>
               weekEnd !== undefined &&
               weekEnd !== null &&
               weekEnd.length > 0 &&
-              query.where((row) => row.workDate.lte(weekEnd)),
+              query.where((row) => row.workDate.lte(weekEnd))
           )
           .all();
 
@@ -1323,7 +1432,10 @@ const buildPrismaWarRepository = (db: Database) => {
 
     readPlacementContext: (input) =>
       dbResultCall("read_placement", async () => {
-        const studentId = requireBigInt(input.actorId, "student_record_missing");
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
 
         const row = await placementQuery(db)
           .orderBy((placement) => placement.confirmedAt.desc())
@@ -1351,7 +1463,7 @@ const buildPrismaWarRepository = (db: Database) => {
           ? Result.succeed(null)
           : Result.flatMap(
               decodeRowResult(warReportRecordSchema, reportRecordOf(row)),
-              reportViewOf,
+              reportViewOf
             );
       }),
 
@@ -1359,23 +1471,30 @@ const buildPrismaWarRepository = (db: Database) => {
       dbResultCall("save_report_draft", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(await saveDraftImpl(db, input, events), (outcome) => ({
-          ...outcome,
-          auditEvents: events.audits,
-        }));
+        return Result.map(
+          await saveDraftImpl(db, input, events),
+          (outcome) => ({
+            ...outcome,
+            auditEvents: events.audits,
+          })
+        );
       }),
     submitReport: (input) =>
       dbResultCall("submit_signed_report", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(await submitReportImpl(db, input, events), (outcome) => ({
-          ...outcome,
-          auditEvents: events.audits,
-        }));
+        return Result.map(
+          await submitReportImpl(db, input, events),
+          (outcome) => ({
+            ...outcome,
+            auditEvents: events.audits,
+          })
+        );
       }),
   };
 
   return repository;
 };
 
-export const createPrismaWarRepository = () => repositoryOnActiveDatabase(buildPrismaWarRepository);
+export const createPrismaWarRepository = () =>
+  repositoryOnActiveDatabase(buildPrismaWarRepository);

@@ -1,6 +1,6 @@
-import type { Database } from "@catalyst-v2/db";
-import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/generated";
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
+import type { Database, Condition } from "@catalyst-v2/db";
+import { or } from "@catalyst-v2/db";
+import type { Models } from "@catalyst-v2/db/generated8";
 import type { ApplicationDatabaseReason } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -11,17 +11,18 @@ import {
 import { firstEligibilityProblemFor } from "@core/modules/applications/domain/application-rules";
 import { isNumericId, toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import type { Condition } from "@prisma/orm-postgres/orm-client";
-import { or } from "@prisma/orm-postgres/orm-client";
 import { Option, Result, Schema } from "effect";
 
+import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
+import type {
+  studentApplicationRecordSchema,
+  studentOfferRecordSchema,
+  studentPostingRecordSchema,
+} from "./application-row-schemas";
 import {
   adviserAssignmentScopeSchema,
   enrollmentRecordSchema,
   placementSummarySchema,
-  studentApplicationRecordSchema,
-  studentOfferRecordSchema,
-  studentPostingRecordSchema,
 } from "./application-row-schemas";
 
 const databaseErrorInfoSchema = Schema.Struct({
@@ -97,12 +98,8 @@ export const applicationDocumentUploadTypes = [
 export type ApplicationDocumentUploadType =
   (typeof applicationDocumentUploadTypes)[number];
 
-export const terminalApplicationStatuses: DbApplicationStatus[] = [
-  "offer_accepted",
-  "rejected",
-  "withdrawn",
-  "closed",
-];
+export const terminalApplicationStatuses: Models.public_Application["status"][] =
+  ["offer_accepted", "rejected", "withdrawn", "closed"];
 
 export const outstandingExternalRequestStatuses = [
   "draft",
@@ -112,23 +109,25 @@ export const outstandingExternalRequestStatuses = [
   "approved",
 ] as const;
 
-export const activeStudentApplicationStatuses: DbApplicationStatus[] = [
-  "submitted",
-  "under_review",
-  "shortlisted",
-  "offered",
-  "offer_declined",
-  "expired",
-];
+export const activeStudentApplicationStatuses: Models.public_Application["status"][] =
+  [
+    "submitted",
+    "under_review",
+    "shortlisted",
+    "offered",
+    "offer_declined",
+    "expired",
+  ];
 
-export const withdrawableApplicationStatuses: DbApplicationStatus[] = [
-  "submitted",
-  "under_review",
-  "shortlisted",
-  "offered",
-  "offer_declined",
-  "expired",
-];
+export const withdrawableApplicationStatuses: Models.public_Application["status"][] =
+  [
+    "submitted",
+    "under_review",
+    "shortlisted",
+    "offered",
+    "offer_declined",
+    "expired",
+  ];
 
 export const asApplicationError = (
   cause: unknown,
@@ -169,12 +168,13 @@ export const asApplicationError = (
   return applicationDatabaseError(reason, cause);
 };
 
-type SlugIdFields = {
+interface SlugIdFields {
   id: { eq: (value: bigint) => Condition<Contract> };
   slug: { eq: (value: string) => Condition<Contract> };
-};
+}
 
-export const slugOrIdWhere = (value: string) =>
+export const slugOrIdWhere =
+  (value: string) =>
   <R extends SlugIdFields>(row: R): Condition<Contract> =>
     isNumericId(value)
       ? or(row.slug.eq(value), row.id.eq(BigInt(value)))
@@ -283,7 +283,9 @@ export const studentPostingFragment = (db: TransactionClient) =>
         postingProgram
           .select("programId")
           .orderBy((x) => x.programId.asc())
-          .include("program", (program) => program.select(...programDisplayFields))
+          .include("program", (program) =>
+            program.select(...programDisplayFields)
+          )
       )
       .include("postingSkills", (postingSkill) =>
         postingSkill
@@ -325,7 +327,14 @@ export const studentOfferFragment = (db: TransactionClient) =>
       )
       .include("application", (application) =>
         application
-          .select("branchId", "enrollmentId", "id", "slug", "status", "studentId")
+          .select(
+            "branchId",
+            "enrollmentId",
+            "id",
+            "slug",
+            "status",
+            "studentId"
+          )
           .include("branch", (branch) =>
             branch
               .select("id")
@@ -396,7 +405,14 @@ export const studentApplicationFragment = (db: TransactionClient) =>
       )
       .include("enrollment", (enrollment) =>
         enrollment
-          .select("id", "programId", "sectionId", "status", "termId", "yearLevel")
+          .select(
+            "id",
+            "programId",
+            "sectionId",
+            "status",
+            "termId",
+            "yearLevel"
+          )
           .include("program", (program) =>
             program.select(...programDisplayFields)
           )
@@ -565,8 +581,10 @@ export const validPendingOfferCountForBranch = async (
     )
       .where((x) => x.expiresAt.gt(input.now))
       .where({ offeredBranchId: input.branchId, status: "pending" })
-      .with((q) =>
-        excludeOfferId !== undefined && q.where((x) => x.id.neq(excludeOfferId))
+      .with(
+        (q) =>
+          excludeOfferId !== undefined &&
+          q.where((x) => x.id.neq(excludeOfferId))
       )
       .aggregate((a) => ({ total: a.count() }))
   ).total;
@@ -599,7 +617,9 @@ export const resolveAdviserIdFor = async (
     .where((x) =>
       or(
         ...sectionMatches.map((match) =>
-          match.sectionId === null ? x.sectionId.isNull() : x.sectionId.eq(match.sectionId)
+          match.sectionId === null
+            ? x.sectionId.isNull()
+            : x.sectionId.eq(match.sectionId)
         )
       )
     )

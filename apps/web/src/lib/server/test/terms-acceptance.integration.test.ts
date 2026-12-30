@@ -84,30 +84,26 @@ const seedPolicies = async (db: Database, options: SeedOptions = {}) => {
   const version = options.version ?? "7";
   const slugKey = `${version}-${createdAt.getTime()}`;
 
-  const terms = await db.policyDocument.create({
-    data: {
-      createdAt,
-      effectiveAt,
-      inlineBody: body,
-      isCurrent: true,
-      policyType: "terms_and_conditions",
-      slug: `terms-${slugKey}`,
-      title: `Terms ${version}`,
-      version,
-    },
+  const terms = await db.orm.public.PolicyDocument.create({
+    createdAt,
+    effectiveAt,
+    inlineBody: body,
+    isCurrent: true,
+    policyType: "terms_and_conditions",
+    slug: `terms-${slugKey}`,
+    title: `Terms ${version}`,
+    version,
   });
 
-  const privacy = await db.policyDocument.create({
-    data: {
-      createdAt,
-      effectiveAt,
-      inlineBody: body,
-      isCurrent: true,
-      policyType: "data_privacy_notice",
-      slug: `privacy-${slugKey}`,
-      title: `Privacy ${version}`,
-      version,
-    },
+  const privacy = await db.orm.public.PolicyDocument.create({
+    createdAt,
+    effectiveAt,
+    inlineBody: body,
+    isCurrent: true,
+    policyType: "data_privacy_notice",
+    slug: `privacy-${slugKey}`,
+    title: `Privacy ${version}`,
+    version,
   });
 
   return { privacy, terms };
@@ -203,24 +199,19 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         acknowledgeTerms({ actor, requestId, token: token ?? "" })
       );
 
-      const acceptance = await db.policyAcceptance.findFirst({
-        where: {
-          termsPolicyId: terms.id,
-          userId: BigInt(actor.userId),
-        },
-      });
+      const acceptance = await db.orm.public.PolicyAcceptance.where({
+        termsPolicyId: terms.id,
+        userId: BigInt(actor.userId),
+      }).first();
 
-      const storedUser = await db.user.findUniqueOrThrow({
-        select: { termsPolicyId: true },
-        where: { id: BigInt(actor.userId) },
-      });
+      const storedUser = await db.orm.public.User.select("termsPolicyId")
+        .where({ id: BigInt(actor.userId) })
+        .firstOrThrow();
 
-      const audit = await db.auditLog.findMany({
-        where: {
-          action: "identity.terms.accept",
-          actorId: BigInt(actor.userId),
-        },
-      });
+      const audit = await db.orm.public.AuditLog.where({
+        action: "identity.terms.accept",
+        actorId: BigInt(actor.userId),
+      }).all();
 
       const after = await run(termsAcknowledgement(actor.userId));
 
@@ -283,14 +274,12 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
         version: "8",
       });
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.terms.id },
-      });
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.privacy.id },
-      });
+      await db.orm.public.PolicyDocument.where({
+        id: first.terms.id,
+      }).updateFirst({ isCurrent: false });
+      await db.orm.public.PolicyDocument.where({
+        id: first.privacy.id,
+      }).updateFirst({ isCurrent: false });
 
       const stale = await run(
         outcomeOf(
@@ -313,13 +302,15 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         },
       ]);
       await expect(
-        db.policyAcceptance.count({
-          where: { userId: BigInt(actor.userId) },
-        })
-      ).resolves.toBe(0);
+        db.orm.public.PolicyAcceptance.where({
+          userId: BigInt(actor.userId),
+        }).aggregate((a) => ({ total: a.count() }))
+      ).resolves.toStrictEqual({ total: 0 });
       await expect(
-        db.auditLog.count({ where: { action: "identity.terms.accept" } })
-      ).resolves.toBe(0);
+        db.orm.public.AuditLog.where({
+          action: "identity.terms.accept",
+        }).aggregate((a) => ({ total: a.count() }))
+      ).resolves.toStrictEqual({ total: 0 });
     });
   });
 
@@ -379,23 +370,20 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       expect(firstAck).toStrictEqual({ version: first.terms.version });
 
-      const privacy2 = await db.policyDocument.create({
-        data: {
-          createdAt: new Date("2020-02-01T00:00:00.000Z"),
-          effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
-          inlineBody: completeBody,
-          isCurrent: true,
-          policyType: "data_privacy_notice",
-          slug: "privacy-8",
-          title: "Privacy 8",
-          version: "8",
-        },
+      const privacy2 = await db.orm.public.PolicyDocument.create({
+        createdAt: new Date("2020-02-01T00:00:00.000Z"),
+        effectiveAt: new Date("2020-02-02T00:00:00.000Z"),
+        inlineBody: completeBody,
+        isCurrent: true,
+        policyType: "data_privacy_notice",
+        slug: "privacy-8",
+        title: "Privacy 8",
+        version: "8",
       });
 
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.privacy.id },
-      });
+      await db.orm.public.PolicyDocument.where({
+        id: first.privacy.id,
+      }).updateFirst({ isCurrent: false });
 
       const pending = await run(termsAcknowledgement(actor.userId));
 
@@ -438,10 +426,11 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         })
       );
 
-      const acceptances = await db.policyAcceptance.findMany({
-        orderBy: { id: "asc" },
-        where: { userId: BigInt(actor.userId) },
-      });
+      const acceptances = await db.orm.public.PolicyAcceptance.where({
+        userId: BigInt(actor.userId),
+      })
+        .orderBy((x) => x.id.asc())
+        .all();
 
       expect({
         accepted,
@@ -488,31 +477,27 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         version: "8",
       });
 
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.terms.id },
-      });
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.privacy.id },
-      });
+      await db.orm.public.PolicyDocument.where({
+        id: first.terms.id,
+      }).updateFirst({ isCurrent: false });
+      await db.orm.public.PolicyDocument.where({
+        id: first.privacy.id,
+      }).updateFirst({ isCurrent: false });
 
-      await db.policyAcceptance.createMany({
-        data: [
-          {
-            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
-            privacyPolicyId: second.privacy.id,
-            termsPolicyId: second.terms.id,
-            userId: BigInt(actor.userId),
-          },
-          {
-            acceptedAt: new Date("2020-04-01T00:00:00.000Z"),
-            privacyPolicyId: first.privacy.id,
-            termsPolicyId: first.terms.id,
-            userId: BigInt(actor.userId),
-          },
-        ],
-      });
+      await db.orm.public.PolicyAcceptance.createAll([
+        {
+          acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+          privacyPolicyId: second.privacy.id,
+          termsPolicyId: second.terms.id,
+          userId: BigInt(actor.userId),
+        },
+        {
+          acceptedAt: new Date("2020-04-01T00:00:00.000Z"),
+          privacyPolicyId: first.privacy.id,
+          termsPolicyId: first.terms.id,
+          userId: BigInt(actor.userId),
+        },
+      ]);
 
       const result = await run(termsAcknowledgement(actor.userId));
 
@@ -539,31 +524,27 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         version: "8",
       });
 
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.terms.id },
-      });
-      await db.policyDocument.update({
-        data: { isCurrent: false },
-        where: { id: first.privacy.id },
-      });
+      await db.orm.public.PolicyDocument.where({
+        id: first.terms.id,
+      }).updateFirst({ isCurrent: false });
+      await db.orm.public.PolicyDocument.where({
+        id: first.privacy.id,
+      }).updateFirst({ isCurrent: false });
 
-      await db.policyAcceptance.createMany({
-        data: [
-          {
-            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
-            privacyPolicyId: first.privacy.id,
-            termsPolicyId: first.terms.id,
-            userId: BigInt(actor.userId),
-          },
-          {
-            acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
-            privacyPolicyId: second.privacy.id,
-            termsPolicyId: second.terms.id,
-            userId: BigInt(actor.userId),
-          },
-        ],
-      });
+      await db.orm.public.PolicyAcceptance.createAll([
+        {
+          acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+          privacyPolicyId: first.privacy.id,
+          termsPolicyId: first.terms.id,
+          userId: BigInt(actor.userId),
+        },
+        {
+          acceptedAt: new Date("2020-03-01T00:00:00.000Z"),
+          privacyPolicyId: second.privacy.id,
+          termsPolicyId: second.terms.id,
+          userId: BigInt(actor.userId),
+        },
+      ]);
 
       const result = await run(termsAcknowledgement(actor.userId));
 
@@ -580,24 +561,23 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       const { institutionId } = await seedAdmin(db);
 
-      const student = await db.user.create({
-        data: {
-          birthday: new Date("2003-04-05"),
-          email: "policy.student@test.local",
-          gender: "Female",
-          givenName: "Mika",
-          institutionId: BigInt(institutionId),
-          name: "Mika Records",
-          phoneNumber: "09171234567",
-          role: "student",
-          slug: "policy-student",
-          status: "active",
-          surname: "Records",
-        },
+      const student = await db.orm.public.User.create({
+        birthday: "2003-04-05",
+        email: "policy.student@test.local",
+        gender: "Female",
+        givenName: "Mika",
+        institutionId: BigInt(institutionId),
+        name: "Mika Records",
+        phoneNumber: "09171234567",
+        role: "student",
+        slug: "policy-student",
+        status: "active",
+        surname: "Records",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260092", userId: student.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260092",
+        userId: student.id,
       });
 
       const actor = {
@@ -630,10 +610,9 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         version: "8",
       });
 
-      await db.policyDocument.updateMany({
-        data: { isCurrent: false },
-        where: { id: { in: [first.terms.id, first.privacy.id] } },
-      });
+      await db.orm.public.PolicyDocument.where((x) =>
+        x.id.in([first.terms.id, first.privacy.id])
+      ).updateAll({ isCurrent: false });
 
       const session = {
         user: {
@@ -701,21 +680,20 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
 
       const { institutionId } = await seedAdmin(db);
 
-      const student = await db.user.create({
-        data: {
-          email: "new.student@test.local",
-          givenName: "Mika",
-          institutionId: BigInt(institutionId),
-          name: "Mika Records",
-          role: "student",
-          slug: "new-student",
-          status: "active",
-          surname: "Records",
-        },
+      const student = await db.orm.public.User.create({
+        email: "new.student@test.local",
+        givenName: "Mika",
+        institutionId: BigInt(institutionId),
+        name: "Mika Records",
+        role: "student",
+        slug: "new-student",
+        status: "active",
+        surname: "Records",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260093", userId: student.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260093",
+        userId: student.id,
       });
 
       const session = {
@@ -745,13 +723,10 @@ describe("Terms acknowledgement and acceptance through the identity facade", () 
         status: 303,
       });
 
-      await db.user.update({
-        data: {
-          birthday: new Date("2003-04-05"),
-          gender: "Female",
-          phoneNumber: "09171234567",
-        },
-        where: { id: student.id },
+      await db.orm.public.User.where({ id: student.id }).updateFirst({
+        birthday: "2003-04-05",
+        gender: "Female",
+        phoneNumber: "09171234567",
       });
 
       const refreshed = await evaluateTermsGate({

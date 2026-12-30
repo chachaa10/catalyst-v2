@@ -45,143 +45,124 @@ const seedRequirementFacts = async (db: Database) => {
   const { actor: admin, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const term = await db.academicTerm.create({
-    data: {
-      academicYear: "2026-2027",
-      code: "2026-1",
-      endDate: new Date("2026-12-18"),
-      institutionId: institution,
-      name: "2026-2027 First Semester",
-      semester: "first",
-      slug: "2026-1",
-      startDate: new Date("2026-08-16"),
-      status: "active",
-    },
+  const term = await db.orm.public.AcademicTerm.create({
+    academicYear: "2026-2027",
+    code: "2026-1",
+    endDate: "2026-12-18",
+    institutionId: institution,
+    name: "2026-2027 First Semester",
+    semester: "first",
+    slug: "2026-1",
+    startDate: "2026-08-16",
+    status: "active",
   });
 
-  const program = await db.program.create({
-    data: {
-      abbreviation: "BSIT",
-      institutionId: institution,
-      name: "BS Information Technology",
-      ojtStartYear: 3,
-      requiredHoursDefault: 300,
-      slug: "bsit",
-      totalYearLevels: 4,
-    },
+  const program = await db.orm.public.Program.create({
+    abbreviation: "BSIT",
+    institutionId: institution,
+    name: "BS Information Technology",
+    ojtStartYear: 3,
+    requiredHoursDefault: 300,
+    slug: "bsit",
+    totalYearLevels: 4,
   });
 
-  const section = await db.section.create({
-    data: {
-      generatedName: "BSIT 3-A",
-      programId: program.id,
-      sectionIdentifier: "A",
-      slug: "bsit-3a",
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const section = await db.orm.public.Section.create({
+    generatedName: "BSIT 3-A",
+    programId: program.id,
+    sectionIdentifier: "A",
+    slug: "bsit-3a",
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "Cebu City",
-      contactEmail: "hr@rollout.test",
-      contactPhone: "032-123-4567",
-      industry: "Information Technology",
-      institutionId: institution,
-      registeredName: "Rollout Company",
-      slug: "rollout-company",
-      source: "employer_registered",
-      status: "verified",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "Cebu City",
+    contactEmail: "hr@rollout.test",
+    contactPhone: "032-123-4567",
+    industry: "Information Technology",
+    institutionId: institution,
+    registeredName: "Rollout Company",
+    slug: "rollout-company",
+    source: "employer_registered",
+    status: "verified",
   });
 
-  const adviser = await db.user.create({
-    data: {
-      email: "adviser-rollout@test.local",
-      givenName: "Ada",
-      institutionId: institution,
-      name: "Ada Adviser",
-      role: "adviser",
-      slug: "adviser-rollout",
-      status: "active",
-      surname: "Adviser",
-    },
+  const adviser = await db.orm.public.User.create({
+    email: "adviser-rollout@test.local",
+    givenName: "Ada",
+    institutionId: institution,
+    name: "Ada Adviser",
+    role: "adviser",
+    slug: "adviser-rollout",
+    status: "active",
+    surname: "Adviser",
   });
 
-  const student = await db.user.create({
-    data: {
-      email: "student-rollout@test.local",
-      givenName: "Rita",
-      institutionId: institution,
-      name: "Rita Student",
-      role: "student",
-      slug: "student-rollout",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "student-rollout@test.local",
+    givenName: "Rita",
+    institutionId: institution,
+    name: "Rita Student",
+    role: "student",
+    slug: "student-rollout",
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20260901", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20260901",
+    userId: student.id,
   });
 
-  const enrollment = await db.enrollment.create({
-    data: {
-      programId: program.id,
-      sectionId: section.id,
-      slug: "enrollment-rollout",
-      studentId: student.id,
-      termId: term.id,
-      yearLevel: 3,
-    },
+  const enrollment = await db.orm.public.Enrollment.create({
+    programId: program.id,
+    sectionId: section.id,
+    slug: "enrollment-rollout",
+    studentId: student.id,
+    termId: term.id,
+    yearLevel: 3,
   });
 
-  await db.placement.create({
-    data: {
-      adviserId: adviser.id,
-      companyId: company.id,
-      confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
-      enrollmentId: enrollment.id,
-      officialStartDate: new Date("2026-08-17"),
-      positionTitle: "OJT Intern",
-      programId: program.id,
-      requiredHoursSnapshot: 300,
-      sectionId: section.id,
-      slug: "placement-rollout",
-      source: "internal",
-      status: "pending_requirements",
-      studentId: student.id,
-    },
+  await db.orm.public.Placement.create({
+    adviserId: adviser.id,
+    companyId: company.id,
+    confirmedAt: new Date("2026-08-20T00:00:00.000Z"),
+    enrollmentId: enrollment.id,
+    officialStartDate: "2026-08-17",
+    positionTitle: "OJT Intern",
+    programId: program.id,
+    requiredHoursSnapshot: 300,
+    sectionId: section.id,
+    slug: "placement-rollout",
+    source: "internal",
+    status: "pending_requirements",
+    studentId: student.id,
   });
 
-  const requirement = await db.requirement.create({
-    data: {
-      allowedFileFormats: "pdf",
-      createdById: BigInt(admin.userId),
-      isCurrent: true,
-      isRequired: true,
-      name: "Training Plan",
-      scopeProgramId: program.id,
-      scopeSectionId: section.id,
-      scopeTermId: term.id,
-      scopeYearLevel: 3,
-      slug: "training-plan",
-      stage: "during",
-      status: "active",
-    },
+  const requirement = await db.orm.public.Requirement.create({
+    allowedFileFormats: "pdf",
+    createdById: BigInt(admin.userId),
+    isCurrent: true,
+    isRequired: true,
+    name: "Training Plan",
+    scopeProgramId: program.id,
+    scopeSectionId: section.id,
+    scopeTermId: term.id,
+    scopeYearLevel: 3,
+    slug: "training-plan",
+    stage: "during",
+    status: "active",
   });
 
-  const file = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "training-plan.pdf",
-      scanStatus: "clean",
-      sizeBytes: 2048n,
-      slug: "rollout-file",
-      storageKey: "test/rollout-file.pdf",
-      uploadedById: student.id,
-    },
+  const file = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "training-plan.pdf",
+    scanStatus: "clean",
+    sizeBytes: 2048n,
+    slug: "rollout-file",
+    storageKey: "test/rollout-file.pdf",
+    uploadedById: student.id,
   });
 
   return {
@@ -202,56 +183,48 @@ const seedOrganizationFacts = async (db: Database) => {
   const { institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const employer = await db.user.create({
-    data: {
-      email: "employer-rollout@test.local",
-      givenName: "Evan",
-      institutionId: institution,
-      name: "Evan Employer",
-      role: "company_representative",
-      slug: "employer-rollout",
-      status: "active",
-      surname: "Company Representative",
-    },
+  const employer = await db.orm.public.User.create({
+    email: "employer-rollout@test.local",
+    givenName: "Evan",
+    institutionId: institution,
+    name: "Evan Employer",
+    role: "company_representative",
+    slug: "employer-rollout",
+    status: "active",
+    surname: "Company Representative",
   });
 
-  const auditor = await db.user.create({
-    data: {
-      email: "auditor-rollout@test.local",
-      givenName: "Ari",
-      institutionId: institution,
-      name: "Ari Auditor",
-      role: "auditor",
-      slug: "auditor-rollout",
-      status: "active",
-      surname: "Auditor",
-    },
+  const auditor = await db.orm.public.User.create({
+    email: "auditor-rollout@test.local",
+    givenName: "Ari",
+    institutionId: institution,
+    name: "Ari Auditor",
+    role: "auditor",
+    slug: "auditor-rollout",
+    status: "active",
+    surname: "Auditor",
   });
 
-  const company = await db.company.create({
-    data: {
-      address: "1 Rollout Road",
-      contactEmail: "hr@rollout-company.test",
-      contactPhone: "032-123-4567",
-      industry: "Logistics",
-      institutionId: institution,
-      registeredName: "Rollout Logistics",
-      slug: "rollout-logistics",
-      source: "employer_registered",
-      status: "draft",
-    },
+  const company = await db.orm.public.Company.create({
+    address: "1 Rollout Road",
+    contactEmail: "hr@rollout-company.test",
+    contactPhone: "032-123-4567",
+    industry: "Logistics",
+    institutionId: institution,
+    registeredName: "Rollout Logistics",
+    slug: "rollout-logistics",
+    source: "employer_registered",
+    status: "draft",
   });
 
-  const proof = await db.file.create({
-    data: {
-      mimeType: "application/pdf",
-      originalFilename: "proof.pdf",
-      scanStatus: "clean",
-      sizeBytes: 1024n,
-      slug: "rollout-proof",
-      storageKey: "test/rollout-proof.pdf",
-      uploadedById: employer.id,
-    },
+  const proof = await db.orm.public.File.create({
+    mimeType: "application/pdf",
+    originalFilename: "proof.pdf",
+    scanStatus: "clean",
+    sizeBytes: 1024n,
+    slug: "rollout-proof",
+    storageKey: "test/rollout-proof.pdf",
+    uploadedById: employer.id,
   });
 
   return {
@@ -344,9 +317,11 @@ describe("typed errors and transactions for academics", () => {
 
       const unchanged = await run(getTerm({ actor, id: created.id }));
 
-      const updateAuditCount = await db.auditLog.count({
-        where: { action: "term.update" },
-      });
+      const updateAuditCount = await db.orm.public.AuditLog.where({
+        action: "term.update",
+      })
+        .aggregate((a) => ({ total: a.count() }))
+        .then((r) => r.total);
 
       expect({
         endsAt: unchanged?.endsAt.toISOString().slice(0, 10),
@@ -413,12 +388,20 @@ describe("typed errors and transactions for organizations", () => {
       );
 
       const afterRollback = {
-        auditCount: await db.auditLog.count({
-          where: { action: "membership.request" },
-        }),
-        claimCount: await db.employerClaim.count(),
-        jobCount: await db.job.count(),
-        notificationCount: await db.notification.count(),
+        auditCount: await db.orm.public.AuditLog.where({
+          action: "membership.request",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        claimCount: await db.orm.public.EmployerClaim.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
+        jobCount: await db.orm.public.Job.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
+        notificationCount: await db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
       };
 
       expect({
@@ -459,15 +442,23 @@ describe("typed errors and transactions for organizations", () => {
       }
 
       expect({
-        auditCount: await db.auditLog.count({
-          where: { action: "membership.request" },
-        }),
-        claimCount: await db.employerClaim.count(),
+        auditCount: await db.orm.public.AuditLog.where({
+          action: "membership.request",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        claimCount: await db.orm.public.EmployerClaim.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
         duplicateReason: duplicate.reason,
         duplicateTransient: duplicate.transient,
-        jobCount: await db.job.count(),
+        jobCount: await db.orm.public.Job.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
         mapped: mapModuleFailure(duplicate),
-        notificationCount: await db.notification.count(),
+        notificationCount: await db.orm.public.Notification.aggregate((a) => ({
+          total: a.count(),
+        })).then((r) => r.total),
         requestedStatus: requested.status,
       }).toStrictEqual({
         auditCount: 1,
@@ -534,11 +525,19 @@ describe("typed errors and transactions for requirements", () => {
       );
 
       const afterRollback = {
-        auditCount: await db.auditLog.count({
-          where: { action: "requirement.draft_save" },
-        }),
-        submissionCount: await db.documentSubmission.count(),
-        versionCount: await db.documentSubmissionVersion.count(),
+        auditCount: await db.orm.public.AuditLog.where({
+          action: "requirement.draft_save",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
+        submissionCount: await db.orm.public.DocumentSubmission.aggregate(
+          (a) => ({
+            total: a.count(),
+          })
+        ).then((r) => r.total),
+        versionCount: await db.orm.public.DocumentSubmissionVersion.aggregate(
+          (a) => ({ total: a.count() })
+        ).then((r) => r.total),
       };
 
       expect({
@@ -584,14 +583,16 @@ describe("typed errors and transactions for requirements", () => {
         throw new TypeError("Expected a requirements conflict error.");
       }
 
-      const storedSubmission = await db.documentSubmission.findFirstOrThrow({
-        where: { studentId: seeded.studentId },
-      });
+      const storedSubmission = await db.orm.public.DocumentSubmission.where({
+        studentId: seeded.studentId,
+      }).firstOrThrow();
 
       expect({
-        auditCount: await db.auditLog.count({
-          where: { action: "requirement.submit" },
-        }),
+        auditCount: await db.orm.public.AuditLog.where({
+          action: "requirement.submit",
+        })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         duplicateReason: duplicate.reason,
         duplicateTransient: duplicate.transient,
         mapped: mapModuleFailure(duplicate),

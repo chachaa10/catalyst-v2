@@ -1,6 +1,6 @@
 import { createPrismaClient } from "@catalyst-v2/db";
-import { and, or } from "../orm-client";
 
+import { and, or } from "../orm-client";
 import type { AuthRoleUser } from "./auth-roles.fixture";
 import { seedAuthRolesFixture } from "./auth-roles.fixture";
 import { guardE2eDatabase } from "./env";
@@ -293,28 +293,28 @@ export const seedStudentWorkRecordsFixture = async (
 
       await Promise.all(
         preDeploymentRequirements.map(async (requirement) => {
-          const submission = await db.orm.public.DocumentSubmission
-                                   .select('id')
-                                   .create({
-              placementId: placement.id,
-              requirementId: requirement.id,
-              slug: `e2e-student-workrecords-clearance-${String(requirement.id)}`,
-              status: "approved",
-              studentId: student.id,
-              submittedAt: new Date("2026-10-28T00:00:00.000Z"),
-              reviewedAt: new Date("2026-10-29T00:00:00.000Z"),
-              reviewedById: adviser.id,
-            });
+          const submission = await db.orm.public.DocumentSubmission.select(
+            "id"
+          ).create({
+            placementId: placement.id,
+            requirementId: requirement.id,
+            slug: `e2e-student-workrecords-clearance-${String(requirement.id)}`,
+            status: "approved",
+            studentId: student.id,
+            submittedAt: new Date("2026-10-28T00:00:00.000Z"),
+            reviewedAt: new Date("2026-10-29T00:00:00.000Z"),
+            reviewedById: adviser.id,
+          });
 
-          const version = await db.orm.public.DocumentSubmissionVersion
-                                .select('id')
-                                .create({
-              fileId: evidenceFile.id,
-              slug: `e2e-student-workrecords-clearance-version-${String(requirement.id)}`,
-              submissionId: submission.id,
-              uploadedById: student.id,
-              versionNo: 1,
-            });
+          const version = await db.orm.public.DocumentSubmissionVersion.select(
+            "id"
+          ).create({
+            fileId: evidenceFile.id,
+            slug: `e2e-student-workrecords-clearance-version-${String(requirement.id)}`,
+            submissionId: submission.id,
+            uploadedById: student.id,
+            versionNo: 1,
+          });
 
           await db.orm.public.DocumentSubmission.where({
             id: submission.id,

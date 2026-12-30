@@ -30,7 +30,7 @@ function createDatabaseProxy() {
         const [, property] = traps;
 
         if (property === "then") {
-          return undefined;
+          return;
         }
 
         const client = currentDatabase();

@@ -27,12 +27,12 @@ const seedCapacityScenario = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "2026-1-capacity",
-    endDate: offset(180),
+    endDate: offset(180).toISOString().slice(0, 10),
     institutionId: institution,
     name: "2026-2027 Capacity Term",
     semester: "first",
     slug: "2026-1-capacity",
-    startDate: offset(-30),
+    startDate: offset(-30).toISOString().slice(0, 10),
     status: "active",
   });
 
@@ -94,7 +94,7 @@ const seedCapacityScenario = async (db: Database) => {
     availableSlots: 1,
     companyId: company.id,
     createdById: employer.id,
-    deadline: offset(30),
+    deadline: offset(30).toISOString().slice(0, 10),
     description: "OJT developer training",
     location: "Cebu City",
     positionTitle: "OJT Developer",
@@ -216,9 +216,15 @@ describe("concurrent sendOffer without slot reservation", () => {
       { code: "ok", message: "" },
     ]);
 
-    const availability = await seedClient.$queryRaw<
-      { live_offer_count: number; remaining_slots: number }[]
-    >`SELECT live_offer_count, remaining_slots FROM vw_posting_availability WHERE slug = ${seeded.postingSlug}`;
+    const availability = await seedClient.query(
+      seedClient.raw
+        .sql`SELECT live_offer_count, remaining_slots FROM vw_posting_availability WHERE slug = ${seeded.postingSlug}`
+        .returnsRow({
+          live_offer_count: "pg/int8number@1",
+          remaining_slots: "pg/int8number@1",
+        })
+        .build()
+    );
 
     expect(availability).toStrictEqual([
       { live_offer_count: 2, remaining_slots: 1 },

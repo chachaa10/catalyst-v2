@@ -237,8 +237,8 @@ describe("program and term adviser ownership, handoff and continuity", () => {
           email: "ada@example.test",
         });
 
-        const programs = await db.program.createManyAndReturn({
-          data: EffectArray.range(1, 12).map((i) => ({
+        const programs = await db.orm.public.Program.createAll(
+          EffectArray.range(1, 12).map((i) => ({
             slug: `prog${i}`,
             name: `Program ${i}`,
             abbreviation: `P${i}`,
@@ -246,8 +246,8 @@ describe("program and term adviser ownership, handoff and continuity", () => {
             ojtStartYear: 3,
             requiredHoursDefault: 300,
             totalYearLevels: 4,
-          })),
-        });
+          }))
+        );
 
         const student = await makeUser(db, base.institution, {
           role: "student",
@@ -485,7 +485,7 @@ describe("program and term adviser ownership, handoff and continuity", () => {
       );
 
       await expect(
-        db.$transaction(
+        db.transaction(
           async (tx) =>
             await tx.orm.public.AdviserAssignment.create({
               adviserId: firstAdviser.id,
@@ -781,20 +781,15 @@ describe("program and term adviser ownership, handoff and continuity", () => {
       });
 
       const readCompletedRecord = async () =>
-        await db.placement.findUniqueOrThrow({
-          include: {
-            documentSubmissions: {
-              include: {
-                documentSubmissionVersions: {
-                  include: { file: true },
-                  orderBy: { id: "asc" },
-                },
-              },
-              orderBy: { id: "asc" },
-            },
-          },
-          where: { id: closedPlacement.id },
-        });
+        await db.orm.public.Placement.where({ id: closedPlacement.id })
+          .include("documentSubmissions", (submission) =>
+            submission
+              .orderBy((x) => x.id.asc())
+              .include("documentSubmissionVersions", (version) =>
+                version.orderBy((x) => x.id.asc()).include("file")
+              )
+          )
+          .firstOrThrow();
 
       const completedBefore = await readCompletedRecord();
       const [approvedClearance] = completedBefore.documentSubmissions;

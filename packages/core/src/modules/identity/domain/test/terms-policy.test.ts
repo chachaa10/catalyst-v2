@@ -23,17 +23,18 @@ import {
 import { createInMemoryTermsRepository } from "@core/modules/identity/persistence/in-memory-terms-repository";
 import type { Actor } from "@core/shared/actor";
 import { DatabaseService } from "@core/shared/database";
+import type { DatabaseClient } from "@core/shared/transaction";
 import { TransactionService } from "@core/shared/transaction";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 
 const isDatabase = Schema.declare<Database>(
   (value): value is Database =>
-    Predicate.isObject(value) && "$transaction" in value
+    Predicate.isObject(value) && "transaction" in value
 );
 
 const fakeDatabase = Schema.decodeUnknownSync(isDatabase)({
-  $transaction: async <A>(run: (client: Database) => Promise<A>) =>
+  transaction: async <A>(run: (client: DatabaseClient) => Promise<A>) =>
     await run(fakeDatabase),
 });
 

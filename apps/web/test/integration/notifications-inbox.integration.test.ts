@@ -1,4 +1,3 @@
-import { all } from "../orm-client";
 import type { Actor } from "@catalyst-v2/core/identity";
 import {
   readInboxList,
@@ -13,6 +12,7 @@ import { InboxWritesRepository } from "@core/modules/notifications/application/p
 import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   closeTestDatabase,
   outcomeOf,
@@ -139,14 +139,12 @@ describe("production-active notifications defects", () => {
   it("rejects Admin questions before creating a conversation", async () => {
     await withTestDatabase(async ({ db, run }) => {
       const { admin, studentActor } = await seedStudentContext(db);
-      await db.orm.public.Announcement
-            .where(all())
-            .updateAndCount({
-          authorId: BigInt(admin.userId),
-          scopeType: "system_wide",
-          programId: null,
-          termId: null,
-        });
+      await db.orm.public.Announcement.where(all()).updateAndCount({
+        authorId: BigInt(admin.userId),
+        scopeType: "system_wide",
+        programId: null,
+        termId: null,
+      });
       const result = await run(startInquiry(studentActor, new Date()));
       expect(result.kind).toBe("unavailable");
       await expect(
@@ -240,7 +238,7 @@ describe("production-active notifications defects", () => {
       expect(peer.code).not.toBe("ok");
 
       const deniedSend = async (actor: Actor) =>
-        run(
+        await run(
           outcomeOf(
             sendInboxMessage({
               actor,
@@ -284,7 +282,7 @@ describe("production-active notifications defects", () => {
         readInboxThread({ actor, threadSlug, now });
 
       const deniedSend = async (actor: Actor) =>
-        run(
+        await run(
           outcomeOf(
             sendInboxMessage({
               actor,
@@ -311,9 +309,10 @@ describe("production-active notifications defects", () => {
       const { programId, termId, assignedById } =
         await db.orm.public.AdviserAssignment.firstOrThrow();
 
-      await db.orm.public.AdviserAssignment
-            .where(all())
-            .updateAndCount({ status: "superseded", revokedAt: now });
+      await db.orm.public.AdviserAssignment.where(all()).updateAndCount({
+        status: "superseded",
+        revokedAt: now,
+      });
       await db.orm.public.AdviserAssignment.create({
         slug: "new-assignment",
         adviserId: replacement.id,
@@ -440,15 +439,13 @@ describe("production-active notifications defects", () => {
                 const messages = yield* reads.listInboxMessages(input);
 
                 yield* Effect.promise(async () => {
-                  await db.orm.public.ThreadMessage
-                        .select('id')
-                        .create({
-                      body: "Message arriving between list and mark",
-                      createdAt: interleavedAt,
-                      senderId: BigInt(adviser.userId),
-                      slug: "msg-inbox-incoming-2",
-                      threadId: BigInt(threadId),
-                    });
+                  await db.orm.public.ThreadMessage.select("id").create({
+                    body: "Message arriving between list and mark",
+                    createdAt: interleavedAt,
+                    senderId: BigInt(adviser.userId),
+                    slug: "msg-inbox-incoming-2",
+                    threadId: BigInt(threadId),
+                  });
                 });
 
                 return messages;

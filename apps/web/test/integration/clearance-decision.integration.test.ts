@@ -264,13 +264,11 @@ describe("decideClearance through the placements facade", () => {
         slug: fixture.clearanceId,
       }).firstOrThrow();
 
-      const row = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "clearance.clear",
-          entitySlug: fixture.clearanceId,
-          entityType: "document_submission",
-        },
-      });
+      const row = await db.orm.public.AuditLog.where({
+        action: "clearance.clear",
+        entitySlug: fixture.clearanceId,
+        entityType: "document_submission",
+      }).firstOrThrow();
 
       expect({
         adminAudit: adminAudit.code,
@@ -342,13 +340,11 @@ describe("decideClearance through the placements facade", () => {
         slug: fixture.clearanceId,
       }).firstOrThrow();
 
-      const row = await db.auditLog.findFirstOrThrow({
-        where: {
-          action: "clearance.return",
-          entitySlug: fixture.clearanceId,
-          entityType: "document_submission",
-        },
-      });
+      const row = await db.orm.public.AuditLog.where({
+        action: "clearance.return",
+        entitySlug: fixture.clearanceId,
+        entityType: "document_submission",
+      }).firstOrThrow();
 
       expect({
         adminAudit: adminAudit.code,

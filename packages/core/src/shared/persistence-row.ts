@@ -1,14 +1,13 @@
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { Effect, Predicate, Result, Schema, SchemaIssue } from "effect";
 
 export type RowDecodeError = Schema.SchemaError;
 
-const isJsonObject = (value: unknown): value is Prisma.JsonObject =>
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   Predicate.isObject(value) && !Array.isArray(value);
 
 export const jsonObjectRowSchema = Schema.declareConstructor<
-  Prisma.JsonObject,
-  Prisma.JsonValue
+  Record<string, unknown>,
+  unknown
 >()(
   [],
   () => (value, ast, options) =>
@@ -19,7 +18,7 @@ export const jsonObjectRowSchema = Schema.declareConstructor<
 
 export const decodeRowResult = <A, E>(
   schema: Schema.Codec<A, E>,
-  row: E | Prisma.JsonValue
+  row: E | unknown
 ) => Schema.decodeUnknownResult(schema)(row);
 
 export const liftRowResult = <A, X>(
@@ -29,6 +28,6 @@ export const liftRowResult = <A, X>(
 
 export const decodeRowEffect = <A, E, X>(
   schema: Schema.Codec<A, E>,
-  row: E | Prisma.JsonValue,
+  row: E | unknown,
   makeError: (cause: RowDecodeError) => X
 ) => liftRowResult(decodeRowResult(schema, row), makeError);

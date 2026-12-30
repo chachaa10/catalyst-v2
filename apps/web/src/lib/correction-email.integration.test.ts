@@ -123,21 +123,20 @@ const seedStudent = async (db: Database) => {
   const { actor, institutionId } = await seedAdmin(db);
   const institution = BigInt(institutionId);
 
-  const student = await db.user.create({
-    data: {
-      email: "student-4@test.local",
-      givenName: "Dana",
-      institutionId: institution,
-      name: "Dana Student",
-      role: "student",
-      slug: "student-4",
-      status: "active",
-      surname: "Student",
-    },
+  const student = await db.orm.public.User.create({
+    email: "student-4@test.local",
+    givenName: "Dana",
+    institutionId: institution,
+    name: "Dana Student",
+    role: "student",
+    slug: "student-4",
+    status: "active",
+    surname: "Student",
   });
 
-  await db.studentProfile.create({
-    data: { studentId: "20260004", userId: student.id },
+  await db.orm.public.StudentProfile.create({
+    studentId: "20260004",
+    userId: student.id,
   });
 
   return {
@@ -156,12 +155,13 @@ const seedStudent = async (db: Database) => {
 };
 
 const auditActionsFor = async (db: Database) => {
-  const rows = await db.auditLog.findMany({
-    orderBy: { id: "asc" },
-    where: { action: { startsWith: "account_correction_request." } },
-  });
+  const rows = await db.orm.public.AuditLog.where((x) =>
+    x.action.like("account_correction_request.%")
+  )
+    .orderBy([(x) => x.id.asc()])
+    .all();
 
-  return rows.map((row) => row.action);
+  return rows.map((row) => String(row.action));
 };
 
 describe("account correction email ownership", () => {
@@ -200,13 +200,13 @@ describe("account correction email ownership", () => {
           })
         );
 
-        const request = await db.accountCorrectionRequest.findUniqueOrThrow({
-          where: { slug: created.slug },
-        });
+        const request = await db.orm.public.AccountCorrectionRequest.where(
+          (x) => x.slug.eq(created.slug)
+        ).firstOrThrow();
 
-        const beforeProof = await db.user.findUniqueOrThrow({
-          where: { id: base.student.id },
-        });
+        const beforeProof = await db.orm.public.User.where({
+          id: base.student.id,
+        }).firstOrThrow();
 
         const token = tokenFrom(sent);
 
@@ -220,13 +220,13 @@ describe("account correction email ownership", () => {
         const verified = await run(verifyCorrectionEmail({ token }));
         const repeated = await run(verifyCorrectionEmail({ token }));
 
-        const proved = await db.accountCorrectionRequest.findUniqueOrThrow({
-          where: { slug: created.slug },
-        });
+        const proved = await db.orm.public.AccountCorrectionRequest.where((x) =>
+          x.slug.eq(created.slug)
+        ).firstOrThrow();
 
-        const beforeApproval = await db.user.findUniqueOrThrow({
-          where: { id: base.student.id },
-        });
+        const beforeApproval = await db.orm.public.User.where({
+          id: base.student.id,
+        }).firstOrThrow();
 
         await run(
           reviewAccountCorrection({
@@ -237,9 +237,9 @@ describe("account correction email ownership", () => {
           })
         );
 
-        const afterApproval = await db.user.findUniqueOrThrow({
-          where: { id: base.student.id },
-        });
+        const afterApproval = await db.orm.public.User.where({
+          id: base.student.id,
+        }).firstOrThrow();
 
         const notices = await run(
           listStudentNotices({
@@ -412,19 +412,18 @@ describe("account correction email ownership", () => {
           })
         );
 
-        const finalUser = await db.user.findUniqueOrThrow({
-          where: { id: base.student.id },
-        });
+        const finalUser = await db.orm.public.User.where({
+          id: base.student.id,
+        }).firstOrThrow();
 
-        const finalRequest =
-          await db.accountCorrectionRequest.findUniqueOrThrow({
-            where: { slug: created.slug },
-          });
+        const finalRequest = await db.orm.public.AccountCorrectionRequest.where(
+          (x) => x.slug.eq(created.slug)
+        ).firstOrThrow();
 
         const rejectedRequest =
-          await db.accountCorrectionRequest.findUniqueOrThrow({
-            where: { slug: rejectedCreated.slug },
-          });
+          await db.orm.public.AccountCorrectionRequest.where((x) =>
+            x.slug.eq(rejectedCreated.slug)
+          ).firstOrThrow();
 
         const auditActions = await auditActionsFor(db);
 
@@ -490,30 +489,26 @@ describe("account correction email ownership", () => {
         const { actor: adminActor, institutionId } = await seedAdmin(db);
         const institution = BigInt(institutionId);
 
-        const auditor = await db.user.create({
-          data: {
-            email: "auditor-route@test.local",
-            givenName: "Avery",
-            institutionId: institution,
-            name: "Avery Auditor",
-            role: "auditor",
-            slug: "auditor-route",
-            status: "active",
-            surname: "Auditor",
-          },
+        const auditor = await db.orm.public.User.create({
+          email: "auditor-route@test.local",
+          givenName: "Avery",
+          institutionId: institution,
+          name: "Avery Auditor",
+          role: "auditor",
+          slug: "auditor-route",
+          status: "active",
+          surname: "Auditor",
         });
 
-        const representative = await db.user.create({
-          data: {
-            email: "rep-old@test.local",
-            givenName: "Riley",
-            institutionId: institution,
-            name: "Riley Representative",
-            role: "company_representative",
-            slug: "rep-route",
-            status: "active",
-            surname: "Representative",
-          },
+        const representative = await db.orm.public.User.create({
+          email: "rep-old@test.local",
+          givenName: "Riley",
+          institutionId: institution,
+          name: "Riley Representative",
+          role: "company_representative",
+          slug: "rep-route",
+          status: "active",
+          surname: "Representative",
         });
 
         const auditorActor = {
@@ -524,18 +519,16 @@ describe("account correction email ownership", () => {
           userId: String(auditor.id),
         } satisfies Actor;
 
-        await db.accountCorrectionRequest.create({
-          data: {
-            previousValues: { email: "rep-old@test.local" },
-            proposedChanges: { email: "rep-new@test.local" },
-            reason: "Company changed contact email",
-            recordVersion: 1,
-            requesterId: representative.id,
-            reviewerId: auditor.id,
-            slug: "correction-rep-email",
-            status: "pending",
-            targetUserId: representative.id,
-          },
+        await db.orm.public.AccountCorrectionRequest.create({
+          previousValues: { email: "rep-old@test.local" },
+          proposedChanges: { email: "rep-new@test.local" },
+          reason: "Company changed contact email",
+          recordVersion: 1,
+          requesterId: representative.id,
+          reviewerId: auditor.id,
+          slug: "correction-rep-email",
+          status: "pending",
+          targetUserId: representative.id,
         });
 
         const auditorQueue = await run(
@@ -582,13 +575,13 @@ describe("account correction email ownership", () => {
           })
         );
 
-        const updated = await db.user.findUniqueOrThrow({
-          where: { id: representative.id },
-        });
+        const updated = await db.orm.public.User.where({
+          id: representative.id,
+        }).firstOrThrow();
 
-        const notices = await db.notification.findMany({
-          where: { recipientId: representative.id },
-        });
+        const notices = await db.orm.public.Notification.where((x) =>
+          x.recipientId.eq(representative.id)
+        ).all();
 
         expect({
           adminDenied,

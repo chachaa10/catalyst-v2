@@ -6,7 +6,7 @@
   "include": [
     "prisma/seed.ts",
     "prisma/seed/**/*.ts",
-    "prisma/generated/**/*.ts",
+    "prisma/generated8/**/*.ts",
     "scripts/**/*.ts",
     "src/**/*.ts"
   ]

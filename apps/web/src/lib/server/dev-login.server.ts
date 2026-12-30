@@ -10,7 +10,7 @@ export const DEV_ROLE_LABELS: Record<DevRole, string> = {
   adviser: "Adviser",
   auditor: "Auditor",
   company_representative: "Company representative",
-  student: "Student"
+  student: "Student",
 };
 
 export const DEV_ROLE_ORDER: readonly DevRole[] = [
@@ -18,7 +18,7 @@ export const DEV_ROLE_ORDER: readonly DevRole[] = [
   "adviser",
   "auditor",
   "company_representative",
-  "student"
+  "student",
 ];
 
 export const DEV_ACCOUNT_ORDER: readonly { role: DevRole; slug: string }[] = [
@@ -35,7 +35,7 @@ export const DEV_ACCOUNT_ORDER: readonly { role: DevRole; slug: string }[] = [
   { role: "student", slug: "scenario-student-3" },
   { role: "student", slug: "scenario-student-4" },
   { role: "student", slug: "scenario-student-5" },
-  { role: "student", slug: "scenario-student-6" }
+  { role: "student", slug: "scenario-student-6" },
 ];
 
 export const devLoginAvailable = (isDev: boolean, appEnv: string) =>
@@ -49,7 +49,7 @@ const roleAliases: Record<string, DevRole> = {
   company: "company_representative",
   "company-representative": "company_representative",
   employer: "company_representative",
-  student: "student"
+  student: "student",
 };
 
 export const devRoleAlias = (value: string) => {

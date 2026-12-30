@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type {
-  Prisma,
-  ThreadSubjectType,
-  UserRole,
-} from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { ThreadSubjectType, UserRole } from "@catalyst-v2/db/enums";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type {
   ReviewOutcome,
@@ -110,7 +107,7 @@ import {
 
 type TransactionClient = DatabaseClient;
 
-type ThreadClient = Pick<DatabaseClient, "communicationThread">;
+type ThreadClient = Pick<DatabaseClient, "orm">;
 
 const audited = <T>(value: T, auditEvents: readonly AuditInput[]) =>
   ({
@@ -165,14 +162,25 @@ const requireBigInt = (value: string, reason: RequestValidationReason) => {
 
 const iso = (value: Date) => value.toISOString();
 
-const storedJsonOf = (value: Prisma.JsonValue) =>
+const storedJsonOf = (value: unknown) =>
   Schema.is(Schema.Json)(value) ? value : undefined;
 
 const isoOrNull = (value: Date | null) =>
   value === null ? null : value.toISOString();
 
-const dateOnlyOrNull = (value: Date | null) =>
-  value === null ? null : value.toISOString().slice(0, 10);
+const dateOnlyOrNull = (value: Date | string | null) =>
+  value === null
+    ? null
+    : typeof value === "string"
+      ? value.slice(0, 10)
+      : value.toISOString().slice(0, 10);
+
+const asDate = (value: unknown): Date | null =>
+  value === null || value === undefined
+    ? null
+    : value instanceof Date
+      ? value
+      : new Date(String(value));
 
 const staffParticipantRole = (role: string) => {
   if (role === "student") {
@@ -206,15 +214,18 @@ const findThreadLink = async (
     subjectType: ThreadSubjectType;
   }
 ) => {
-  const thread = await client.communicationThread.findFirst({
-    orderBy: { createdAt: "asc" },
-    select: { slug: true, status: true },
-    where: {
-      subjectId: input.subjectId,
-      subjectType: input.subjectType,
-      threadParticipants: { some: { userId: input.actorId } },
-    },
-  });
+  const thread = await client.orm.public.CommunicationThread.where((x) =>
+    and(
+      x.subjectId.eq(input.subjectId),
+      x.subjectType.eq(input.subjectType),
+      x.threadParticipants.some((participant) =>
+        participant.userId.eq(input.actorId)
+      )
+    )
+  )
+    .select("slug", "status")
+    .orderBy([(x) => x.createdAt.asc()])
+    .first();
 
   if (thread === null) {
     return Result.succeed(null);
@@ -242,22 +253,19 @@ const threadLinksFor = async (
     return Result.succeed(links);
   }
 
-  const threads = await db.communicationThread.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      slug: true,
-      status: true,
-      subjectId: true,
-      subjectType: true,
-    },
-    where: {
-      OR: keys.map((key) => ({
-        subjectId: key.subjectId,
-        subjectType: key.subjectType,
-      })),
-      threadParticipants: { some: { userId: actorId } },
-    },
-  });
+  const threads = await db.orm.public.CommunicationThread.where((x) =>
+    and(
+      or(
+        ...keys.map((key) =>
+          and(x.subjectId.eq(key.subjectId), x.subjectType.eq(key.subjectType))
+        )
+      ),
+      x.threadParticipants.some((participant) => participant.userId.eq(actorId))
+    )
+  )
+    .select("slug", "status", "subjectId", "subjectType")
+    .orderBy([(x) => x.createdAt.asc()])
+    .all();
 
   for (const threadInput of threads) {
     const threadResult = decodeRowResult(threadRowSchema, threadInput);
@@ -291,31 +299,27 @@ const createThreadForSubject = async (
     title: string;
   }
 ) => {
-  const thread = await db.communicationThread.create({
-    data: {
-      createdById: input.actorId,
-      slug: `inbox-${randomUUID()}`,
-      status: "open",
-      subjectId: input.subjectId,
-      subjectSlug: input.subjectSlug,
-      subjectType: input.subjectType,
-      threadParticipants: {
-        create: [
-          {
-            lastReadAt: input.now,
-            participantRole: staffParticipantRole(input.actorRole),
-            userId: input.actorId,
-          },
-          {
-            lastReadAt: null,
-            participantRole: staffParticipantRole(input.audienceRole),
-            userId: input.audienceId,
-          },
-        ],
-      },
-      title: input.title,
-    },
-    select: { slug: true },
+  const thread = await db.orm.public.CommunicationThread.select("slug").create({
+    createdById: input.actorId,
+    slug: `inbox-${randomUUID()}`,
+    status: "open",
+    subjectId: input.subjectId,
+    subjectSlug: input.subjectSlug,
+    subjectType: input.subjectType,
+    threadParticipants: (participants) =>
+      participants.create([
+        {
+          lastReadAt: input.now,
+          participantRole: staffParticipantRole(input.actorRole),
+          userId: input.actorId,
+        },
+        {
+          lastReadAt: null,
+          participantRole: staffParticipantRole(input.audienceRole),
+          userId: input.audienceId,
+        },
+      ]),
+    title: input.title,
   });
 
   const decodedThreadResult = decodeRowResult(slugRowSchema, thread);
@@ -351,7 +355,7 @@ const officeForAdviser = (adviserName: string | null) => {
 };
 
 const prefillOfUser = (userInput: {
-  birthday: Date | null;
+  birthday: Date | string | null;
   email: string;
   extensionName: string | null;
   gender: string | null;
@@ -362,34 +366,41 @@ const prefillOfUser = (userInput: {
   studentProfile: { studentId: string } | null;
   surname: string;
 }) =>
-  Result.map(decodeRowResult(prefillUserRowSchema, userInput), (user) => {
-    const student = user.role === "student";
+  Result.map(
+    decodeRowResult(prefillUserRowSchema, {
+      ...userInput,
+      birthday: asDate(userInput.birthday),
+    }),
+    (user) => {
+      const student = user.role === "student";
 
-    if (student && user.studentProfile === null) {
-      return null;
+      if (student && user.studentProfile === null) {
+        return null;
+      }
+
+      return {
+        birthday: student ? (dateOnlyOrNull(user.birthday) ?? "") : "",
+        email: user.email,
+        employeeId:
+          user.role === "adviser" || user.role === "auditor"
+            ? (user.staffProfile?.employeeId ?? "")
+            : "",
+        extensionName: user.extensionName ?? "",
+        gender: student ? (user.gender ?? "") : "",
+        givenName: user.givenName,
+        middleName: user.middleName ?? "",
+        studentId: student ? (user.studentProfile?.studentId ?? "") : "",
+        surname: user.surname,
+      } satisfies CorrectionPrefill;
     }
-
-    return {
-      birthday: student ? (dateOnlyOrNull(user.birthday) ?? "") : "",
-      email: user.email,
-      employeeId:
-        user.role === "adviser" || user.role === "auditor"
-          ? (user.staffProfile?.employeeId ?? "")
-          : "",
-      extensionName: user.extensionName ?? "",
-      gender: student ? (user.gender ?? "") : "",
-      givenName: user.givenName,
-      middleName: user.middleName ?? "",
-      studentId: student ? (user.studentProfile?.studentId ?? "") : "",
-      surname: user.surname,
-    } satisfies CorrectionPrefill;
-  });
+  );
 
 const readUrgentContacts = async (db: DatabaseClient) => {
-  const settings = await db.systemSetting.findMany({
-    select: { settingValue: true },
-    where: { settingKey: { in: urgentContactKeys } },
-  });
+  const settings = await db.orm.public.SystemSetting.where((x) =>
+    x.settingKey.in([...urgentContactKeys])
+  )
+    .select("settingValue")
+    .all();
 
   const contacts: ConcernUrgentContact[] = [];
   const seen = new Set<string>();
@@ -427,50 +438,36 @@ const listOwnRequestRows = async (db: DatabaseClient, actorId: string) => {
 
   const [placementRowInputs, correctionRowInputs, complaintRowInputs] =
     await Promise.all([
-      db.placementChangeRequest.findMany({
-        orderBy: { createdAt: "desc" },
-        select: {
-          createdAt: true,
-          id: true,
-          placement: {
-            select: {
-              adviser: { select: { name: true } },
-              company: { select: { registeredName: true } },
-              positionTitle: true,
-            },
-          },
-          requestType: true,
-          slug: true,
-          status: true,
-        },
-        where: { placement: { studentId: actorBig } },
-      }),
-      db.accountCorrectionRequest.findMany({
-        orderBy: { createdAt: "desc" },
-        select: {
-          createdAt: true,
-          id: true,
-          previousValues: true,
-          proposedChanges: true,
-          slug: true,
-          status: true,
-        },
-        where: {
-          OR: [{ requesterId: actorBig }, { targetUserId: actorBig }],
-        },
-      }),
-      db.companyComplaint.findMany({
-        orderBy: { createdAt: "desc" },
-        select: {
-          company: { select: { registeredName: true } },
-          createdAt: true,
-          id: true,
-          slug: true,
-          status: true,
-          subject: true,
-        },
-        where: { complainantId: actorBig },
-      }),
+      db.orm.public.PlacementChangeRequest.where((x) =>
+        x.placement.some((placement) => placement.studentId.eq(actorBig))
+      )
+        .select("createdAt", "id", "requestType", "slug", "status")
+        .include("placement", (placement) =>
+          placement
+            .select("positionTitle")
+            .include("adviser", (adviser) => adviser.select("name"))
+            .include("company", (company) => company.select("registeredName"))
+        )
+        .orderBy([(x) => x.createdAt.desc()])
+        .all(),
+      db.orm.public.AccountCorrectionRequest.where((x) =>
+        or(x.requesterId.eq(actorBig), x.targetUserId.eq(actorBig))
+      )
+        .select(
+          "createdAt",
+          "id",
+          "previousValues",
+          "proposedChanges",
+          "slug",
+          "status"
+        )
+        .orderBy([(x) => x.createdAt.desc()])
+        .all(),
+      db.orm.public.CompanyComplaint.where({ complainantId: actorBig })
+        .select("createdAt", "id", "slug", "status", "subject")
+        .include("company", (company) => company.select("registeredName"))
+        .orderBy([(x) => x.createdAt.desc()])
+        .all(),
     ]);
 
   const decodedRowsResult = Result.all({
@@ -753,42 +750,58 @@ const readDetailImpl = async (
     return Result.succeed(null);
   }
 
-  const placementRequestRow = await db.placementChangeRequest.findFirst({
-    select: {
-      createdAt: true,
-      decidedAt: true,
-      id: true,
-      placement: {
-        select: {
-          adviser: { select: { name: true } },
-          company: { select: { registeredName: true } },
-          officialCompletionDate: true,
-          officialStartDate: true,
-          positionTitle: true,
-          requiredHoursSnapshot: true,
-          schedule: true,
-          status: true,
-          timeRecords: {
-            select: { renderedMinutes: true },
-            where: { status: "approved" },
-          },
-        },
-      },
-      previousValues: true,
-      proposedChanges: true,
-      reason: true,
-      requestType: true,
-      reviewReason: true,
-      slug: true,
-      status: true,
-    },
-    where: { placement: { studentId: actorBig }, slug: input.slug },
-  });
+  const placementRequestRow = await db.orm.public.PlacementChangeRequest.where(
+    (x) =>
+      and(
+        x.slug.eq(input.slug),
+        x.placement.some((placement) => placement.studentId.eq(actorBig))
+      )
+  )
+    .select(
+      "createdAt",
+      "decidedAt",
+      "id",
+      "previousValues",
+      "proposedChanges",
+      "reason",
+      "requestType",
+      "reviewReason",
+      "slug",
+      "status"
+    )
+    .include("placement", (placement) =>
+      placement
+        .select(
+          "officialCompletionDate",
+          "officialStartDate",
+          "positionTitle",
+          "requiredHoursSnapshot",
+          "schedule",
+          "status"
+        )
+        .include("adviser", (adviser) => adviser.select("name"))
+        .include("company", (company) => company.select("registeredName"))
+        .include("timeRecords", (records) =>
+          records.where({ status: "approved" }).select("renderedMinutes")
+        )
+    )
+    .first();
 
   const placementRequestResult =
-    placementRequestRow === null
+    placementRequestRow === null || placementRequestRow.placement === null
       ? Result.succeed(null)
-      : decodeRowResult(placementRequestDetailRowSchema, placementRequestRow);
+      : decodeRowResult(placementRequestDetailRowSchema, {
+          ...placementRequestRow,
+          placement: {
+            ...placementRequestRow.placement,
+            officialCompletionDate: asDate(
+              placementRequestRow.placement.officialCompletionDate
+            ),
+            officialStartDate: asDate(
+              placementRequestRow.placement.officialStartDate
+            ),
+          },
+        });
 
   if (Result.isFailure(placementRequestResult)) {
     return Result.fail(placementRequestResult.failure);
@@ -800,31 +813,28 @@ const readDetailImpl = async (
     return await placementDetailResultFor(db, actorBig, placementRequest);
   }
 
-  const correctionRow = await db.accountCorrectionRequest.findFirst({
-    select: {
-      createdAt: true,
-      evidenceFile: {
-        select: {
-          mimeType: true,
-          originalFilename: true,
-          sizeBytes: true,
-          slug: true,
-        },
-      },
-      id: true,
-      previousValues: true,
-      proposedChanges: true,
-      reason: true,
-      reviewReason: true,
-      reviewedAt: true,
-      slug: true,
-      status: true,
-    },
-    where: {
-      OR: [{ requesterId: actorBig }, { targetUserId: actorBig }],
-      slug: input.slug,
-    },
-  });
+  const correctionRow = await db.orm.public.AccountCorrectionRequest.where(
+    (x) =>
+      and(
+        x.slug.eq(input.slug),
+        or(x.requesterId.eq(actorBig), x.targetUserId.eq(actorBig))
+      )
+  )
+    .select(
+      "createdAt",
+      "id",
+      "previousValues",
+      "proposedChanges",
+      "reason",
+      "reviewReason",
+      "reviewedAt",
+      "slug",
+      "status"
+    )
+    .include("evidenceFile", (file) =>
+      file.select("mimeType", "originalFilename", "sizeBytes", "slug")
+    )
+    .first();
 
   const correctionResult =
     correctionRow === null
@@ -841,10 +851,12 @@ const readDetailImpl = async (
     return await correctionDetailResultFor(db, actorBig, correction);
   }
 
-  const complaint = await db.companyComplaint.findFirst({
-    select: { slug: true },
-    where: { complainantId: actorBig, slug: input.slug },
-  });
+  const complaint = await db.orm.public.CompanyComplaint.where({
+    complainantId: actorBig,
+    slug: input.slug,
+  })
+    .select("slug")
+    .first();
 
   if (complaint !== null) {
     const complaintResult = decodeRowResult(slugRowSchema, complaint);
@@ -872,21 +884,23 @@ const readConcernDetailImpl = async (
     return Result.succeed(null);
   }
 
-  const complaintRow = await db.companyComplaint.findFirst({
-    select: {
-      company: { select: { registeredName: true } },
-      createdAt: true,
-      details: true,
-      id: true,
-      placement: { select: { positionTitle: true } },
-      resolutionReason: true,
-      resolvedAt: true,
-      slug: true,
-      status: true,
-      subject: true,
-    },
-    where: { complainantId: actorBig, slug: input.slug },
-  });
+  const complaintRow = await db.orm.public.CompanyComplaint.where({
+    complainantId: actorBig,
+    slug: input.slug,
+  })
+    .select(
+      "createdAt",
+      "details",
+      "id",
+      "resolutionReason",
+      "resolvedAt",
+      "slug",
+      "status",
+      "subject"
+    )
+    .include("company", (company) => company.select("registeredName"))
+    .include("placement", (placement) => placement.select("positionTitle"))
+    .first();
 
   if (complaintRow === null) {
     return Result.succeed(null);
@@ -954,25 +968,26 @@ const readCorrectionPrefillImpl = async (
     return Result.succeed(null);
   }
 
-  const user = await db.user.findFirst({
-    select: {
-      birthday: true,
-      email: true,
-      extensionName: true,
-      gender: true,
-      givenName: true,
-      middleName: true,
-      role: true,
-      staffProfile: { select: { employeeId: true } },
-      studentProfile: { select: { studentId: true } },
-      surname: true,
-    },
-    where: {
-      archivedAt: null,
-      id: actorBig,
-      role: { in: [...accountCorrectionRoles] },
-    },
-  });
+  const user = await db.orm.public.User.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.id.eq(actorBig),
+      x.role.in([...accountCorrectionRoles])
+    )
+  )
+    .select(
+      "birthday",
+      "email",
+      "extensionName",
+      "gender",
+      "givenName",
+      "middleName",
+      "role",
+      "surname"
+    )
+    .include("staffProfile", (profile) => profile.select("employeeId"))
+    .include("studentProfile", (profile) => profile.select("studentId"))
+    .first();
 
   return user === null ? Result.succeed(null) : prefillOfUser(user);
 };
@@ -996,54 +1011,57 @@ const readNewRequestOptionsImpl = async (
 
   const [placementRowInput, user, companyRowInputs, urgentContactsResult] =
     await Promise.all([
-      db.placement.findFirst({
-        orderBy: { confirmedAt: "desc" },
-        select: {
-          adviser: { select: { name: true } },
-          company: { select: { registeredName: true } },
-          officialStartDate: true,
-          positionTitle: true,
-          requiredHoursSnapshot: true,
-          status: true,
-          timeRecords: {
-            select: { renderedMinutes: true },
-            where: { status: "approved" },
-          },
-        },
-        where: {
-          status: { in: [...ongoingPlacementStatuses] },
-          studentId: actorBig,
-        },
-      }),
-      db.user.findFirst({
-        select: {
-          birthday: true,
-          email: true,
-          extensionName: true,
-          gender: true,
-          givenName: true,
-          middleName: true,
-          role: true,
-          staffProfile: { select: { employeeId: true } },
-          studentProfile: { select: { studentId: true } },
-          surname: true,
-        },
-        where: { archivedAt: null, id: actorBig, role: "student" },
-      }),
-      db.placement.findMany({
-        orderBy: { confirmedAt: "desc" },
-        select: {
-          company: { select: { id: true, registeredName: true } },
-        },
-        where: { studentId: actorBig },
-      }),
+      db.orm.public.Placement.where((x) =>
+        and(
+          x.studentId.eq(actorBig),
+          x.status.in([...ongoingPlacementStatuses])
+        )
+      )
+        .select(
+          "officialStartDate",
+          "positionTitle",
+          "requiredHoursSnapshot",
+          "status"
+        )
+        .include("adviser", (adviser) => adviser.select("name"))
+        .include("company", (company) => company.select("registeredName"))
+        .include("timeRecords", (records) =>
+          records.where({ status: "approved" }).select("renderedMinutes")
+        )
+        .orderBy([(x) => x.confirmedAt.desc()])
+        .first(),
+      db.orm.public.User.where({
+        archivedAt: null,
+        id: actorBig,
+        role: "student",
+      })
+        .select(
+          "birthday",
+          "email",
+          "extensionName",
+          "gender",
+          "givenName",
+          "middleName",
+          "role",
+          "surname"
+        )
+        .include("staffProfile", (profile) => profile.select("employeeId"))
+        .include("studentProfile", (profile) => profile.select("studentId"))
+        .first(),
+      db.orm.public.Placement.where({ studentId: actorBig })
+        .include("company", (company) => company.select("id", "registeredName"))
+        .orderBy([(x) => x.confirmedAt.desc()])
+        .all(),
       readUrgentContacts(db),
     ]);
 
   const placementResult =
     placementRowInput === null
       ? Result.succeed(null)
-      : decodeRowResult(placementRequestContextRowSchema, placementRowInput);
+      : decodeRowResult(placementRequestContextRowSchema, {
+          ...placementRowInput,
+          officialStartDate: asDate(placementRowInput.officialStartDate),
+        });
 
   if (Result.isFailure(placementResult)) {
     return Result.fail(placementResult.failure);
@@ -1136,13 +1154,15 @@ const assertNoPendingPlacementRequest = async (
   placementId: bigint,
   draft: { readonly reason: string; readonly requestType: string }
 ) => {
-  const pendingForPlacementRows = await db.placementChangeRequest.findMany({
-    select: { reason: true, requestType: true },
-    where: {
-      placementId,
-      status: { in: ["pending", "under_review"] },
-    },
-  });
+  const pendingForPlacementRows =
+    await db.orm.public.PlacementChangeRequest.where((x) =>
+      and(
+        x.placementId.eq(placementId),
+        x.status.in(["pending", "under_review"])
+      )
+    )
+      .select("reason", "requestType")
+      .all();
 
   const pendingResult = Result.all(
     pendingForPlacementRows.map((row) =>
@@ -1171,8 +1191,8 @@ const assertNoPendingPlacementRequest = async (
 
 const previousPlacementValuesOf = (placement: {
   readonly company: { readonly registeredName: string };
-  readonly officialCompletionDate: Date | null;
-  readonly officialStartDate: Date | null;
+  readonly officialCompletionDate: Date | string | null;
+  readonly officialStartDate: Date | string | null;
   readonly positionTitle: string;
   readonly schedule: string | null;
   readonly status: string;
@@ -1235,21 +1255,23 @@ const createPlacementRequestImpl = async (
       "the_placement_record_is_missing"
     );
 
-    const placementRow = await db.placement.findFirst({
-      select: {
-        adviser: {
-          select: { archivedAt: true, id: true, name: true, role: true },
-        },
-        company: { select: { registeredName: true } },
-        id: true,
-        officialCompletionDate: true,
-        officialStartDate: true,
-        positionTitle: true,
-        schedule: true,
-        status: true,
-      },
-      where: { id: placementBig, studentId: actorBig },
-    });
+    const placementRow = await db.orm.public.Placement.where({
+      id: placementBig,
+      studentId: actorBig,
+    })
+      .select(
+        "id",
+        "officialCompletionDate",
+        "officialStartDate",
+        "positionTitle",
+        "schedule",
+        "status"
+      )
+      .include("adviser", (adviser) =>
+        adviser.select("archivedAt", "id", "name", "role")
+      )
+      .include("company", (company) => company.select("registeredName"))
+      .first();
 
     if (placementRow === null) {
       throw requestConflictError(
@@ -1257,10 +1279,11 @@ const createPlacementRequestImpl = async (
       );
     }
 
-    const placementResult = decodeRowResult(
-      placementForRequestRowSchema,
-      placementRow
-    );
+    const placementResult = decodeRowResult(placementForRequestRowSchema, {
+      ...placementRow,
+      officialCompletionDate: asDate(placementRow.officialCompletionDate),
+      officialStartDate: asDate(placementRow.officialStartDate),
+    });
 
     if (Result.isFailure(placementResult)) {
       return Result.fail(placementResult.failure);
@@ -1283,18 +1306,18 @@ const createPlacementRequestImpl = async (
     const previousValues = previousPlacementValuesOf(placement);
     const proposedChanges = proposedPlacementChangesOf(input.draft);
 
-    const createdRow = await db.placementChangeRequest.create({
-      data: {
-        placementId: placement.id,
-        previousValues,
-        proposedChanges,
-        reason: input.draft.reason,
-        requestType: input.draft.requestType,
-        requestedById: actorBig,
-        slug: `placement-request-${randomUUID()}`,
-        status: "pending",
-      },
-      select: { id: true, slug: true },
+    const createdRow = await db.orm.public.PlacementChangeRequest.select(
+      "id",
+      "slug"
+    ).create({
+      placementId: placement.id,
+      previousValues,
+      proposedChanges,
+      reason: input.draft.reason,
+      requestType: input.draft.requestType,
+      requestedById: actorBig,
+      slug: `placement-request-${randomUUID()}`,
+      status: "pending",
     });
 
     const requestResult = decodeRowResult(idSlugRowSchema, createdRow);
@@ -1368,35 +1391,32 @@ const reviewerForCorrection = async (
   targetRole: "student" | "adviser" | "auditor" | "company_representative"
 ) => {
   if (targetRole === "company_representative") {
-    const representative = await db.companyRepresentative.findFirst({
-      orderBy: { id: "asc" },
-      select: {
-        company: {
-          select: {
-            assignedManager: {
-              select: { archivedAt: true, id: true, role: true, status: true },
-            },
-          },
-        },
-      },
-      where: { status: "active", userId: targetUserId },
-    });
+    const representative = await db.orm.public.CompanyRepresentative.where({
+      status: "active",
+      userId: targetUserId,
+    })
+      .include("company", (company) =>
+        company.include("assignedManager", (manager) =>
+          manager.select("archivedAt", "id", "role", "status")
+        )
+      )
+      .orderBy([(x) => x.id.asc()])
+      .first();
 
-    const manager = representative?.company.assignedManager ?? null;
+    const manager = representative?.company?.assignedManager ?? null;
 
     if (manager !== null && activeAuditorManager(manager)) {
       return { id: manager.id, role: "auditor" as const };
     }
 
-    const company = await db.company.findFirst({
-      orderBy: { id: "asc" },
-      select: {
-        assignedManager: {
-          select: { archivedAt: true, id: true, role: true, status: true },
-        },
-      },
-      where: { assignedManagerId: { not: null }, employerUserId: targetUserId },
-    });
+    const company = await db.orm.public.Company.where((x) =>
+      and(x.employerUserId.eq(targetUserId), x.assignedManagerId.neq(null))
+    )
+      .include("assignedManager", (manager) =>
+        manager.select("archivedAt", "id", "role", "status")
+      )
+      .orderBy([(x) => x.id.asc()])
+      .first();
 
     const employerManager = company?.assignedManager ?? null;
 
@@ -1405,11 +1425,14 @@ const reviewerForCorrection = async (
       : null;
   }
 
-  return await db.user.findFirst({
-    orderBy: { id: "asc" },
-    select: { id: true, role: true },
-    where: { archivedAt: null, role: "admin", status: "active" },
-  });
+  return await db.orm.public.User.where({
+    archivedAt: null,
+    role: "admin",
+    status: "active",
+  })
+    .select("id", "role")
+    .orderBy([(x) => x.id.asc()])
+    .first();
 };
 
 const createAccountCorrectionImpl = async (
@@ -1421,18 +1444,16 @@ const createAccountCorrectionImpl = async (
     "the_student_record_is_missing"
   );
 
-  const user = await db.user.findFirst({
-    select: {
-      id: true,
-      role: true,
-      studentProfile: { select: { id: true } },
-    },
-    where: {
-      archivedAt: null,
-      id: actorBig,
-      role: { in: [...accountCorrectionRoles] },
-    },
-  });
+  const user = await db.orm.public.User.where((x) =>
+    and(
+      x.archivedAt.eq(null),
+      x.id.eq(actorBig),
+      x.role.in([...accountCorrectionRoles])
+    )
+  )
+    .select("id", "role")
+    .include("studentProfile", (profile) => profile.select("id"))
+    .first();
 
   if (user === null) {
     throw requestNotFoundError("student_record_not_found");
@@ -1463,19 +1484,19 @@ const createAccountCorrectionImpl = async (
     decodedUser.role
   );
 
-  const createdRow = await db.accountCorrectionRequest.create({
-    data: {
-      previousValues: input.previousValues,
-      proposedChanges: input.proposedChanges,
-      reason: input.reason,
-      recordVersion: 1,
-      requesterId: actorBig,
-      reviewerId: reviewer?.id ?? null,
-      slug: `account-correction-${randomUUID()}`,
-      status: "pending",
-      targetUserId: actorBig,
-    },
-    select: { id: true, slug: true },
+  const createdRow = await db.orm.public.AccountCorrectionRequest.select(
+    "id",
+    "slug"
+  ).create({
+    previousValues: input.previousValues,
+    proposedChanges: input.proposedChanges,
+    reason: input.reason,
+    recordVersion: 1,
+    requesterId: actorBig,
+    reviewerId: reviewer?.id ?? null,
+    slug: `account-correction-${randomUUID()}`,
+    status: "pending",
+    targetUserId: actorBig,
   });
 
   const requestResult = decodeRowResult(idSlugRowSchema, createdRow);
@@ -1549,11 +1570,13 @@ const createConcernImpl = async (
       "choose_a_company_from_your_placement_records"
     );
 
-    const placementRow = await db.placement.findFirst({
-      orderBy: { confirmedAt: "desc" },
-      select: { id: true },
-      where: { companyId: companyBig, studentId: actorBig },
-    });
+    const placementRow = await db.orm.public.Placement.where({
+      companyId: companyBig,
+      studentId: actorBig,
+    })
+      .select("id")
+      .orderBy([(x) => x.confirmedAt.desc()])
+      .first();
 
     if (placementRow === null) {
       throw requestValidationError(
@@ -1569,8 +1592,12 @@ const createConcernImpl = async (
 
     const placement = placementResult.success;
 
-    const complaintRow = await db.companyComplaint.create({
-      data: {
+    const complaintRow = await db.orm.public.CompanyComplaint.select(
+      "slug",
+      "subject"
+    )
+      .include("company", (company) => company.select("registeredName"))
+      .create({
         companyId: companyBig,
         complainantId: actorBig,
         details: input.details,
@@ -1578,13 +1605,7 @@ const createConcernImpl = async (
         slug: `concern-${randomUUID()}`,
         status: "submitted",
         subject: input.subject,
-      },
-      select: {
-        company: { select: { registeredName: true } },
-        slug: true,
-        subject: true,
-      },
-    });
+      });
 
     const complaintResult = decodeRowResult(
       complaintCreatedRowSchema,
@@ -1624,15 +1645,11 @@ const withdrawPlacementRequest = async (
   input: { actorId: string; actorRole: string },
   placementRequest: Schema.Schema.Type<typeof withdrawPlacementRowSchema>
 ) => {
-  const updated = await db.placementChangeRequest.updateMany({
-    data: { status: "cancelled" },
-    where: {
-      id: placementRequest.id,
-      status: { in: ["pending", "under_review"] },
-    },
-  });
+  const updated = await db.orm.public.PlacementChangeRequest.where((x) =>
+    and(x.id.eq(placementRequest.id), x.status.in(["pending", "under_review"]))
+  ).updateAndCount({ status: "cancelled" });
 
-  if (updated.count === 0) {
+  if (updated === 0) {
     return Result.succeed(
       audited(
         {
@@ -1672,15 +1689,11 @@ const withdrawCorrectionRequest = async (
   input: { actorId: string; actorRole: string },
   correction: Schema.Schema.Type<typeof withdrawCorrectionRowSchema>
 ) => {
-  const updated = await db.accountCorrectionRequest.updateMany({
-    data: { status: "cancelled" },
-    where: {
-      id: correction.id,
-      status: { in: ["pending", "under_review"] },
-    },
-  });
+  const updated = await db.orm.public.AccountCorrectionRequest.where((x) =>
+    and(x.id.eq(correction.id), x.status.in(["pending", "under_review"]))
+  ).updateAndCount({ status: "cancelled" });
 
-  if (updated.count === 0) {
+  if (updated === 0) {
     return Result.succeed(
       audited(
         {
@@ -1769,16 +1782,20 @@ const withdrawRequestImpl = async (
     );
   }
 
-  const placementRequestRow = await db.placementChangeRequest.findFirst({
-    select: {
-      id: true,
-      placement: { select: { company: { select: { registeredName: true } } } },
-      requestType: true,
-      slug: true,
-      status: true,
-    },
-    where: { placement: { studentId: actorBig }, slug: input.slug },
-  });
+  const placementRequestRow = await db.orm.public.PlacementChangeRequest.where(
+    (x) =>
+      and(
+        x.slug.eq(input.slug),
+        x.placement.some((placement) => placement.studentId.eq(actorBig))
+      )
+  )
+    .select("id", "requestType", "slug", "status")
+    .include("placement", (placement) =>
+      placement.include("company", (company) =>
+        company.select("registeredName")
+      )
+    )
+    .first();
 
   const placementRequestResult =
     placementRequestRow === null
@@ -1795,13 +1812,15 @@ const withdrawRequestImpl = async (
     return await withdrawPlacementResultFor(db, input, placementRequest);
   }
 
-  const correctionRow = await db.accountCorrectionRequest.findFirst({
-    select: { id: true, slug: true, status: true },
-    where: {
-      OR: [{ requesterId: actorBig }, { targetUserId: actorBig }],
-      slug: input.slug,
-    },
-  });
+  const correctionRow = await db.orm.public.AccountCorrectionRequest.where(
+    (x) =>
+      and(
+        x.slug.eq(input.slug),
+        or(x.requesterId.eq(actorBig), x.targetUserId.eq(actorBig))
+      )
+  )
+    .select("id", "slug", "status")
+    .first();
 
   const correctionResult =
     correctionRow === null
@@ -1818,10 +1837,12 @@ const withdrawRequestImpl = async (
     return await withdrawCorrectionResultFor(db, input, correction);
   }
 
-  const complaint = await db.companyComplaint.findFirst({
-    select: { status: true },
-    where: { complainantId: actorBig, slug: input.slug },
-  });
+  const complaint = await db.orm.public.CompanyComplaint.where({
+    complainantId: actorBig,
+    slug: input.slug,
+  })
+    .select("status")
+    .first();
 
   if (complaint !== null) {
     const complaintResult = decodeRowResult(
@@ -1866,7 +1887,7 @@ interface CorrectionReviewerRow {
 }
 
 interface CorrectionUser {
-  readonly birthday: Date | null;
+  readonly birthday: Date | string | null;
   readonly email: string;
   readonly extensionName: string | null;
   readonly gender: string | null;
@@ -1883,8 +1904,8 @@ interface CorrectionUser {
 interface CorrectionReviewRow {
   readonly id: bigint;
   readonly newEmailVerifiedAt: Date | null;
-  readonly previousValues: Prisma.JsonValue | null;
-  readonly proposedChanges: Prisma.JsonValue;
+  readonly previousValues: unknown;
+  readonly proposedChanges: unknown;
   readonly reason: string;
   readonly recordVersion: number;
   readonly requesterId: bigint;
@@ -1892,9 +1913,11 @@ interface CorrectionReviewRow {
   readonly reviewerId: bigint | null;
   readonly slug: string;
   readonly status: string;
-  readonly targetUser: CorrectionUser & {
-    readonly name: string;
-  };
+  readonly targetUser:
+    | (CorrectionUser & {
+        readonly name: string;
+      })
+    | null;
   readonly targetUserId: bigint;
 }
 
@@ -1903,10 +1926,14 @@ const activeReviewActor = async (
   id: bigint,
   role: "admin" | "auditor"
 ) =>
-  await db.user.findFirst({
-    select: { id: true },
-    where: { archivedAt: null, id, role, status: "active" },
-  });
+  await db.orm.public.User.where({
+    archivedAt: null,
+    id,
+    role,
+    status: "active",
+  })
+    .select("id")
+    .first();
 
 const activeAssignedReviewer = (
   reviewer: CorrectionReviewerRow | null,
@@ -1921,16 +1948,25 @@ const activeCompanyManagerIds = async (
   db: DatabaseClient,
   targetUserId: bigint
 ) => {
-  const companies = await db.company.findMany({
-    select: { assignedManagerId: true },
-    where: {
-      assignedManager: { archivedAt: null, role: "auditor", status: "active" },
-      OR: [
-        { employerUserId: targetUserId },
-        { companyRepresentatives: { some: { userId: targetUserId } } },
-      ],
-    },
-  });
+  const companies = await db.orm.public.Company.where((x) =>
+    and(
+      x.assignedManager.some((manager) =>
+        and(
+          manager.archivedAt.eq(null),
+          manager.role.eq("auditor"),
+          manager.status.eq("active")
+        )
+      ),
+      or(
+        x.employerUserId.eq(targetUserId),
+        x.companyRepresentatives.some((representative) =>
+          representative.userId.eq(targetUserId)
+        )
+      )
+    )
+  )
+    .select("assignedManagerId")
+    .all();
 
   return companies.flatMap((company) =>
     company.assignedManagerId === null ? [] : [company.assignedManagerId]
@@ -1961,7 +1997,10 @@ const correctionReviewerAllowed = async (
     return false;
   }
 
-  if (!reviewTargetRoles(role).includes(row.targetUser.role)) {
+  if (
+    row.targetUser === null ||
+    !reviewTargetRoles(role).includes(row.targetUser.role)
+  ) {
     return false;
   }
 
@@ -2006,41 +2045,39 @@ const applyCorrection = async (
     .filter(Boolean)
     .join(" ");
 
-  const data: Prisma.UserUpdateInput = {
-    givenName: values.givenName,
-    surname: values.surname,
-    middleName: values.middleName || null,
+  const { studentId } = proposed;
+
+  await db.orm.public.User.where((x) =>
+    and(x.id.eq(user.id), x.updatedAt.eq(user.updatedAt))
+  ).updateFirst({
+    birthday: values.birthday.length > 0 ? values.birthday : null,
     extensionName: values.extensionName || null,
-    name: fullName,
+    givenName: values.givenName,
     gender: values.gender || null,
-    birthday: values.birthday.length > 0 ? new Date(values.birthday) : null,
-  };
-
-  if (proposed["email"] !== undefined) {
-    data.email = proposed["email"];
-    data.emailVerified = true;
-  }
-
-  if (proposed["studentId"] !== undefined) {
-    data.studentProfile = { update: { studentId: proposed["studentId"] } };
-  }
-
-  await db.user.update({
-    where: { id: user.id, updatedAt: user.updatedAt },
-    data,
+    middleName: values.middleName || null,
+    name: fullName,
+    surname: values.surname,
+    ...(proposed["email"] === undefined
+      ? {}
+      : { email: proposed["email"], emailVerified: true }),
+    ...(studentId === undefined
+      ? {}
+      : {
+          studentProfile: (profile) => profile.updateFirst({ studentId }),
+        }),
   });
 
   if (proposed["employeeId"] !== undefined) {
     const employeeId = proposed["employeeId"].trim();
 
-    await db.staffProfile.upsert({
+    await db.orm.public.StaffProfile.upsert({
       create: {
         employeeId: employeeId.length > 0 ? employeeId : null,
         slug: `staff-${randomUUID()}`,
         userId: user.id,
       },
       update: { employeeId: employeeId.length > 0 ? employeeId : null },
-      where: { userId: user.id },
+      conflictOn: ["userId"],
     });
   }
 
@@ -2053,28 +2090,20 @@ const applyCorrection = async (
     "extensionName",
   ].some((field) => proposed[field] !== undefined);
 
-  const profileData: Prisma.CompanyRepresentativeUpdateManyMutationInput = {};
-
-  if (proposedEmail !== undefined) {
-    profileData.email = proposedEmail;
-  }
-
-  if (nameChanged) {
-    profileData.fullName = fullName;
-  }
-
   if (
     user.role === "company_representative" &&
     (proposedEmail !== undefined || nameChanged)
   ) {
-    await db.companyRepresentative.updateMany({
-      data: profileData,
-      where: { userId: user.id },
+    await db.orm.public.CompanyRepresentative.where({
+      userId: user.id,
+    }).updateAndCount({
+      ...(proposedEmail === undefined ? {} : { email: proposedEmail }),
+      ...(nameChanged ? { fullName } : {}),
     });
   }
 
   if (proposedEmail !== undefined) {
-    await db.session.deleteMany({ where: { userId: user.id } });
+    await db.orm.public.Session.where({ userId: user.id }).deleteAndCount();
   }
 };
 
@@ -2112,23 +2141,24 @@ const findReviewableCorrection = async (
     return null;
   }
 
-  const row = await db.accountCorrectionRequest.findFirst({
-    include: {
-      reviewer: {
-        select: { archivedAt: true, id: true, role: true, status: true },
-      },
-      targetUser: {
-        include: { staffProfile: true, studentProfile: true },
-      },
-    },
-    where: {
-      requesterId: { not: id },
-      slug: input.slug,
-      status: { in: ["pending", "under_review"] },
-      targetUserId: { not: id },
-      targetUser: { role: { in: reviewTargetRoles(input.role) } },
-    },
-  });
+  const row = await db.orm.public.AccountCorrectionRequest.where((x) =>
+    and(
+      x.slug.eq(input.slug),
+      x.requesterId.neq(id),
+      x.targetUserId.neq(id),
+      x.status.in(["pending", "under_review"]),
+      x.targetUser.some((target) =>
+        target.role.in(reviewTargetRoles(input.role))
+      )
+    )
+  )
+    .include("reviewer", (reviewer) =>
+      reviewer.select("archivedAt", "id", "role", "status")
+    )
+    .include("targetUser", (target) =>
+      target.include("staffProfile").include("studentProfile")
+    )
+    .first();
 
   if (
     row === null ||
@@ -2153,16 +2183,18 @@ const requestCorrectionVerification = async (
     return null;
   }
 
-  const claimed = await db.accountCorrectionRequest.updateMany({
-    data: { recordVersion: { increment: 1 }, reviewerId: id },
-    where: {
-      id: row.id,
-      recordVersion: row.recordVersion,
-      status: { in: ["pending", "under_review"] },
-    },
-  });
+  const claimed = await db.orm.public.AccountCorrectionRequest.where((x) =>
+    and(
+      x.id.eq(row.id),
+      x.recordVersion.eq(row.recordVersion),
+      x.status.in(["pending", "under_review"])
+    )
+  ).updateAndCount((request, { fns }) => ({
+    recordVersion: fns.raw`${request.recordVersion} + 1`.returns("pg/int4@1"),
+    reviewerId: id,
+  }));
 
-  if (claimed.count === 0) {
+  if (claimed === 0) {
     return null;
   }
 
@@ -2172,14 +2204,14 @@ const requestCorrectionVerification = async (
     requestId: String(row.id),
   });
 
-  await db.verification.deleteMany({
-    where: {
-      identifier: { startsWith: correctionEmailIdentifierPrefix },
-      value: String(row.id),
-    },
-  });
+  await db.orm.public.Verification.where((x) =>
+    and(
+      x.identifier.like(`${correctionEmailIdentifierPrefix}%`),
+      x.value.eq(String(row.id))
+    )
+  ).deleteAndCount();
 
-  await db.verification.create({ data: issued.record });
+  await db.orm.public.Verification.create(issued.record);
 
   return audited<ReviewOutcome>(
     {
@@ -2217,28 +2249,22 @@ const finalizeCorrectionReview = async (
 ) => {
   const approve = input.decision === "approved";
 
-  const data: Prisma.AccountCorrectionRequestUncheckedUpdateManyInput = {
-    status: input.decision,
+  const updated = await db.orm.public.AccountCorrectionRequest.where((x) =>
+    and(
+      x.id.eq(row.id),
+      x.recordVersion.eq(row.recordVersion),
+      x.status.in(["pending", "under_review"])
+    )
+  ).updateAndCount((request, { fns }) => ({
+    ...(approve ? { appliedValues: proposed } : {}),
+    recordVersion: fns.raw`${request.recordVersion} + 1`.returns("pg/int4@1"),
     reviewReason: input.reason,
     reviewedAt: input.now,
     reviewerId: id,
-    recordVersion: { increment: 1 },
-  };
+    status: input.decision,
+  }));
 
-  if (approve) {
-    data.appliedValues = proposed;
-  }
-
-  const updated = await db.accountCorrectionRequest.updateMany({
-    where: {
-      id: row.id,
-      recordVersion: row.recordVersion,
-      status: { in: ["pending", "under_review"] },
-    },
-    data,
-  });
-
-  if (updated.count === 0) {
+  if (updated === 0) {
     return false;
   }
 
@@ -2247,25 +2273,23 @@ const finalizeCorrectionReview = async (
   }
 
   if (input.decision !== "under_review") {
-    await db.verification.deleteMany({
-      where: {
-        identifier: { startsWith: correctionEmailIdentifierPrefix },
-        value: String(row.id),
-      },
-    });
+    await db.orm.public.Verification.where((x) =>
+      and(
+        x.identifier.like(`${correctionEmailIdentifierPrefix}%`),
+        x.value.eq(String(row.id))
+      )
+    ).deleteAndCount();
   }
 
-  await db.notification.create({
-    data: {
-      slug: randomUUID(),
-      recipientId: user.id,
-      notificationType: "correction_request",
-      subjectType: "account_correction",
-      subjectId: row.id,
-      subjectSlug: row.slug,
-      title: correctionDecisionTitle(input.decision),
-      body: input.reason,
-    },
+  await db.orm.public.Notification.create({
+    body: input.reason,
+    notificationType: "correction_request",
+    recipientId: user.id,
+    slug: randomUUID(),
+    subjectId: row.id,
+    subjectSlug: row.slug,
+    subjectType: "account_correction",
+    title: correctionDecisionTitle(input.decision),
   });
 
   return true;
@@ -2288,6 +2312,11 @@ const reviewCorrection = async (
   }
 
   const user = row.targetUser;
+
+  if (user === null) {
+    return reviewUnavailable();
+  }
+
   const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
   const previous = stringRecordOf(storedJsonOf(row.previousValues)) ?? {};
   const approve = input.decision === "approved";
@@ -2361,31 +2390,31 @@ const verifyStudentEmailChangeEmail = async (
     return Result.succeed(audited(false, []));
   }
 
-  const user = await db.user.findFirst({
-    select: { email: true, id: true, slug: true },
-    where: { archivedAt: null, id: userId, role: "student" },
-  });
+  const user = await db.orm.public.User.where({
+    archivedAt: null,
+    id: userId,
+    role: "student",
+  })
+    .select("email", "id", "slug")
+    .first();
 
   if (user === null || user.email.trim().toLowerCase() !== direct.email) {
     return Result.succeed(audited(false, []));
   }
 
-  const updatedUser = await db.user.updateMany({
-    data: { emailVerified: true },
-    where: { email: user.email, emailVerified: false, id: user.id },
-  });
+  const updatedUser = await db.orm.public.User.where({
+    email: user.email,
+    emailVerified: false,
+    id: user.id,
+  }).updateAndCount({ emailVerified: true });
 
-  if (updatedUser.count === 0) {
+  if (updatedUser === 0) {
     return Result.succeed(audited(false, []));
   }
 
-  await db.verification.deleteMany({
-    where: {
-      value: {
-        startsWith: `${studentEmailChangeVerificationPrefix}${String(user.id)}:`,
-      },
-    },
-  });
+  await db.orm.public.Verification.where((x) =>
+    x.value.like(`${studentEmailChangeVerificationPrefix}${String(user.id)}:%`)
+  ).deleteAndCount();
 
   return Result.succeed(
     audited(true, [
@@ -2414,10 +2443,11 @@ const verifyCorrectionEmailImpl = async (
 
   const identifier = correctionEmailIdentifierFor(token);
 
-  const match = await db.verification.findFirst({
-    select: { id: true, value: true },
-    where: { expiresAt: { gt: input.now }, identifier },
-  });
+  const match = await db.orm.public.Verification.where((x) =>
+    and(x.expiresAt.gt(input.now), x.identifier.eq(identifier))
+  )
+    .select("id", "value")
+    .first();
 
   if (match === null) {
     return Result.succeed(audited(false, []));
@@ -2435,57 +2465,61 @@ const verifyCorrectionEmailImpl = async (
     return Result.succeed(audited(false, []));
   }
 
-  const row = await db.accountCorrectionRequest.findFirst({
-    include: { targetUser: true },
-    where: { id: requestId },
-  });
+  const row = await db.orm.public.AccountCorrectionRequest.where({
+    id: requestId,
+  })
+    .include("targetUser")
+    .first();
 
   if (
     row === null ||
+    row.targetUser === null ||
     (row.status !== "pending" && row.status !== "under_review") ||
     row.newEmailVerifiedAt !== null
   ) {
     return Result.succeed(audited(false, []));
   }
 
+  const { targetUser } = row;
   const proposed = stringRecordOf(storedJsonOf(row.proposedChanges)) ?? {};
   const previous = stringRecordOf(storedJsonOf(row.previousValues)) ?? {};
   const email = proposed["email"]?.trim() ?? "";
 
   if (
     email.length === 0 ||
-    row.targetUser.email === email ||
-    (previous["email"] !== undefined &&
-      row.targetUser.email !== previous["email"])
+    targetUser.email === email ||
+    (previous["email"] !== undefined && targetUser.email !== previous["email"])
   ) {
     return Result.succeed(audited(false, []));
   }
 
-  const updated = await db.accountCorrectionRequest.updateMany({
-    data: { newEmailVerifiedAt: input.now, recordVersion: { increment: 1 } },
-    where: {
-      id: row.id,
-      newEmailVerifiedAt: null,
-      status: { in: ["pending", "under_review"] },
-    },
-  });
+  const updated = await db.orm.public.AccountCorrectionRequest.where((x) =>
+    and(
+      x.id.eq(row.id),
+      x.newEmailVerifiedAt.eq(null),
+      x.status.in(["pending", "under_review"])
+    )
+  ).updateAndCount((request, { fns }) => ({
+    newEmailVerifiedAt: input.now,
+    recordVersion: fns.raw`${request.recordVersion} + 1`.returns("pg/int4@1"),
+  }));
 
-  if (updated.count === 0) {
+  if (updated === 0) {
     return Result.succeed(audited(false, []));
   }
 
-  await db.verification.deleteMany({
-    where: {
-      identifier: { startsWith: correctionEmailIdentifierPrefix },
-      value: String(row.id),
-    },
-  });
+  await db.orm.public.Verification.where((x) =>
+    and(
+      x.identifier.like(`${correctionEmailIdentifierPrefix}%`),
+      x.value.eq(String(row.id))
+    )
+  ).deleteAndCount();
 
   return Result.succeed(
     audited(true, [
       {
         actorId: String(row.targetUserId),
-        actorRole: row.targetUser.role,
+        actorRole: targetUser.role,
         action: "account_correction_request.email_verified",
         outcome: "done",
         targetType: "account_correction_request",
@@ -2537,28 +2571,24 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed([]);
         }
 
-        const rows = await db.accountCorrectionRequest.findMany({
-          include: {
-            reviewer: {
-              select: {
-                archivedAt: true,
-                id: true,
-                role: true,
-                status: true,
-              },
-            },
-            targetUser: {
-              include: { staffProfile: true, studentProfile: true },
-            },
-          },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          where: {
-            requesterId: { not: id },
-            status: { in: ["pending", "under_review"] },
-            targetUserId: { not: id },
-            targetUser: { role: { in: reviewTargetRoles(input.role) } },
-          },
-        });
+        const rows = await db.orm.public.AccountCorrectionRequest.where((x) =>
+          and(
+            x.requesterId.neq(id),
+            x.targetUserId.neq(id),
+            x.status.in(["pending", "under_review"]),
+            x.targetUser.some((target) =>
+              target.role.in(reviewTargetRoles(input.role))
+            )
+          )
+        )
+          .include("reviewer", (reviewer) =>
+            reviewer.select("archivedAt", "id", "role", "status")
+          )
+          .include("targetUser", (target) =>
+            target.include("staffProfile").include("studentProfile")
+          )
+          .orderBy([(x) => x.createdAt.asc(), (x) => x.id.asc()])
+          .all();
 
         const decisions = await Promise.all(
           rows.map(async (row) => ({
@@ -2576,7 +2606,7 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
             Result.map(
               decodeRowResult(correctionListRowSchema, row),
               (item) => ({
-                name: row.targetUser.name,
+                name: row.targetUser?.name ?? "",
                 reason: row.reason,
                 slug: item.slug,
                 createdAt: item.createdAt.toISOString(),
@@ -2626,14 +2656,15 @@ const createRequestsRepositoryFor = (db: DatabaseClient) =>
         Effect.tryPromise({
           catch: (cause: unknown) => asRequestError(cause, reason),
           try: async () =>
-            await db.placement.findFirst({
-              orderBy: { confirmedAt: "desc" },
-              select: { id: true, status: true },
-              where: {
-                status: { in: [...ongoingPlacementStatuses] },
-                studentId: actorBig,
-              },
-            }),
+            await db.orm.public.Placement.where((x) =>
+              and(
+                x.studentId.eq(actorBig),
+                x.status.in([...ongoingPlacementStatuses])
+              )
+            )
+              .select("id", "status")
+              .orderBy([(x) => x.confirmedAt.desc()])
+              .first(),
         }),
         (placementRow) =>
           placementRow === null

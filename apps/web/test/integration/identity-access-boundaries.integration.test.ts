@@ -16,12 +16,12 @@ import {
   studentNoticeRecordPath,
 } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
-import { or } from "../orm-client";
 import { error, isHttpError } from "@sveltejs/kit";
 import type { Effect } from "effect";
 import { createRequestLogger } from "evlog";
 import { afterAll, describe, expect, it, vi } from "vite-plus/test";
 
+import { or } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 import {
   closeTestDatabase,
@@ -666,16 +666,14 @@ describe("identity and access boundaries", () => {
       } as const;
 
       const createRoleFile = async (key: string, uploadedById: bigint) =>
-        await db.file.create({
-          data: {
-            mimeType: "application/pdf",
-            originalFilename: `${key}.pdf`,
-            scanStatus: "clean",
-            sizeBytes: 1024n,
-            slug: key.replaceAll("/", "-"),
-            storageKey: key,
-            uploadedById,
-          },
+        await db.orm.public.File.create({
+          mimeType: "application/pdf",
+          originalFilename: `${key}.pdf`,
+          scanStatus: "clean",
+          sizeBytes: 1024n,
+          slug: key.replaceAll("/", "-"),
+          storageKey: key,
+          uploadedById,
         });
 
       await createRoleFile(storageKeys.admin, BigInt(adminActor.userId));
@@ -688,128 +686,109 @@ describe("identity and access boundaries", () => {
         representative.id
       );
 
-      const term = await db.academicTerm.create({
-        data: {
-          academicYear: "2026-2027",
-          code: "download-term",
-          endDate: new Date("2026-12-18T00:00:00.000Z"),
-          institutionId: BigInt(institutionId),
-          name: "Download term",
-          semester: "first",
-          slug: "download-term",
-          startDate: new Date("2026-08-16T00:00:00.000Z"),
-          status: "active",
-        },
+      const term = await db.orm.public.AcademicTerm.create({
+        academicYear: "2026-2027",
+        code: "download-term",
+        endDate: "2026-12-18",
+        institutionId: BigInt(institutionId),
+        name: "Download term",
+        semester: "first",
+        slug: "download-term",
+        startDate: "2026-08-16",
+        status: "active",
       });
 
-      const program = await db.program.create({
-        data: {
-          abbreviation: "BSDL",
-          institutionId: BigInt(institutionId),
-          name: "Download Program",
-          ojtStartYear: 3,
-          requiredHoursDefault: 300,
-          slug: "download-program",
-          totalYearLevels: 4,
-        },
+      const program = await db.orm.public.Program.create({
+        abbreviation: "BSDL",
+        institutionId: BigInt(institutionId),
+        name: "Download Program",
+        ojtStartYear: 3,
+        requiredHoursDefault: 300,
+        slug: "download-program",
+        totalYearLevels: 4,
       });
 
-      const section = await db.section.create({
-        data: {
-          generatedName: "BSDL 3-A",
-          programId: program.id,
-          sectionIdentifier: "A",
-          slug: "download-section",
-          termId: term.id,
-          yearLevel: 3,
-        },
+      const section = await db.orm.public.Section.create({
+        generatedName: "BSDL 3-A",
+        programId: program.id,
+        sectionIdentifier: "A",
+        slug: "download-section",
+        termId: term.id,
+        yearLevel: 3,
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20269999", userId: student.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20269999",
+        userId: student.id,
       });
 
-      await db.enrollment.create({
-        data: {
-          programId: program.id,
-          sectionId: section.id,
-          slug: "download-enrollment",
-          status: "enrolled",
-          studentId: student.id,
-          termId: term.id,
-          yearLevel: 3,
-        },
+      await db.orm.public.Enrollment.create({
+        programId: program.id,
+        sectionId: section.id,
+        slug: "download-enrollment",
+        status: "enrolled",
+        studentId: student.id,
+        termId: term.id,
+        yearLevel: 3,
       });
 
-      await db.adviserAssignment.create({
-        data: {
-          adviserId: adviser.id,
-          assignedById: BigInt(adminActor.userId),
-          programId: program.id,
-          slug: "download-adviser-assignment",
-          status: "active",
-          termId: term.id,
-        },
+      await db.orm.public.AdviserAssignment.create({
+        adviserId: adviser.id,
+        assignedById: BigInt(adminActor.userId),
+        programId: program.id,
+        slug: "download-adviser-assignment",
+        status: "active",
+        termId: term.id,
       });
 
-      const requirement = await db.requirement.create({
-        data: {
-          createdById: BigInt(adminActor.userId),
-          name: "Download requirement",
-          scopeProgramId: program.id,
-          scopeTermId: term.id,
-          scopeYearLevel: 3,
-          slug: "download-requirement",
-          stage: "pre_deployment",
-        },
+      const requirement = await db.orm.public.Requirement.create({
+        createdById: BigInt(adminActor.userId),
+        name: "Download requirement",
+        scopeProgramId: program.id,
+        scopeTermId: term.id,
+        scopeYearLevel: 3,
+        slug: "download-requirement",
+        stage: "pre_deployment",
       });
 
-      await db.requirementTemplate.create({
-        data: {
-          fileId: adviserFile.id,
-          requirementId: requirement.id,
-          slug: "download-template",
-          uploadedById: adviser.id,
-          versionNo: 1,
-        },
+      await db.orm.public.RequirementTemplate.create({
+        fileId: adviserFile.id,
+        requirementId: requirement.id,
+        slug: "download-template",
+        uploadedById: adviser.id,
+        versionNo: 1,
       });
 
-      const company = await db.company.create({
-        data: {
-          address: "Download address",
-          contactEmail: representative.email,
-          contactPhone: "123",
-          employerUserId: representative.id,
-          industry: "Technology",
-          institutionId: BigInt(institutionId),
-          registeredName: "Download Company",
-          slug: "download-company",
-          source: "employer_registered",
-          status: "verified",
-        },
+      const company = await db.orm.public.Company.create({
+        address: "Download address",
+        contactEmail: representative.email,
+        contactPhone: "123",
+        employerUserId: representative.id,
+        industry: "Technology",
+        institutionId: BigInt(institutionId),
+        registeredName: "Download Company",
+        slug: "download-company",
+        source: "employer_registered",
+        status: "verified",
       });
 
-      await db.companyRepresentative.create({
-        data: {
-          companyId: company.id,
-          email: representative.email,
-          fullName: representative.name,
-          isAuthorizedRepresentative: true,
-          jobTitle: "Representative",
-          slug: "download-representative-member",
-          status: "active",
-          userId: representative.id,
-        },
+      await db.orm.public.CompanyRepresentative.create({
+        companyId: company.id,
+        email: representative.email,
+        fullName: representative.name,
+        isAuthorizedRepresentative: true,
+        jobTitle: "Representative",
+        slug: "download-representative-member",
+        status: "active",
+        userId: representative.id,
       });
 
-      await db.companyDocument.create({
-        data: {
-          companyId: company.id,
-          documentType: "registration",
-          fileId: representativeFile.id,
-          slug: "download-company-document",
-          versionNo: 1,
-        },
+      await db.orm.public.CompanyDocument.create({
+        companyId: company.id,
+        documentType: "registration",
+        fileId: representativeFile.id,
+        slug: "download-company-document",
+        versionNo: 1,
       });
 
       const roleUsers = [
@@ -1362,9 +1341,9 @@ describe("identity and access boundaries", () => {
 
       const [adminCase, ...otherCases] = cases;
 
-      const adminBefore = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(adminCase.userId) },
-      });
+      const adminBefore = await db.orm.public.User.where({
+        id: BigInt(adminCase.userId),
+      }).firstOrThrow();
 
       const adminForm = new FormData();
 
@@ -1386,9 +1365,9 @@ describe("identity and access boundaries", () => {
         url: adminUrl,
       });
 
-      const adminUpdated = await db.user.findUniqueOrThrow({
-        where: { id: BigInt(adminCase.userId) },
-      });
+      const adminUpdated = await db.orm.public.User.where({
+        id: BigInt(adminCase.userId),
+      }).firstOrThrow();
 
       expect(adminResult).toMatchObject({
         data: {
@@ -1649,9 +1628,12 @@ describe("identity and access boundaries", () => {
     });
 
     await withHarness(async ({ db, run }) => {
-      const permissionTables = await db.$queryRawUnsafe<
-        { table_name: string | null }[]
-      >("SELECT to_regclass('public.permission_grants')::text AS table_name");
+      const permissionTables = await db.query(
+        db.raw
+          .sql`SELECT to_regclass('public.permission_grants')::text AS table_name`
+          .returnsRow({ table_name: "pg/text@1" })
+          .build()
+      );
 
       expect(permissionTables).toStrictEqual([{ table_name: null }]);
 

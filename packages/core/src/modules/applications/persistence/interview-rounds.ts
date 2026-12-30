@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/generated";
+import { and, or } from "@catalyst-v2/db";
+import type { CreateInput } from "@catalyst-v2/db";
+import type { ApplicationStatus as DbApplicationStatus } from "@catalyst-v2/db/enums";
 import type { ApplicationError } from "@core/modules/applications/application/application-errors";
 import {
   applicationConflictError,
@@ -44,10 +46,9 @@ import type { AuditMetadata } from "@core/modules/audit/audit.public";
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import { and, or, type CreateInput } from "@prisma/orm-postgres/orm-client";
-import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import { Effect, Option, Result, Schema } from "effect";
 
+import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import type { TransactionClient } from "./student-shared";
 import { slugOrIdWhere } from "./student-shared";
 
@@ -399,7 +400,9 @@ const resolveRepresentativeCompany: (
     return Result.succeed({ ...company, active: true });
   }
 
-  const representative = await client.orm.public.CompanyRepresentative.select("id")
+  const representative = await client.orm.public.CompanyRepresentative.select(
+    "id"
+  )
     .where({
       companyId: company.id,
       status: "active",
@@ -933,9 +936,9 @@ export const overlapWarningsForRound = async (
     "startsAt"
   )
     .include("application", (application) =>
-      application.select("studentId").include("posting", (posting) =>
-        posting.select("companyId")
-      )
+      application
+        .select("studentId")
+        .include("posting", (posting) => posting.select("companyId"))
     )
     .where({ cancelledAt: null })
     .where((x) => x.id.neq(input.roundId))
@@ -1057,14 +1060,13 @@ const deleteReminderJobsForRound = async (
   client: InterviewTransactionClient,
   applicationSlug: string,
   roundSlug: string
-) => {
-  return await client.orm.public.Job.where((x) =>
+) =>
+  await client.orm.public.Job.where((x) =>
     x.idempotencyKey.like(`${reminderPrefixFor(applicationSlug, roundSlug)}%`)
   )
     .where((x) => x.status.in(["pending", "retry"]))
     .where({ subjectType: "application" })
     .deleteAndCount();
-};
 
 const reminderKeyFor = (input: {
   applicationSlug: string;
@@ -1690,13 +1692,12 @@ export const cancelInterviewRoundWithClient = async (
 
   const { now } = input;
 
-  await client.orm.public.InterviewRound.where({ id: record.id })
-    .updateFirst({
-      cancelKind: "representative",
-      cancelReason: reason.slice(0, reasonMaxLength),
-      cancelledAt: now,
-      updatedAt: now,
-    });
+  await client.orm.public.InterviewRound.where({ id: record.id }).updateFirst({
+    cancelKind: "representative",
+    cancelReason: reason.slice(0, reasonMaxLength),
+    cancelledAt: now,
+    updatedAt: now,
+  });
   await closeOpenRequests(client, {
     decidedById: actorBigIntId(input.actor),
     decisionReason: reason.slice(0, reasonMaxLength),
@@ -2363,14 +2364,15 @@ const applyApprovedReschedule = async (
   const { duration } = target;
   const actorId = actorBigIntId(input.actor);
 
-  await client.orm.public.InterviewRound.where({ id: input.round.id })
-    .updateFirst({
-      durationMinutes: duration,
-      rsvpAt: null,
-      scheduleVersion: input.round.scheduleVersion + 1,
-      startsAt: targetStartsAt,
-      updatedAt: input.now,
-    });
+  await client.orm.public.InterviewRound.where({
+    id: input.round.id,
+  }).updateFirst({
+    durationMinutes: duration,
+    rsvpAt: null,
+    scheduleVersion: input.round.scheduleVersion + 1,
+    startsAt: targetStartsAt,
+    updatedAt: input.now,
+  });
   await client.orm.public.InterviewRescheduleRequest.where({
     id: input.request.id,
   }).updateFirst({
@@ -2875,14 +2877,13 @@ export const recordInterviewAttendanceWithClient = async (
     );
   }
 
-  await client.orm.public.InterviewRound.where({ id: record.id })
-    .updateFirst({
-      attendanceNote: trimmedOrNull(input.note, reasonMaxLength),
-      attendanceOutcome: outcome,
-      attendanceRecordedAt: input.now,
-      attendanceRecordedById: actorBigIntId(input.actor),
-      updatedAt: input.now,
-    });
+  await client.orm.public.InterviewRound.where({ id: record.id }).updateFirst({
+    attendanceNote: trimmedOrNull(input.note, reasonMaxLength),
+    attendanceOutcome: outcome,
+    attendanceRecordedAt: input.now,
+    attendanceRecordedById: actorBigIntId(input.actor),
+    updatedAt: input.now,
+  });
 
   const refreshed = await client.orm.public.InterviewRound.with(
     roundFragment(client)
@@ -2949,12 +2950,7 @@ export const cancelFutureInterviewsWithClient: (
   client,
   input
 ) => {
-  const {
-    applicationIds,
-    companyId,
-    postingId,
-    studentId,
-  } = input;
+  const { applicationIds, companyId, postingId, studentId } = input;
 
   if (applicationIds !== undefined && applicationIds.length === 0) {
     return Result.succeed({
@@ -2983,25 +2979,29 @@ export const cancelFutureInterviewsWithClient: (
     roundWithApplicationFragment(client)
   )
     .where({ cancelledAt: null })
-    .with((q) =>
-      applicationIds !== undefined &&
-      q.where((x) => x.application.some((a) => a.id.in([...applicationIds])))
+    .with(
+      (q) =>
+        applicationIds !== undefined &&
+        q.where((x) => x.application.some((a) => a.id.in([...applicationIds])))
     )
-    .with((q) =>
-      postingId !== undefined &&
-      q.where((x) => x.application.some((a) => a.postingId.eq(postingId)))
+    .with(
+      (q) =>
+        postingId !== undefined &&
+        q.where((x) => x.application.some((a) => a.postingId.eq(postingId)))
     )
-    .with((q) =>
-      studentId !== undefined &&
-      q.where((x) => x.application.some((a) => a.studentId.eq(studentId)))
+    .with(
+      (q) =>
+        studentId !== undefined &&
+        q.where((x) => x.application.some((a) => a.studentId.eq(studentId)))
     )
-    .with((q) =>
-      companyId !== undefined &&
-      q.where((x) =>
-        x.application.some((a) =>
-          a.posting.some((posting) => posting.companyId.eq(companyId))
+    .with(
+      (q) =>
+        companyId !== undefined &&
+        q.where((x) =>
+          x.application.some((a) =>
+            a.posting.some((posting) => posting.companyId.eq(companyId))
+          )
         )
-      )
     )
     .orderBy([(x) => x.startsAt.asc(), (x) => x.id.asc()])
     .all();

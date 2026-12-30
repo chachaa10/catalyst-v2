@@ -3,9 +3,9 @@ import {
   loadMfaEnrollmentSetup,
   saveMfaEnrollmentSetup,
 } from "@catalyst-v2/core/identity";
-import { all } from "../orm-client";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { closeTestDatabase, withTestDatabase } from "./harness";
 
 const token = "a".repeat(64);

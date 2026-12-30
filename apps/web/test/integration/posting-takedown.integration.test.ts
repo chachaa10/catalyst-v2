@@ -148,12 +148,12 @@ const seedWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "TAKEDOWN-2026-1",
-    endDate: addDays(now, 180),
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
     institutionId: institution,
     name: "Takedown Term",
     semester: "first",
     slug: "takedown-term",
-    startDate: addDays(now, -30),
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
     status: "active",
   });
 
@@ -197,10 +197,10 @@ const seedWorld = async (db: Database) => {
     availableSlots: 3,
     companyId: company.id,
     createdById: representative.id,
-    deadline: addDays(now, 30),
+    deadline: addDays(now, 30).toISOString().slice(0, 10),
     description: "Build and test software applications with the team.",
     eligibleAllPrograms: true,
-    expectedStartDate: addDays(now, 35),
+    expectedStartDate: addDays(now, 35).toISOString().slice(0, 10),
     location: "Manila",
     positionTitle: "OJT Developer",
     publishedAt: now,
@@ -226,7 +226,7 @@ const seedWorld = async (db: Database) => {
     creditCeilingHoursSnapshot: 480,
     deployedAt: addDays(now, -5),
     enrollmentId: enrollments.get(String(thirdStudent.id))?.id ?? null,
-    officialStartDate: addDays(now, -5),
+    officialStartDate: addDays(now, -5).toISOString().slice(0, 10),
     positionTitle: posting.positionTitle,
     postingId: posting.id,
     programId: program.id,
@@ -1336,13 +1336,18 @@ describe("posting takedown and publication concurrency", () => {
         schedule(replaced.id, scheduledFor),
       ]);
 
-      const { batch } = await db.$transaction(
+      const { batch } = await db.transaction(
         async (blocker) => {
-          const [backend] = await blocker.$queryRaw<{ pid: number }[]>`
-          SELECT pg_backend_pid() AS pid`;
+          const [backend] = await blocker.query(
+            blocker.raw.sql`SELECT pg_backend_pid() AS pid`
+              .returnsRow({ pid: "pg/int4@1" })
+              .build()
+          );
 
           const pid = backend?.pid ?? 0;
-          await blocker.$queryRaw`SELECT id FROM postings WHERE slug = ${postingId} FOR UPDATE`;
+          await blocker.orm.public.Posting.where({ slug: postingId })
+            .forUpdate()
+            .first();
 
           const runningBatch = raceRuntimeTwo.runPromise(
             runScheduledPostingPublications({ now })
@@ -1351,12 +1356,16 @@ describe("posting takedown and publication concurrency", () => {
           await expect
             .poll(
               async () => {
-                const [row] = await db.$queryRaw<{ waiting: boolean }[]>`
+                const [row] = await db.query(
+                  db.raw.sql`
             SELECT EXISTS (
               SELECT 1 FROM pg_stat_activity
               WHERE datname = current_database()
                 AND ${pid}::integer = ANY(pg_blocking_pids(pid))
-            ) AS waiting`;
+            ) AS waiting`
+                    .returnsRow({ waiting: "pg/bool@1" })
+                    .build()
+                );
 
                 return row?.waiting;
               },
@@ -1416,12 +1425,12 @@ const createPublicationFixture = async (
   world: Awaited<ReturnType<typeof seedWorld>>,
   deadline = addDays(world.now, 7).toISOString().slice(0, 10)
 ) => {
-  const locations = await db.companyBranch.createManyAndReturn({
-    data: ["Manila", "Quezon City"].map((address) => ({
+  const locations = await db.orm.public.CompanyBranch.createAll(
+    ["Manila", "Quezon City"].map((address) => ({
       address,
       companyId: world.company.id,
-    })),
-  });
+    }))
+  );
 
   const actor = world.representativeActor;
 

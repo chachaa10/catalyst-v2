@@ -213,8 +213,9 @@ export const resolveRecruitmentSubject = async (
   const representative = await findRepresentativeBySlug(client, requestId);
 
   if (representative !== null) {
-    const companyRow = await client.orm.public.Company
-      .select(...companyFactsSelect)
+    const companyRow = await client.orm.public.Company.select(
+      ...companyFactsSelect
+    )
       .where({ id: representative.companyId })
       .first();
 
@@ -304,11 +305,13 @@ export const membershipFor = async (
   }
 
   if (company.employerUserId === uid) {
-    const representativeRow = await client.orm.public.CompanyRepresentative
-      .select(...representativeFactsSelect)
-      .where({ companyId: company.id, status: "active", userId: uid })
-      .orderBy((r) => r.createdAt.asc())
-      .first();
+    const representativeRow =
+      await client.orm.public.CompanyRepresentative.select(
+        ...representativeFactsSelect
+      )
+        .where({ companyId: company.id, status: "active", userId: uid })
+        .orderBy((r) => r.createdAt.asc())
+        .first();
 
     return {
       active: true,
@@ -320,11 +323,13 @@ export const membershipFor = async (
     };
   }
 
-  const representativeRow = await client.orm.public.CompanyRepresentative
-    .select(...representativeFactsSelect)
-    .where({ companyId: company.id, status: "active", userId: uid })
-    .orderBy((r) => r.createdAt.asc())
-    .first();
+  const representativeRow =
+    await client.orm.public.CompanyRepresentative.select(
+      ...representativeFactsSelect
+    )
+      .where({ companyId: company.id, status: "active", userId: uid })
+      .orderBy((r) => r.createdAt.asc())
+      .first();
 
   if (representativeRow !== null) {
     return {
@@ -365,8 +370,9 @@ export const latestReviewerId = async (
   client: ReviewClient,
   companyId: bigint
 ) => {
-  const review = await client.orm.public.CompanyVerificationReview
-    .select("reviewerId")
+  const review = await client.orm.public.CompanyVerificationReview.select(
+    "reviewerId"
+  )
     .where({ companyId })
     .orderBy((r) => r.createdAt.desc())
     .first();

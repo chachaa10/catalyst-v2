@@ -42,10 +42,10 @@ import {
   sweepVerification,
 } from "@catalyst-v2/core/verification";
 import { createPrismaClient } from "@db/index";
-import { all } from "../orm-client";
 import { Effect, ManagedRuntime, Option, Schema } from "effect";
 import { it, describe, expect, afterAll } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 import { outcomeOf } from "./harness";
 
@@ -1041,13 +1041,16 @@ const createEnrollment = async (
   });
 
 const companyById = async (id: bigint) =>
-  await db.orm.public.Company.where(all()).firstOrThrow();
+  await db.orm.public.Company.where({ id }).firstOrThrow();
 
 const userById = async (id: bigint) =>
-  await db.orm.public.User.where(all()).firstOrThrow();
+  await db.orm.public.User.where({ id }).firstOrThrow();
 
 const representativeFor = async (companyId: bigint, userId: bigint) =>
-  await db.orm.public.CompanyRepresentative.where(all()).firstOrThrow();
+  await db.orm.public.CompanyRepresentative.where({
+    companyId,
+    userId,
+  }).firstOrThrow();
 
 const actorFor = async (userId: string) => {
   const actor = await run(getActor({ userId }));
@@ -1177,6 +1180,7 @@ describe("claims, protected changes and replacement", () => {
 
     const userAfterEmail = await userById(repId);
     const repAfterEmail = await representativeFor(host.id, repId);
+
     const sessions = await db.orm.public.Session.where({ userId: repId })
       .aggregate((a) => ({ total: a.count() }))
       .then((r) => r.total);
@@ -2060,8 +2064,7 @@ describe("verification queue", () => {
   });
 
   it("pauses reminders and routes resubmission to the original reviewer", async () => {
-    const { act, age, first, applicant, queue, reference } =
-      await fixture("revision");
+    const { act, age, first, applicant, queue } = await fixture("revision");
 
     await act(first, "claim");
     await act(first, "revision");
@@ -2088,8 +2091,7 @@ describe("verification queue", () => {
   });
 
   it("returns a revision to the pool when its owner is no longer active", async () => {
-    const { act, first, applicant, queue, reference } =
-      await fixture("inactive");
+    const { act, first, applicant, queue } = await fixture("inactive");
 
     await act(first, "claim");
     await act(first, "revision");
@@ -2109,7 +2111,7 @@ describe("verification queue", () => {
   });
 
   it("resets activity on notes and rejects an expired decision racing release", async () => {
-    const { act, age, first, reference } = await fixture("clock");
+    const { act, age, first } = await fixture("clock");
 
     await act(first, "claim");
     await age(4);

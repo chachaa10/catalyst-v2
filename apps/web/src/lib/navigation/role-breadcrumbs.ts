@@ -61,9 +61,7 @@ export const roleBreadcrumbs = (role: RoleKey, pathname: string) => {
   }
 
   if (trail.length === 1) {
-    const segment = pathname
-      .split("/")
-      .findLast((part) => part.length > 0);
+    const segment = pathname.split("/").findLast((part) => part.length > 0);
 
     if (segment !== undefined && segment.length > 0) {
       trail.push({ label: humanize(segment) });

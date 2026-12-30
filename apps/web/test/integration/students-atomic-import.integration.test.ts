@@ -878,15 +878,15 @@ describe("3.2 atomic enrollment imports", () => {
       });
 
       await suite.db.orm.public.Placement.create({
-        company: { connect: { id: company.id } },
+        company: (rel) => rel.connect({ id: company.id }),
         carryOverMinutes: 486 * 60,
-        program: { connect: { id: programRow.id } },
+        program: (rel) => rel.connect({ id: programRow.id }),
         positionTitle: "OJT",
         requiredHoursSnapshot: 486,
         slug: "test-completed-placement",
         source: "internal",
         status: "pending_completion_review",
-        student: { connect: { id: studentRow.id } },
+        student: (rel) => rel.connect({ id: studentRow.id }),
       });
 
       const decision = {

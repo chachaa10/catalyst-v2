@@ -2079,6 +2079,7 @@ export const seedScenario = async (prisma: Database) => {
     "2027-03-01",
     "2027-03-15",
   ] as const;
+
   const extraPublishedAt = [
     "2026-07-08T02:00:00.000Z",
     "2026-08-12T02:00:00.000Z",
@@ -2093,10 +2094,13 @@ export const seedScenario = async (prisma: Database) => {
       const index = extraPostingGroups
         .slice(0, groupIndex)
         .reduce((total, entry) => total + entry.roles.length, roleIndex);
+
       const deadlineKey =
         extraDeadlines[index % extraDeadlines.length] ?? "2027-03-15";
+
       const deadlineDate = date(deadlineKey);
       const deadline = deadlineKey;
+
       const allowanceCategory =
         index % 7 === 0
           ? ("without_allowance" as const)

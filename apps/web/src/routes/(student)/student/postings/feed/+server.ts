@@ -3,11 +3,11 @@ import { loadPostingsFeed } from "#lib/server/student/recruitment/discovery/load
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ locals, url }) => {
-	const outcome = await loadPostingsFeed(url, locals);
+  const outcome = await loadPostingsFeed(url, locals);
 
-	if (!outcome.ok) {
-		return Response.json({ message: outcome.message }, { status: 503 });
-	}
+  if (!outcome.ok) {
+    return Response.json({ message: outcome.message }, { status: 503 });
+  }
 
-	return Response.json(outcome.value);
+  return Response.json(outcome.value);
 };

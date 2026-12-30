@@ -1,6 +1,5 @@
-import type { Database, DatabaseClient } from "@catalyst-v2/db";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import { and } from "@prisma/orm-postgres/orm-client";
+import type { Database, DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and } from "@catalyst-v2/db";
 import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import type { RecordsPlacementRepository } from "@core/modules/placements/application/ports/records-placement-repository";
 import type {
@@ -80,32 +79,29 @@ const dbResultCall = <A>(
   });
 
 const placementQuery = (client: DatabaseClient) =>
-  client.orm.public.Placement
-    .select(
-      "carryOverMinutes",
-      "completedAt",
-      "confirmedAt",
-      "deployedAt",
-      "endedAt",
-      "endReason",
-      "officialCompletionDate",
-      "officialStartDate",
-      "positionTitle",
-      "requiredHoursSnapshot",
-      "schedule",
-      "slug",
-      "source",
-      "status",
-      "supervisorContact",
-      "supervisorName",
-      "workArrangement",
-      "workLocation"
-    )
+  client.orm.public.Placement.select(
+    "carryOverMinutes",
+    "completedAt",
+    "confirmedAt",
+    "deployedAt",
+    "endedAt",
+    "endReason",
+    "officialCompletionDate",
+    "officialStartDate",
+    "positionTitle",
+    "requiredHoursSnapshot",
+    "schedule",
+    "slug",
+    "source",
+    "status",
+    "supervisorContact",
+    "supervisorName",
+    "workArrangement",
+    "workLocation"
+  )
     .include("adviser", (user) => user.select("name"))
     .include("company", (company) => company.select("registeredName"))
-    .include("program", (program) =>
-      program.select("abbreviation", "name")
-    )
+    .include("program", (program) => program.select("abbreviation", "name"))
     .include("section", (section) => section.select("generatedName"))
     .include("timeRecords", (timeRecord) =>
       timeRecord.select("renderedMinutes", "status")
@@ -121,7 +117,10 @@ const placementQuery = (client: DatabaseClient) =>
         )
         .select("reviewFeedback", "reviewedAt", "status", "submittedAt")
         .include("documentSubmissionVersions", (version) =>
-          version.orderBy((v) => v.versionNo.desc()).limit(1).select("versionNo")
+          version
+            .orderBy((v) => v.versionNo.desc())
+            .limit(1)
+            .select("versionNo")
         )
     );
 
@@ -226,14 +225,12 @@ const factsOf = (recordInput: PlacementRecord) =>
   );
 
 const schedulePlacementQuery = (client: DatabaseClient) =>
-  client.orm.public.Placement
-    .select(
-      "id",
-      "officialCompletionDate",
-      "officialStartDate",
-      "slug"
-    )
-    .include("company", (company) => company.select("registeredName"));
+  client.orm.public.Placement.select(
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "slug"
+  ).include("company", (company) => company.select("registeredName"));
 
 type SchedulePlacementRecord = ResultType<
   ReturnType<typeof schedulePlacementQuery>
@@ -318,8 +315,12 @@ const requirementDeadlinesFor: (
   db: Database,
   studentId: bigint
 ) => {
-  const enrollmentRows = await db.orm.public.Enrollment
-    .select("programId", "sectionId", "termId", "yearLevel")
+  const enrollmentRows = await db.orm.public.Enrollment.select(
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
     .where({ status: "enrolled", studentId })
     .all();
 
@@ -390,8 +391,12 @@ const weeklyReportsFor: (
   db: Database,
   placementId: bigint
 ) => {
-  const reportRows = await db.orm.public.WeeklyReport
-    .select("slug", "status", "weekEndDate", "weekStartDate")
+  const reportRows = await db.orm.public.WeeklyReport.select(
+    "slug",
+    "status",
+    "weekEndDate",
+    "weekStartDate"
+  )
     .orderBy((report) => report.weekEndDate.asc())
     .where({ placementId })
     .all();

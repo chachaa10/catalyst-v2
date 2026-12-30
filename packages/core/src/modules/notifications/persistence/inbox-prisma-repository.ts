@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import type { DatabaseClient } from "@catalyst-v2/db";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import { and, optionalFilters, or } from "@prisma/orm-postgres/orm-client";
+import type { DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and, optionalFilters, or } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   notificationConflictError,
@@ -143,8 +142,7 @@ const conversationUserFields = [
 const audienceUserFields = ["email", "id", "name", "role"] as const;
 
 const applicationConversationQuery = (client: DatabaseClient) =>
-  client.orm.public.Application
-    .select("id", "slug", "status", "studentId")
+  client.orm.public.Application.select("id", "slug", "status", "studentId")
     .include("posting", (posting) =>
       posting
         .select("positionTitle", "takedownStatus")
@@ -168,7 +166,9 @@ const applicationConversationQuery = (client: DatabaseClient) =>
                     r.userId.isNotNull()
                   )
                 )
-                .include("user", (user) => user.select(...conversationUserFields))
+                .include("user", (user) =>
+                  user.select(...conversationUserFields)
+                )
             )
             .include("employerClaims", (claim) =>
               claim
@@ -259,9 +259,7 @@ const applicationConversationRowFor = async (
   db: DatabaseClient,
   applicationId: bigint
 ) =>
-  await applicationConversationQuery(db)
-    .where({ id: applicationId })
-    .first();
+  await applicationConversationQuery(db).where({ id: applicationId }).first();
 
 const participantSeedsFor = (
   application: ApplicationConversationRow,
@@ -286,8 +284,12 @@ export const applicationConversationAccessForActor = async (
     return null;
   }
 
-  const actor = await db.orm.public.User
-    .select("archivedAt", "banned", "role", "status")
+  const actor = await db.orm.public.User.select(
+    "archivedAt",
+    "banned",
+    "role",
+    "status"
+  )
     .where({ id: actorId })
     .first();
 
@@ -324,8 +326,12 @@ type InboxSubjectResolver = (
 ) => Promise<Result.Result<InboxSubjectResolution, RowDecodeError>>;
 
 const enrollmentFactsFor = async (db: DatabaseClient, studentId: bigint) =>
-  await db.orm.public.Enrollment
-    .select("programId", "sectionId", "termId", "yearLevel")
+  await db.orm.public.Enrollment.select(
+    "programId",
+    "sectionId",
+    "termId",
+    "yearLevel"
+  )
     .where({ status: "enrolled", studentId })
     .all();
 
@@ -335,18 +341,17 @@ const unauthorized = () =>
 const nowOrCurrent = (now: Date | undefined) => now ?? new Date();
 
 const threadCore = (client: DatabaseClient) =>
-  client.orm.public.CommunicationThread
-    .select(
-      "createdAt",
-      "id",
-      "slug",
-      "status",
-      "subjectId",
-      "subjectSlug",
-      "subjectType",
-      "title",
-      "updatedAt"
-    )
+  client.orm.public.CommunicationThread.select(
+    "createdAt",
+    "id",
+    "slug",
+    "status",
+    "subjectId",
+    "subjectSlug",
+    "subjectType",
+    "title",
+    "updatedAt"
+  )
     .include("threadMessages", (message) =>
       message
         .orderBy([(m) => m.createdAt.desc(), (m) => m.id.desc()])
@@ -375,8 +380,13 @@ const normalizeThreadRow = (
 });
 
 const messageCore = (client: DatabaseClient) =>
-  client.orm.public.ThreadMessage
-    .select("body", "createdAt", "id", "senderId", "slug")
+  client.orm.public.ThreadMessage.select(
+    "body",
+    "createdAt",
+    "id",
+    "senderId",
+    "slug"
+  )
     .include("sender", (sender) => sender.select("name", "role"))
     .include("threadMessageFiles", (link) =>
       link
@@ -387,8 +397,14 @@ const messageCore = (client: DatabaseClient) =>
     );
 
 const messageCheck = (client: DatabaseClient) =>
-  client.orm.public.ThreadMessage
-    .select("body", "createdAt", "id", "senderId", "slug", "threadId")
+  client.orm.public.ThreadMessage.select(
+    "body",
+    "createdAt",
+    "id",
+    "senderId",
+    "slug",
+    "threadId"
+  )
     .include("sender", (sender) => sender.select("name", "role"))
     .include("threadMessageFiles", (link) =>
       link
@@ -424,20 +440,15 @@ const unreadCountFor = async (
   db: DatabaseClient,
   input: { lastReadAt: Date | null; threadId: bigint; userId: bigint }
 ) => {
-  const lastReadAt = input.lastReadAt;
+  const { lastReadAt } = input;
 
-  const query = db.orm.public.ThreadMessage
-    .where((message) =>
-      and(
-        message.threadId.eq(input.threadId),
-        message.senderId.neq(input.userId)
-      )
-    )
-    .with((q) =>
-      lastReadAt !== null
-        ? q.where((message) => message.createdAt.gt(lastReadAt))
-        : q
-    );
+  const query = db.orm.public.ThreadMessage.where((message) =>
+    and(message.threadId.eq(input.threadId), message.senderId.neq(input.userId))
+  ).with((q) =>
+    lastReadAt === null
+      ? q
+      : q.where((message) => message.createdAt.gt(lastReadAt))
+  );
 
   const result = await query.aggregate((aggregate) => ({
     total: aggregate.count(),
@@ -460,8 +471,9 @@ const listInboxCandidatesImpl = (
     const rows = yield* dbCall(
       "read_conversations",
       async () =>
-        await db.orm.public.ThreadParticipant
-          .orderBy((participant) => participant.joinedAt.desc())
+        await db.orm.public.ThreadParticipant.orderBy((participant) =>
+          participant.joinedAt.desc()
+        )
           .select("lastReadAt")
           .where({ userId })
           .include("thread", (thread) =>
@@ -530,8 +542,7 @@ const findInboxThreadImpl = (
     const row = yield* dbCall(
       "read_conversation",
       async () =>
-        await db.orm.public.ThreadParticipant
-          .select("lastReadAt")
+        await db.orm.public.ThreadParticipant.select("lastReadAt")
           .where((participant) =>
             and(
               participant.thread.some((thread) =>
@@ -602,8 +613,7 @@ const findInboxThreadBySlugImpl = (
   Effect.gen(function* findInboxThreadBySlugEffect() {
     const row = yield* dbCall(
       "read_conversation",
-      async () =>
-        await threadCore(db).where({ slug: input.threadSlug }).first()
+      async () => await threadCore(db).where({ slug: input.threadSlug }).first()
     );
 
     if (row === null) {
@@ -612,11 +622,7 @@ const findInboxThreadBySlugImpl = (
 
     return yield* decode(
       "read_conversation",
-      inboxThreadCandidateOf(
-        normalizeThreadRow(row),
-        null,
-        0
-      )
+      inboxThreadCandidateOf(normalizeThreadRow(row), null, 0)
     );
   });
 
@@ -637,8 +643,10 @@ const findInboxThreadForSubjectImpl = (
         return null;
       }
 
-      const thread = await db.orm.public.CommunicationThread
-        .select("slug", "status")
+      const thread = await db.orm.public.CommunicationThread.select(
+        "slug",
+        "status"
+      )
         .orderBy([(t) => t.createdAt.asc(), (t) => t.id.asc()])
         .where({ subjectId, subjectType: subjectType.value })
         .first();
@@ -671,7 +679,9 @@ const markInboxThreadReadImpl = (
             ${input.now.toISOString()}::timestamptz
           )
           WHERE "thread_id" = ${threadId} AND "user_id" = ${userId}
-        `.affectedCount().build()
+        `
+          .affectedCount()
+          .build()
       );
     },
   }).pipe(Effect.asVoid);
@@ -698,7 +708,9 @@ const listInboxMessagesImpl = (
 
     return yield* decode(
       "read_messages",
-      Result.all(rows.map((row) => inboxMessageRecordOf(normalizeMessageCoreRow(row))))
+      Result.all(
+        rows.map((row) => inboxMessageRecordOf(normalizeMessageCoreRow(row)))
+      )
     );
   });
 
@@ -749,13 +761,18 @@ const resolveInboxSubjectByType = {
     );
   },
   external_placement_request: async (db, actorId, identity) => {
-    const request = await db.orm.public.ExternalPlacementRequest
-      .select("id", "positionTitle", "slug")
+    const request = await db.orm.public.ExternalPlacementRequest.select(
+      "id",
+      "positionTitle",
+      "slug"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where({ studentId: actorId })
       .include("company", (company) => company.select("registeredName"))
       .include("placement", (placement) =>
-        placement.include("adviser", (user) => user.select(...audienceUserFields))
+        placement.include("adviser", (user) =>
+          user.select(...audienceUserFields)
+        )
       )
       .include("reviewedByAdviser", (user) =>
         user.select(...audienceUserFields)
@@ -779,8 +796,11 @@ const resolveInboxSubjectByType = {
     );
   },
   weekly_report: async (db, actorId, identity) => {
-    const report = await db.orm.public.WeeklyReport
-      .select("id", "slug", "weekStartDate")
+    const report = await db.orm.public.WeeklyReport.select(
+      "id",
+      "slug",
+      "weekStartDate"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where({ studentId: actorId })
       .include("placement", (placement) =>
@@ -794,21 +814,26 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(report.placement).adviser), (audience) =>
-      inboxWeeklyReportSubject({
-        audience,
-        companyName: requireRelation(
-          requireRelation(report.placement).company
-        ).registeredName,
-        reportId: String(report.id),
-        reportSlug: report.slug,
-        weekStartDate: new Date(report.weekStartDate),
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(report.placement).adviser),
+      (audience) =>
+        inboxWeeklyReportSubject({
+          audience,
+          companyName: requireRelation(
+            requireRelation(report.placement).company
+          ).registeredName,
+          reportId: String(report.id),
+          reportSlug: report.slug,
+          weekStartDate: new Date(report.weekStartDate),
+        })
     );
   },
   time_record: async (db, actorId, identity) => {
-    const record = await db.orm.public.TimeRecord
-      .select("id", "slug", "workDate")
+    const record = await db.orm.public.TimeRecord.select(
+      "id",
+      "slug",
+      "workDate"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where({ studentId: actorId })
       .include("placement", (placement) =>
@@ -822,20 +847,25 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(record.placement).adviser), (audience) =>
-      inboxTimeRecordSubject({
-        audience,
-        companyName: requireRelation(requireRelation(record.placement).company)
-          .registeredName,
-        recordId: String(record.id),
-        recordSlug: record.slug,
-        workDate: new Date(record.workDate),
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(record.placement).adviser),
+      (audience) =>
+        inboxTimeRecordSubject({
+          audience,
+          companyName: requireRelation(
+            requireRelation(record.placement).company
+          ).registeredName,
+          recordId: String(record.id),
+          recordSlug: record.slug,
+          workDate: new Date(record.workDate),
+        })
     );
   },
   document_submission: async (db, actorId, identity) => {
-    const submission = await db.orm.public.DocumentSubmission
-      .select("id", "slug")
+    const submission = await db.orm.public.DocumentSubmission.select(
+      "id",
+      "slug"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where((row) =>
         or(
@@ -870,8 +900,12 @@ const resolveInboxSubjectByType = {
     );
   },
   placement_request: async (db, actorId, identity) => {
-    const request = await db.orm.public.PlacementChangeRequest
-      .select("id", "requestType", "requestedById", "slug")
+    const request = await db.orm.public.PlacementChangeRequest.select(
+      "id",
+      "requestType",
+      "requestedById",
+      "slug"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where((row) =>
         or(
@@ -895,21 +929,27 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(request.placement).adviser), (audience) =>
-      inboxPlacementRequestSubject({
-        audience,
-        companyName: requireRelation(
-          requireRelation(request.placement).company
-        ).registeredName,
-        requestId: String(request.id),
-        requestSlug: request.slug,
-        requestType: request.requestType,
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(request.placement).adviser),
+      (audience) =>
+        inboxPlacementRequestSubject({
+          audience,
+          companyName: requireRelation(
+            requireRelation(request.placement).company
+          ).registeredName,
+          requestId: String(request.id),
+          requestSlug: request.slug,
+          requestType: request.requestType,
+        })
     );
   },
   account_correction: async (db, actorId, identity) => {
-    const request = await db.orm.public.AccountCorrectionRequest
-      .select("id", "requesterId", "slug", "targetUserId")
+    const request = await db.orm.public.AccountCorrectionRequest.select(
+      "id",
+      "requesterId",
+      "slug",
+      "targetUserId"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where((row) =>
         or(row.requesterId.eq(actorId), row.targetUserId.eq(actorId))
@@ -921,61 +961,63 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(request.reviewer)), (audience) =>
-      inboxAccountCorrectionSubject({
-        audience,
-        requestId: String(request.id),
-        requestSlug: request.slug,
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(request.reviewer)),
+      (audience) =>
+        inboxAccountCorrectionSubject({
+          audience,
+          requestId: String(request.id),
+          requestSlug: request.slug,
+        })
     );
   },
   company_complaint: async (db, actorId, identity) => {
-    const complaint = await db.orm.public.CompanyComplaint
-      .select("id", "slug", "subject")
+    const complaint = await db.orm.public.CompanyComplaint.select(
+      "id",
+      "slug",
+      "subject"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where({ complainantId: actorId })
-      .include("assignedManager", (user) =>
-        user.select(...audienceUserFields)
-      )
+      .include("assignedManager", (user) => user.select(...audienceUserFields))
       .first();
 
     if (complaint === null) {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(complaint.assignedManager)), (audience) =>
-      inboxCompanyComplaintSubject({
-        audience,
-        complaintId: String(complaint.id),
-        complaintSlug: complaint.slug,
-        subject: complaint.subject,
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(complaint.assignedManager)),
+      (audience) =>
+        inboxCompanyComplaintSubject({
+          audience,
+          complaintId: String(complaint.id),
+          complaintSlug: complaint.slug,
+          subject: complaint.subject,
+        })
     );
   },
   announcement: async (db, actorId, identity, input) => {
     const now = nowOrCurrent(input.now);
 
-    const announcement = await db.orm.public.Announcement
-      .select(
-        "archivedAt",
-        "id",
-        "programId",
-        "publishAt",
-        "scopeType",
-        "sectionId",
-        "slug",
-        "status",
-        "termId",
-        "title",
-        "yearLevel"
-      )
+    const announcement = await db.orm.public.Announcement.select(
+      "archivedAt",
+      "id",
+      "programId",
+      "publishAt",
+      "scopeType",
+      "sectionId",
+      "slug",
+      "status",
+      "termId",
+      "title",
+      "yearLevel"
+    )
       .with(optionalFilters({ id: identity.id, slug: identity.slug }))
       .where((row) =>
         or(
           row.audienceResolved.eq(false),
-          row.announcementReceipts.some((receipt) =>
-            receipt.userId.eq(actorId)
-          )
+          row.announcementReceipts.some((receipt) => receipt.userId.eq(actorId))
         )
       )
       .include("author", (user) => user.select(...audienceUserFields))
@@ -999,8 +1041,7 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    const assignment = await db.orm.public.AdviserAssignment
-      .select("id")
+    const assignment = await db.orm.public.AdviserAssignment.select("id")
       .where((row) =>
         and(
           row.adviserId.eq(requireRelation(announcement.author).id),
@@ -1042,14 +1083,16 @@ const resolveInboxSubjectByType = {
       return Result.succeed(unauthorized());
     }
 
-    return Result.map(inboxAudienceOf(requireRelation(announcement.author)), (audience) =>
-      inboxAnnouncementSubject({
-        announcementId: String(announcement.id),
-        announcementSlug: announcement.slug,
-        audience,
-        authorName: requireRelation(announcement.author).name,
-        title: announcement.title,
-      })
+    return Result.map(
+      inboxAudienceOf(requireRelation(announcement.author)),
+      (audience) =>
+        inboxAnnouncementSubject({
+          announcementId: String(announcement.id),
+          announcementSlug: announcement.slug,
+          audience,
+          authorName: requireRelation(announcement.author).name,
+          title: announcement.title,
+        })
     );
   },
 } satisfies Record<string, InboxSubjectResolver>;
@@ -1093,7 +1136,9 @@ const resolveInboxSubjectRecord = async (
   }
 
   const slug = input.subjectSlug?.trim() ?? "";
-  const numericId = input.subjectId === null ? null : toBigIntId(input.subjectId);
+
+  const numericId =
+    input.subjectId === null ? null : toBigIntId(input.subjectId);
 
   if (slug.length === 0 && numericId === null) {
     return Result.succeed(unauthorized());
@@ -1101,7 +1146,7 @@ const resolveInboxSubjectRecord = async (
 
   const identity: IdentityWhere = {
     ...(slug.length > 0 ? { slug } : {}),
-    ...(numericId !== null ? { id: numericId } : {}),
+    ...(numericId === null ? {} : { id: numericId }),
   };
 
   if (identity === null) {
@@ -1115,8 +1160,7 @@ const resolveInboxSubjectRecord = async (
   }
 
   const actorRole = activeInboxActorRole(
-    await db.orm.public.User
-      .select("archivedAt", "banned", "role", "status")
+    await db.orm.public.User.select("archivedAt", "banned", "role", "status")
       .where({ id: actorId })
       .first()
   );
@@ -1152,8 +1196,7 @@ const representativeContextCandidates = async (
   db: DatabaseClient,
   actorId: bigint
 ) => {
-  const companies = await db.orm.public.Company
-    .select("id")
+  const companies = await db.orm.public.Company.select("id")
     .where((company) =>
       and(
         company.archivedAt.eq(null),
@@ -1176,8 +1219,7 @@ const representativeContextCandidates = async (
     return [] satisfies InboxContextCandidate[];
   }
 
-  const applications = await db.orm.public.Application
-    .select("id", "slug")
+  const applications = await db.orm.public.Application.select("id", "slug")
     .orderBy((application) => application.updatedAt.desc())
     .limit(8)
     .where((application) =>
@@ -1185,7 +1227,9 @@ const representativeContextCandidates = async (
         application.posting.some((posting) =>
           posting.companyId.in(companies.map((company) => company.id))
         ),
-        application.status.notIn([...applicationConversationSummaryOnlyStatuses])
+        application.status.notIn([
+          ...applicationConversationSummaryOnlyStatuses,
+        ])
       )
     )
     .all();
@@ -1213,8 +1257,7 @@ const studentContextCandidates = async (
     corrections,
     complaints,
   ] = await Promise.all([
-    db.orm.public.Application
-      .select("id", "slug")
+    db.orm.public.Application.select("id", "slug")
       .orderBy((row) => row.updatedAt.desc())
       .limit(3)
       .where((row) =>
@@ -1224,8 +1267,7 @@ const studentContextCandidates = async (
         )
       )
       .all(),
-    db.orm.public.ExternalPlacementRequest
-      .select("id", "slug")
+    db.orm.public.ExternalPlacementRequest.select("id", "slug")
       .orderBy((row) => row.updatedAt.desc())
       .limit(3)
       .where((row) =>
@@ -1235,14 +1277,12 @@ const studentContextCandidates = async (
         )
       )
       .all(),
-    db.orm.public.WeeklyReport
-      .select("id", "slug")
+    db.orm.public.WeeklyReport.select("id", "slug")
       .orderBy((row) => row.weekStartDate.desc())
       .limit(3)
       .where({ studentId: actorId })
       .all(),
-    db.orm.public.PlacementChangeRequest
-      .select("id", "slug")
+    db.orm.public.PlacementChangeRequest.select("id", "slug")
       .orderBy((row) => row.createdAt.desc())
       .limit(3)
       .where((row) =>
@@ -1252,8 +1292,7 @@ const studentContextCandidates = async (
         )
       )
       .all(),
-    db.orm.public.DocumentSubmission
-      .select("id", "slug")
+    db.orm.public.DocumentSubmission.select("id", "slug")
       .orderBy((row) => row.updatedAt.desc())
       .limit(3)
       .where((row) =>
@@ -1263,16 +1302,14 @@ const studentContextCandidates = async (
         )
       )
       .all(),
-    db.orm.public.AccountCorrectionRequest
-      .select("id", "slug")
+    db.orm.public.AccountCorrectionRequest.select("id", "slug")
       .orderBy((row) => row.createdAt.desc())
       .limit(3)
       .where((row) =>
         or(row.requesterId.eq(actorId), row.targetUserId.eq(actorId))
       )
       .all(),
-    db.orm.public.CompanyComplaint
-      .select("id", "slug")
+    db.orm.public.CompanyComplaint.select("id", "slug")
       .orderBy((row) => row.createdAt.desc())
       .limit(3)
       .where({ complainantId: actorId })
@@ -1333,8 +1370,7 @@ const listInboxContextCandidatesImpl = (
         return [] satisfies InboxContextCandidate[];
       }
 
-      const actor = await db.orm.public.User
-        .select("role")
+      const actor = await db.orm.public.User.select("role")
         .where({ id: actorId })
         .first();
 
@@ -1374,8 +1410,10 @@ const findInboxThreadBySubjectImpl = (
         return null;
       }
 
-      const thread = await db.orm.public.CommunicationThread
-        .select("slug", "status")
+      const thread = await db.orm.public.CommunicationThread.select(
+        "slug",
+        "status"
+      )
         .orderBy([(row) => row.createdAt.asc(), (row) => row.id.asc()])
         .where((row) =>
           and(
@@ -1435,30 +1473,30 @@ const createInboxThreadImpl = (
           throw notificationValidationError("record_missing");
         }
 
-        const thread = await tx.orm.public.CommunicationThread
-          .select("slug")
-          .create({
-            createdById: actorId,
-            slug: `inbox-${randomUUID()}`,
-            status: "open",
-            subjectId,
-            subjectSlug: input.subjectSlug,
-            subjectType: subjectType.value,
-            threadParticipants: (participants) =>
-              participants.create([
-                {
-                  lastReadAt: input.now,
-                  participantRole: inboxParticipantRoleFor(input.actorRole),
-                  userId: actorId,
-                },
-                {
-                  lastReadAt: null,
-                  participantRole: inboxParticipantRoleFor(input.audience.role),
-                  userId: audienceId,
-                },
-              ]),
-            title: input.title,
-          });
+        const thread = await tx.orm.public.CommunicationThread.select(
+          "slug"
+        ).create({
+          createdById: actorId,
+          slug: `inbox-${randomUUID()}`,
+          status: "open",
+          subjectId,
+          subjectSlug: input.subjectSlug,
+          subjectType: subjectType.value,
+          threadParticipants: (participants) =>
+            participants.create([
+              {
+                lastReadAt: input.now,
+                participantRole: inboxParticipantRoleFor(input.actorRole),
+                userId: actorId,
+              },
+              {
+                lastReadAt: null,
+                participantRole: inboxParticipantRoleFor(input.audience.role),
+                userId: audienceId,
+              },
+            ]),
+          title: input.title,
+        });
 
         const auditEvents: AuditInput[] = [
           {
@@ -1501,7 +1539,10 @@ const ensureApplicationConversationThreadImpl = (
         const lockKey = `application-thread:${input.subjectId}`;
 
         await tx.execute(
-          tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-application-thread'), hashtext(${lockKey}))`.affectedCount().build()
+          tx.raw
+            .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-application-thread'), hashtext(${lockKey}))`
+            .affectedCount()
+            .build()
         );
 
         const uniqueParticipants = new Map<string, InboxParticipantSeed>();
@@ -1517,21 +1558,21 @@ const ensureApplicationConversationThreadImpl = (
           })
         );
 
-        const existing = await tx.orm.public.CommunicationThread
-          .select("id", "slug")
+        const existing = await tx.orm.public.CommunicationThread.select(
+          "id",
+          "slug"
+        )
           .orderBy([(row) => row.createdAt.asc(), (row) => row.id.asc()])
           .where({ subjectId, subjectType: "internship_application" })
           .first();
 
         if (existing !== null) {
-          await tx.orm.public.ThreadParticipant
-            .where((row) =>
-              and(
-                row.threadId.eq(existing.id),
-                row.userId.notIn(participants.map((p) => p.userId))
-              )
+          await tx.orm.public.ThreadParticipant.where((row) =>
+            and(
+              row.threadId.eq(existing.id),
+              row.userId.notIn(participants.map((p) => p.userId))
             )
-            .deleteAndCount();
+          ).deleteAndCount();
 
           await Promise.all(
             participants.map(
@@ -1553,25 +1594,25 @@ const ensureApplicationConversationThreadImpl = (
           return { auditEvents: [], created: false, slug: existing.slug };
         }
 
-        const thread = await tx.orm.public.CommunicationThread
-          .select("slug")
-          .create({
-            createdById: actorId,
-            slug: `inbox-${randomUUID()}`,
-            status: "open",
-            subjectId,
-            subjectSlug: input.subjectSlug,
-            subjectType: "internship_application",
-            threadParticipants: (relation) =>
-              relation.create(
-                participants.map((participant) => ({
-                  lastReadAt: participant.userId === actorId ? input.now : null,
-                  participantRole: participant.participantRole,
-                  userId: participant.userId,
-                }))
-              ),
-            title: input.title,
-          });
+        const thread = await tx.orm.public.CommunicationThread.select(
+          "slug"
+        ).create({
+          createdById: actorId,
+          slug: `inbox-${randomUUID()}`,
+          status: "open",
+          subjectId,
+          subjectSlug: input.subjectSlug,
+          subjectType: "internship_application",
+          threadParticipants: (relation) =>
+            relation.create(
+              participants.map((participant) => ({
+                lastReadAt: participant.userId === actorId ? input.now : null,
+                participantRole: participant.participantRole,
+                userId: participant.userId,
+              }))
+            ),
+          title: input.title,
+        });
 
         const auditEvents: AuditInput[] = [
           {
@@ -1623,14 +1664,13 @@ const threadMessageDataFor = (input: {
   now: Date;
   slug: string;
   threadId: bigint;
-}) =>
-  ({
-    body: input.body,
-    createdAt: input.now,
-    senderId: input.actorId,
-    slug: input.slug,
-    threadId: input.threadId,
-  });
+}) => ({
+  body: input.body,
+  createdAt: input.now,
+  senderId: input.actorId,
+  slug: input.slug,
+  threadId: input.threadId,
+});
 
 interface MessageActorRow {
   readonly archivedAt: Date | null;
@@ -1660,8 +1700,7 @@ const authorizeApplicationMessageInTransaction = async (
   }
 ) => {
   const actor = activeMessageActor(
-    await tx.orm.public.User
-      .select("archivedAt", "banned", "role", "status")
+    await tx.orm.public.User.select("archivedAt", "banned", "role", "status")
       .where({ id: input.actorId })
       .first()
   );
@@ -1695,11 +1734,9 @@ const authorizeApplicationMessageInTransaction = async (
     return parsed === null ? [] : [parsed];
   });
 
-  await tx.orm.public.ThreadParticipant
-    .where((row) =>
-      and(row.threadId.eq(input.threadId), row.userId.notIn(participantIds))
-    )
-    .deleteAndCount();
+  await tx.orm.public.ThreadParticipant.where((row) =>
+    and(row.threadId.eq(input.threadId), row.userId.notIn(participantIds))
+  ).deleteAndCount();
 
   await tx.orm.public.ThreadParticipant.upsert({
     create: {
@@ -1729,8 +1766,12 @@ const createInboxMessageInTransaction = async (
 
   const threadId = requireBigInt(input.threadId, "conversation_missing");
 
-  const thread = await tx.orm.public.CommunicationThread
-    .select("id", "status", "subjectId", "subjectType")
+  const thread = await tx.orm.public.CommunicationThread.select(
+    "id",
+    "status",
+    "subjectId",
+    "subjectType"
+  )
     .where({ id: threadId })
     .first();
 
@@ -1748,8 +1789,7 @@ const createInboxMessageInTransaction = async (
       threadId: thread.id,
     });
   } else {
-    const participant = await tx.orm.public.ThreadParticipant
-      .select("id")
+    const participant = await tx.orm.public.ThreadParticipant.select("id")
       .where({ threadId: thread.id, userId: actorId })
       .first();
 
@@ -1765,12 +1805,13 @@ const createInboxMessageInTransaction = async (
   const lockKey = `inbox-message:${input.slug}`;
 
   await tx.execute(
-    tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-inbox-message'), hashtext(${lockKey}))`.affectedCount().build()
+    tx.raw
+      .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-inbox-message'), hashtext(${lockKey}))`
+      .affectedCount()
+      .build()
   );
 
-  const existing = await messageCheck(tx)
-    .where({ slug: input.slug })
-    .first();
+  const existing = await messageCheck(tx).where({ slug: input.slug }).first();
 
   if (existing !== null) {
     if (existing.threadId === thread.id && existing.senderId === actorId) {
@@ -1829,8 +1870,7 @@ const createInboxMessageInTransaction = async (
     );
   }
 
-  await tx.orm.public.CommunicationThread
-    .where({ id: thread.id })
+  await tx.orm.public.CommunicationThread.where({ id: thread.id })
     .select("id")
     .updateFirst({ updatedAt: input.now });
 
@@ -1947,18 +1987,16 @@ const appendInquiryMessage = async (input: {
     );
   }
 
-  await tx.orm.public.ThreadParticipant
-    .select("id")
-    .upsert({
-      create: {
-        lastReadAt: null,
-        participantRole: inboxParticipantRoleFor(inquiry.audience.role),
-        threadId: existingThread.id,
-        userId: audienceId,
-      },
-      update: {},
-      conflictOn: ["threadId", "userId"],
-    });
+  await tx.orm.public.ThreadParticipant.select("id").upsert({
+    create: {
+      lastReadAt: null,
+      participantRole: inboxParticipantRoleFor(inquiry.audience.role),
+      threadId: existingThread.id,
+      userId: audienceId,
+    },
+    update: {},
+    conflictOn: ["threadId", "userId"],
+  });
 
   const created = await messageCore(tx).create({
     body: inquiry.body,
@@ -1968,8 +2006,7 @@ const appendInquiryMessage = async (input: {
     threadId: existingThread.id,
   });
 
-  await tx.orm.public.CommunicationThread
-    .where({ id: existingThread.id })
+  await tx.orm.public.CommunicationThread.where({ id: existingThread.id })
     .select("id")
     .updateFirst({ updatedAt: inquiry.now });
 
@@ -2002,30 +2039,31 @@ const createInquiryThreadWithMessage = async (input: {
 }) => {
   const { actorId, audienceId, inquiry, subjectId, tx } = input;
 
-  const thread = await tx.orm.public.CommunicationThread
-    .select("id", "slug")
-    .create({
-      createdById: actorId,
-      slug: `inbox-${randomUUID()}`,
-      status: "open",
-      subjectId,
-      subjectSlug: inquiry.subjectSlug,
-      subjectType: "announcement",
-      threadParticipants: (participants) =>
-        participants.create([
-          {
-            lastReadAt: inquiry.now,
-            participantRole: "student",
-            userId: actorId,
-          },
-          {
-            lastReadAt: null,
-            participantRole: inboxParticipantRoleFor(inquiry.audience.role),
-            userId: audienceId,
-          },
-        ]),
-      title: inquiry.title,
-    });
+  const thread = await tx.orm.public.CommunicationThread.select(
+    "id",
+    "slug"
+  ).create({
+    createdById: actorId,
+    slug: `inbox-${randomUUID()}`,
+    status: "open",
+    subjectId,
+    subjectSlug: inquiry.subjectSlug,
+    subjectType: "announcement",
+    threadParticipants: (participants) =>
+      participants.create([
+        {
+          lastReadAt: inquiry.now,
+          participantRole: "student",
+          userId: actorId,
+        },
+        {
+          lastReadAt: null,
+          participantRole: inboxParticipantRoleFor(inquiry.audience.role),
+          userId: audienceId,
+        },
+      ]),
+    title: inquiry.title,
+  });
 
   const created = await messageCore(tx).create({
     body: inquiry.body,
@@ -2095,11 +2133,17 @@ const saveAnnouncementInquiryImpl = (
           const lockKey = `announcement-inquiry:${inquiry.subjectId}:${inquiry.actorId}`;
 
           await tx.execute(
-            tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`.affectedCount().build()
+            tx.raw
+              .sql`SELECT pg_advisory_xact_lock(hashtext('catalyst-announcement-inquiry'), hashtext(${lockKey}))`
+              .affectedCount()
+              .build()
           );
 
-          const existingThread = await tx.orm.public.CommunicationThread
-            .select("id", "slug", "status")
+          const existingThread = await tx.orm.public.CommunicationThread.select(
+            "id",
+            "slug",
+            "status"
+          )
             .orderBy([(row) => row.createdAt.asc(), (row) => row.id.asc()])
             .where((row) =>
               and(
@@ -2170,13 +2214,11 @@ const findInboxAttachmentImpl = (
 
       const numericFileId = toBigIntId(input.fileId);
 
-      const query = db.orm.public.ThreadMessageFile
-        .include("file", (file) =>
-          file.select("originalFilename", "scanStatus", "storageKey")
-        )
-        .where((link) =>
-          link.message.some((message) => message.threadId.eq(threadId))
-        );
+      const query = db.orm.public.ThreadMessageFile.include("file", (file) =>
+        file.select("originalFilename", "scanStatus", "storageKey")
+      ).where((link) =>
+        link.message.some((message) => message.threadId.eq(threadId))
+      );
 
       const link =
         numericFileId === null

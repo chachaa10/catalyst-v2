@@ -3,7 +3,6 @@ import type { ExpiredOfferRecord } from "@core/modules/applications/application/
 import type { OfferManagementPortContract } from "@core/modules/applications/application/ports/offer-management-port";
 import { liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Result, Schema } from "effect";
 
@@ -32,7 +31,9 @@ const expireOffersInTransaction = async (
     .all();
 
   const decoded = Result.all(
-    dueInputs.map((row) => Schema.decodeUnknownResult(expiredOfferDueRowSchema)(row))
+    dueInputs.map((row) =>
+      Schema.decodeUnknownResult(expiredOfferDueRowSchema)(row)
+    )
   );
 
   if (Result.isFailure(decoded)) {

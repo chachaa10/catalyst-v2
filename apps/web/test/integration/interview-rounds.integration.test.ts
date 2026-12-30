@@ -23,7 +23,6 @@ import type { Actor } from "@catalyst-v2/core/identity";
 import { closePosting } from "@catalyst-v2/core/internships";
 import { NoticeMailer, relayEmailJobs } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
-import type { Prisma } from "@catalyst-v2/db/generated";
 import { Effect, Option, Schema, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { afterAll, describe, it } from "vite-plus/test";
@@ -93,8 +92,8 @@ const roundIdOf = (detail: { interview?: StudentInterviewSummary | null }) =>
 
 const jobPayloadSchema = Schema.Struct({ template: Schema.String });
 
-const jobTemplate = (payload: Prisma.JsonValue | null) => {
-  const decoded = Schema.decodeUnknownOption(jobPayloadSchema)(payload);
+const jobTemplate = (job: { readonly payload: unknown }) => {
+  const decoded = Schema.decodeUnknownOption(jobPayloadSchema)(job.payload);
 
   return Option.isSome(decoded) ? decoded.value.template : null;
 };
@@ -197,12 +196,16 @@ const seedWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "INTERVIEW-2026-1",
-    endDate: addMillis(now, hours(24 * 180)),
+    endDate: addMillis(now, hours(24 * 180))
+      .toISOString()
+      .slice(0, 10),
     institutionId: institution,
     name: "Interview Term",
     semester: "first",
     slug: "interview-term",
-    startDate: addMillis(now, -hours(24 * 30)),
+    startDate: addMillis(now, -hours(24 * 30))
+      .toISOString()
+      .slice(0, 10),
     status: "active",
   });
 
@@ -252,10 +255,14 @@ const seedWorld = async (db: Database) => {
   const postingBase = {
     availableSlots: 2,
     createdById: repA.id,
-    deadline: addMillis(now, hours(24 * 30)),
+    deadline: addMillis(now, hours(24 * 30))
+      .toISOString()
+      .slice(0, 10),
     description: "Build and test applications with the team.",
     eligibleAllPrograms: true,
-    expectedStartDate: addMillis(now, hours(24 * 35)),
+    expectedStartDate: addMillis(now, hours(24 * 35))
+      .toISOString()
+      .slice(0, 10),
     location: "Manila",
     publishedAt: now,
     workArrangement: "onsite" as const,
@@ -520,15 +527,13 @@ describe("interview rounds", () => {
         ["2027-06-02T01:00:00.000Z", "2027-06-03T00:00:00.000Z"]
       );
       assert.equal(
-        jobs.filter(
-          (job) => jobTemplate(job.payload) === "student_interview_reminder"
-        ).length,
+        jobs.filter((job) => jobTemplate(job) === "student_interview_reminder")
+          .length,
         2
       );
       assert.equal(
         jobs.filter(
-          (job) =>
-            jobTemplate(job.payload) === "representative_interview_reminder"
+          (job) => jobTemplate(job) === "representative_interview_reminder"
         ).length,
         2
       );
@@ -661,7 +666,9 @@ describe("interview rounds", () => {
       }).firstOrThrow();
 
       const elapsedJobs = await db.orm.public.Job.where((x) =>
-        x.idempotencyKey.like(`interview-reminder:${world.appB2.slug}:${elapsedRound.slug}:%`)
+        x.idempotencyKey.like(
+          `interview-reminder:${world.appB2.slug}:${elapsedRound.slug}:%`
+        )
       ).all();
 
       assert.equal(elapsedJobs.length, 0);

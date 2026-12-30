@@ -4,6 +4,7 @@ import path from "node:path";
 import pg from "pg";
 
 const sqlFile = path.join(import.meta.dirname, "..", "prisma", "hand-sql.sql");
+
 const connectionString =
   process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 

@@ -109,12 +109,10 @@ const seedWorld = async (db: Database) => {
     userId: representative.id,
   });
 
-  const branches = await db.companyBranch.createManyAndReturn({
-    data: [
-      { address: "Manila", companyId: company.id },
-      { address: "Cebu City", companyId: company.id },
-    ],
-  });
+  const branches = await db.orm.public.CompanyBranch.createAll([
+    { address: "Manila", companyId: company.id },
+    { address: "Cebu City", companyId: company.id },
+  ]);
 
   const manilaBranch = branches.find((branch) => branch.address === "Manila");
   const cebuBranch = branches.find((branch) => branch.address === "Cebu City");
@@ -126,12 +124,12 @@ const seedWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "2026-1-submission",
-    endDate: addDays(now, 180),
+    endDate: dateOf(addDays(now, 180)),
     institutionId: institution,
     name: "2026-2027 Submission Term",
     semester: "first",
     slug: "2026-1-submission",
-    startDate: addDays(now, -30),
+    startDate: dateOf(addDays(now, -30)),
     status: "active",
   });
 

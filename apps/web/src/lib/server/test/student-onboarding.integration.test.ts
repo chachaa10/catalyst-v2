@@ -52,26 +52,26 @@ describe("Student onboarding", () => {
 
   it("requires missing identity fields even when the student has a phone", async () => {
     await withTestDatabase(async ({ db, run }) => {
-      const institution = await db.institution.create({
-        data: { name: "School", slug: "school" },
+      const institution = await db.orm.public.Institution.create({
+        name: "School",
+        slug: "school",
       });
 
-      const user = await db.user.create({
-        data: {
-          email: "student@test.local",
-          givenName: "Mika",
-          institutionId: institution.id,
-          name: "Mika Records",
-          role: "student",
-          slug: "mika",
-          status: "active",
-          surname: "Records",
-          phoneNumber: "09171234567",
-        },
+      const user = await db.orm.public.User.create({
+        email: "student@test.local",
+        givenName: "Mika",
+        institutionId: institution.id,
+        name: "Mika Records",
+        role: "student",
+        slug: "mika",
+        status: "active",
+        surname: "Records",
+        phoneNumber: "09171234567",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260089", userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260089",
+        userId: user.id,
       });
 
       const actor = {
@@ -120,27 +120,27 @@ describe("Student onboarding", () => {
     await withTestDatabase(async ({ db, run }) => {
       harness.run = run;
 
-      const institution = await db.institution.create({
-        data: { name: "School", slug: "school" },
+      const institution = await db.orm.public.Institution.create({
+        name: "School",
+        slug: "school",
       });
 
-      const user = await db.user.create({
-        data: {
-          birthday: new Date("2003-04-05"),
-          email: "phone.student@test.local",
-          gender: "Female",
-          givenName: "Mika",
-          institutionId: institution.id,
-          name: "Mika Records",
-          role: "student",
-          slug: "mika-phone",
-          status: "active",
-          surname: "Records",
-        },
+      const user = await db.orm.public.User.create({
+        birthday: "2003-04-05",
+        email: "phone.student@test.local",
+        gender: "Female",
+        givenName: "Mika",
+        institutionId: institution.id,
+        name: "Mika Records",
+        role: "student",
+        slug: "mika-phone",
+        status: "active",
+        surname: "Records",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260090", userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260090",
+        userId: user.id,
       });
 
       const actor = {
@@ -211,25 +211,25 @@ describe("Student onboarding", () => {
     await withTestDatabase(async ({ db, run }) => {
       harness.run = run;
 
-      const institution = await db.institution.create({
-        data: { name: "School", slug: "school" },
+      const institution = await db.orm.public.Institution.create({
+        name: "School",
+        slug: "school",
       });
 
-      const user = await db.user.create({
-        data: {
-          email: "protected.student@test.local",
-          givenName: "Mika",
-          institutionId: institution.id,
-          name: "Mika Records",
-          role: "student",
-          slug: "mika-protected",
-          status: "active",
-          surname: "Records",
-        },
+      const user = await db.orm.public.User.create({
+        email: "protected.student@test.local",
+        givenName: "Mika",
+        institutionId: institution.id,
+        name: "Mika Records",
+        role: "student",
+        slug: "mika-protected",
+        status: "active",
+        surname: "Records",
       });
 
-      await db.studentProfile.create({
-        data: { studentId: "20260091", userId: user.id },
+      await db.orm.public.StudentProfile.create({
+        studentId: "20260091",
+        userId: user.id,
       });
 
       const actor = {
@@ -299,7 +299,7 @@ describe("Student onboarding", () => {
         studentId: "20260091",
       });
       await expect(
-        db.user.findUniqueOrThrow({ where: { id: user.id } })
+        db.orm.public.User.where({ id: user.id }).firstOrThrow()
       ).resolves.toMatchObject({
         email: "protected.student@test.local",
       });

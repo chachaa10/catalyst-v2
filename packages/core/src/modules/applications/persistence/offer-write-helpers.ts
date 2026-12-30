@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { OfferStatus as DbOfferStatus } from "@catalyst-v2/db/generated";
+import type { Models } from "@catalyst-v2/db/generated8";
 import type { ApplicationError } from "@core/modules/applications/application/application-errors";
 import { applicationValidationError } from "@core/modules/applications/application/application-errors";
 import type { OfferNoticeTarget } from "@core/modules/applications/application/ports/applications-ports";
@@ -58,16 +58,15 @@ const resolveCompanyPdfFile = async (
 
   const actorId = toBigIntId(input.actorId);
 
-  const file = await tx.file.findFirst({
-    select: {
-      id: true,
-      mimeType: true,
-      originalFilename: true,
-      scanStatus: true,
-      uploadedById: true,
-    },
-    where: slugOrIdWhere(input.documentId.trim()),
-  });
+  const file = await tx.orm.public.File.select(
+    "id",
+    "mimeType",
+    "originalFilename",
+    "scanStatus",
+    "uploadedById"
+  )
+    .where(slugOrIdWhere(input.documentId.trim()))
+    .first();
 
   if (
     file === null ||
@@ -232,7 +231,7 @@ export interface IssueOfferOutcome {
     expiresAt: Date | null;
     previousOfferId: string | null;
     slug: string;
-    status: DbOfferStatus;
+    status: Models.public_Offer["status"];
     targetWarning: OfferTargetWarning;
     versionNo: number;
   };
@@ -260,23 +259,19 @@ export const issueOfferInTransaction: (
 
   const details = detailsResult.success;
 
-  const created = await tx.offer.create({
-    data: offerRecordDataFor(input, actorId, details),
-    select: {
-      createdAt: true,
-      expiresAt: true,
-      id: true,
-      previousOfferId: true,
-      slug: true,
-      status: true,
-      versionNo: true,
-    },
-  });
+  const created = await tx.orm.public.Offer.select(
+    "createdAt",
+    "expiresAt",
+    "id",
+    "previousOfferId",
+    "slug",
+    "status",
+    "versionNo"
+  ).create(offerRecordDataFor(input, actorId, details));
 
-  await tx.application.update({
-    data: { status: "offered" },
-    where: { id: input.application.id },
-  });
+  await tx.orm.public.Application.where({
+    id: input.application.id,
+  }).updateFirst({ status: "offered" });
   await scheduleOfferReminders(tx, {
     applicationSlug: input.application.slug,
     companyName: input.posting.company.registeredName,

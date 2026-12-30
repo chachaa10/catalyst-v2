@@ -3,7 +3,13 @@ import path from "node:path";
 
 import pg from "pg";
 
-const sqlFile = path.join(import.meta.dirname, "..", "prisma", "pre-baseline.sql");
+const sqlFile = path.join(
+  import.meta.dirname,
+  "..",
+  "prisma",
+  "pre-baseline.sql"
+);
+
 const connectionString =
   process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 

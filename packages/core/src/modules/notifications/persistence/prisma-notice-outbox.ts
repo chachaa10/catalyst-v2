@@ -31,25 +31,25 @@ export const appendNoticeOutbox = async (
     variables: input.payload.variables,
   });
 
-  const existing = await client.orm.public.Notification
-    .select("id", "slug")
-    .upsert({
-      create: {
-        body: content.body,
-        notificationType: content.notificationType,
-        recipientId: recipientId ?? 0n,
-        slug,
-        subjectSlug: input.payload.relatedId,
-        subjectType: input.payload.relatedType,
-        title: content.title,
-      },
-      update: {},
-      conflictOn: ["slug"],
-    });
+  const existing = await client.orm.public.Notification.select(
+    "id",
+    "slug"
+  ).upsert({
+    create: {
+      body: content.body,
+      notificationType: content.notificationType,
+      recipientId: recipientId ?? 0n,
+      slug,
+      subjectSlug: input.payload.relatedId,
+      subjectType: input.payload.relatedType,
+      title: content.title,
+    },
+    update: {},
+    conflictOn: ["slug"],
+  });
 
   if (isMessageNoticeTemplate(input.payload.template)) {
-    const setting = await client.orm.public.SystemSetting
-      .select("settingValue")
+    const setting = await client.orm.public.SystemSetting.select("settingValue")
       .where({ settingKey: messageEmailSettingKey })
       .first();
 

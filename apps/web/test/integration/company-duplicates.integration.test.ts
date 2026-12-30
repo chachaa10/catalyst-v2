@@ -14,10 +14,10 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Actor } from "@core/shared/actor";
 import { createPrismaClient } from "@db/index";
-import { and } from "../orm-client";
 import { ManagedRuntime } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { and } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 
 const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });

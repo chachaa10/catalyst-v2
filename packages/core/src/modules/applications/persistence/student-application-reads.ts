@@ -1,3 +1,4 @@
+import { and, or } from "@catalyst-v2/db";
 import {
   applicationConflictError,
   applicationNotFoundError,
@@ -21,7 +22,6 @@ import {
 import type { Actor } from "@core/shared/actor";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult } from "@core/shared/persistence-row";
-import { and, or } from "@prisma/orm-postgres/orm-client";
 import { Result, Schema } from "effect";
 
 import {
@@ -137,7 +137,8 @@ const listUploadAuditTypes = async (
   const types = new Map<string, string>();
 
   for (const auditInput of audits) {
-    const decoded = Schema.decodeUnknownResult(uploadAuditRowSchema)(auditInput);
+    const decoded =
+      Schema.decodeUnknownResult(uploadAuditRowSchema)(auditInput);
 
     if (Result.isFailure(decoded)) {
       return Result.fail(decoded.failure);
@@ -419,9 +420,7 @@ const fallbackInterviewDataFor = async (
   client: TransactionClient,
   missingSlugs: readonly string[]
 ) => {
-  const rowInputs = await client.orm.public.AuditLog.with(
-    auditFragment(client)
-  )
+  const rowInputs = await client.orm.public.AuditLog.with(auditFragment(client))
     .where((x) =>
       x.action.in([
         "application.interview",
@@ -436,7 +435,9 @@ const fallbackInterviewDataFor = async (
     .all();
 
   const decodedRows = Result.all(
-    rowInputs.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
+    rowInputs.map((row) =>
+      Schema.decodeUnknownResult(auditWithActorSchema)(row)
+    )
   );
 
   if (Result.isFailure(decodedRows)) {
@@ -628,9 +629,9 @@ export const loadStudentApplicationDetail = async (
     throw applicationNotFoundError("application");
   }
 
-  const decodedRecord = Schema.decodeUnknownResult(studentApplicationRecordSchema)(
-    recordInput
-  );
+  const decodedRecord = Schema.decodeUnknownResult(
+    studentApplicationRecordSchema
+  )(recordInput);
 
   if (Result.isFailure(decodedRecord)) {
     return Result.fail(decodedRecord.failure);
@@ -687,7 +688,9 @@ export const loadStudentApplicationDetail = async (
   }
 
   const decodedOfferAudits = Result.all(
-    offerAuditInputs.map((row) => Schema.decodeUnknownResult(auditWithActorSchema)(row))
+    offerAuditInputs.map((row) =>
+      Schema.decodeUnknownResult(auditWithActorSchema)(row)
+    )
   );
 
   if (Result.isFailure(decodedOfferAudits)) {
@@ -859,9 +862,18 @@ export const loadStudentApplyContext = async (
     posting,
     priorAttempt,
     profile,
-    skillRows: skillRows
-      .filter((row) => row.skill !== null)
-      .map((row) => ({ skill: row.skill })),
+    skillRows: skillRows.flatMap((row) =>
+      row.skill === null
+        ? []
+        : [
+            {
+              skill: {
+                name: String(row.skill.name),
+                slug: String(row.skill.slug),
+              },
+            },
+          ]
+    ),
     user,
   });
 };
@@ -1128,11 +1140,15 @@ export const loadStudentOffers = async (
   const offerInputs = await client.orm.public.Offer.with(
     studentOfferFragment(client)
   )
-    .where((x) => x.application.some((application) => application.studentId.eq(studentId)))
+    .where((x) =>
+      x.application.some((application) => application.studentId.eq(studentId))
+    )
     .all();
 
   const decodedOffers = Result.all(
-    offerInputs.map((row) => Schema.decodeUnknownResult(studentOfferRecordSchema)(row))
+    offerInputs.map((row) =>
+      Schema.decodeUnknownResult(studentOfferRecordSchema)(row)
+    )
   );
 
   if (Result.isFailure(decodedOffers)) {
@@ -1222,11 +1238,15 @@ export const loadOfferComparison = async (
   const offerInputs = await client.orm.public.Offer.with(
     studentOfferFragment(client)
   )
-    .where((x) => x.application.some((application) => application.studentId.eq(studentId)))
+    .where((x) =>
+      x.application.some((application) => application.studentId.eq(studentId))
+    )
     .all();
 
   const decodedOffers = Result.all(
-    offerInputs.map((row) => Schema.decodeUnknownResult(studentOfferRecordSchema)(row))
+    offerInputs.map((row) =>
+      Schema.decodeUnknownResult(studentOfferRecordSchema)(row)
+    )
   );
 
   if (Result.isFailure(decodedOffers)) {

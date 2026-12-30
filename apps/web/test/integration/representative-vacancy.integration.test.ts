@@ -131,12 +131,12 @@ const seedVacancyWorld = async (db: Database) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: "VACANCY-2026-1",
-    endDate: addDays(now, 180),
+    endDate: addDays(now, 180).toISOString().slice(0, 10),
     institutionId: institution,
     name: "Vacancy Term",
     semester: "first",
     slug: "vacancy-term",
-    startDate: addDays(now, -30),
+    startDate: addDays(now, -30).toISOString().slice(0, 10),
     status: "active",
   });
 
@@ -172,10 +172,10 @@ const seedVacancyWorld = async (db: Database) => {
     availableSlots: 3,
     companyId: company.id,
     createdById: representative.id,
-    deadline: addDays(now, 30),
+    deadline: addDays(now, 30).toISOString().slice(0, 10),
     description: "Build and test software applications with the team.",
     eligibleAllPrograms: true,
-    expectedStartDate: addDays(now, 35),
+    expectedStartDate: addDays(now, 35).toISOString().slice(0, 10),
     location: "Manila",
     positionTitle: "OJT Developer",
     publishedAt: now,
@@ -197,7 +197,7 @@ const seedVacancyWorld = async (db: Database) => {
     confirmedAt: addDays(now, -10),
     creditCeilingHoursSnapshot: 480,
     enrollmentId: enrollment.id,
-    officialStartDate: addDays(now, -5),
+    officialStartDate: addDays(now, -5).toISOString().slice(0, 10),
     positionTitle: posting.positionTitle,
     postingId: posting.id,
     programId: program.id,
@@ -241,7 +241,7 @@ const seedVacancyWorld = async (db: Database) => {
     companyId: company.id,
     confirmedAt: addDays(now, -9),
     enrollmentId: externalEnrollment.id,
-    officialStartDate: addDays(now, -4),
+    officialStartDate: addDays(now, -4).toISOString().slice(0, 10),
     positionTitle: "External Intern",
     programId: program.id,
     requiredHoursSnapshot: 300,
@@ -355,32 +355,30 @@ describe("representative vacancy", () => {
         },
       ]);
 
-      const company = await db.company.findUniqueOrThrow({
-        where: { id: world.company.id },
-      });
+      const company = await db.orm.public.Company.where({
+        id: world.company.id,
+      }).firstOrThrow();
 
-      const representative = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const representative = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(company.employerUserId, world.representative.id);
       assert.equal(company.vacantAt, null);
       assert.equal(representative.status, "active");
       assert.equal(representative.banned, false);
       assert.equal(
-        await db.session.count({
-          where: { userId: world.representative.id },
-        }),
+        await db.orm.public.Session.where({ userId: world.representative.id })
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         1
       );
       assert.equal(
-        await db.auditLog.count({
-          where: {
-            action: {
-              in: ["account.deactivated", "company.representative_vacancy"],
-            },
-          },
-        }),
+        await db.orm.public.AuditLog.where((x) =>
+          x.action.in(["account.deactivated", "company.representative_vacancy"])
+        )
+          .aggregate((a) => ({ total: a.count() }))
+          .then((r) => r.total),
         0
       );
 
@@ -423,9 +421,9 @@ describe("representative vacancy", () => {
       assert.equal(representativeRow.isAuthorizedRepresentative, false);
       assert.notEqual(representativeRow.validTo, null);
 
-      const oldAccount = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const oldAccount = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(oldAccount.status, "deactivated");
 
@@ -513,7 +511,9 @@ describe("representative vacancy", () => {
 
       assert.equal(
         await db.orm.public.Job.where((x) =>
-          x.idempotencyKey.like(`interview-reminder:${world.application.slug}:%`)
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
         )
           .aggregate((a) => ({ total: a.count() }))
           .then((r) => r.total),
@@ -557,7 +557,9 @@ describe("representative vacancy", () => {
       assert.equal(cancelledRound.cancelKind, "vacancy");
       assert.equal(
         await db.orm.public.Job.where((x) =>
-          x.idempotencyKey.like(`interview-reminder:${world.application.slug}:%`)
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
         )
           .aggregate((a) => ({ total: a.count() }))
           .then((r) => r.total),
@@ -922,7 +924,9 @@ describe("representative vacancy", () => {
       assert.equal(rounds[1]?.cancelledAt, null);
       assert.equal(
         await db.orm.public.Job.where((x) =>
-          x.idempotencyKey.like(`interview-reminder:${world.application.slug}:%`)
+          x.idempotencyKey.like(
+            `interview-reminder:${world.application.slug}:%`
+          )
         )
           .where({ status: "pending" })
           .aggregate((a) => ({ total: a.count() }))
@@ -1105,9 +1109,9 @@ describe("representative vacancy", () => {
 
       assert.equal(revoked.vacated, false);
 
-      const oldAccount = await db.user.findUniqueOrThrow({
-        where: { id: world.representative.id },
-      });
+      const oldAccount = await db.orm.public.User.where({
+        id: world.representative.id,
+      }).firstOrThrow();
 
       assert.equal(oldAccount.status, "deactivated");
 
@@ -1174,7 +1178,7 @@ describe("representative vacancy", () => {
       await db.orm.public.EvidenceObligation.create({
         companyId: world.company.id,
         corrections: 0,
-        expiry: addDays(world.now, -60),
+        expiry: addDays(world.now, -60).toISOString().slice(0, 10),
         name: "Registration certificate",
         pending: false,
         required: true,
@@ -1233,7 +1237,9 @@ describe("representative vacancy", () => {
       await db.orm.public.EvidenceObligation.where({
         companyId: world.company.id,
         name: "Registration certificate",
-      }).updateFirst({ expiry: addDays(world.now, 30) });
+      }).updateFirst({
+        expiry: addDays(world.now, 30).toISOString().slice(0, 10),
+      });
 
       const allowed = await run(
         checkRecruitmentGate({

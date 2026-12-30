@@ -26,12 +26,16 @@ export const seedUpcomingTerm = async (
   return await db.orm.public.AcademicTerm.create({
     academicYear: `${input.year}-${input.year + 1}`,
     code: input.code,
-    endDate: new Date(`${input.year}-12-18T00:00:00.000Z`).toISOString().slice(0, 10),
+    endDate: new Date(`${input.year}-12-18T00:00:00.000Z`)
+      .toISOString()
+      .slice(0, 10),
     institutionId: institution.id,
     name: input.name,
     semester: "first",
     slug: input.code,
-    startDate: new Date(`${input.year}-08-16T00:00:00.000Z`).toISOString().slice(0, 10),
+    startDate: new Date(`${input.year}-08-16T00:00:00.000Z`)
+      .toISOString()
+      .slice(0, 10),
     status: "upcoming",
   });
 };

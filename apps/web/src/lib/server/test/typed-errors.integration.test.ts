@@ -35,16 +35,14 @@ describe("module error mapping at the transport boundary", () => {
     await withTestDatabase(async ({ db, run }) => {
       await seedAdmin(db);
 
-      const user = await db.user.create({
-        data: {
-          email: "typed-errors-applications@test.local",
-          givenName: "Ada",
-          name: "Ada Applicant",
-          role: "student",
-          slug: "typed-errors-applicant",
-          status: "active",
-          surname: "Applicant",
-        },
+      const user = await db.orm.public.User.create({
+        email: "typed-errors-applications@test.local",
+        givenName: "Ada",
+        name: "Ada Applicant",
+        role: "student",
+        slug: "typed-errors-applicant",
+        status: "active",
+        surname: "Applicant",
       });
 
       const actor = studentActorFor(String(user.id), user.slug);
@@ -87,16 +85,14 @@ describe("module error mapping at the transport boundary", () => {
     await withTestDatabase(async ({ db, run }) => {
       await seedAdmin(db);
 
-      const user = await db.user.create({
-        data: {
-          email: "typed-errors-notifications@test.local",
-          givenName: "Nina",
-          name: "Nina Notified",
-          role: "student",
-          slug: "typed-errors-notified",
-          status: "active",
-          surname: "Notified",
-        },
+      const user = await db.orm.public.User.create({
+        email: "typed-errors-notifications@test.local",
+        givenName: "Nina",
+        name: "Nina Notified",
+        role: "student",
+        slug: "typed-errors-notified",
+        status: "active",
+        surname: "Notified",
       });
 
       const actor = studentActorFor(String(user.id), user.slug);

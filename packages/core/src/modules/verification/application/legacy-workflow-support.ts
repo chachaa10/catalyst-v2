@@ -1,3 +1,4 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { ruleAppliesToNewApplication } from "@core/modules/verification/domain/evidence";
 import type { Actor } from "@core/shared/actor";
 import { withActiveDatabase, withTransaction } from "@core/shared/transaction";
@@ -14,18 +15,31 @@ export const transaction = <A>(work: (db: DatabaseClient) => Promise<A>) =>
 export const active = { status: "active", banned: false } as const;
 
 export const principal = async (db: DatabaseClient, actor: Actor) =>
-  await db.user.findFirst({
-    where: {
-      ...active,
-      id: BigInt(actor.userId),
-      role: actor.role,
-    },
-    select: { id: true, institutionId: true },
-  });
+  await db.orm.public.User.select("id", "institutionId")
+    .where((u) =>
+      and(
+        u.status.eq(active.status),
+        u.banned.eq(active.banned),
+        u.id.eq(BigInt(actor.userId)),
+        u.role.eq(actor.role)
+      )
+    )
+    .first();
 
-export type RequestRow = NonNullable<
-  Awaited<ReturnType<DatabaseClient["verificationRequest"]["findUnique"]>>
->;
+export interface RequestRow {
+  readonly activityAt: Date | null;
+  readonly applicantId: bigint;
+  readonly institutionId: bigint;
+  readonly ownerId: bigint | null;
+  readonly status:
+    | "approved"
+    | "rejected"
+    | "resubmitted"
+    | "reviewing"
+    | "revision"
+    | "submitted"
+    | "withdrawn";
+}
 
 export const attachEvidenceForNewCompany = async (
   db: DatabaseClient,
@@ -35,10 +49,11 @@ export const attachEvidenceForNewCompany = async (
     organizationType: string;
   }
 ) => {
-  const rules = await db.evidenceRule.findMany({
-    orderBy: [{ name: "asc" }, { version: "desc" }],
-    where: { institutionId: input.institutionId },
-  });
+  const rules = await db.orm.public.EvidenceRule.where({
+    institutionId: input.institutionId,
+  })
+    .orderBy([(r) => r.name.asc(), (r) => r.version.desc()])
+    .all();
 
   const latestByName = new Map<string, (typeof rules)[number]>();
 
@@ -60,17 +75,17 @@ export const attachEvidenceForNewCompany = async (
     return 0;
   }
 
-  const created = await db.evidenceObligation.createMany({
-    data: applicable.map((rule) => ({
+  const created = await db.orm.public.EvidenceObligation.createAndCount(
+    applicable.map((rule) => ({
       companyId: input.companyId,
       name: rule.name,
       required: rule.required,
       ruleId: rule.id,
     })),
-    skipDuplicates: true,
-  });
+    { onConflict: "skip" }
+  );
 
-  return created.count;
+  return created;
 };
 
 export interface LegacyVerificationCommand {
@@ -151,15 +166,17 @@ export const transition = async (
   const userId = BigInt(actor.userId);
 
   const available = async (id: bigint) =>
-    await db.user.findFirst({
-      where: {
-        ...active,
-        id,
-        institutionId: row.institutionId,
-        role: "auditor",
-      },
-      select: { id: true },
-    });
+    await db.orm.public.User.select("id")
+      .where((u) =>
+        and(
+          u.status.eq(active.status),
+          u.banned.eq(active.banned),
+          u.id.eq(id),
+          u.institutionId.eq(row.institutionId),
+          u.role.eq("auditor")
+        )
+      )
+      .first();
 
   if (action === "reassign") {
     if (

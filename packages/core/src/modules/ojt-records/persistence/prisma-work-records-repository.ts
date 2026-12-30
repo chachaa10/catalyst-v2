@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database } from "@catalyst-v2/db";
-import { Prisma } from "@catalyst-v2/db/generated";
+import type {
+  Database,
+  DatabaseClient,
+  ResultType,
+  Condition,
+  ModelAccessor,
+} from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
+import type { Contract } from "@catalyst-v2/db/generated8";
 import type { OjtRecordsDatabaseReason } from "@core/modules/ojt-records/application/errors/database";
 import {
   ojtRecordsConflictError,
@@ -43,19 +50,35 @@ import { toBigIntId } from "@core/shared/keys";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
 import { DateTime, Effect, Option, Result, Schema } from "effect";
 
+type StoredJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly StoredJsonValue[]
+  | { readonly [key: string]: StoredJsonValue };
+
 const run = <A>(reason: OjtRecordsDatabaseReason, tryRun: () => Promise<A>) =>
   Effect.tryPromise({
     catch: (cause) => ojtRecordsDatabaseError(reason, cause),
     try: tryRun,
   });
 
-const dateKeyOf = (value: Date | null | undefined) =>
-  value === null || value === undefined
-    ? null
-    : value.toISOString().slice(0, 10);
+const dateOf = (value: Date | string) =>
+  value instanceof Date ? value : new Date(value);
 
-const isoOf = (value: Date | null | undefined) =>
-  value === null || value === undefined ? null : value.toISOString();
+const dateKeyOf = (value: Date | string | null | undefined) => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return value instanceof Date
+    ? value.toISOString().slice(0, 10)
+    : value.slice(0, 10);
+};
+
+const isoOf = (value: Date | string | null | undefined) =>
+  value === null || value === undefined ? null : dateOf(value).toISOString();
 
 const idOf = (value: bigint | null | undefined) =>
   value === null || value === undefined ? null : String(value);
@@ -68,83 +91,85 @@ const normalizeWorkplace = (value: string | null | undefined) =>
 const workplaceScopeOf = (placement: WorkPlacementContext) =>
   placement.branchName ?? placement.companyName;
 
-const mapPlacementEnrollment = (row: {
-  enrollment: {
-    termId: bigint;
-    term: { endDate: Date } | null;
-    yearLevel: number;
-  } | null;
-  section: {
-    generatedName: string;
-    id: bigint;
-    term: { endDate: Date; id: bigint };
-    termId: bigint;
-    yearLevel: number;
-  } | null;
-}) => ({
+const placementQuery = (client: DatabaseClient) =>
+  client.orm.public.Placement.select(
+    "adviserId",
+    "carryOverMinutes",
+    "confirmedAt",
+    "creditCeilingHoursSnapshot",
+    "deployedAt",
+    "externalRequestId",
+    "id",
+    "officialStartDate",
+    "dailyLimitMinutesSnapshot",
+    "pefUnlockedAt",
+    "pefThresholdHoursSnapshot",
+    "positionTitle",
+    "requiredHoursSnapshot",
+    "schedule",
+    "slug",
+    "source",
+    "status",
+    "studentId"
+  )
+    .include("adviser", (r) => r.select("id", "name"))
+    .include("branch", (r) => r.include("location", (l) => l.select("address")))
+    .include("company", (r) =>
+      r.select("employerUserId", "id", "registeredName")
+    )
+    .include("enrollment", (r) =>
+      r
+        .select("termId", "yearLevel")
+        .include("term", (t) => t.select("endDate"))
+    )
+    .include("program", (r) => r.select("abbreviation", "id", "name"))
+    .include("section", (r) =>
+      r
+        .select("generatedName", "id", "termId", "yearLevel")
+        .include("term", (t) => t.select("endDate", "id"))
+    )
+    .include("student", (r) =>
+      r
+        .select("email", "id", "name")
+        .include("studentProfile", (p) => p.select("studentId"))
+    );
+
+type PlacementRow = ResultType<ReturnType<typeof placementQuery>>;
+
+const mapPlacementEnrollment = (row: PlacementRow) => ({
   sectionId: idOf(row.section?.id),
   sectionName: row.section?.generatedName ?? null,
   semesterEndDate: dateKeyOf(
-    row.enrollment?.term?.endDate ?? row.section?.term.endDate
+    row.enrollment?.term?.endDate ?? row.section?.term?.endDate
   ),
   termId: idOf(row.enrollment?.termId ?? row.section?.termId ?? null),
   yearLevel: row.enrollment?.yearLevel ?? row.section?.yearLevel ?? null,
 });
 
-const mapPlacement = (row: {
-  adviser: { id: bigint; name: string } | null;
-  adviserId: bigint | null;
-  branch: { location: { address: string } } | null;
-  carryOverMinutes: number;
-  company: {
-    employerUserId: bigint | null;
-    id: bigint;
-    registeredName: string;
-  };
-  confirmedAt: Date;
-  creditCeilingHoursSnapshot: number | null;
-  deployedAt: Date | null;
-  enrollment: {
-    termId: bigint;
-    term: { endDate: Date } | null;
-    yearLevel: number;
-  } | null;
-  externalRequestId: bigint | null;
-  id: bigint;
-  officialStartDate: Date | null;
-  dailyLimitMinutesSnapshot: number;
-  pefUnlockedAt: Date | null;
-  pefThresholdHoursSnapshot: number | null;
-  positionTitle: string;
-  program: { abbreviation: string; id: bigint; name: string };
-  requiredHoursSnapshot: number;
-  schedule: string | null;
-  section: {
-    generatedName: string;
-    id: bigint;
-    term: { endDate: Date; id: bigint };
-    termId: bigint;
-    yearLevel: number;
-  } | null;
-  slug: string;
-  source: string;
-  status: string;
-  student: {
-    email: string;
-    id: bigint;
-    name: string;
-    studentProfile: { studentId: string } | null;
-  };
-  studentId: bigint;
-}) =>
+const placementRelationsOf = (row: PlacementRow) => ({
+  adviserId: idOf(row.adviserId ?? row.adviser?.id),
+  adviserName: row.adviser?.name ?? null,
+  branchName: row.branch?.location?.address ?? null,
+  companyEmployerUserId: idOf(row.company?.employerUserId),
+  companyId: String(row.company?.id ?? ""),
+  companyName: row.company?.registeredName ?? "",
+  programCode: row.program?.abbreviation ?? "",
+  programId: String(row.program?.id ?? ""),
+  programName: row.program?.name ?? "",
+});
+
+const placementStudentOf = (row: PlacementRow) => ({
+  studentEmail: row.student?.email ?? "",
+  studentId: String(row.student?.id ?? ""),
+  studentName: row.student?.name ?? "",
+  studentNumber: row.student?.studentProfile?.studentId ?? null,
+});
+
+const mapPlacement = (row: PlacementRow) =>
   ({
-    adviserId: idOf(row.adviserId ?? row.adviser?.id),
-    adviserName: row.adviser?.name ?? null,
-    branchName: row.branch?.location.address ?? null,
+    ...placementRelationsOf(row),
+    ...placementStudentOf(row),
     carryOverMinutes: row.carryOverMinutes,
-    companyEmployerUserId: idOf(row.company.employerUserId),
-    companyId: String(row.company.id),
-    companyName: row.company.registeredName,
     confirmedAt: row.confirmedAt.toISOString(),
     creditCeilingHoursSnapshot: row.creditCeilingHoursSnapshot,
     deployedAt: isoOf(row.deployedAt),
@@ -155,102 +180,40 @@ const mapPlacement = (row: {
     pefThresholdHoursSnapshot: row.pefThresholdHoursSnapshot,
     placementId: String(row.id),
     positionTitle: row.positionTitle,
-    programCode: row.program.abbreviation,
-    programId: String(row.program.id),
-    programName: row.program.name,
     requiredHoursSnapshot: row.requiredHoursSnapshot,
     schedule: row.schedule,
     source: row.source === "external" ? "external" : "internal",
     status: row.status,
-    studentEmail: row.student.email,
-    studentId: String(row.student.id),
-    studentName: row.student.name,
-    studentNumber: row.student.studentProfile?.studentId ?? null,
     slug: row.slug,
     ...mapPlacementEnrollment(row),
   }) satisfies WorkPlacementContext;
 
-const placementSelect = {
-  adviser: { select: { id: true, name: true } },
-  adviserId: true,
-  branch: { select: { location: { select: { address: true } } } },
-  carryOverMinutes: true,
-  company: {
-    select: { employerUserId: true, id: true, registeredName: true },
-  },
-  confirmedAt: true,
-  creditCeilingHoursSnapshot: true,
-  deployedAt: true,
-  enrollment: {
-    select: {
-      termId: true,
-      term: { select: { endDate: true } },
-      yearLevel: true,
-    },
-  },
-  externalRequestId: true,
-  id: true,
-  officialStartDate: true,
-  dailyLimitMinutesSnapshot: true,
-  pefUnlockedAt: true,
-  pefThresholdHoursSnapshot: true,
-  positionTitle: true,
-  program: { select: { abbreviation: true, id: true, name: true } },
-  requiredHoursSnapshot: true,
-  schedule: true,
-  section: {
-    select: {
-      generatedName: true,
-      id: true,
-      term: { select: { endDate: true, id: true } },
-      termId: true,
-      yearLevel: true,
-    },
-  },
-  slug: true,
-  source: true,
-  status: true,
-  student: {
-    select: {
-      email: true,
-      id: true,
-      name: true,
-      studentProfile: { select: { studentId: true } },
-    },
-  },
-  studentId: true,
-} as const;
+const mapPlacementRows = (rows: readonly PlacementRow[]) =>
+  rows.map(mapPlacement);
 
-type PlacementRow = Prisma.PlacementGetPayload<{
-  select: typeof placementSelect;
-}>;
+const moaCoverageQuery = (client: DatabaseClient) =>
+  client.orm.public.PlacementMoaCoverage.select(
+    "agreementReference",
+    "companyId",
+    "coveredFrom",
+    "coveredProgramId",
+    "coveredUntil",
+    "coveredWorkplace",
+    "createdAt",
+    "isActive",
+    "notes",
+    "notarized",
+    "placementId",
+    "proposalId",
+    "sharedAgreementId",
+    "slug",
+    "verifiedAt",
+    "verifiedById"
+  )
+    .include("document", (r) => r.select("slug"))
+    .include("verifiedBy", (r) => r.select("name"));
 
-const mapPlacementRows = (rows: PlacementRow[]) => rows.map(mapPlacement);
-
-const moaCoverageSelect = {
-  agreementReference: true,
-  companyId: true,
-  coveredFrom: true,
-  coveredProgramId: true,
-  coveredUntil: true,
-  coveredWorkplace: true,
-  createdAt: true,
-  document: { select: { slug: true } },
-  isActive: true,
-  notes: true,
-  notarized: true,
-  placementId: true,
-  proposalId: true,
-  sharedAgreementId: true,
-  slug: true,
-  verifiedAt: true,
-  verifiedById: true,
-  verifiedBy: { select: { name: true } },
-} as const;
-
-type MoaCoverageSelectRow = Prisma.PlacementMoaCoverageGetPayload<{
-  select: typeof moaCoverageSelect;
-}>;
+type MoaCoverageSelectRow = ResultType<ReturnType<typeof moaCoverageQuery>>;
 
 const mapMoa = (row: MoaCoverageSelectRow) =>
   ({
@@ -274,24 +237,20 @@ const mapMoa = (row: MoaCoverageSelectRow) =>
     verifiedByName: row.verifiedBy?.name ?? null,
   }) satisfies MoaCoverageRow;
 
-const sharedMoaCoverageSelect = {
-  ...moaCoverageSelect,
-  placement: {
-    select: {
-      company: { select: { registeredName: true } },
-    },
-  },
-} as const;
+const sharedMoaCoverageQuery = (client: DatabaseClient) =>
+  moaCoverageQuery(client).include("placement", (p) =>
+    p.include("company", (c) => c.select("registeredName"))
+  );
 
-type SharedMoaCoverageSelectRow = Prisma.PlacementMoaCoverageGetPayload<{
-  select: typeof sharedMoaCoverageSelect;
-}>;
+type SharedMoaCoverageSelectRow = ResultType<
+  ReturnType<typeof sharedMoaCoverageQuery>
+>;
 
 const mapSharedMoa = (row: SharedMoaCoverageSelectRow) =>
   ({
     agreementReference: row.agreementReference ?? "",
     companyId: String(row.companyId),
-    companyName: row.placement.company.registeredName,
+    companyName: row.placement?.company?.registeredName ?? "",
     coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
     coveredProgramId: idOf(row.coveredProgramId),
     coveredUntil: dateKeyOf(row.coveredUntil),
@@ -310,26 +269,24 @@ const mapSharedMoa = (row: SharedMoaCoverageSelectRow) =>
     verifiedByName: row.verifiedBy?.name ?? null,
   }) satisfies SharedMoaCoverageRow;
 
-const holdSelect = {
-  createdAt: true,
-  createdBy: { select: { name: true } },
-  createdById: true,
-  endsOn: true,
-  idempotencyKey: true,
-  placementId: true,
-  reason: true,
-  releaseReason: true,
-  releasedAt: true,
-  releasedById: true,
-  slug: true,
-  source: true,
-  startsOn: true,
-  status: true,
-} as const;
+const holdQuery = (client: DatabaseClient) =>
+  client.orm.public.PlacementHold.select(
+    "createdAt",
+    "createdById",
+    "endsOn",
+    "idempotencyKey",
+    "placementId",
+    "reason",
+    "releaseReason",
+    "releasedAt",
+    "releasedById",
+    "slug",
+    "source",
+    "startsOn",
+    "status"
+  ).include("createdBy", (r) => r.select("name"));
 
-type HoldSelectRow = Prisma.PlacementHoldGetPayload<{
-  select: typeof holdSelect;
-}>;
+type HoldSelectRow = ResultType<ReturnType<typeof holdQuery>>;
 
 const mapHold = (row: HoldSelectRow) =>
   ({
@@ -355,30 +312,29 @@ const authorizationStatusOf = (status: string) => {
   return statuses.find((candidate) => candidate === status) ?? "pending";
 };
 
-const overtimeSelect = {
-  conditions: true,
-  coveredFrom: true,
-  coveredUntil: true,
-  createdAt: true,
-  decidedAt: true,
-  decidedBy: { select: { name: true } },
-  decidedById: true,
-  decisionReason: true,
-  document: { select: { originalFilename: true, slug: true } },
-  documentId: true,
-  id: true,
-  idempotencyKey: true,
-  maxMinutes: true,
-  placementId: true,
-  slug: true,
-  status: true,
-  studentId: true,
-  submittedAt: true,
-} as const;
+const overtimeQuery = (client: DatabaseClient) =>
+  client.orm.public.OvertimeAuthorization.select(
+    "conditions",
+    "coveredFrom",
+    "coveredUntil",
+    "createdAt",
+    "decidedAt",
+    "decidedById",
+    "decisionReason",
+    "documentId",
+    "id",
+    "idempotencyKey",
+    "maxMinutes",
+    "placementId",
+    "slug",
+    "status",
+    "studentId",
+    "submittedAt"
+  )
+    .include("decidedBy", (r) => r.select("name"))
+    .include("document", (r) => r.select("originalFilename", "slug"));
 
-type OvertimeSelectRow = Prisma.OvertimeAuthorizationGetPayload<{
-  select: typeof overtimeSelect;
-}>;
+type OvertimeSelectRow = ResultType<ReturnType<typeof overtimeQuery>>;
 
 const mapOvertime = (row: OvertimeSelectRow) =>
   ({
@@ -402,26 +358,25 @@ const mapOvertime = (row: OvertimeSelectRow) =>
     submittedAt: row.submittedAt.toISOString(),
   }) satisfies OvertimeAuthorizationRow;
 
-const proposalSelect = {
-  agreementReference: true,
-  createdAt: true,
-  document: { select: { slug: true } },
-  id: true,
-  kind: true,
-  placementId: true,
-  reviewReason: true,
-  reviewedAt: true,
-  reviewedBy: { select: { name: true } },
-  reviewedById: true,
-  slug: true,
-  status: true,
-  studentId: true,
-  terms: true,
-} as const;
+const proposalQuery = (client: DatabaseClient) =>
+  client.orm.public.PlacementMoaProposal.select(
+    "agreementReference",
+    "createdAt",
+    "id",
+    "kind",
+    "placementId",
+    "reviewReason",
+    "reviewedAt",
+    "reviewedById",
+    "slug",
+    "status",
+    "studentId",
+    "terms"
+  )
+    .include("document", (r) => r.select("slug"))
+    .include("reviewedBy", (r) => r.select("name"));
 
-type ProposalSelectRow = Prisma.PlacementMoaProposalGetPayload<{
-  select: typeof proposalSelect;
-}>;
+type ProposalSelectRow = ResultType<ReturnType<typeof proposalQuery>>;
 
 const proposalKinds = ["revision", "company_terms"] as const;
 const proposalStatuses = ["submitted", "approved", "rejected"] as const;
@@ -450,23 +405,22 @@ const mapProposal = (row: ProposalSelectRow) =>
     terms: row.terms,
   }) satisfies MoaProposalRow;
 
-const creditCoverageSelect = {
-  agreementReference: true,
-  coveredFrom: true,
-  coveredProgramId: true,
-  coveredUntil: true,
-  coveredWorkplace: true,
-  isActive: true,
-  notarized: true,
-  placementId: true,
-  slug: true,
-} as const;
+const creditCoverageQuery = (client: DatabaseClient) =>
+  client.orm.public.PlacementMoaCoverage.select(
+    "agreementReference",
+    "coveredFrom",
+    "coveredProgramId",
+    "coveredUntil",
+    "coveredWorkplace",
+    "isActive",
+    "notarized",
+    "placementId",
+    "slug"
+  );
 
-const mapCreditCoverage = (
-  row: Prisma.PlacementMoaCoverageGetPayload<{
-    select: typeof creditCoverageSelect;
-  }>
-) =>
+type CreditCoverageRow = ResultType<ReturnType<typeof creditCoverageQuery>>;
+
+const mapCreditCoverage = (row: CreditCoverageRow) =>
   ({
     agreementReference: row.agreementReference,
     coveredFrom: dateKeyOf(row.coveredFrom) ?? "",
@@ -501,10 +455,23 @@ const uploadedFileProblem = (
   return null;
 };
 
-const termPlacementWhere = (termId: bigint) =>
-  ({
-    OR: [{ enrollment: { termId } }, { section: { termId } }],
-  }) satisfies Prisma.PlacementWhereInput;
+type PlacementAccessor = ModelAccessor<Contract, "Placement", "public">;
+
+type PlacementCondition = (x: PlacementAccessor) => Condition<Contract>;
+
+type MoaCoverageCondition = (
+  x: ModelAccessor<Contract, "PlacementMoaCoverage", "public">
+) => Condition<Contract>;
+
+const anyPlacementScope =
+  (scopes: readonly PlacementCondition[]) => (x: PlacementAccessor) =>
+    or(...scopes.map((scope) => scope(x)));
+
+const termPlacementWhere = (termId: bigint) => (x: PlacementAccessor) =>
+  or(
+    x.enrollment.some((r) => r.termId.eq(termId)),
+    x.section.some((r) => r.termId.eq(termId))
+  );
 
 const assignmentPlacementScopes = (
   assignments: readonly {
@@ -513,23 +480,23 @@ const assignmentPlacementScopes = (
     termId: bigint;
   }[]
 ) => {
-  const scopes: Prisma.PlacementWhereInput[] = [];
+  const scopes: PlacementCondition[] = [];
 
   for (const assignment of assignments) {
     if (assignment.programId === null) {
       continue;
     }
 
-    const scope: Prisma.PlacementWhereInput = {
-      ...termPlacementWhere(assignment.termId),
-      programId: assignment.programId,
-    };
+    const termCondition = termPlacementWhere(assignment.termId);
+    const { programId, sectionId } = assignment;
 
-    if (assignment.sectionId !== null) {
-      scope.sectionId = assignment.sectionId;
-    }
-
-    scopes.push(scope);
+    scopes.push((x) =>
+      and(
+        termCondition(x),
+        x.programId.eq(programId),
+        ...(sectionId === null ? [] : [x.sectionId.eq(sectionId)])
+      )
+    );
   }
 
   return scopes;
@@ -545,7 +512,7 @@ const departmentPeriodJsonSchema = Schema.Struct({
 const departmentPeriodsJsonSchema = Schema.Array(departmentPeriodJsonSchema);
 const privateDetailsJsonSchema = Schema.NullOr(Schema.String);
 
-const parseDepartmentPeriods = (value: Prisma.JsonValue) => {
+const parseDepartmentPeriods = (value: StoredJsonValue) => {
   const decoded = Schema.decodeUnknownOption(departmentPeriodsJsonSchema)(
     value
   );
@@ -565,7 +532,7 @@ const parseDepartmentPeriods = (value: Prisma.JsonValue) => {
   });
 };
 
-const parsePrivateDetails = (value: Prisma.JsonValue | null) =>
+const parsePrivateDetails = (value: StoredJsonValue | null) =>
   Option.getOrNull(Schema.decodeUnknownOption(privateDetailsJsonSchema)(value));
 
 const holdMatchesInput = (
@@ -611,14 +578,9 @@ const resolveOwnedFileId = (
     const file = yield* run(
       input.reason,
       async () =>
-        await db.file.findUnique({
-          select: {
-            id: true,
-            scanStatus: true,
-            uploadedById: true,
-          },
-          where: { slug: input.documentId },
-        })
+        await db.orm.public.File.select("id", "scanStatus", "uploadedById")
+          .where({ slug: input.documentId })
+          .first()
     );
 
     const problem = uploadedFileProblem(file, input.uploaderId);
@@ -649,11 +611,7 @@ const replayHoldIfPresent = (
 
     const existing = yield* run(
       "create_hold",
-      async () =>
-        await db.placementHold.findUnique({
-          select: holdSelect,
-          where: { idempotencyKey },
-        })
+      async () => await holdQuery(db).where({ idempotencyKey }).first()
     );
 
     if (existing === null) {
@@ -686,11 +644,7 @@ const replayOvertimeIfPresent = (
 
     const existing = yield* run(
       "create_overtime_authorization",
-      async () =>
-        await db.overtimeAuthorization.findUnique({
-          select: overtimeSelect,
-          where: { idempotencyKey },
-        })
+      async () => await overtimeQuery(db).where({ idempotencyKey }).first()
     );
 
     if (existing === null) {
@@ -720,21 +674,15 @@ const createHoldRow = (
       run(
         "create_hold",
         async () =>
-          await db.placementHold.create({
-            data: {
-              createdById,
-              endsOn:
-                input.endsOn === null
-                  ? null
-                  : new Date(`${input.endsOn}T00:00:00.000Z`),
-              idempotencyKey: input.idempotencyKey,
-              placementId,
-              reason: input.reason,
-              slug: randomUUID(),
-              source: input.source,
-              startsOn: new Date(`${input.startsOn}T00:00:00.000Z`),
-            },
-            select: holdSelect,
+          await holdQuery(db).create({
+            createdById,
+            endsOn: input.endsOn,
+            idempotencyKey: input.idempotencyKey,
+            placementId,
+            reason: input.reason,
+            slug: randomUUID(),
+            source: input.source,
+            startsOn: input.startsOn,
           })
       )
     );
@@ -771,23 +719,17 @@ const createOvertimeRow = (
       run(
         "create_overtime_authorization",
         async () =>
-          await db.overtimeAuthorization.create({
-            data: {
-              conditions: input.conditions,
-              coveredFrom: new Date(`${input.coveredFrom}T00:00:00.000Z`),
-              coveredUntil:
-                input.coveredUntil === null
-                  ? null
-                  : new Date(`${input.coveredUntil}T00:00:00.000Z`),
-              documentId,
-              idempotencyKey: input.idempotencyKey,
-              maxMinutes: input.maxMinutes,
-              placementId,
-              slug: randomUUID(),
-              status: "pending",
-              studentId,
-            },
-            select: overtimeSelect,
+          await overtimeQuery(db).create({
+            conditions: input.conditions,
+            coveredFrom: input.coveredFrom,
+            coveredUntil: input.coveredUntil,
+            documentId,
+            idempotencyKey: input.idempotencyKey,
+            maxMinutes: input.maxMinutes,
+            placementId,
+            slug: randomUUID(),
+            status: "pending",
+            studentId,
           })
       )
     );
@@ -862,21 +804,21 @@ const resolveSharedAgreementForCoverage = (
     const agreement = yield* run(
       "create_moa_coverage",
       async () =>
-        await db.moaSharedAgreement.findFirst({
-          select: {
-            agreementReference: true,
-            companyId: true,
-            coveredProgramId: true,
-            coveredWorkplace: true,
-            id: true,
-            isActive: true,
-            notarized: true,
-          },
-          where:
+        await db.orm.public.MoaSharedAgreement.select(
+          "agreementReference",
+          "companyId",
+          "coveredProgramId",
+          "coveredWorkplace",
+          "id",
+          "isActive",
+          "notarized"
+        )
+          .where((x) =>
             parsed === null
-              ? { slug: input.lookup }
-              : { OR: [{ id: parsed }, { slug: input.lookup }] },
-        })
+              ? x.slug.eq(input.lookup)
+              : or(x.id.eq(parsed), x.slug.eq(input.lookup))
+          )
+          .first()
     );
 
     if (
@@ -909,20 +851,20 @@ const resolveProposalForCoverage = (
     const proposal = yield* run(
       "create_moa_coverage",
       async () =>
-        await db.placementMoaProposal.findFirst({
-          select: {
-            agreementReference: true,
-            id: true,
-            status: true,
-          },
-          where:
-            parsed === null
-              ? { placementId: input.placementId, slug: input.lookup }
-              : {
-                  OR: [{ id: parsed }, { slug: input.lookup }],
-                  placementId: input.placementId,
-                },
-        })
+        await db.orm.public.PlacementMoaProposal.select(
+          "agreementReference",
+          "id",
+          "status"
+        )
+          .where((x) =>
+            and(
+              x.placementId.eq(input.placementId),
+              parsed === null
+                ? x.slug.eq(input.lookup)
+                : or(x.id.eq(parsed), x.slug.eq(input.lookup))
+            )
+          )
+          .first()
     );
 
     if (proposal === null || proposal.status !== "approved") {
@@ -1021,11 +963,7 @@ const groupByPlacement = <T extends { placementId: bigint }>(
   return grouped;
 };
 
-const coverageFactsByPlacement = (
-  rows: readonly Prisma.PlacementMoaCoverageGetPayload<{
-    select: typeof creditCoverageSelect;
-  }>[]
-) => {
+const coverageFactsByPlacement = (rows: readonly CreditCoverageRow[]) => {
   const grouped = new Map<string, MoaCoverageFact[]>();
 
   for (const row of rows) {
@@ -1040,8 +978,8 @@ const coverageFactsByPlacement = (
 
 const placementCreditFactOf = (input: {
   authorizations: readonly {
-    coveredFrom: Date;
-    coveredUntil: Date | null;
+    coveredFrom: string;
+    coveredUntil: string | null;
     id: bigint;
     maxMinutes: number | null;
     status: string;
@@ -1053,7 +991,7 @@ const placementCreditFactOf = (input: {
   timeRows: readonly {
     renderedMinutes: number | null;
     status: string;
-    workDate: Date;
+    workDate: string;
   }[];
   today: string;
 }) => {
@@ -1107,25 +1045,19 @@ const placementCreditFactOf = (input: {
 };
 
 const coverageAtStart = (
-  date: Date | null,
-  m: { notarized: boolean; coveredFrom: Date; coveredUntil: Date | null }
+  date: string | null,
+  m: { notarized: boolean; coveredFrom: string; coveredUntil: string | null }
 ) => {
-  if (!date) {
+  if (date === null || date === "") {
     return "No start date";
   }
 
   return m.notarized &&
     m.coveredFrom <= date &&
-    (!m.coveredUntil || date <= m.coveredUntil)
+    (m.coveredUntil === null || date <= m.coveredUntil)
     ? "Covered"
     : "Not covered";
 };
-
-const sectionRestriction = (sectionId: bigint | null) =>
-  sectionId === null ? {} : { sectionId };
-
-const yearRestriction = (yearLevel: number | null) =>
-  yearLevel === null ? {} : { yearLevel };
 
 const weekStatuses = new Map([
   ["approved", "Verified"],
@@ -1135,27 +1067,31 @@ const weekStatuses = new Map([
 const reportWeeks = (
   reports: readonly {
     status: string;
-    weekStartDate: Date;
-    weekEndDate: Date;
+    weekStartDate: string;
+    weekEndDate: string;
   }[],
-  records: readonly { workDate: Date }[]
+  records: readonly { workDate: string }[]
 ) => {
   const weeks = new Map<string, string>();
 
   for (const report of reports) {
     weeks.set(
-      report.weekStartDate.toISOString().slice(0, 10),
+      report.weekStartDate.slice(0, 10),
       weekStatuses.get(report.status) ?? report.status.replaceAll("_", " ")
     );
   }
 
   for (const { workDate } of records) {
+    const day = dateOf(workDate);
+
     if (
       !reports.some(
-        (r) => r.weekStartDate <= workDate && workDate <= r.weekEndDate
+        (r) =>
+          r.weekStartDate <= workDate.slice(0, 10) &&
+          workDate.slice(0, 10) <= r.weekEndDate
       )
     ) {
-      const monday = new Date(workDate);
+      const monday = new Date(day);
       monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
       weeks.set(monday.toISOString().slice(0, 10), "Missing");
     }
@@ -1166,28 +1102,32 @@ const reportWeeks = (
 
 const buildPrismaWorkRecordsRepository = (db: Database) => {
   const reportAssignments = async (parsed: bigint) =>
-    await db.adviserAssignment.findMany({
-      where: {
-        adviserId: parsed,
-        status: "active",
-        revokedAt: null,
-        programId: { not: null },
-        term: { archivedAt: null },
-        adviser: { status: "active", role: "adviser", archivedAt: null },
-      },
-      select: {
-        yearLevel: true,
-        programId: true,
-        termId: true,
-        sectionId: true,
-      },
-    });
+    await db.orm.public.AdviserAssignment.select(
+      "yearLevel",
+      "programId",
+      "termId",
+      "sectionId"
+    )
+      .where((x) =>
+        and(
+          x.adviserId.eq(parsed),
+          x.status.eq("active"),
+          x.revokedAt.eq(null),
+          x.programId.neq(null),
+          x.term.some((t) => t.archivedAt.eq(null)),
+          x.adviser.some((a) =>
+            and(
+              a.status.eq("active"),
+              a.role.eq("adviser"),
+              a.archivedAt.eq(null)
+            )
+          )
+        )
+      )
+      .all();
 
-  const findPlacement = async (where: Prisma.PlacementWhereInput) => {
-    const row = await db.placement.findFirst({
-      select: placementSelect,
-      where,
-    });
+  const findPlacement = async (where: PlacementCondition) => {
+    const row = await placementQuery(db).where(where).first();
 
     return row === null ? null : mapPlacement(row);
   };
@@ -1241,32 +1181,29 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
 
       const loaded = yield* run("read_work_records", async () => {
         const [timeRows, authorizationRows, coverageRows] = await Promise.all([
-          db.timeRecord.findMany({
-            orderBy: [{ workDate: "asc" }, { timeIn: "asc" }],
-            select: {
-              placementId: true,
-              renderedMinutes: true,
-              status: true,
-              workDate: true,
-            },
-            where: { placementId: { in: placementIds } },
-          }),
-          db.overtimeAuthorization.findMany({
-            orderBy: [{ coveredFrom: "asc" }, { id: "asc" }],
-            select: {
-              coveredFrom: true,
-              coveredUntil: true,
-              id: true,
-              maxMinutes: true,
-              placementId: true,
-              status: true,
-            },
-            where: { placementId: { in: placementIds } },
-          }),
-          db.placementMoaCoverage.findMany({
-            select: creditCoverageSelect,
-            where: { placementId: { in: placementIds } },
-          }),
+          db.orm.public.TimeRecord.select(
+            "placementId",
+            "renderedMinutes",
+            "status",
+            "workDate"
+          )
+            .orderBy([(x) => x.workDate.asc(), (x) => x.timeIn.asc()])
+            .where((x) => x.placementId.in(placementIds))
+            .all(),
+          db.orm.public.OvertimeAuthorization.select(
+            "coveredFrom",
+            "coveredUntil",
+            "id",
+            "maxMinutes",
+            "placementId",
+            "status"
+          )
+            .orderBy([(x) => x.coveredFrom.asc(), (x) => x.id.asc()])
+            .where((x) => x.placementId.in(placementIds))
+            .all(),
+          creditCoverageQuery(db)
+            .where((x) => x.placementId.in(placementIds))
+            .all(),
         ]);
 
         return { authorizationRows, coverageRows, timeRows };
@@ -1314,38 +1251,43 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
             programId === null
               ? []
               : [
-                  {
-                    programId,
-                    termId,
-                    ...sectionRestriction(sectionId),
-                    ...yearRestriction(yearLevel),
-                  },
+                  (x: ModelAccessor<Contract, "Enrollment", "public">) =>
+                    and(
+                      x.programId.eq(programId),
+                      x.termId.eq(termId),
+                      ...(sectionId === null
+                        ? []
+                        : [x.sectionId.eq(sectionId)]),
+                      ...(yearLevel === null ? [] : [x.yearLevel.eq(yearLevel)])
+                    ),
                 ]
         );
 
-        const rows = await db.enrollment.findMany({
-          where: {
-            OR: scopes,
-            status: "enrolled",
-            student: { role: "student", archivedAt: null },
-            placements: { none: {} },
-          },
-          select: {
-            student: { select: { name: true } },
-            section: { select: { generatedName: true } },
-            term: { select: { name: true } },
-            program: { select: { name: true } },
-          },
-          take: 1001,
-          orderBy: { id: "asc" },
-        });
+        const rows = await db.orm.public.Enrollment.select("id")
+          .include("student", (r) => r.select("name"))
+          .include("section", (r) => r.select("generatedName"))
+          .include("term", (r) => r.select("name"))
+          .include("program", (r) => r.select("name"))
+          .where((x) =>
+            and(
+              or(...scopes.map((scope) => scope(x))),
+              x.status.eq("enrolled"),
+              x.student.some((s) =>
+                and(s.role.eq("student"), s.archivedAt.eq(null))
+              ),
+              x.placements.none()
+            )
+          )
+          .orderBy((x) => x.id.asc())
+          .limit(1001)
+          .all();
 
         return rows.map((r) => [
-          r.student.name,
+          r.student?.name ?? "",
           r.section?.generatedName ?? "",
           "",
-          r.program.name,
-          r.term.name,
+          r.program?.name ?? "",
+          r.term?.name ?? "",
           "Without placement",
         ]);
       }),
@@ -1360,73 +1302,99 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const assignments = await reportAssignments(parsed);
 
         const scopes = assignments.flatMap(
-          ({ programId, termId, sectionId, yearLevel }) => {
-            const year = yearRestriction(yearLevel);
-
-            return programId === null
+          ({ programId, termId, sectionId, yearLevel }) =>
+            programId === null
               ? []
               : [
-                  {
-                    programId,
-                    ...sectionRestriction(sectionId),
-                    OR: [
-                      { enrollment: { termId, programId, ...year } },
-                      {
-                        enrollmentId: null,
-                        section: { termId, programId, ...year },
-                      },
-                    ],
-                  },
-                ];
-          }
+                  (x: PlacementAccessor) =>
+                    and(
+                      x.programId.eq(programId),
+                      ...(sectionId === null
+                        ? []
+                        : [x.sectionId.eq(sectionId)]),
+                      or(
+                        x.enrollment.some((e) =>
+                          and(
+                            e.termId.eq(termId),
+                            e.programId.eq(programId),
+                            ...(yearLevel === null
+                              ? []
+                              : [e.yearLevel.eq(yearLevel)])
+                          )
+                        ),
+                        and(
+                          x.enrollmentId.eq(null),
+                          x.section.some((s) =>
+                            and(
+                              s.termId.eq(termId),
+                              s.programId.eq(programId),
+                              ...(yearLevel === null
+                                ? []
+                                : [s.yearLevel.eq(yearLevel)])
+                            )
+                          )
+                        )
+                      )
+                    ),
+                ]
         );
 
         if (!scopes.length) {
           return [];
         }
 
-        const rows = await db.placement.findMany({
-          where: { adviserId: parsed, OR: scopes, slug: { in: [...slugs] } },
-          select: {
-            slug: true,
-            section: {
-              select: { generatedName: true, term: { select: { name: true } } },
-            },
-            enrollment: { select: { term: { select: { name: true } } } },
-            officialStartDate: true,
-            weeklyReports: {
-              select: { status: true, weekStartDate: true, weekEndDate: true },
-            },
-            timeRecords: {
-              where: { status: { notIn: ["voided", "rejected"] } },
-              select: { workDate: true },
-            },
-            moaCoverages: {
-              where: { isActive: true },
-              select: {
-                agreementReference: true,
-                coveredFrom: true,
-                coveredUntil: true,
-                notarized: true,
-              },
-            },
-            pefEvents: {
-              orderBy: { id: "desc" },
-              take: 1,
-              select: { kind: true, score: true },
-            },
-          },
-        });
+        const rows = await db.orm.public.Placement.select(
+          "slug",
+          "officialStartDate"
+        )
+          .include("section", (r) =>
+            r.select("generatedName").include("term", (t) => t.select("name"))
+          )
+          .include("enrollment", (r) =>
+            r.include("term", (t) => t.select("name"))
+          )
+          .include("weeklyReports", (r) =>
+            r.select("status", "weekStartDate", "weekEndDate")
+          )
+          .include("timeRecords", (r) =>
+            r
+              .select("workDate")
+              .where((x) => x.status.notIn(["voided", "rejected"]))
+          )
+          .include("moaCoverages", (r) =>
+            r
+              .select(
+                "agreementReference",
+                "coveredFrom",
+                "coveredUntil",
+                "notarized"
+              )
+              .where({ isActive: true })
+          )
+          .include("pefEvents", (r) =>
+            r
+              .select("kind", "score")
+              .orderBy((x) => x.id.desc())
+              .limit(1)
+          )
+          .where((x) =>
+            and(
+              x.adviserId.eq(parsed),
+              anyPlacementScope(scopes)(x),
+              x.slug.in([...slugs])
+            )
+          )
+          .all();
 
         return rows.map((row) => ({
           slug: row.slug,
           section: row.section?.generatedName ?? "",
-          term: row.enrollment?.term.name ?? row.section?.term.name ?? "",
+          term: row.enrollment?.term?.name ?? row.section?.term?.name ?? "",
           weeks: reportWeeks(row.weeklyReports, row.timeRecords),
           agreements: row.moaCoverages.map((m) => [
             m.agreementReference ?? "",
-            m.coveredFrom.toISOString().slice(0, 10),
-            m.coveredUntil?.toISOString().slice(0, 10) ?? "",
+            m.coveredFrom.slice(0, 10),
+            m.coveredUntil?.slice(0, 10) ?? "",
             coverageAtStart(row.officialStartDate, m),
           ]),
           kind: row.pefEvents[0]?.kind ?? null,
@@ -1435,59 +1403,60 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       }),
     pefAdviserEmail: (adviserId: string) =>
       run("read_work_records", async () => {
-        const account = await db.user.findUnique({
-          where: { id: BigInt(adviserId), status: "active" },
-          select: { email: true },
-        });
+        const account = await db.orm.public.User.select("email")
+          .where((x) => and(x.id.eq(BigInt(adviserId)), x.status.eq("active")))
+          .first();
 
         return account?.email ?? null;
       }),
 
     completionFacts: (slugs: readonly string[], today: string) =>
       run("read_work_records", async () => {
-        const date = new Date(today);
-
-        const rows = await db.placement.findMany({
-          where: { slug: { in: [...slugs] } },
-          select: {
-            slug: true,
-            certificateReceipts: {
-              orderBy: { id: "desc" },
-              take: 1,
-              select: { certifiedHours: true },
-            },
-            ledgerApprovedAt: true,
-            narrativeRecordedAt: true,
-            narrativeApprovedAt: true,
-            completedAt: true,
-            pefEvents: {
-              orderBy: { id: "desc" },
-              take: 1,
-              select: { score: true },
-            },
-            weeklyReports: {
-              select: { status: true, weekStartDate: true, weekEndDate: true },
-            },
-            timeRecords: {
-              where: { status: { notIn: ["voided", "rejected"] } },
-              select: { status: true, workDate: true },
-            },
-            _count: {
-              select: {
-                holds: {
-                  where: {
-                    status: "active",
-                    OR: [{ endsOn: null }, { endsOn: { gte: date } }],
-                  },
-                },
-                overtimeAuthorizations: { where: { status: "pending" } },
-                placementChangeRequestsPlacement: {
-                  where: { status: "pending" },
-                },
-              },
-            },
-          },
-        });
+        const rows = await db.orm.public.Placement.select(
+          "slug",
+          "ledgerApprovedAt",
+          "narrativeRecordedAt",
+          "narrativeApprovedAt",
+          "completedAt"
+        )
+          .include("certificateReceipts", (r) =>
+            r
+              .select("certifiedHours")
+              .orderBy((x) => x.id.desc())
+              .limit(1)
+          )
+          .include("pefEvents", (r) =>
+            r
+              .select("score")
+              .orderBy((x) => x.id.desc())
+              .limit(1)
+          )
+          .include("weeklyReports", (r) =>
+            r.select("status", "weekStartDate", "weekEndDate")
+          )
+          .include("timeRecords", (r) =>
+            r
+              .select("status", "workDate")
+              .where((x) => x.status.notIn(["voided", "rejected"]))
+          )
+          .include("holds", (r) =>
+            r
+              .where((x) =>
+                and(
+                  x.status.eq("active"),
+                  or(x.endsOn.eq(null), x.endsOn.gte(today))
+                )
+              )
+              .count()
+          )
+          .include("overtimeAuthorizations", (r) =>
+            r.where({ status: "pending" }).count()
+          )
+          .include("placementChangeRequestsPlacement", (r) =>
+            r.where({ status: "pending" }).count()
+          )
+          .where((x) => x.slug.in([...slugs]))
+          .all();
 
         return rows.map((row) => ({
           slug: row.slug,
@@ -1497,7 +1466,10 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           approved: row.narrativeApprovedAt !== null,
           completed: row.completedAt,
           score: row.pefEvents[0]?.score ?? null,
-          unresolved: Object.values(row._count).some((count) => count > 0),
+          unresolved:
+            row.holds > 0 ||
+            row.overtimeAuthorizations > 0 ||
+            row.placementChangeRequestsPlacement > 0,
           wars:
             row.weeklyReports.every((w) => w.status === "approved") &&
             row.timeRecords.every(
@@ -1517,65 +1489,62 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       date: string | null
     ) =>
       run("confirm_completion", async () => {
-        const result = await db.placement.updateMany({
-          where: {
-            slug,
-            adviserId: BigInt(adviserId),
-            status: { in: ["active", "pending_completion_review"] },
-            completedAt: null,
-            ...(date === null
-              ? { ledgerApprovedAt: null }
-              : { ledgerApprovedAt: { not: null } }),
-          },
-          data:
-            date === null
-              ? { ledgerApprovedAt: now }
-              : {
+        const matched = db.orm.public.Placement.where((x) =>
+          and(
+            x.slug.eq(slug),
+            x.adviserId.eq(BigInt(adviserId)),
+            x.status.in(["active", "pending_completion_review"]),
+            x.completedAt.eq(null)
+          )
+        );
+
+        const updated =
+          date === null
+            ? await matched
+                .where({ ledgerApprovedAt: null })
+                .updateAndCount({ ledgerApprovedAt: now })
+            : await matched
+                .where((x) => x.ledgerApprovedAt.neq(null))
+                .updateAndCount({
                   status: "completed",
                   completedAt: now,
-                  officialCompletionDate: new Date(date),
-                },
-        });
+                  officialCompletionDate: date,
+                });
 
-        return result.count === 1;
+        return updated === 1;
       }),
     lockCompletion: (slug: string, adviserId: string) =>
       run("confirm_completion", async () => {
-        await db.$queryRaw(
-          Prisma.sql`SELECT id FROM placements WHERE slug = ${slug} FOR UPDATE`
+        await db.orm.public.Placement.where({ slug }).forUpdate().first();
+        await db.orm.public.AdviserAssignment.where((x) =>
+          x.adviserId.eq(BigInt(adviserId))
+        )
+          .forShare()
+          .first();
+        await db.execute(
+          db.raw.sql`LOCK TABLE requirements IN SHARE MODE`
+            .affectedCount()
+            .build()
         );
-        await db.$queryRaw(
-          Prisma.sql`SELECT id FROM adviser_assignments WHERE adviser_id = ${BigInt(adviserId)} FOR SHARE`
-        );
-        await db.$executeRaw(Prisma.sql`LOCK TABLE requirements IN SHARE MODE`);
       }),
     lockPef: (slug: string) =>
       run("record_pef", async () => {
-        await db.$queryRaw(
-          Prisma.sql`SELECT id FROM placements WHERE slug = ${slug} FOR UPDATE`
-        );
+        await db.orm.public.Placement.where({ slug }).forUpdate().first();
       }),
     pefHistory: (placementId: string, scanId?: string, scanOffset?: number) =>
       run("read_work_records", async () => {
-        const where: Prisma.PefEventWhereInput = {
-          placementId: BigInt(placementId),
-        };
-
-        if (scanId !== undefined) {
-          where.slug = scanId;
-        }
-
-        if (scanOffset !== undefined) {
-          where.kind = "upload";
-        }
-
-        const events = await db.pefEvent.findMany({
-          include: { file: { select: { scanStatus: true } } },
-          take: scanOffset === undefined ? 1 : 26,
-          skip: scanOffset ?? 0,
-          where,
-          orderBy: { id: "desc" },
-        });
+        const events = await db.orm.public.PefEvent.where((x) =>
+          and(
+            x.placementId.eq(BigInt(placementId)),
+            ...(scanId === undefined ? [] : [x.slug.eq(scanId)]),
+            ...(scanOffset === undefined ? [] : [x.kind.eq("upload")])
+          )
+        )
+          .include("file", (f) => f.select("scanStatus"))
+          .orderBy((x) => x.id.desc())
+          .offset(scanOffset ?? 0)
+          .limit(scanOffset === undefined ? 1 : 26)
+          .all();
 
         return events.map(
           ({ slug, kind, createdAt, feedback, score, storageKey, file }) => ({
@@ -1591,20 +1560,21 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       }),
     appendPef: (placementId: string, entry: PefEntry) =>
       run("record_pef", async () => {
-        const saved = await db.pefEvent.create({
-          data: { ...entry, placementId: BigInt(placementId) },
-          select: { slug: true },
+        const saved = await db.orm.public.PefEvent.select("slug").create({
+          ...entry,
+          placementId: BigInt(placementId),
         });
 
         return saved.slug;
       }),
     latestCertificateHours: (placementId: string) =>
       run("read_work_records", async () => {
-        const receipt = await db.certificateReceipt.findFirst({
-          where: { placementId: BigInt(placementId) },
-          orderBy: { id: "desc" },
-          select: { certifiedHours: true },
-        });
+        const receipt = await db.orm.public.CertificateReceipt.select(
+          "certifiedHours"
+        )
+          .where({ placementId: BigInt(placementId) })
+          .orderBy((x) => x.id.desc())
+          .first();
 
         return receipt?.certifiedHours ?? null;
       }),
@@ -1614,12 +1584,10 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       certifiedHours: number;
     }) =>
       run("record_certificate", async () => {
-        await db.certificateReceipt.create({
-          data: {
-            placementId: BigInt(input.placementId),
-            adviserId: BigInt(input.adviserId),
-            certifiedHours: input.certifiedHours,
-          },
+        await db.orm.public.CertificateReceipt.create({
+          placementId: BigInt(input.placementId),
+          adviserId: BigInt(input.adviserId),
+          certifiedHours: input.certifiedHours,
         });
       }),
     createHold: (input: CreateHoldInput) =>
@@ -1668,10 +1636,9 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const placementRow = yield* run(
           "create_moa_coverage",
           async () =>
-            await db.placement.findUnique({
-              select: { companyId: true, programId: true },
-              where: { id: placementId },
-            })
+            await db.orm.public.Placement.select("companyId", "programId")
+              .where({ id: placementId })
+              .first()
         );
 
         if (placementRow === null) {
@@ -1698,35 +1665,29 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "create_moa_coverage",
           async () =>
-            await db.placementMoaCoverage.create({
-              data: {
-                agreementReference:
-                  input.agreementReference ??
-                  links.sharedAgreement?.agreementReference ??
-                  links.proposal?.agreementReference ??
-                  null,
-                companyId,
-                coveredFrom: new Date(`${input.coveredFrom}T00:00:00.000Z`),
-                coveredProgramId:
-                  input.coveredProgramId === null
-                    ? null
-                    : toBigIntId(input.coveredProgramId),
-                coveredUntil:
-                  input.coveredUntil === null
-                    ? null
-                    : new Date(`${input.coveredUntil}T00:00:00.000Z`),
-                coveredWorkplace: input.coveredWorkplace,
-                documentId: links.documentFileId,
-                notarized: input.notarized,
-                notes: input.notes,
-                placementId,
-                proposalId: links.proposal?.id ?? null,
-                sharedAgreementId: links.sharedAgreement?.id ?? null,
-                slug: randomUUID(),
-                verifiedAt: new Date(),
-                verifiedById,
-              },
-              select: moaCoverageSelect,
+            await moaCoverageQuery(db).create({
+              agreementReference:
+                input.agreementReference ??
+                links.sharedAgreement?.agreementReference ??
+                links.proposal?.agreementReference ??
+                null,
+              companyId,
+              coveredFrom: input.coveredFrom,
+              coveredProgramId:
+                input.coveredProgramId === null
+                  ? null
+                  : toBigIntId(input.coveredProgramId),
+              coveredUntil: input.coveredUntil,
+              coveredWorkplace: input.coveredWorkplace,
+              documentId: links.documentFileId,
+              notarized: input.notarized,
+              notes: input.notes,
+              placementId,
+              proposalId: links.proposal?.id ?? null,
+              sharedAgreementId: links.sharedAgreement?.id ?? null,
+              slug: randomUUID(),
+              verifiedAt: new Date(),
+              verifiedById,
             })
         );
 
@@ -1748,14 +1709,13 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           const file = yield* run(
             "create_moa_coverage",
             async () =>
-              await db.file.findUnique({
-                select: {
-                  id: true,
-                  scanStatus: true,
-                  uploadedById: true,
-                },
-                where: { slug: input.documentId ?? "" },
-              })
+              await db.orm.public.File.select(
+                "id",
+                "scanStatus",
+                "uploadedById"
+              )
+                .where({ slug: input.documentId ?? "" })
+                .first()
           );
 
           const problem = uploadedFileProblem(file, studentId);
@@ -1770,18 +1730,15 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "create_moa_coverage",
           async () =>
-            await db.placementMoaProposal.create({
-              data: {
-                agreementReference: input.agreementReference,
-                documentId: documentFileId,
-                kind: input.kind,
-                placementId,
-                slug: randomUUID(),
-                status: "submitted",
-                studentId,
-                terms: input.terms,
-              },
-              select: proposalSelect,
+            await proposalQuery(db).create({
+              agreementReference: input.agreementReference,
+              documentId: documentFileId,
+              kind: input.kind,
+              placementId,
+              slug: randomUUID(),
+              status: "submitted",
+              studentId,
+              terms: input.terms,
             })
         );
 
@@ -1836,17 +1793,18 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const existing = yield* run(
           "decide_overtime_authorization",
           async () =>
-            await db.overtimeAuthorization.findFirst({
-              select: {
-                id: true,
-                placement: { select: { adviserId: true } },
-                status: true,
-              },
-              where: { placementId, slug: input.slug },
-            })
+            await db.orm.public.OvertimeAuthorization.select("id", "status")
+              .include("placement", (r) => r.select("adviserId"))
+              .where((x) =>
+                and(x.placementId.eq(placementId), x.slug.eq(input.slug))
+              )
+              .first()
         );
 
-        if (existing === null || existing.placement.adviserId !== decidedById) {
+        if (
+          existing === null ||
+          existing.placement?.adviserId !== decidedById
+        ) {
           return yield* ojtRecordsNotFoundError("placement");
         }
 
@@ -1859,17 +1817,19 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "decide_overtime_authorization",
           async () =>
-            await db.overtimeAuthorization.update({
-              data: {
+            await overtimeQuery(db)
+              .where({ id: existing.id })
+              .updateFirst({
                 decidedAt: new Date(),
                 decidedById,
                 decisionReason: input.reason,
                 status: input.decision === "approve" ? "approved" : "denied",
-              },
-              select: overtimeSelect,
-              where: { id: existing.id },
-            })
+              })
         );
+
+        if (row === null) {
+          return yield* ojtRecordsNotFoundError("placement");
+        }
 
         return mapOvertime(row);
       }),
@@ -1907,13 +1867,14 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placement.findMany({
-              orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-              select: placementSelect,
-              skip: page.offset,
-              take: page.limit,
-              where: { adviserId: parsed, OR: scopes },
-            })
+            await placementQuery(db)
+              .where((x) =>
+                and(x.adviserId.eq(parsed), anyPlacementScope(scopes)(x))
+              )
+              .orderBy([(x) => x.confirmedAt.desc(), (x) => x.id.desc()])
+              .offset(page.offset)
+              .limit(page.limit)
+              .all()
         );
 
         return mapPlacementRows(rows);
@@ -1933,17 +1894,20 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placement.findMany({
-              orderBy: [{ confirmedAt: "desc" }, { id: "desc" }],
-              select: placementSelect,
-              skip: page.offset,
-              take: page.limit,
-              where: {
-                company: { archivedAt: null, employerUserId: parsed },
-                externalRequestId: null,
-                source: "internal",
-              },
-            })
+            await placementQuery(db)
+              .where((x) =>
+                and(
+                  x.company.some((c) =>
+                    and(c.archivedAt.eq(null), c.employerUserId.eq(parsed))
+                  ),
+                  x.externalRequestId.eq(null),
+                  x.source.eq("internal")
+                )
+              )
+              .orderBy([(x) => x.confirmedAt.desc(), (x) => x.id.desc()])
+              .offset(page.offset)
+              .limit(page.limit)
+              .all()
         );
 
         return mapPlacementRows(rows);
@@ -1960,23 +1924,20 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placementHold.findMany({
-              orderBy: [{ startsOn: "desc" }, { id: "desc" }],
-              select: holdSelect,
-              take: activeOn === undefined ? 200 : 1,
-              where:
+            await holdQuery(db)
+              .where((x) =>
                 activeOn === undefined
-                  ? { placementId: parsed }
-                  : {
-                      placementId: parsed,
-                      status: "active",
-                      startsOn: { lte: new Date(activeOn) },
-                      OR: [
-                        { endsOn: null },
-                        { endsOn: { gte: new Date(activeOn) } },
-                      ],
-                    },
-            })
+                  ? x.placementId.eq(parsed)
+                  : and(
+                      x.placementId.eq(parsed),
+                      x.status.eq("active"),
+                      x.startsOn.lte(activeOn),
+                      or(x.endsOn.eq(null), x.endsOn.gte(activeOn))
+                    )
+              )
+              .orderBy([(x) => x.startsOn.desc(), (x) => x.id.desc()])
+              .limit(activeOn === undefined ? 200 : 1)
+              .all()
         );
 
         return rows.map(mapHold);
@@ -1993,12 +1954,11 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placementMoaCoverage.findMany({
-              orderBy: [{ coveredFrom: "desc" }, { id: "desc" }],
-              select: moaCoverageSelect,
-              take: 200,
-              where: { placementId: parsed },
-            })
+            await moaCoverageQuery(db)
+              .where({ placementId: parsed })
+              .orderBy([(x) => x.coveredFrom.desc(), (x) => x.id.desc()])
+              .limit(200)
+              .all()
         );
 
         return rows.map(mapMoa);
@@ -2015,12 +1975,11 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placementMoaProposal.findMany({
-              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-              select: proposalSelect,
-              take: 100,
-              where: { placementId: parsed },
-            })
+            await proposalQuery(db)
+              .where({ placementId: parsed })
+              .orderBy([(x) => x.createdAt.desc(), (x) => x.id.desc()])
+              .limit(100)
+              .all()
         );
 
         return rows.map(mapProposal);
@@ -2033,16 +1992,11 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       offset: number;
     }) =>
       Effect.gen(function* listSharedMoaCoveragesEffect() {
-        const conditions: Prisma.PlacementMoaCoverageWhereInput[] = [
-          {
-            agreementReference:
-              input.agreementReference === null
-                ? { not: null }
-                : {
-                    contains: input.agreementReference,
-                    mode: "insensitive",
-                  },
-          },
+        const conditions: MoaCoverageCondition[] = [
+          (x) =>
+            input.agreementReference === null
+              ? x.agreementReference.neq(null)
+              : x.agreementReference.ilike(`%${input.agreementReference}%`),
         ];
 
         if (input.adviserId !== null) {
@@ -2063,25 +2017,24 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
             return [];
           }
 
-          conditions.push({
-            OR: scopes.map((scope) => ({ placement: scope })),
-          });
+          const placementScope = anyPlacementScope(scopes);
+
+          conditions.push((x) => x.placement.some(placementScope));
         }
 
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.placementMoaCoverage.findMany({
-              orderBy: [
-                { agreementReference: "asc" },
-                { coveredFrom: "desc" },
-                { id: "desc" },
-              ],
-              select: sharedMoaCoverageSelect,
-              skip: input.offset,
-              take: input.limit,
-              where: { AND: conditions },
-            })
+            await sharedMoaCoverageQuery(db)
+              .where((x) => and(...conditions.map((condition) => condition(x))))
+              .orderBy([
+                (x) => x.agreementReference.asc(),
+                (x) => x.coveredFrom.desc(),
+                (x) => x.id.desc(),
+              ])
+              .offset(input.offset)
+              .limit(input.limit)
+              .all()
         );
 
         return rows.map(mapSharedMoa);
@@ -2098,12 +2051,11 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const rows = yield* run(
           "read_work_records",
           async () =>
-            await db.overtimeAuthorization.findMany({
-              orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-              select: overtimeSelect,
-              take: 200,
-              where: { placementId: parsed },
-            })
+            await overtimeQuery(db)
+              .where({ placementId: parsed })
+              .orderBy([(x) => x.submittedAt.desc(), (x) => x.id.desc()])
+              .limit(200)
+              .all()
         );
 
         return rows.map(mapOvertime);
@@ -2135,25 +2087,23 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "read_work_records",
           async () =>
-            await db.placement.findUnique({
-              select: {
-                adviser: { select: { name: true } },
-                company: { select: { registeredName: true } },
-                officialStartDate: true,
-                positionTitle: true,
-                program: { select: { abbreviation: true, name: true } },
-                schedule: true,
-                section: { select: { generatedName: true } },
-                student: {
-                  select: {
-                    name: true,
-                    studentProfile: { select: { studentId: true } },
-                  },
-                },
-                supervisorName: true,
-              },
-              where: { id: placementId },
-            })
+            await db.orm.public.Placement.select(
+              "officialStartDate",
+              "positionTitle",
+              "schedule",
+              "supervisorName"
+            )
+              .include("adviser", (r) => r.select("name"))
+              .include("company", (r) => r.select("registeredName"))
+              .include("program", (r) => r.select("abbreviation", "name"))
+              .include("section", (r) => r.select("generatedName"))
+              .include("student", (r) =>
+                r
+                  .select("name")
+                  .include("studentProfile", (p) => p.select("studentId"))
+              )
+              .where({ id: placementId })
+              .first()
         );
 
         if (row === null) {
@@ -2162,17 +2112,17 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
 
         return {
           adviserName: row.adviser?.name ?? null,
-          companyName: row.company.registeredName,
+          companyName: row.company?.registeredName ?? "",
           officialStartDate: dateKeyOf(row.officialStartDate),
           positionTitle: row.positionTitle,
-          programCode: row.program.abbreviation,
-          programName: row.program.name,
+          programCode: row.program?.abbreviation ?? "",
+          programName: row.program?.name ?? "",
           schedule: row.schedule,
           sectionName: row.section?.generatedName ?? null,
           semesterEndDate: placement.semesterEndDate,
           studentId: placement.studentId,
-          studentName: row.student.name,
-          studentNumber: row.student.studentProfile?.studentId ?? null,
+          studentName: row.student?.name ?? "",
+          studentNumber: row.student?.studentProfile?.studentId ?? null,
           supervisorName: row.supervisorName,
         } satisfies LedgerPlacementFacts;
       }),
@@ -2188,13 +2138,12 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "read_work_records",
           async () =>
-            await db.placementLedger.findUnique({
-              select: {
-                departmentPeriods: true,
-                privateDetails: true,
-              },
-              where: { placementId },
-            })
+            await db.orm.public.PlacementLedger.select(
+              "departmentPeriods",
+              "privateDetails"
+            )
+              .where({ placementId })
+              .first()
         );
 
         if (row === null) {
@@ -2208,7 +2157,10 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
       }),
 
     readPlacementBySlug: (slug: string) =>
-      run("read_work_records", async () => await findPlacement({ slug })),
+      run(
+        "read_work_records",
+        async () => await findPlacement((x) => x.slug.eq(slug))
+      ),
 
     milestoneRepresentative: (placementId: string) =>
       Effect.gen(function* milestoneRepresentativeEffect() {
@@ -2221,31 +2173,33 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const placement = yield* run(
           "read_work_records",
           async () =>
-            await db.placement.findFirst({
-              where: {
-                id,
-                source: "internal",
-                externalRequestId: null,
-                company: {
-                  archivedAt: null,
-                  employerUser: {
-                    role: "company_representative",
-                    status: "active",
-                    banned: false,
-                  },
-                },
-              },
-              select: {
-                company: {
-                  select: {
-                    employerUser: { select: { id: true, email: true } },
-                  },
-                },
-              },
-            })
+            await db.orm.public.Placement.select("id")
+              .include("company", (c) =>
+                c.include("employerUser", (u) => u.select("id", "email"))
+              )
+              .where((x) =>
+                and(
+                  x.id.eq(id),
+                  x.source.eq("internal"),
+                  x.externalRequestId.eq(null),
+                  x.company.some((c) =>
+                    and(
+                      c.archivedAt.eq(null),
+                      c.employerUser.some((u) =>
+                        and(
+                          u.role.eq("company_representative"),
+                          u.status.eq("active"),
+                          u.banned.eq(false)
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+              .first()
         );
 
-        const user = placement?.company.employerUser;
+        const user = placement?.company?.employerUser;
 
         return user ? { email: user.email, userId: String(user.id) } : null;
       }),
@@ -2261,16 +2215,27 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           return false;
         }
 
-        const updated = yield* run(
-          "release_credit",
-          async () =>
-            await db.placement.updateMany({
-              data: { [input.milestone]: input.now },
-              where: { [input.milestone]: null, id: placementId },
-            })
-        );
+        const updated = yield* run("release_credit", async () => {
+          const matched = db.orm.public.Placement.where({ id: placementId });
 
-        return updated.count === 1;
+          if (input.milestone === "creditReleasedAt") {
+            return await matched
+              .where((x) => x.creditReleasedAt.eq(null))
+              .updateAndCount({ creditReleasedAt: input.now });
+          }
+
+          if (input.milestone === "pefUnlockedAt") {
+            return await matched
+              .where((x) => x.pefUnlockedAt.eq(null))
+              .updateAndCount({ pefUnlockedAt: input.now });
+          }
+
+          return await matched
+            .where((x) => x.creditTargetReachedAt.eq(null))
+            .updateAndCount({ creditTargetReachedAt: input.now });
+        });
+
+        return updated === 1;
       }),
 
     releaseHold: (input: ReleaseHoldInput) =>
@@ -2285,13 +2250,11 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const existing = yield* run(
           "release_hold",
           async () =>
-            await db.placementHold.findFirst({
-              select: { id: true, status: true },
-              where: {
-                placementId,
-                slug: input.holdSlug,
-              },
-            })
+            await db.orm.public.PlacementHold.select("id", "status")
+              .where((x) =>
+                and(x.placementId.eq(placementId), x.slug.eq(input.holdSlug))
+              )
+              .first()
         );
 
         if (existing === null) {
@@ -2307,17 +2270,17 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "release_hold",
           async () =>
-            await db.placementHold.update({
-              data: {
-                releaseReason: input.reason,
-                releasedAt: new Date(),
-                releasedById,
-                status: "released",
-              },
-              select: holdSelect,
-              where: { id: existing.id },
+            await holdQuery(db).where({ id: existing.id }).updateFirst({
+              releaseReason: input.reason,
+              releasedAt: new Date(),
+              releasedById,
+              status: "released",
             })
         );
+
+        if (row === null) {
+          return yield* ojtRecordsNotFoundError("placement");
+        }
 
         return mapHold(row);
       }),
@@ -2336,16 +2299,19 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const existing = yield* run(
           "review_moa_proposal",
           async () =>
-            await db.placementMoaProposal.findFirst({
-              select: { id: true, status: true },
-              where: {
-                OR:
+            await db.orm.public.PlacementMoaProposal.select("id", "status")
+              .where((x) =>
+                and(
+                  x.placementId.eq(placementId),
                   parsedProposalId === null
-                    ? [{ slug: input.proposalSlug }]
-                    : [{ id: parsedProposalId }, { slug: input.proposalSlug }],
-                placementId,
-              },
-            })
+                    ? x.slug.eq(input.proposalSlug)
+                    : or(
+                        x.id.eq(parsedProposalId),
+                        x.slug.eq(input.proposalSlug)
+                      )
+                )
+              )
+              .first()
         );
 
         if (existing === null) {
@@ -2361,17 +2327,19 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
         const row = yield* run(
           "review_moa_proposal",
           async () =>
-            await db.placementMoaProposal.update({
-              data: {
+            await proposalQuery(db)
+              .where({ id: existing.id })
+              .updateFirst({
                 reviewReason: input.reason,
                 reviewedAt: new Date(),
                 reviewedById,
                 status: input.decision === "approve" ? "approved" : "rejected",
-              },
-              select: proposalSelect,
-              where: { id: existing.id },
-            })
+              })
         );
+
+        if (row === null) {
+          return yield* ojtRecordsNotFoundError("submission");
+        }
 
         return mapProposal(row);
       }),
@@ -2390,17 +2358,17 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
           endedOn: period.endedOn,
           notes: period.notes ?? null,
           startedOn: period.startedOn,
-        })) satisfies Prisma.InputJsonValue;
+        }));
 
-        const privateDetails: Prisma.InputJsonValue | typeof Prisma.DbNull =
-          input.privateDetails === null
-            ? Prisma.DbNull
-            : (input.privateDetails satisfies Prisma.InputJsonValue);
+        const { privateDetails } = input;
 
         const row = yield* run(
           "save_draft",
           async () =>
-            await db.placementLedger.upsert({
+            await db.orm.public.PlacementLedger.select(
+              "departmentPeriods",
+              "privateDetails"
+            ).upsert({
               create: {
                 departmentPeriods,
                 placementId,
@@ -2408,16 +2376,12 @@ const buildPrismaWorkRecordsRepository = (db: Database) => {
                 slug: randomUUID(),
                 updatedById,
               },
-              select: {
-                departmentPeriods: true,
-                privateDetails: true,
-              },
               update: {
                 departmentPeriods,
                 privateDetails,
                 updatedById,
               },
-              where: { placementId },
+              conflictOn: ["placementId"],
             })
         );
 

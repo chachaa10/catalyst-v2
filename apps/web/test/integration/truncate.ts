@@ -5,7 +5,9 @@ export const truncateTestDatabase = async (db: DatabaseClient) => {
     db.raw.sql`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-    `.returnsRow({ table_name: "pg/text@1" }).build()
+    `
+      .returnsRow({ table_name: "pg/text@1" })
+      .build()
   );
 
   if (tables.length === 0) {
@@ -16,7 +18,8 @@ export const truncateTestDatabase = async (db: DatabaseClient) => {
   const statement = `TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`;
 
   await db.execute(
-    db.raw.sql([statement] as unknown as TemplateStringsArray)
+    db.raw
+      .sql([statement] as unknown as TemplateStringsArray)
       .affectedCount()
       .build()
   );

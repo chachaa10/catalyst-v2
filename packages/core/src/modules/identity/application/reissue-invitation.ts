@@ -1,3 +1,4 @@
+import { and } from "@prisma/orm-postgres/orm-client";
 import { EmailQueue } from "@core/modules/notifications/email-queue.public";
 import type { Actor } from "@core/shared/actor";
 import type { DatabaseClient } from "@core/shared/transaction";
@@ -28,27 +29,29 @@ interface ActivationJob {
 }
 
 const findPendingInvitationUser = async (db: DatabaseClient, email: string) =>
-  await db.user.findFirst({
-    where: {
-      email,
-      status: "pending_activation",
-      archivedAt: null,
-      banned: false,
-      role: { in: ["student", "adviser", "auditor"] },
-      accounts: { none: {} },
-    },
-    select: { id: true, invitationTokenExpiresAt: true },
-  });
+  await db.orm.public.User.select("id", "invitationTokenExpiresAt")
+    .where((u) =>
+      and(
+        u.email.eq(email),
+        u.status.eq("pending_activation"),
+        u.archivedAt.eq(null),
+        u.banned.eq(false),
+        u.role.in(["student", "adviser", "auditor"]),
+        u.accounts.none()
+      )
+    )
+    .first();
 
 const findLatestActivationJob = async (db: DatabaseClient, userId: bigint) =>
-  await db.job.findFirst({
-    where: {
-      jobType: "email_notification",
-      subjectType: "activation",
-      subjectId: userId,
-    },
-    orderBy: { id: "desc" },
-  });
+  await db.orm.public.Job.where((j) =>
+    and(
+      j.jobType.eq("email_notification"),
+      j.subjectType.eq("activation"),
+      j.subjectId.eq(userId)
+    )
+  )
+    .orderBy((j) => j.id.desc())
+    .first();
 
 const canSupersedeActivationJob = (
   job: ActivationJob | null
@@ -73,31 +76,25 @@ const supersedeActivationJob = async (
   email: string,
   corrected: string
 ) => {
-  await db.user.update({
-    where: { id: userId, status: "pending_activation", email },
-    data: {
-      email: corrected,
-      invitationTokenHash: null,
-      invitationTokenExpiresAt: null,
-      emailVerified: false,
-    },
+  await db.orm.public.User.where((u) =>
+    and(u.id.eq(userId), u.status.eq("pending_activation"), u.email.eq(email))
+  ).updateFirst({
+    email: corrected,
+    invitationTokenHash: null,
+    invitationTokenExpiresAt: null,
+    emailVerified: false,
   });
-  await db.job.update({
-    where: { id: job.id },
-    data: {
-      idempotencyKey: null,
-      ...(job.status === "completed"
-        ? { status: "completed" as const }
-        : { status: "failed" as const, lastError: "superseded" }),
-    },
+  await db.orm.public.Job.where({ id: job.id }).updateFirst({
+    idempotencyKey: null,
+    ...(job.status === "completed"
+      ? { status: "completed" as const }
+      : { status: "failed" as const, lastError: "superseded" }),
   });
-  await db.job.create({
-    data: {
-      jobType: "email_notification",
-      subjectType: "activation",
-      subjectId: userId,
-      idempotencyKey: `activation:${String(userId)}`,
-    },
+  await db.orm.public.Job.create({
+    jobType: "email_notification",
+    subjectType: "activation",
+    subjectId: userId,
+    idempotencyKey: `activation:${String(userId)}`,
   });
 
   return String(userId);

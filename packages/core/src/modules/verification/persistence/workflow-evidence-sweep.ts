@@ -1,3 +1,4 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import type { VerificationNoticeEvent } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import {
@@ -6,13 +7,16 @@ import {
   evidenceReminderDayFor,
   evidenceToday,
 } from "@core/modules/verification/domain/evidence";
-import type { DatabaseClient } from "@catalyst-v2/db";
 
 export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
   const today = evidenceToday(now);
 
-  const obligations = await db.orm.public.EvidenceObligation
-    .select("companyId", "expiry", "id", "ruleId")
+  const obligations = await db.orm.public.EvidenceObligation.select(
+    "companyId",
+    "expiry",
+    "id",
+    "ruleId"
+  )
     .where({ required: true })
     .where((o) => o.expiry.isNotNull())
     .all();
@@ -27,7 +31,8 @@ export const readEvidenceReminders = async (db: DatabaseClient, now: Date) => {
   const [companies, rules] = await Promise.all([
     db.orm.public.Company.select("employerUserId", "id", "registeredName")
       .include("companyRepresentatives", (r) =>
-        r.select("userId")
+        r
+          .select("userId")
           .where({ isAuthorizedRepresentative: true, status: "active" })
           .where((r) => r.userId.isNotNull())
           .orderBy((r) => r.createdAt.asc())

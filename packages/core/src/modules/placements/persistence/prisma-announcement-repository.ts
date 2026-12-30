@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database, DatabaseClient } from "@catalyst-v2/db";
+import type { Database, DatabaseClient, ModelAccessor } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import type { Contract } from "@catalyst-v2/db/generated8";
-import { and, or, type ModelAccessor } from "@prisma/orm-postgres/orm-client";
 import { studentNoticeTemplates } from "@core/modules/notifications/notifications.public";
 import {
   placementConflictError,
@@ -23,7 +23,8 @@ import { slugify, toBigIntId } from "@core/shared/keys";
 import type { RowDecodeError } from "@core/shared/persistence-row";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import { repositoryOnActiveDatabase } from "@core/shared/transaction";
-import { DateTime, Effect, Result, Schema } from "effect";
+import type { Schema } from "effect";
+import { DateTime, Effect, Result } from "effect";
 
 import { asPlacementError } from "./persistence-errors";
 import { adviserCoversAnnouncement } from "./placements-adviser-scope";
@@ -78,23 +79,22 @@ const dbResultCall = <A>(
   });
 
 const rowQuery = (client: DatabaseClient) =>
-  client.orm.public.Announcement
-    .select(
-      "authorId",
-      "archivedAt",
-      "body",
-      "expiresAt",
-      "programId",
-      "publishAt",
-      "requiresAcknowledgment",
-      "scopeType",
-      "sectionId",
-      "slug",
-      "status",
-      "termId",
-      "title",
-      "yearLevel"
-    )
+  client.orm.public.Announcement.select(
+    "authorId",
+    "archivedAt",
+    "body",
+    "expiresAt",
+    "programId",
+    "publishAt",
+    "requiresAcknowledgment",
+    "scopeType",
+    "sectionId",
+    "slug",
+    "status",
+    "termId",
+    "title",
+    "yearLevel"
+  )
     .orderBy([
       (a) => a.publishAt.desc(),
       (a) => a.archivedAt.desc({ nulls: "last" }),
@@ -102,12 +102,12 @@ const rowQuery = (client: DatabaseClient) =>
     .include("author", (user) => user.select("name"))
     .include("section", (section) => section.select("generatedName"));
 
-const adviserAnnouncementScope = async (
-  client: Client,
-  adviserId: bigint
-) => {
-  const assignments = await client.orm.public.AdviserAssignment
-    .select("programId", "sectionId", "termId")
+const adviserAnnouncementScope = async (client: Client, adviserId: bigint) => {
+  const assignments = await client.orm.public.AdviserAssignment.select(
+    "programId",
+    "sectionId",
+    "termId"
+  )
     .where({ adviserId, revokedAt: null, status: "active" })
     .orderBy((row) => row.createdAt.asc())
     .include("section", (section) => section.select("programId", "termId"))
@@ -183,8 +183,11 @@ const sectionCourseIdsFor: (
     return Result.succeed(new Map<bigint, string>());
   }
 
-  const assignments = await client.orm.public.AdviserAssignment
-    .select("adviserId", "sectionId", "slug")
+  const assignments = await client.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "sectionId",
+    "slug"
+  )
     .orderBy((row) => row.createdAt.asc())
     .where((row) =>
       and(
@@ -283,8 +286,10 @@ const resolveAdviserSection = async (
   sectionCourseId: string,
   actorId: bigint
 ) => {
-  const assignment = await client.orm.public.AdviserAssignment
-    .select("adviserId", "sectionId")
+  const assignment = await client.orm.public.AdviserAssignment.select(
+    "adviserId",
+    "sectionId"
+  )
     .where({ revokedAt: null, slug: sectionCourseId, status: "active" })
     .include("section", (section) =>
       section.select(
@@ -333,8 +338,7 @@ const resolveAdviserSection = async (
 
   const section = sectionResult.success;
 
-  const owned = await client.orm.public.AdviserAssignment
-    .select("id")
+  const owned = await client.orm.public.AdviserAssignment.select("id")
     .where({
       adviserId: actorId,
       revokedAt: null,
@@ -409,8 +413,14 @@ const ownedAnnouncementFor: (
     throw failWith(notFoundError("notice"));
   }
 
-  const current = await tx.orm.public.Announcement
-    .select("authorId", "programId", "sectionId", "slug", "status", "termId")
+  const current = await tx.orm.public.Announcement.select(
+    "authorId",
+    "programId",
+    "sectionId",
+    "slug",
+    "status",
+    "termId"
+  )
     .where({ slug: announcementId })
     .first();
 
@@ -478,8 +488,7 @@ const resolveBroadcast = async (
   const assignment =
     input.role === "admin"
       ? null
-      : await db.orm.public.AdviserAssignment
-          .select("termId", "programId")
+      : await db.orm.public.AdviserAssignment.select("termId", "programId")
           .where((row) =>
             and(
               row.slug.eq(input.audience),
@@ -515,8 +524,7 @@ const broadcastRecipients = async (
   termId: bigint | null,
   programId: bigint | null
 ) =>
-  await db.orm.public.User
-    .select("id", "email", "announcementEmail")
+  await db.orm.public.User.select("id", "email", "announcementEmail")
     .where((user) =>
       and(
         user.institutionId.eq(institutionId),
@@ -552,8 +560,7 @@ const writeBroadcast = (db: Database, input: BroadcastInput) =>
       return Result.succeed(null);
     }
 
-    const author = await db.orm.public.User
-      .select("institutionId")
+    const author = await db.orm.public.User.select("institutionId")
       .where({
         id: authorId,
         role: input.role,
@@ -592,17 +599,15 @@ const storeBroadcast = async (
   const content = { title: input.title, body: input.body };
 
   if (input.slug !== undefined) {
-    const changed = await db.orm.public.Announcement
-      .where({
-        slug: input.slug,
-        authorId,
-        termId,
-        programId,
-        status: "published",
-        audienceResolved: true,
-        important: input.important,
-      })
-      .updateAndCount({ ...content, edited: true });
+    const changed = await db.orm.public.Announcement.where({
+      slug: input.slug,
+      authorId,
+      termId,
+      programId,
+      status: "published",
+      audienceResolved: true,
+      important: input.important,
+    }).updateAndCount({ ...content, edited: true });
 
     return Result.succeed(
       changed === 1 ? { slug: input.slug, label, recipients: [] } : null
@@ -649,8 +654,7 @@ const storeBroadcast = async (
           status: "published",
           audienceResolved: true,
         })
-      : await db.orm.public.Announcement
-          .select("id")
+      : await db.orm.public.Announcement.select("id")
           .where({ slug, authorId, programId, termId, status: "draft" })
           .updateFirst({ status: "published", audienceResolved: true });
 
@@ -673,16 +677,15 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
     dueBroadcasts: (now) =>
       dbResultCall("read_notices", async () =>
         Result.succeed(
-          await db.orm.public.Announcement
-            .select(
-              "slug",
-              "title",
-              "body",
-              "important",
-              "authorId",
-              "scheduledAudience",
-              "publishAt"
-            )
+          await db.orm.public.Announcement.select(
+            "slug",
+            "title",
+            "body",
+            "important",
+            "authorId",
+            "scheduledAudience",
+            "publishAt"
+          )
             .orderBy([(a) => a.publishAt.asc(), (a) => a.id.asc()])
             .limit(25)
             .where((a) =>
@@ -698,9 +701,11 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
       ),
     claimBroadcast: (row) =>
       dbResultCall("post_notice", async () => {
-        const claimed = await db.orm.public.Announcement
-          .where({ ...row, status: "draft", archivedAt: null })
-          .updateAndCount({ scheduledAudience: null });
+        const claimed = await db.orm.public.Announcement.where({
+          ...row,
+          status: "draft",
+          archivedAt: null,
+        }).updateAndCount({ scheduledAudience: null });
 
         return Result.succeed(claimed === 1);
       }),
@@ -713,8 +718,13 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
         }
 
         return Result.succeed(
-          await db.orm.public.Announcement
-            .select("slug", "title", "body", "edited", "important")
+          await db.orm.public.Announcement.select(
+            "slug",
+            "title",
+            "body",
+            "edited",
+            "important"
+          )
             .orderBy((a) => a.publishAt.desc())
             .where((a) =>
               and(
@@ -745,15 +755,13 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.succeed(false);
         }
 
-        const result = await db.orm.public.User
-          .where((user) =>
-            and(
-              user.id.eq(id),
-              user.status.eq("active"),
-              user.role.in(["student", "adviser", "auditor", "admin"])
-            )
+        const result = await db.orm.public.User.where((user) =>
+          and(
+            user.id.eq(id),
+            user.status.eq("active"),
+            user.role.in(["student", "adviser", "auditor", "admin"])
           )
-          .updateAndCount({ announcementEmail: input.enabled });
+        ).updateAndCount({ announcementEmail: input.enabled });
 
         return Result.succeed(result === 1);
       }),
@@ -768,8 +776,11 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
         const assignments =
           input.role === "admin"
             ? []
-            : await db.orm.public.AdviserAssignment
-                .select("slug", "termId", "programId")
+            : await db.orm.public.AdviserAssignment.select(
+                "slug",
+                "termId",
+                "programId"
+              )
                 .where((row) =>
                   and(
                     row.adviserId.eq(authorId),
@@ -789,19 +800,21 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             ? [{ id: "school", label: "School" }]
             : assignments.map((a) => ({
                 id: a.slug,
-                label: [a.program?.abbreviation, requireRelation(a.term).name].join(" · "),
+                label: [
+                  a.program?.abbreviation,
+                  requireRelation(a.term).name,
+                ].join(" · "),
               }));
 
-        const rows = await db.orm.public.Announcement
-          .select(
-            "slug",
-            "title",
-            "body",
-            "important",
-            "edited",
-            "termId",
-            "programId"
-          )
+        const rows = await db.orm.public.Announcement.select(
+          "slug",
+          "title",
+          "body",
+          "important",
+          "edited",
+          "termId",
+          "programId"
+        )
           .orderBy((a) => a.publishAt.desc())
           .where({ authorId, status: "published", audienceResolved: true })
           .all();
@@ -828,8 +841,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.succeed<string[]>([]);
         }
 
-        const rows = await db.orm.public.AdviserAssignment
-          .select("slug")
+        const rows = await db.orm.public.AdviserAssignment.select("slug")
           .orderBy((row) => row.createdAt.asc())
           .where((row) =>
             and(
@@ -893,8 +905,12 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           return Result.succeed<AnnouncementRow[]>([]);
         }
 
-        const enrollmentRows = await db.orm.public.Enrollment
-          .select("programId", "sectionId", "termId", "yearLevel")
+        const enrollmentRows = await db.orm.public.Enrollment.select(
+          "programId",
+          "sectionId",
+          "termId",
+          "yearLevel"
+        )
           .where({ status: "enrolled", studentId })
           .all();
 
@@ -1014,8 +1030,7 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
           targetType: "announcement",
         });
 
-        const students = await db.orm.public.Enrollment
-          .select("studentId")
+        const students = await db.orm.public.Enrollment.select("studentId")
           .where({ sectionId: section.id, status: "enrolled" })
           .include("student", (user) => user.select("email", "id"))
           .all();
@@ -1121,9 +1136,9 @@ const buildPrismaAnnouncementRepository = (db: Database) =>
             body: input.body,
             expiresAt: input.endsAt,
             title: input.title,
-            ...(input.requiresAcknowledgment !== undefined
-              ? { requiresAcknowledgment: input.requiresAcknowledgment }
-              : {}),
+            ...(input.requiresAcknowledgment === undefined
+              ? {}
+              : { requiresAcknowledgment: input.requiresAcknowledgment }),
           });
 
         if (updatedRow === null) {

@@ -225,6 +225,10 @@ const makePlacement = async (
     studentId: input.student.id,
   });
 
+  if (placement === null) {
+    throw new Error(`Missing placement ${input.slug}`);
+  }
+
   await db.orm.public.PlacementMoaCoverage.create({
     agreementReference: `MOA-${input.slug}`,
     companyId: base.companyId,
@@ -240,11 +244,19 @@ const makePlacement = async (
     verifiedById: base.adviserId,
   });
 
-  return requestedStatus === "completed"
-    ? await db.orm.public.Placement.where({ id: placement.id }).updateFirst({
-        status: requestedStatus,
-      })
-    : placement;
+  if (requestedStatus === "completed") {
+    const completed = await db.orm.public.Placement.where({
+      id: placement.id,
+    }).updateFirst({ status: requestedStatus });
+
+    if (completed === null) {
+      throw new Error(`Missing placement ${input.slug}`);
+    }
+
+    return completed;
+  }
+
+  return placement;
 };
 
 const makeRequirement = async (
@@ -265,10 +277,7 @@ const makeRequirement = async (
   await db.orm.public.Requirement.create({
     allowedFileFormats: input.allowedFileFormats ?? "pdf",
     createdById: base.adminId,
-    deadline:
-      input.deadline === undefined || input.deadline === null
-        ? null
-        : new Date(`${input.deadline}T00:00:00.000Z`),
+    deadline: input.deadline ?? null,
     instructions: input.instructions ?? null,
     isCurrent: true,
     isRequired: true,
@@ -410,10 +419,9 @@ const findSubmission = async (
   db: Database,
   input: { placementId: bigint; requirementId: bigint; studentId: bigint }
 ) =>
-  await db.orm.public.DocumentSubmission
-        .where(input)
-        .orderBy((x) => x.createdAt.desc())
-        .firstOrThrow();
+  await db.orm.public.DocumentSubmission.where(input)
+    .orderBy((x) => x.createdAt.desc())
+    .firstOrThrow();
 
 const fileNames = (files: readonly { fileName: string }[]) =>
   files.map((file) => file.fileName);

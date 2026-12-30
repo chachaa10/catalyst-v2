@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import type { Database, PrismaDatabaseClient as PrismaPrismaDatabaseClient } from "@catalyst-v2/db";
-import type { ModelAccessor } from "@prisma/orm-postgres/orm-client";
-import type { PostgresClient } from "@prisma/orm-postgres/runtime";
+import type {
+  Database,
+  DatabaseClient,
+  ModelAccessor,
+  PostgresClient,
+} from "@catalyst-v2/db";
 import {
   ojtRecordsConflictError,
   ojtRecordsNotFoundError,
@@ -15,7 +18,10 @@ import type {
 } from "@core/modules/ojt-records/application/ports/journal-repository";
 import type { RecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
 import { createRecordedEvents } from "@core/modules/ojt-records/application/ports/recorded-events";
-import { dateOnlyToUtc, utcToDateOnly } from "@core/modules/ojt-records/domain/time-calendar";
+import {
+  dateOnlyToUtc,
+  utcToDateOnly,
+} from "@core/modules/ojt-records/domain/time-calendar";
 import { toBigIntId } from "@core/shared/keys";
 import { decodeRowResult, liftRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
@@ -37,15 +43,18 @@ const notFoundError = ojtRecordsNotFoundError;
 const validationError = ojtRecordsValidationError;
 
 type DbContract<T> = T extends PostgresClient<infer C, infer _> ? C : never;
+
 type Contract = DbContract<Database>;
 
 type OjtRecordsDatabaseReason = Parameters<typeof asOjtRecordsError>[1];
 
 type PlacementAccessor = ModelAccessor<Contract, "Placement", "public">;
 
-const dateOf = (value: Date | string) => (typeof value === "string" ? new Date(value) : value);
+const dateOf = (value: Date | string) =>
+  typeof value === "string" ? new Date(value) : value;
 
-const nullableDateOf = (value: string | Date | null) => (value === null ? null : dateOf(value));
+const nullableDateOf = (value: string | Date | null) =>
+  value === null ? null : dateOf(value);
 
 const placementRowOf = (row: PlacementRecord) => ({
   ...row,
@@ -53,12 +62,14 @@ const placementRowOf = (row: PlacementRecord) => ({
   officialStartDate: nullableDateOf(row.officialStartDate),
 });
 
-const decode = <A>(reason: OjtRecordsDatabaseReason, result: Result.Result<A, RowDecodeError>) =>
-  liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
+const decode = <A>(
+  reason: OjtRecordsDatabaseReason,
+  result: Result.Result<A, RowDecodeError>
+) => liftRowResult(result, (cause) => asOjtRecordsError(cause, reason));
 
 const dbResultCall = <A>(
   reason: OjtRecordsDatabaseReason,
-  run: () => Promise<Result.Result<A, RowDecodeError>>,
+  run: () => Promise<Result.Result<A, RowDecodeError>>
 ) =>
   Effect.gen(function* dbResultCallEffect() {
     const result = yield* Effect.tryPromise({
@@ -69,8 +80,10 @@ const dbResultCall = <A>(
     return yield* decode(reason, result);
   });
 
-const runOnClient = async <A>(client: PrismaDatabaseClient, run: (tx: PrismaDatabaseClient) => Promise<A>) =>
-  await run(client);
+const runOnClient = async <A>(
+  client: DatabaseClient,
+  run: (tx: DatabaseClient) => Promise<A>
+) => await run(client);
 
 const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   const parsed = toBigIntId(value);
@@ -82,7 +95,7 @@ const requireBigInt = (value: string, reason: OjtRecordsValidationReason) => {
   return parsed;
 };
 
-const placementQuery = (client: PrismaDatabaseClient) =>
+const placementQuery = (client: DatabaseClient) =>
   client.orm.public.Placement.select(
     "adviserId",
     "companyId",
@@ -93,7 +106,7 @@ const placementQuery = (client: PrismaDatabaseClient) =>
     "schedule",
     "slug",
     "status",
-    "studentId",
+    "studentId"
   )
     .include("adviser")
     .include("company");
@@ -114,18 +127,26 @@ interface PlacementRecord {
 }
 
 const placementViewOf = (rowInput: PlacementDateRow) =>
-  Result.map(decodeRowResult(journalPlacementRecordSchema, rowInput), (row) => ({
-    adviserName: row.adviser?.name ?? null,
-    companyName: row.company.registeredName,
-    id: String(row.id),
-    officialCompletionDate:
-      row.officialCompletionDate === null ? null : utcToDateOnly(row.officialCompletionDate),
-    officialStartDate: row.officialStartDate === null ? null : utcToDateOnly(row.officialStartDate),
-    positionTitle: row.positionTitle,
-    schedule: row.schedule,
-    slug: row.slug,
-    status: row.status,
-  }));
+  Result.map(
+    decodeRowResult(journalPlacementRecordSchema, rowInput),
+    (row) => ({
+      adviserName: row.adviser?.name ?? null,
+      companyName: row.company.registeredName,
+      id: String(row.id),
+      officialCompletionDate:
+        row.officialCompletionDate === null
+          ? null
+          : utcToDateOnly(row.officialCompletionDate),
+      officialStartDate:
+        row.officialStartDate === null
+          ? null
+          : utcToDateOnly(row.officialStartDate),
+      positionTitle: row.positionTitle,
+      schedule: row.schedule,
+      slug: row.slug,
+      status: row.status,
+    })
+  );
 
 interface PlacementDateRow extends Omit<
   PlacementRecord,
@@ -173,27 +194,28 @@ const entryRowOf = (rowInput: {
       entryDate: utcToDateOnly(row.journalDate),
       id: row.slug,
       updatedAt: row.updatedAt.toISOString(),
-    }),
+    })
   );
 
 type SaveEntryInput = Parameters<JournalRepositoryContract["saveEntry"]>[0];
 
 const saveOwnedEntry = async (
-  tx: PrismaDatabaseClient,
+  tx: DatabaseClient,
   studentId: bigint,
   placementId: bigint,
   entryId: string,
   input: SaveEntryInput,
   journalDate: Date,
-  events: RecordedEvents,
+  events: RecordedEvents
 ) => {
   const journalDateText = utcToDateOnly(journalDate);
+
   const ownedRow = await tx.orm.public.DailyJournal.select(
     "accomplishments",
     "id",
     "journalDate",
     "placementId",
-    "slug",
+    "slug"
   )
     .where({
       deletedAt: null,
@@ -244,6 +266,10 @@ const saveOwnedEntry = async (
       status: "saved",
     });
 
+  if (updatedRow === null) {
+    throw notFoundError("journal_entry");
+  }
+
   const updatedDecoded = decodeRowResult(journalEntryRowSchema, {
     ...updatedRow,
     journalDate: dateOf(updatedRow.journalDate),
@@ -272,14 +298,15 @@ const saveOwnedEntry = async (
 };
 
 const saveExistingEntry = async (
-  tx: PrismaDatabaseClient,
+  tx: DatabaseClient,
   studentId: bigint,
   placementId: bigint,
   input: SaveEntryInput,
   journalDate: Date,
-  events: RecordedEvents,
+  events: RecordedEvents
 ) => {
   const journalDateText = utcToDateOnly(journalDate);
+
   const existingRow = await tx.orm.public.DailyJournal.select(
     "accomplishments",
     "createdAt",
@@ -288,7 +315,7 @@ const saveExistingEntry = async (
     "journalDate",
     "slug",
     "studentId",
-    "updatedAt",
+    "updatedAt"
   )
     .where({ journalDate: journalDateText, placementId })
     .first();
@@ -323,6 +350,10 @@ const saveExistingEntry = async (
       status: "saved",
     });
 
+  if (savedRow === null) {
+    throw notFoundError("journal_entry");
+  }
+
   const savedDecoded = decodeRowResult(journalEntryRowSchema, {
     ...savedRow,
     journalDate: dateOf(savedRow.journalDate),
@@ -353,7 +384,7 @@ const saveExistingEntry = async (
 const saveEntryImpl = async (
   db: Database,
   input: Parameters<JournalRepositoryContract["saveEntry"]>[0],
-  events: RecordedEvents,
+  events: RecordedEvents
 ) => {
   const tx = db;
   const studentId = requireBigInt(input.actorId, "student_record_missing");
@@ -369,7 +400,7 @@ const saveEntryImpl = async (
 
   const placementDecoded = decodeRowResult(
     journalPlacementRecordSchema,
-    placementRowOf(placementRow),
+    placementRowOf(placementRow)
   );
 
   if (Result.isFailure(placementDecoded)) {
@@ -389,11 +420,18 @@ const saveEntryImpl = async (
       input.entryId,
       input,
       journalDate,
-      events,
+      events
     );
   }
 
-  const existing = await saveExistingEntry(tx, studentId, placement.id, input, journalDate, events);
+  const existing = await saveExistingEntry(
+    tx,
+    studentId,
+    placement.id,
+    input,
+    journalDate,
+    events
+  );
 
   if (existing !== null) {
     return existing;
@@ -404,7 +442,7 @@ const saveEntryImpl = async (
     "createdAt",
     "journalDate",
     "slug",
-    "updatedAt",
+    "updatedAt"
   ).create({
     accomplishments: input.body,
     journalDate: journalDateText,
@@ -449,9 +487,16 @@ const buildPrismaJournalRepository = (db: Database) => {
 
         return Result.map(
           await runOnClient(db, async (tx) => {
-            const studentId = requireBigInt(input.actorId, "student_record_missing");
+            const studentId = requireBigInt(
+              input.actorId,
+              "student_record_missing"
+            );
 
-            const entryRow = await tx.orm.public.DailyJournal.select("id", "journalDate", "slug")
+            const entryRow = await tx.orm.public.DailyJournal.select(
+              "id",
+              "journalDate",
+              "slug"
+            )
               .where({ deletedAt: null, slug: input.entryId, studentId })
               .first();
 
@@ -470,7 +515,9 @@ const buildPrismaJournalRepository = (db: Database) => {
 
             const entry = entryDecoded.success;
 
-            await tx.orm.public.DailyJournal.where({ id: entry.id }).updateFirst({
+            await tx.orm.public.DailyJournal.where({
+              id: entry.id,
+            }).updateFirst({
               deletedAt: new Date(),
               deletedById: studentId,
             });
@@ -489,16 +536,21 @@ const buildPrismaJournalRepository = (db: Database) => {
               id: entry.slug,
             });
           }),
-          (outcome) => ({ ...outcome, auditEvents: events.audits }),
+          (outcome) => ({ ...outcome, auditEvents: events.audits })
         );
       }),
 
     readWorkspace: (input) =>
       dbResultCall<JournalWorkspaceRead>("read_journal_entries", async () => {
-        const studentId = requireBigInt(input.actorId, "student_record_missing");
+        const studentId = requireBigInt(
+          input.actorId,
+          "student_record_missing"
+        );
 
         const placementRow = await placementQuery(db)
-          .orderBy((placement: PlacementAccessor) => placement.confirmedAt.desc())
+          .orderBy((placement: PlacementAccessor) =>
+            placement.confirmedAt.desc()
+          )
           .where({ studentId })
           .first();
 
@@ -513,7 +565,7 @@ const buildPrismaJournalRepository = (db: Database) => {
 
         const placementDecoded = decodeRowResult(
           journalPlacementRecordSchema,
-          placementRowOf(placementRow),
+          placementRowOf(placementRow)
         );
 
         if (Result.isFailure(placementDecoded)) {
@@ -532,7 +584,7 @@ const buildPrismaJournalRepository = (db: Database) => {
                 blockedReason,
                 entries: [],
                 placement: view,
-              }) satisfies JournalWorkspaceRead,
+              }) satisfies JournalWorkspaceRead
           );
         }
 
@@ -541,9 +593,12 @@ const buildPrismaJournalRepository = (db: Database) => {
           "createdAt",
           "journalDate",
           "slug",
-          "updatedAt",
+          "updatedAt"
         )
-          .orderBy([(entry) => entry.journalDate.desc(), (entry) => entry.updatedAt.desc()])
+          .orderBy([
+            (entry) => entry.journalDate.desc(),
+            (entry) => entry.updatedAt.desc(),
+          ])
           .where({ deletedAt: null, placementId: placement.id, studentId })
           .all();
 
@@ -553,7 +608,7 @@ const buildPrismaJournalRepository = (db: Database) => {
             entries: Result.all(entries.map(entryRowOf)),
             placement: placementViewOf(placementRowOf(placementRow)),
           }),
-          (value) => value satisfies JournalWorkspaceRead,
+          (value) => value satisfies JournalWorkspaceRead
         );
       }),
 
@@ -561,10 +616,13 @@ const buildPrismaJournalRepository = (db: Database) => {
       dbResultCall("save_journal_entry", async () => {
         const events = createRecordedEvents();
 
-        return Result.map(await saveEntryImpl(db, input, events), (outcome) => ({
-          ...outcome,
-          auditEvents: events.audits,
-        }));
+        return Result.map(
+          await saveEntryImpl(db, input, events),
+          (outcome) => ({
+            ...outcome,
+            auditEvents: events.audits,
+          })
+        );
       }),
   };
 

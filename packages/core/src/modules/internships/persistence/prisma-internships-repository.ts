@@ -1,10 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 
+import { and, not, or } from "@catalyst-v2/db";
+import type {
+  CollectionRowOf,
+  Condition,
+  ModelAccessor,
+} from "@catalyst-v2/db";
 import type {
   PlacementStatus as DbPlacementStatus,
   PostingStatus as DbPostingStatus,
-  Prisma,
-} from "@catalyst-v2/db/generated";
+} from "@catalyst-v2/db/enums";
 import type { AuditInput } from "@core/modules/audit/audit.public";
 import {
   internshipConflictError,
@@ -76,6 +81,7 @@ import type { DatabaseClient } from "@core/shared/transaction";
 import { withActiveDatabase } from "@core/shared/transaction";
 import { Effect, Option, Result, Schema } from "effect";
 
+import type { Contract } from "../../../../../db/prisma/generated8/contract.d.js";
 import {
   bookmarkPayloadSchema,
   companyRefRowSchema,
@@ -137,104 +143,184 @@ const postingStatusesToDatabase = (status: PostingStatus) => {
   return database;
 };
 
-const publicTermsSelect = {
-  allowanceCategory: true,
-  branches: {
-    orderBy: { id: "asc" },
-    select: {
-      targetReachedAt: true,
-      keptOpenAt: true,
-      closedAt: true,
-      closeReason: true,
-      id: true,
-      locationId: true,
-      location: { select: { address: true } },
-      target: true,
-    },
-  },
-  department: true,
-} as const satisfies Prisma.PostingSelect;
+const postingSelectFragment = (db: TransactionClient) =>
+  db.orm.public.Posting.fragment((posting) =>
+    posting
+      .select(
+        "allowanceCategory",
+        "allowReapply",
+        "applicationRequirements",
+        "archiveReason",
+        "archivedAt",
+        "availableSlots",
+        "branchBased",
+        "closedAt",
+        "companyId",
+        "deadline",
+        "department",
+        "description",
+        "eligibleAllPrograms",
+        "expectedStartDate",
+        "id",
+        "location",
+        "positionTitle",
+        "publicationAt",
+        "publicationById",
+        "publicationFailure",
+        "publishedAt",
+        "qualifications",
+        "recordVersion",
+        "responsibilities",
+        "reviewReason",
+        "slug",
+        "status",
+        "takedownAt",
+        "takedownCategory",
+        "takedownExplanation",
+        "takedownRequestedAt",
+        "takedownReviewNote",
+        "takedownReviewedAt",
+        "takedownStatus",
+        "workArrangement"
+      )
+      .include("applications", (application) => application.count())
+      .include("placements", (placement) =>
+        placement.where((x) => x.status.in(ongoingPlacementStatuses)).count()
+      )
+      .include("branches", (branch) =>
+        branch
+          .select(
+            "targetReachedAt",
+            "keptOpenAt",
+            "closedAt",
+            "closeReason",
+            "id",
+            "locationId",
+            "target"
+          )
+          .orderBy((x) => x.id.asc())
+          .include("location", (location) => location.select("address"))
+      )
+      .include("company", (company) =>
+        company
+          .select(
+            "address",
+            "description",
+            "id",
+            "industry",
+            "registeredName",
+            "slug",
+            "vacantAt",
+            "website"
+          )
+          .include("companyRepresentatives", (representative) =>
+            representative.select("fullName").where({ status: "active" })
+          )
+      )
+      .include("postingPrograms", (postingProgram) =>
+        postingProgram
+          .orderBy((x) => x.programId.asc())
+          .include("program", (program) =>
+            program.select(
+              "abbreviation",
+              "name",
+              "ojtStartYear",
+              "requiredHoursDefault",
+              "slug"
+            )
+          )
+      )
+      .include("postingSkills", (postingSkill) =>
+        postingSkill
+          .select("skillType")
+          .orderBy((x) => x.createdAt.asc())
+          .include("skill", (skill) => skill.select("name", "slug"))
+      )
+  );
 
-const postingSelect = {
-  ...publicTermsSelect,
-  allowReapply: true,
-  applicationRequirements: true,
-  archiveReason: true,
-  archivedAt: true,
-  branchBased: true,
-  eligibleAllPrograms: true,
-  publicationAt: true,
-  publicationById: true,
-  publicationFailure: true,
-  recordVersion: true,
-  responsibilities: true,
-  _count: {
-    select: {
-      applications: true,
-      placements: { where: { status: { in: ongoingPlacementStatuses } } },
-    },
-  },
-  availableSlots: true,
-  closedAt: true,
-  company: {
-    select: {
-      address: true,
-      companyRepresentatives: {
-        select: { fullName: true },
-        where: { status: "active" },
-      },
-      description: true,
-      id: true,
-      industry: true,
-      registeredName: true,
-      slug: true,
-      vacantAt: true,
-      website: true,
-    },
-  },
-  companyId: true,
-  deadline: true,
-  description: true,
-  expectedStartDate: true,
-  id: true,
-  location: true,
-  positionTitle: true,
-  postingPrograms: {
-    orderBy: { programId: "asc" },
-    select: {
-      program: {
-        select: {
-          abbreviation: true,
-          name: true,
-          ojtStartYear: true,
-          requiredHoursDefault: true,
-          slug: true,
-        },
-      },
-    },
-  },
-  postingSkills: {
-    orderBy: { createdAt: "asc" },
-    select: { skill: { select: { name: true, slug: true } }, skillType: true },
-  },
-  publishedAt: true,
-  qualifications: true,
-  reviewReason: true,
-  slug: true,
-  status: true,
-  takedownAt: true,
-  takedownCategory: true,
-  takedownExplanation: true,
-  takedownRequestedAt: true,
-  takedownReviewNote: true,
-  takedownReviewedAt: true,
-  takedownStatus: true,
-  workArrangement: true,
-} as const satisfies Prisma.PostingSelect;
+type PostingQueryRow = CollectionRowOf<
+  ReturnType<ReturnType<typeof postingSelectFragment>>
+>;
 
-type PostingRecord = Prisma.PostingGetPayload<{ select: typeof postingSelect }>;
+const branchesWithLocation = (
+  branches: readonly {
+    closedAt: Date | null;
+    closeReason: string | null;
+    id: bigint;
+    keptOpenAt: Date | null;
+    location: { address: string } | null;
+    locationId: bigint;
+    target: number;
+    targetReachedAt: Date | null;
+  }[]
+) =>
+  branches.map((branch) => ({
+    ...branch,
+    location: required(branch.location, "location"),
+  }));
+
+const evidenceObligationsOf = (
+  obligations: readonly {
+    corrections: number;
+    expiry: string | null;
+    extensionStart: string | null;
+    pending: boolean;
+    required: boolean;
+    submitted: string | null;
+  }[]
+) =>
+  obligations.map((obligation) => ({
+    ...obligation,
+    expiry: obligation.expiry === null ? null : new Date(obligation.expiry),
+    extensionStart:
+      obligation.extensionStart === null
+        ? null
+        : new Date(obligation.extensionStart),
+    submitted:
+      obligation.submitted === null ? null : new Date(obligation.submitted),
+  }));
+
+type PostingRecord = Schema.Schema.Type<typeof postingRecordSchema>;
+
+const postingRecordOf = (row: PostingQueryRow): PostingRecord => {
+  const { deadline, expectedStartDate, applications, placements, ...rest } =
+    row;
+
+  return {
+    ...rest,
+    deadline: new Date(deadline),
+    expectedStartDate:
+      expectedStartDate === null ? null : new Date(expectedStartDate),
+    applicationRequirements: applicationRequirementsOf({
+      applicationRequirements: rest.applicationRequirements,
+    }),
+    branches: branchesWithLocation(rest.branches),
+    company: required(rest.company, "company"),
+    postingPrograms: rest.postingPrograms.map((postingProgram) => ({
+      program: required(postingProgram.program, "program"),
+    })),
+    postingSkills: rest.postingSkills.map((postingSkill) => ({
+      skill: required(postingSkill.skill, "skill"),
+      skillType: postingSkill.skillType,
+    })),
+    takedownCategory: takedownCategoryOf(rest.takedownCategory),
+    takedownStatus: takedownStatusOf(rest.takedownStatus),
+    _count: {
+      applications,
+      placements,
+    },
+  };
+};
 
 type TransactionClient = DatabaseClient;
+
+const required = <T>(value: T | null, what: string): T => {
+  if (value === null) {
+    throw new Error(`Missing required ${what}`);
+  }
+
+  return value;
+};
 
 const asInternshipError = (cause: unknown, reason: InternshipDatabaseReason) =>
   isInternshipError(cause) ? cause : internshipDatabaseError(reason, cause);
@@ -267,29 +353,32 @@ const trimmedOrNull = (value: string | null) => {
   return text.length > 0 ? text : null;
 };
 
-const slugOrIdWhere = (value: string) => {
-  const where: Prisma.PostingWhereInput = isNumericId(value)
-    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
-    : { slug: value };
+type PostingPredicate = (
+  x: ModelAccessor<Contract, "Posting", "public">
+) => Condition<Contract>;
 
-  return where;
-};
+interface SlugIdFields {
+  id: { eq: (value: bigint) => Condition<Contract> };
+  slug: {
+    eq: (
+      value: string & { readonly __varcharLength: 160 }
+    ) => Condition<Contract>;
+  };
+}
 
-const programWhere = (value: string) => {
-  const where: Prisma.ProgramWhereInput = isNumericId(value)
-    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
-    : { slug: value };
+const slugOrIdWhere =
+  (value: string) =>
+  (row: SlugIdFields): Condition<Contract> =>
+    isNumericId(value)
+      ? or(
+          row.slug.eq(value as string & { readonly __varcharLength: 160 }),
+          row.id.eq(BigInt(value))
+        )
+      : row.slug.eq(value as string & { readonly __varcharLength: 160 });
 
-  return where;
-};
+const programWhere = slugOrIdWhere;
 
-const companyWhere = (value: string) => {
-  const where: Prisma.CompanyWhereInput = isNumericId(value)
-    ? { OR: [{ slug: value }, { id: BigInt(value) }] }
-    : { slug: value };
-
-  return where;
-};
+const companyWhere = slugOrIdWhere;
 
 const takedownCategoryOf = (value: string | null) =>
   value !== null && isPostingTakedownCategory(value) ? value : null;
@@ -477,10 +566,10 @@ const assertPostingEditable = (
 };
 
 const resolveProgramId = async (client: TransactionClient, ref: string) => {
-  const program = await client.program.findFirst({
-    select: { id: true },
-    where: { archivedAt: null, ...programWhere(ref) },
-  });
+  const program = await client.orm.public.Program.select("id")
+    .where({ archivedAt: null })
+    .where(programWhere(ref))
+    .first();
 
   if (program === null) {
     throw internshipValidationError("choose_the_program_for_the_posting");
@@ -490,10 +579,14 @@ const resolveProgramId = async (client: TransactionClient, ref: string) => {
 };
 
 const resolveCompany = async (client: TransactionClient, ref: string) => {
-  const company = await client.company.findFirst({
-    select: { id: true, slug: true, vacantAt: true },
-    where: { archivedAt: null, ...companyWhere(ref) },
-  });
+  const company = await client.orm.public.Company.select(
+    "id",
+    "slug",
+    "vacantAt"
+  )
+    .where({ archivedAt: null })
+    .where(companyWhere(ref))
+    .first();
 
   if (company === null) {
     throw internshipValidationError("choose_the_company_for_the_posting");
@@ -507,16 +600,18 @@ const readPosting = async (
   postingId: string,
   companyId: string
 ) => {
-  const record = await client.posting.findFirst({
-    select: postingSelect,
-    where: { archivedAt: null, ...slugOrIdWhere(postingId) },
-  });
+  const row = await client.orm.public.Posting.with(
+    postingSelectFragment(client)
+  )
+    .where({ archivedAt: null })
+    .where(slugOrIdWhere(postingId))
+    .first();
 
-  if (record === null) {
+  if (row === null) {
     throw internshipNotFoundError("posting_not_found");
   }
 
-  const decoded = decodeRowResult(postingRecordSchema, record);
+  const decoded = decodeRowResult(postingRecordSchema, postingRecordOf(row));
 
   if (Result.isFailure(decoded)) {
     return Result.fail(decoded.failure);
@@ -533,9 +628,10 @@ const readPosting = async (
 };
 
 const lockPostingById = async (client: TransactionClient, id: bigint) => {
-  await client.$queryRaw<{ id: bigint }[]>`
-    SELECT id FROM "postings" WHERE id = ${id} FOR UPDATE
-  `;
+  await client.orm.public.Posting.where({ id })
+    .forUpdate()
+    .select("id")
+    .first();
 };
 
 const assertPostingNotVacant = (vacantAt: Date | null) => {
@@ -567,32 +663,29 @@ const assertRepublishReviewRequestable = (status: string | null) => {
 };
 
 const readPostingById = async (client: TransactionClient, id: bigint) => {
-  const record = await client.posting.findUnique({
-    select: postingSelect,
-    where: { id },
-  });
+  const row = await client.orm.public.Posting.with(
+    postingSelectFragment(client)
+  ).first({ id });
 
-  if (record === null) {
+  if (row === null) {
     throw internshipNotFoundError("posting_not_found");
   }
 
-  return decodeRowResult(postingRecordSchema, record);
+  return decodeRowResult(postingRecordSchema, postingRecordOf(row));
 };
 
 const representativeRecipientsFor = async (
   client: TransactionClient,
   companyId: bigint
 ) => {
-  const company = await client.company.findUnique({
-    select: {
-      companyRepresentatives: {
-        select: { userId: true },
-        where: { status: "active", userId: { not: null } },
-      },
-      employerUserId: true,
-    },
-    where: { id: companyId },
-  });
+  const company = await client.orm.public.Company.select("employerUserId")
+    .include("companyRepresentatives", (representative) =>
+      representative
+        .select("userId")
+        .where((x) => and(x.status.eq("active"), x.userId.neq(null)))
+    )
+    .where({ id: companyId })
+    .first();
 
   if (company === null) {
     return [];
@@ -614,11 +707,10 @@ const representativeRecipientsFor = async (
     return [];
   }
 
-  const users = await client.user.findMany({
-    orderBy: { id: "asc" },
-    select: { email: true, id: true },
-    where: { id: { in: [...userIds] }, status: "active" },
-  });
+  const users = await client.orm.public.User.select("email", "id")
+    .where((x) => and(x.id.in([...userIds]), x.status.eq("active")))
+    .orderBy((x) => x.id.asc())
+    .all();
 
   return users.map((user) => ({
     email: user.email,
@@ -630,20 +722,11 @@ const publicationFailureRecipients = async (
   db: TransactionClient,
   companyId: bigint
 ) => {
-  const company = await db.company.findUnique({
-    select: {
-      employerUser: {
-        select: {
-          banned: true,
-          email: true,
-          id: true,
-          role: true,
-          status: true,
-        },
-      },
-    },
-    where: { id: companyId },
-  });
+  const company = await db.orm.public.Company.include("employerUser", (user) =>
+    user.select("banned", "email", "id", "role", "status")
+  )
+    .where({ id: companyId })
+    .first();
 
   const recipient = company?.employerUser;
 
@@ -654,13 +737,13 @@ const publicationFailureRecipients = async (
     : [];
 };
 
-const toDate = (date: string) => new Date(date);
+const dateValue = (date: string) => date;
 
 const writeFields = (input: PostingWriteInput) => ({
   availableSlots: input.input.slots,
-  deadline: toDate(input.input.applicationDeadline),
+  deadline: dateValue(input.input.applicationDeadline),
   description: input.input.description.trim(),
-  expectedStartDate: toDate(input.input.startsAt),
+  expectedStartDate: dateValue(input.input.startsAt),
   location: input.input.location.trim(),
   positionTitle: input.input.title.trim(),
   qualifications: trimmedOrNull(input.input.conditions),
@@ -680,35 +763,31 @@ const actorBigIntId = (actorId: string) => {
   return id;
 };
 
-type PostingReader = Pick<DatabaseClient, "enrollment" | "posting">;
+type PostingReader = DatabaseClient;
 
 const findEmployerPostings = async (
   client: PostingReader,
   companyId: string | null | undefined,
-  where: Prisma.PostingWhereInput
+  where: PostingPredicate
 ) => {
   if (companyId === undefined || companyId === null || companyId.length === 0) {
     return Result.succeed([] satisfies PostingRow[]);
   }
 
-  const employerWhere: Prisma.PostingWhereInput = {
-    ...where,
-    company: companyWhere(companyId),
-  };
+  const records = await client.orm.public.Posting.with(
+    postingSelectFragment(client)
+  )
+    .where((x) => and(where(x), companyWhere(companyId)(x)))
+    .orderBy((x) => x.deadline.asc())
+    .all();
 
-  const records = await client.posting.findMany({
-    orderBy: { deadline: "asc" },
-    select: postingSelect,
-    where: employerWhere,
-  });
-
-  return Result.all(records.map(toRow));
+  return Result.all(records.map((row) => toRow(postingRecordOf(row))));
 };
 
 const findStudentPostings = async (
   client: PostingReader,
   query: PostingsQuery,
-  where: Prisma.PostingWhereInput
+  where: PostingPredicate
 ) => {
   const studentId = toBigIntId(query.userId);
 
@@ -716,11 +795,10 @@ const findStudentPostings = async (
     return Result.succeed([] satisfies PostingRow[]);
   }
 
-  const enrollmentRow = await client.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: { programId: true },
-    where: { status: "enrolled", studentId },
-  });
+  const enrollmentRow = await client.orm.public.Enrollment.select("programId")
+    .where((x) => and(x.status.eq("enrolled"), x.studentId.eq(studentId)))
+    .orderBy((x) => x.enrolledAt.desc())
+    .first();
 
   if (enrollmentRow === null) {
     return Result.succeed([] satisfies PostingRow[]);
@@ -734,89 +812,100 @@ const findStudentPostings = async (
 
   const enrollment = decodedEnrollment.success;
 
-  const studentWhere: Prisma.PostingWhereInput = {
-    ...where,
-    company: { archivedAt: null, status: { not: "suspended" }, vacantAt: null },
+  const studentWhere: PostingPredicate = (x) => {
+    const conditions: Condition<Contract>[] = [
+      where(x),
+      x.company.some((company) =>
+        and(
+          company.archivedAt.eq(null),
+          company.status.neq("suspended"),
+          company.vacantAt.eq(null)
+        )
+      ),
+    ];
+
+    if (query.scope !== "all") {
+      conditions.push(
+        or(
+          x.eligibleAllPrograms.eq(true),
+          x.postingPrograms.some((row) =>
+            row.programId.eq(enrollment.programId)
+          )
+        )
+      );
+    }
+
+    if (query.search.length > 0) {
+      conditions.push(
+        or(
+          x.positionTitle.ilike(`%${query.search}%`),
+          x.location.ilike(`%${query.search}%`),
+          x.company.some((company) =>
+            company.registeredName.ilike(`%${query.search}%`)
+          )
+        )
+      );
+    }
+
+    return and(...conditions);
   };
 
-  const conditions: Prisma.PostingWhereInput[] = [];
+  const records = await client.orm.public.Posting.with(
+    postingSelectFragment(client)
+  )
+    .where(studentWhere)
+    .orderBy((x) => x.deadline.asc())
+    .all();
 
-  if (query.scope !== "all") {
-    conditions.push({
-      OR: [
-        { eligibleAllPrograms: true },
-        { postingPrograms: { some: { programId: enrollment.programId } } },
-      ],
-    });
-  }
-
-  if (query.search.length > 0) {
-    conditions.push({
-      OR: [
-        { positionTitle: { contains: query.search, mode: "insensitive" } },
-        { location: { contains: query.search, mode: "insensitive" } },
-        {
-          company: {
-            registeredName: { contains: query.search, mode: "insensitive" },
-          },
-        },
-      ],
-    });
-  }
-
-  if (conditions.length > 0) {
-    studentWhere.AND = conditions;
-  }
-
-  const records = await client.posting.findMany({
-    orderBy: { deadline: "asc" },
-    select: postingSelect,
-    where: studentWhere,
-  });
-
-  return Result.all(records.map(toRow));
+  return Result.all(records.map((row) => toRow(postingRecordOf(row))));
 };
 
 const findAllPostings = async (
   client: PostingReader,
-  where: Prisma.PostingWhereInput
+  where: PostingPredicate
 ) => {
-  const records = await client.posting.findMany({
-    orderBy: { deadline: "asc" },
-    select: postingSelect,
-    where,
-  });
+  const records = await client.orm.public.Posting.with(
+    postingSelectFragment(client)
+  )
+    .where(where)
+    .orderBy((x) => x.deadline.asc())
+    .all();
 
-  return Result.all(records.map(toRow));
+  return Result.all(records.map((row) => toRow(postingRecordOf(row))));
 };
 
-const postingWhereFor = (query: PostingsQuery) => {
-  const where: Prisma.PostingWhereInput = { archivedAt: null };
-
-  if (query.role !== "company_representative") {
-    where.NOT = { status: "draft", publishedAt: null };
-  }
-
+const postingWhereFor = (query: PostingsQuery): PostingPredicate => {
   const status =
     query.status ?? (query.role === "student" ? "published" : undefined);
 
-  if (status !== undefined) {
-    where.status = { in: postingStatusesToDatabase(status) };
-  }
+  const statuses =
+    status === undefined ? null : postingStatusesToDatabase(status);
 
-  if (query.search.length > 0 && query.role !== "student") {
-    where.OR = [
-      { positionTitle: { contains: query.search, mode: "insensitive" } },
-      { location: { contains: query.search, mode: "insensitive" } },
-      {
-        company: {
-          registeredName: { contains: query.search, mode: "insensitive" },
-        },
-      },
-    ];
-  }
+  return (x) => {
+    const conditions: Condition<Contract>[] = [x.archivedAt.eq(null)];
 
-  return where;
+    if (query.role !== "company_representative") {
+      conditions.push(not(and(x.status.eq("draft"), x.publishedAt.eq(null))));
+    }
+
+    if (statuses !== null) {
+      conditions.push(x.status.in(statuses));
+    }
+
+    if (query.search.length > 0 && query.role !== "student") {
+      conditions.push(
+        or(
+          x.positionTitle.ilike(`%${query.search}%`),
+          x.location.ilike(`%${query.search}%`),
+          x.company.some((company) =>
+            company.registeredName.ilike(`%${query.search}%`)
+          )
+        )
+      );
+    }
+
+    return and(...conditions);
+  };
 };
 
 const listPostingsWith = async (
@@ -836,85 +925,250 @@ const listPostingsWith = async (
   return await findAllPostings(client, where);
 };
 
-const intakeCompanySelect = {
-  archivedAt: true,
-  evidenceObligations: {
-    select: {
-      corrections: true,
-      expiry: true,
-      extensionStart: true,
-      pending: true,
-      required: true,
-      submitted: true,
-    },
-  },
-  status: true,
-  suspendedAt: true,
-  vacantAt: true,
-} as const satisfies Prisma.CompanySelect;
+const intakeSelectFragment = (db: TransactionClient) =>
+  db.orm.public.Posting.fragment((posting) =>
+    posting
+      .select(
+        "archivedAt",
+        "companyId",
+        "deadline",
+        "id",
+        "positionTitle",
+        "reviewReason",
+        "slug",
+        "status",
+        "takedownStatus"
+      )
+      .include("branches", (branch) =>
+        branch
+          .select(
+            "targetReachedAt",
+            "keptOpenAt",
+            "closedAt",
+            "closeReason",
+            "id",
+            "locationId",
+            "target"
+          )
+          .orderBy((x) => x.id.asc())
+          .include("location", (location) => location.select("address"))
+      )
+  );
 
-const intakeSelect = {
-  archivedAt: true,
-  branches: publicTermsSelect.branches,
-  deadline: true,
-  reviewReason: true,
-  status: true,
-  takedownStatus: true,
-} as const satisfies Prisma.PostingSelect;
+type IntakePostingRow = CollectionRowOf<
+  ReturnType<ReturnType<typeof intakeSelectFragment>>
+>;
 
-const discoveryPostingSelect = {
-  ...publicTermsSelect,
-  ...intakeSelect,
-  allowanceCentavos: true,
-  allowReapply: true,
-  availableSlots: true,
-  company: {
-    select: {
-      ...intakeCompanySelect,
-      address: true,
-      description: true,
-      industry: true,
-      registeredName: true,
-      slug: true,
-      website: true,
-    },
-  },
-  deadline: true,
-  description: true,
-  eligibleAllPrograms: true,
-  expectedStartDate: true,
-  location: true,
-  positionTitle: true,
-  postingPrograms: {
-    select: {
-      program: {
-        select: {
-          abbreviation: true,
-          name: true,
-          ojtStartYear: true,
-          slug: true,
-        },
-      },
-    },
-  },
-  postingSkills: {
-    orderBy: { createdAt: "asc" },
-    select: {
-      skill: { select: { name: true, slug: true } },
-      skillType: true,
-    },
-  },
-  publishedAt: true,
-  qualifications: true,
-  responsibilities: true,
-  schedule: true,
-  slug: true,
-  workArrangement: true,
-} satisfies Prisma.PostingSelect;
+interface IntakePosting {
+  archivedAt: Date | null;
+  branches: ReturnType<typeof branchesWithLocation>;
+  companyId: bigint;
+  deadline: Date;
+  id: bigint;
+  positionTitle: string;
+  reviewReason: string | null;
+  slug: string;
+  status: string;
+  takedownStatus: string | null;
+}
 
-type DiscoveryPostingPayload = Prisma.PostingGetPayload<{
-  select: typeof discoveryPostingSelect;
-}>;
+const intakePostingOf = (row: IntakePostingRow): IntakePosting => {
+  const { deadline, branches, ...rest } = row;
+
+  return {
+    archivedAt: rest.archivedAt,
+    branches: branchesWithLocation(branches),
+    companyId: rest.companyId,
+    deadline: new Date(deadline),
+    id: rest.id,
+    positionTitle: rest.positionTitle,
+    reviewReason: rest.reviewReason,
+    slug: rest.slug,
+    status: rest.status,
+    takedownStatus: rest.takedownStatus,
+  };
+};
+
+const deadlineJobPostingFragment = (db: TransactionClient) =>
+  db.orm.public.Posting.fragment((posting) =>
+    posting
+      .select(
+        "archivedAt",
+        "companyId",
+        "deadline",
+        "id",
+        "positionTitle",
+        "reviewReason",
+        "slug",
+        "status",
+        "takedownStatus"
+      )
+      .include("branches", (branch) =>
+        branch
+          .select(
+            "targetReachedAt",
+            "keptOpenAt",
+            "closedAt",
+            "closeReason",
+            "id",
+            "locationId",
+            "target"
+          )
+          .orderBy((x) => x.id.asc())
+          .include("location", (location) => location.select("address"))
+      )
+      .include("company", (company) =>
+        company
+          .select("archivedAt", "status", "suspendedAt", "vacantAt")
+          .include("evidenceObligations", (obligation) =>
+            obligation.select(
+              "corrections",
+              "expiry",
+              "extensionStart",
+              "pending",
+              "required",
+              "submitted"
+            )
+          )
+      )
+  );
+
+const deadlineJobPostingOf = (
+  row: CollectionRowOf<
+    ReturnType<ReturnType<typeof deadlineJobPostingFragment>>
+  >
+) => {
+  const { deadline, branches, company, ...rest } = row;
+
+  return {
+    ...rest,
+    deadline: new Date(deadline),
+    branches: branchesWithLocation(branches),
+    company: {
+      ...required(company, "company"),
+      evidenceObligations: evidenceObligationsOf(
+        required(company, "company").evidenceObligations
+      ),
+    },
+  };
+};
+
+const discoveryPostingFragment = (db: TransactionClient) =>
+  db.orm.public.Posting.fragment((posting) =>
+    posting
+      .select(
+        "allowanceCategory",
+        "allowanceCentavos",
+        "allowReapply",
+        "archivedAt",
+        "availableSlots",
+        "deadline",
+        "department",
+        "description",
+        "eligibleAllPrograms",
+        "expectedStartDate",
+        "location",
+        "positionTitle",
+        "publishedAt",
+        "qualifications",
+        "responsibilities",
+        "reviewReason",
+        "schedule",
+        "slug",
+        "status",
+        "takedownStatus",
+        "workArrangement"
+      )
+      .include("branches", (branch) =>
+        branch
+          .select(
+            "targetReachedAt",
+            "keptOpenAt",
+            "closedAt",
+            "closeReason",
+            "id",
+            "locationId",
+            "target"
+          )
+          .orderBy((x) => x.id.asc())
+          .include("location", (location) => location.select("address"))
+      )
+      .include("company", (company) =>
+        company
+          .select(
+            "address",
+            "archivedAt",
+            "description",
+            "industry",
+            "registeredName",
+            "slug",
+            "status",
+            "suspendedAt",
+            "vacantAt",
+            "website"
+          )
+          .include("evidenceObligations", (obligation) =>
+            obligation.select(
+              "corrections",
+              "expiry",
+              "extensionStart",
+              "pending",
+              "required",
+              "submitted"
+            )
+          )
+      )
+      .include("postingPrograms", (postingProgram) =>
+        postingProgram.include("program", (program) =>
+          program.select("abbreviation", "name", "ojtStartYear", "slug")
+        )
+      )
+      .include("postingSkills", (postingSkill) =>
+        postingSkill
+          .select("skillType")
+          .orderBy((x) => x.createdAt.asc())
+          .include("skill", (skill) => skill.select("name", "slug"))
+      )
+  );
+
+type DiscoveryPostingPayload = Schema.Schema.Type<
+  typeof discoveryPostingPayloadSchema
+>;
+
+const discoveryPostingOf = (
+  row: CollectionRowOf<ReturnType<ReturnType<typeof discoveryPostingFragment>>>
+): DiscoveryPostingPayload => {
+  const {
+    deadline,
+    expectedStartDate,
+    branches,
+    company,
+    postingPrograms,
+    postingSkills,
+    ...rest
+  } = row;
+
+  return {
+    ...rest,
+    deadline: new Date(deadline),
+    expectedStartDate:
+      expectedStartDate === null ? null : new Date(expectedStartDate),
+    branches: branchesWithLocation(branches),
+    company: {
+      ...required(company, "company"),
+      evidenceObligations: evidenceObligationsOf(
+        required(company, "company").evidenceObligations
+      ),
+    },
+    postingPrograms: postingPrograms.map((postingProgram) => ({
+      program: required(postingProgram.program, "program"),
+    })),
+    postingSkills: postingSkills.map((postingSkill) => ({
+      skill: required(postingSkill.skill, "skill"),
+      skillType: postingSkill.skillType,
+    })),
+  };
+};
 
 const toDiscoveryPostingRecord = (
   recordInput: DiscoveryPostingPayload,
@@ -989,18 +1243,21 @@ const toDiscoveryPostingRecord = (
     }
   );
 
-const publicCompanySelect = {
-  address: true,
-  description: true,
-  industry: true,
-  registeredName: true,
-  slug: true,
-  website: true,
-} as const;
+const publicCompanyFragment = (db: TransactionClient) =>
+  db.orm.public.Company.fragment((company) =>
+    company.select(
+      "address",
+      "description",
+      "industry",
+      "registeredName",
+      "slug",
+      "website"
+    )
+  );
 
-type PublicCompanyPayload = Prisma.CompanyGetPayload<{
-  select: typeof publicCompanySelect;
-}>;
+type PublicCompanyPayload = Schema.Schema.Type<
+  typeof publicCompanyPayloadSchema
+>;
 
 const publicCompanyFromRecord = (record: PublicCompanyPayload) =>
   ({
@@ -1031,17 +1288,14 @@ const emptyDiscoveryProfile: DiscoveryProfile = {
   yearLevel: null,
 };
 
-const enrollmentDiscoverySelect = {
-  program: {
-    select: {
-      abbreviation: true,
-      name: true,
-      ojtStartYear: true,
-      slug: true,
-    },
-  },
-  yearLevel: true,
-} as const;
+const enrollmentDiscoveryFragment = (db: TransactionClient) =>
+  db.orm.public.Enrollment.fragment((enrollment) =>
+    enrollment
+      .select("yearLevel")
+      .include("program", (program) =>
+        program.select("abbreviation", "name", "ojtStartYear", "slug")
+      )
+  );
 
 const readDiscoveryProfileFromDb = async (
   db: DatabaseClient,
@@ -1053,15 +1307,18 @@ const readDiscoveryProfileFromDb = async (
     return Result.succeed(emptyDiscoveryProfile);
   }
 
-  const activeEnrollmentRow = await db.enrollment.findFirst({
-    orderBy: { enrolledAt: "desc" },
-    select: enrollmentDiscoverySelect,
-    where: {
-      status: "enrolled",
-      studentId,
-      term: { status: "active" },
-    },
-  });
+  const activeEnrollmentRow = await db.orm.public.Enrollment.with(
+    enrollmentDiscoveryFragment(db)
+  )
+    .where((x) =>
+      and(
+        x.status.eq("enrolled"),
+        x.studentId.eq(studentId),
+        x.term.some((term) => term.status.eq("active"))
+      )
+    )
+    .orderBy((x) => x.enrolledAt.desc())
+    .first();
 
   const activeEnrollmentResult =
     activeEnrollmentRow === null
@@ -1076,11 +1333,10 @@ const readDiscoveryProfileFromDb = async (
 
   const latestEnrollmentRow =
     activeEnrollmentRow ??
-    (await db.enrollment.findFirst({
-      orderBy: { enrolledAt: "desc" },
-      select: enrollmentDiscoverySelect,
-      where: { studentId },
-    }));
+    (await db.orm.public.Enrollment.with(enrollmentDiscoveryFragment(db))
+      .where({ studentId })
+      .orderBy((x) => x.enrolledAt.desc())
+      .first());
 
   const latestEnrollmentResult =
     latestEnrollmentRow === null
@@ -1100,31 +1356,35 @@ const readDiscoveryProfileFromDb = async (
     applicationRowInputs,
     bookmarkRowInputs,
   ] = await Promise.all([
-    db.studentSkill.findMany({
-      select: { skill: { select: { name: true, slug: true } } },
-      where: { skill: { archivedAt: null }, studentId },
-    }),
-    db.studentProfile.findUnique({
-      select: { preferredLocations: true, resumeFileId: true },
-      where: { userId: studentId },
-    }),
-    db.placement.findFirst({
-      select: { id: true },
-      where: { status: { in: ongoingPlacementStatuses }, studentId },
-    }),
-    db.application.findMany({
-      orderBy: { appliedAt: "desc" },
-      select: {
-        posting: { select: { slug: true } },
-        slug: true,
-        status: true,
-      },
-      where: { studentId },
-    }),
-    db.studentBookmark.findMany({
-      select: { posting: { select: { slug: true } } },
-      where: { studentId },
-    }),
+    db.orm.public.StudentSkill.include("skill", (skill) =>
+      skill.select("name", "slug")
+    )
+      .where((x) =>
+        and(
+          x.skill.some((skill) => skill.archivedAt.eq(null)),
+          x.studentId.eq(studentId)
+        )
+      )
+      .all(),
+    db.orm.public.StudentProfile.select(
+      "preferredLocations",
+      "resumeFileId"
+    ).first({ userId: studentId }),
+    db.orm.public.Placement.select("id")
+      .where((x) =>
+        and(x.status.in(ongoingPlacementStatuses), x.studentId.eq(studentId))
+      )
+      .first(),
+    db.orm.public.Application.select("slug", "status")
+      .include("posting", (posting) => posting.select("slug"))
+      .where({ studentId })
+      .orderBy((x) => x.appliedAt.desc())
+      .all(),
+    db.orm.public.StudentBookmark.include("posting", (posting) =>
+      posting.select("slug")
+    )
+      .where({ studentId })
+      .all(),
   ]);
 
   const decoded = Result.all({
@@ -1187,22 +1447,84 @@ const readDiscoveryProfileFromDb = async (
   } satisfies DiscoveryProfile);
 };
 
-const bookmarkRecordSelect = {
-  posting: {
-    select: {
-      ...intakeSelect,
-      availableSlots: true,
-      company: { select: { ...intakeCompanySelect, registeredName: true } },
-      location: true,
-      positionTitle: true,
-      slug: true,
-    },
-  },
-} satisfies Prisma.StudentBookmarkSelect;
+const bookmarkRecordFragment = (db: TransactionClient) =>
+  db.orm.public.StudentBookmark.fragment((bookmark) =>
+    bookmark.include("posting", (posting) =>
+      posting
+        .select(
+          "allowanceCategory",
+          "availableSlots",
+          "archivedAt",
+          "deadline",
+          "department",
+          "location",
+          "positionTitle",
+          "reviewReason",
+          "slug",
+          "status",
+          "takedownStatus"
+        )
+        .include("branches", (branch) =>
+          branch
+            .select(
+              "targetReachedAt",
+              "keptOpenAt",
+              "closedAt",
+              "closeReason",
+              "id",
+              "locationId",
+              "target"
+            )
+            .orderBy((x) => x.id.asc())
+            .include("location", (location) => location.select("address"))
+        )
+        .include("company", (company) =>
+          company
+            .select(
+              "archivedAt",
+              "registeredName",
+              "status",
+              "suspendedAt",
+              "vacantAt"
+            )
+            .include("evidenceObligations", (obligation) =>
+              obligation.select(
+                "corrections",
+                "expiry",
+                "extensionStart",
+                "pending",
+                "required",
+                "submitted"
+              )
+            )
+        )
+    )
+  );
 
-type BookmarkPayload = Prisma.StudentBookmarkGetPayload<{
-  select: typeof bookmarkRecordSelect;
-}>;
+type BookmarkRecordRow = CollectionRowOf<
+  ReturnType<ReturnType<typeof bookmarkRecordFragment>>
+>;
+
+type BookmarkPayload = Schema.Schema.Type<typeof bookmarkPayloadSchema>;
+
+const bookmarkRecordOf = (row: BookmarkRecordRow): BookmarkPayload => {
+  const posting = required(row.posting, "posting");
+  const { deadline, branches, company, ...rest } = posting;
+
+  return {
+    posting: {
+      ...rest,
+      deadline: new Date(deadline),
+      branches: branchesWithLocation(branches),
+      company: {
+        ...required(company, "company"),
+        evidenceObligations: evidenceObligationsOf(
+          required(company, "company").evidenceObligations
+        ),
+      },
+    },
+  };
+};
 
 const bookmarkAvailability = (
   posting: Parameters<typeof postingIntakeProblem>[0],
@@ -1251,6 +1573,14 @@ const toBookmarkRecord = (recordInput: BookmarkPayload, now: Date) =>
     }
   );
 
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | { readonly [key: string]: JsonValue }
+  | readonly JsonValue[];
+
 const savedSearchKeyOf = (id: bigint) =>
   createHash("sha256").update(`saved-search:${id}`).digest("hex").slice(0, 24);
 
@@ -1277,12 +1607,18 @@ const assertCompanyCanPublishPosting = async (
   db: DatabaseClient,
   companyId: bigint
 ) => {
-  await db.$queryRaw`SELECT id FROM companies WHERE id = ${companyId} FOR SHARE`;
+  await db.orm.public.Company.where({ id: companyId })
+    .forShare()
+    .select("id")
+    .first();
 
-  const company = await db.company.findUnique({
-    select: { archivedAt: true, status: true, suspendedAt: true },
-    where: { id: companyId },
-  });
+  const company = await db.orm.public.Company.select(
+    "archivedAt",
+    "status",
+    "suspendedAt"
+  )
+    .where({ id: companyId })
+    .first();
 
   if (company === null) {
     throw internshipForbiddenError("company_review_missing");
@@ -1316,10 +1652,14 @@ const companyPublicationScope = async (
   db: TransactionClient,
   companyId: string
 ) => {
-  const company = await db.company.findFirst({
-    select: { id: true, institutionId: true, vacantAt: true },
-    where: { archivedAt: null, ...companyWhere(companyId) },
-  });
+  const company = await db.orm.public.Company.select(
+    "id",
+    "institutionId",
+    "vacantAt"
+  )
+    .where({ archivedAt: null })
+    .where(companyWhere(companyId))
+    .first();
 
   if (!company) {
     throw internshipNotFoundError("posting_not_found");
@@ -1335,10 +1675,9 @@ const registeredBranches = async (
 ) => {
   const ids = branches.map((branch) => actorBigIntId(branch.locationId));
 
-  const locations = await db.companyBranch.findMany({
-    select: { address: true, id: true },
-    where: { companyId, id: { in: ids } },
-  });
+  const locations = await db.orm.public.CompanyBranch.select("address", "id")
+    .where((x) => and(x.companyId.eq(companyId), x.id.in(ids)))
+    .all();
 
   if (
     locations.length !== ids.length ||
@@ -1366,10 +1705,15 @@ const activePrograms = async (
   institutionId: bigint,
   programIds: readonly string[]
 ) => {
-  const programs = await db.program.findMany({
-    select: { id: true },
-    where: { archivedAt: null, institutionId, slug: { in: [...programIds] } },
-  });
+  const programs = await db.orm.public.Program.select("id")
+    .where((x) =>
+      and(
+        x.archivedAt.eq(null),
+        x.institutionId.eq(institutionId),
+        x.slug.in([...programIds])
+      )
+    )
+    .all();
 
   if (programs.length !== new Set(programIds).size) {
     throw internshipValidationError("choose_company_programs");
@@ -1382,16 +1726,17 @@ const activePostingSkills = async (
   db: DatabaseClient,
   selected: NonNullable<PublicationDraft["skills"]>
 ) => {
-  const skills = await db.skill.findMany({
-    select: { id: true, slug: true },
-    where: { archivedAt: null, slug: { in: selected.map(({ slug }) => slug) } },
-  });
+  const skills = await db.orm.public.Skill.select("id", "slug")
+    .where((x) =>
+      and(x.archivedAt.eq(null), x.slug.in(selected.map(({ slug }) => slug)))
+    )
+    .all();
 
   if (skills.length !== selected.length) {
     throw internshipValidationError("choose_distinct_posting_skills");
   }
 
-  const ids = new Map(skills.map(({ id, slug }) => [slug, id]));
+  const ids = new Map<string, bigint>(skills.map(({ id, slug }) => [slug, id]));
 
   return selected.flatMap(({ slug, type }) => {
     const skillId = ids.get(slug);
@@ -1468,10 +1813,11 @@ const validatePublication = async (
   const company = await companyPublicationScope(db, posting.company.slug);
 
   if (posting.eligibleAllPrograms) {
-    const program = await db.program.findFirst({
-      select: { id: true },
-      where: { archivedAt: null, institutionId: company.institutionId },
-    });
+    const program = await db.orm.public.Program.select("id")
+      .where((x) =>
+        and(x.archivedAt.eq(null), x.institutionId.eq(company.institutionId))
+      )
+      .first();
 
     if (!program) {
       throw internshipValidationError("choose_company_programs");
@@ -1504,10 +1850,6 @@ const deadlineNoticeTitle = {
 
 const deadlineJobKey = (id: bigint, deadline: Date, kind: string) =>
   `posting-deadline:${id}:${postingDateOf(deadline)}:${kind}`;
-
-type IntakePosting = Prisma.PostingGetPayload<{
-  select: typeof intakeSelect;
-}> & { id: bigint; slug: string };
 
 const targetPrefix = (id: bigint) => `posting-target:${id}:`;
 
@@ -1549,20 +1891,25 @@ const scheduleTargets = async (
     );
   });
 
-  await db.job.deleteMany({
-    where: {
-      jobType: "posting_deadline",
-      subjectId: posting.id,
-      status: "pending",
-      idempotencyKey: {
-        startsWith: "posting-target:",
-        notIn: jobs.map((job) => job.idempotencyKey),
-      },
-    },
-  });
+  await db.orm.public.Job.where((x) =>
+    and(
+      x.jobType.eq("posting_deadline"),
+      x.subjectId.eq(posting.id),
+      x.status.eq("pending"),
+      x.idempotencyKey.like("posting-target:%")
+    )
+  )
+    .with(
+      (q) =>
+        jobs.length > 0 &&
+        q.where((x) =>
+          x.idempotencyKey.notIn(jobs.map((job) => job.idempotencyKey))
+        )
+    )
+    .deleteAndCount();
 
   if (jobs.length) {
-    await db.job.createMany({ data: jobs, skipDuplicates: true });
+    await db.orm.public.Job.createAll(jobs, { onConflict: "skip" });
   }
 };
 
@@ -1610,28 +1957,28 @@ const scheduleDeadlineJobs = async (
   posting: IntakePosting,
   now: Date
 ) => {
-  await db.job.deleteMany({
-    where: {
-      jobType: "posting_deadline",
-      subjectId: posting.id,
-      idempotencyKey: { startsWith: "posting-deadline:" },
-      status: "pending",
-    },
-  });
+  await db.orm.public.Job.where((x) =>
+    and(
+      x.jobType.eq("posting_deadline"),
+      x.subjectId.eq(posting.id),
+      x.idempotencyKey.like("posting-deadline:%"),
+      x.status.eq("pending")
+    )
+  ).deleteAndCount();
   await scheduleTargets(db, posting, now);
-  await db.job.createMany({
-    data: deadlineEvents(posting.deadline)
+  await db.orm.public.Job.createAll(
+    deadlineEvents(posting.deadline)
       .filter(({ at, kind }) => at >= now || kind === "close")
       .map(({ at, kind }) => ({
         idempotencyKey: deadlineJobKey(posting.id, posting.deadline, kind),
-        jobType: "posting_deadline",
+        jobType: "posting_deadline" as const,
         nextAttemptAt: at,
         subjectId: posting.id,
         subjectSlug: posting.slug,
         subjectType: "posting",
       })),
-    skipDuplicates: true,
-  });
+    { onConflict: "skip" }
+  );
 };
 
 const resumeIntake = async (
@@ -1647,33 +1994,32 @@ const resumeIntake = async (
   }
 
   if (reached.length) {
-    await db.postingBranch.updateMany({
-      where: { id: { in: reached.map((branch) => branch.id) } },
-      data: { keptOpenAt: input.now },
-    });
+    await db.orm.public.PostingBranch.where((x) =>
+      x.id.in(reached.map((branch) => branch.id))
+    ).updateAndCount({ keptOpenAt: input.now });
   }
 
   if (input.keepOpen) {
-    const updated = await db.posting.findUniqueOrThrow({
-      select: postingSelect,
-      where: { id: record.id },
-    });
+    const row = await db.orm.public.Posting.with(
+      postingSelectFragment(db)
+    ).firstOrThrow({ id: record.id });
+
+    const updated = postingRecordOf(row);
 
     await scheduleTargets(db, updated, input.now);
 
     return updated;
   }
 
-  await db.postingBranch.updateMany({
-    data: { closedAt: null, closeReason: null },
-    where: { id: { in: selected.map((branch) => branch.id) } },
-  });
+  await db.orm.public.PostingBranch.where((x) =>
+    x.id.in(selected.map((branch) => branch.id))
+  ).updateAndCount({ closedAt: null, closeReason: null });
 
-  const updated = await db.posting.update({
-    data: { closedAt: null, reviewReason: null, status: "published" },
-    select: postingSelect,
-    where: { id: record.id },
-  });
+  const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+    .where({ id: record.id })
+    .updateFirst({ closedAt: null, reviewReason: null, status: "published" });
+
+  const updated = postingRecordOf(required(row, "posting"));
 
   await scheduleDeadlineJobs(db, updated, input.now);
 
@@ -1686,18 +2032,17 @@ const closeAtDeadline = async (
   cutoff: Date
 ) => {
   if (posting.branches.length === 0) {
-    await db.posting.update({
-      data: { closedAt: cutoff, status: "closed" },
-      where: { id: posting.id },
+    await db.orm.public.Posting.where({ id: posting.id }).updateFirst({
+      closedAt: cutoff,
+      status: "closed",
     });
 
     return;
   }
 
-  await db.postingBranch.updateMany({
-    data: { closedAt: cutoff },
-    where: { postingId: posting.id, closedAt: null },
-  });
+  await db.orm.public.PostingBranch.where((x) =>
+    and(x.postingId.eq(posting.id), x.closedAt.eq(null))
+  ).updateAndCount({ closedAt: cutoff });
 };
 
 const processTargetJob = async (
@@ -1731,9 +2076,8 @@ const processTargetJob = async (
       return null;
     }
 
-    await db.postingBranch.update({
-      where: { id: branch.id },
-      data: { closedAt: cutoff },
+    await db.orm.public.PostingBranch.where({ id: branch.id }).updateFirst({
+      closedAt: cutoff,
     });
   } else if (
     input.now >= cutoff ||
@@ -1751,7 +2095,7 @@ const processTargetJob = async (
         ? await activeDeadlineRecipients(db, posting.companyId)
         : [],
     postingId: posting.slug,
-    title: `${label} for ${posting.positionTitle} at ${branch.location.address}`,
+    title: `${label} for ${posting.positionTitle} at ${required(branch.location, "location").address}`,
     message: closing
       ? "Existing applications, interviews and offers continue."
       : `Applications remain open through ${cutoff.toISOString().slice(0, 10)} Philippine time.`,
@@ -1778,47 +2122,44 @@ const processDeadlineJobRecord = async (
   db: TransactionClient,
   input: PostingDeadlineJob & { now: Date }
 ) => {
-  const reference = await db.posting.findUnique({
-    select: { companyId: true },
-    where: { id: input.postingId },
-  });
+  const reference = await db.orm.public.Posting.select("companyId")
+    .where({ id: input.postingId })
+    .first();
 
   if (reference === null) {
     return null;
   }
 
-  await db.$queryRaw`SELECT id FROM companies WHERE id = ${reference.companyId} FOR SHARE`;
+  await db.orm.public.Company.where({ id: reference.companyId })
+    .forShare()
+    .select("id")
+    .first();
   await lockPostingById(db, input.postingId);
 
-  const job = await db.job.findFirst({
-    select: { idempotencyKey: true },
-    where: {
-      id: input.id,
-      jobType: "posting_deadline",
-      status: "pending",
-      nextAttemptAt: { lte: input.now },
-    },
-  });
+  const job = await db.orm.public.Job.select("idempotencyKey")
+    .where((x) =>
+      and(
+        x.id.eq(input.id),
+        x.jobType.eq("posting_deadline"),
+        x.status.eq("pending"),
+        x.nextAttemptAt.lte(input.now)
+      )
+    )
+    .first();
 
   if (job === null) {
     return null;
   }
 
-  const posting = await db.posting.findUniqueOrThrow({
-    select: {
-      ...intakeSelect,
-      company: { select: intakeCompanySelect },
-      companyId: true,
-      id: true,
-      positionTitle: true,
-      slug: true,
-    },
-    where: { id: input.postingId },
-  });
+  const row = await db.orm.public.Posting.with(
+    deadlineJobPostingFragment(db)
+  ).firstOrThrow({ id: input.postingId });
 
-  await db.job.update({
-    data: { completedAt: input.now, status: "completed" },
-    where: { id: input.id },
+  const posting = deadlineJobPostingOf(row);
+
+  await db.orm.public.Job.where({ id: input.id }).updateFirst({
+    completedAt: input.now,
+    status: "completed",
   });
 
   const key = job.idempotencyKey ?? "";
@@ -1908,15 +2249,21 @@ const activeDeadlineRecipients = async (
   db: TransactionClient,
   companyId: bigint
 ) => {
-  const rows = await db.companyRepresentative.findMany({
-    select: { user: { select: { id: true, email: true } } },
-    where: {
-      companyId,
-      status: "active",
-      isAuthorizedRepresentative: true,
-      user: { status: "active", role: "company_representative" },
-    },
-  });
+  const rows = await db.orm.public.CompanyRepresentative.include(
+    "user",
+    (user) => user.select("email", "id")
+  )
+    .where((x) =>
+      and(
+        x.companyId.eq(companyId),
+        x.status.eq("active"),
+        x.isAuthorizedRepresentative.eq(true),
+        x.user.some((user) =>
+          and(user.status.eq("active"), user.role.eq("company_representative"))
+        )
+      )
+    )
+    .all();
 
   return rows.flatMap(({ user }) =>
     user === null ? [] : [{ email: user.email, userId: String(user.id) }]
@@ -1959,11 +2306,11 @@ const savePublishedCorrection = async (
     await closeAtDeadline(db, current, postingDeadlineCutoff(current.deadline));
   }
 
-  const updated = await db.posting.update({
-    data: { deadline: toDate(deadline), description },
-    select: postingSelect,
-    where: { id: current.id },
-  });
+  const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+    .where({ id: current.id })
+    .updateFirst({ deadline: dateValue(deadline), description });
+
+  const updated = postingRecordOf(required(row, "posting"));
 
   const changes: Record<string, { from: string; to: string }> = {};
 
@@ -2042,15 +2389,20 @@ const resolveApplicationRequirements = async (
     return [] satisfies PostingApplicationRequirement[];
   }
 
-  const rows = await db.requirement.findMany({
-    orderBy: { name: "asc" },
-    select: { instructions: true, name: true, slug: true },
-    where: {
-      isCurrent: true,
-      stage: "pre_deployment",
-      status: "active",
-    },
-  });
+  const rows = await db.orm.public.Requirement.select(
+    "instructions",
+    "name",
+    "slug"
+  )
+    .where((x) =>
+      and(
+        x.isCurrent.eq(true),
+        x.stage.eq("pre_deployment"),
+        x.status.eq("active")
+      )
+    )
+    .orderBy((x) => x.name.asc())
+    .all();
 
   const byKey = new Map(
     rows.map((row) => [normalizeRequirementKey(row.slug), row] as const)
@@ -2090,12 +2442,12 @@ const draftWriteFields = (
   ),
   availableSlots: branches.reduce((sum, branch) => sum + branch.target, 0),
   branchBased: true,
-  deadline: toDate(draft.deadline || draftDate),
+  deadline: dateValue(draft.deadline || draftDate),
   department: trimmedOrNull(draft.department),
   description: draft.description,
   eligibleAllPrograms: draft.eligibleAllPrograms,
   expectedStartDate:
-    draft.expectedStart === "" ? null : toDate(draft.expectedStart),
+    draft.expectedStart === "" ? null : dateValue(draft.expectedStart),
   location: branches
     .map(({ address }) => address)
     .join(", ")
@@ -2153,41 +2505,38 @@ const saveDraftRecord = async (
     target,
   }));
 
-  const posting = current
-    ? await db.posting.update({
-        data: {
+  if (current) {
+    await db.orm.public.PostingBranch.where({
+      postingId: current.id,
+    }).deleteAndCount();
+    await db.orm.public.PostingProgram.where({
+      postingId: current.id,
+    }).deleteAndCount();
+    await db.orm.public.PostingSkill.where({
+      postingId: current.id,
+    }).deleteAndCount();
+  }
+
+  const row = current
+    ? await db.orm.public.Posting.with(postingSelectFragment(db))
+        .where({ id: current.id })
+        .updateFirst({
           ...data,
-          branches: {
-            deleteMany: {},
-            createMany: {
-              data: branchRows,
-            },
-          },
-          postingPrograms: {
-            deleteMany: {},
-            createMany: { data: programs },
-          },
-          postingSkills: { deleteMany: {}, createMany: { data: skills } },
-        },
-        select: postingSelect,
-        where: { id: current.id },
-      })
-    : await db.posting.create({
-        data: {
-          ...data,
-          branches: {
-            createMany: {
-              data: branchRows,
-            },
-          },
-          companyId: company.id,
-          createdById: actorBigIntId(input.actorId),
-          postingPrograms: { createMany: { data: programs } },
-          postingSkills: { createMany: { data: skills } },
-          slug: postingSlug(draft.title || "draft"),
-        },
-        select: postingSelect,
+          branches: (branch) => branch.create(branchRows),
+          postingPrograms: (program) => program.create(programs),
+          postingSkills: (skill) => skill.create(skills),
+        })
+    : await db.orm.public.Posting.with(postingSelectFragment(db)).create({
+        ...data,
+        branches: (branch) => branch.create(branchRows),
+        companyId: company.id,
+        createdById: actorBigIntId(input.actorId),
+        postingPrograms: (program) => program.create(programs),
+        postingSkills: (skill) => skill.create(skills),
+        slug: postingSlug(draft.title || "draft"),
       });
+
+  const posting = postingRecordOf(required(row, "posting"));
 
   return publicationOutcome(
     posting,
@@ -2242,16 +2591,16 @@ const saveScheduleRecord = async (
     }));
   }
 
-  const posting = await db.posting.update({
-    data: {
+  const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+    .where({ id: current.id })
+    .updateFirst((posting, { fns }) => ({
       publicationAt: input.at,
       publicationById: input.at ? actorBigIntId(input.actorId) : null,
       publicationFailure: input.failure ?? null,
-      recordVersion: { increment: 1 },
-    },
-    select: postingSelect,
-    where: { id: current.id },
-  });
+      recordVersion: fns.raw`${posting.recordVersion} + 1`.returns("pg/int4@1"),
+    }));
+
+  const posting = postingRecordOf(required(row, "posting"));
 
   const failed = input.failure !== undefined;
 
@@ -2308,8 +2657,9 @@ const publishPostingRecord = async (
 
   await assertCompanyCanPublishPosting(db, current.companyId);
 
-  const updated = await db.posting.update({
-    data: {
+  const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+    .where({ id: current.id })
+    .updateFirst({
       publicationAt: null,
       publicationById: null,
       publicationFailure: null,
@@ -2320,10 +2670,9 @@ const publishPostingRecord = async (
         current.takedownStatus === "approved"
           ? "cleared"
           : current.takedownStatus,
-    },
-    select: postingSelect,
-    where: { id: current.id },
-  });
+    });
+
+  const updated = postingRecordOf(required(row, "posting"));
 
   await scheduleDeadlineJobs(db, updated, input.now);
 
@@ -2351,30 +2700,33 @@ const publicationMethods = (db: DatabaseClient) =>
         const company = await companyPublicationScope(db, companyId);
 
         const [locations, programs, skills, requirements] = await Promise.all([
-          db.companyBranch.findMany({
-            orderBy: { address: "asc" },
-            select: { address: true, id: true },
-            where: { companyId: company.id },
-          }),
-          db.program.findMany({
-            orderBy: { abbreviation: "asc" },
-            select: { abbreviation: true, name: true, slug: true },
-            where: { archivedAt: null, institutionId: company.institutionId },
-          }),
-          db.skill.findMany({
-            orderBy: { name: "asc" },
-            select: { name: true, slug: true },
-            where: { archivedAt: null },
-          }),
-          db.requirement.findMany({
-            orderBy: { name: "asc" },
-            select: { instructions: true, name: true, slug: true },
-            where: {
-              isCurrent: true,
-              stage: "pre_deployment",
-              status: "active",
-            },
-          }),
+          db.orm.public.CompanyBranch.select("address", "id")
+            .where({ companyId: company.id })
+            .orderBy((x) => x.address.asc())
+            .all(),
+          db.orm.public.Program.select("abbreviation", "name", "slug")
+            .where((x) =>
+              and(
+                x.archivedAt.eq(null),
+                x.institutionId.eq(company.institutionId)
+              )
+            )
+            .orderBy((x) => x.abbreviation.asc())
+            .all(),
+          db.orm.public.Skill.select("name", "slug")
+            .where({ archivedAt: null })
+            .orderBy((x) => x.name.asc())
+            .all(),
+          db.orm.public.Requirement.select("instructions", "name", "slug")
+            .where((x) =>
+              and(
+                x.isCurrent.eq(true),
+                x.stage.eq("pre_deployment"),
+                x.status.eq("active")
+              )
+            )
+            .orderBy((x) => x.name.asc())
+            .all(),
         ]);
 
         return Result.succeed({
@@ -2444,55 +2796,56 @@ const publicationMethods = (db: DatabaseClient) =>
         const current = existing.success;
         assertPostingNotVacant(current.company.vacantAt);
 
-        const programs = await db.postingProgram.findMany({
-          select: { programId: true },
-          where: { postingId: current.id },
-        });
+        const programs = await db.orm.public.PostingProgram.select("programId")
+          .where({ postingId: current.id })
+          .all();
 
-        const skills = await db.postingSkill.findMany({
-          select: { skillId: true, skillType: true },
-          where: { postingId: current.id },
-        });
+        const skills = await db.orm.public.PostingSkill.select(
+          "skillId",
+          "skillType"
+        )
+          .where({ postingId: current.id })
+          .all();
 
-        const posting = await db.posting.create({
-          data: {
-            allowanceCategory: current.allowanceCategory,
-            allowReapply: current.allowReapply,
-            applicationRequirements: current.applicationRequirements ?? [],
-            availableSlots: current.branches.reduce(
-              (sum, branch) => sum + branch.target,
-              0
+        const row = await db.orm.public.Posting.with(
+          postingSelectFragment(db)
+        ).create({
+          allowanceCategory: current.allowanceCategory,
+          allowReapply: current.allowReapply,
+          applicationRequirements: current.applicationRequirements ?? [],
+          availableSlots: current.branches.reduce(
+            (sum, branch) => sum + branch.target,
+            0
+          ),
+          branchBased: true,
+          branches: (branch) =>
+            branch.create(
+              current.branches.map(({ locationId, target }) => ({
+                locationId,
+                target,
+              }))
             ),
-            branchBased: true,
-            branches: {
-              createMany: {
-                data: current.branches.map(({ locationId, target }) => ({
-                  locationId,
-                  target,
-                })),
-              },
-            },
-            companyId: current.companyId,
-            createdById: actorBigIntId(input.actorId),
-            deadline: toDate(draftDate),
-            department: current.department,
-            description: current.description,
-            eligibleAllPrograms: current.eligibleAllPrograms,
-            location: current.branches
-              .map(({ location }) => location.address)
-              .join(", ")
-              .slice(0, 200),
-            positionTitle: current.positionTitle,
-            postingPrograms: { createMany: { data: programs } },
-            postingSkills: { createMany: { data: skills } },
-            qualifications: current.qualifications,
-            responsibilities: current.responsibilities,
-            slug: postingSlug(current.positionTitle || "draft"),
-            status: "draft",
-            workArrangement: "onsite",
-          },
-          select: postingSelect,
+          companyId: current.companyId,
+          createdById: actorBigIntId(input.actorId),
+          deadline: dateValue(draftDate),
+          department: current.department,
+          description: current.description,
+          eligibleAllPrograms: current.eligibleAllPrograms,
+          location: current.branches
+            .map(({ location }) => location.address)
+            .join(", ")
+            .slice(0, 200),
+          positionTitle: current.positionTitle,
+          postingPrograms: (program) => program.create(programs),
+          postingSkills: (skill) => skill.create(skills),
+          qualifications: current.qualifications,
+          responsibilities: current.responsibilities,
+          slug: postingSlug(current.positionTitle || "draft"),
+          status: "draft",
+          workArrangement: "onsite",
         });
+
+        const posting = postingRecordOf(row);
 
         return publicationOutcome(
           posting,
@@ -2517,33 +2870,33 @@ const publicationMethods = (db: DatabaseClient) =>
           throw internshipConflictError("cancel_scheduled_publication_first");
         }
 
-        const dependencies = await db.posting.findUnique({
-          select: {
-            _count: {
-              select: {
-                applications: true,
-                placements: true,
-                studentBookmarks: true,
-              },
-            },
-          },
-          where: { id: current.id },
-        });
+        const dependencies = await db.orm.public.Posting.select("id")
+          .include("applications", (application) => application.count())
+          .include("placements", (placement) => placement.count())
+          .include("studentBookmarks", (bookmark) => bookmark.count())
+          .where({ id: current.id })
+          .first();
 
         if (
           current.status !== "draft" ||
           current.publishedAt ||
           current.takedownStatus ||
           !dependencies ||
-          Object.values(dependencies._count).some((count) => count > 0)
+          Object.values({
+            applications: dependencies.applications,
+            placements: dependencies.placements,
+            studentBookmarks: dependencies.studentBookmarks,
+          }).some((count) => count > 0)
         ) {
           throw internshipConflictError(
             "only_independent_drafts_can_be_deleted"
           );
         }
 
-        await db.postingBranch.deleteMany({ where: { postingId: current.id } });
-        await db.posting.delete({ where: { id: current.id } });
+        await db.orm.public.PostingBranch.where({
+          postingId: current.id,
+        }).deleteAndCount();
+        await db.orm.public.Posting.where({ id: current.id }).deleteFirst();
 
         return publicationOutcome(
           current,
@@ -2565,22 +2918,23 @@ const publicationMethods = (db: DatabaseClient) =>
 
     listDuePublications: (now) =>
       dbResultCall("could_not_read_the_postings", async () => {
-        const rows = await db.posting.findMany({
-          orderBy: [{ publicationAt: "asc" }, { id: "asc" }],
-          select: {
-            company: { select: { slug: true } },
-            publicationAt: true,
-            publicationById: true,
-            recordVersion: true,
-            slug: true,
-          },
-          take: 100,
-          where: {
-            archivedAt: null,
-            publicationAt: { lte: now },
-            status: "draft",
-          },
-        });
+        const rows = await db.orm.public.Posting.select(
+          "publicationAt",
+          "publicationById",
+          "recordVersion",
+          "slug"
+        )
+          .include("company", (company) => company.select("slug"))
+          .where((x) =>
+            and(
+              x.archivedAt.eq(null),
+              x.publicationAt.lte(now),
+              x.status.eq("draft")
+            )
+          )
+          .orderBy([(x) => x.publicationAt.asc(), (x) => x.id.asc()])
+          .limit(100)
+          .all();
 
         return Result.succeed(
           rows.flatMap((row) =>
@@ -2588,7 +2942,7 @@ const publicationMethods = (db: DatabaseClient) =>
               ? [
                   {
                     at: row.publicationAt,
-                    companyId: row.company.slug,
+                    companyId: required(row.company, "company").slug,
                     postingId: row.slug,
                     recordVersion: row.recordVersion,
                     userId: String(row.publicationById),
@@ -2621,39 +2975,38 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     ...publicationMethods(db),
     recordTarget: (input) =>
       dbResultCall("could_not_save_the_posting", async () => {
-        const changed = await db.postingBranch.updateMany({
-          where: {
-            id: input.branchId,
-            postingId: input.postingId,
-            targetReachedAt: null,
-            target: { lte: input.count },
-          },
-          data: { targetReachedAt: input.confirmedAt },
-        });
+        const changed = await db.orm.public.PostingBranch.where((x) =>
+          and(
+            x.id.eq(input.branchId),
+            x.postingId.eq(input.postingId),
+            x.targetReachedAt.eq(null),
+            x.target.lte(input.count)
+          )
+        ).updateAndCount({ targetReachedAt: input.confirmedAt });
 
-        if (changed.count) {
-          const posting = await db.posting.findUniqueOrThrow({
-            where: { id: input.postingId },
-            select: { ...intakeSelect, id: true, slug: true },
-          });
+        if (changed > 0) {
+          const row = await db.orm.public.Posting.with(
+            intakeSelectFragment(db)
+          ).firstOrThrow({ id: input.postingId });
 
-          await scheduleTargets(db, posting, input.confirmedAt);
+          await scheduleTargets(db, intakePostingOf(row), input.confirmedAt);
         }
 
         return Result.succeed(undefined);
       }),
     listDueDeadlineJobs: (now) =>
       dbResultCall("could_not_read_the_internship_postings", async () => {
-        const rows = await db.job.findMany({
-          select: { id: true, subjectId: true },
-          where: {
-            jobType: "posting_deadline",
-            status: "pending",
-            nextAttemptAt: { lte: now },
-          },
-          orderBy: [{ nextAttemptAt: "asc" }, { id: "asc" }],
-          take: 100,
-        });
+        const rows = await db.orm.public.Job.select("id", "subjectId")
+          .where((x) =>
+            and(
+              x.jobType.eq("posting_deadline"),
+              x.status.eq("pending"),
+              x.nextAttemptAt.lte(now)
+            )
+          )
+          .orderBy([(x) => x.nextAttemptAt.asc(), (x) => x.id.asc()])
+          .limit(100)
+          .all();
 
         return Result.succeed(
           rows.map(({ id, subjectId }) => ({ id, postingId: subjectId }))
@@ -2672,10 +3025,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
       postingId: string;
     }) =>
       dbResultCall("could_not_take_down_the_posting", async () => {
-        const found = await db.posting.findFirst({
-          select: { id: true },
-          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
-        });
+        const found = await db.orm.public.Posting.select("id")
+          .where({ archivedAt: null })
+          .where(slugOrIdWhere(input.postingId))
+          .first();
 
         if (found === null) {
           throw internshipNotFoundError("posting_not_found");
@@ -2704,8 +3057,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           );
         }
 
-        const updated = await db.posting.update({
-          data: {
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ id: current.id })
+          .updateFirst({
             closedAt: null,
             reviewReason: null,
             status: "inactive",
@@ -2718,10 +3072,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
             takedownReviewedById: null,
             takedownStatus: "taken_down",
             takenDownById: actorBigIntId(input.actorId),
-          },
-          select: postingSelect,
-          where: { id: current.id },
-        });
+          });
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         const representativeRecipients = await representativeRecipientsFor(
           db,
@@ -2763,10 +3116,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
       postingId: string;
     }) =>
       dbResultCall("could_not_request_posting_republish", async () => {
-        const found = await db.posting.findFirst({
-          select: { id: true },
-          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
-        });
+        const found = await db.orm.public.Posting.select("id")
+          .where({ archivedAt: null })
+          .where(slugOrIdWhere(input.postingId))
+          .first();
 
         if (found === null) {
           throw internshipNotFoundError("posting_not_found");
@@ -2786,14 +3139,14 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         assertPostingNotVacant(current.company.vacantAt);
         assertRepublishReviewRequestable(current.takedownStatus);
 
-        const updated = await db.posting.update({
-          data: {
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ id: current.id })
+          .updateFirst({
             takedownRequestedAt: input.now,
             takedownStatus: "pending_review",
-          },
-          select: postingSelect,
-          where: { id: current.id },
-        });
+          });
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         const auditEvents: AuditInput[] = [
           {
@@ -2821,10 +3174,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
       postingId: string;
     }) =>
       dbResultCall("could_not_review_posting_republish", async () => {
-        const found = await db.posting.findFirst({
-          select: { id: true },
-          where: { archivedAt: null, ...slugOrIdWhere(input.postingId) },
-        });
+        const found = await db.orm.public.Posting.select("id")
+          .where({ archivedAt: null })
+          .where(slugOrIdWhere(input.postingId))
+          .first();
 
         if (found === null) {
           throw internshipNotFoundError("posting_not_found");
@@ -2848,8 +3201,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
         const reviewedById = actorBigIntId(input.actorId);
 
-        const updated = await db.posting.update({
-          data:
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ id: current.id })
+          .updateFirst(
             input.decision === "approve"
               ? {
                   closedAt: null,
@@ -2865,10 +3219,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
                   takedownReviewedAt: input.now,
                   takedownReviewedById: reviewedById,
                   takedownStatus: "returned",
-                },
-          select: postingSelect,
-          where: { id: current.id },
-        });
+                }
+          );
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         const representativeRecipients = await representativeRecipientsFor(
           db,
@@ -2926,29 +3280,24 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipConflictError("only_a_published_posting_closes");
         }
 
-        await db.postingBranch.updateMany({
-          data: { closedAt: input.now, closeReason: input.reason },
-          where: {
-            id: { in: selected.map((branch) => branch.id) },
-            closedAt: null,
-          },
-        });
+        await db.orm.public.PostingBranch.where((x) =>
+          and(x.id.in(selected.map((branch) => branch.id)), x.closedAt.eq(null))
+        ).updateAndCount({ closedAt: input.now, closeReason: input.reason });
 
-        const updated =
+        const row =
           input.branchId === undefined
-            ? await db.posting.update({
-                data: {
+            ? await db.orm.public.Posting.with(postingSelectFragment(db))
+                .where({ id: record.id })
+                .updateFirst({
                   closedAt: input.now,
                   reviewReason: input.reason,
                   status: "closed",
-                },
-                select: postingSelect,
-                where: { id: record.id },
-              })
-            : await db.posting.findUniqueOrThrow({
-                select: postingSelect,
-                where: { id: record.id },
-              });
+                })
+            : await db.orm.public.Posting.with(
+                postingSelectFragment(db)
+              ).firstOrThrow({ id: record.id });
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         await scheduleTargets(db, updated, input.now);
 
@@ -2977,30 +3326,37 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipConflictError("posting_not_closed");
         }
 
-        const unresolved = await db.application.count({
-          where: {
-            postingId: record.id,
-            status: {
-              notIn: ["rejected", "withdrawn", "offer_accepted", "closed"],
-            },
-          },
-        });
+        const unresolved = (
+          await db.orm.public.Application.where((x) =>
+            and(
+              x.postingId.eq(record.id),
+              x.status.notIn([
+                "rejected",
+                "withdrawn",
+                "offer_accepted",
+                "closed",
+              ])
+            )
+          ).aggregate((a) => ({ total: a.count() }))
+        ).total;
 
         if (unresolved > 0) {
           throw internshipConflictError("posting_has_unresolved_applications");
         }
 
-        const updated = await db.posting.update({
-          data: {
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ id: record.id })
+          .updateFirst((posting, { fns }) => ({
             archiveReason: input.reason,
             archivedAt: input.now,
             archivedById: actorBigIntId(input.actorId),
-            recordVersion: { increment: 1 },
+            recordVersion: fns.raw`${posting.recordVersion} + 1`.returns(
+              "pg/int4@1"
+            ),
             status: "archived",
-          },
-          select: postingSelect,
-          where: { id: record.id },
-        });
+          }));
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         return publicationOutcome(updated, {
           ...publicationAudit(input, "posting.archive", record.slug, {
@@ -3033,18 +3389,19 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
         const programId = decodedProgramId.success;
         const createdById = actorBigIntId(input.actorId);
 
-        const created = await db.posting.create({
-          data: {
-            ...writeFields(input),
-            companyId: company.id,
-            createdById,
-            eligibleAllPrograms: false,
-            postingPrograms: { create: { programId } },
-            slug: postingSlug(input.input.title),
-            status: "draft",
-          },
-          select: postingSelect,
+        const row = await db.orm.public.Posting.with(
+          postingSelectFragment(db)
+        ).create({
+          ...writeFields(input),
+          companyId: company.id,
+          createdById,
+          eligibleAllPrograms: false,
+          postingPrograms: (program) => program.create({ programId }),
+          slug: postingSlug(input.input.title),
+          status: "draft",
         });
+
+        const created = postingRecordOf(row);
 
         const auditEvents: AuditInput[] = [
           {
@@ -3073,17 +3430,20 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           catch: (cause) =>
             asInternshipError(cause, "could_not_read_the_posting"),
           try: async () =>
-            await db.posting.findFirst({
-              select: postingSelect,
-              where: { archivedAt: null, ...slugOrIdWhere(id) },
-            }),
+            await db.orm.public.Posting.with(postingSelectFragment(db))
+              .where({ archivedAt: null })
+              .where(slugOrIdWhere(id))
+              .first(),
         }),
-        (record) =>
-          record === null
+        (row) =>
+          row === null
             ? Effect.succeed(null)
             : Effect.map(
-                decodeRowEffect(postingRecordSchema, record, (cause) =>
-                  asInternshipError(cause, "could_not_read_the_posting")
+                decodeRowEffect(
+                  postingRecordSchema,
+                  postingRecordOf(row),
+                  (cause) =>
+                    asInternshipError(cause, "could_not_read_the_posting")
                 ),
                 detailFromRecord
               )
@@ -3091,22 +3451,27 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
     getPostingFacts: (id: string) =>
       dbResultCall("could_not_read_the_posting", async () => {
-        const record = await db.posting.findFirst({
-          select: postingSelect,
-          where: { archivedAt: null, ...slugOrIdWhere(id) },
-        });
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ archivedAt: null })
+          .where(slugOrIdWhere(id))
+          .first();
 
-        return record === null ? Result.succeed(null) : factsOf(record);
+        return row === null
+          ? Result.succeed(null)
+          : factsOf(postingRecordOf(row));
       }),
 
     listProgramOptions: dbResultCall(
       "could_not_read_the_programs",
       async () => {
-        const rows = await db.program.findMany({
-          orderBy: { abbreviation: "asc" },
-          select: { abbreviation: true, name: true, slug: true },
-          where: { archivedAt: null },
-        });
+        const rows = await db.orm.public.Program.select(
+          "abbreviation",
+          "name",
+          "slug"
+        )
+          .where({ archivedAt: null })
+          .orderBy((x) => x.abbreviation.asc())
+          .all();
 
         return Result.map(
           Result.all(
@@ -3136,29 +3501,43 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
     listDiscoveryPostings: (input) =>
       dbResultCall("could_not_read_the_internship_postings", async () => {
-        const records = await db.posting.findMany({
-          orderBy: [{ deadline: "asc" }, { slug: "asc" }],
-          select: discoveryPostingSelect,
-          where: {
-            archivedAt: null,
-            company: { archivedAt: null, status: "verified", vacantAt: null },
-            status: "published",
-          },
-        });
+        const rows = await db.orm.public.Posting.with(
+          discoveryPostingFragment(db)
+        )
+          .where((x) =>
+            and(
+              x.archivedAt.eq(null),
+              x.company.some((company) =>
+                and(
+                  company.archivedAt.eq(null),
+                  company.status.eq("verified"),
+                  company.vacantAt.eq(null)
+                )
+              ),
+              x.status.eq("published")
+            )
+          )
+          .orderBy([(x) => x.deadline.asc(), (x) => x.slug.asc()])
+          .all();
 
         return Result.all(
-          records.map((record) => toDiscoveryPostingRecord(record, input.now))
+          rows.map((row) =>
+            toDiscoveryPostingRecord(discoveryPostingOf(row), input.now)
+          )
         );
       }),
 
     listDiscoveryPrograms: dbResultCall(
       "could_not_read_the_programs",
       async () => {
-        const rows = await db.program.findMany({
-          orderBy: { abbreviation: "asc" },
-          select: { abbreviation: true, name: true, slug: true },
-          where: { archivedAt: null, status: "active" },
-        });
+        const rows = await db.orm.public.Program.select(
+          "abbreviation",
+          "name",
+          "slug"
+        )
+          .where((x) => and(x.archivedAt.eq(null), x.status.eq("active")))
+          .orderBy((x) => x.abbreviation.asc())
+          .all();
 
         return Result.map(
           Result.all(
@@ -3176,11 +3555,12 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
     listPublicCompanies: dbResultCall(
       "could_not_read_the_companies",
       async () => {
-        const records = await db.company.findMany({
-          orderBy: { registeredName: "asc" },
-          select: publicCompanySelect,
-          where: { archivedAt: null, status: "verified" },
-        });
+        const records = await db.orm.public.Company.with(
+          publicCompanyFragment(db)
+        )
+          .where((x) => and(x.archivedAt.eq(null), x.status.eq("verified")))
+          .orderBy((x) => x.registeredName.asc())
+          .all();
 
         return Result.all(records.map(toPublicCompany));
       }
@@ -3192,10 +3572,15 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           catch: (cause) =>
             asInternshipError(cause, "could_not_read_the_company"),
           try: async () =>
-            await db.company.findFirst({
-              select: publicCompanySelect,
-              where: { archivedAt: null, slug: companyId, status: "verified" },
-            }),
+            await db.orm.public.Company.with(publicCompanyFragment(db))
+              .where((x) =>
+                and(
+                  x.archivedAt.eq(null),
+                  x.slug.eq(companyId),
+                  x.status.eq("verified")
+                )
+              )
+              .first(),
         }),
         (record) =>
           record === null
@@ -3216,14 +3601,15 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed([] satisfies BookmarkRecord[]);
         }
 
-        const records = await db.studentBookmark.findMany({
-          orderBy: { createdAt: "desc" },
-          select: bookmarkRecordSelect,
-          where: { studentId },
-        });
+        const rows = await db.orm.public.StudentBookmark.with(
+          bookmarkRecordFragment(db)
+        )
+          .where({ studentId })
+          .orderBy((x) => x.createdAt.desc())
+          .all();
 
         return Result.all(
-          records.map((record) => toBookmarkRecord(record, input.now))
+          rows.map((row) => toBookmarkRecord(bookmarkRecordOf(row), input.now))
         );
       }),
 
@@ -3235,10 +3621,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipValidationError("sign_in_to_save_bookmarks");
         }
 
-        const postingRow = await db.posting.findFirst({
-          select: { id: true },
-          where: { archivedAt: null, slug: input.postingId },
-        });
+        const postingRow = await db.orm.public.Posting.select("id")
+          .where((x) => and(x.archivedAt.eq(null), x.slug.eq(input.postingId)))
+          .first();
 
         if (postingRow === null) {
           throw internshipNotFoundError("posting_not_found");
@@ -3252,12 +3637,10 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
         const posting = decodedPosting.success;
 
-        await db.studentBookmark.upsert({
+        await db.orm.public.StudentBookmark.upsert({
           create: { postingId: posting.id, studentId },
           update: {},
-          where: {
-            studentId_postingId: { postingId: posting.id, studentId },
-          },
+          conflictOn: ["studentId", "postingId"],
         });
 
         return Result.succeed(undefined);
@@ -3271,11 +3654,14 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed(false);
         }
 
-        const result = await db.studentBookmark.deleteMany({
-          where: { posting: { slug: input.postingId }, studentId },
-        });
+        const result = await db.orm.public.StudentBookmark.where((x) =>
+          and(
+            x.posting.some((posting) => posting.slug.eq(input.postingId)),
+            x.studentId.eq(studentId)
+          )
+        ).deleteAndCount();
 
-        return Result.succeed(result.count > 0);
+        return Result.succeed(result > 0);
       }),
 
     listSavedSearches: (input) =>
@@ -3286,17 +3672,16 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed([] satisfies SavedSearchRecord[]);
         }
 
-        const records = await db.studentSavedSearch.findMany({
-          orderBy: { createdAt: "desc" },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
-          where: { studentId },
-        });
+        const records = await db.orm.public.StudentSavedSearch.select(
+          "createdAt",
+          "filters",
+          "id",
+          "name",
+          "updatedAt"
+        )
+          .where({ studentId })
+          .orderBy((x) => x.createdAt.desc())
+          .all();
 
         return Result.all(records.map(toSavedSearchRecord));
       }),
@@ -3315,19 +3700,16 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.fail(decodedFilters.failure);
         }
 
-        const record = await db.studentSavedSearch.create({
-          data: {
-            filters: decodedFilters.success,
-            name: input.name,
-            studentId,
-          },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
+        const record = await db.orm.public.StudentSavedSearch.select(
+          "createdAt",
+          "filters",
+          "id",
+          "name",
+          "updatedAt"
+        ).create({
+          filters: decodedFilters.success as JsonValue,
+          name: input.name,
+          studentId,
         });
 
         return toSavedSearchRecord(record);
@@ -3341,10 +3723,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           throw internshipValidationError("sign_in_to_update_searches");
         }
 
-        const rows = await db.studentSavedSearch.findMany({
-          select: { id: true },
-          where: { studentId },
-        });
+        const rows = await db.orm.public.StudentSavedSearch.select("id")
+          .where({ studentId })
+          .all();
 
         const decodedRows = Result.all(
           rows.map((row) => decodeRowResult(idRowSchema, row))
@@ -3368,20 +3749,22 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.fail(decodedFilters.failure);
         }
 
-        const record = await db.studentSavedSearch.update({
-          data: {
-            filters: decodedFilters.success,
+        const record = await db.orm.public.StudentSavedSearch.select(
+          "createdAt",
+          "filters",
+          "id",
+          "name",
+          "updatedAt"
+        )
+          .where({ id: match.id })
+          .updateFirst({
+            filters: decodedFilters.success as JsonValue,
             name: input.name,
-          },
-          select: {
-            createdAt: true,
-            filters: true,
-            id: true,
-            name: true,
-            updatedAt: true,
-          },
-          where: { id: match.id },
-        });
+          });
+
+        if (record === null) {
+          throw internshipNotFoundError("saved_search_not_found");
+        }
 
         return toSavedSearchRecord(record);
       }),
@@ -3394,10 +3777,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed(false);
         }
 
-        const rows = await db.studentSavedSearch.findMany({
-          select: { id: true },
-          where: { studentId },
-        });
+        const rows = await db.orm.public.StudentSavedSearch.select("id")
+          .where({ studentId })
+          .all();
 
         const decodedRows = Result.all(
           rows.map((row) => decodeRowResult(idRowSchema, row))
@@ -3415,7 +3797,9 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
           return Result.succeed(false);
         }
 
-        await db.studentSavedSearch.delete({ where: { id: match.id } });
+        await db.orm.public.StudentSavedSearch.where({
+          id: match.id,
+        }).deleteFirst();
 
         return Result.succeed(true);
       }),
@@ -3487,18 +3871,19 @@ const createInternshipsRepositoryFor = (db: DatabaseClient) =>
 
         const programId = decodedProgramId.success;
 
-        await db.postingProgram.deleteMany({
-          where: { postingId: current.id },
-        });
-        await db.postingProgram.create({
-          data: { postingId: current.id, programId },
+        await db.orm.public.PostingProgram.where({
+          postingId: current.id,
+        }).deleteAndCount();
+        await db.orm.public.PostingProgram.create({
+          postingId: current.id,
+          programId,
         });
 
-        const updated = await db.posting.update({
-          data: writeFields(input),
-          select: postingSelect,
-          where: { id: current.id },
-        });
+        const row = await db.orm.public.Posting.with(postingSelectFragment(db))
+          .where({ id: current.id })
+          .updateFirst(writeFields(input));
+
+        const updated = postingRecordOf(required(row, "posting"));
 
         const auditEvents: AuditInput[] = [
           {

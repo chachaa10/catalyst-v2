@@ -1,7 +1,5 @@
-import type { DatabaseClient } from "@catalyst-v2/db";
-import { and } from "@prisma/orm-postgres/orm-client";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-
+import type { DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and } from "@catalyst-v2/db";
 import type {
   AuditInput,
   AuditMetadata,
@@ -20,6 +18,7 @@ import type {
   WorkflowResult,
 } from "@core/modules/verification/application/ports/verification-workflow-repository";
 import type { Actor } from "@core/shared/actor";
+
 import { readEvidenceReminders } from "./workflow-evidence-sweep";
 
 const day = 86_400_000;
@@ -40,7 +39,6 @@ const verificationRequests = (db: DatabaseClient) =>
 
 type RequestRow = ResultType<ReturnType<typeof verificationRequests>>;
 
-
 interface QueuePerson {
   readonly email: string;
   readonly id: bigint;
@@ -55,7 +53,6 @@ const principal = async (db: DatabaseClient, actor: Actor) =>
       role: actor.role,
     })
     .first();
-
 
 const eventRecipients = (
   row: { applicantId: bigint; ownerId: bigint | null },
@@ -92,7 +89,6 @@ const contactsFor = async (db: DatabaseClient, ids: readonly bigint[]) => {
     .where((u) => u.id.in([...new Set(ids)]))
     .orderBy((u) => u.id.asc())
     .all();
-
 
   return rows satisfies QueuePerson[];
 };
@@ -131,8 +127,7 @@ const noticeEventsFor = async (
 };
 
 const companyIdForRequest = async (db: DatabaseClient, reference: string) => {
-  const version = await db.orm.public.RegistrationVersion
-    .select("companyId")
+  const version = await db.orm.public.RegistrationVersion.select("companyId")
     .where({ reference })
     .orderBy((v) => v.revision.desc())
     .first();
@@ -141,11 +136,9 @@ const companyIdForRequest = async (db: DatabaseClient, reference: string) => {
     return version.companyId;
   }
 
-  const obligation = await db.orm.public.EvidenceObligation
-    .select("companyId")
+  const obligation = await db.orm.public.EvidenceObligation.select("companyId")
     .where({ reference })
     .first();
-
 
   return obligation?.companyId ?? null;
 };
@@ -209,7 +202,6 @@ const record = async (
     reference: row.reference,
     text: input.text ?? null,
   });
-
 
   return event;
 };
@@ -285,7 +277,6 @@ export const transition = async (
       })
       .first();
 
-
   if (action === "reassign") {
     if (
       actor.role !== "admin" ||
@@ -350,7 +341,6 @@ const dedicatedReview = async (
       .where({ reference: row.reference })
       .first();
 
-
     return item !== null;
   }
 
@@ -365,7 +355,6 @@ const dedicatedReview = async (
   const version = await db.orm.public.RegistrationVersion.select("id")
     .where({ reference: row.reference })
     .first();
-
 
   return version !== null;
 };
@@ -387,7 +376,6 @@ const updateData = (input: {
     input.action === "resubmit" ? input.now : input.row.resubmittedAt,
   status: input.status,
 });
-
 
 const emptyUpdate = () =>
   ({
@@ -411,14 +399,11 @@ export const updateVerification = async (
     return emptyUpdate();
   }
 
-  const row = await db.orm.public.VerificationRequest
-    .where({
-      completedAt: null,
-      institutionId: user.institutionId,
-      reference: command.reference,
-    })
-    .first();
-
+  const row = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+    institutionId: user.institutionId,
+    reference: command.reference,
+  }).first();
 
   if (!row || (await dedicatedReview(db, row, command.action))) {
     return emptyUpdate();
@@ -432,15 +417,15 @@ export const updateVerification = async (
 
   const { ownerId, status } = next;
 
-  const changed = await db.orm.public.VerificationRequest
-    .where({ id: row.id, version: row.version })
-    .updateAndCount((x, { fns }) => ({
-      ...updateData({ action: command.action, now, ownerId, row, status }),
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const changed = await db.orm.public.VerificationRequest.where({
+    id: row.id,
+    version: row.version,
+  }).updateAndCount((x, { fns }) => ({
+    ...updateData({ action: command.action, now, ownerId, row, status }),
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (changed === 0) {
-
     return emptyUpdate();
   }
 
@@ -488,18 +473,18 @@ const sweepRow = async (db: DatabaseClient, row: RequestRow, now: Date) => {
   const ownerId = release ? null : row.ownerId;
   const status: VerificationState = release ? "submitted" : row.status;
 
-  const result = await db.orm.public.VerificationRequest
-    .where({ id: row.id, version: row.version })
-    .updateAndCount((x, { fns }) => ({
-      activityAt: release ? null : row.activityAt,
-      ownerId,
-      reminded: !release,
-      status,
-      version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
-    }));
+  const result = await db.orm.public.VerificationRequest.where({
+    id: row.id,
+    version: row.version,
+  }).updateAndCount((x, { fns }) => ({
+    activityAt: release ? null : row.activityAt,
+    ownerId,
+    reminded: !release,
+    status,
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
+  }));
 
   if (result === 0) {
-
     return null;
   }
 
@@ -531,13 +516,13 @@ const sweepRow = async (db: DatabaseClient, row: RequestRow, now: Date) => {
 export const sweepVerification = async (db: DatabaseClient, now: Date) => {
   const reminders = await readEvidenceReminders(db, now);
 
-  const due = await db.orm.public.VerificationRequest
-    .where({ completedAt: null })
+  const due = await db.orm.public.VerificationRequest.where({
+    completedAt: null,
+  })
     .where((r) => r.activityAt.lte(new Date(now.getTime() - 4 * day)))
     .where((r) => and(r.ownerId.isNotNull(), r.status.neq("revision")))
     .orderBy((r) => r.id.asc())
     .all();
-
 
   const auditEvents: AuditInput[] = [...reminders.auditEvents];
   const noticeEvents: VerificationNoticeEvent[] = [...reminders.noticeEvents];
@@ -577,7 +562,6 @@ export const submitVerification = async (
     })
     .first();
 
-
   if (!applicant) {
     return false;
   }
@@ -602,7 +586,6 @@ export const submitVerification = async (
     province: input.province,
     reference: input.reference,
   });
-
 
   return true;
 };
@@ -641,8 +624,7 @@ const queueRowView = (
     ],
     industry: row.industry,
     kind: row.kind,
-    missing:
-      row.missing?.filter((item): item is string => item !== null) ?? [],
+    missing: row.missing?.filter((item): item is string => item !== null) ?? [],
     myStatus: row.ownerId === userId ? row.status : null,
     organizationType: row.organizationType,
     province: row.province,
@@ -679,15 +661,14 @@ export const verificationQueue = async (
 
   const { kind, status: statusFilter, assigned, date } = filters;
 
-  const mineCount = await db.orm.public.VerificationRequest
-    .where(mine)
-    .aggregate((a) => ({ total: a.count() }));
+  const mineCount = await db.orm.public.VerificationRequest.where(
+    mine
+  ).aggregate((a) => ({ total: a.count() }));
 
   const view: VerificationQueueView["view"] =
     filters.view ?? (mineCount.total > 0 ? "mine" : "unassigned");
 
-  const start =
-    date === undefined ? 0 : Date.parse(`${date}T00:00:00+08:00`);
+  const start = date === undefined ? 0 : Date.parse(`${date}T00:00:00+08:00`);
 
   const auditors = await db.orm.public.User.select("id", "name")
     .where({ ...active, institutionId, role: "auditor" })
@@ -712,36 +693,52 @@ export const verificationQueue = async (
     .where({ institutionId })
     .with((q) => {
       switch (view) {
-        case "completed":
+        case "completed": {
           return q.where((r) => r.completedAt.isNotNull());
-        case "mine":
+        }
+
+        case "mine": {
           return q.where(mine);
-        case "resubmitted":
+        }
+
+        case "resubmitted": {
           return q.where({ status: "resubmitted" });
-        case "revision":
+        }
+
+        case "revision": {
           return q.where({ status: "revision" });
-        case "unassigned":
-          return q.where({ completedAt: null, ownerId: null })
+        }
+
+        case "unassigned": {
+          return q
+            .where({ completedAt: null, ownerId: null })
             .where((r) => r.status.neq("revision"));
-        case "all":
+        }
+
+        case "all": {
           return q;
+        }
       }
     })
     .with((q) => kind !== undefined && q.where({ kind }))
-    .with((q) => statusFilter !== undefined && q.where({ status: statusFilter }))
-    .with((q) => assigned !== undefined && q.where({ ownerId: BigInt(assigned) }))
-    .with((q) =>
-      date !== undefined &&
-      q.where((r) =>
-        and(
-          r.submittedAt.gte(new Date(start)),
-          r.submittedAt.lt(new Date(start + day))
+    .with(
+      (q) => statusFilter !== undefined && q.where({ status: statusFilter })
+    )
+    .with(
+      (q) => assigned !== undefined && q.where({ ownerId: BigInt(assigned) })
+    )
+    .with(
+      (q) =>
+        date !== undefined &&
+        q.where((r) =>
+          and(
+            r.submittedAt.gte(new Date(start)),
+            r.submittedAt.lt(new Date(start + day))
+          )
         )
-      )
     )
     .orderBy([(r) => r.submittedAt.asc(), (r) => r.id.asc()])
     .all();
-
 
   const duplicateNames = await readDuplicateNames(
     db,
@@ -786,12 +783,11 @@ export const adminVerificationAssignments = async (
     "status"
   )
     .where({ completedAt: null, institutionId })
-    .with((q) =>
-      search !== "" && q.where((r) => r.companyName.ilike(`%${search}%`))
+    .with(
+      (q) => search !== "" && q.where((r) => r.companyName.ilike(`%${search}%`))
     )
     .orderBy([(r) => r.submittedAt.asc(), (r) => r.id.asc()])
     .all();
-
 
   const ownerIds = [
     ...new Set(
@@ -807,7 +803,6 @@ export const adminVerificationAssignments = async (
       : await db.orm.public.User.select("id", "name")
           .where((u) => u.id.in(ownerIds))
           .all();
-
 
   const ownerNames = new Map(owners.map((owner) => [owner.id, owner.name]));
 

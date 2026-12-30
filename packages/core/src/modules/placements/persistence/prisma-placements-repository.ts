@@ -1,6 +1,5 @@
-import type { Database, DatabaseClient } from "@catalyst-v2/db";
-import type { ResultType } from "@prisma/orm-postgres/components/runtime";
-import { and, or } from "@prisma/orm-postgres/orm-client";
+import type { Database, DatabaseClient, ResultType } from "@catalyst-v2/db";
+import { and, or } from "@catalyst-v2/db";
 import { placementNotFoundError } from "@core/modules/placements/application/placement-errors";
 import type { PlacementWriteOutcome } from "@core/modules/placements/application/placement-writes";
 import {
@@ -57,9 +56,7 @@ const placementStatusToDomain: (status: string) => PlacementStatus = (
 
 const databaseStatusesFor: (
   status: PlacementStatus
-) => readonly PlacementRecord["status"][] = (
-  status
-) => {
+) => readonly PlacementRecord["status"][] = (status) => {
   if (status === "completed") {
     return ["completed"];
   }
@@ -109,25 +106,22 @@ const requireRelation = <T>(value: T | null): T => {
 };
 
 const placementQuery = (client: DatabaseClient) =>
-  client.orm.public.Placement
-    .select(
-      "adviserId",
-      "completedAt",
-      "confirmedAt",
-      "endedAt",
-      "id",
-      "officialCompletionDate",
-      "officialStartDate",
-      "requiredHoursSnapshot",
-      "sectionId",
-      "slug",
-      "status",
-      "studentId",
-      "supervisorName"
-    )
-    .include("company", (company) =>
-      company.select("registeredName", "slug")
-    )
+  client.orm.public.Placement.select(
+    "adviserId",
+    "completedAt",
+    "confirmedAt",
+    "endedAt",
+    "id",
+    "officialCompletionDate",
+    "officialStartDate",
+    "requiredHoursSnapshot",
+    "sectionId",
+    "slug",
+    "status",
+    "studentId",
+    "supervisorName"
+  )
+    .include("company", (company) => company.select("registeredName", "slug"))
     .include("enrollment", (enrollment) =>
       enrollment.include("term", (term) => term.select("slug"))
     )
@@ -167,7 +161,10 @@ const toListingInput = (rowInput: PlacementRecord) => ({
   enrollment:
     rowInput.enrollment === null
       ? null
-      : { ...rowInput.enrollment, term: requireRelation(rowInput.enrollment.term) },
+      : {
+          ...rowInput.enrollment,
+          term: requireRelation(rowInput.enrollment.term),
+        },
   officialCompletionDate: parseDate(rowInput.officialCompletionDate),
   officialStartDate: parseDate(rowInput.officialStartDate),
   program: requireRelation(rowInput.program),
@@ -198,8 +195,7 @@ const toRow = (rowInput: PlacementRecord, adviserName: string) =>
   );
 
 const approvedMinutesFor = async (client: Client, placementId: bigint) => {
-  const rows = await client.orm.public.TimeRecord
-    .select("renderedMinutes")
+  const rows = await client.orm.public.TimeRecord.select("renderedMinutes")
     .where({ placementId, status: "approved" })
     .all();
 
@@ -214,8 +210,7 @@ const approvedMinutesFor = async (client: Client, placementId: bigint) => {
 
 const sectionCourseIdFor = async (client: Client, row: PlacementRecord) => {
   if (row.sectionId !== null && row.adviserId !== null) {
-    const assignment = await client.orm.public.AdviserAssignment
-      .select("slug")
+    const assignment = await client.orm.public.AdviserAssignment.select("slug")
       .orderBy((a) => a.createdAt.asc())
       .where({
         adviserId: row.adviserId,
@@ -295,8 +290,7 @@ const adviserNamesFor = async (client: Client, adviserIds: bigint[]) => {
     return Result.succeed(new Map<bigint, string>());
   }
 
-  const advisers = await client.orm.public.User
-    .select("id", "name")
+  const advisers = await client.orm.public.User.select("id", "name")
     .where((user) => user.id.in(ids))
     .all();
 
@@ -319,8 +313,7 @@ const companyScopeFor = async (
     return Result.succeed<{ id: bigint }>({ id: -1n });
   }
 
-  const companyRow = await db.orm.public.Company
-    .select("id")
+  const companyRow = await db.orm.public.Company.select("id")
     .where((company) =>
       and(
         company.slug.eq(companyId),
@@ -347,8 +340,11 @@ const adviserPlacementScopeFor = async (
   db: Database,
   adviserId: bigint
 ): Promise<Result.Result<PlacementScope, RowDecodeError>> => {
-  const rows = await db.orm.public.AdviserAssignment
-    .select("programId", "sectionId", "termId")
+  const rows = await db.orm.public.AdviserAssignment.select(
+    "programId",
+    "sectionId",
+    "termId"
+  )
     .include("section", (section) => section.select("programId", "termId"))
     .orderBy((assignment) => assignment.createdAt.asc())
     .where((assignment) =>
@@ -362,7 +358,9 @@ const adviserPlacementScopeFor = async (
 
   return Result.map(
     Result.all(
-      rows.map((row) => decodeRowResult(placementAdviserScopeAssignmentSchema, row))
+      rows.map((row) =>
+        decodeRowResult(placementAdviserScopeAssignmentSchema, row)
+      )
     ),
     (decoded): PlacementScope => {
       const scopes: AdviserPlacementScope[] = decoded.flatMap((row) => {
@@ -385,7 +383,11 @@ type PlacementScope =
   | { kind: "id"; id: bigint }
   | { kind: "student"; studentId: bigint }
   | { kind: "adviser"; adviserId: bigint }
-  | { kind: "adviserScoped"; adviserId: bigint; scopes: readonly AdviserPlacementScope[] }
+  | {
+      kind: "adviserScoped";
+      adviserId: bigint;
+      scopes: readonly AdviserPlacementScope[];
+    }
   | { kind: "company"; companyId: bigint };
 
 const scopeFor = async (
@@ -396,7 +398,9 @@ const scopeFor = async (
 
   if (viewer.role === "student") {
     return Result.succeed(
-      userId === null ? { kind: "id", id: -1n } : { kind: "student", studentId: userId }
+      userId === null
+        ? { kind: "id", id: -1n }
+        : { kind: "student", studentId: userId }
     );
   }
 
@@ -425,19 +429,22 @@ const scopeFor = async (
   return Result.succeed({ kind: "none" });
 };
 
-const scopedPlacementQuery = (
-  db: Database,
-  scope: PlacementScope
-) => {
+const scopedPlacementQuery = (db: Database, scope: PlacementScope) => {
   const query = placementQuery(db);
 
   switch (scope.kind) {
-    case "id":
+    case "id": {
       return query.where({ id: scope.id });
-    case "student":
+    }
+
+    case "student": {
       return query.where({ studentId: scope.studentId });
-    case "adviser":
+    }
+
+    case "adviser": {
       return query.where({ adviserId: scope.adviserId });
+    }
+
     case "adviserScoped": {
       const { adviserId, scopes } = scope;
 
@@ -468,12 +475,16 @@ const scopedPlacementQuery = (
         )
       );
     }
-    case "company":
+
+    case "company": {
       return query.where((placement) =>
         placement.company.some((company) => company.id.eq(scope.companyId))
       );
-    case "none":
+    }
+
+    case "none": {
       return query;
+    }
   }
 };
 
@@ -495,8 +506,12 @@ const endPlacementTx: (
 > = async (tx, input) => {
   const events = createPlacementRecordedEvents();
 
-  const currentRow = await tx.orm.public.Placement
-    .select("endedAt", "endReason", "slug", "status")
+  const currentRow = await tx.orm.public.Placement.select(
+    "endedAt",
+    "endReason",
+    "slug",
+    "status"
+  )
     .where({ slug: input.placementId })
     .first();
 
@@ -523,8 +538,11 @@ const endPlacementTx: (
     );
   }
 
-  const updatedRow = await tx.orm.public.Placement
-    .select("endedAt", "endReason", "slug")
+  const updatedRow = await tx.orm.public.Placement.select(
+    "endedAt",
+    "endReason",
+    "slug"
+  )
     .where({ slug: current.slug })
     .updateFirst({
       endedAt: input.effectiveDate,
@@ -613,8 +631,7 @@ const getPlacementFor = async (
 };
 
 const listAdvisersFor = async (db: Database) => {
-  const rows = await db.orm.public.User
-    .select("id", "name")
+  const rows = await db.orm.public.User.select("id", "name")
     .orderBy((user) => user.name.asc({ nulls: "last" }))
     .where({ archivedAt: null, role: "adviser", status: "active" })
     .all();
@@ -649,9 +666,39 @@ const listPlacementsFor = async (db: Database, query: ListPlacementsQuery) => {
     return Result.fail(scopeResult.failure);
   }
 
-  const statuses = query.status === undefined ? null : databaseStatusesFor(query.status);
+  const statuses =
+    query.status === undefined ? null : databaseStatusesFor(query.status);
+
   const search = query.search.trim();
 
+  const rows = await scopedPlacementQuery(db, scopeResult.success)
+    .with(
+      (q) =>
+        statuses !== null &&
+        q.where((placement) => placement.status.in([...statuses]))
+    )
+    .with(
+      (q) =>
+        search !== "" &&
+        q.where((placement) =>
+          or(
+            placement.company.some((company) =>
+              company.registeredName.ilike(`%${search}%`)
+            ),
+            placement.student.some((student) =>
+              or(
+                student.name.ilike(`%${search}%`),
+                student.studentProfile.some((profile) =>
+                  profile.studentId.ilike(`%${search}%`)
+                )
+              )
+            )
+          )
+        )
+    )
+    .orderBy((placement) => placement.confirmedAt.desc())
+    .limit(100)
+    .all();
 
   const adviserNamesResult = await adviserNamesFor(
     db,

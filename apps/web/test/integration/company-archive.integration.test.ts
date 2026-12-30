@@ -49,6 +49,9 @@ const day = 86_400_000;
 const addDays = (date: Date, days: number) =>
   new Date(date.getTime() + days * day);
 
+const addDayKey = (date: Date, days: number) =>
+  addDays(date, days).toISOString().slice(0, 10);
+
 const placementStatuses = [
   "pending_requirements",
   "pending_deployment",
@@ -106,12 +109,12 @@ const seedWorld = async (db: Database, slug: string) => {
   const term = await db.orm.public.AcademicTerm.create({
     academicYear: "2026-2027",
     code: `${slug}-term`,
-    endDate: addDays(now, 180),
+    endDate: addDayKey(now, 180),
     institutionId: institution,
     name: `${slug} term`,
     semester: "first",
     slug: `${slug}-term`,
-    startDate: addDays(now, -30),
+    startDate: addDayKey(now, -30),
     status: "active",
   });
 
@@ -203,9 +206,9 @@ const createPosting = async (
     companyId: input.companyId,
     createdAt: now,
     createdById: input.createdById,
-    deadline: addDays(now, 10),
+    deadline: addDayKey(now, 10),
     description: "A long enough posting description for testing.",
-    expectedStartDate: addDays(now, 20),
+    expectedStartDate: addDayKey(now, 20),
     location: "Manila",
     positionTitle: "Developer Intern",
     publishedAt: input.status === "published" ? now : null,
@@ -398,15 +401,15 @@ describe("company archive and restoration", () => {
           notarized: true,
           isActive: true,
           notes: "Private note",
-          coveredFrom: addDays(world.now, -1),
-          coveredUntil: addDays(world.now, 3),
+          coveredFrom: addDayKey(world.now, -1),
+          coveredUntil: addDayKey(world.now, 3),
         });
 
         const attachment = await db.orm.public.File.create({
           mimeType: "image/jpeg",
           originalFilename: "attachment.jpg",
           scanStatus: "clean",
-          sizeBytes: 10,
+          sizeBytes: 10n,
           slug: "attachment",
           storageKey: "private/attachment",
           uploadedById: world.rep.id,
@@ -751,7 +754,7 @@ describe("company archive and restoration", () => {
         mimeType: "image/jpeg",
         originalFilename: "permit.jpg",
         scanStatus: "clean",
-        sizeBytes: 10,
+        sizeBytes: 10n,
         slug: "hidden-permit-file",
         storageKey: "test/hidden-permit-file",
         uploadedById: world.rep.id,
@@ -829,7 +832,7 @@ describe("company archive and restoration", () => {
 
       await db.orm.public.EvidenceObligation.create({
         companyId: world.company.id,
-        expiry: addDays(world.now, 60),
+        expiry: addDayKey(world.now, 60),
         name: rule.name,
         required: true,
         ruleId: rule.id,
@@ -906,21 +909,21 @@ describe("company archive and restoration", () => {
       await db.orm.public.EvidenceObligation.createAll([
         {
           companyId: world.company.id,
-          expiry: addDays(world.now, 60),
+          expiry: addDayKey(world.now, 60),
           name: permit.name,
           required: true,
           ruleId: permit.id,
         },
         {
           companyId: world.company.id,
-          expiry: addDays(world.now, 30),
+          expiry: addDayKey(world.now, 30),
           name: taxOld.name,
           required: true,
           ruleId: taxOld.id,
         },
         {
           companyId: world.company.id,
-          expiry: addDays(world.now, -60),
+          expiry: addDayKey(world.now, -60),
           name: expiringRule.name,
           required: true,
           ruleId: expiringRule.id,
@@ -973,10 +976,7 @@ describe("company archive and restoration", () => {
         name: permit.name,
       }).firstOrThrow();
 
-      assert.equal(
-        permitObligation.expiry?.toISOString().slice(0, 10),
-        addDays(world.now, 60).toISOString().slice(0, 10)
-      );
+      assert.equal(permitObligation.expiry, addDayKey(world.now, 60));
 
       const taxObligation = await db.orm.public.EvidenceObligation.where({
         companyId: world.company.id,
@@ -1030,7 +1030,7 @@ describe("company archive and restoration", () => {
 
       await db.orm.public.EvidenceObligation.create({
         companyId: world.company.id,
-        expiry: addDays(world.now, -60),
+        expiry: addDayKey(world.now, -60),
         name: rule.name,
         required: true,
         ruleId: rule.id,

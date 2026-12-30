@@ -69,7 +69,7 @@ export const seedSessionRevocationFixture = async (databaseUrl: string) => {
 
   try {
     const positionTitle = "Session boundary internship";
-    const startDate = new Date("2026-06-01T00:00:00.000Z");
+    const startDate = "2026-06-01";
 
     const posting = await db.orm.public.Posting.create({
       availableSlots: 1,

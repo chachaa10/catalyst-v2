@@ -1,10 +1,10 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import {
   AuditorDeactivationContinuity,
   identityDatabaseError,
 } from "@core/modules/identity/identity.public";
 import { toBigIntId } from "@core/shared/keys";
 import { withActiveDatabase } from "@core/shared/transaction";
-import type { DatabaseClient } from "@catalyst-v2/db";
 import { Effect, Layer } from "effect";
 
 interface ReleaseTotals {
@@ -37,7 +37,7 @@ const releaseRequest = async (
     ownerId: null,
     reminded: false,
     status: waiting ? "revision" : "submitted",
-    version: fns.raw`${x.version} + 1`.returns('pg/int4@1'),
+    version: fns.raw`${x.version} + 1`.returns("pg/int4@1"),
   }));
 
   if (changed === 0) {
@@ -69,10 +69,16 @@ const release = async (
   }
 
   const actorId = toBigIntId(input.actorId);
-  await db.orm.public.VerificationRequest.where({ ownerId: auditorId, completedAt: null }).forUpdate().all();
+  await db.orm.public.VerificationRequest.where({
+    ownerId: auditorId,
+    completedAt: null,
+  })
+    .forUpdate()
+    .all();
 
-  const rows = await db.orm.public.VerificationRequest
-    .orderBy((x) => x.id.asc())
+  const rows = await db.orm.public.VerificationRequest.orderBy((x) =>
+    x.id.asc()
+  )
     .where({ completedAt: null, ownerId: auditorId })
     .all();
 
@@ -103,13 +109,12 @@ const release = async (
   const waitingRevisions = changes.waiting;
   const references = rows.map((row) => row.reference);
 
-  const cancelled = await db.orm.public.Notification
-    .where({
-      notificationType: "company_verification",
-      recipientId: auditorId,
-      subjectType: "verification_request",
-      title: "Review this request before automatic release",
-    })
+  const cancelled = await db.orm.public.Notification.where({
+    notificationType: "company_verification",
+    recipientId: auditorId,
+    subjectType: "verification_request",
+    title: "Review this request before automatic release",
+  })
     .where((n) => n.subjectSlug.in(references))
     .deleteAndCount();
 

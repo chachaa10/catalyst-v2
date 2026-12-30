@@ -120,13 +120,13 @@ describe("Admin audit visibility", () => {
         },
       ];
 
-      await db.auditLog.createMany({
-        data: privateRows.map((row) => ({
+      await db.orm.public.AuditLog.createAll(
+        privateRows.map((row) => ({
           ...row,
           actorId: BigInt(actor.userId),
           actorRole: actor.role,
-        })),
-      });
+        }))
+      );
 
       const page = await run(listAudit({ actor, filter: {}, limit: 100 }));
 
@@ -232,9 +232,9 @@ describe("Admin audit visibility", () => {
 
       expect({
         results,
-        exportedRows: await db.auditLog.findMany({
-          where: { action: "audit.export" },
-        }),
+        exportedRows: await db.orm.public.AuditLog.where({
+          action: "audit.export",
+        }).all(),
       }).toStrictEqual({
         exportedRows: [],
         results: privateFilters.map((filter) => ({
@@ -272,8 +272,8 @@ describe("Admin audit visibility", () => {
         },
       ];
 
-      await db.auditLog.createMany({
-        data: allowed.map((row) => ({
+      await db.orm.public.AuditLog.createAll(
+        allowed.map((row) => ({
           action: row.action,
           actorId: BigInt(actor.userId),
           actorRole: actor.role,
@@ -281,8 +281,8 @@ describe("Admin audit visibility", () => {
           entityType: row.entityType,
           newValues: { outcome: "done" },
           reason: "Administrative operation",
-        })),
-      });
+        }))
+      );
 
       const page = await run(listAudit({ actor, filter: {}, limit: 100 }));
 
@@ -296,42 +296,40 @@ describe("Admin audit visibility", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
-      await db.auditLog.createMany({
-        data: [
-          {
-            action: "company.verified",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "company-audit",
-            entityType: "company",
-            newValues: { outcome: "done" },
-            reason: "Verified company",
+      await db.orm.public.AuditLog.createAll([
+        {
+          action: "company.verified",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "company-audit",
+          entityType: "company",
+          newValues: { outcome: "done" },
+          reason: "Verified company",
+        },
+        {
+          action: "company.archive",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "company-audit",
+          entityType: "company",
+          newValues: {
+            internalNote: "secret note",
+            outcome: "done",
+            password: "secret",
+            status: "archived",
           },
-          {
-            action: "company.archive",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "company-audit",
-            entityType: "company",
-            newValues: {
-              internalNote: "secret note",
-              outcome: "done",
-              password: "secret",
-              status: "archived",
-            },
-            reason: "Archived company",
-          },
-          {
-            action: "verification.registration.note",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "company-audit",
-            entityType: "company",
-            newValues: { note: "internal note", outcome: "done" },
-            reason: "internal note",
-          },
-        ],
-      });
+          reason: "Archived company",
+        },
+        {
+          action: "verification.registration.note",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "company-audit",
+          entityType: "company",
+          newValues: { note: "internal note", outcome: "done" },
+          reason: "internal note",
+        },
+      ]);
 
       const rows = await run(
         auditForTarget({
@@ -391,37 +389,35 @@ describe("Admin audit visibility", () => {
     await withTestDatabase(async ({ db, run }) => {
       const { actor } = await seedAdmin(db);
 
-      await db.auditLog.createMany({
-        data: [
-          {
-            action: "term.update",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "term-audit",
-            entityType: "academic_term",
-            newValues: { outcome: "done" },
-            reason: "OTP 123456 issued to student",
-          },
-          {
-            action: "profile.skills.update",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "term-audit",
-            entityType: "academic_term",
-            newValues: { outcome: "done" },
-            reason: "Private profile change",
-          },
-          {
-            action: "journal.create",
-            actorId: BigInt(actor.userId),
-            actorRole: actor.role,
-            entitySlug: "journal-audit",
-            entityType: "daily_journal",
-            newValues: { outcome: "done" },
-            reason: "Private journal",
-          },
-        ],
-      });
+      await db.orm.public.AuditLog.createAll([
+        {
+          action: "term.update",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "term-audit",
+          entityType: "academic_term",
+          newValues: { outcome: "done" },
+          reason: "OTP 123456 issued to student",
+        },
+        {
+          action: "profile.skills.update",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "term-audit",
+          entityType: "academic_term",
+          newValues: { outcome: "done" },
+          reason: "Private profile change",
+        },
+        {
+          action: "journal.create",
+          actorId: BigInt(actor.userId),
+          actorRole: actor.role,
+          entitySlug: "journal-audit",
+          entityType: "daily_journal",
+          newValues: { outcome: "done" },
+          reason: "Private journal",
+        },
+      ]);
 
       const rows = await run(
         listAcademicsAudit({

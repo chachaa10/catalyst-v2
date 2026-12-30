@@ -10,10 +10,10 @@ import {
   relayEmailJobs,
 } from "@catalyst-v2/core/notifications";
 import type { Database } from "@catalyst-v2/db";
-import { all } from "../orm-client";
 import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { closeTestDatabase, seedAdmin, withTestDatabase } from "./harness";
 
 const leaseMs = 5 * 60_000;

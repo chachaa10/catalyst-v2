@@ -1,9 +1,8 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import type { CustomAdapter } from "better-auth/adapters";
 import { createAdapterFactory } from "better-auth/adapters";
 
-import type { DatabaseClient } from "@catalyst-v2/db";
-
-type WhereCondition = {
+interface WhereCondition {
   connector?: "AND" | "OR" | undefined;
   field: string;
   mode?: "insensitive" | "sensitive" | undefined;
@@ -21,7 +20,7 @@ type WhereCondition = {
     | "starts_with"
     | undefined;
   value: unknown;
-};
+}
 
 class SqlStatement {
   readonly fragments: string[] = [""];
@@ -29,12 +28,14 @@ class SqlStatement {
 
   text(value: string) {
     this.fragments[this.fragments.length - 1] += value;
+
     return this;
   }
 
   param(value: unknown) {
     this.values.push(value instanceof Date ? value.toISOString() : value);
     this.fragments.push("");
+
     return this;
   }
 }
@@ -60,10 +61,10 @@ const rawTag = (statement: SqlStatement) =>
 
 const fieldColumn = (field: string) =>
   columnOverrides[field] ??
-  field.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  field.replaceAll(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 
 const escapeLike = (value: unknown) =>
-  String(value).replace(/[\\%_]/g, (match) => `\\${match}`);
+  String(value).replaceAll(/[\\%_]/g, (match) => `\\${match}`);
 
 const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
   const column = quote(fieldColumn(condition.field));
@@ -72,11 +73,13 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
 
   if (operator === "eq" && condition.value === null) {
     statement.text(`${column} IS NULL`);
+
     return;
   }
 
   if (operator === "ne" && condition.value === null) {
     statement.text(`${column} IS NOT NULL`);
+
     return;
   }
 
@@ -87,6 +90,7 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
 
     if (items.length === 0) {
       statement.text(operator === "in" ? "FALSE" : "TRUE");
+
       return;
     }
 
@@ -99,6 +103,7 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
       statement.param(item);
     });
     statement.text(")");
+
     return;
   }
 
@@ -108,6 +113,7 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
     operator === "ends_with"
   ) {
     const text = escapeLike(condition.value);
+
     const pattern =
       operator === "contains"
         ? `%${text}%`
@@ -115,11 +121,10 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
           ? `${text}%`
           : `%${text}`;
 
-    statement.text(
-      `${column} ${insensitive ? "ILIKE" : "LIKE"} `
-    );
+    statement.text(`${column} ${insensitive ? "ILIKE" : "LIKE"} `);
     statement.param(pattern);
     statement.text(" ESCAPE '\\'");
+
     return;
   }
 
@@ -127,6 +132,7 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
     statement.text(`LOWER(${column}) ${operator === "eq" ? "=" : "<>"} LOWER(`);
     statement.param(condition.value);
     statement.text(")");
+
     return;
   }
 
@@ -147,7 +153,10 @@ const conditionSql = (condition: WhereCondition, statement: SqlStatement) => {
   statement.param(condition.value);
 };
 
-const whereSql = (where: WhereCondition[] | undefined, statement: SqlStatement) => {
+const whereSql = (
+  where: WhereCondition[] | undefined,
+  statement: SqlStatement
+) => {
   if (where === undefined || where.length === 0) {
     return;
   }
@@ -218,241 +227,260 @@ export const createPrisma8Adapter = (client: DatabaseClient) =>
       transaction: false,
       usePlural: false,
     },
-    adapter:
-      ({ getDefaultModelName, schema }): CustomAdapter => {
-        const tableOf = (model: string) => {
-          const key = getDefaultModelName(model).toLowerCase();
-          const table = tableNames[key];
+    adapter: ({ getDefaultModelName, schema }): CustomAdapter => {
+      const tableOf = (model: string) => {
+        const key = getDefaultModelName(model).toLowerCase();
+        const table = tableNames[key];
 
-          if (table === undefined) {
-            throw new Error(`Unknown Better Auth model: ${model}`);
+        if (table === undefined) {
+          throw new Error(`Unknown Better Auth model: ${model}`);
+        }
+
+        return table;
+      };
+
+      const fieldsOf = (model: string) => {
+        const defaultName = getDefaultModelName(model);
+        const fields = schema[defaultName]?.fields ?? {};
+
+        return Object.keys(fields);
+      };
+
+      const columnsFor = (model: string, select?: string[]) => {
+        const table = tableOf(model);
+        const fields = select ?? fieldsOf(model);
+
+        const columns = fields.map((field) => ({
+          alias: field,
+          column: fieldColumn(field),
+        }));
+
+        const sqlPublic = client.sql.public as unknown as Record<
+          string,
+          { columns: Record<string, unknown> }
+        >;
+
+        const tableColumns = sqlPublic[table]?.columns ?? {};
+
+        return {
+          columns,
+          rowSpec: Object.fromEntries(
+            columns.map(({ alias, column }) => [alias, tableColumns[column]])
+          ),
+          selectSql: columns
+            .map(({ alias, column }) => `${quote(column)} AS ${quote(alias)}`)
+            .join(", "),
+          table,
+        };
+      };
+
+      const runRows = async <T extends Record<string, unknown>>(
+        statement: SqlStatement,
+        spec: Record<string, unknown>
+      ): Promise<T[]> => {
+        const plan = client.raw
+          .sql(
+            rawTag(statement),
+            ...(statement.values as Parameters<
+              DatabaseClient["raw"]["sql"]
+            >[1][])
+          )
+          .returnsRow(spec as never)
+          .build();
+
+        return (await client.query(plan)) as T[];
+      };
+
+      const runCount = async (statement: SqlStatement): Promise<number> => {
+        const plan = client.raw
+          .sql(
+            rawTag(statement),
+            ...(statement.values as Parameters<
+              DatabaseClient["raw"]["sql"]
+            >[1][])
+          )
+          .returnsRow({ total: "pg/int8number@1" })
+          .build();
+
+        const rows = (await client.query(plan)) as { total: number }[];
+
+        return rows[0]?.total ?? 0;
+      };
+
+      const runAffected = async (statement: SqlStatement): Promise<number> => {
+        const plan = client.raw
+          .sql(
+            rawTag(statement),
+            ...(statement.values as Parameters<
+              DatabaseClient["raw"]["sql"]
+            >[1][])
+          )
+          .affectedCount()
+          .build();
+
+        return (await client.execute(plan)).affectedRows;
+      };
+
+      const setClause = (
+        data: Record<string, unknown>,
+        statement: SqlStatement
+      ) => {
+        const entries = Object.entries(data).filter(
+          ([, value]) => value !== undefined
+        );
+
+        entries.forEach(([field, value], index) => {
+          if (index > 0) {
+            statement.text(", ");
           }
 
-          return table;
-        };
+          const column = quote(fieldColumn(field));
 
-        const fieldsOf = (model: string) => {
-          const defaultName = getDefaultModelName(model);
-          const fields = schema[defaultName]?.fields ?? {};
-          return Object.keys(fields);
-        };
+          if (value === null) {
+            statement.text(`${column} = NULL`);
 
-        const columnsFor = (model: string, select?: string[]) => {
-          const table = tableOf(model);
-          const fields = select ?? fieldsOf(model);
-          const columns = fields.map((field) => ({
-            alias: field,
-            column: fieldColumn(field),
-          }));
+            return;
+          }
 
-          const sqlPublic = client.sql.public as unknown as Record<
-            string,
-            { columns: Record<string, unknown> }
-          >;
-          const tableColumns = sqlPublic[table]?.columns ?? {};
+          statement.text(`${column} = `);
+          statement.param(value);
+        });
+      };
 
-          return {
-            columns,
-            rowSpec: Object.fromEntries(
-              columns.map(({ alias, column }) => [alias, tableColumns[column]])
-            ),
-            selectSql: columns
-              .map(({ alias, column }) => `${quote(column)} AS ${quote(alias)}`)
-              .join(", "),
-            table,
-          };
-        };
+      return {
+        async create({ data, model }) {
+          const { columns, rowSpec, selectSql, table } = columnsFor(model);
+          const values = data as Record<string, unknown>;
 
-        const runRows = async <T extends Record<string, unknown>>(
-          statement: SqlStatement,
-          spec: Record<string, unknown>
-        ): Promise<T[]> => {
-          const plan = client.raw
-            .sql(
-              rawTag(statement),
-              ...(statement.values as Parameters<DatabaseClient["raw"]["sql"]>[1][])
-            )
-            .returnsRow(spec as never)
-            .build();
+          const inserted = columns.filter(({ alias }) => {
+            const value = values[alias];
 
-          return (await client.query(plan)) as T[];
-        };
+            return value !== null && value !== undefined;
+          });
 
-        const runCount = async (statement: SqlStatement): Promise<number> => {
-          const plan = client.raw
-            .sql(
-              rawTag(statement),
-              ...(statement.values as Parameters<DatabaseClient["raw"]["sql"]>[1][])
-            )
-            .returnsRow({ total: "pg/int8number@1" })
-            .build();
-          const rows = (await client.query(plan)) as { total: number }[];
+          const statement = new SqlStatement();
 
-          return rows[0]?.total ?? 0;
-        };
-
-        const runAffected = async (statement: SqlStatement): Promise<number> => {
-          const plan = client.raw
-            .sql(
-              rawTag(statement),
-              ...(statement.values as Parameters<DatabaseClient["raw"]["sql"]>[1][])
-            )
-            .affectedCount()
-            .build();
-
-          return (await client.execute(plan)).affectedRows;
-        };
-
-        const setClause = (
-          data: Record<string, unknown>,
-          statement: SqlStatement
-        ) => {
-          const entries = Object.entries(data).filter(
-            ([, value]) => value !== undefined
-          );
-
-          entries.forEach(([field, value], index) => {
+          statement.text(`INSERT INTO ${quote(table)} (`);
+          inserted.forEach(({ column }, index) => {
             if (index > 0) {
               statement.text(", ");
             }
 
-            const column = quote(fieldColumn(field));
-
-            if (value === null) {
-              statement.text(`${column} = NULL`);
-              return;
-            }
-
-            statement.text(`${column} = `);
-            statement.param(value);
+            statement.text(quote(column));
           });
-        };
-
-        return {
-          async create({ data, model, select }) {
-            const { columns, rowSpec, selectSql, table } = columnsFor(model);
-            const values = data as Record<string, unknown>;
-            const inserted = columns.filter(({ alias }) => {
-              const value = values[alias];
-              return value !== null && value !== undefined;
-            });
-            const statement = new SqlStatement();
-
-            statement.text(`INSERT INTO ${quote(table)} (`);
-            inserted.forEach(({ column }, index) => {
-              if (index > 0) {
-                statement.text(", ");
-              }
-
-              statement.text(quote(column));
-            });
-            statement.text(") VALUES (");
-            inserted.forEach(({ alias }, index) => {
-              if (index > 0) {
-                statement.text(", ");
-              }
-
-              statement.param(values[alias]);
-            });
-            statement.text(`) RETURNING ${selectSql}`);
-
-            const rows = await runRows(statement, rowSpec);
-            return rows[0] as never;
-          },
-
-          async update({ model, update, where }) {
-            const { rowSpec, selectSql, table } = columnsFor(model);
-            const statement = new SqlStatement();
-
-            statement.text(`UPDATE ${quote(table)} SET `);
-            setClause(update as Record<string, unknown>, statement);
-            whereSql(where, statement);
-            statement.text(` RETURNING ${selectSql}`);
-
-            const rows = await runRows(statement, rowSpec);
-            return (rows[0] ?? null) as never;
-          },
-
-          async updateMany({ model, update, where }) {
-            const statement = new SqlStatement();
-
-            statement.text(`UPDATE ${quote(tableOf(model))} SET `);
-            setClause(update as Record<string, unknown>, statement);
-            whereSql(where, statement);
-
-            return runAffected(statement);
-          },
-
-          async findOne({ model, select, where }) {
-            const { rowSpec, selectSql, table } = columnsFor(model, select);
-            const statement = new SqlStatement();
-
-            statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
-            whereSql(where, statement);
-            statement.text(" LIMIT 1");
-
-            const rows = await runRows(statement, rowSpec);
-            return (rows[0] ?? null) as never;
-          },
-
-          async findMany({ limit, model, offset, select, sortBy, where }) {
-            const { rowSpec, selectSql, table } = columnsFor(model, select);
-            const statement = new SqlStatement();
-
-            statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
-            whereSql(where, statement);
-
-            if (sortBy?.field !== undefined) {
-              statement.text(
-                ` ORDER BY ${quote(fieldColumn(sortBy.field))} ${sortBy.direction === "desc" ? "DESC" : "ASC"}`
-              );
+          statement.text(") VALUES (");
+          inserted.forEach(({ alias }, index) => {
+            if (index > 0) {
+              statement.text(", ");
             }
 
-            statement.text(" LIMIT ");
-            statement.param(limit || 100);
-            statement.text(" OFFSET ");
-            statement.param(offset || 0);
+            statement.param(values[alias]);
+          });
+          statement.text(`) RETURNING ${selectSql}`);
 
-            return (await runRows(statement, rowSpec)) as never;
-          },
+          const rows = await runRows(statement, rowSpec);
 
-          async delete({ model, where }) {
-            const statement = new SqlStatement();
+          return rows[0] as never;
+        },
 
-            statement.text(`DELETE FROM ${quote(tableOf(model))}`);
-            whereSql(where, statement);
-            await runAffected(statement);
-          },
+        async update({ model, update, where }) {
+          const { rowSpec, selectSql, table } = columnsFor(model);
+          const statement = new SqlStatement();
 
-          async deleteMany({ model, where }) {
-            const statement = new SqlStatement();
+          statement.text(`UPDATE ${quote(table)} SET `);
+          setClause(update as Record<string, unknown>, statement);
+          whereSql(where, statement);
+          statement.text(` RETURNING ${selectSql}`);
 
-            statement.text(`DELETE FROM ${quote(tableOf(model))}`);
-            whereSql(where, statement);
-            return runAffected(statement);
-          },
+          const rows = await runRows(statement, rowSpec);
 
-          async count({ model, where }) {
-            const statement = new SqlStatement();
+          return (rows[0] ?? null) as never;
+        },
 
+        async updateMany({ model, update, where }) {
+          const statement = new SqlStatement();
+
+          statement.text(`UPDATE ${quote(tableOf(model))} SET `);
+          setClause(update as Record<string, unknown>, statement);
+          whereSql(where, statement);
+
+          return await runAffected(statement);
+        },
+
+        async findOne({ model, select, where }) {
+          const { rowSpec, selectSql, table } = columnsFor(model, select);
+          const statement = new SqlStatement();
+
+          statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
+          whereSql(where, statement);
+          statement.text(" LIMIT 1");
+
+          const rows = await runRows(statement, rowSpec);
+
+          return (rows[0] ?? null) as never;
+        },
+
+        async findMany({ limit, model, offset, select, sortBy, where }) {
+          const { rowSpec, selectSql, table } = columnsFor(model, select);
+          const statement = new SqlStatement();
+
+          statement.text(`SELECT ${selectSql} FROM ${quote(table)}`);
+          whereSql(where, statement);
+
+          if (sortBy?.field !== undefined) {
             statement.text(
-              `SELECT COUNT(*) AS "total" FROM ${quote(tableOf(model))}`
+              ` ORDER BY ${quote(fieldColumn(sortBy.field))} ${sortBy.direction === "desc" ? "DESC" : "ASC"}`
             );
-            whereSql(where, statement);
-            return runCount(statement);
-          },
+          }
 
-          async consumeOne({ model, where }) {
-            const { rowSpec, selectSql, table } = columnsFor(model);
-            const statement = new SqlStatement();
+          statement.text(" LIMIT ");
+          statement.param(limit || 100);
+          statement.text(" OFFSET ");
+          statement.param(offset || 0);
 
-            statement.text(`DELETE FROM ${quote(table)}`);
-            whereSql(where, statement);
-            statement.text(` RETURNING ${selectSql} LIMIT 1`);
+          return (await runRows(statement, rowSpec)) as never;
+        },
 
-            const rows = await runRows(statement, rowSpec);
-            return (rows[0] ?? null) as never;
-          },
-        };
-      },
+        async delete({ model, where }) {
+          const statement = new SqlStatement();
+
+          statement.text(`DELETE FROM ${quote(tableOf(model))}`);
+          whereSql(where, statement);
+          await runAffected(statement);
+        },
+
+        async deleteMany({ model, where }) {
+          const statement = new SqlStatement();
+
+          statement.text(`DELETE FROM ${quote(tableOf(model))}`);
+          whereSql(where, statement);
+
+          return await runAffected(statement);
+        },
+
+        async count({ model, where }) {
+          const statement = new SqlStatement();
+
+          statement.text(
+            `SELECT COUNT(*) AS "total" FROM ${quote(tableOf(model))}`
+          );
+          whereSql(where, statement);
+
+          return await runCount(statement);
+        },
+
+        async consumeOne({ model, where }) {
+          const { rowSpec, selectSql, table } = columnsFor(model);
+          const statement = new SqlStatement();
+
+          statement.text(`DELETE FROM ${quote(table)}`);
+          whereSql(where, statement);
+          statement.text(` RETURNING ${selectSql} LIMIT 1`);
+
+          const rows = await runRows(statement, rowSpec);
+
+          return (rows[0] ?? null) as never;
+        },
+      };
+    },
   });

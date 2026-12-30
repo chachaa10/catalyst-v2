@@ -14,10 +14,10 @@ import path from "node:path";
 import { authorizeStoredFileDownload } from "@catalyst-v2/core/documents";
 import { createAppLayer } from "@catalyst-v2/core/layers";
 import { createPrismaClient } from "@catalyst-v2/db";
-import { all } from "../orm-client";
 import { ManagedRuntime } from "effect";
 import { describe, it, expect } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import {
   guardTestDatabase,
   repositoryRoot,
@@ -66,9 +66,11 @@ const seed = async (url: string, bytes: Buffer, storageKey: string) => {
         status: "active" as const,
       }))
     );
+
     const owner = await db.orm.public.User.where({
       slug: "owner",
     }).firstOrThrow();
+
     await db.orm.public.File.create({
       slug: "rehearsal",
       storageKey,

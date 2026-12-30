@@ -14,10 +14,10 @@ import {
 } from "@catalyst-v2/core/verification";
 import type { Actor } from "@core/shared/actor";
 import { createPrismaClient } from "@db/index";
-import { all } from "../orm-client";
 import { ManagedRuntime } from "effect";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
+import { all } from "../orm-client";
 import { testDatabaseUrl } from "./env";
 
 const db = createPrismaClient({ DATABASE_URL: testDatabaseUrl() });
@@ -207,7 +207,7 @@ const registrationRace = async (prefix: string, order: "ab" | "ba") => {
   return {
     duplicateCounts: await Promise.all(
       keys.map(
-        async (reference) =>
+        async () =>
           await db.orm.public.CompanyDuplicateReview.where(all())
             .aggregate((a) => ({ total: a.count() }))
             .then((r) => r.total)
@@ -269,7 +269,7 @@ const proposalRace = async (prefix: string, order: "ab" | "ba") => {
   return {
     duplicateCounts: await Promise.all(
       references.map(
-        async (reference) =>
+        async () =>
           await db.orm.public.CompanyDuplicateReview.where(all())
             .aggregate((a) => ({ total: a.count() }))
             .then((r) => r.total)

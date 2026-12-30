@@ -1,6 +1,6 @@
+import type { DatabaseClient } from "@catalyst-v2/db";
 import { decodeRowResult } from "@core/shared/persistence-row";
 import type { RowDecodeError } from "@core/shared/persistence-row";
-import type { DatabaseClient } from "@catalyst-v2/db";
 import { Result, Schema } from "effect";
 
 const assignmentScopeRowSchema = Schema.Struct({
