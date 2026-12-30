@@ -188,6 +188,38 @@ const webCoreBoundary = (file: FileInfo) => {
   return true;
 };
 
+const webOrmBoundary = (file: FileInfo) => {
+  const forbiddenPrefixes = [
+    "@catalyst-v2/db",
+    "@db/",
+    "@prisma/",
+  ];
+
+  if (/\bdb\.orm\b/u.test(file.content)) {
+    return false;
+  }
+
+  return parseImports(file.content).every(({ source, typeOnly }) => {
+    if (typeOnly) {
+      return true;
+    }
+
+    if (
+      forbiddenPrefixes.some(
+        (prefix) =>
+          source === prefix ||
+          (source.startsWith(prefix) && source[prefix.length] === "/")
+      )
+    ) {
+      return false;
+    }
+
+    const resolved = resolveImportPath(file.path, source);
+
+    return resolved === null || !resolved.startsWith("packages/db/");
+  });
+};
+
 const isServerOnlyWebPath = (filePath: string) => {
   const normalized = normalizePath(filePath);
   const fileName = path.posix.basename(normalized);
@@ -551,6 +583,21 @@ describe("architecture rules", () => {
           .because(
             "web transport uses the package entry points, not module internals"
           )
+      )
+    ).resolves.toStrictEqual(CLEAN);
+  });
+
+  it("keeps web transport off the Prisma ORM", async () => {
+    await expect(
+      checkRule(
+        projectFiles(ARCH_TSCONFIG)
+          .inFolder("apps/web/src/**", TESTS)
+          .should()
+          .adhereTo(
+            webOrmBoundary,
+            "Import database services through @catalyst-v2/core and call core facades, never Prisma or db.orm."
+          )
+          .because("web transport calls core facades instead of the ORM")
       )
     ).resolves.toStrictEqual(CLEAN);
   });

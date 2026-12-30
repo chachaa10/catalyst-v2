@@ -5,8 +5,10 @@ import pg from "pg";
 
 const sqlFile = path.join(import.meta.dirname, "..", "prisma", "hand-sql.sql");
 
+const { DATABASE_URL, DATABASE_URL_UNPOOLED } = process.env;
+
 const connectionString =
-  process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+  DATABASE_URL_UNPOOLED || DATABASE_URL;
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is required to apply hand-written SQL.");

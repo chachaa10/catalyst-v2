@@ -1,28 +1,25 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-
-import { createPrismaClient } from "@catalyst-v2/db";
+import { createDatabase, currentRequestDatabase } from "@catalyst-v2/core/database";
 import type { Database } from "@catalyst-v2/db";
-
 import { ENV } from "@/env.server";
 
-const requestDatabase = new AsyncLocalStorage<Database>();
-
-let standaloneDatabase: Database | undefined;
-
-const currentDatabase = () => {
-  const scoped = requestDatabase.getStore();
-
-  if (scoped !== undefined) {
-    return scoped;
-  }
-
-  standaloneDatabase ??= createPrismaClient(ENV);
-
-  return standaloneDatabase;
-};
+export { withRequestDatabase } from "@catalyst-v2/core/database";
 
 function createDatabaseProxy(): Database;
 function createDatabaseProxy() {
+  let standaloneDatabase: Database | undefined;
+
+  const currentDatabase = () => {
+    const scoped = currentRequestDatabase();
+
+    if (scoped !== undefined) {
+      return scoped;
+    }
+
+    standaloneDatabase ??= createDatabase(ENV);
+
+    return standaloneDatabase;
+  };
+
   return new Proxy(
     {},
     {
@@ -44,15 +41,4 @@ function createDatabaseProxy() {
 
 export const db = createDatabaseProxy();
 
-export const createRequestDatabase = () => createPrismaClient(ENV);
-
-export const withRequestDatabase = async <A>(
-  database: Database,
-  use: () => Promise<A>
-) => {
-  try {
-    return await requestDatabase.run(database, use);
-  } finally {
-    await database.close();
-  }
-};
+export const createRequestDatabase = () => createDatabase(ENV);

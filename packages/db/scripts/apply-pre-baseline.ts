@@ -10,8 +10,10 @@ const sqlFile = path.join(
   "pre-baseline.sql"
 );
 
+const { DATABASE_URL, DATABASE_URL_UNPOOLED } = process.env;
+
 const connectionString =
-  process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+  DATABASE_URL_UNPOOLED || DATABASE_URL;
 
 if (!connectionString) {
   throw new Error("DATABASE_URL is required to prepare the database.");

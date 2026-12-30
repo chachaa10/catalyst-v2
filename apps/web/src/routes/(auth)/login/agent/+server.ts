@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { createDevSession, devLoginUsers } from "@catalyst-v2/core/identity";
 import { dev } from "$app/env";
 import { redirect } from "@sveltejs/kit";
 import { makeSignature } from "better-auth/crypto";
@@ -63,18 +64,19 @@ const accountAlias = (value: string) => {
 const resolveAccount = async (account: string) => {
   const normalized = account.trim().toLowerCase();
 
-  const users = await db.orm.public.User.select(
-    "email",
-    "emailVerified",
-    "id",
-    "role",
-    "slug"
-  )
-    .where({ archivedAt: null, status: "active" })
-    .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
-    .all();
+  const loaded = await settle(
+    async () =>
+      await devLoginUsers(
+        db,
+        DEV_ACCOUNT_ORDER.map((entry) => entry.slug)
+      )
+  );
 
-  const bySlug = new Map(users.map((user) => [String(user.slug), user]));
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const bySlug = new Map(loaded.value.map((user) => [user.slug, user]));
 
   for (const entry of DEV_ACCOUNT_ORDER) {
     const user = bySlug.get(entry.slug);
@@ -160,14 +162,9 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
   const token = randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
 
-  const created = await settle(
-    async () =>
-      await db.orm.public.Session.create({
-        expiresAt,
-        token,
-        userId: target.id,
-      })
-  );
+  const created = await settle(async () => {
+    await createDevSession(db, { expiresAt, token, userId: target.id });
+  });
 
   if (!created.ok) {
     return plain(503, "Could not create the development session. Try again.");

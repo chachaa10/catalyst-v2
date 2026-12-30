@@ -58,6 +58,8 @@ export type {
 
 export type { PostgresClient } from "@prisma/orm-postgres/runtime";
 
+export type { DatabaseConfig } from "./config";
+
 export * from "./full-name";
 
 export * from "./rate-limit";

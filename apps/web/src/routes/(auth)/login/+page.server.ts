@@ -2,7 +2,18 @@ import { createHmac } from "node:crypto";
 
 import { dev } from "$app/env";
 import { MFA_ENROLLMENT_HEADER, mfaEnrollmentToken } from "@catalyst-v2/auth";
-import { getActor } from "@catalyst-v2/core/identity";
+import {
+  createVerifiedTwoFactor,
+  devLoginUsers,
+  getActor,
+  hasVerifiedTwoFactor,
+  setUserTwoFactorEnabled,
+  updateVerifiedTwoFactor,
+  userBySlug,
+  userRoleForEmail,
+  verificationValue,
+  verifiedTwoFactorSecret,
+} from "@catalyst-v2/core/identity";
 import { fail, redirect } from "@sveltejs/kit";
 import type { Actions, Cookies, ServerLoad } from "@sveltejs/kit";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
@@ -101,12 +112,16 @@ const devLoginData = async () => {
     return null;
   }
 
-  const users = await db.orm.public.User.select("email", "name", "role", "slug")
-    .where({ archivedAt: null, status: "active" })
-    .where((user) => user.slug.in(DEV_ACCOUNT_ORDER.map((entry) => entry.slug)))
-    .all();
+  const loaded = await settle(
+    async () =>
+      await devLoginUsers(db, DEV_ACCOUNT_ORDER.map((entry) => entry.slug))
+  );
 
-  const usersBySlug = new Map(users.map((user) => [String(user.slug), user]));
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const usersBySlug = new Map(loaded.value.map((user) => [user.slug, user]));
 
   const accounts = DEV_ACCOUNT_ORDER.flatMap((entry) => {
     const user = usersBySlug.get(entry.slug);
@@ -160,20 +175,37 @@ const twoFactorChallengeOf = (headers: Headers) => {
 };
 
 const devEmailOtpForChallenge = async (challenge: string) => {
-  const row = await db.orm.public.Verification.select("value")
-    .where({ identifier: `2fa-otp-${challenge}` })
-    .where((entry) => entry.expiresAt.gt(new Date()))
-    .first();
+  const loaded = await settle(
+    async () => await verificationValue(db, `2fa-otp-${challenge}`)
+  );
 
-  const code = row?.value.split(":")[0] ?? "";
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const code = loaded.value?.split(":")[0] ?? "";
 
   return /^\d{6}$/u.test(code) ? code : null;
 };
 
-const ensureDevAdminTotp = async (userId: bigint) => {
-  const existing = await db.orm.public.TwoFactor.select("id", "secret")
-    .where({ userId, verified: true })
-    .first();
+const enableTwoFactorFor = async (userId: string) => {
+  const enabled = await settle(async () => {
+    await setUserTwoFactorEnabled(db, { enabled: true, userId });
+  });
+
+  return enabled.ok;
+};
+
+const ensureDevAdminTotp = async (userId: string) => {
+  const loaded = await settle(
+    async () => await verifiedTwoFactorSecret(db, userId)
+  );
+
+  if (!loaded.ok) {
+    return null;
+  }
+
+  const existing = loaded.value;
 
   if (existing !== null) {
     const decrypted = await settle(
@@ -184,11 +216,11 @@ const ensureDevAdminTotp = async (userId: bigint) => {
         })
     );
 
-    if (decrypted.ok && decrypted.value.length > 0) {
-      await db.orm.public.User.where({ id: userId }).updateFirst({
-        twoFactorEnabled: true,
-      });
-
+    if (
+      decrypted.ok &&
+      decrypted.value.length > 0 &&
+      (await enableTwoFactorFor(userId))
+    ) {
       return decrypted.value;
     }
   }
@@ -209,27 +241,34 @@ const ensureDevAdminTotp = async (userId: bigint) => {
   }
 
   if (existing === null) {
-    await db.orm.public.TwoFactor.create({
-      backupCodes: encrypted.value.backupCodes,
-      failedVerificationCount: 0,
-      lockedUntil: null,
-      secret: encrypted.value.secret,
-      userId,
-      verified: true,
+    const created = await settle(async () => {
+      await createVerifiedTwoFactor(db, {
+        backupCodes: encrypted.value.backupCodes,
+        secret: encrypted.value.secret,
+        userId,
+      });
     });
+
+    if (!created.ok) {
+      return null;
+    }
   } else {
-    await db.orm.public.TwoFactor.where({ id: existing.id }).updateFirst({
-      backupCodes: encrypted.value.backupCodes,
-      failedVerificationCount: 0,
-      lockedUntil: null,
-      secret: encrypted.value.secret,
-      verified: true,
+    const updated = await settle(async () => {
+      await updateVerifiedTwoFactor(db, {
+        backupCodes: encrypted.value.backupCodes,
+        id: existing.id,
+        secret: encrypted.value.secret,
+      });
     });
+
+    if (!updated.ok) {
+      return null;
+    }
   }
 
-  await db.orm.public.User.where({ id: userId }).updateFirst({
-    twoFactorEnabled: true,
-  });
+  if (!(await enableTwoFactorFor(userId))) {
+    return null;
+  }
 
   return DEV_ADMIN_TOTP_SECRET;
 };
@@ -389,10 +428,7 @@ const redirectToMfaChallenge = async (input: {
   response: Response;
 }) => {
   const target = await settle(
-    async () =>
-      await db.orm.public.User.select("role")
-        .where({ email: input.loginEmail.toLowerCase() })
-        .first()
+    async () => await userRoleForEmail(db, input.loginEmail)
   );
 
   if (!target.ok || target.value === null) {
@@ -406,7 +442,7 @@ const redirectToMfaChallenge = async (input: {
     );
   }
 
-  if (target.value.role !== "admin") {
+  if (target.value !== "admin") {
     const challengeHeaders = requestHeadersFromResponse(input.response.headers);
 
     await settle(
@@ -418,7 +454,7 @@ const redirectToMfaChallenge = async (input: {
 
   return redirect(
     303,
-    target.value.role === "admin"
+    target.value === "admin"
       ? "/login/mfa?method=totp"
       : "/login/mfa?method=otp"
   );
@@ -432,13 +468,10 @@ const completeAdminEnrollment = async (input: {
   userId: string;
 }) => {
   const existing = await settle(
-    async () =>
-      await db.orm.public.TwoFactor.select("id")
-        .where({ userId: BigInt(input.userId), verified: true })
-        .first()
+    async () => await hasVerifiedTwoFactor(db, input.userId)
   );
 
-  if (!existing.ok || existing.value !== null) {
+  if (!existing.ok || existing.value) {
     return fail(
       403,
       loginFailure({
@@ -701,10 +734,7 @@ export const actions = {
     }
 
     const loadedTarget = await settle(
-      async () =>
-        await db.orm.public.User.select("email", "id", "role")
-          .where({ slug })
-          .first()
+      async () => await userBySlug(db, slug)
     );
 
     if (!loadedTarget.ok || loadedTarget.value === null) {
