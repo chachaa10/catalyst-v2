@@ -6,6 +6,7 @@ The existing portal has 33 page routes. A route count does not establish that pe
 
 | Gap | Evidence or check | Resolution needed |
 | --- | --- | --- |
+| Real-data rollout | [School readiness review](../reviews/phase-8-school-readiness.md) found nine missing approvals. | Keep synthetic data only until the school verifies current evidence and records its decision. |
 | Admin count | One active Admin is required. The [staff service](../../packages/core/src/modules/identity/application/staff-accounts.ts) checks for two active Admins before blocking invites. | Q1 A. Enforce one active Admin. Reconcile invitation, activation and database limits. |
 | Staff roles | [Staff model](../../packages/core/src/modules/identity/domain/staff.ts) still uses Company Manager. | Q2 A. Enforce one role per account. Map the school reviewer to Company Auditor. Keep Company Representative registration separate. |
 | Deactivation | [Staff actions](../../apps/web/src/routes/(admin)/admin/staff/+page.server.ts) guard the last active Auditor. [Auditor continuity integration](../../apps/web/test/integration/auditor-continuity.integration.test.ts) and [browser flows](../../apps/web/test/e2e/auditor-continuity.e2e.spec.ts) verify concurrent deactivations, session revocation and unfinished review release. | Q3 A. Require Adviser replacement first. Check pending work across every deactivation path. |
