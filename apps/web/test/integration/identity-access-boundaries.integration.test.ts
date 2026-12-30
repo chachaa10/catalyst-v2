@@ -1139,7 +1139,14 @@ describe("identity and access boundaries", () => {
           case "adviser": {
             return await adviserProfileRoute.load(
               serverLoadEvent({
-                parent: async () => await Promise.resolve({}),
+                parent: async () =>
+                  await Promise.resolve({
+                    account: {
+                      email: input.email,
+                      name: input.name,
+                      role: "adviser" as const,
+                    },
+                  }),
                 routeId: "/(adviser)/adviser/profile",
                 session: input.session,
                 url: input.url,
@@ -1150,7 +1157,14 @@ describe("identity and access boundaries", () => {
           case "auditor": {
             return await auditorProfileRoute.load(
               serverLoadEvent({
-                parent: async () => await Promise.resolve({}),
+                parent: async () =>
+                  await Promise.resolve({
+                    account: {
+                      email: input.email,
+                      name: input.name,
+                      role: "auditor" as const,
+                    },
+                  }),
                 routeId: "/(auditor)/auditor/profile",
                 session: input.session,
                 url: input.url,
@@ -1161,7 +1175,14 @@ describe("identity and access boundaries", () => {
           case "company_representative": {
             return await representativeProfileRoute.load(
               serverLoadEvent({
-                parent: async () => await Promise.resolve({}),
+                parent: async () =>
+                  await Promise.resolve({
+                    account: {
+                      email: input.email,
+                      name: input.name,
+                      role: "company_representative" as const,
+                    },
+                  }),
                 routeId:
                   "/(company-representative)/company-representative/profile",
                 session: input.session,

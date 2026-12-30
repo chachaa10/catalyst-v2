@@ -163,7 +163,14 @@ const serverLoadEvent = <RouteId extends ProfileRouteId>(input: {
     url: input.url,
   }),
   depends() {},
-  parent: async () => await Promise.resolve({}),
+  parent: async () =>
+    await Promise.resolve({
+      account: {
+        email: "adviser@example.test",
+        name: "adviser name",
+        role: "adviser" as const,
+      },
+    }),
   untrack: <T>(fn: () => T) => fn(),
 });
 

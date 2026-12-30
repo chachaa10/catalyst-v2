@@ -11,7 +11,7 @@
 	let busy = $state(false);
 </script>
 <svelte:head><title>Student questions</title></svelte:head>
-<main class="mx-auto flex max-w-3xl flex-col gap-5 p-6">
+<div class="mx-auto flex max-w-3xl flex-col gap-5">
 	<Button href={resolve(toAppPath("/adviser"))} variant="link" class="self-start px-0">Adviser home</Button>
 	<h1 class="text-2xl font-semibold">Student questions</h1>
 	{#if data.thread}
@@ -45,7 +45,7 @@
 		{/if}
 	{:else}
 		{#each data.items as item (item.slug)}
-			<a class="rounded-lg border p-4 hover:bg-muted" href={resolve(toAppPath("/adviser/questions")) + "?thread=" + encodeURIComponent(item.slug)}>
+			<a class="rounded-lg border p-4 hover:bg-muted" href={resolve(toAppPath(`/adviser/questions?thread=${encodeURIComponent(item.slug)}`))}>
 				<strong>{item.participantNames.join(", ")} · {item.title}</strong>
 				<p>{item.lastMessagePreview}</p>
 			</a>
@@ -53,4 +53,4 @@
 			<p>No student questions yet.</p>
 		{/each}
 	{/if}
-</main>
+</div>

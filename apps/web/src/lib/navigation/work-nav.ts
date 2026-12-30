@@ -123,11 +123,11 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       ],
     },
     {
-      href: "/adviser/sections",
+      href: "/adviser/questions",
       icon: "graduation-cap",
       id: "students",
       label: "Students",
-      pages: [page("/adviser/sections", "Section courses")],
+      pages: [page("/adviser/questions", "Student questions")],
     },
     {
       href: "/adviser/templates",
@@ -140,14 +140,11 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       ],
     },
     {
-      href: "/adviser/programs",
+      href: "/adviser/cohorts",
       icon: "clock",
       id: "hours",
       label: "Hours targets",
-      pages: [
-        page("/adviser/cohorts", "Cohort limits"),
-        page("/adviser/programs", "Program hours target"),
-      ],
+      pages: [page("/adviser/cohorts", "Cohort limits")],
     },
   ],
   auditor: [
@@ -166,6 +163,10 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [
         page("/auditor/queue", "Review requests"),
         page("/auditor/corrections", "Account corrections"),
+        page("/auditor/evidence", "Evidence renewals"),
+        page("/auditor/postings", "Posting takedowns"),
+        page("/auditor/companies", "Company directory"),
+        page("/auditor/reports", "Company reports"),
       ],
     },
   ],
@@ -178,11 +179,15 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       pages: [page("/company-representative", "Home")],
     },
     {
-      href: "/company-representative/company",
+      href: "/company-representative/authority",
       icon: "building",
       id: "company",
       label: "Company",
-      pages: [page("/company-representative/company", "Company record")],
+      pages: [
+        page("/company-representative/authority", "Company requests"),
+        page("/company-representative/registration", "Company registration"),
+        page("/company-representative/evidence", "Evidence renewals"),
+      ],
     },
     {
       href: "/company-representative/postings",
@@ -196,7 +201,10 @@ export const workSections: Record<RoleKey, readonly WorkSection[]> = {
       icon: "file-text",
       id: "applications",
       label: "Applications",
-      pages: [page("/company-representative/applications", "Applications")],
+      pages: [
+        page("/company-representative/applications", "Applications"),
+        page("/company-representative/inbox", "Inbox"),
+      ],
     },
     {
       href: "/company-representative/placements",

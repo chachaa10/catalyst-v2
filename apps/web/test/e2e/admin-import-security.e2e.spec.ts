@@ -48,7 +48,8 @@ const openSecurityPage = async (page: Page) => {
 };
 
 const signOutFromLayout = async (page: Page) => {
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("button", { name: "Account menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   await page.waitForURL("**/login");
   await page.waitForLoadState("networkidle");
   expect(new URL(page.url()).pathname).toBe("/login");
