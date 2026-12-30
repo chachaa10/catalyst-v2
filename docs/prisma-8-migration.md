@@ -1,6 +1,6 @@
 # Prisma 8 migration working notes (disposable)
 
-Branch `prisma-8` in worktree `/home/chalex/projects/prisma-8`, rebased onto `main` at da5e3b12 (system-managed permissions). Current commit: 1725b165 (WIP). User asked for status updates every 5 minutes (automation `aut_2c7949220001yLHURXXQPp0Yf7`).
+Branch `prisma-8` in worktree `/home/chalex/projects/prisma-8`, rebased onto `main` at da5e3b12 (system-managed permissions). Current commit: b16fb593. User asked for status updates every 5 minutes (automation `aut_2c7949220001yLHURXXQPp0Yf7`).
 
 ## Status
 
@@ -16,14 +16,19 @@ Branch `prisma-8` in worktree `/home/chalex/projects/prisma-8`, rebased onto `ma
   - 0 Prisma 7 query calls and 0 legacy `Prisma.*`/`@catalyst-v2/db/generated` references in source.
   - Removed `@prisma/client`, `@prisma/adapter-pg`, old Prisma 7 `prisma/schema/` files, `scripts/patch-auth-schema.ts`, `./generated` export and `prisma/generated*` directories.
   - Updated `packages/db/tsconfig.json`, `tsconfig.seed.json`, `.github/actions/setup/action.yml` and root `vite.config.ts` cache paths to `generated8`.
-- **In progress (max 4 parallel subagents)**
-  - Fixing remaining Prisma 8 TypeScript errors (nullable to-one includes, branded Varchar types, ISO date strings, condition typing) in core repositories and applications modules.
+- **Completed after the initial rewrite**
+  - Architecture rule in `packages/core/test/architecture.test.ts` keeps non-test `apps/web` off Prisma ORM imports and `db.orm` calls; client construction, request database context, rate limits and 17 web auth/worker queries moved behind `@catalyst-v2/core`.
+  - Removed all Prisma 7 artifacts: `P2002` error-code checks, stale generated-dir ignores and schema links, the 65-file legacy `prisma/migrations/` chain, its 4 dependent integration tests and identity rehearsal SQL scripts. ADR 0001 is marked superseded.
+  - `typecheck` 0 errors, architecture 12/12, unit 781/781.
+- **In progress**
+  - None; no subagents running.
 - **Blocked**
-  - None currently. Full `bun run typecheck` still fails on Prisma 8 type mismatches being fixed by the active agents.
-  - Note: the 5-minute status automation injects into this session and aborts `execute` scripts hosting `agent()` fan-outs. Use native background `subagent` calls for parallel work, capped at 4.
+  - `bun run check:fast` reports ~2,070 lint errors, mostly oxlint type-aware `no-unsafe-*` diagnostics on Prisma 8 `.aggregate` callbacks despite clean `tsc`, plus style findings.
+  - Known integration failures on the Prisma 8 branch: `applications-capacity.integration.test.ts` and `identity-organizations.integration.test.ts`.
+- **Deferred to a future phase**
+  - Prisma 8-native migration rollback, recovery rehearsal and REL-01 database-invariant tests (replacing the deleted Prisma 7 rehearsal coverage). Recorded in package 8.6 and `docs/plans/admin-portal-open-gaps.md`.
 - **Planned**
-  - Run `bun install` to prune Prisma 7 packages from `bun.lock`.
-  - Run `bun run check`, unit, integration, e2e and Worker size checks.
+  - Clear lint until `bun run check` is green, fix remaining integration failures, run e2e and Worker size checks.
 
 ## Decisions
 
