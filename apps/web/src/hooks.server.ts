@@ -24,6 +24,7 @@ import { runServerEffect } from "./lib/server/effect-result.server";
 import {
   describeRequest,
   describeResponse,
+  redactStringRecord,
 } from "./lib/server/evlog-capture.server";
 import { createDevDrain } from "./lib/server/evlog-dev-print.server";
 import { termsGate } from "./lib/server/terms-gate.server";
@@ -64,19 +65,22 @@ const evlogKitHandle: Handle = async ({ event, resolve }) => {
 };
 
 const payloadHandle: Handle = async ({ event, resolve }) => {
-  const { pathname } = event.url;
-
-  const requestPayload = describeRequest(event.request, pathname);
+  const requestPayload = describeRequest(event.request);
   const response = await resolve(event);
 
   const captured = await settle(
-    async () =>
-      await Promise.all([requestPayload, describeResponse(response, pathname)])
+    async () => await Promise.all([requestPayload, describeResponse(response)])
   );
 
   if (captured.ok) {
     const [request, responseMetadata] = captured.value;
-    event.locals.log.set({ request, response: responseMetadata });
+    event.locals.log.set({
+      params: redactStringRecord(event.params),
+      query: redactStringRecord(Object.fromEntries(event.url.searchParams)),
+      request,
+      response: responseMetadata,
+      route: event.route.id,
+    });
   }
 
   return response;

@@ -27,15 +27,10 @@ const INLINE_BODY_LIMIT = 80;
 const PRINT_LIMIT_CHARS = 1200;
 
 const OMIT_REASON = {
-  "auth-route": "auth route",
   "content-type": "content type not readable",
-  credentials: "credential route",
   download: "download",
   empty: "empty",
-  identity: "identity route",
-  "not-an-api-route": "route keeps no payload",
   stream: "streamed",
-  "too-large": "too large",
   unreadable: "unreadable",
 } as const;
 
@@ -196,10 +191,6 @@ const describePayload = (payload: CapturedMessage) => {
     details.push(formatBytes(payload.sizeBytes));
   }
 
-  if (payload.body !== undefined && payload.truncated === true) {
-    details.push("clipped");
-  }
-
   const summary = details.join(", ");
 
   if (payload.body !== undefined) {
@@ -214,10 +205,17 @@ const describePayload = (payload: CapturedMessage) => {
 
 const payloadBlock = (label: string, payload: CapturedMessage) => {
   const summary = describePayload(payload);
+  const headerKeys = Object.keys(payload.headers);
+
+  const headerLines =
+    headerKeys.length === 0
+      ? []
+      : [`headers: ${JSON.stringify(payload.headers)}`];
+
   const { body } = payload;
 
   if (body === undefined) {
-    return { head: summary, label, lines: [] };
+    return { head: summary, label, lines: headerLines };
   }
 
   const text = Predicate.isString(body)
@@ -228,10 +226,14 @@ const payloadBlock = (label: string, payload: CapturedMessage) => {
     text.length > PRINT_LIMIT_CHARS ? text.slice(0, PRINT_LIMIT_CHARS) : text;
 
   if (!shown.includes("\n") && shown.length <= INLINE_BODY_LIMIT) {
-    return { head: `${summary} — ${JSON.stringify(shown)}`, label, lines: [] };
+    return {
+      head: `${summary} — ${JSON.stringify(shown)}`,
+      label,
+      lines: headerLines,
+    };
   }
 
-  const lines = shown.split("\n");
+  const lines = [...headerLines, ...shown.split("\n")];
 
   if (shown.length < text.length) {
     lines.push(

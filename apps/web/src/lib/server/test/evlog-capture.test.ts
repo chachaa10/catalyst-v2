@@ -3,7 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { CapturedJsonValue } from "@/lib/server/evlog-capture.server";
 import {
   describeRequest,
-  PAYLOAD_LIMIT_BYTES,
+  describeResponse,
+  redactStringRecord,
 } from "@/lib/server/evlog-capture.server";
 
 const jsonRequest: (path: string, body: CapturedJsonValue) => Request = (
@@ -17,36 +18,54 @@ const jsonRequest: (path: string, body: CapturedJsonValue) => Request = (
   });
 
 describe("describeRequest payload capture", () => {
-  it("omits the whole body on a login route", async () => {
+  it("captures a login body and redacts the password", async () => {
     const email = "student.secret@example.test";
     const password = "LoginPassword-raw-123";
 
     const captured = await describeRequest(
-      jsonRequest("/api/login", { identifier: email, password }),
-      "/api/login"
+      jsonRequest("/api/login", { identifier: email, password })
     );
 
-    expect({
-      contentType: captured.contentType,
-      hasBody: Object.hasOwn(captured, "body"),
-      omitted: captured.omitted,
-    }).toStrictEqual({
+    expect(captured).toMatchObject({
+      body: {
+        identifier: email,
+        password: "[REDACTED]",
+      },
       contentType: "application/json",
-      hasBody: false,
-      omitted: "credentials",
     });
+    expect(JSON.stringify(captured)).not.toContain(password);
+  });
 
-    const serialized = JSON.stringify(captured);
-    expect({
-      email: serialized.includes(email),
-      identifier: serialized.includes("identifier"),
-      password: serialized.includes(password),
-      passwordKey: serialized.includes("password"),
-    }).toStrictEqual({
-      email: false,
-      identifier: false,
-      password: false,
-      passwordKey: false,
+  it("captures page route bodies too", async () => {
+    const captured = await describeRequest(
+      new Request("https://catalyst.test/student/journal", {
+        body: "private note",
+        headers: { "content-type": "text/plain" },
+        method: "POST",
+      })
+    );
+
+    expect(captured).toMatchObject({
+      body: "private note",
+      contentType: "text/plain",
+    });
+  });
+
+  it("redacts sensitive request headers", async () => {
+    const captured = await describeRequest(
+      new Request("https://catalyst.test/student/postings", {
+        headers: {
+          authorization: "Bearer raw-token",
+          cookie: "session=raw-session",
+          "user-agent": "catalyst-test",
+        },
+      })
+    );
+
+    expect(captured.headers).toMatchObject({
+      authorization: "[REDACTED]",
+      cookie: "[REDACTED]",
+      "user-agent": "catalyst-test",
     });
   });
 
@@ -63,8 +82,7 @@ describe("describeRequest payload capture", () => {
         },
         upload: { document },
         safe: "visible-value",
-      }),
-      "/api/neon/functions"
+      })
     );
 
     expect(captured.body).toMatchObject({
@@ -91,8 +109,7 @@ describe("describeRequest payload capture", () => {
           { password, token: "raw.array.token" },
           { constructor: "drop this", safe: "visible-value" },
         ],
-      }),
-      "/api/anything"
+      })
     );
 
     expect(captured.body).toStrictEqual({
@@ -104,45 +121,84 @@ describe("describeRequest payload capture", () => {
     expect(JSON.stringify(captured)).not.toContain(password);
   });
 
-  it("omits a body outside the API and a type it cannot read", async () => {
-    const outside = await describeRequest(
-      new Request("https://catalyst.test/student/journal", {
-        body: "private note",
-        headers: { "content-type": "text/plain" },
-        method: "POST",
-      }),
-      "/student/journal"
-    );
-
-    expect(outside.omitted).toBe("not-an-api-route");
-    expect(Object.hasOwn(outside, "body")).toBeFalsy();
-
+  it("omits a binary body and reports an empty body", async () => {
     const binary = await describeRequest(
       new Request("https://catalyst.test/api/anything", {
         body: "raw bytes",
         headers: { "content-type": "application/octet-stream" },
         method: "POST",
-      }),
-      "/api/anything"
+      })
     );
 
     expect(binary.omitted).toBe("content-type");
     expect(Object.hasOwn(binary, "body")).toBeFalsy();
+
+    const empty = await describeRequest(
+      new Request("https://catalyst.test/student/postings")
+    );
+
+    expect(empty.omitted).toBe("empty");
   });
 
-  it("clips an oversized JSON body and marks it truncated", async () => {
-    const note = "x".repeat(PAYLOAD_LIMIT_BYTES + 100);
+  it("keeps a large JSON body whole", async () => {
+    const note = "x".repeat(10_000);
 
     const captured = await describeRequest(
-      jsonRequest("/api/anything", { note }),
-      "/api/anything"
+      jsonRequest("/api/anything", { note })
     );
 
-    expect(captured.truncated).toBeTruthy();
-    expect(captured.body).toBeTypeOf("string");
-    expect(String(captured.body).length).toBeLessThanOrEqual(
-      PAYLOAD_LIMIT_BYTES
+    expect(captured).toMatchObject({ body: { note } });
+  });
+});
+
+describe("describeResponse payload capture", () => {
+  it("captures an HTML response body and headers", async () => {
+    const captured = await describeResponse(
+      new Response("<main>Explore internships</main>", {
+        headers: {
+          "content-type": "text/html",
+          "set-cookie": "session=raw-session",
+        },
+      })
     );
-    expect(captured.body).not.toContain(note);
+
+    expect(captured).toMatchObject({
+      body: "<main>Explore internships</main>",
+      contentType: "text/html",
+      headers: {
+        "content-type": "text/html",
+        "set-cookie": "[REDACTED]",
+      },
+    });
+  });
+
+  it("captures JSON response data and skips streams", async () => {
+    const captured = await describeResponse(
+      Response.json({ ok: true, message: "visible" })
+    );
+
+    expect(captured.body).toStrictEqual({ ok: true, message: "visible" });
+
+    const streamed = await describeResponse(
+      new Response("data: {}\n\n", {
+        headers: { "content-type": "text/event-stream" },
+      })
+    );
+
+    expect(streamed.omitted).toBe("stream");
+  });
+});
+
+describe("query and parameter redaction", () => {
+  it("redacts private query and parameter keys", () => {
+    expect(
+      redactStringRecord({
+        token: "raw-token",
+        posting: "scenario-posting-logistics",
+      })
+    ).toStrictEqual({
+      posting: "scenario-posting-logistics",
+      token: "[REDACTED]",
+    });
   });
 });
